@@ -5,7 +5,8 @@ extension StorageSchema {
     /// The previous occurrence chosen for each occurrence of an upcoming event
     /// (recurring events share their identifier) and a disposable
     /// cache of what each person said in it. Triggers clear the lines when the
-    /// source meeting's content changes and drop the choice when it is renamed.
+    /// source meeting's content changes and drop the choice when it is renamed
+    /// (v65 keeps a choice made by the event's identifier).
     static func registerMeetingBriefLinesMigration(in migrator: inout DatabaseMigrator) {
         migrator.registerMigration("v62") { db in
             try db.create(table: "meetingBriefSource") { table in
@@ -102,7 +103,7 @@ extension StorageSchema {
             ("speaker_update", change(
                 "speaker", ["meetingID", "displayName", "isMe", "personID", "deletedAt"]), own.both),
             ("meeting_revision", change("meeting", ["transcriptRevision"]), stale("NEW.id")),
-            // The previous occurrence was chosen by title, so the next preparation chooses again.
+            // The previous occurrence was chosen by title, so the next preparation chooses again (v65 replaces this).
             ("meeting_identity", change("meeting", ["title", "deletedAt"]), forget("NEW.id")),
             ("correction_insert", "AFTER INSERT ON transcriptCorrection", own.new),
             ("correction_delete", "AFTER DELETE ON transcriptCorrection", own.old),

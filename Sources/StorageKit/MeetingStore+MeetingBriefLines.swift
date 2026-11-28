@@ -8,33 +8,45 @@ extension MeetingStore {
     /// Sources of events that started longer ago than this are pruned.
     static let meetingBriefSourceRetention: TimeInterval = 86_400
 
-    /// The most recent live meeting that ended by `date` whose title equals
-    /// `title` ignoring case, diacritics and spacing. Ending by the event's
-    /// start keeps an ongoing event's own recording out.
+    /// The most recent live meeting that ended by `date` and was recorded from
+    /// the event `eventID`, unless a newer unlinked one has the same title (a
+    /// start outside the calendar); without a linked one, the most recent
+    /// meeting with the same title. Titles compare ignoring case, diacritics
+    /// and spacing. Ending by the event's start keeps an ongoing event's own
+    /// recording out.
     public func previousMeetingOccurrence(
-        title: String, before date: Date
+        eventID: String, title: String, before date: Date
     ) async throws -> MeetingID? {
-        let key = MeetingBriefLines.titleKey(title)
-        guard !key.isEmpty else { return nil }
-        return try await database.read { db in
+        let earliest = date.addingTimeInterval(-Self.meetingBriefOccurrenceWindow)
+        let live = "deletedAt IS NULL AND endedAt <= ? AND startedAt < ? AND startedAt >= ?"
+        let id: String? = try await database.read { db in
+            var arguments: StatementArguments = [date, date, earliest]
+            let linked = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT id, startedAt FROM meeting WHERE calendarEventID = ? AND \(live)
+                    ORDER BY startedAt DESC, id LIMIT 1
+                    """,
+                arguments: [eventID] + arguments)
+            let key = MeetingBriefLines.titleKey(title)
+            guard !key.isEmpty else { return linked?["id"] }
+            // Beside a linked meeting, other events' meetings are other series.
+            var newer = ""
+            if let linked {
+                newer = "AND calendarEventID IS NULL AND startedAt > ?"
+                arguments += [linked["startedAt"] as Date]
+            }
             // SQLite cannot fold diacritics, so the bounded window is compared here.
             let rows = try Row.fetchCursor(
                 db,
-                sql: """
-                    SELECT id, title FROM meeting
-                    WHERE deletedAt IS NULL AND endedAt <= ?
-                      AND startedAt < ? AND startedAt >= ?
-                    ORDER BY startedAt DESC, id
-                    LIMIT 2000
-                    """,
-                arguments: [date, date, date.addingTimeInterval(-Self.meetingBriefOccurrenceWindow)])
+                sql: "SELECT id, title FROM meeting WHERE \(live) \(newer) ORDER BY startedAt DESC, id LIMIT 2000",
+                arguments: arguments)
             while let row = try rows.next() {
-                guard MeetingBriefLines.titleKey(row["title"]) == key else { continue }
-                return MeetingID(rawValue: try PersistedIdentity.required(
-                    row["id"], table: "meeting", column: "id"))
+                if MeetingBriefLines.titleKey(row["title"]) == key { return row["id"] }
             }
-            return nil
+            return linked?["id"]
         }
+        return try id.map { MeetingID(rawValue: try PersistedIdentity.required($0, table: "meeting", column: "id")) }
     }
 
     /// Remembers which past meeting an event occurrence continues and builds
