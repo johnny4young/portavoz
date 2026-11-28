@@ -340,8 +340,14 @@ def app_features(filename: str) -> set[str]:
         # disposable shell. Its safe real-app canary is the existing explicit
         # sync opt-in/existing-library Settings journey.
         return {"production-sync"}
-    if lowered in {"meetingdetailbreadcrumbbar.swift", "detailnavigationhistory.swift"}:
+    if lowered == "meetingdetailbreadcrumbbar.swift":
         return {"meeting-chrome"}
+    if lowered == "detailnavigationhistory.swift":
+        return {"meeting-chrome", "window-navigation"}
+    if lowered == "librarycommands.swift":
+        return {"library", "window-navigation"}
+    if lowered == "pvsegmentedcontrol.swift":
+        return {"insights", "window-navigation"}
     if lowered == "pvtitlebar.swift":
         # Title-bar metrics shared by Today and the meeting page.
         return {"home", "meeting-chrome"}

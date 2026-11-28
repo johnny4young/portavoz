@@ -162,6 +162,8 @@ struct ContentView: View {
         }
         .focusedSceneValue(\.libraryCommands, LibraryCommandActions(
             navigate: { route = $0 },
+            canStep: { navigation.canStep($0, from: route) },
+            step: { navigation.step($0, route: &route) },
             focusSearch: {
                 columnVisibility = .all
                 searchFocusRequested = true

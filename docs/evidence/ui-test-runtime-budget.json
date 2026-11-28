@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 159
+    "expectedCaseCount": 161
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -182,6 +182,8 @@
     "RecordingStageUITests/testTheStripMarksNowAndYourNoteWithThePanelBesideTheVoices()": 20.0,
     "CommitmentRadarUITests/testSuggestionSaysWhoSaidItAndConfirmsWithoutLeavingRadar()": 25.0,
     "CommitmentRadarUITests/testNarrowDarkSuggestionKeepsEveryDecisionWhole()": 20.0,
-    "CommitmentRadarUITests/testDueBoardPutsWorkUnderItsDayAndAChipOpensIt()": 20.0
+    "CommitmentRadarUITests/testDueBoardPutsWorkUnderItsDayAndAChipOpensIt()": 20.0,
+    "WindowNavigationUITests/testBackAndForwardWalkEverySection()": 20.0,
+    "WindowNavigationUITests/testArrowKeysMoveTheSegmentedSelection()": 20.0
   }
 }

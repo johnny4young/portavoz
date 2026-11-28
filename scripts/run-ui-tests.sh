@@ -144,8 +144,18 @@ if [[ "$phase" == test-only ]]; then
   fi
 fi
 
-keyboard_navigation_selector="PortavozUITests/SkillsSettingsUITests/testSkillReceiptRestoresKeyboardFocusAndPassesAccessibilityAudit"
-if [[ -z "$tests" || " $tests " == *" $keyboard_navigation_selector "* ]]; then
+# An empty selection runs everything; otherwise a selector covers the tests it prefixes.
+selection_covers() {
+  [[ -z "$tests" ]] && return 0
+  local selector
+  for selector in $tests; do
+    [[ "$1" == "$selector"* ]] && return 0
+  done
+  return 1
+}
+
+if selection_covers "PortavozUITests/SkillsSettingsUITests/testSkillReceiptRestoresKeyboardFocusAndPassesAccessibilityAudit" \
+  || selection_covers "PortavozUITests/WindowNavigationUITests/testArrowKeysMoveTheSegmentedSelection"; then
   # Keyboard Navigation is a system preference, not an app launch argument.
   # Snapshot it immediately before UI execution and restore it even when
   # xcodebuild is interrupted. Build-only phases never mutate it.
@@ -163,16 +173,7 @@ fi
 # real receipt/parser/UI path without a socket or an automated privacy choice.
 web_fixture_selector="PortavozUITests/LibraryUITests/testAskConversationAnswersAndSeeksToExactCitation"
 needs_web_fixture=false
-if [[ -z "$tests" ]]; then
-  needs_web_fixture=true
-else
-  for test in $tests; do
-    if [[ "$web_fixture_selector" == "$test"* ]]; then
-      needs_web_fixture=true
-      break
-    fi
-  done
-fi
+selection_covers "$web_fixture_selector" && needs_web_fixture=true
 
 if [[ "$needs_web_fixture" == true ]]; then
   web_fixture_path="Fixtures/ApuntadorWeb/public-local-v1.json"

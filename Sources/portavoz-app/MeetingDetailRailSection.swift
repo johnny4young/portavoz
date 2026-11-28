@@ -71,9 +71,13 @@ struct MeetingDetailRailSection: View {
 
     private var tabBar: some View {
         HStack(spacing: 14) {
-            ForEach(MeetingDetailRailTab.allCases) { tab in
-                tabButton(tab)
+            HStack(spacing: 14) {
+                ForEach(MeetingDetailRailTab.allCases) { tab in
+                    tabButton(tab)
+                }
             }
+            .pvArrowKeySelection(
+                MeetingDetailRailTab.allCases, selection: values.selectedTab, select: actions.selectTab)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .contain)
@@ -108,6 +112,7 @@ struct MeetingDetailRailSection: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .pvSegmentButton()
         .accessibilityLabel(tab.title)
         .accessibilityValue(count > 0 ? Text(count, format: .number) : Text(verbatim: ""))
         .accessibilityAddTraits(selected ? .isSelected : [])

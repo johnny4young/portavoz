@@ -415,6 +415,9 @@ extension AskView {
                 sourceChip(.web, title: "Web", id: "ask-source-web")
             }
             .fixedSize()
+            .pvArrowKeySelection(AskModel.SourceMode.allCases, selection: model.state.sourceMode) {
+                model.selectSourceMode($0)
+            }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(L10n.text("Answer sources"))
             .accessibilityIdentifier("ask-source-picker")
@@ -462,6 +465,7 @@ extension AskView {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .pvSegmentButton()
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(id)
     }

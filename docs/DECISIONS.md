@@ -23970,3 +23970,26 @@ local to the Mac, so it is not synced, exported or carried in bundles, and the
 full-row meeting writes (captured snapshot, sync replay, save) cannot clear it.
 Renaming a meeting now forgets only the brief sources whose event identifier
 differs from the meeting's, since only those were chosen by title or relevance.
+
+## D684 — Back and forward belong to the window; button tabs answer the arrow keys
+
+D668 drew back and forward chevrons only on the meeting page and gave them ⌘[
+and ⌘], so the history that already spanned Today, Ask, Insights and Radar could
+only be walked from a meeting. The View menu now holds Back (⌘[) and Forward
+(⌘]) above the ⌘1–⌘4 destinations, through the same `LibraryCommandActions`
+focused value, and enables each from `DetailNavigation.canStep`; the menu owns
+the shortcuts and the meeting chevrons call the same history. The chevrons stay
+on the meeting only, because the board draws them nowhere else.
+
+Rows of tabs built from buttons (`PVSegmentedControl`, the margin and recording
+assist tabs, Ask's sources and the summary gutter) were reachable with Tab and
+Space but ignored the arrow keys. `pvArrowKeySelection` makes the row one focus
+stop, like a native segmented control, and moves the selection one segment per
+arrow (left and up go back, right and down go on, flipped horizontally in
+right-to-left layouts), stopping at either end. The row uses the `.activate`
+focus interaction, so as natively Tab reaches it only with Keyboard Navigation on
+and a click never takes the keyboard from a text field such as Ask's question.
+Its buttons opt out of focus with `pvSegmentButton()` and keep their
+identifiers and selected trait for VoiceOver. Keyboard Navigation is a global
+preference AppKit does not read from launch arguments, so the UI runner enables
+and restores it for the arrow-key journey as it does for the receipt-focus one.

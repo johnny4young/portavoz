@@ -113,6 +113,10 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         test_id("MeetingChromeUITests", "testMeetingToolbarWalksHistoryUnderABreadcrumb"),
         test_id("MeetingChromeUITests", "testMeetingToolbarFitsTheNarrowDarkWindow"),
     ),
+    "window-navigation": (
+        test_id("WindowNavigationUITests", "testBackAndForwardWalkEverySection"),
+        test_id("WindowNavigationUITests", "testArrowKeysMoveTheSegmentedSelection"),
+    ),
     "meeting-performance": (
         test_id("MeetingDetailUITests", "testTwentyThousandSegmentDetailRendersFromDisposableScaleFixture"),
     ),
@@ -386,6 +390,7 @@ FEATURE_TIERS: dict[str, int] = {
     "settings-standing-skills": 2,
     "settings-transfer": 2,
     "settings-voice": 2,
+    "window-navigation": 1,
 }
 
 # What a 9:30 job typically leaves for tests after a view change. The canaries must fit it, and
@@ -465,6 +470,7 @@ FEATURE_SOURCE_SENTINELS: dict[str, str] = {
     "meeting-performance": "Sources/portavoz-app/MeetingDetailPerformanceTrace.swift",
     "meeting-export": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
     "meeting-chrome": "Sources/portavoz-app/MeetingDetailBreadcrumbBar.swift",
+    "window-navigation": "Sources/portavoz-app/LibraryCommands.swift",
     "meeting-recap": "Sources/portavoz-app/MeetingDetailActionSection.swift",
     "meeting-naming": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
     "meeting-processing": "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
