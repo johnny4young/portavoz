@@ -340,8 +340,14 @@ def app_features(filename: str) -> set[str]:
         # disposable shell. Its safe real-app canary is the existing explicit
         # sync opt-in/existing-library Settings journey.
         return {"production-sync"}
-    if lowered in {"meetingdetailbreadcrumbbar.swift", "detailnavigationhistory.swift"}:
+    if lowered == "meetingdetailbreadcrumbbar.swift":
         return {"meeting-chrome"}
+    if lowered == "detailnavigationhistory.swift":
+        return {"meeting-chrome", "window-navigation"}
+    if lowered == "librarycommands.swift":
+        return {"library", "window-navigation"}
+    if lowered == "pvsegmentedcontrol.swift":
+        return {"ask", "commitment-radar", "insights", "meeting-translation", "window-navigation"}
     if lowered == "pvtitlebar.swift":
         # Title-bar metrics shared by Today and the meeting page.
         return {"home", "meeting-chrome"}
@@ -353,8 +359,8 @@ def app_features(filename: str) -> set[str]:
         # Root composition changes can affect every destination, but one
         # deterministic canary per route is sufficient; do not rerun all
         # feature permutations merely because a route was added or wired.
-        # It also presents the legacy dictation notice.
-        return {"background-work", "main-shell", "dictation", "meeting-chrome"}
+        # It also presents the legacy dictation notice and wires the menu's Back and Forward.
+        return {"background-work", "main-shell", "dictation", "meeting-chrome", "window-navigation"}
     if lowered == "settingsview.swift":
         # Hosts the legacy dictation data section.
         return {"settings-navigation", "dictation"}

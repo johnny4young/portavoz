@@ -199,55 +199,7 @@ struct PVCardCaption: View {
     }
 }
 
-// MARK: Segmented control and checkbox
-
-struct PVSegment<Value: Hashable>: Identifiable {
-    let value: Value
-    let title: String
-    let accessibilityIdentifier: String
-
-    var id: Value { value }
-}
-
-/// Tabs on a tinted track; the selected segment is raised. Each segment is
-/// its own button so feature tests can address it by identifier.
-struct PVSegmentedControl<Value: Hashable>: View {
-    let segments: [PVSegment<Value>]
-    @Binding var selection: Value
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(segments) { segment in
-                segmentButton(segment)
-            }
-        }
-        .padding(2)
-        .background(PVDesign.line, in: RoundedRectangle(cornerRadius: PVDesign.radiusSmall))
-        .accessibilityElement(children: .contain)
-    }
-
-    private func segmentButton(_ segment: PVSegment<Value>) -> some View {
-        let selected = segment.value == selection
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        return Button {
-            selection = segment.value
-        } label: {
-            Text(segment.title)
-                .font(.callout.weight(.semibold))
-                .lineLimit(1)
-                .foregroundStyle(selected ? PVDesign.ink : PVDesign.ink2)
-                .padding(.horizontal, 11)
-                .frame(minHeight: 24)
-                .background {
-                    if selected { PVRaisedSurface(cornerRadius: 6) }
-                }
-                .contentShape(shape)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(segment.accessibilityIdentifier)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
+// MARK: Checkbox
 
 /// A 15 pt rounded box: ink outline, ink fill with a paper tick when on.
 struct PVCheckboxToggleStyle: ToggleStyle {

@@ -3413,7 +3413,8 @@ launch-agent-host accessibility/viewport and runtime findings; local green
 evidence does not erase them, retries are not acceptance, and a separate
 bounded portability repair remains required.
 
-Full suites and the dedicated receipt-focus journey snapshot the host's global
+Full suites, the dedicated receipt-focus journey and the segmented-control
+arrow-key journey snapshot the host's global
 `AppleKeyboardUIMode`, enable Keyboard Navigation for the test process, and
 restore either the exact prior integer or the absence of the key through a
 shell trap, including an ordinary test failure. Unrelated scoped runs never

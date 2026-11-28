@@ -432,9 +432,11 @@ private extension MeetingGeneratedDocumentSection {
     /// what the lede column shows.
     var gutter: some View {
         VStack(alignment: .trailing, spacing: 3) {
-            ForEach(documentSegments) { segment in
-                gutterButton(segment)
-            }
+            documentTabs(VStack(alignment: .trailing, spacing: 3) {
+                ForEach(documentSegments) { segment in
+                    gutterButton(segment)
+                }
+            })
             // Badge and menus share a line when it fits, so the gutter stays near the lede's height.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) { summaryBadge; documentMenus }
@@ -448,9 +450,11 @@ private extension MeetingGeneratedDocumentSection {
     /// The same gutter on one line above the lede, wrapping its counts onto
     /// a second line before anything truncates.
     var gutterRow: some View {
-        let counts = ForEach(documentSegments) { segment in
-            gutterButton(segment)
-        }
+        let counts = documentTabs(HStack(alignment: .firstTextBaseline, spacing: 14) {
+            ForEach(documentSegments) { segment in
+                gutterButton(segment)
+            }
+        })
         let trailing = HStack(spacing: 8) {
             summaryBadge
             documentMenus
@@ -462,7 +466,7 @@ private extension MeetingGeneratedDocumentSection {
                 trailing
             }
             VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 14) { counts }
+                counts
                 trailing
             }
         }
@@ -512,6 +516,10 @@ private extension MeetingGeneratedDocumentSection {
         .accessibilityIdentifier("detail-summary-detail-menu")
     }
 
+    func documentTabs(_ row: some View) -> some View {
+        row.pvArrowKeySelection(documentSegments.map(\.value), selection: tabSelection) { tabSelection = $0 }
+    }
+
     func gutterButton(_ segment: PVSegment<Int>) -> some View {
         let selected = segment.value == tabSelection
         return Button {
@@ -531,6 +539,7 @@ private extension MeetingGeneratedDocumentSection {
             }
         }
         .buttonStyle(.plain)
+        .pvSegmentButton()
         .accessibilityIdentifier(segment.accessibilityIdentifier)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

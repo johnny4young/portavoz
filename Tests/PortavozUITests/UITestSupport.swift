@@ -66,22 +66,31 @@ extension XCUIApplication {
         let target = control(withIdentifier: section == .summary ? "detail-header-section" : "detail-transcript-title")
         let page = control(withIdentifier: "detail-page-scroll")
         guard target.waitForExistenceFast(timeout: timeout), page.exists else { return false }
-        let viewport = page.frame
-        // One scroll past the page top (it clamps there), or one that lifts the transcript
-        // title near it so its first rows are in view; then confirm it settled.
-        let delta = viewport.minY + (section == .summary ? 48 : 16) - target.frame.minY
-        if section == .transcript || !viewport.contains(target.frame), abs(delta) >= 1 {
-            page.scroll(byDeltaX: 0, deltaY: delta)
-            // macOS 26 can keep hit-testing the pre-scroll page until the resting pointer moves.
-            target.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: 8)).hover()
+        guard section == .summary else {
+            // Lift the transcript title near the top so its first rows are in view.
+            scrollPage(page, by: page.frame.minY + 16 - target.frame.minY, hovering: target)
+            guard target.waitForStableFrame(timeout: 2) else { return false }
+            return page.frame.contains(target.frame)
+                || target.revealVertically(in: page, maxScrolls: 12, maximumStep: 800)
         }
-        guard target.waitForStableFrame(timeout: 2) else { return false }
-        // A header with many voices can be taller than the page; its top is enough.
-        if section == .summary {
-            return target.frame.minY >= page.frame.minY - 1 && target.frame.minY < page.frame.maxY
+        // One scroll past the page top clamps there, but a synthesized scroll can fall short.
+        for _ in 0..<3 {
+            if !page.frame.contains(target.frame) {
+                scrollPage(page, by: page.frame.minY + 48 - target.frame.minY, hovering: target)
+            }
+            guard target.waitForStableFrame(timeout: 2) else { return false }
+            // A header with many voices can be taller than the page; its top is enough.
+            if target.frame.minY >= page.frame.minY - 1 && target.frame.minY < page.frame.maxY { return true }
         }
-        return page.frame.contains(target.frame)
-            || target.revealVertically(in: page, maxScrolls: 12, maximumStep: 800)
+        return false
+    }
+
+    @MainActor
+    private func scrollPage(_ page: XCUIElement, by delta: CGFloat, hovering target: XCUIElement) {
+        guard abs(delta) >= 1 else { return }
+        page.scroll(byDeltaX: 0, deltaY: delta)
+        // macOS 26 can keep hit-testing the pre-scroll page until the resting pointer moves.
+        target.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: 8)).hover()
     }
 
     /// The host may be either appearance; the dark flag is honoured only by

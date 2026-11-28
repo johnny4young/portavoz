@@ -74,8 +74,8 @@ struct MeetingDetailBreadcrumbBar: View {
         let origin = navigation.history.origin
         let layout = MeetingDetailBreadcrumbLayout(frame: measured, origin: origin.section.title, title: title)
         HStack(spacing: 2) {
-            chevron(.back, symbol: "chevron.left", label: "Back", id: "detail-back", key: "[")
-            chevron(.forward, symbol: "chevron.right", label: "Forward", id: "detail-forward", key: "]")
+            chevron(.back, symbol: "chevron.left", label: "Back", id: "detail-back")
+            chevron(.forward, symbol: "chevron.right", label: "Forward", id: "detail-forward")
             HStack(spacing: MeetingDetailBreadcrumbLayout.separatorSpacing) {
                 Button(origin.section.title) { open(origin.route) }
                     .buttonStyle(.plain)
@@ -101,9 +101,9 @@ struct MeetingDetailBreadcrumbBar: View {
         .fixedSize()
     }
 
+    /// ⌘[ and ⌘] belong to the View menu, so they work from every section.
     private func chevron(
-        _ direction: DetailNavigationHistory.Direction, symbol: String, label: String, id: String,
-        key: KeyEquivalent
+        _ direction: DetailNavigationHistory.Direction, symbol: String, label: String, id: String
     ) -> some View {
         let enabled = navigation.canStep(direction, from: current)
         return Button { step(direction) } label: {
@@ -112,7 +112,6 @@ struct MeetingDetailBreadcrumbBar: View {
         .buttonStyle(.plain)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
-        .keyboardShortcut(key, modifiers: .command)
         .help(L10n.text(label))
         .accessibilityLabel(L10n.text(label))
         .accessibilityIdentifier(id)

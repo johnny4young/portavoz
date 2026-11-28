@@ -1102,6 +1102,7 @@ class UITestScopeTests(unittest.TestCase):
         expected.update(FEATURE_TESTS["background-work"])
         expected.update(FEATURE_TESTS["dictation"])
         expected.update(FEATURE_TESTS["meeting-chrome"])
+        expected.update(FEATURE_TESTS["window-navigation"])
         self.assertEqual(set(selection.tests), expected)
         self.assertEqual(selection.locales, ("en",))
         self.assertLess(len(selection.tests), len(ALL_TESTS))

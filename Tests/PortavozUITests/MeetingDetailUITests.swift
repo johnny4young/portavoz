@@ -91,15 +91,14 @@ final class MeetingDetailUITests: PortavozUITestCase {
 
     @MainActor
     private func resetEvidenceNavigation(
-        chapter: XCUIElement,
-        playbackToggle: XCUIElement,
-        in app: XCUIApplication
+        chapter: XCUIElement, playbackToggle: XCUIElement, in app: XCUIApplication
     ) throws {
         if !(chapter.exists && chapter.isHittable) { selectRailTab("marginalia", in: app) } // one column hides it
-        XCTAssertTrue(chapter.waitForHittable(timeout: 5))
-        chapter.click()
-        XCTAssertTrue(playbackToggle.waitForHittable(timeout: 5))
-        playbackToggle.click()
+        // The cited line starts three seconds in, so skip back after a pause that may land on it.
+        for control in [chapter, playbackToggle, app.buttons["player-skip-back"]] {
+            XCTAssertTrue(control.waitForHittable(timeout: 5))
+            control.click()
+        }
         XCTAssertTrue(
             try waitForEvidenceNavigation(in: app, selected: false),
             "reset must leave the cited timestamp AND deselect the source row")

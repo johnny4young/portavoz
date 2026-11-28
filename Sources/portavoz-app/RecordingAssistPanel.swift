@@ -196,9 +196,12 @@ private struct RecordingAskedYouHeader: View {
 private extension RecordingAssistPanel {
     var tabBar: some View {
         HStack(spacing: 14) {
-            ForEach(RecordingAssistTab.allCases) { candidate in
-                tabButton(candidate)
+            HStack(spacing: 14) {
+                ForEach(RecordingAssistTab.allCases) { candidate in
+                    tabButton(candidate)
+                }
             }
+            .pvArrowKeySelection(RecordingAssistTab.allCases, selection: tab) { controller.selectedAssistTab = $0 }
             Spacer(minLength: 0)
             RecordingApuntadorStateChip(
                 state: apuntadorState,
@@ -240,6 +243,7 @@ private extension RecordingAssistPanel {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .pvSegmentButton()
         .foregroundStyle(isActive ? AnyShapeStyle(PVDesign.ink) : AnyShapeStyle(.ink3))
         .accessibilityIdentifier("recording-assist-tab-\(candidate.rawValue)")
         .accessibilityAddTraits(isActive ? .isSelected : [])

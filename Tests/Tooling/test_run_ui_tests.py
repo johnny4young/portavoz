@@ -384,6 +384,25 @@ class RunUITestsTests(unittest.TestCase):
             ],
         )
 
+    def test_segmented_arrow_journey_enables_keyboard_navigation(self):
+        for selector in (
+            "PortavozUITests/WindowNavigationUITests/testArrowKeysMoveTheSegmentedSelection",
+            "PortavozUITests/WindowNavigationUITests",
+            "",
+        ):
+            with self.subTest(selector=selector):
+                result, _ = self.run_runner(selector)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    self.defaults_calls,
+                    [
+                        "read -g AppleKeyboardUIMode",
+                        "write -g AppleKeyboardUIMode -int 3",
+                        "write -g AppleKeyboardUIMode -int 0",
+                    ],
+                )
+
     def test_complete_suite_removes_keyboard_mode_when_it_was_absent(self):
         result, _ = self.run_runner("", initial_keyboard_mode=None)
 
