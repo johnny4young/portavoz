@@ -2324,7 +2324,8 @@ The same write prunes every source whose event started more than one day before
 `at`.
 `previousMeetingOccurrence(eventID:title:before:)` returns the most recent live
 meeting started in the 180 days before the date and ended by it that carries the
-event's identifier in `meeting.calendarEventID` (D683); without one, or with an
+event's identifier in `meeting.calendarEventID` (D683), unless a newer unlinked
+meeting matches the title below; without one, or with an
 invalid identifier, it returns the most recent such meeting, linked or not, whose title equals the event's
 under `MeetingBriefLines.titleKey` (case, diacritics and spacing folded in
 Swift, because SQLite cannot fold diacritics, and the leading ISO date of an

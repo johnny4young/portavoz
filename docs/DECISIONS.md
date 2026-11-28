@@ -23957,8 +23957,10 @@ link when the recording or the event was renamed, and borrowed another series'
 meeting when two series shared a title. A recording started from a calendar
 event now stores the event's identifier in `meeting.calendarEventID` (v65,
 nullable). The previous occurrence is the most recent ended meeting carrying the
-event's identifier, because recurring occurrences share it; without one, the
-title rule still applies to every meeting, including meetings linked to another
+event's identifier, because recurring occurrences share it, unless a newer
+meeting without an identifier has the event's title: that one was started
+outside the calendar (hotkey, menu bar, call nudge) and is the later
+occurrence. Without a linked meeting, the title rule still applies to every meeting, including meetings linked to another
 event: a weekly meeting created as single events gets a new identifier each
 week, and EventKit can reissue identifiers after a full calendar sync. Meetings
 recorded before this change keep matching by title.

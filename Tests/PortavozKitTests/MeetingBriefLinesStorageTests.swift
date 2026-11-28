@@ -448,23 +448,26 @@ final class MeetingBriefLinesStorageTests: XCTestCase {
     }
 
     func testPreviousOccurrenceFollowsTheEventIdentifierBeforeTheTitle() async throws {
+        func lookup(_ event: String, _ title: String) async throws -> MeetingID? {
+            try await store.previousMeetingOccurrence(eventID: event, title: title, before: eventStart)
+        }
         let renamed = try await pastMeeting("Kickoff notes", daysAgo: 7, event: eventID)
-        _ = try await pastMeeting("Weekly sync", daysAgo: 3, event: "event-other-series")
-        let untagged = try await pastMeeting("Weekly sync", daysAgo: 2)
+        let otherSeries = try await pastMeeting("Weekly sync", daysAgo: 3, event: "event-other-series")
+        _ = try await pastMeeting("Weekly sync", daysAgo: 9)
         _ = try await pastMeeting("Kickoff notes", daysAgo: 0.001, event: eventID, ended: false)
         let deleted = try await pastMeeting("Weekly sync", daysAgo: 1, event: eventID)
         try await store.delete(deleted.id)
 
-        let linked = try await store.previousMeetingOccurrence(
-            eventID: eventID, title: "Weekly sync", before: eventStart)
-        let unlinked = try await store.previousMeetingOccurrence(
-            eventID: "event-never-recorded", title: "Weekly sync", before: eventStart)
-        let invalid = try await store.previousMeetingOccurrence(
-            eventID: " ", title: "Kickoff notes", before: eventStart)
-
-        XCTAssertEqual(linked, renamed.id, "the identifier wins over a newer same-title meeting")
-        XCTAssertEqual(unlinked, untagged.id, "without a linked meeting the title still matches")
+        let linked = try await lookup(eventID, "Weekly sync")
+        let unlinkedEvent = try await lookup("event-never-recorded", "Weekly sync")
+        let invalid = try await lookup(" ", "Kickoff notes")
+        XCTAssertEqual(linked, renamed.id, "a renamed linked meeting beats older and other series' same-title ones")
+        XCTAssertEqual(unlinkedEvent, otherSeries.id, "without a linked meeting the title still matches")
         XCTAssertEqual(invalid, renamed.id, "an invalid identifier falls back to the title")
+
+        let hotkeyStart = try await pastMeeting("Weekly sync", daysAgo: 2)
+        let newer = try await lookup(eventID, "Weekly sync")
+        XCTAssertEqual(newer, hotkeyStart.id, "a newer unlinked same-title meeting is the later occurrence")
     }
 
     func testLinkingRejectsInvalidIdentifiersAndTombstones() async throws {

@@ -9,36 +9,42 @@ extension MeetingStore {
     static let meetingBriefSourceRetention: TimeInterval = 86_400
 
     /// The most recent live meeting that ended by `date` and was recorded from
-    /// the event `eventID`, else the most recent one whose title equals `title`
-    /// ignoring case, diacritics and spacing. Ending by the event's start keeps
-    /// an ongoing event's own recording out.
+    /// the event `eventID`, unless a newer unlinked one has the same title (a
+    /// start outside the calendar); without a linked one, the most recent
+    /// meeting with the same title. Titles compare ignoring case, diacritics
+    /// and spacing. Ending by the event's start keeps an ongoing event's own
+    /// recording out.
     public func previousMeetingOccurrence(
         eventID: String, title: String, before date: Date
     ) async throws -> MeetingID? {
         let earliest = date.addingTimeInterval(-Self.meetingBriefOccurrenceWindow)
         let live = "deletedAt IS NULL AND endedAt <= ? AND startedAt < ? AND startedAt >= ?"
         let id: String? = try await database.read { db in
-            let window: StatementArguments = [date, date, earliest]
-            if let linked = try String.fetchOne(
+            var arguments: StatementArguments = [date, date, earliest]
+            let linked = try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT id FROM meeting WHERE calendarEventID = ? AND \(live)
+                    SELECT id, startedAt FROM meeting WHERE calendarEventID = ? AND \(live)
                     ORDER BY startedAt DESC, id LIMIT 1
                     """,
-                arguments: [eventID] + window) {
-                return linked
-            }
+                arguments: [eventID] + arguments)
             let key = MeetingBriefLines.titleKey(title)
-            guard !key.isEmpty else { return nil }
+            guard !key.isEmpty else { return linked?["id"] }
+            // Beside a linked meeting, other events' meetings are other series.
+            var newer = ""
+            if let linked {
+                newer = "AND calendarEventID IS NULL AND startedAt > ?"
+                arguments += [linked["startedAt"] as Date]
+            }
             // SQLite cannot fold diacritics, so the bounded window is compared here.
             let rows = try Row.fetchCursor(
                 db,
-                sql: "SELECT id, title FROM meeting WHERE \(live) ORDER BY startedAt DESC, id LIMIT 2000",
-                arguments: window)
+                sql: "SELECT id, title FROM meeting WHERE \(live) \(newer) ORDER BY startedAt DESC, id LIMIT 2000",
+                arguments: arguments)
             while let row = try rows.next() {
                 if MeetingBriefLines.titleKey(row["title"]) == key { return row["id"] }
             }
-            return nil
+            return linked?["id"]
         }
         return try id.map { MeetingID(rawValue: try PersistedIdentity.required($0, table: "meeting", column: "id")) }
     }
