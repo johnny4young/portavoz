@@ -388,7 +388,7 @@ class RunUITestsTests(unittest.TestCase):
         for selector in (
             "PortavozUITests/WindowNavigationUITests/testArrowKeysMoveTheSegmentedSelection",
             "PortavozUITests/WindowNavigationUITests",
-            "PortavozUITests",
+            "",
         ):
             with self.subTest(selector=selector):
                 result, _ = self.run_runner(selector)

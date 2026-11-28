@@ -14,6 +14,11 @@ final class WindowNavigationUITests: PortavozUITestCase {
         XCTAssertTrue(today.waitForExistenceFast(timeout: 10))
         typeKey("3", modifierFlags: .command, in: app)
         XCTAssertTrue(insights.waitForExistenceFast(timeout: 10))
+        // A single step already enables Back, then Forward.
+        typeKey("[", modifierFlags: .command, in: app)
+        XCTAssertTrue(today.waitForExistenceFast(timeout: 10), "back after one navigation")
+        typeKey("]", modifierFlags: .command, in: app)
+        XCTAssertTrue(insights.waitForExistenceFast(timeout: 10), "forward after one step back")
         typeKey("4", modifierFlags: .command, in: app)
         XCTAssertTrue(radar.waitForExistenceFast(timeout: 10))
 
