@@ -218,10 +218,6 @@ public final class MeetingPlayer {
         outsideFocusRanges = Self.normalizeRanges(ranges)
     }
 
-    public func skip(by seconds: TimeInterval) {
-        seek(to: currentTime + seconds)
-    }
-
     public func play() {
         guard !isInvalidated else { return }
         guard player.currentItem?.status != .failed else {

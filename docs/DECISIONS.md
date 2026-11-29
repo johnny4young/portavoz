@@ -24111,3 +24111,23 @@ the rebuild takes 1 000 writes and 114 s in the background, holding the writer
 write would hold it about half a second each time.
 `VoiceColumnsRebuildBenchmarkTests` keeps the run behind
 `PORTAVOZ_VOICE_COLUMNS_REBUILD_BENCHMARK=1`.
+
+## D689 — Heard needs listening through to the end; a focus never plays dead time
+
+A meeting counted as heard whenever playback reached its end, so dragging to
+the last seconds or letting one focused voice run out marked it heard and took
+it off Today's Pick up. An end is now heard only when no voice is focused and
+the unfocused listening that reached it began at least min(60 s, half the
+meeting) earlier. A jump back keeps that run, a jump forward or a voice focus
+starts a new one, and resuming a saved position continues it, because a saved
+position only exists after listening. An end that is not heard saves position
+0 like any end, so the meeting reads as unheard rather than stopped near the
+end.
+
+A voice focus skips the transcript's dead time inside the voice's turns as well
+as everything outside them, whatever Skip silence says: a turn runs until
+another voice speaks, so it can span a long silence. Compressing or trimming
+the audio opens the new player where the replaced one stood, even when that
+spot was browsed and never played; leaving the meeting forgets it, so
+reopening still returns to the last listened position.
+

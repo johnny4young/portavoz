@@ -2399,7 +2399,7 @@ up.
 ### Playback position (schema v63, D653)
 
 `meetingPlaybackPosition` keeps one row per meeting the user has listened to:
-the position in seconds, `heardAt` once playback has run to the end, and
+the position in seconds, `heardAt` once playback has been heard to the end (D689), and
 `updatedAt`. A meeting without a row has never been played.
 `savePlaybackPosition(_:)` upserts the row; the last write wins whatever its
 clock, so callers save in order, and `heardAt` is kept once set. `playbackPositions(for:)` reads any set of

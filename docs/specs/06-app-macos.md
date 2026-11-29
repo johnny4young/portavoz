@@ -2383,7 +2383,9 @@ clicking one seeks to the chapter, and the titles are hidden from VoiceOver
 because Marginalia's chapter list is the accessible jump. Click or drag on the
 strip seeks; the strip is one adjustable element, "Playback position"
 (`player-strip`), valued with the clock and stepping 10 s. While Only my
-voice or a Voices-table Only plays one voice, the strip draws only that voice.
+voice or a Voices-table Only plays one voice, the strip draws only that voice
+and playback skips the rest plus the dead time inside that voice's turns, so a
+focus never plays silence even with Skip silence off (D689).
 Under the scrubber, the one-row transport is play/pause (a 34 pt ink disc), back/forward 15 s (`player-skip-back`, `player-skip-forward`),
 current time in ink with equal digit cells (`DisplayTimeText`, never the red
 `now` tone, which is reserved for live status) over the total in ink 3, a
@@ -2402,13 +2404,18 @@ label), then the clock shrinks and speed becomes its glyph (its rate stays in
 the accessibility value).
 The readout fills what the controls leave and never decides which variant fits. Meeting Detail reopens at the position where listening
 stopped (D653): before preparing playback the model reads the saved position
-(or the one it saved last, ahead of a write still in flight) and seeks there
-unless it is within a second of either end; a pending route seek (a citation,
+(or the one it saved last, ahead of a write still in flight) and resumes there
+unless it is within a second of either end; after compressing or trimming the
+audio the new player opens where the replaced one stood, listened to or not; a pending route seek (a citation,
 search hit or brief line) is applied afterwards and wins. The application
 session reports a checkpoint on pause, one second after the last seek or skip,
-every 10 s of playback, on reaching the end (position 0, heard) and when the
+every 10 s of playback, on reaching the end (position 0) and when the
 route closes or the audio is prepared again; nothing is reported until the user
 has pressed play, so opening or browsing a meeting never records listening.
+An end counts as heard only when no voice is focused and the unfocused listening
+that reached it started at least min(60 s, half the meeting) before the end: a
+jump back keeps that run, a jump forward or a focus starts a new one, and
+resuming a saved position continues it (D689).
 Saves run one after another, so the last checkpoint is the one stored;
 they are optional, so a failed read or write leaves playback as it was.
 Quitting the app can lose up to the last 10 s of listening. A phrase ending exactly at the audio duration remains speech and prevents

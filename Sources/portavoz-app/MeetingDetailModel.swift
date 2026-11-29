@@ -88,7 +88,7 @@ final class MeetingDetailModel {
     /// if this route instance appears again.
     func invalidatePlayback() {
         audioCompressionAdmission.invalidate()
-        state.playback?.session.invalidate()
+        playbackResume.close(state.playback?.session)
         state.playback = nil
         playbackDirectoryAttempt = nil
     }
@@ -772,7 +772,7 @@ private extension MeetingDetailModel {
         let previous = state.playback
         state.playback = nil
         playbackDirectoryAttempt = nil
-        previous?.session.invalidate()
+        playbackResume.close(previous?.session, reloading: true)
         await loadPlayback()
     }
 }
