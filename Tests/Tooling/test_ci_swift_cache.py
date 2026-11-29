@@ -81,6 +81,10 @@ class SwiftCacheIdentityTests(unittest.TestCase):
         changed = {**cache.BUILD_CONTRACT, "flags": ()}
         with patch.object(cache, "BUILD_CONTRACT", changed):
             self.assertNotEqual(cache.cache_prefix(self.root, "build-and-test"), baseline)
+        ios_baseline = cache.cache_prefix(self.root, "ios-portability")
+        for field, value in (("flags", ()), ("triple", "x86_64-apple-ios26.0-simulator"), ("targets", ("PortavozCore",))):
+            with self.subTest(ios_field=field), patch.object(cache, "IOS_BUILD_CONTRACT", {**cache.IOS_BUILD_CONTRACT, field: value}):
+                self.assertNotEqual(cache.cache_prefix(self.root, "ios-portability"), ios_baseline)
 
     def test_editing_a_workflow_or_script_keeps_the_seed(self):
         baseline = self.key()
@@ -100,6 +104,11 @@ class SwiftCacheIdentityTests(unittest.TestCase):
         self.assertIn('swift build --build-tests ${build[@]+"${build[@]}"}',
                       (ROOT / "scripts/run-swift-tests.sh").read_text())
         self.assertIn(f"flags=({flags})\n", (ROOT / "scripts/build-ui-host-products.sh").read_text())
+        ios_runner = (ROOT / "scripts/check-ios-portability.sh").read_text()
+        self.assertIn(f'triple="{cache.IOS_BUILD_CONTRACT["triple"]}"', ios_runner)
+        self.assertIn(f'targets=({" ".join(cache.IOS_BUILD_CONTRACT["targets"])})', ios_runner)
+        for flag in cache.IOS_BUILD_CONTRACT["flags"]:
+            self.assertIn(flag, ios_runner)
 
     def test_the_ui_lane_restores_the_seed_exactly_as_build_and_test_does(self):
         def restore_steps(job):
@@ -142,13 +151,14 @@ class SwiftCacheIdentityTests(unittest.TestCase):
             self.assertNotEqual(self.key(), baseline)
 
     def test_each_tool_and_sdk_identity_invalidates_the_key(self):
-        baseline = self.key()
-        for changed in cache.COMMANDS:
-            with self.subTest(command=changed), patch.object(
-                cache, "command_output",
-                side_effect=lambda command: "changed" if command == changed else " ".join(command),
-            ):
-                self.assertNotEqual(self.key(), baseline)
+        for lane, commands in (("build-and-test", cache.COMMANDS), ("ios-portability", cache.IOS_COMMANDS)):
+            baseline = self.key(lane=lane)
+            for changed in commands:
+                with self.subTest(lane=lane, command=changed), patch.object(
+                    cache, "command_output",
+                    side_effect=lambda command: "changed" if command == changed else " ".join(command),
+                ):
+                    self.assertNotEqual(self.key(lane=lane), baseline)
 
     def test_workspace_path_cannot_reuse_absolute_compiler_state(self):
         baseline = self.key()
@@ -177,7 +187,10 @@ class SwiftCacheIdentityTests(unittest.TestCase):
 
     def test_unknown_lane_and_missing_developer_directory_are_rejected(self):
         with self.assertRaises(ValueError):
-            self.key("ios-portability")
+            self.key("unknown-lane")
+        ios_key = self.key("ios-portability")
+        self.assertRegex(ios_key, r"^swift-build-v3-ios-portability-[a-f0-9]{64}-[a-f0-9]{16}-[0-9a-f]{40}$")
+        self.assertNotEqual(ios_key, self.key("build-and-test"))
         with patch.dict(os.environ, {"DEVELOPER_DIR": ""}):
             with self.assertRaises(ValueError):
                 self.key()
@@ -232,14 +245,19 @@ class SwiftCacheWorkflowTests(unittest.TestCase):
             with self.subTest(lane=lane):
                 job = self.jobs[lane]
                 steps = job.split("      - ")[1:]
-                compile_steps = [step for step in steps if "run: scripts/run-swift-tests.sh" in step]
+                expected_path = ".build/ios-portability" if lane == "ios-portability" else ".build"
+                expected_run = ("run: scripts/check-ios-portability.sh"
+                                if lane == "ios-portability"
+                                else "run: scripts/run-swift-tests.sh")
+                compile_steps = [step for step in steps if expected_run in step]
                 self.assertEqual(len(compile_steps), 1)
                 self.assertNotIn("if:", compile_steps[0])
                 self.assertNotIn("continue-on-error:", compile_steps[0])
                 self.assertNotIn("--skip-build", compile_steps[0])
-                # Only the PR scope can narrow the run; main and manual runs leave it empty.
-                self.assertIn("PORTAVOZ_SWIFT_TEST_SCOPE: ${{ needs.scope.outputs.swift_filter }}", compile_steps[0])
-                self.assertNotIn("--filter", compile_steps[0])
+                if lane == "build-and-test":
+                    # Only the PR scope can narrow the run; main and manual runs leave it empty.
+                    self.assertIn("PORTAVOZ_SWIFT_TEST_SCOPE: ${{ needs.scope.outputs.swift_filter }}", compile_steps[0])
+                    self.assertNotIn("--filter", compile_steps[0])
                 identity = next(step for step in steps if "id: swift_cache_key" in step)
                 self.assertIn(f'--lane {lane} --commit "$GITHUB_SHA"', identity)
                 restore = next(step for step in steps if "actions/cache/restore@" in step)
@@ -250,19 +268,24 @@ class SwiftCacheWorkflowTests(unittest.TestCase):
                 self.assertIn('SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"', restore)
                 self.assertEqual(job.count("restore-keys:"), 1)
                 self.assertNotIn("enableCrossOsArchive", job)
-                self.assertEqual(job.count("          path: .build\n"), 2)
-                self.assertEqual(job.count("key: ${{ steps.swift_cache_key.outputs.key }}"), 2)
+                expected_key = (
+                    "${{ steps.swift_cache_key.outputs.graph_prefix }}${{ steps.swift_cache_key.outputs.bucket }}"
+                    if lane == "ios-portability"
+                    else "${{ steps.swift_cache_key.outputs.key }}"
+                )
+                self.assertEqual(job.count(f"          path: {expected_path}\n"), 2)
+                self.assertEqual(job.count(f"key: {expected_key}"), 2)
                 save = next(step for step in steps if "actions/cache/save@" in step)
                 self.assertIn("if: steps.swift_cache_size.outputs.save == 'true'", save)
                 self.assertNotIn("always()", job)
-                self.assertLess(job.index("run: scripts/run-swift-tests.sh"), job.index("id: swift_cache_size"))
+                self.assertLess(job.index(expected_run), job.index("id: swift_cache_size"))
                 self.assertLess(job.index("id: swift_cache_size"), job.index("actions/cache/save@"))
                 freshness = next(step for step in steps if 'ci_swift_source_stamps.py restore' in step)
                 self.assertIn("if: steps.swift_cache.outputs.cache-matched-key != ''", freshness)
-                self.assertLess(job.index('ci_swift_source_stamps.py restore'), job.index('run: scripts/run-swift-tests.sh'))
+                self.assertLess(job.index('ci_swift_source_stamps.py restore'), job.index(expected_run))
                 snapshot = next(step for step in steps if 'ci_swift_source_stamps.py snapshot' in step)
                 self.assertIn(MAIN_ONLY, snapshot)
-                self.assertLess(job.index('run: scripts/run-swift-tests.sh'), job.index('ci_swift_source_stamps.py snapshot'))
+                self.assertLess(job.index(expected_run), job.index('ci_swift_source_stamps.py snapshot'))
                 self.assertLess(job.index('ci_swift_source_stamps.py snapshot'), job.index('actions/cache/save@'))
 
     def test_actual_size_gate_does_not_save_oversize_or_failed_measurements(self):
@@ -288,6 +311,18 @@ class SwiftCacheWorkflowTests(unittest.TestCase):
                     self.assertNotIn("build cold", result.stdout)
                     self.assertEqual("::warning title=Swift cache too large::" in result.stdout,
                                      status == 0 and not admitted)
+            # Custom path + custom KiB limit (used by ios-portability) and invalid-limit rejection.
+            output = root / "output-ios"
+            output.write_text("")
+            env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", SIZE="2097153", DU_EXIT="0", GITHUB_OUTPUT=str(output))
+            over = subprocess.run([str(ROOT / "scripts/check-swift-cache-size.sh"), ".build/ios-portability", "2097152"],
+                                  env=env, capture_output=True, text=True, timeout=5)
+            self.assertEqual(over.returncode, 0)
+            self.assertEqual(output.read_text(), "")
+            self.assertIn("::warning title=Swift cache too large::", over.stdout)
+            bad = subprocess.run([str(ROOT / "scripts/check-swift-cache-size.sh"), ".build", "2G"],
+                                 env=env, capture_output=True, text=True, timeout=5)
+            self.assertEqual(bad.returncode, 64)
 
     def test_only_main_pushes_can_produce_a_cache_seed(self):
         for lane in cache.LANES:
@@ -306,6 +341,12 @@ class SwiftCacheWorkflowTests(unittest.TestCase):
             step = self.jobs[lane].split("      - name: Verify cached source freshness\n", 1)[1].split("      - name:", 1)[0]
             self.assertNotIn("continue-on-error", step)
             shell = textwrap.dedent(step.split("        run: |\n", 1)[1])
+            cache_dir = ".build/ios-portability" if lane == "ios-portability" else ".build"
+            expected_swift_args = (
+                "package --disable-default-traits --only-use-versions-from-resolved-file --scratch-path .build/ios-portability resolve"
+                if lane == "ios-portability"
+                else "package resolve"
+            )
             for status in (0, 1):
                 with self.subTest(lane=lane, status=status), tempfile.TemporaryDirectory() as directory:
                     root = Path(directory)
@@ -313,20 +354,21 @@ class SwiftCacheWorkflowTests(unittest.TestCase):
                     binary.mkdir()
                     (binary / "python3").write_text('#!/bin/sh\nexit "$RESTORE_EXIT"\n')
                     (binary / "python3").chmod(0o755)
-                    (binary / "swift").write_text('#!/bin/sh\n[ "$*" = "package resolve" ] || exit 9\nexit 0\n')
+                    (binary / "swift").write_text(f'#!/bin/sh\n[ "$*" = "{expected_swift_args}" ] || exit 9\nexit 0\n')
                     (binary / "swift").chmod(0o755)
-                    (root / ".build/debug").mkdir(parents=True)
+                    (root / cache_dir / "debug").mkdir(parents=True)
                     env = dict(os.environ, PATH=f"{binary}:{os.environ['PATH']}", RESTORE_EXIT=str(status))
                     result = subprocess.run(["bash", "-eo", "pipefail", "-c", shell], cwd=root,
                                             env=env, capture_output=True, text=True, timeout=5)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertEqual((root / ".build").exists(), status == 0)
+                    self.assertEqual((root / cache_dir).exists(), status == 0)
                     self.assertEqual("::warning::" in result.stdout, status != 0)
 
     def test_a_seed_swiftpm_cannot_resolve_is_discarded_before_the_build(self):
         for lane in cache.LANES:
             step = self.jobs[lane].split("      - name: Verify cached source freshness\n", 1)[1].split("      - name:", 1)[0]
             shell = textwrap.dedent(step.split("        run: |\n", 1)[1])
+            cache_dir = ".build/ios-portability" if lane == "ios-portability" else ".build"
             with self.subTest(lane=lane), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 binary = root / "bin"
@@ -335,12 +377,12 @@ class SwiftCacheWorkflowTests(unittest.TestCase):
                 (binary / "python3").chmod(0o755)
                 (binary / "swift").write_text("#!/bin/sh\necho 'Disabled default traits' >&2\nexit 1\n")
                 (binary / "swift").chmod(0o755)
-                (root / ".build/debug").mkdir(parents=True)
+                (root / cache_dir / "debug").mkdir(parents=True)
                 env = dict(os.environ, PATH=f"{binary}:{os.environ['PATH']}")
                 result = subprocess.run(["bash", "-eo", "pipefail", "-c", shell], cwd=root,
                                         env=env, capture_output=True, text=True, timeout=5)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertFalse((root / ".build").exists())
+                self.assertFalse((root / cache_dir).exists())
                 self.assertIn("::warning::", result.stdout)
 
     def test_cache_policy_runs_in_repository_hygiene(self):

@@ -13,7 +13,7 @@ XCODE := DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 PORTAVOZ_SIGN_IDENTITY ?= 8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17
 PORTAVOZ_LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-.PHONY: build test test-ask-quality test-apuntador-validation \
+.PHONY: build test test-fast check-pr test-ask-quality test-apuntador-validation \
 	test-live-assist-validation live-assist-baseline live-assist-bundled-question \
 	live-assist-foundation-models test-apuntador-leak-baseline \
 	apuntador-leak-baseline ask-quality-pair \
@@ -53,6 +53,18 @@ PORTAVOZ_LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Framewo
 ## Unit tests (the package suite).
 test:
 	$(XCODE) swift test
+
+## Fast local package test loop (auto-scaled XCTest pool; optional FILTER=<pattern> runs targeted swift test).
+test-fast:
+	$(XCODE) scripts/run-swift-tests.sh $(if $(FILTER),--filter "$(FILTER)",)
+
+## Full local pre-PR gate: hygiene, legacy tooling, perf ledger, strict lint, and warnings-as-errors tests.
+check-pr:
+	scripts/check-repository-hygiene.sh
+	scripts/check-legacy-tooling.sh
+	python3 -m unittest Tests.Tooling.test_perf_ledger
+	swiftlint lint --strict
+	$(XCODE) scripts/run-swift-tests.sh -Xswiftc -warnings-as-errors
 
 ## Q4/T7 compensating gate: hosted CI cannot provide Apple Intelligence, the
 ## sha256-pinned speech models, or real enrollment audio, so model-dependent

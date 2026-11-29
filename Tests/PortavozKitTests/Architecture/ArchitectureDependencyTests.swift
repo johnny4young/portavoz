@@ -1,7 +1,93 @@
 import ApplicationKit
 import Foundation
+import os
 import StorageKit
 import XCTest
+
+/// Per-process read-only cache for repository scans shared across all
+/// `ArchitectureDependencyTests` families.
+private final class ArchitectureSourceCache: Sendable {
+    private struct State {
+        var contents: [String: String] = [:]
+        var swiftFiles: [String: [String]] = [:]
+        var codeOnly: [String: String] = [:]
+        var imports: [String: [ArchitectureDependencyTests.SourceImport]] = [:]
+    }
+
+    static let shared = ArchitectureSourceCache()
+    private static let importRegex = try! NSRegularExpression(
+        pattern: #"(?m)^\s*(?:@preconcurrency\s+)?import\s+([A-Za-z0-9_]+)"#)
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    private func cacheKey(repoRoot: URL, relative: String) -> String {
+        let normalized = relative.split(separator: "/").joined(separator: "/")
+        return repoRoot.standardizedFileURL.path + "\0" + normalized
+    }
+
+    func contents(of relativePath: String, under repoRoot: URL) throws -> String {
+        let key = cacheKey(repoRoot: repoRoot, relative: relativePath)
+        if let cached = state.withLock({ $0.contents[key] }) {
+            return cached
+        }
+        let loaded = try String(
+            contentsOf: repoRoot.appendingPathComponent(relativePath),
+            encoding: .utf8)
+        state.withLock { $0.contents[key] = loaded }
+        return loaded
+    }
+
+    func swiftFiles(under relativeDirectory: String, repoRoot: URL) throws -> [String] {
+        let key = cacheKey(repoRoot: repoRoot, relative: relativeDirectory)
+        if let cached = state.withLock({ $0.swiftFiles[key] }) {
+            return cached
+        }
+        let root = repoRoot.appendingPathComponent(relativeDirectory)
+        guard let enumerator = FileManager.default.enumerator(atPath: root.path) else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        let files = enumerator.compactMap { $0 as? String }
+            .filter { $0.hasSuffix(".swift") }
+            .sorted()
+        state.withLock { $0.swiftFiles[key] = files }
+        return files
+    }
+
+    func codeOnly(of relativePath: String, under repoRoot: URL) throws -> String {
+        let key = cacheKey(repoRoot: repoRoot, relative: relativePath)
+        if let cached = state.withLock({ $0.codeOnly[key] }) {
+            return cached
+        }
+        let raw = try contents(of: relativePath, under: repoRoot)
+        let scanned = SwiftSourceScanner.codeOnly(raw)
+        state.withLock { $0.codeOnly[key] = scanned }
+        return scanned
+    }
+
+    func imports(
+        under relativeDirectory: String,
+        repoRoot: URL
+    ) throws -> [ArchitectureDependencyTests.SourceImport] {
+        let key = cacheKey(repoRoot: repoRoot, relative: relativeDirectory)
+        if let cached = state.withLock({ $0.imports[key] }) {
+            return cached
+        }
+        let files = try swiftFiles(under: relativeDirectory, repoRoot: repoRoot)
+        let parsed = try files.flatMap { file -> [ArchitectureDependencyTests.SourceImport] in
+            let relativePath = relativeDirectory + "/" + file
+            let source = try contents(of: relativePath, under: repoRoot)
+            let range = NSRange(source.startIndex..., in: source)
+            return Self.importRegex.matches(in: source, range: range).compactMap { match in
+                guard let moduleRange = Range(match.range(at: 1), in: source) else { return nil }
+                return ArchitectureDependencyTests.SourceImport(
+                    file: file,
+                    module: String(source[moduleRange]))
+            }
+        }
+        state.withLock { $0.imports[key] = parsed }
+        return parsed
+    }
+}
 
 /// Shared root and helpers for the architecture ratchets. Each family of
 /// checks lives in its own `ArchitectureDependencyTests+*.swift`.
@@ -19,6 +105,29 @@ final class ArchitectureDependencyTests: XCTestCase {
     func testArchitectureDocumentsCurrentStorageSchema() throws {
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
         XCTAssertTrue(architecture.contains("current schema version is \(StorageSchema.version)."))
+    }
+
+    func testSwiftSourceScannerHandlesCommentsRawStringsEscapesAndUTF8() {
+        let source = """
+        let a = "hello \\"world\\" café" // línea con acento
+        /* outer /* nested café */ still comment */
+        let raw = ##"raw \\##" still raw "# end"##
+        let multi = \"\"\"
+        triple "quote"
+        \"\"\"
+        let kept = 42
+        """
+        let scanned = SwiftSourceScanner.codeOnly(source)
+        XCTAssertTrue(scanned.contains("let a ="))
+        XCTAssertTrue(scanned.contains("let raw ="))
+        XCTAssertTrue(scanned.contains("let multi ="))
+        XCTAssertTrue(scanned.contains("let kept = 42"))
+        XCTAssertFalse(scanned.contains("world"))
+        XCTAssertFalse(scanned.contains("nested"))
+        XCTAssertFalse(scanned.contains("triple"))
+        XCTAssertEqual(
+            scanned.split(separator: "\n", omittingEmptySubsequences: false).count,
+            source.split(separator: "\n", omittingEmptySubsequences: false).count)
     }
 }
 
@@ -44,9 +153,7 @@ extension ArchitectureDependencyTests {
     }
 
     static func contents(of relativePath: String) throws -> String {
-        try String(
-            contentsOf: repoRoot.appendingPathComponent(relativePath),
-            encoding: .utf8)
+        try ArchitectureSourceCache.shared.contents(of: relativePath, under: repoRoot)
     }
 
     static func jsonObject(at relativePath: String) throws -> [String: Any] {
@@ -75,24 +182,7 @@ extension ArchitectureDependencyTests {
     }
 
     static func imports(under relativeDirectory: String) throws -> [SourceImport] {
-        let root = repoRoot.appendingPathComponent(relativeDirectory)
-        guard let enumerator = FileManager.default.enumerator(atPath: root.path) else {
-            throw CocoaError(.fileReadNoSuchFile)
-        }
-        let files = enumerator.compactMap { $0 as? String }
-            .filter { $0.hasSuffix(".swift") }
-            .sorted()
-        let regex = try NSRegularExpression(
-            pattern: #"(?m)^\s*(?:@preconcurrency\s+)?import\s+([A-Za-z0-9_]+)"#)
-        return try files.flatMap { file -> [SourceImport] in
-            let source = try String(
-                contentsOf: root.appendingPathComponent(file), encoding: .utf8)
-            let range = NSRange(source.startIndex..., in: source)
-            return regex.matches(in: source, range: range).compactMap { match in
-                guard let moduleRange = Range(match.range(at: 1), in: source) else { return nil }
-                return SourceImport(file: file, module: String(source[moduleRange]))
-            }
-        }
+        try ArchitectureSourceCache.shared.imports(under: relativeDirectory, repoRoot: repoRoot)
     }
 
     /// - Parameter codeOnly: when true, comments and string literals are blanked
@@ -103,41 +193,31 @@ extension ArchitectureDependencyTests {
         pattern: String,
         codeOnly: Bool = false
     ) throws -> [String] {
-        let root = repoRoot.appendingPathComponent(relativeDirectory)
-        guard let enumerator = FileManager.default.enumerator(atPath: root.path) else {
-            throw CocoaError(.fileReadNoSuchFile)
-        }
+        let files = try ArchitectureSourceCache.shared.swiftFiles(
+            under: relativeDirectory, repoRoot: repoRoot)
         let regex = try NSRegularExpression(pattern: pattern)
-        return try enumerator.compactMap { $0 as? String }
-            .filter { $0.hasSuffix(".swift") }
-            .sorted()
-            .compactMap { file in
-                let contents = try String(
-                    contentsOf: root.appendingPathComponent(file), encoding: .utf8)
-                let source = codeOnly ? SwiftSourceScanner.codeOnly(contents) : contents
-                let range = NSRange(source.startIndex..., in: source)
-                return regex.firstMatch(in: source, range: range) == nil ? nil : file
-            }
+        return try files.compactMap { file in
+            let relativePath = relativeDirectory + "/" + file
+            let source = codeOnly
+                ? try ArchitectureSourceCache.shared.codeOnly(of: relativePath, under: repoRoot)
+                : try ArchitectureSourceCache.shared.contents(of: relativePath, under: repoRoot)
+            let range = NSRange(source.startIndex..., in: source)
+            return regex.firstMatch(in: source, range: range) == nil ? nil : file
+        }
     }
 
     static func synchronousMainActorXCTestMethods() throws -> [String] {
         try packageTestRoots.flatMap { relativeRoot -> [String] in
-            let root = repoRoot.appendingPathComponent(relativeRoot)
-            guard let enumerator = FileManager.default.enumerator(atPath: root.path) else {
-                throw CocoaError(.fileReadNoSuchFile)
+            let files = try ArchitectureSourceCache.shared.swiftFiles(
+                under: relativeRoot, repoRoot: repoRoot)
+            return try files.flatMap { file -> [String] in
+                let source = try ArchitectureSourceCache.shared.contents(
+                    of: relativeRoot + "/" + file,
+                    under: repoRoot)
+                return synchronousMainActorXCTestMethods(
+                    in: source,
+                    file: file)
             }
-
-            return try enumerator.compactMap { $0 as? String }
-                .filter { $0.hasSuffix(".swift") }
-                .sorted()
-                .flatMap { file -> [String] in
-                    let source = try String(
-                        contentsOf: root.appendingPathComponent(file),
-                        encoding: .utf8)
-                    return synchronousMainActorXCTestMethods(
-                        in: source,
-                        file: file)
-                }
         }
     }
 
@@ -238,86 +318,119 @@ extension ArchitectureDependencyTests {
 /// multi-line literals are recognized, which is what keeps a regex written as a
 /// literal inside this suite from matching itself.
 enum SwiftSourceScanner {
+    /// UTF-8 byte scan: every Swift comment/string delimiter (`/`, `*`, `"`, `#`, `\`, `\n`)
+    /// is single-byte ASCII (< 0x80) and never occurs as a multi-byte UTF-8 continuation byte.
     static func codeOnly(_ source: String) -> String {
-        var output = ""
-        output.reserveCapacity(source.count)
-        var index = source.startIndex
+        let bytes = Array(source.utf8)
+        let count = bytes.count
+        var output: [UInt8] = []
+        output.reserveCapacity(count)
 
-        while index < source.endIndex {
-            let rest = source[index...]
-            if rest.hasPrefix("//") {
-                let end = rest.firstIndex(of: "\n") ?? source.endIndex
-                index = blank(source[index..<end], into: &output)
-            } else if rest.hasPrefix("/*") {
-                index = blank(
-                    source[index..<endOfBlockComment(in: source, from: index)], into: &output)
-            } else if let end = endOfStringLiteral(in: source, from: index) {
-                index = blank(source[index..<end], into: &output)
-            } else {
-                output.append(source[index])
-                index = source.index(after: index)
+        let slash: UInt8 = 0x2F     // '/'
+        let star: UInt8 = 0x2A      // '*'
+        let quote: UInt8 = 0x22     // '"'
+        let pound: UInt8 = 0x23     // '#'
+        let backslash: UInt8 = 0x5C // '\'
+        let newline: UInt8 = 0x0A   // '\n'
+        let space: UInt8 = 0x20     // ' '
+
+        @inline(__always)
+        func blank(_ from: Int, _ to: Int) {
+            var k = from
+            while k < to {
+                let byte = bytes[k]
+                if byte == newline {
+                    output.append(newline)
+                } else if (byte & 0xC0) != 0x80 {
+                    // Emit one space per Unicode scalar value (skip UTF-8 continuation bytes)
+                    // so line and scalar offsets stay aligned with the original source.
+                    output.append(space)
+                }
+                k += 1
             }
         }
-        return output
-    }
 
-    private static func blank(_ slice: Substring, into output: inout String) -> String.Index {
-        for character in slice { output.append(character == "\n" ? "\n" : " ") }
-        return slice.endIndex
-    }
-
-    /// Swift block comments nest, so the scan is depth-counted.
-    private static func endOfBlockComment(
-        in source: String, from start: String.Index
-    ) -> String.Index {
-        var depth = 0
-        var index = start
-        while index < source.endIndex {
-            let rest = source[index...]
-            if rest.hasPrefix("/*") {
-                depth += 1
-                index = source.index(index, offsetBy: 2)
-            } else if rest.hasPrefix("*/") {
-                depth -= 1
-                index = source.index(index, offsetBy: 2)
-                if depth == 0 { return index }
+        var i = 0
+        while i < count {
+            let b = bytes[i]
+            if b == slash, i + 1 < count, bytes[i + 1] == slash {
+                var end = i + 2
+                while end < count, bytes[end] != newline { end += 1 }
+                blank(i, end)
+                i = end
+            } else if b == slash, i + 1 < count, bytes[i + 1] == star {
+                var depth = 1
+                var end = i + 2
+                while end < count, depth > 0 {
+                    if bytes[end] == slash, end + 1 < count, bytes[end + 1] == star {
+                        depth += 1
+                        end += 2
+                    } else if bytes[end] == star, end + 1 < count, bytes[end + 1] == slash {
+                        depth -= 1
+                        end += 2
+                    } else {
+                        end += 1
+                    }
+                }
+                blank(i, end)
+                i = end
+            } else if b == quote || b == pound {
+                var p = i
+                while p < count, bytes[p] == pound { p += 1 }
+                if p < count, bytes[p] == quote {
+                    let pounds = p - i
+                    let isTriple = p + 2 < count && bytes[p + 1] == quote && bytes[p + 2] == quote
+                    let delimLen = isTriple ? 3 : 1
+                    var cur = p + delimLen
+                    while cur < count {
+                        if bytes[cur] == backslash {
+                            var matchEscape = true
+                            var k = 0
+                            while k < pounds {
+                                if cur + 1 + k >= count || bytes[cur + 1 + k] != pound {
+                                    matchEscape = false
+                                    break
+                                }
+                                k += 1
+                            }
+                            if matchEscape {
+                                cur = min(count, cur + 1 + pounds + 1)
+                                continue
+                            }
+                        }
+                        if bytes[cur] == quote {
+                            let hasDelim = !isTriple
+                                || (cur + 2 < count && bytes[cur + 1] == quote && bytes[cur + 2] == quote)
+                            if hasDelim {
+                                var matchPounds = true
+                                var k = 0
+                                while k < pounds {
+                                    if cur + delimLen + k >= count || bytes[cur + delimLen + k] != pound {
+                                        matchPounds = false
+                                        break
+                                    }
+                                    k += 1
+                                }
+                                if matchPounds {
+                                    cur += delimLen + pounds
+                                    break
+                                }
+                            }
+                        }
+                        cur += 1
+                    }
+                    blank(i, cur)
+                    i = cur
+                } else {
+                    output.append(b)
+                    i += 1
+                }
             } else {
-                index = source.index(after: index)
+                output.append(b)
+                i += 1
             }
         }
-        return source.endIndex
-    }
-
-    /// The index just past a string literal starting at `start`, or nil when no
-    /// literal starts there. Covers `"…"`, `"""…"""` and any raw-string pound count.
-    private static func endOfStringLiteral(
-        in source: String, from start: String.Index
-    ) -> String.Index? {
-        var index = start
-        var pounds = 0
-        while index < source.endIndex, source[index] == "#" {
-            pounds += 1
-            index = source.index(after: index)
-        }
-        guard index < source.endIndex, source[index] == "\"" else { return nil }
-        let pads = String(repeating: "#", count: pounds)
-        let delimiter = source[index...].hasPrefix("\"\"\"") ? "\"\"\"" : "\""
-        let terminator = delimiter + pads
-        let escape = "\\" + pads
-        index = source.index(index, offsetBy: delimiter.count)
-        while index < source.endIndex {
-            let rest = source[index...]
-            if rest.hasPrefix(escape),
-                let afterEscape = source.index(
-                    index, offsetBy: escape.count + 1, limitedBy: source.endIndex) {
-                index = afterEscape
-            } else if rest.hasPrefix(terminator) {
-                return source.index(index, offsetBy: terminator.count)
-            } else {
-                index = source.index(after: index)
-            }
-        }
-        return source.endIndex
+        return String(decoding: output, as: UTF8.self)
     }
 }
 

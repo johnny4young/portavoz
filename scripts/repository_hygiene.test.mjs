@@ -62,14 +62,33 @@ for (const failure of [false, true]) test(`legacy runner ${failure ? 'propagates
   try {
     const log = join(dir, 'calls');
     writeFileSync(join(dir, 'python3'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$LEGACY_CALLS"\nexit "$LEGACY_STATUS"\n', {mode: 0o700});
+    const env = {...process.env, PATH: dir + ':' + process.env.PATH,
+      LEGACY_CALLS: log, LEGACY_STATUS: failure ? '42' : '0'};
+    if (failure) env.PORTAVOZ_TOOLING_WORKERS = '1';
     const result = spawnSync('/bin/bash', [fileURLToPath(new URL('scripts/check-legacy-tooling.sh', root))],
-      {encoding: 'utf8', env: {...process.env, PATH: dir + ':' + process.env.PATH,
-        LEGACY_CALLS: log, LEGACY_STATUS: failure ? '42' : '0'}});
+      {encoding: 'utf8', env});
     assert.equal(result.status, failure ? 42 : 0, result.stderr);
     const calls = readFileSync(log, 'utf8').trim().split('\n');
     assert.equal(calls.length, failure ? 1 : 77);
-    assert.equal(calls[0], 'scripts/ui_test_scope.py --validate-catalog');
-    if (!failure) assert.equal(calls.at(-1), '-m unittest Tests.Tooling.test_meeting_detail_performance');
+    assert.ok(calls.includes('scripts/ui_test_scope.py --validate-catalog'));
+    if (!failure) assert.ok(calls.includes('-m unittest Tests.Tooling.test_meeting_detail_performance'));
+  } finally { rmSync(dir, {recursive: true, force: true}); }
+});
+test('legacy runner stops parallel dispatch on failure and validates worker bounds', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'legacy-parallel-'));
+  try {
+    const log = join(dir, 'calls');
+    writeFileSync(join(dir, 'python3'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$LEGACY_CALLS"\nexit 17\n', {mode: 0o700});
+    const parallelFail = spawnSync('/bin/bash', [fileURLToPath(new URL('scripts/check-legacy-tooling.sh', root))],
+      {encoding: 'utf8', env: {...process.env, PATH: dir + ':' + process.env.PATH, LEGACY_CALLS: log, PORTAVOZ_TOOLING_WORKERS: '4'}});
+    assert.equal(parallelFail.status, 17, parallelFail.stderr);
+    const calls = readFileSync(log, 'utf8').trim().split('\n');
+    assert.ok(calls.length >= 1 && calls.length <= 4, `expected <=4 parallel calls before stop, got ${calls.length}`);
+    for (const invalid of ['0', '33', 'four']) {
+      const bad = spawnSync('/bin/bash', [fileURLToPath(new URL('scripts/check-legacy-tooling.sh', root))],
+        {encoding: 'utf8', env: {...process.env, PORTAVOZ_TOOLING_WORKERS: invalid}});
+      assert.equal(bad.status, 64, `invalid worker count ${invalid} must fail with 64`);
+    }
   } finally { rmSync(dir, {recursive: true, force: true}); }
 });
 test('hygiene runs the dictation ratchet and its tests', () => {
