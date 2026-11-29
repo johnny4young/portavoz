@@ -11,17 +11,17 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 ![Platform](https://img.shields.io/badge/platform-macOS%2026%2B-lightgrey)
 ![Swift](https://img.shields.io/badge/Swift-6-orange)
 
-![Today: the next meeting with its countdown, brief and linked recording, an Ask field, open to-dos beside the meetings to pick back up, and who spoke today](assets/screenshots/today.png)
+![Today: a countdown to the next meeting with who is invited, a brief of what each person said last time, later meetings, your to-dos with who said them, and meetings to pick back up on their voice strips](assets/screenshots/today.png)
 
-![A current Portavoz meeting: serif title and summary lede, Voices table, activity chip, transcript in chapters with speaker margin, docked player, and a side rail with People, Apuntador and Chapters](assets/screenshots/meeting-detail.png)
+![A Portavoz meeting page: serif title, a Voices table with each person's share and turns, the summary as a lede, transcript in chapters with who spoke in the margin, and the player docked along the bottom](assets/screenshots/meeting-detail.png)
 
 <table>
 <tr>
-<td width="50%"><img alt="A current Portavoz recording: multilingual source captions remain visible while English translations render in a separate labeled rail" src="assets/screenshots/recording-live-translation.png"></td>
-<td width="50%"><img alt="Insights: meetings, talk time, decisions and questions with month-over-month deltas; a two-tone bar per person for who you talk with; ✦ findings; and a 12-week rhythm heatmap" src="assets/screenshots/insights.png"></td>
+<td width="50%"><img alt="A live recording: the running clock, live voices with their share of talk, Apuntador, the voice strip up to now, and each caption with its English translation underneath" src="assets/screenshots/recording-live-translation.png"></td>
+<td width="50%"><img alt="Insights: meetings, recorded time, talk balance and open commitments for the month, a 12-week rhythm heatmap, and a bar per person for who you talk with" src="assets/screenshots/insights.png"></td>
 </tr>
 <tr>
-<td align="center"><sub><b>Live recording</b> — original speech + a distinct translation rail</sub></td>
+<td align="center"><sub><b>Live recording</b> — original speech with its translation underneath</sub></td>
 <td align="center"><sub><b>Insights</b> — your meeting life, computed on your Mac</sub></td>
 </tr>
 </table>

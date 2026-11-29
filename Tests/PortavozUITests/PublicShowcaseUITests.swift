@@ -91,8 +91,11 @@ final class PublicShowcaseUITests: PortavozUITestCase {
             app.control(withIdentifier: "home-upcoming-showcase-sync-qvtl")
                 .waitForExistenceFast(timeout: 10))
         XCTAssertTrue(
-            app.staticTexts["Review the Aurora Suite English docs draft"]
-                .waitForExistenceFast(timeout: 10),
+            app.descendants(matching: .any)
+                .matching(NSPredicate(
+                    format: "identifier BEGINSWITH 'home-todo-toggle-' AND label == %@",
+                    "Review the Aurora Suite English docs draft"))
+                .firstMatch.waitForExistenceFast(timeout: 10),
             "the agenda and open-work observation publish independently")
         XCTAssertTrue(
             app.descendants(matching: .any)
@@ -127,11 +130,12 @@ final class PublicShowcaseUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.control(withIdentifier: "insights-participant-Marta")
                 .waitForExistenceFast(timeout: 10))
-        let meetingCount = app.buttons["library-new-recording-button"].label == "Nueva grabación"
-            ? "1 reunión · 1 min"
-            : "1 meeting · 1 min"
+        let martaCount = app.buttons["library-new-recording-button"].label == "Nueva grabación"
+            ? "2 reuniones · 13 min"
+            : "2 meetings · 13 min"
+        XCTAssertTrue(app.staticTexts[martaCount].waitForExistenceFast(timeout: 10))
         XCTAssertTrue(
-            app.staticTexts[meetingCount]
+            app.control(withIdentifier: "insights-balance")
                 .waitForExistenceFast(timeout: 10))
         XCTAssertTrue(
             app.control(withIdentifier: "insights-heatmap")

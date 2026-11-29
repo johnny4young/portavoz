@@ -225,10 +225,7 @@ struct MeetingVoicesTable<Trailing: View>: View {
     }
 
     private func shareText(_ share: Double) -> some View {
-        Text(share.formatted(VoiceStrip.percent))
-            .font(.system(size: 13, weight: .semibold).monospacedDigit())
-            .foregroundStyle(PVDesign.ink)
-            .frame(width: isNarrow ? 34 : 38, alignment: .trailing)
+        VoiceShareColumn(share: share)
     }
 
     private func timeText(_ seconds: TimeInterval) -> some View {

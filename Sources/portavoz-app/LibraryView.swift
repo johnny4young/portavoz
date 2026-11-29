@@ -277,8 +277,8 @@ extension LibraryView {
         return (state.showsNoMeetings ? ["meetings"] : []) + groups.map(\.key)
     }
 
-    /// The selected meeting is a raised card over the native highlight; explicit
-    /// ink keeps the text from inverting the way it does on an accent fill.
+    /// The selected meeting is a raised card in place of the native highlight;
+    /// explicit ink keeps the text from inverting the way it does on an accent fill.
     private func meetingRow(_ meeting: Meeting) -> some View {
         let isSelected = route == .meeting(meeting.id)
         return VStack(alignment: .leading, spacing: 2) {
@@ -293,6 +293,7 @@ extension LibraryView {
                 .padding(.top, 6)
         }
         .padding(.vertical, 5)
+        .background(SidebarNativeHighlightOff().accessibilityHidden(true))
         .listRowBackground(
             isSelected ? PVRaisedSurface(cornerRadius: PVDesign.radiusSmall).padding(.horizontal, 7) : nil)
         .tag(Route.meeting(meeting.id))

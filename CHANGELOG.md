@@ -92,6 +92,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## November 29, 2026
 
+- **🗂️ The selected meeting stays a light card** — clicking a meeting in the sidebar no longer paints it in your system accent colour, and a voice that holds 100% of a meeting or a live call shows its full share instead of "100…".
 - **🎙️ See what you're recording with** — the recording footer names your microphone, confirms call-safe capture and shows the language Portavoz hears, and resizing the window mid-call no longer resets the Apuntador panel or the note you're typing.
 - **🎧 Heard means heard** — a meeting only counts as heard when you listened through to the end with everyone playing; Only a voice skips the long silences inside its turns, and reloading the audio keeps the player where you left it.
 - **✍️ Your edits reach the whole meeting** — fix who said a line, or merge and reword two lines, and the Voices table, Meeting health, voice strips, Today's brief quotes and Ask now read the meeting exactly as you corrected it.

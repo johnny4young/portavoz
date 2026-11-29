@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// The meeting's title bar: back, forward and the breadcrumb over the window history.
@@ -16,6 +17,11 @@ final class MeetingChromeUITests: PortavozUITestCase {
         let forward = app.buttons["detail-forward"]
         XCTAssertTrue(back.isEnabled)
         XCTAssertFalse(forward.isEnabled)
+        let selectedRow = app.descendants(matching: .any).matching(identifier: Self.showcaseHero).firstMatch
+        let background = try rowBackground(selectedRow)
+        XCTAssertLessThan(
+            background.saturation, 0.12, "the clicked row is the raised paper card, never the system accent fill")
+        XCTAssertGreaterThan(background.brightness, 0.9, "a graphite accent fill is grey, not the white card")
         attachScreenshot(of: app, named: "pr-meeting-chrome")
 
         let other = app.descendants(matching: .any).matching(NSPredicate(
@@ -54,6 +60,18 @@ final class MeetingChromeUITests: PortavozUITestCase {
         XCTAssertTrue(origin.waitForStableFrame(timeout: 5))
         origin.click()
         XCTAssertTrue(app.staticTexts["home-title"].waitForExistenceFast(timeout: 10))
+    }
+
+    /// The brightest pixel along the top edge of the row's title, which is
+    /// background between and above the glyphs; saturation is max − min channel.
+    private func rowBackground(_ row: XCUIElement) throws -> (saturation: CGFloat, brightness: CGFloat) {
+        let image = row.screenshot().image
+        let cgImage = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let bitmap = NSBitmapImageRep(cgImage: cgImage)
+        let pixels = (0..<bitmap.pixelsWide).compactMap { bitmap.colorAt(x: $0, y: 1)?.usingColorSpace(.sRGB) }
+        let brightest = try XCTUnwrap(pixels.max { $0.brightnessComponent < $1.brightnessComponent })
+        let channels = [brightest.redComponent, brightest.greenComponent, brightest.blueComponent]
+        return ((channels.max() ?? 0) - (channels.min() ?? 0), brightest.brightnessComponent)
     }
 
     private static let showcaseHero = "library-meeting-5E0C0A5E-0000-4000-8000-000000000001"
