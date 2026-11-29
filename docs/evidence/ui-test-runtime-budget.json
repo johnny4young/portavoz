@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 162
+    "expectedCaseCount": 163
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -167,6 +167,7 @@
     "MeetingMarginNotesUITests/testNarrowMarginNotesFoldUnderTheirLine()": 20.0,
     "MeetingMarginNotesUITests/testMarginTabsHoldMarginaliaApuntadorAndPeople()": 24.0,
     "MeetingMarginNotesUITests/testNarrowMarginTabsSitBetweenMaterialAndTranscript()": 24.0,
+    "MeetingPlaybackUITests/testPausedSeeksFromThePlayerRevealTheirRow()": 28.0,
     "MeetingDetailUITests/testNarrowTranscriptPutsTheSpeakerAboveTheLine()": 20.0,
     "MeetingDetailUITests/testTranscriptReadsAsChaptersAndTurns()": 20.0,
     "AskUITests/testAnswerNamesWhoSaidItOpensItsCommitmentAndAsksAFollowUp()": 30.0,

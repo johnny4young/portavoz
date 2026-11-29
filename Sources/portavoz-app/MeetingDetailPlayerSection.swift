@@ -12,6 +12,7 @@ struct MeetingDetailPlayerValues {
 }
 
 struct MeetingDetailPlayerActions {
+    let didSeek: () -> Void
     let exportClip: @MainActor @Sendable (
         ClosedRange<TimeInterval>, URL
     ) async -> String?
@@ -38,6 +39,7 @@ struct MeetingDetailPlayerSection: View {
                             player: player,
                             strip: values.strip,
                             chapters: values.chapters,
+                            didSeek: actions.didSeek,
                             exportClip: actions.exportClip)
                         compressionRow
                         trimRow

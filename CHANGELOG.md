@@ -92,6 +92,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## November 28, 2026
 
+- **🎯 Scrub and see the line** — clicking or dragging the player's strip, or skipping 15 seconds, now brings that moment's transcript line into view even while paused, the Voices table's turns line up with the player's strip, and long meetings stay smoother while they play.
 - **🧾 One look for every status** — done, needs attention and failed now look the same in Settings, Radar, the meeting page and the recording HUD, cards sit on the same paper everywhere, and the first-run setup sheet fits each step without an empty gap.
 - **⌨️ Back and forward from anywhere** — ⌘[ and ⌘] (also in the View menu) step back and forward between Today, Ask, Insights, Radar and your meetings, and the arrow keys move between tabs like Week, Month and Year once a tab row has keyboard focus.
 - **🔗 Last time follows the calendar event** — a meeting you record from your calendar stays linked to its event, so Today's brief finds what was said last time even after you rename the recording or the event, and once you've recorded a series from your calendar it no longer borrows the brief of another meeting with the same name.

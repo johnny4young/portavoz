@@ -42,6 +42,13 @@ final class MeetingDetailPlaybackNavigation {
         return applyPendingSeek(to: player)
     }
 
+    /// After a seek from the player's own controls, brings the playhead's row
+    /// into view even while paused.
+    func revealPlayhead(content: MeetingTranscriptContent, player: MeetingPlaybackSession?) {
+        guard let player else { return }
+        transcript.reveal(at: player.currentTime, in: content)
+    }
+
     func seekAndPlay(
         _ timestamp: TimeInterval,
         content: MeetingTranscriptContent,

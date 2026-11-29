@@ -29,6 +29,24 @@ public struct MeetingVoiceTable: Sendable, Equatable {
     /// Seconds the rows' time axis spans.
     public let duration: TimeInterval
 
+    /// Where a moment sits along a row: on the player's axis, which draws long
+    /// silences short, once audio is prepared; on `duration` otherwise.
+    public enum Axis: Sendable, Equatable {
+        case meeting(TimeInterval)
+        case playback(PlaybackTimeline)
+
+        public func fraction(at time: TimeInterval) -> Double {
+            switch self {
+            case .meeting(let duration): duration > 0 ? min(1, max(0, time / duration)) : 0
+            case .playback(let timeline): timeline.fraction(at: time)
+            }
+        }
+    }
+
+    public func axis(playback timeline: PlaybackTimeline?) -> Axis {
+        timeline.map(Axis.playback) ?? .meeting(duration)
+    }
+
     public var count: Int { rows.count + others.count }
     public var isEmpty: Bool { rows.isEmpty && others.isEmpty }
     public var othersShare: Double { others.reduce(0) { $0 + $1.voice.share } }
