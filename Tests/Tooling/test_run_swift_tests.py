@@ -364,6 +364,34 @@ class RunSwiftTestsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIsNotNone(record)
 
+    def test_default_workers_uses_three_on_ci_and_scales_locally(self):
+        def probe_workers(ci_value: str | None, fake_ncpu: str) -> str:
+            with tempfile.TemporaryDirectory() as tmp:
+                bin_dir = Path(tmp) / "bin"
+                bin_dir.mkdir()
+                sysctl = bin_dir / "sysctl"
+                sysctl.write_text(f"#!/bin/sh\necho {fake_ncpu}\n", encoding="utf-8")
+                sysctl.chmod(0o755)
+                fn_source = "\n".join(
+                    RUNNER.read_text(encoding="utf-8")
+                    .split("default_workers() {", 1)[1]
+                    .split("\n}\n", 1)[0]
+                    .splitlines()
+                )
+                script = f"default_workers() {{\n{fn_source}\n}}\ndefault_workers\n"
+                env = {k: v for k, v in os.environ.items() if k not in ("CI", "PORTAVOZ_SWIFT_TEST_WORKERS")}
+                env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+                if ci_value is not None:
+                    env["CI"] = ci_value
+                out = subprocess.check_output(["bash", "-c", script], env=env, text=True, timeout=5)
+                return out.strip()
+
+        self.assertEqual(probe_workers("true", "14"), "3")
+        self.assertEqual(probe_workers("false", "14"), "8")
+        self.assertEqual(probe_workers(None, "14"), "8")
+        self.assertEqual(probe_workers(None, "7"), "5")
+        self.assertEqual(probe_workers(None, "4"), "3")
+
     def test_complete_run_builds_pools_xctest_classes_then_runs_swift_testing(self):
         result, record, root = self.run_runner(arguments=("-Xswiftc", "-warnings-as-errors"))
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -192,6 +192,17 @@ class SourceStampTests(unittest.TestCase):
                 stamps.snapshot(self.root)
         self.assertFalse(self.receipt.exists())
 
+    def test_custom_receipt_path_stays_within_checkout(self):
+        custom = Path('.build/ios-portability/ci-source-stamps.json')
+        self.assertEqual(stamps.snapshot(self.root, custom), 1)
+        os.utime(self.source, None)
+        self.assertEqual(stamps.restore(self.root, custom), (1, 0))
+        symlink_receipt = self.root / '.build/link-receipt.json'
+        symlink_receipt.symlink_to(self.source)
+        for invalid in (Path('/tmp/escape.json'), Path('../escape.json'), Path('.'), Path('.build'), Path('.build/link-receipt.json')):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                stamps.snapshot(self.root, invalid)
+
     def test_changed_during_fingerprint_is_rejected(self):
         real = os.stat(self.source)
         from types import SimpleNamespace

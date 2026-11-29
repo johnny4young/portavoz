@@ -55,11 +55,22 @@ def fingerprint(path: Path) -> dict:
             'mode': stat.S_IMODE(after.st_mode), 'mtime_ns': after.st_mtime_ns}
 
 
-def snapshot(root: Path) -> int:
+def resolved_receipt(root: Path, receipt_path: Path = RECEIPT) -> Path:
+    if not str(receipt_path) or str(receipt_path) == '.' or receipt_path.is_absolute() or '..' in receipt_path.parts:
+        raise ValueError('Receipt path must stay relative inside checkout')
+    candidate = root / receipt_path
+    if candidate.is_symlink() or candidate.is_dir():
+        raise ValueError('Receipt path must not be a symlink or directory')
+    if not candidate.resolve().is_relative_to(root.resolve()):
+        raise ValueError('Receipt path escapes checkout')
+    return candidate
+
+
+def snapshot(root: Path, receipt_path: Path = RECEIPT) -> int:
     files = {name: fingerprint(path) for name, path in inputs(root).items()}
     if not files:
         raise ValueError('No tracked build inputs')
-    receipt = root / RECEIPT
+    receipt = resolved_receipt(root, receipt_path)
     receipt.parent.mkdir(parents=True, exist_ok=True)
     receipt.write_text(json.dumps({'schema': 1, 'files': files}, sort_keys=True) + '\n')
     # Seeds are immutable: never leave a receipt that restore would reject.
@@ -100,8 +111,8 @@ def read_receipt(path: Path) -> dict:
     return payload['files']
 
 
-def restore(root: Path) -> tuple[int, int]:
-    records = read_receipt(root / RECEIPT)
+def restore(root: Path, receipt_path: Path = RECEIPT) -> tuple[int, int]:
+    records = read_receipt(resolved_receipt(root, receipt_path))
     unchanged = changed = 0
     for name, path in inputs(root).items():
         current = fingerprint(path)
@@ -120,12 +131,13 @@ def restore(root: Path) -> tuple[int, int]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=('snapshot', 'restore'))
+    parser.add_argument('--receipt', type=Path, default=RECEIPT)
     args = parser.parse_args()
     try:
         if args.operation == 'snapshot':
-            print(f'Recorded {snapshot(ROOT)} tracked source fingerprints')
+            print(f'Recorded {snapshot(ROOT, args.receipt)} tracked source fingerprints')
         else:
-            unchanged, changed = restore(ROOT)
+            unchanged, changed = restore(ROOT, args.receipt)
             print(f'Source freshness: {unchanged} byte-identical; {changed} new or changed')
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f'Cannot verify cached source freshness: {error}\n')

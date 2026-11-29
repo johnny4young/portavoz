@@ -16,7 +16,10 @@ final class EnglishSourceTests: XCTestCase {
         var failures: [String] = []
         for relative in relativeFiles {
             let url = Self.repoRoot.appendingPathComponent(relative)
-            let lines = try String(contentsOf: url, encoding: .utf8).components(separatedBy: .newlines)
+            let content = try String(contentsOf: url, encoding: .utf8)
+            // Whole-file fast path avoids splitting and scanning clean English files line by line.
+            guard Self.looksSpanish(content) else { continue }
+            let lines = content.components(separatedBy: .newlines)
             for (index, line) in lines.enumerated() where Self.looksSpanish(line) {
                 if Self.isAllowedSpanishFixture(relative, line: line) { continue }
                 failures.append("\(relative):\(index + 1): \(line.trimmingCharacters(in: .whitespaces))")
@@ -88,39 +91,45 @@ final class EnglishSourceTests: XCTestCase {
         return files
     }
 
+    private static let spanishAccentCharacters = CharacterSet(charactersIn: "¿¡áéíóúñÁÉÍÓÚÑ")
+    private static let spanishProseNeedles = [
+        " Ajustes", " grabación", " reunión", " hablante", " resumen", " transcripción",
+        " micrófono", " carpeta", " presupuesto", " Listo", " Elige", " modelo(s)",
+        " te preguntaron", " Texto de UI", " línea", "Pausar", "Reproducir"
+    ]
+    private static let documentationLiteralTriggers = CharacterSet(charactersIn: "`\"“«]")
+    private static let documentationLiteralRegexes: [NSRegularExpression] = [
+        #"`[^`]*`"#,
+        #"\"[^\"]*\""#,
+        #"“[^”]*”"#,
+        #"«[^»]*»"#,
+        #"\]\([^)]*\)"#,
+    ].map { try! NSRegularExpression(pattern: $0) }
+
     private static func looksSpanish(_ line: String) -> Bool {
-        if line.range(of: #"[¿¡áéíóúñÁÉÍÓÚÑ]"#, options: .regularExpression) != nil {
+        if line.rangeOfCharacter(from: spanishAccentCharacters) != nil {
             return true
         }
-        let needles = [
-            " Ajustes", " grabación", " reunión", " hablante", " resumen", " transcripción",
-            " micrófono", " carpeta", " presupuesto", " Listo", " Elige", " modelo(s)",
-            " te preguntaron", " Texto de UI", " línea", "Pausar", "Reproducir"
-        ]
-        return needles.contains { line.contains($0) }
+        return spanishProseNeedles.contains { line.contains($0) }
     }
 
     /// Removes code and quoted literals before applying the docs-language
     /// policy. Localized UI labels and bilingual fixtures are allowed only
     /// when they are clearly represented as literals rather than prose.
     private static func documentationProse(in line: String) -> String {
+        guard line.rangeOfCharacter(from: documentationLiteralTriggers) != nil else {
+            return line
+        }
         var result = line
-        let literalPatterns = [
-            #"`[^`]*`"#,
-            #"\"[^\"]*\""#,
-            #"“[^”]*”"#,
-            #"«[^»]*»"#,
-            #"\]\([^)]*\)"#,
-        ]
-        for pattern in literalPatterns {
-            result = result.replacingOccurrences(
-                of: pattern, with: "", options: .regularExpression)
+        for regex in documentationLiteralRegexes {
+            let range = NSRange(result.startIndex..., in: result)
+            result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
         }
         return result
     }
 
     private static func looksLikeSpanishDocumentation(_ line: String) -> Bool {
-        if line.range(of: #"[¿¡áéíóúñÁÉÍÓÚÑ]"#, options: .regularExpression) != nil {
+        if line.rangeOfCharacter(from: spanishAccentCharacters) != nil {
             return true
         }
         let range = NSRange(line.startIndex..., in: line)

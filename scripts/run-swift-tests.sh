@@ -97,7 +97,31 @@ if (( startup_attempts < 1 || startup_attempts > 1500 )); then
   exit 64
 fi
 
-workers="${PORTAVOZ_SWIFT_TEST_WORKERS:-3}"
+default_workers() {
+  # Hosted CI runners expose 3 vCPUs; local Apple Silicon Macs scale wider.
+  case "${CI:-}" in
+    ""|0|false|FALSE|no|NO) ;;
+    *)
+      echo 3
+      return
+      ;;
+  esac
+  local cpus
+  cpus="$(sysctl -n hw.ncpu 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 3)"
+  if [[ ! "$cpus" =~ ^[0-9]+$ ]] || (( 10#$cpus < 1 )); then
+    echo 3
+  elif (( 10#$cpus <= 3 )); then
+    echo "$((10#$cpus))"
+  elif (( 10#$cpus <= 5 )); then
+    echo 3
+  elif (( 10#$cpus - 2 > 8 )); then
+    echo 8
+  else
+    echo "$((10#$cpus - 2))"
+  fi
+}
+
+workers="${PORTAVOZ_SWIFT_TEST_WORKERS:-$(default_workers)}"
 case "$workers" in
   ''|*[!0-9]*)
     echo "PORTAVOZ_SWIFT_TEST_WORKERS must be an integer." >&2

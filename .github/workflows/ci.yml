@@ -215,8 +215,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
+      - name: Identify compatible Swift build state
+        id: swift_cache_key
+        run: |
+          python3 scripts/ci_swift_cache_key.py --lane ios-portability --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "bucket=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+      - name: Restore compatible Swift build state
+        id: swift_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/ios-portability
+          key: ${{ steps.swift_cache_key.outputs.graph_prefix }}${{ steps.swift_cache_key.outputs.bucket }}
+          restore-keys: |
+            ${{ steps.swift_cache_key.outputs.graph_prefix }}
+            ${{ steps.swift_cache_key.outputs.prefix }}
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
+      - name: Verify cached source freshness
+        if: steps.swift_cache.outputs.cache-matched-key != ''
+        run: |
+          if ! python3 scripts/ci_swift_source_stamps.py restore --receipt .build/ios-portability/ci-source-stamps.json || ! swift package --disable-default-traits --only-use-versions-from-resolved-file --scratch-path .build/ios-portability resolve; then
+            echo "::warning::Cached iOS build state failed freshness verification; building cold."
+            rm -rf .build/ios-portability
+          fi
       - name: Compile transport-neutral iOS 26 surface
         run: scripts/check-ios-portability.sh
+      - name: Record successful source fingerprints
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true'
+        run: python3 scripts/ci_swift_source_stamps.py snapshot --receipt .build/ios-portability/ci-source-stamps.json
+      - name: Check Swift cache size
+        id: swift_cache_size
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true'
+        run: scripts/check-swift-cache-size.sh .build/ios-portability 2097152
+      - name: Save successful Swift build state
+        if: steps.swift_cache_size.outputs.save == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/ios-portability
+          key: ${{ steps.swift_cache_key.outputs.graph_prefix }}${{ steps.swift_cache_key.outputs.bucket }}
 
   interruption:
     needs: scope

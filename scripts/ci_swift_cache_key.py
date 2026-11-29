@@ -14,12 +14,18 @@ import subprocess
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LANES = ("build-and-test",)
+LANES = ("build-and-test", "ios-portability")
 # Compiled state depends on these, not on how a workflow is written. Tooling tests
 # tie the flags to the workflows; bump the version when what a seed holds changes.
 BUILD_CONTRACT = {
     "version": 2,
     "flags": ("--disable-default-traits", "--only-use-versions-from-resolved-file", "-Xswiftc", "-warnings-as-errors"),
+}
+IOS_BUILD_CONTRACT = {
+    "version": 1,
+    "flags": ("--disable-default-traits", "--only-use-versions-from-resolved-file"),
+    "triple": "arm64-apple-ios26.0-simulator",
+    "targets": ("PortavozCore", "StorageKit", "ApplicationKit", "IntegrationsKit"),
 }
 # A moved dependency restores within the same toolchain and recompiles what moved.
 GRAPH_INPUTS = ("Package.swift", "Package.resolved")
@@ -30,6 +36,16 @@ COMMANDS = (
     ("xcrun", "swift", "--version"),
     ("xcrun", "--sdk", "macosx", "--show-sdk-path"),
     ("xcrun", "--sdk", "macosx", "--show-sdk-build-version"),
+)
+IOS_COMMANDS = (
+    ("sw_vers", "-productVersion"),
+    ("sw_vers", "-buildVersion"),
+    ("xcodebuild", "-version"),
+    ("xcrun", "swift", "--version"),
+    ("xcrun", "--sdk", "macosx", "--show-sdk-path"),
+    ("xcrun", "--sdk", "macosx", "--show-sdk-build-version"),
+    ("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"),
+    ("xcrun", "--sdk", "iphonesimulator", "--show-sdk-build-version"),
 )
 
 
@@ -47,10 +63,12 @@ def cache_prefix(root: Path, lane: str) -> str:
     developer = os.environ.get("DEVELOPER_DIR", "")
     if not developer or not Path(developer).is_dir():
         raise ValueError("DEVELOPER_DIR must identify an installed Xcode")
+    contract = IOS_BUILD_CONTRACT if lane == "ios-portability" else BUILD_CONTRACT
+    commands = IOS_COMMANDS if lane == "ios-portability" else COMMANDS
     identity = {
         "schema": 2,
         "lane": lane,
-        "contract": BUILD_CONTRACT,
+        "contract": contract,
         # SwiftPM and module caches contain absolute paths. Do not transplant
         # them across workspaces, architectures, SDKs or runner image revisions.
         "workspace": str(root.resolve()),
@@ -58,7 +76,7 @@ def cache_prefix(root: Path, lane: str) -> str:
         "architecture": platform.machine(),
         "runnerImage": os.environ.get("ImageOS", ""),
         "runnerImageVersion": os.environ.get("ImageVersion", ""),
-        "tools": [command_output(command) for command in COMMANDS],
+        "tools": [command_output(command) for command in commands],
     }
     digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     return f"swift-build-v3-{lane}-{digest}-"
