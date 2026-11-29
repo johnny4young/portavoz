@@ -6,6 +6,8 @@ import SwiftUI
 struct MeetingVoicesPlayback: Equatable {
     /// The voice playback is limited to.
     let focus: SpeakerID?
+    /// The player's axis, so a row's turns sit where the player's strip draws them.
+    let timeline: PlaybackTimeline
 }
 
 struct MeetingVoicesTableActions {
@@ -164,7 +166,7 @@ struct MeetingVoicesTable<Trailing: View>: View {
                 nameButton(row, speaker: speaker)
                 shareText(row.voice.share)
                 if !isNarrow { timeText(row.voice.talkSeconds) }
-                VoiceTurnsStrip(turns: row.turns, duration: table.duration, tint: row.voice.tint)
+                VoiceTurnsStrip(turns: row.turns, axis: table.axis(playback: playback?.timeline), tint: row.voice.tint)
                     .frame(minWidth: 48, maxWidth: .infinity)
                     .layoutPriority(-1)
                     .accessibilityIdentifier("voice-turns-\(speaker.label)")
@@ -317,21 +319,19 @@ enum VoicesTableFormat {
 /// so a short turn still shows.
 struct VoiceTurnsStrip: View {
     let turns: [ClosedRange<TimeInterval>]
-    let duration: TimeInterval
+    let axis: MeetingVoiceTable.Axis
     let tint: VoiceCast.Tint
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Canvas { context, size in
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(PVDesign.line))
-            guard duration > 0 else { return }
             let shading = context.resolve(
                 GraphicsContext.Shading.color(VoicePalette.color(tint, colorScheme: colorScheme)))
-            let scale = size.width / duration
             var path = Path()
             for turn in turns {
-                let left = (turn.lowerBound * scale).rounded(.down)
-                let right = max(left + 1, (turn.upperBound * scale).rounded(.up))
+                let left = (axis.fraction(at: turn.lowerBound) * size.width).rounded(.down)
+                let right = max(left + 1, (axis.fraction(at: turn.upperBound) * size.width).rounded(.up))
                 path.addRect(CGRect(x: left, y: 0, width: right - left, height: size.height))
             }
             context.fill(path, with: shading)

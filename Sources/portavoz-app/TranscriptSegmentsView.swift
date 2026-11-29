@@ -6,9 +6,7 @@ import SwiftUI
 /// for the lines that carry notes. While audio plays and the transcript is on
 /// screen, the page follows the active row; an explicit seek or citation brings
 /// its row into view. Playback never pulls the page away from the header or
-/// summary the reader is on.
-/// Active-row lookup stays logarithmic instead of scanning every row at the
-/// playback refresh cadence. On a page wide enough for the margin, a line's
+/// summary the reader is on. On a page wide enough for the margin, a line's
 /// decisions, commitments, notes and voice matches sit beside it; otherwise
 /// they fold under it.
 struct TranscriptSegmentsView: View {
@@ -29,10 +27,10 @@ struct TranscriptSegmentsView: View {
     @State private var didStartPerformanceScroll = false
     @State private var isNarrow = false
     @State private var isOnScreen = false
+    @State private var playingRowID: UUID?
 
     private var activeRowID: UUID? {
-        guard let player else { return focusedRowID }
-        return content.activeRowID(at: player.currentTime)
+        player == nil ? focusedRowID : playingRowID
     }
 
     var body: some View {
@@ -54,6 +52,11 @@ struct TranscriptSegmentsView: View {
             // Rows inset for the active outline; the stack gives that back so
             // turn text shares the standfirst's edge.
             .padding(.horizontal, -TranscriptReadingLayout.outlineOverhang)
+            .background {
+                if let player {
+                    TranscriptActiveRowTracker(player: player, content: content) { playingRowID = $0 }
+                }
+            }
             .onGeometryChange(for: Bool.self) { proxy in
                 MeetingDetailPageMetrics.usesInlineGutter(
                     width: MeetingDetailPageMetrics.readingWidth(forPageWidth: proxy.size.width))
@@ -222,6 +225,19 @@ struct TranscriptSegmentsView: View {
             return "transcript-correct-\(sourceID.uuidString)"
         }
         return "transcript-correct-\(sourceID.uuidString)-\(row.id.uuidString)"
+    }
+}
+
+/// The only reader of the playback clock, so rows re-render when the active
+/// row changes rather than on every tick.
+private struct TranscriptActiveRowTracker: View {
+    let player: MeetingPlaybackSession
+    let content: MeetingTranscriptContent
+    let publish: (UUID?) -> Void
+
+    var body: some View {
+        Color.clear
+            .onChange(of: content.activeRowID(at: player.currentTime), initial: true) { _, id in publish(id) }
     }
 }
 

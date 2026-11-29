@@ -394,7 +394,7 @@ class UITestScopeTests(unittest.TestCase):
             self.assertEqual(selection.locales, ("en",), path)
             self.assertEqual(selection.tests, FEATURE_TESTS["meeting-audio"], path)
             self.assertTrue(
-                all(test.split("/")[1] in {"MeetingDetailUITests", "MeetingAudioTrimUITests"}
+                all(test.split("/")[1] in {"MeetingDetailUITests", "MeetingAudioTrimUITests", "MeetingPlaybackUITests"}
                     for test in selection.tests),
                 path,
             )

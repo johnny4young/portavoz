@@ -11,6 +11,8 @@ struct MeetingPlayerBar: View {
     let player: MeetingPlaybackSession
     let strip: MeetingPlayerStrip?
     let chapters: [MeetingTranscriptContent.Chapter]
+    /// Called after a seek from these controls, so the transcript shows its row.
+    let didSeek: () -> Void
     let exportClip: @MainActor @Sendable (
         ClosedRange<TimeInterval>, URL
     ) async -> String?
@@ -31,7 +33,7 @@ struct MeetingPlayerBar: View {
     var body: some View {
         let chapters = PlayerChapters(chapters, timeline: player.timeline)
         VStack(alignment: .leading, spacing: 6) {
-            PlayerStripScrubber(player: player, strip: strip, chapters: chapters)
+            PlayerStripScrubber(player: player, strip: strip, chapters: chapters, didSeek: didSeek)
             ViewThatFits(in: .horizontal) {
                 controlRow(.regular, chapters: chapters)
                 controlRow(.tight, chapters: chapters)
@@ -125,6 +127,7 @@ struct MeetingPlayerBar: View {
     private func skipButton(seconds: TimeInterval, symbol: String, identifier: String) -> some View {
         Button {
             player.skip(by: seconds)
+            didSeek()
         } label: {
             Image(systemName: symbol)
                 .font(.body)
@@ -260,6 +263,7 @@ private struct PlayerStripScrubber: View {
     let player: MeetingPlaybackSession
     let strip: MeetingPlayerStrip?
     let chapters: PlayerChapters
+    let didSeek: () -> Void
 
     var body: some View {
         let timeline = player.timeline
@@ -267,7 +271,7 @@ private struct PlayerStripScrubber: View {
             if !chapters.isEmpty {
                 PlayerChapterLabels(
                     chapters: chapters, current: chapters.index(at: player.currentTime),
-                    onSeek: { player.seek(to: chapters.starts[$0]) })
+                    onSeek: { seek(to: chapters.starts[$0]) })
             }
             VoiceStrip(
                 strip?.strip ?? .empty, size: .player,
@@ -281,9 +285,11 @@ private struct PlayerStripScrubber: View {
                     GeometryReader { geo in
                         Color.clear
                             .contentShape(Rectangle())
-                            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                                player.seek(to: timeline.time(at: value.location.x / max(1, geo.size.width)))
-                            })
+                            .gesture(DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    player.seek(to: timeline.time(at: value.location.x / max(1, geo.size.width)))
+                                }
+                                .onEnded { _ in didSeek() })
                     }
                 }
                 .accessibilityElement(children: .ignore)
@@ -292,13 +298,18 @@ private struct PlayerStripScrubber: View {
                 .accessibilityAdjustableAction { direction in
                     let step: TimeInterval = 10
                     switch direction {
-                    case .increment: player.seek(to: min(timeline.duration, player.currentTime + step))
-                    case .decrement: player.seek(to: max(0, player.currentTime - step))
+                    case .increment: seek(to: min(timeline.duration, player.currentTime + step))
+                    case .decrement: seek(to: max(0, player.currentTime - step))
                     @unknown default: return
                     }
                 }
                 .accessibilityIdentifier("player-strip")
         }
+    }
+
+    private func seek(to time: TimeInterval) {
+        player.seek(to: time)
+        didSeek()
     }
 }
 

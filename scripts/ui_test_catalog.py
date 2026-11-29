@@ -171,6 +171,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         test_id("MeetingDetailUITests", "testPlayerMarksAClipJumpsFromALineAndPlaysOneVoice"),
         test_id("MeetingDetailUITests", "testReopeningAMeetingResumesWhereListeningStopped"),
         test_id("MeetingDetailUITests", "testPlayerDocksAcrossTheDetailUnderThePage"),
+        test_id("MeetingPlaybackUITests", "testPausedSeeksFromThePlayerRevealTheirRow"),
     ),
     "meeting-correction": (
         test_id("MeetingDetailUITests", "testExplicitApuntadorRefreshUsesCorrectedTranscript"),

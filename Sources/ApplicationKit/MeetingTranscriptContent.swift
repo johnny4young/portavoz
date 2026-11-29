@@ -300,9 +300,14 @@ public struct MeetingTranscriptNavigationState: Sendable, Equatable {
         to timestamp: TimeInterval,
         in content: MeetingTranscriptContent
     ) {
-        let timestamp = max(0, timestamp)
-        focusedRowID = content.rowID(at: timestamp)
-        pendingSeek = timestamp
+        reveal(at: timestamp, in: content)
+        pendingSeek = max(0, timestamp)
+    }
+
+    /// Brings the row at `timestamp` into view after the player already
+    /// moved there, without asking for another seek.
+    public mutating func reveal(at timestamp: TimeInterval, in content: MeetingTranscriptContent) {
+        focusedRowID = content.rowID(at: max(0, timestamp))
         revealCount += 1
     }
 

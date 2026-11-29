@@ -121,7 +121,7 @@ private extension MeetingDetailView {
                 }
                 .accessibilityIdentifier("detail-page-scroll")
             }
-            playerSection(chapters: transcript.chapters)
+            playerSection(transcript: transcript)
         }
     }
 
@@ -169,17 +169,19 @@ private extension MeetingDetailView {
                 openTranslationSettings: { sceneActions.openSettings(.audio) }))
     }
 
-    private func playerSection(chapters: [MeetingTranscriptContent.Chapter]) -> some View {
+    private func playerSection(transcript: MeetingTranscriptContent) -> some View {
         MeetingDetailPlayerSection(
             values: MeetingDetailPlayerValues(
                 player: player,
                 strip: playerStrip.strip(for: model.state),
-                chapters: chapters,
+                chapters: transcript.chapters,
                 isCompressingAudio: model.state.isCompressingAudio,
                 compressionMessage: model.state.audioCompressionMessage,
                 isTrimmingAudio: model.state.isTrimmingAudio,
                 trimMessage: model.state.audioTrimMessage),
-            actions: MeetingDetailPlayerActions(exportClip: coordinator.exportClip))
+            actions: MeetingDetailPlayerActions(
+                didSeek: { playbackNavigation.revealPlayhead(content: transcript, player: player) },
+                exportClip: coordinator.exportClip))
     }
 
     private func detailRail(
@@ -330,7 +332,7 @@ private extension MeetingDetailView {
             speakers: detail.speakers,
             voiceTable: detail.core.voiceTable,
             health: MeetingHealth.compute(segments: detail.segments),
-            playback: player.map { MeetingVoicesPlayback(focus: $0.voiceFocus) },
+            playback: player.map { MeetingVoicesPlayback(focus: $0.voiceFocus, timeline: $0.timeline) },
             isSuggestingNames: model.state.isSuggestingNames,
             hasNameSuggestions: !model.state.nameSuggestions.isEmpty,
             voiceSuggestions: model.state.voiceSuggestions)

@@ -50,6 +50,30 @@ final class MeetingVoiceTableTests: XCTestCase {
         XCTAssertEqual(table.duration, 120, "the axis stretches to the last turn without a length")
     }
 
+    func testRowsShareThePlayersAxisOnceAudioIsPrepared() {
+        let marta = Speaker(meetingID: meeting, label: "S1", displayName: "Marta")
+        let segments = [segment(marta.id, 0, 10), segment(marta.id, 100, 110)]
+        let table = MeetingVoiceTable(
+            cast: VoiceCast(speakers: [marta], segments: segments), segments: segments, meetingLength: 220)
+        let timeline = PlaybackTimeline(duration: 110, speech: segments.map { $0.startTime...$0.endTime })
+
+        XCTAssertEqual(table.axis(playback: nil).fraction(at: 110), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(table.axis(playback: nil).fraction(at: 500), 1, "a time past the axis stays on it")
+        XCTAssertEqual(
+            table.axis(playback: timeline).fraction(at: 100), timeline.fraction(at: 100),
+            "with audio a turn sits where the player draws it, past shortened silences")
+        XCTAssertLessThan(timeline.fraction(at: 100), 100 / 110, "the long pause is drawn short")
+        XCTAssertEqual(table.axis(playback: timeline).fraction(at: 110), 1)
+        let shortTail = PlaybackTimeline(duration: 109.5, speech: [0...10, 100...109.5])
+        XCTAssertEqual(
+            table.axis(playback: shortTail), .playback(shortTail),
+            "a transcript a moment past the audio's end still sits on the player's axis")
+        let clipped = PlaybackTimeline(duration: 6, speech: [0...6])
+        XCTAssertEqual(
+            table.axis(playback: clipped), .meeting(220),
+            "turns past the end of the audio keep the meeting's axis instead of vanishing")
+    }
+
     func testSteppingWalksTheTurnsAndWrapsToTheFirst() throws {
         let speaker = Speaker(meetingID: meeting, label: "S1", displayName: "Nora")
         let other = Speaker(meetingID: meeting, label: "S2", displayName: "Ilarion")

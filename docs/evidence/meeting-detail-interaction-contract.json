@@ -2285,7 +2285,7 @@
     {
       "path": "Sources/portavoz-app/MeetingPlayerBar.swift",
       "category": "control",
-      "source": ".gesture(DragGesture(minimumDistance: 0).onChanged { value in",
+      "source": ".gesture(DragGesture(minimumDistance: 0)",
       "occurrences": 1
     },
     {
@@ -2411,25 +2411,19 @@
     {
       "path": "Sources/portavoz-app/MeetingPlayerBar.swift",
       "category": "navigation",
-      "source": "case .decrement: player.seek(to: max(0, player.currentTime - step))",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingPlayerBar.swift",
-      "category": "navigation",
-      "source": "case .increment: player.seek(to: min(timeline.duration, player.currentTime + step))",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingPlayerBar.swift",
-      "category": "navigation",
       "source": "let onSeek: (Int) -> Void",
       "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingPlayerBar.swift",
       "category": "navigation",
-      "source": "onSeek: { player.seek(to: chapters.starts[$0]) })",
+      "source": "onSeek: { seek(to: chapters.starts[$0]) })",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingPlayerBar.swift",
+      "category": "navigation",
+      "source": "player.seek(to: time)",
       "occurrences": 1
     },
     {
@@ -3408,6 +3402,12 @@
       "path": "Sources/portavoz-app/TranscriptSegmentsView.swift",
       "category": "state",
       "source": "@State private var isOnScreen = false",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/TranscriptSegmentsView.swift",
+      "category": "state",
+      "source": "@State private var playingRowID: UUID?",
       "occurrences": 1
     },
     {

@@ -472,14 +472,23 @@ private extension MeetingGeneratedDocumentSection {
         }
     }
 
+    /// Structure moves above the icons before the row outgrows the gutter.
     var documentMenus: some View {
-        HStack(spacing: 6) {
-            structureMenu
-            copyMenu
-            claimReviewMenu
-            regenerateMenu
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { structureMenu; documentIcons }
+            VStack(alignment: .trailing, spacing: 3) {
+                structureMenu
+                HStack(spacing: 6) { documentIcons }
+            }
         }
         .foregroundStyle(PVDesign.ink3)
+    }
+
+    @ViewBuilder
+    var documentIcons: some View {
+        copyMenu
+        claimReviewMenu
+        regenerateMenu
     }
 
     var structureMenu: some View {

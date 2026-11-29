@@ -91,6 +91,26 @@ final class MeetingTranscriptContentTests: XCTestCase {
         XCTAssertEqual(navigation.revealCount, 2, "asking for the same row again is a new request")
     }
 
+    func testRevealingThePlayheadCountsAsARequestWithoutAnotherSeek() {
+        let first = id(1)
+        let second = id(2)
+        let content = MeetingTranscriptContent(
+            baseTranscriptRevision: 1,
+            rows: [row(id: first, sourceIDs: [first], start: 0, end: 4),
+                   row(id: second, sourceIDs: [second], start: 10, end: 14)],
+            chapters: [])
+        var navigation = MeetingTranscriptNavigationState()
+
+        navigation.reveal(at: 11, in: content)
+        XCTAssertEqual(navigation.focusedRowID, second)
+        XCTAssertNil(navigation.pendingSeek, "the player already moved there")
+
+        navigation.reveal(at: 12, in: content)
+        XCTAssertEqual(navigation.revealCount, 2, "a second seek to the same row still brings it back")
+        navigation.reveal(at: -1, in: content)
+        XCTAssertEqual(navigation.focusedRowID, first)
+    }
+
     func testSplitSourceMapUsesEvidenceTimestampAndRetainsReverseEvidence() {
         let sourceID = id(1)
         let firstPartID = id(11)

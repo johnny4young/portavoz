@@ -24026,3 +24026,29 @@ the result row, so the sheet does not grow while you speak.
 
 Native switches in dark mode already draw on `PVDesign.controlTint` (ink 3,
 3.1:1 under the white knob, D661), so they needed no change here.
+
+## D686 — The player's seeks reveal their row; the meeting page reads the clock in one place
+
+A paused click on the player's strip or a ±15 s skip moved the playhead but
+left the page where it was, because D658 only follows the active row while
+audio plays. Those seeks are explicit, like a citation or a turn step, so the
+strip (on release), its chapter labels, the skip buttons and the strip's
+VoiceOver adjust now go through the reveal counter. The resume seek when a
+meeting opens does not, so reopening still never scrolls past the header.
+
+The transcript computed its active row in its own body from the playback
+clock, so every 5 fps tick re-evaluated every row. A hidden child view reads
+the clock and publishes the active row only when it changes.
+
+The Voices table drew turns on the meeting's wall-clock length while the
+player's strip spans the audio and draws long silences short, so the same turn
+sat at two places. With audio prepared each row draws on the session's
+`PlaybackTimeline` (`MeetingVoiceTable.Axis`), the player's own axis, read
+from the session's fixed timeline rather than its observed clock; without
+audio, or when turns run more than a second past the audio's end, it keeps the meeting's length
+so no turn vanishes.
+
+The public showcase journey that once timed out with the main thread busy in
+`MeetingDetailPageLayout` passes in under 30 s on the current page; the
+layout's explicit-alignment overrides and the lazy transcript runs of D669
+already keep its measurement bounded.
