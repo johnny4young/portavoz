@@ -263,20 +263,38 @@ final class RecordingAssistUITests: PortavozUITestCase {
                 .waitForExistenceFast(timeout: 3),
             "a dismissed focus card must free the slot")
 
-        // The state chip is the sole Apuntador toggle during recording.
+        assertApuntadorChipTogglesFromItsMenu(in: app)
+        typeKey(.escape, modifierFlags: [], in: app)
+    }
+
+    /// The state chip is the sole Apuntador toggle during recording.
+    @MainActor
+    private func assertApuntadorChipTogglesFromItsMenu(in app: XCUIApplication) {
         let chip = app.control(withIdentifier: "recording-apuntador-state")
         XCTAssertTrue(chip.waitForExistenceFast(timeout: 3))
-        chip.click()
+        // macOS 26 can keep hit-testing a closed menu until the resting pointer moves.
+        let openChipMenu = {
+            chip.hover()
+            chip.click()
+        }
+        // The menu lists only the action for the current state, so reopen it after the chip changes.
+        let chooseAndWaitForNewState = { (item: XCUIElement) in
+            let before = chip.label
+            item.click()
+            let changed = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label != %@", before), object: chip)
+            XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 5), .completed, "the chip kept \(before)")
+        }
+        openChipMenu()
         let turnOff = app.menuItems["recording-apuntador-turn-off"]
         XCTAssertTrue(turnOff.waitForExistenceFast(timeout: 3))
-        turnOff.click()
-        chip.click()
+        chooseAndWaitForNewState(turnOff)
+        openChipMenu()
         let turnOn = app.menuItems["recording-apuntador-turn-on"]
         XCTAssertTrue(turnOn.waitForExistenceFast(timeout: 3))
-        turnOn.click()
-        chip.click()
+        chooseAndWaitForNewState(turnOn)
+        openChipMenu()
         XCTAssertTrue(turnOff.waitForExistenceFast(timeout: 3))
-        typeKey(.escape, modifierFlags: [], in: app)
     }
 
 }
