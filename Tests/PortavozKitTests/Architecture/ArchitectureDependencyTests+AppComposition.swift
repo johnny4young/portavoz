@@ -996,7 +996,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(workflow.contains("MeetingAudioChannelResolving"))
         XCTAssertTrue(workflow.contains("Waveform.generateCancellable"))
         XCTAssertFalse(workflow.contains("Task.detached(priority: .userInitiated)"))
-        XCTAssertTrue(workflow.contains("PlaybackRanges.complement"))
+        XCTAssertTrue(workflow.contains("PlaybackRanges.outsideFocus"))
         XCTAssertTrue(adapter.contains("RecordingsLocation.shared"))
         XCTAssertTrue(adapter.contains("MeetingAudioLayout.channelFile"))
         XCTAssertTrue(model.contains("case loadPlayback"))

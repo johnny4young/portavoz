@@ -53,4 +53,12 @@ public enum PlaybackRanges {
         }
         return gaps
     }
+
+    /// What a voice focus skips: everything outside the voice's turns plus
+    /// the dead time inside them, so focus never plays silence.
+    public static func outsideFocus(
+        turns: [ClosedRange<TimeInterval>], deadTime: [ClosedRange<TimeInterval>], within duration: TimeInterval
+    ) -> [ClosedRange<TimeInterval>] {
+        merge(complement(of: turns, within: duration) + deadTime, margin: 0)
+    }
 }

@@ -2079,6 +2079,46 @@ struct MeetingDetailPlaybackResumeTests {
         #expect(reloaded.session.currentTime == 3)
         #expect(client.playbackPositionReads == reads)
     }
+
+    @Test(.timeLimit(.minutes(1)))
+    func anAudioReloadKeepsABrowsedPositionThatLeavingForgets() async throws {
+        let fixture = MeetingDetailModelFixture()
+        var meeting = fixture.meeting
+        meeting.audioDirectory = "Audio/imported"
+        let segments = [TranscriptSegment(
+            meetingID: meeting.id, channel: .system, text: "Bye", startTime: 0, endTime: 30, isFinal: true)]
+        let client = MeetingDetailModelClientFake(updates: [
+            .core(MeetingReviewCore(meeting: meeting, speakers: [], segments: segments)), .processingJobs([])
+        ])
+        client.savedPlaybackPosition = MeetingPlaybackPosition(
+            meetingID: meeting.id, seconds: 2.5, isHeard: false, updatedAt: Date())
+        let (prepared, file) = try await makePreparedPlayback(sampleRate: 8_000, frames: 2_880_000)
+        defer { prepared.session.invalidate(); try? FileManager.default.removeItem(at: file) }
+        client.preparedPlaybackResult = prepared
+        let model = MeetingDetailModel(meetingID: meeting.id, client: client)
+        defer { model.invalidatePlayback() }
+        await model.observe()
+        await model.send(.loadPlayback)
+        #expect(prepared.session.currentTime == 2.5)
+
+        prepared.session.seek(to: 20)
+        let (trimmed, trimmedFile) = try await makePreparedPlayback(sampleRate: 8_000, frames: 2_880_000)
+        defer { try? FileManager.default.removeItem(at: trimmedFile) }
+        client.preparedPlaybackResult = trimmed
+        guard case .audioTrimmed = await model.send(.trimTrailingSilence) else {
+            Issue.record("trim did not reload playback")
+            return
+        }
+        #expect(trimmed.session.currentTime == 20, "the reload opens where the replaced player stood")
+
+        model.invalidatePlayback()
+        let (reopened, reopenedFile) = try await makePreparedPlayback(sampleRate: 8_000, frames: 2_880_000)
+        defer { try? FileManager.default.removeItem(at: reopenedFile) }
+        client.preparedPlaybackResult = reopened
+        await model.send(.loadPlayback)
+        #expect(reopened.session.currentTime == 2.5, "reopening returns to the last listened position")
+        #expect(client.savedPlaybackPositions.isEmpty)
+    }
 }
 
 @MainActor

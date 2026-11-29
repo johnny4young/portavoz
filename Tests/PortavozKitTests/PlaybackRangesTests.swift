@@ -41,4 +41,10 @@ final class PlaybackRangesTests: XCTestCase {
         let gaps = PlaybackRanges.complement(of: [0...3, 200...205], within: 6)
         XCTAssertEqual(gaps, [3.25...6])
     }
+
+    func testFocusSkipsDeadTimeInsideAMergedTurn() {
+        let timeline = PlaybackTimeline(duration: 200, speech: [10...30, 80...100])
+        let outside = PlaybackRanges.outsideFocus(turns: [10...100], deadTime: timeline.gaps, within: 200)
+        XCTAssertEqual(outside, [0...9.75, 31...79, 100.25...200])
+    }
 }

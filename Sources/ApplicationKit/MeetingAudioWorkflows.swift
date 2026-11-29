@@ -93,8 +93,8 @@ public final class MeetingPlaybackSession {
     }
 
     public func play() {
-        checkpoints.didPlay(at: uptime())
         player.play()
+        checkpoints.didPlay(at: uptime(), from: player.currentTime)
         synchronize()
     }
 
@@ -104,20 +104,36 @@ public final class MeetingPlaybackSession {
     }
 
     public func togglePlayPause() {
-        if !player.isPlaying { checkpoints.didPlay(at: uptime()) }
+        let starts = !player.isPlaying
         player.togglePlayPause()
+        if starts { checkpoints.didPlay(at: uptime(), from: player.currentTime) }
         synchronize()
     }
 
     public func seek(to seconds: TimeInterval) {
-        checkpoints.didSeek(at: uptime())
+        let position = player.currentTime
         player.seek(to: seconds)
+        checkpoints.didSeek(at: uptime(), from: position, to: player.currentTime)
         synchronize()
     }
 
     public func skip(by seconds: TimeInterval) {
-        checkpoints.didSeek(at: uptime())
-        player.skip(by: seconds)
+        seek(to: player.currentTime + seconds)
+    }
+
+    /// Opens at a position saved by listening, which an end reached from
+    /// there still counts as heard.
+    public func resume(at seconds: TimeInterval) {
+        checkpoints.didResume()
+        player.seek(to: seconds)
+        synchronize()
+    }
+
+    /// Opens where `previous`, the session over audio this one replaced,
+    /// stood, keeping its listening run.
+    public func resume(after previous: MeetingPlaybackSession) {
+        checkpoints.continueRun(from: previous.checkpoints)
+        player.seek(to: previous.currentTime)
         synchronize()
     }
 
@@ -125,6 +141,7 @@ public final class MeetingPlaybackSession {
     /// Callers pass turns from the current transcript: speaker identities are
     /// replaced while post-capture processing runs.
     public func focus(on speaker: SpeakerID?, turns: [ClosedRange<TimeInterval>] = []) {
+        defer { checkpoints.didChangeFocus(voiceFocus != nil, at: player.currentTime) }
         let merged = PlaybackRanges.merge(turns.filter { !$0.isEmpty }, margin: 0.12)
         guard let speaker, !merged.isEmpty else {
             voiceFocus = nil
@@ -132,7 +149,8 @@ public final class MeetingPlaybackSession {
             return
         }
         voiceFocus = speaker
-        player.setOutsideFocusRanges(PlaybackRanges.complement(of: merged, within: duration))
+        player.setOutsideFocusRanges(
+            PlaybackRanges.outsideFocus(turns: merged, deadTime: timeline.gaps, within: duration))
         player.playsFocusOnly = true
     }
 
@@ -162,7 +180,7 @@ public final class MeetingPlaybackSession {
     public func invalidate() {
         synchronize()  // an end reached since the last tick still counts as heard
         if checkpoints.hasPlayed {
-            emit(PlaybackCheckpoint(seconds: player.currentTime, reachedEnd: false))
+            emit(PlaybackCheckpoint(seconds: player.currentTime, isHeard: false))
         }
         onCheckpoint = nil
         synchronizationTask?.cancel()
@@ -179,8 +197,10 @@ public final class MeetingPlaybackSession {
         clipRange = player.clipRange
         let reachedEnd = player.playedToEndCount != seenEndCount
         seenEndCount = player.playedToEndCount
+        var isHeard = false
+        if reachedEnd { isHeard = checkpoints.finishRun(duration: duration) }
         if checkpoints.shouldCheckpoint(isPlaying: isPlaying, reachedEnd: reachedEnd, at: uptime()) {
-            emit(PlaybackCheckpoint(seconds: reachedEnd ? 0 : currentTime, reachedEnd: reachedEnd))
+            emit(PlaybackCheckpoint(seconds: reachedEnd ? 0 : currentTime, isHeard: isHeard))
         }
     }
 
