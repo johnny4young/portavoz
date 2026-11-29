@@ -6,9 +6,11 @@ Additional decisions: D235 (correction recovery and scale gates), D602 (offline 
 
 ## Correction composition contract (D229)
 
-The accepted machine transcript remains immutable. ApplicationKit exposes a
-pure `ComposeTranscript` policy over one explicit raw or refined transcript
-revision. Corrections are typed as text replacement, speaker reassignment,
+The accepted machine transcript remains immutable. PortavozCore's
+`TranscriptRowComposition` composes the readable rows over one transcript
+revision (D688), so StorageKit's voice strip, brief lines and attribution read
+the same rows as Meeting Detail; ApplicationKit's `ComposeTranscript` adds the
+explicit raw or refined base, chapters and lineage. Corrections are typed as text replacement, speaker reassignment,
 split, adjacent same-speaker/channel merge, single-row suppression, or
 restoration. Each visible composed row retains the ordered accepted segment IDs
 from which it was derived, and composed chapters are rebuilt from the same

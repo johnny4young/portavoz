@@ -37,6 +37,21 @@ extension ArchitectureDependencyTests {
             core.components(separatedBy: .newlines)
                 .filter { $0.hasPrefix("import ") },
             ["import Foundation"])
+        // One projection: storage composes rows with the same pure composer.
+        let rowComposer = try Self.contents(
+            of: "Sources/PortavozCore/TranscriptRowComposition.swift")
+        XCTAssertEqual(
+            rowComposer.components(separatedBy: .newlines)
+                .filter { $0.hasPrefix("import ") },
+            ["import Foundation"])
+        XCTAssertTrue(composer.contains("TranscriptRowComposition.compose("))
+        XCTAssertTrue(try Self.contents(of: "Sources/StorageKit/MeetingStore+ReadableRows.swift")
+            .contains("TranscriptRowComposition.readableRows("))
+        for consumer in ["MeetingStore+VoiceColumns.swift", "MeetingStore+MeetingBriefLineBuilder.swift"] {
+            XCTAssertTrue(
+                try Self.contents(of: "Sources/StorageKit/\(consumer)").contains("readableRows(in: db"),
+                consumer)
+        }
         for correctionKind in [
             "case replaceText", "case changeSpeaker", "case split",
             "case merge", "case suppress", "case restore"

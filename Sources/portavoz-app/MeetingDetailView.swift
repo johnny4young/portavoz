@@ -331,7 +331,7 @@ private extension MeetingDetailView {
             titleSuggestion: model.state.suggestedTitle,
             speakers: detail.speakers,
             voiceTable: detail.core.voiceTable,
-            health: MeetingHealth.compute(segments: detail.segments),
+            health: detail.core.health,
             playback: player.map { MeetingVoicesPlayback(focus: $0.voiceFocus, timeline: $0.timeline) },
             isSuggestingNames: model.state.isSuggestingNames,
             hasNameSuggestions: !model.state.nameSuggestions.isEmpty,

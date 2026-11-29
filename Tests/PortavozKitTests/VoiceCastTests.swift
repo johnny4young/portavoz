@@ -154,7 +154,7 @@ final class VoiceCastTests: XCTestCase {
             segment(meeting, me.id, 30, 30)
         ]
 
-        let cast = VoiceCast(speakers: [me, marta, silent], segments: segments)
+        let cast = VoiceCast(speakers: [me, marta, silent], lines: segments)
 
         XCTAssertEqual(cast.voices.map(\.key), [marta, me, silent].map { VoiceCast.key($0.id) })
         XCTAssertEqual(cast.voices.map(\.talkSeconds), [6, 2, 0])
@@ -168,7 +168,7 @@ final class VoiceCastTests: XCTestCase {
         let marta = Speaker(meetingID: meeting, label: "S2", displayName: "Marta")
         let cast = VoiceCast(
             speakers: [nora, marta],
-            segments: [segment(meeting, nora.id, 10, 30), segment(meeting, marta.id, 0, 5)])
+            lines: [segment(meeting, nora.id, 10, 30), segment(meeting, marta.id, 0, 5)])
 
         let hue = VoiceHue.index(name: "Marta")
         XCTAssertEqual(cast.tint(for: marta), .hue(hue))

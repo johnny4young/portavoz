@@ -1,4 +1,5 @@
 import Foundation
+import IntelligenceKit
 import PortavozCore
 
 /// Storage-independent transcript/cast root for one live meeting.
@@ -9,9 +10,14 @@ public struct MeetingReviewCore: Sendable {
     public let corrections: [TranscriptCorrectionEvent]
     public let correctionRevision: TranscriptCorrectionRevision
     public let isRefinedTranscript: Bool
+    /// The rows the transcript shows; accepted rows when corrections do not compose.
+    public let readableRows: [TranscriptRow]
     /// Who keeps a colour, computed once per load rather than per view.
     public let voiceCast: VoiceCast
     public let voiceTable: MeetingVoiceTable
+    public let health: MeetingHealth
+    /// Nil when the current corrections do not compose.
+    let composition: ComposedTranscriptRows?
 
     public init(
         meeting: Meeting,
@@ -29,10 +35,20 @@ public struct MeetingReviewCore: Sendable {
             meeting: meeting,
             corrections: corrections)
         self.isRefinedTranscript = isRefinedTranscript
-        self.voiceCast = VoiceCast(speakers: speakers, segments: segments)
-        self.voiceTable = MeetingVoiceTable(
-            cast: voiceCast, segments: segments,
+        let currentCorrections = corrections.filter {
+            $0.baseTranscriptRevision == meeting.transcriptRevision
+        }
+        composition = try? TranscriptRowComposition.compose(
+            baseTranscriptRevision: meeting.transcriptRevision,
+            segments: segments,
+            corrections: currentCorrections)
+        readableRows = composition?.rows
+            ?? TranscriptRowComposition.acceptedRows(segments, corrections: currentCorrections)
+        voiceCast = VoiceCast(speakers: speakers, lines: readableRows)
+        voiceTable = MeetingVoiceTable(
+            cast: voiceCast, lines: readableRows,
             meetingLength: meeting.endedAt.map { $0.timeIntervalSince(meeting.startedAt) } ?? 0)
+        health = MeetingHealth.compute(lines: readableRows)
     }
 
     private static func derivedCorrectionRevision(

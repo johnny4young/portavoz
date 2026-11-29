@@ -929,7 +929,7 @@ extension ArchitectureDependencyTests {
         let correctionScale = try Self.contents(
             of: "Tests/PortavozKitTests/TranscriptCorrectionScaleBenchmarkTests.swift")
         let correctionComposer = try Self.contents(
-            of: "Sources/ApplicationKit/ComposeTranscript.swift")
+            of: "Sources/PortavozCore/TranscriptRowComposition.swift")
         let verifier = try Self.contents(of: "scripts/verify-distribution.sh")
         let packager = try Self.contents(of: "scripts/make-app.sh")
         let releaseScript = try Self.contents(of: "scripts/make-release.sh")

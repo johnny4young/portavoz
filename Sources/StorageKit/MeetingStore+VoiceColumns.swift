@@ -43,27 +43,47 @@ public struct MeetingVoiceColumns: Sendable, Equatable {
 
 extension MeetingStore {
     /// The voice strips for a set of meetings, rebuilding any whose cache a
-    /// transcript, correction or audio change dropped. Tombstoned meetings and
-    /// meetings without attributed speech are absent. A meeting whose rebuild
-    /// fails is absent too, so it cannot hide every other strip in the batch.
+    /// transcript, correction or audio change dropped, a few meetings per
+    /// write. Tombstoned meetings and meetings without attributed speech are
+    /// absent. A meeting whose rebuild fails is absent too, so it cannot hide
+    /// every other strip in the batch.
     public func voiceColumns(
         for meetingIDs: [MeetingID]
+    ) async throws -> [MeetingID: MeetingVoiceColumns] {
+        try await voiceColumns(for: meetingIDs, recordingRebuildHolds: nil)
+    }
+
+    /// Meetings rebuilt per write, so filling an upgraded library never holds
+    /// the writer past the interactive budget.
+    static let voiceColumnsRebuildChunk = 10
+
+    /// `recordingRebuildHolds` receives how long each rebuild write took.
+    func voiceColumns(
+        for meetingIDs: [MeetingID],
+        recordingRebuildHolds record: ((TimeInterval) -> Void)?
     ) async throws -> [MeetingID: MeetingVoiceColumns] {
         guard !meetingIDs.isEmpty else { return [:] }
         let stored = try await database.read { db in
             try Self.fetchVoiceColumns(in: db, for: meetingIDs)
         }
-        guard !stored.missing.isEmpty else { return stored.columns }
-        let rebuilt = try await database.write { db in
-            for id in stored.missing {
-                try? db.inSavepoint {
-                    try Self.refreshVoiceColumns(in: db, for: [id])
-                    return .commit
+        var columns = stored.columns
+        let clock = ContinuousClock()
+        for start in stride(from: 0, to: stored.missing.count, by: Self.voiceColumnsRebuildChunk) {
+            let chunk = Array(stored.missing[start..<min(stored.missing.count, start + Self.voiceColumnsRebuildChunk)])
+            let began = clock.now
+            let rebuilt = try await database.write { db in
+                for id in chunk {
+                    try? db.inSavepoint {
+                        try Self.refreshVoiceColumns(in: db, for: [id])
+                        return .commit
+                    }
                 }
+                return try Self.fetchVoiceColumns(in: db, for: chunk)
             }
-            return try Self.fetchVoiceColumns(in: db, for: stored.missing)
+            record?((clock.now - began) / .seconds(1))
+            columns.merge(rebuilt.columns) { _, new in new }
         }
-        return stored.columns.merging(rebuilt.columns) { _, new in new }
+        return columns
     }
 
     struct StoredVoiceColumns {
@@ -124,9 +144,9 @@ extension MeetingStore {
         return result
     }
 
-    /// Rebuilds the cached strips from accepted segments of live speakers with
-    /// the effective corrections applied. A malformed correction history fails
-    /// the rebuild, as it fails every other correction-aware projection.
+    /// Rebuilds the cached strips from the readable rows of live speakers. A
+    /// malformed correction history fails the rebuild, as it fails every other
+    /// correction-aware projection.
     static func refreshVoiceColumns(in db: Database, for meetingIDs: [MeetingID]) throws {
         guard !meetingIDs.isEmpty else { return }
         let built = try buildVoiceStrips(in: db, for: meetingIDs)
@@ -193,11 +213,7 @@ extension MeetingStore {
         let meetings = try Row.fetchAll(
             db,
             sql: """
-                SELECT meeting.id AS meetingID, meeting.transcriptRevision AS revision,
-                       meeting.startedAt, meeting.endedAt,
-                       EXISTS (
-                           SELECT 1 FROM transcriptCorrection AS correction
-                           WHERE correction.meetingID = meeting.id) AS corrected,
+                SELECT meeting.id AS meetingID, meeting.startedAt, meeting.endedAt,
                        (SELECT MAX(durationSeconds) FROM audioAsset
                         WHERE audioAsset.meetingID = meeting.id
                           AND audioAsset.deletedAt IS NULL
@@ -206,20 +222,18 @@ extension MeetingStore {
                 WHERE meeting.deletedAt IS NULL AND meeting.id IN (\(placeholders))
                 """,
             arguments: StatementArguments(ids))
-        let lines = try fetchVoiceColumnLines(in: db, placeholders: placeholders, ids: ids)
+        let rows = try readableRows(in: db, for: meetingIDs)
         let liveSpeakers = try fetchLiveSpeakers(in: db, placeholders: placeholders, ids: ids)
         return try meetings.map { row in
             let key: String = row["meetingID"]
             let id = MeetingID(rawValue: try PersistedIdentity.required(key, table: "meeting", column: "id"))
-            let corrections = row["corrected"] as Bool
-                ? try TranscriptCorrectionPolicy.effectiveCorrections(
-                    in: fetchTranscriptCorrectionHistory(meetingID: id, in: db),
-                    meetingID: id, baseTranscriptRevision: row["revision"])
-                : []
             let speakers = liveSpeakers[key] ?? [:]
-            let turns = VoiceColumns.attributedTurns(
-                lines: lines[key] ?? [], corrections: corrections
-            ).filter { speakers[$0.key.rawValue.uuidString] != nil }
+            let turns = (rows[id] ?? []).compactMap { line in
+                line.speakerID.flatMap { speaker in
+                    speakers[speaker.rawValue.uuidString] != nil
+                        ? (key: speaker, start: line.startTime, end: line.endTime) : nil
+                }
+            }
             var audio: Double = row["audio"] ?? 0
             // A tail trim shortens the meeting but leaves the asset's recorded duration.
             if let started: Date = row["startedAt"], let ended: Date = row["endedAt"],
@@ -238,27 +252,6 @@ extension MeetingStore {
             }
             return (id, MeetingVoiceColumns(duration: strip.duration, columns: strip.columns, voices: voices))
         }
-    }
-
-    private static func fetchVoiceColumnLines(
-        in db: Database, placeholders: String, ids: [String]
-    ) throws -> [String: [VoiceColumns.Line]] {
-        var lines: [String: [VoiceColumns.Line]] = [:]
-        for row in try Row.fetchAll(
-            db,
-            sql: """
-                SELECT id, meetingID, speakerID, startTime, endTime FROM segment
-                WHERE deletedAt IS NULL AND isFinal = 1 AND meetingID IN (\(placeholders))
-                """,
-            arguments: StatementArguments(ids)) {
-            let speaker = try PersistedIdentity.optional(
-                row["speakerID"], table: "segment", column: "speakerID")
-            lines[row["meetingID"], default: []].append(VoiceColumns.Line(
-                id: try PersistedIdentity.required(row["id"], table: "segment", column: "id"),
-                speaker: speaker.map(SpeakerID.init(rawValue:)),
-                start: row["startTime"], end: row["endTime"]))
-        }
-        return lines
     }
 
     private static func fetchLiveSpeakers(

@@ -297,7 +297,7 @@ private enum ScaleBenchmark {
                 ChapterExtractor.chapters(from: core.segments)
             }
             let health = measureSyncReturning(runs: algorithmRuns) {
-                MeetingHealth.compute(segments: core.segments)
+                MeetingHealth.compute(lines: core.segments)
             }
             results.append(.init(
                 durationMinutes: durationMinutes,

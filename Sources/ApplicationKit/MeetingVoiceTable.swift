@@ -61,8 +61,8 @@ public struct MeetingVoiceTable: Sendable, Equatable {
 
     /// - Parameter meetingLength: wall-clock length; the axis stretches to the
     ///   last turn when the meeting is shorter or still unknown.
-    public init(cast: VoiceCast, segments: [TranscriptSegment], meetingLength: TimeInterval = 0) {
-        let attributed = segments
+    public init<Line: AttributedTranscriptLine>(cast: VoiceCast, lines: [Line], meetingLength: TimeInterval = 0) {
+        let attributed = lines
             .filter { $0.endTime > $0.startTime }
             .sorted { $0.startTime < $1.startTime }
             .compactMap { segment in

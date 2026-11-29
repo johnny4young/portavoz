@@ -31,7 +31,7 @@ struct MeetingDetailMirrorValues {
         averageShare: Double?
     ) -> Self? {
         guard enabled, justRecorded == detail.meeting.id else { return nil }
-        let health = MeetingHealth.compute(segments: detail.segments)
+        let health = detail.core.health
         guard let me = detail.speakers.first(where: \.isMe),
               let mine = health.stats.first(where: { $0.speakerID == me.id })
         else { return nil }

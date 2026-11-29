@@ -1578,7 +1578,9 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 65. Version 65 keeps the calendar event a
+The current schema version is 66. Version 66 makes a segment text change drop
+the cached voice strip and rebuilds every cached strip and brief once, because
+both now read the composed rows. Version 65 keeps the calendar event a
 recording was started from on its meeting, local to this Mac. Version 64 keys
 the in-memory semantic pack with a trigger-maintained `semantic-vector-pack` row. A nonunique meeting-directory index serves
 compression admission without rejecting historical duplicate owners. Its
@@ -2255,6 +2257,11 @@ stale, missing, overlapping, branched, nonadjacent, and otherwise invalid
 operations before producing anything. Stable final base rows, finite event
 ordering, complete split partitions, ordered merges/supersession targets, and
 globally unambiguous composed-row identities are enforced at the pure boundary.
+Row composition itself lives in PortavozCore (`TranscriptRowComposition`):
+StorageKit's voice strip, brief lines, Ask attribution and Today's to-do
+attribution read the same rows, the structural search rows reuse its split and
+merge rules, and `MeetingReviewCore` composes once per load and builds the
+cast, Voices table and Meeting health from those rows.
 Accepted and composed readings share the same snapshot type but carry an
 explicit projection even when their rows are identical. `TranscriptReadingPolicy`
 keeps direct projection choices constrained to the pure composer. Meeting

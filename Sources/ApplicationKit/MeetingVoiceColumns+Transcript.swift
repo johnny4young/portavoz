@@ -21,14 +21,14 @@ extension VoiceColumns {
 }
 
 extension MeetingVoiceColumns {
-    /// Bins a loaded transcript the way storage does, at any column count, so a
+    /// Bins readable rows the way storage does, at any column count, so a
     /// strip drawn from the detail agrees with the library row.
-    public init(
-        speakers: [Speaker], segments: [TranscriptSegment], duration: TimeInterval, count: Int
+    public init<Line: AttributedTranscriptLine>(
+        speakers: [Speaker], lines: [Line], duration: TimeInterval, count: Int
     ) {
         let cast = Dictionary(speakers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let strip = VoiceColumns.strip(
-            segments.compactMap { segment in
+            lines.compactMap { segment in
                 segment.speakerID.flatMap { cast[$0] }.map {
                     (key: $0.id, start: segment.startTime, end: segment.endTime)
                 }

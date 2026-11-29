@@ -37,9 +37,8 @@ public struct TranscriptCorrectionEditorContext: Sendable, Equatable {
 }
 
 public extension MeetingReviewReadModel {
-    /// Produces the one correction-aware reading currently adopted by Meeting
-    /// Detail. Other consumers remain on accepted transcript material until
-    /// their invalidation contracts explicitly opt in.
+    /// The correction-aware reading Meeting Detail shows: the same rows the
+    /// voice strip, brief and cast read.
     func transcriptContent(
         chapterTitles: [TimeInterval: String] = [:]
     ) -> MeetingTranscriptContent {
@@ -51,21 +50,14 @@ public extension MeetingReviewReadModel {
     func transcriptReadings(
         chapterTitles: [TimeInterval: String] = [:]
     ) -> (current: MeetingTranscriptContent, accepted: MeetingTranscriptContent) {
-        let material: MeetingTranscriptBaseMaterial = core.isRefinedTranscript
-            ? .refined
-            : .raw
-        let currentCorrections = corrections.filter {
-            $0.baseTranscriptRevision == meeting.transcriptRevision
-        }
         let accepted = acceptedTranscriptContent(chapterTitles: chapterTitles)
-        guard let composition = try? ComposeTranscript().execute(
+        guard let composition = core.composition else { return (accepted, accepted) }
+        let current = ComposeTranscript().composedContent(
+            composition,
             baseTranscriptRevision: meeting.transcriptRevision,
-            baseMaterial: material,
-            segments: segments,
-            chapterTitles: chapterTitles,
-            corrections: currentCorrections)
-        else { return (accepted, accepted) }
-        return (composition.composed, accepted)
+            baseMaterial: core.isRefinedTranscript ? .refined : .raw,
+            chapterTitles: chapterTitles)
+        return (current, accepted)
     }
 
     func transcriptCorrectionEditorContext(

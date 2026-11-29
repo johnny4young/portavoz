@@ -202,7 +202,7 @@ hidden stage. A main-file or WAL size/modification change across the private
 copy also fails closed rather than publishing a mixed point in time. The source is never opened through `MeetingStore`, so no
 migration/configuration write can occur, and it is never renamed or deleted.
 
-### Schema (`v1`–`v65` migrations registered in `Sources/StorageKit/Schema.swift`)
+### Schema (`v1`–`v66` migrations registered in `Sources/StorageKit/Schema.swift`)
 
 Singular camelCase tables, 1:1 with Codable records:
 
@@ -244,7 +244,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `segmentCorrectedText` (v33/v37) | segmentID (TEXT PK, FK cascade), meetingID (FK cascade, indexed), correctionID (UNIQUE, FK cascade), baseTranscriptRevision, non-empty text, optional language, updatedAt, optional embedding BLOB and embeddingFingerprint; disposable one-row-per-segment projection of the active `replaceText` correction (D313), rebuilt transactionally with every correction/revision write and backfilled at migration; v37's derived vector belongs only to the exact current corrected source (D330) |
 | `segmentCorrectedSearch` (v33) | FTS5 external-content over segmentCorrectedText.text, synchronized by GRDB triggers exactly like `segmentSearch` |
 | `transcriptCorrectionSearchState` (v36) | meetingID (TEXT PK, FK cascade), baseTranscriptRevision, 64-character effective correctionRevision; sparse content-free lineage for active overlays only, rebuilt in the same transaction as corrected text and used to fence Spotlight summaries/text (D329) |
-| `meetingVoiceColumns` (v61) | meetingID (TEXT PK, FK cascade), duration (seconds, ≥ 0), columns BLOB (one byte per column, ≤ 2 000), updatedAt; disposable voice strip cache, see Voice strip columns (D648) |
+| `meetingVoiceColumns` (v61) | meetingID (TEXT PK, FK cascade), duration (seconds, ≥ 0), columns BLOB (one byte per column, ≤ 2 000), updatedAt; disposable voice strip cache, see Voice strip columns (D648); v66 adds `text` to the segment trigger and empties the cache once (D688) |
 | `meetingVoiceColumnsVoice` (v61) | meetingID FK cascade to `meetingVoiceColumns`, voiceIndex (0–254), speakerID, talkSeconds, firstHeard; primary key meeting + index; the strip's voice index map in first-heard order |
 | `meetingBriefSource` (v62) | id (INTEGER autoincrement PK), eventID (1–2 000 bytes), eventStartAt (indexed), unique eventID + eventStartAt, sourceMeetingID (FK cascade, indexed), preparedAt, linesBuiltAt (NULL = lines need a rebuild); the previous occurrence chosen for one occurrence of an upcoming event, see Brief lines (D650) |
 | `meetingBriefLine` (v62) | sourceID FK cascade to `meetingBriefSource`, ordinal (≥ 0), speakerID, kind (`quote`, `commitment`, `question`), text (nonblank), segmentID (nullable), time (seconds, ≥ 0), status (`said`, `unresolved`, `open`, `closed`, checked against kind), dueAt (only when `open`); primary key source + ordinal; disposable cache |
@@ -2244,33 +2244,39 @@ none.
 each column holds the voice with the most speech inside it, ties to the lower
 index, or `silence` (255) when nobody covers 30% of it, at most 2 000 columns.
 `VoiceColumns.strip` indexes voices in first-heard order and stretches the
-duration to the last turn; `attributedTurns` applies effective corrections.
+duration to the last turn.
 ApplicationKit adds the drawing rules: one column per 2 pt of width
 (`count(forWidth:)`) and `calmed`, which lets a lone column between agreeing
 neighbours take their value for small sizes.
 
 v61 stores 200 columns per meeting in `meetingVoiceColumns` and the voice index
 map in `meetingVoiceColumnsVoice`, so library rows and Today can draw without a
-transcript. The turns are the readable attribution: accepted segments of live
-speakers with `TranscriptCorrectionPolicy.effectiveCorrections` applied
-(`changeSpeaker` reassigns, `suppress` removes, `split` parts carry their own
-speaker and times); a malformed correction history fails the rebuild, as it
-fails the other correction-aware projections, and `voiceColumns(for:)` then
-leaves only that meeting absent. The timeline is
+transcript. The turns are the readable rows of live speakers
+(`MeetingStore.readableRows`, D688): final accepted segments composed by
+`TranscriptRowComposition.readableRows`, the rows Meeting Detail shows. A line
+without words is not a row, a merged line is one row over its sources' span,
+split parts carry their own speaker and times, and when the current
+corrections do not compose the accepted rows stand, as in the detail. A
+malformed correction history fails the rebuild, as it fails the other
+correction-aware projections, and `voiceColumns(for:)` then leaves only that
+meeting absent. The timeline is
 the longest live audio asset, capped at the meeting's length (a tail trim
 shortens the meeting without rewriting the asset's recorded duration), or the
 last turn, whichever is later.
 
 Triggers delete a meeting's row on segment insert/delete or a change to its
-meeting, speaker, times, finality or tombstone; a speaker insert, tombstone or
+meeting, speaker, text (v66), times, finality or tombstone; a speaker insert, tombstone or
 deletion; a
 `transcriptRevision` bump; any correction insert, delete or update; and an audio
 asset insert, delete or change to duration, supersession or tombstone.
 `refreshTranscriptCorrectionSearchProjection`, the hook every correction,
 revision, sync replay, audio trim, refine and transcript write already calls,
 rebuilds the row in the same transaction. `voiceColumns(for:)` reads many meetings at
-once and rebuilds any missing row in one write, which is also how libraries
-from before v61 fill in. Names, `isMe`, labels and the linked person (only
+once and rebuilds missing rows ten meetings per write
+(`voiceColumnsRebuildChunk`), which is also how libraries from before v61, and
+every library after v66 empties the cache, fill in. On a 10 000-meeting library of
+300 segments each that is 1 000 writes holding the writer 106 ms at p50 and
+231 ms at p95 in a Debug build (D688, `VoiceColumnsRebuildBenchmarkTests`). Names, `isMe`, labels and the linked person (only
 while that person is live) resolve from `speaker` at read time, so a rename or
 a link never rebuilds. A meeting with nothing attributed keeps an
 empty row and is absent from the result, like a tombstoned one. The cache is
@@ -2301,8 +2307,9 @@ library.
 
 `askCitedLines(_:)` reads, per cited meeting, its start and who each requested
 line reads as in the corrected transcript (`readableTranscript`, the voice
-strip's attribution): a visible line or split part by its own ID, an accepted
-segment by its first readable line. A split part nobody is heard saying is
+strip's attribution): a visible row by its own ID (a split part, or a merge
+by its correction ID, which is also its search result ID), an accepted segment
+by its first readable row. A split part nobody is heard saying is
 reported as unattributed so it never borrows its segment's speaker. Tombstoned
 meetings are absent; a suppressed line has no speaker, and a meeting whose
 correction history cannot be read keeps its start without voices. It is an on-demand read for one answer's few
@@ -2336,10 +2343,10 @@ event-linked recording's title dropped through `TitleTemplate.withoutDatePrefix`
 D651). Repeated action-item texts are compared with `foldedKey`, which keeps
 the date.
 
-The builder reads the same readable attribution as the voice strip:
-`VoiceColumns.attributedLines` over accepted segments of live speakers with the
-effective corrections applied, with `SegmentCorrectedTextProjection` text and
-split parts carrying their own. People are the live speakers with attributed
+The builder reads the same readable rows as the voice strip and Meeting
+Detail (`readableTranscript` over `readableRows`, D688): a quote is a row's
+text, so an edited or merged line is quoted as the transcript reads it, and its
+segment is the row's first accepted source. People are the live speakers with attributed
 speech, most talk seconds first, at most six. Each keeps at most three lines:
 
 1. owned action items of each recipe's latest live snapshot (the open-items
