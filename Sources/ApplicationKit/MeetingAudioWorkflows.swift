@@ -93,8 +93,8 @@ public final class MeetingPlaybackSession {
     }
 
     public func play() {
-        checkpoints.didPlay(at: uptime(), from: player.currentTime)
         player.play()
+        checkpoints.didPlay(at: uptime(), from: player.currentTime)
         synchronize()
     }
 
@@ -104,8 +104,9 @@ public final class MeetingPlaybackSession {
     }
 
     public func togglePlayPause() {
-        if !player.isPlaying { checkpoints.didPlay(at: uptime(), from: player.currentTime) }
+        let starts = !player.isPlaying
         player.togglePlayPause()
+        if starts { checkpoints.didPlay(at: uptime(), from: player.currentTime) }
         synchronize()
     }
 
@@ -125,6 +126,14 @@ public final class MeetingPlaybackSession {
     public func resume(at seconds: TimeInterval) {
         checkpoints.didResume()
         player.seek(to: seconds)
+        synchronize()
+    }
+
+    /// Opens where `previous`, the session over audio this one replaced,
+    /// stood, keeping its listening run.
+    public func resume(after previous: MeetingPlaybackSession) {
+        checkpoints.continueRun(from: previous.checkpoints)
+        player.seek(to: previous.currentTime)
         synchronize()
     }
 

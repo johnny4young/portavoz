@@ -48,4 +48,3 @@ final class PlaybackRangesTests: XCTestCase {
         XCTAssertEqual(outside, [0...9.75, 31...79, 100.25...200])
     }
 }
-

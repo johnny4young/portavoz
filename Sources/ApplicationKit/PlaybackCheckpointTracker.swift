@@ -33,7 +33,8 @@ struct PlaybackCheckpointTracker {
     mutating func didPlay(at now: TimeInterval, from position: TimeInterval) {
         if !hasPlayed { lastCheckpointAt = now }
         hasPlayed = true
-        if !isFocused, runStart == nil { runStart = position }
+        // Play from the end restarts at the top, which keeps the run like a jump back.
+        if !isFocused { runStart = min(runStart ?? position, position) }
     }
 
     /// Jumping back keeps the run; jumping forward starts a new one.
@@ -47,9 +48,14 @@ struct PlaybackCheckpointTracker {
         }
     }
 
-    /// A saved position was reached by listening, so resuming there continues it.
+    /// Resuming a saved position continues listening from an earlier sitting.
     mutating func didResume() {
         if !isFocused { runStart = 0 }
+    }
+
+    /// Audio reloaded under the same meeting keeps the replaced player's run.
+    mutating func continueRun(from previous: PlaybackCheckpointTracker) {
+        if !isFocused, !previous.isFocused { runStart = previous.runStart }
     }
 
     mutating func didChangeFocus(_ focused: Bool, at position: TimeInterval) {

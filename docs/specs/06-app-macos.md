@@ -2406,7 +2406,8 @@ The readout fills what the controls leave and never decides which variant fits. 
 stopped (D653): before preparing playback the model reads the saved position
 (or the one it saved last, ahead of a write still in flight) and resumes there
 unless it is within a second of either end; after compressing or trimming the
-audio the new player opens where the replaced one stood, listened to or not; a pending route seek (a citation,
+audio the new player opens where the replaced one stood, listened to or not,
+and keeps its listening run; a pending route seek (a citation,
 search hit or brief line) is applied afterwards and wins. The application
 session reports a checkpoint on pause, one second after the last seek or skip,
 every 10 s of playback, on reaching the end (position 0) and when the

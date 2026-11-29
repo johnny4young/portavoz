@@ -87,5 +87,20 @@ final class PlaybackCheckpointTrackerTests: XCTestCase {
         tracker.didPlay(at: 0, from: 590)
         XCTAssertTrue(tracker.finishRun(duration: 600))
     }
-}
 
+    func testPlayingFromTheEndRestartsTheRunAtTheTop() {
+        var tracker = PlaybackCheckpointTracker()
+        tracker.didSeek(at: 0, from: 0, to: 600)
+        tracker.didPlay(at: 1, from: 0)
+        XCTAssertTrue(tracker.finishRun(duration: 600))
+    }
+
+    func testAnAudioReloadKeepsTheRun() {
+        var browsed = PlaybackCheckpointTracker()
+        browsed.didSeek(at: 0, from: 0, to: 590)
+        var reloaded = PlaybackCheckpointTracker()
+        reloaded.continueRun(from: browsed)
+        reloaded.didPlay(at: 1, from: 590)
+        XCTAssertFalse(reloaded.finishRun(duration: 600))
+    }
+}

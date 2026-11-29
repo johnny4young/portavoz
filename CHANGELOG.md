@@ -92,7 +92,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## November 29, 2026
 
-- **🎧 Heard means heard** — a meeting only counts as heard when you listened through to the end with everyone playing, Only a voice skips the long silences inside its turns, and reloading the audio keeps the player where you left it.
+- **🎧 Heard means heard** — a meeting only counts as heard when you listened through to the end with everyone playing; Only a voice skips the long silences inside its turns, and reloading the audio keeps the player where you left it.
 - **✍️ Your edits reach the whole meeting** — fix who said a line, or merge and reword two lines, and the Voices table, Meeting health, voice strips, Today's brief quotes and Ask now read the meeting exactly as you corrected it.
 
 ## November 28, 2026
