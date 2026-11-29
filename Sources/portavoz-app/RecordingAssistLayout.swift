@@ -179,4 +179,75 @@ enum RecordingStageLayout {
         guard width.isFinite else { return panelWidth }
         return max(panelWidth, ((width - 2 * horizontalPadding) * panelShare).rounded())
     }
+
+    /// Where each part of the stage sits. The divider exists only when stacked.
+    struct Frames: Equatable {
+        var voices: CGRect
+        var strip: CGRect
+        var captions: CGRect
+        var divider: CGRect?
+        var panel: CGRect
+    }
+
+    /// The voices width the table is measured at, beside the panel or across the stage.
+    static func voicesWidth(stageWidth: CGFloat, sideBySide: Bool) -> CGFloat {
+        let inner = max(0, stageWidth - 2 * horizontalPadding)
+        guard sideBySide else { return inner }
+        return max(0, inner - columnGap - panelWidth(for: stageWidth))
+    }
+
+    /// The height the stacked captions, divider and panel share under the strip.
+    static func assistSplitTotal(stageHeight: CGFloat, voicesHeight: CGFloat) -> CGFloat {
+        max(0, stageHeight - voicesHeight - stripHeight - 2 * spacing)
+    }
+
+    /// Every frame stays inside the stage: a stage shorter than its content
+    /// squeezes the lowest parts to zero instead of drawing over the footer.
+    static func frames(
+        size: CGSize, sideBySide: Bool, voicesHeight: CGFloat, assistFraction: Double
+    ) -> Frames {
+        let raw = unclampedFrames(
+            size: size, sideBySide: sideBySide, voicesHeight: voicesHeight, assistFraction: assistFraction)
+        let clamp = { (frame: CGRect) -> CGRect in
+            let top = min(max(frame.minY, 0), size.height)
+            return CGRect(x: frame.minX, y: top, width: frame.width, height: max(0, min(frame.maxY, size.height) - top))
+        }
+        return Frames(
+            voices: clamp(raw.voices), strip: clamp(raw.strip), captions: clamp(raw.captions),
+            divider: raw.divider.map(clamp), panel: clamp(raw.panel))
+    }
+
+    private static func unclampedFrames(
+        size: CGSize, sideBySide: Bool, voicesHeight: CGFloat, assistFraction: Double
+    ) -> Frames {
+        let left = horizontalPadding
+        let inner = max(0, size.width - 2 * horizontalPadding)
+        let voicesWidth = voicesWidth(stageWidth: size.width, sideBySide: sideBySide)
+        let voices = CGRect(x: left, y: 0, width: voicesWidth, height: voicesHeight)
+        if sideBySide {
+            let panelWidth = panelWidth(for: size.width)
+            let row = max(voicesHeight, rowMinimumHeight(height: size.height))
+            let strip = CGRect(x: left, y: row + spacing, width: inner, height: stripHeight)
+            let captionsTop = strip.maxY + spacing
+            return Frames(
+                voices: voices,
+                strip: strip,
+                captions: CGRect(x: left, y: captionsTop, width: inner, height: max(0, size.height - captionsTop)),
+                divider: nil,
+                panel: CGRect(x: left + inner - panelWidth, y: 0, width: panelWidth, height: row))
+        }
+        let strip = CGRect(x: left, y: voicesHeight + spacing, width: inner, height: stripHeight)
+        let split = RecordingAssistLayout.split(
+            total: assistSplitTotal(stageHeight: size.height, voicesHeight: voicesHeight),
+            fraction: assistFraction)
+        let captions = CGRect(x: left, y: strip.maxY + spacing, width: inner, height: split.captions)
+        let divider = CGRect(
+            x: 0, y: captions.maxY, width: size.width, height: RecordingAssistLayout.dividerHeight)
+        return Frames(
+            voices: voices,
+            strip: strip,
+            captions: captions,
+            divider: divider,
+            panel: CGRect(x: left, y: divider.maxY, width: inner, height: split.assist))
+    }
 }

@@ -34,6 +34,8 @@ final class StartRecordingUseCaseTests: XCTestCase {
         XCTAssertEqual(commit.reservation.assets.map(\.healthStatus), [.pending, .pending])
         XCTAssertEqual(commit.tappedMeetingApps, ["Meet"])
         XCTAssertTrue(commit.liveTranscriptionAvailable)
+        XCTAssertEqual(commit.microphone, StartRecordingDependencies.microphone)
+        XCTAssertEqual(commit.transcriptLanguage, .automatic)
         XCTAssertEqual(state.captureRequest?.meetingID, fixture.meetingID)
         XCTAssertEqual(state.captureRequest?.audioDirectory, fixture.directory)
         XCTAssertNil(state.captureRequest?.languageHint)
@@ -75,6 +77,7 @@ final class StartRecordingUseCaseTests: XCTestCase {
         XCTAssertTrue(commit.reservation.meeting.title.hasSuffix(" Platform Review"))
         XCTAssertEqual(state.reservedCalendarEventID, "event-platform-review")
         XCTAssertEqual(state.captureRequest?.languageHint, "es")
+        XCTAssertEqual(commit.transcriptLanguage, .fixed(.spanish), "the stage names the pinned language")
     }
 
     func testPreparationFailureCleansRuntimeAndSchedulesRelease() async {
@@ -396,6 +399,8 @@ private actor StartRecordingDependencies:
     StartRecordingAudioFiles,
     StartRecordingStore,
     StartRecordingRuntime {
+    static let microphone = StartRecordingMicrophone(name: "Studio Mic", isCallSafe: true)
+
     struct State: Sendable {
         let events: [String]
         let captureRequest: StartRecordingCaptureRequest?
@@ -461,7 +466,8 @@ private actor StartRecordingDependencies:
         return StartRecordingPreparedRuntime(
             channels: [.microphone, .system],
             tappedMeetingApps: ["Meet"],
-            liveTranscriptionAvailable: liveTranscriptionAvailable)
+            liveTranscriptionAvailable: liveTranscriptionAvailable,
+            microphone: Self.microphone)
     }
 
     func startCapture(

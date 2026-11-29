@@ -41,14 +41,34 @@ final class RecordingStageUITests: PortavozUITestCase {
         XCTAssertTrue(app.control(withIdentifier: "recording-voice-S6").waitForDisappearance(timeout: 3))
         XCTAssertTrue(app.control(withIdentifier: "recording-talk-balance").exists)
         XCTAssertTrue(app.control(withIdentifier: "recording-mute-mic").exists)
+        // The footer names the input, call-safe capture and what auto-detect heard.
+        let input = app.control(withIdentifier: "recording-footer-input")
+        let callSafe = app.control(withIdentifier: "recording-footer-call-safe")
+        let language = app.control(withIdentifier: "recording-footer-language")
+        XCTAssertEqual(renderedText(of: input), "MacBook Pro Microphone")
+        XCTAssertEqual(renderedText(of: callSafe), "call-safe capture on")
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { renderedText(of: language) == "English, auto" },
+            renderedText(of: language))
+        XCTAssertLessThan(input.frame.maxX, callSafe.frame.minX)
+        XCTAssertLessThan(callSafe.frame.maxX, language.frame.minX)
     }
 
     @MainActor
     func testTheStripMarksNowAndYourNoteWithThePanelBesideTheVoices() throws {
-        let app = try launchStage(["-seed-wide-window", "-seed-dark-appearance"])
+        let app = try launchStage(["-seed-narrow-window", "-seed-dark-appearance"])
         defer { finishUITestApplication(app) }
 
-        // A 1024 pt display has room for the shared row only without the sidebar.
+        // Start a note stacked, then cross to the shared row: the field keeps its focus and text.
+        let field = app.control(withIdentifier: "recording-note-field")
+        XCTAssertTrue(field.waitForHittable(timeout: 10))
+        XCTAssertGreaterThanOrEqual(
+            app.control(withIdentifier: "recording-assist-panel").frame.minY,
+            app.control(withIdentifier: "recording-live-transcript").frame.maxY,
+            "the narrowest window stacks the panel under the captions")
+        field.click()
+        typeText("Ask about ", in: app)
+        // Without the sidebar the narrowest window has room for the shared row.
         app.setSidebar(visible: false)
         let you = app.control(withIdentifier: "recording-voice-you")
         XCTAssertTrue(you.waitForExistenceFast(timeout: 10))
@@ -57,7 +77,12 @@ final class RecordingStageUITests: PortavozUITestCase {
         XCTAssertGreaterThan(panel.frame.minX, you.frame.maxX, "the assist panel sits beside the voices")
         XCTAssertFalse(
             app.control(withIdentifier: "recording-assist-divider").exists, "nothing to split beside the voices")
-        XCTAssertTrue(app.buttons["recording-assist-tab-companion"].isSelected, "Apuntador opens first")
+        let apuntador = app.buttons["recording-assist-tab-companion"]
+        XCTAssertTrue(apuntador.isSelected, "Apuntador opens first")
+        // At its narrowest the panel still holds its tabs and the Apuntador chip.
+        XCTAssertGreaterThanOrEqual(apuntador.frame.minX, panel.frame.minX)
+        XCTAssertLessThanOrEqual(
+            app.control(withIdentifier: "recording-apuntador-state").frame.maxX, panel.frame.maxX)
 
         let strip = app.control(withIdentifier: "recording-strip")
         let now = app.control(withIdentifier: "recording-strip-now")
@@ -66,16 +91,18 @@ final class RecordingStageUITests: PortavozUITestCase {
         let transcript = app.control(withIdentifier: "recording-live-transcript")
         XCTAssertGreaterThanOrEqual(transcript.frame.minY, strip.frame.maxY, "the captions run under the strip")
 
-        let field = app.control(withIdentifier: "recording-note-field")
-        XCTAssertTrue(field.waitForHittable(timeout: 5))
-        field.click()
-        typeText("Ask about the dashboards", in: app)
+        typeText("the dashboards", in: app)
+        XCTAssertEqual(
+            field.value as? String, "Ask about the dashboards",
+            "resizing past the threshold moves the panel instead of rebuilding it")
         typeKey(.return, modifierFlags: [], in: app)
         let tick = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'recording-strip-tick-'"))
             .firstMatch
         XCTAssertTrue(tick.waitForExistenceFast(timeout: 5), "a note lands on the strip")
-        XCTAssertTrue(tick.label.hasPrefix("your note · 12:"), tick.label)
+        XCTAssertNotNil(
+            tick.label.range(of: #"^your note · 1\d:\d\d$"#, options: .regularExpression),
+            "the note lands at the call's clock, past twelve minutes: \(tick.label)")
         XCTAssertLessThanOrEqual(tick.frame.maxX, now.frame.minX, "the label flips left of the now edge")
         XCTAssertTrue(app.buttons["recording-assist-tab-notes"].label.hasPrefix("Notes · 1"))
         attachScreenshot(of: app, named: "pr-recording-stage-strip")
@@ -100,9 +127,15 @@ final class RecordingStageUITests: PortavozUITestCase {
         XCTAssertTrue(app.control(withIdentifier: "recording-strip").exists)
         XCTAssertGreaterThanOrEqual(
             panel.frame.minY, transcript.frame.maxY, "narrow, the panel goes under the captions")
+        let talkBalance = app.control(withIdentifier: "recording-talk-balance")
         XCTAssertLessThanOrEqual(
-            panel.frame.maxY, app.control(withIdentifier: "recording-talk-balance").frame.minY,
-            "a short window keeps the panel above the footer")
+            panel.frame.maxY, talkBalance.frame.minY, "a short window keeps the panel above the footer")
+        // Narrow, call-safe capture gives way first; what stays never runs into the talk balance.
+        XCTAssertFalse(app.control(withIdentifier: "recording-footer-call-safe").exists)
+        let input = app.control(withIdentifier: "recording-footer-input")
+        XCTAssertTrue(input.exists)
+        XCTAssertGreaterThan(input.frame.minX, talkBalance.frame.maxX)
+        XCTAssertEqual(renderedText(of: input), "MacBook Pro Microphone", "the name is never truncated")
         attachScreenshot(of: app, named: "pr-recording-stage-min")
     }
 
@@ -159,6 +192,8 @@ final class RecordingStageUITests: PortavozUITestCase {
     private func launchStage(_ arguments: [String]) throws -> XCUIApplication {
         let app = try XCUIApplication.portavoz(seedDemo: true, simulateNoAppleIntelligence: true)
         app.launchArguments += ["-simulate-live-voices"] + arguments
+        // The host's own pinned language must not change what the footer reads.
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] = #"{"transcriptionLanguage":"auto"}"#
         app.launchPortavoz()
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
         app.buttons["library-new-recording-button"].click()

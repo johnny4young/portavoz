@@ -21,6 +21,16 @@
         }
       }
     },
+    "%@, auto": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, automático"
+          }
+        }
+      }
+    },
     "%@ min": {
       "localizations": {
         "es": {
@@ -2497,6 +2507,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Captura segura para llamadas"
+          }
+        }
+      }
+    },
+    "call-safe capture on": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "captura segura para llamadas activa"
           }
         }
       }

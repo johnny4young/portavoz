@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// The live recording's control row: the Recording kicker, then Translate,
@@ -120,21 +121,73 @@ struct RecordingLiveDot: View {
 }
 
 /// The stage's status line: your share of the last five minutes, then your
-/// microphone's mute control and level.
+/// microphone's mute control and level, its name, call-safe capture and the language.
 struct RecordingStageFooter: View {
     let controller: RecordingController
+    /// Changes only on resize, so captions never re-render the footer through it.
+    @State private var width: CGFloat = 0
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: Metrics.spacing) {
             RecordingTalkBalanceCue(controller: controller)
-            Spacer(minLength: 12)
-            RecordingLevelMeter(controller: controller)
+            Spacer(minLength: Metrics.spacerMinimum)
+            HStack(spacing: Metrics.groupSpacing) {
+                RecordingLevelMeter(controller: controller)
+                RecordingCaptureFacts(model: controller.captureFacts, width: Metrics.factsWidth(footer: width))
+            }
         }
         .frame(height: 40)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Metrics.padding)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { width = $0 }
         .overlay(alignment: .top) {
             Rectangle().fill(PVDesign.line).frame(height: 1)
         }
+    }
+
+    /// The facts take what the talk balance leaves at its narrowest bar; each
+    /// view owns the fonts and spacing measured here (the D665 pattern).
+    @MainActor
+    enum Metrics {
+        static let padding: CGFloat = 20
+        static let spacing: CGFloat = 16
+        static let spacerMinimum: CGFloat = 12
+        static let groupSpacing: CGFloat = 8
+
+        static func factsWidth(footer: CGFloat) -> CGFloat {
+            footer - 2 * padding - RecordingTalkBalanceCue.minimumWidth - 2 * spacing - spacerMinimum
+                - RecordingLevelMeter.width - groupSpacing
+        }
+    }
+}
+
+/// Input, call-safe capture and language: the widest set that fits, dropping
+/// call-safe first, then the language. Nothing is truncated.
+private struct RecordingCaptureFacts: View {
+    let model: RecordingCaptureFactsModel
+    let width: CGFloat
+
+    static let font = NSFont.systemFont(ofSize: 12)
+    static let spacing: CGFloat = 6
+
+    var body: some View {
+        let facts = RecordingCaptureFact.fitting(
+            RecordingCaptureFact.all(
+                input: model.inputName, callSafe: model.isCallSafe, language: model.languageLabel),
+            width: width,
+            separator: PVTextMetrics.width("·", Self.font) + 2 * Self.spacing
+        ) { PVTextMetrics.width($0, Self.font) }
+        HStack(spacing: Self.spacing) {
+            ForEach(facts, id: \.kind) { fact in
+                if fact.kind != facts.first?.kind {
+                    Text(verbatim: "·").accessibilityHidden(true)
+                }
+                fact.label
+            }
+        }
+        .font(Font(Self.font))
+        .foregroundStyle(.ink3)
+        .lineLimit(1)
+        .fixedSize()
     }
 }
 
@@ -142,9 +195,14 @@ struct RecordingStageFooter: View {
 /// this body would re-measure the row around it.
 private struct RecordingLevelMeter: View {
     let controller: RecordingController
+    /// The board names the input beside its glyph, so the level keeps a short track.
+    static let track: CGFloat = 48
+    static let glyph: CGFloat = 16
+    static let spacing: CGFloat = 6
+    static let width = glyph + spacing + track
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Self.spacing) {
             Button {
                 controller.setMicMuted(!controller.micMuted)
             } label: {
@@ -155,6 +213,7 @@ private struct RecordingLevelMeter: View {
                 .foregroundStyle(
                     controller.micMuted || controller.micLevelLow ? PVDesign.caution : PVDesign.ink3)
                 .font(.caption)
+                .frame(width: Self.glyph)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.text(controller.micMuted
@@ -164,7 +223,7 @@ private struct RecordingLevelMeter: View {
                     ? "Your mic is muted for Portavoz" : "Mute your mic for Portavoz"))
             Capsule()
                 .fill(PVDesign.line)
-                .frame(width: 90, height: 5)
+                .frame(width: Self.track, height: 5)
                 .overlay { RecordingLevelMeterFill(controller: controller) }
                 .opacity(controller.micMuted ? 0.4 : 1)
         }
@@ -250,5 +309,19 @@ private struct RecordingMoreMenu: View {
         Binding(
             get: { controller.proactiveAssist.isEnabled },
             set: { controller.setProactiveAssistEnabled($0) })
+    }
+}
+
+private extension RecordingCaptureFact {
+    @ViewBuilder
+    var label: some View {
+        let label = Text(text).accessibilityIdentifier(identifier)
+        if kind == .callSafe {
+            label.help(L10n.text(
+                // swiftlint:disable:next line_length
+                "Portavoz leaves macOS voice processing to your meeting app and never enables call-audio ducking while it records. Duplicate speaker bleed is removed from the transcript after capture."))
+        } else {
+            label
+        }
     }
 }

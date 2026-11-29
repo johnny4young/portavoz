@@ -1557,7 +1557,9 @@ diarization pass re-attributes the meeting and nothing live is persisted.
   "Notes · n" (`recording-assist-tab-companion|objectives|notes`), and the
   Apuntador state chip (`recording-apuntador-state`): one word (Listening,
   Questions only, Off, Unavailable) that opens a menu with the action that
-  changes it (`recording-apuntador-turn-on|turn-off|settings`). Under the tabs
+  changes it (`recording-apuntador-turn-on|turn-off|settings`); when the
+  tabs leave it no room (a 322 pt panel with a badge), the chip is a dot in
+  the same tint with the word in its tooltip and accessibility label. Under the tabs
   the focus slot; a directed card reads "S2 asked you · 11:20" (the asker from
   the live tick for that card), the question quoted in Fraunces italic and the
   answer after a green "Portavoz:". Objectives holds the objective field and
@@ -1568,7 +1570,24 @@ diarization pass re-attributes the meeting and nothing live is persisted.
   current time.
 - `RecordingStageFooter`: "Talk balance" with your share of the last five
   minutes as a bar and "you 20% · listening 80%" (`recording-talk-balance`),
-  then the mute control and the microphone level.
+  then the mute control and the microphone level on a 48 pt track, then the
+  capture facts:
+  the input's name (`recording-footer-input`), "call-safe capture on"
+  (`recording-footer-call-safe`, with the Settings policy as its tooltip) and
+  the language (`recording-footer-language`): the pinned language by its own
+  name, "English, auto" once auto-detect hears one language in the last 24
+  final rows, otherwise "Auto-detect" (D690). The call-safe flag comes from
+  the microphone source the capture built; the name is the device its engine
+  has open, reported by the session after start and after every restart. The language is sampled per
+  new row (every third after six), never per token. Narrow, call-safe capture
+  drops first, then the language, then the name, chosen from AppKit text
+  metrics against the talk balance at its 60 pt minimum bar; the bar gives
+  the rest of its width before any fact drops.
+
+`RecordingStageArrangement`, a `Layout` over `RecordingStageLayout.frames`,
+places the voices, strip, captions, the stacked divider and the panel at
+either width, so a resize past the side-by-side threshold keeps the panel's
+cards, the note field's focus and the captions' scroll (D690).
 
 While recording, the window's drawn title is removed; the kicker names the screen and the
 Window menu keeps "Recording". While a recording is live the sidebar's red

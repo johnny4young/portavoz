@@ -540,7 +540,8 @@ private final class AppStartRecordingRuntime: StartRecordingRuntime {
         return StartRecordingPreparedRuntime(
             channels: sources.map(\.channel),
             tappedMeetingApps: tappedMeetingApps,
-            liveTranscriptionAvailable: liveTranscriptionRuntime != nil)
+            liveTranscriptionAvailable: liveTranscriptionRuntime != nil,
+            microphone: StartRecordingMicrophone(isCallSafe: microphone.isCallSafe))
     }
 
     func startCapture(
@@ -698,6 +699,10 @@ private actor AppStartRecordingSession: StartRecordingSession {
 
     func cancelVoiceprintRead() async {
         voiceprintTask.cancel()
+    }
+
+    nonisolated func setMicrophoneNameHandler(_ handler: @escaping @Sendable (String?) -> Void) {
+        microphone.setDeviceNameHandler(handler)
     }
 
     nonisolated func setMicrophoneMuted(_ value: Bool) {

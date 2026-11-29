@@ -23687,7 +23687,7 @@ a recording is live; the Import menu beside it returns after Stop, since a
 board's "stays on this Mac" note, input device name, call-safe capture and
 language in the footer are left out: the first would need a per-recording
 privacy receipt the controller does not have yet, and the others are settings
-the recording does not observe.
+the recording does not observe. (The footer facts arrive with D690.)
 
 ## D675 — The live stage puts the assist panel beside the voices and the timeline under them
 
@@ -24133,3 +24133,43 @@ another voice speaks, so it can span a long silence. Compressing or trimming
 the audio opens the new player where the replaced one stood, even when that
 spot was browsed and never played, and keeps its listening run; leaving the
 meeting forgets it, so reopening still returns to the last listened position.
+
+## D690 — The recording footer states the capture, and the stage keeps one instance of each part
+
+D674 deferred the input, call-safe capture and language from the stage footer.
+The footer now names them after the mute control and level. The call-safe flag
+comes from the microphone source the capture built, carried by
+`StartRecordingPreparedRuntime` and `StartRecordingCommit` as
+`StartRecordingMicrophone`. The name comes from the same source:
+`MicrophoneSource` reads the device its engine has open after it starts and
+after every restart, and the session hands it to the footer. A change of the
+system default, or a pinned device that vanishes and falls back to the
+default, renames the footer, which never states a preference the capture did
+not follow. The language is the transcript policy the
+capture started with: a pinned language by its own name, or the one language
+auto-detect hears in the last 24 final rows with ", auto". A mixed or silent
+meeting reads "Auto-detect". Detection runs per new caption row, every third
+after the sixth, and publishes only a change, so the footer never re-renders
+per token. Narrow windows drop call-safe capture first because it never
+changes, then the language, then the name; nothing is truncated. The footer
+picks the set from AppKit text metrics against the talk balance at its
+narrowest bar, as D665 does for the toolbar: a `ViewThatFits` with layout
+priority let the facts claim width the talk balance needed and pushed the whole
+stage wider than the narrowest window. "Talk balance" no longer wraps. The
+microphone level keeps its track, shortened from 90 to 48 pt: the board names
+the input beside the glyph instead, and the low-level warning still rides it.
+
+At the narrowest side-by-side width the 322 pt panel could not hold three
+tabs and "Questions only", so it clipped "Apuntador" on the leading edge; the
+chip now falls back to a dot in its tint when the tabs need the room.
+
+The stage used two view trees, one per side of the side-by-side threshold, so
+a resize while recording rebuilt the assist panel and the captions: open card
+presentations, the unread count, the note field's focus and the captions' scroll
+were lost. `RecordingStageArrangement` is one `Layout` that places the voices,
+strip, captions, the stacked divider and the panel from
+`RecordingStageLayout.frames` at either width, each child tagged with its part.
+The divider's drag divides the same total the layout splits, from the measured
+voices height. Frames are clamped to the stage, so a stage shorter than its
+content squeezes its lowest parts instead of drawing over the footer, and side
+by side VoiceOver reads the panel right after the voices it sits beside.

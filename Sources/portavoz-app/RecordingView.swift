@@ -44,6 +44,8 @@ struct RecordingView: View {
     @State private var draggingFraction: Double?
     /// The stage's size: its width puts the panel beside the voices, its height folds voice rows.
     @State private var stageSize: CGSize = .zero
+    /// What the divider's drag divides: the stage under the voices and the strip.
+    @State private var voicesHeight: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 16) {
@@ -130,43 +132,40 @@ struct RecordingView: View {
     }
 
     /// Who is talking beside the assist panel, the strip, then the captions
-    /// taking the rest. Narrower, the panel goes under the captions.
-    @ViewBuilder
+    /// taking the rest. Narrower, the panel goes under the captions. Each part
+    /// is one instance at either width, so a resize keeps the panel's cards,
+    /// the note field's focus and where the captions were scrolled.
     private var stage: some View {
         let sideBySide = RecordingStageLayout.isSideBySide(width: stageSize.width)
-        let voices = RecordingLiveVoicesTable(
-            model: controller.liveVoices, startedAt: controller.startedAt,
-            fit: RecordingStageLayout.voices(height: stageSize.height, sideBySide: sideBySide))
-        let strip = RecordingLiveStrip(model: controller.liveVoices, startedAt: controller.startedAt)
-            .padding(.horizontal, 20)
-        if sideBySide {
-            let panelWidth = RecordingStageLayout.panelWidth(for: stageSize.width)
-            VStack(spacing: RecordingStageLayout.spacing) {
-                HStack(alignment: .top, spacing: RecordingStageLayout.columnGap) {
-                    voices.frame(maxWidth: .infinity, alignment: .topLeading)
-                    Color.clear.frame(width: panelWidth, height: 1)
-                }
-                .frame(
-                    maxWidth: .infinity,
-                    minHeight: RecordingStageLayout.rowMinimumHeight(height: stageSize.height),
-                    alignment: .top)
-                // The panel takes the row's height: the voices' or its floor.
-                .overlay(alignment: .topTrailing) {
-                    // Clipped to the row: an overlay neither grows it nor stops at it.
-                    assistPanel.frame(width: panelWidth).clipped()
-                }
-                .padding(.horizontal, 20)
-                strip
-                LiveRecordingCaptionsView(controller: controller)
-                    .padding(.horizontal, 20)
+        return RecordingStageArrangement(
+            sideBySide: sideBySide, assistFraction: draggingFraction ?? assistFraction
+        ) {
+            RecordingLiveVoicesTable(
+                model: controller.liveVoices, startedAt: controller.startedAt,
+                fit: RecordingStageLayout.voices(height: stageSize.height, sideBySide: sideBySide))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { voicesHeight = $0 }
+                .stagePart(.voices)
+                .accessibilitySortPriority(4)
+            RecordingLiveStrip(model: controller.liveVoices, startedAt: controller.startedAt)
+                .stagePart(.strip)
+                .accessibilitySortPriority(2)
+            LiveRecordingCaptionsView(controller: controller)
+                .stagePart(.captions)
+                .accessibilitySortPriority(1)
+            if !sideBySide {
+                assistDivider(total: RecordingStageLayout.assistSplitTotal(
+                    stageHeight: stageSize.height, voicesHeight: voicesHeight))
+                    .stagePart(.divider)
             }
-        } else {
-            VStack(spacing: RecordingStageLayout.spacing) {
-                voices.padding(.horizontal, 20)
-                strip
-                assistSplit
-            }
+            // Clipped to its frame: a short stage lowers the panel instead of overflowing it.
+            assistPanel
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+                .clipped()
+                .stagePart(.panel)
+                // Beside the voices the panel is read right after them, as it sits.
+                .accessibilitySortPriority(sideBySide ? 3 : 0)
         }
+        .accessibilityElement(children: .contain)
     }
 
     private var assistPanel: some View {
@@ -180,28 +179,6 @@ struct RecordingView: View {
                 services.pendingSettingsCategory = .intelligence
                 openSettings()
             })
-    }
-
-    /// Captions and the assist area split the flexible height and the user
-    /// owns where the line sits. The assist area used to be pinned at
-    /// `maxHeight: 260` while the captions took every flexible point, so a
-    /// taller window grew only the captions (D504).
-    private var assistSplit: some View {
-        GeometryReader { geo in
-            let split = RecordingAssistLayout.split(
-                total: geo.size.height,
-                fraction: draggingFraction ?? assistFraction)
-            VStack(spacing: 0) {
-                LiveRecordingCaptionsView(controller: controller)
-                    .frame(height: split.captions)
-                    .padding(.horizontal, 20)
-                assistDivider(total: geo.size.height)
-                assistPanel
-                    .frame(height: split.assist)
-                    .clipped()
-                    .padding(.horizontal, 20)
-            }
-        }
     }
 
     private func assistDivider(total: CGFloat) -> some View {

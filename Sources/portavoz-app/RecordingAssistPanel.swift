@@ -199,14 +199,22 @@ private extension RecordingAssistPanel {
             }
             .pvArrowKeySelection(RecordingAssistTab.allCases, selection: tab) { controller.selectedAssistTab = $0 }
             Spacer(minLength: 0)
-            RecordingApuntadorStateChip(
-                state: apuntadorState,
-                turnOn: { controller.companionEnabled = true },
-                turnOff: { controller.companionEnabled = false },
-                openSettings: openApuntadorSettings)
+            ViewThatFits(in: .horizontal) {
+                apuntadorChip(compact: false)
+                apuntadorChip(compact: true)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recording-assist-tabs")
+    }
+
+    func apuntadorChip(compact: Bool) -> some View {
+        RecordingApuntadorStateChip(
+            state: apuntadorState,
+            turnOn: { controller.companionEnabled = true },
+            turnOff: { controller.companionEnabled = false },
+            openSettings: openApuntadorSettings,
+            compact: compact)
     }
 
     func tabButton(_ candidate: RecordingAssistTab) -> some View {

@@ -63,11 +63,35 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
     private let delivery = CaptureDeliveryBuffer(channel: .microphone)
     private var continuation: CaptureDeliveryBuffer?
     private let failureHandler = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+    private let deviceNameHandler = OSAllocatedUnfairLock<(@Sendable (String?) -> Void)?>(initialState: nil)
 
     public var captureReport: CaptureChannelReport { delivery.report() }
+    /// Raw capture: voice processing stays with the meeting app and the call is never ducked.
+    public var isCallSafe: Bool { !voiceProcessing }
 
     public func setCaptureFailureHandler(_ handler: @escaping @Sendable () -> Void) {
         failureHandler.withLock { $0 = handler }
+    }
+
+    /// Names the input the engine has open now and after every restart, a
+    /// pinned device's fallback to the default included. Called on the restart queue.
+    public func setDeviceNameHandler(_ handler: @escaping @Sendable (String?) -> Void) {
+        deviceNameHandler.withLock { $0 = handler }
+        restartQueue.async { [weak self] in self?.reportOpenDevice() }
+    }
+
+    private func reportOpenDevice() {
+        guard let handler = deviceNameHandler.withLock({ $0 }), engine.isRunning else { return }
+        #if os(macOS)
+        var deviceID = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        guard let audioUnit = engine.inputNode.audioUnit,
+              AudioUnitGetProperty(
+                audioUnit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &deviceID, &size
+              ) == noErr
+        else { return handler(nil) }
+        handler(AudioDeviceCatalog.name(of: deviceID))
+        #endif
     }
 
     private func observeDeliveryFailure() {
@@ -182,6 +206,7 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
                 }
             }
             installConfigurationObserver()
+            reportOpenDevice()
             return stream
         }
     }
@@ -213,6 +238,8 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
         continuation?.finish()
         continuation = nil
         failureHandler.withLock { $0 = nil }
+        // Nothing is open any more, whether the capture stopped or its delivery failed.
+        deviceNameHandler.withLock { $0 }?(nil)
     }
 
     /// Stops and detaches the current graph without ending the capture stream.
@@ -357,6 +384,7 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
             do {
                 try self.engine.start()
                 self.installConfigurationObserver()
+                self.reportOpenDevice()
             } catch {
                 self.discardCurrentEngine()
                 self.retryOrFailRestart(ticket: ticket)
@@ -372,6 +400,7 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
             )
         } else {
             continuation?.finish(failure: .sourceFailed)
+            deviceNameHandler.withLock { $0 }?(nil)
         }
     }
 
