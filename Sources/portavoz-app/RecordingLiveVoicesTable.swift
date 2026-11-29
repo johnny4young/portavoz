@@ -134,10 +134,7 @@ struct RecordingLiveVoicesTable: View {
         HStack(spacing: 12) {
             LevelTrackBar(fraction: fraction, fill: VoicePalette.color(tint, colorScheme: colorScheme))
                 .frame(minWidth: 40, maxWidth: .infinity)
-            Text(share.formatted(VoiceStrip.percent))
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                .foregroundStyle(PVDesign.ink)
-                .frame(width: 38, alignment: .trailing)
+            VoiceShareColumn(share: share)
         }
     }
 }

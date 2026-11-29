@@ -23529,9 +23529,12 @@ day and same-day default titles would all read "Meeting"; recurring-meeting
 keys keep using `withoutDatePrefix`, and rename still edits the stored title. The selected meeting row draws the board's raised
 card (`PVRaisedSurface`, the selected segment's surface: raise fill, 0.5 pt
 `line2` ring, soft shadow, 8 pt radius) as its
-`listRowBackground`, which covers the native highlight, and its text is explicit
-ink and ink 3 so it does not invert as it does on an accent fill; keyboard
-selection and VoiceOver's selected state stay native.
+`listRowBackground` and its text is explicit ink and ink 3 so it does not invert
+as it does on an accent fill. The card did not cover the native highlight while
+the list had focus (after a click AppKit painted the user's system accent over
+it), so `SidebarNativeHighlightOff` sets the sidebar table's
+`selectionHighlightStyle` to none; selection, arrow keys and VoiceOver's
+selected state stay native.
 
 ## D669 — Decisions and commitments sit beside the line that produced them
 

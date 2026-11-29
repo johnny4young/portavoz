@@ -8,7 +8,7 @@ navigation controls reachable. The no-selection workspace offers explicit
 Record/Return and Ask actions through the same route owner, with adaptive
 horizontal/vertical layout and opt-in transfer copy. It does not start work
 until an action is chosen. Meeting selection keeps native sidebar keyboard
-selection under the board's raised card (D668); voice-mix cues and all existing route/control identifiers remain intact.
+selection with the board's raised card in place of the native highlight, which `SidebarNativeHighlightOff` turns off (D668); voice-mix cues and all existing route/control identifiers remain intact.
 Settings category buttons share readable type and restrained selected tint;
 their accessible name is the category, their subtitle is a hint, and selected
 state is semantic rather than color-only. The Settings search has a stable ID.

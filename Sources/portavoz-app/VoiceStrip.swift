@@ -254,3 +254,19 @@ enum VoiceName {
             : L10n.text("Linked to a remembered person")
     }
 }
+
+/// A voice's share of talk in a Voices table column, as wide as "100 %" in the
+/// app's language so every row's columns line up and nothing truncates.
+struct VoiceShareColumn: View {
+    let share: Double
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            Text(1.0.formatted(VoiceStrip.percent)).hidden()
+            Text(share.formatted(VoiceStrip.percent))
+        }
+        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+        .foregroundStyle(PVDesign.ink)
+        .fixedSize()
+    }
+}
