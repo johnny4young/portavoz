@@ -23,6 +23,19 @@ final class PVStatusTests: XCTestCase {
             XCTAssertNotEqual(phase.status.tone, .done, "\(phase)")
         }
         XCTAssertEqual(CloudMeetingSyncPhase.failed.status.tone, .attention)
+
+        var succeeded = BackgroundWorkSnapshot.idle(.recovery)
+        succeeded.lastOutcome = .succeeded
+        XCTAssertEqual(succeeded.status, .quiet(PVSymbol.success))
+        XCTAssertEqual(BackgroundWorkSnapshot.idle(.recovery).status, .quiet("circle"))
+    }
+
+    func testWorkUnderWayIsActiveNotAttention() {
+        XCTAssertEqual(SkillExecutionState.executing.status.tone, .attention, "an interrupted run needs review")
+        XCTAssertEqual(SemanticSearchPreparationModel.Phase.preparing.status, .working)
+        var running = BackgroundWorkSnapshot.idle(.processing)
+        running.phase = .running
+        XCTAssertEqual(running.status, .working)
     }
 
     func testAttentionKeepsAGlyphApartFromSuccess() {

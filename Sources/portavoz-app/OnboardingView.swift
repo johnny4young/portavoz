@@ -167,9 +167,10 @@ struct OnboardingView: View {
                 .frame(height: 56)
                 .padding(.vertical, 4)
 
-            // Room for the live caption, so the sheet does not grow as you speak.
+            // Room for the tallest state (two caption lines and the result row),
+            // so the sheet does not grow as you speak.
             firstListenBody
-                .frame(minHeight: 76, alignment: .top)
+                .frame(minHeight: 100, alignment: .top)
         }
     }
 
@@ -216,24 +217,28 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 10) {
             if listen.hasCaption {
                 captionCard(listen.caption)
-                Label(L10n.format("%d words heard.", listen.wordCount), systemImage: PVSymbol.success)
-                    .font(.caption).foregroundStyle(.ink3)
-            } else {
-                Label("Got it.", systemImage: PVSymbol.success)
-                    .font(.callout).foregroundStyle(.ink3)
             }
-            Button("Listen again") { listen.start() }
-                .buttonStyle(.plain)
-                .font(.caption)
-                .foregroundStyle(PVDesign.accent)
+            HStack(spacing: 12) {
+                if listen.hasCaption {
+                    PVStatusLabel(L10n.format("%d words heard.", listen.wordCount), status: .success)
+                } else {
+                    PVStatusLabel("Got it.", status: .success)
+                }
+                Button("Listen again") { listen.start() }
+                    .buttonStyle(.pvLink)
+            }
+            .font(.caption)
         }
     }
 
     /// The caption shown the way live meetings show your voice: an amber card,
     /// so the "your voice is amber" language is taught here first.
     private func captionCard(_ text: String) -> some View {
+        // The latest words win: a long answer keeps its tail, not its start.
         Text(text)
             .font(.title3)
+            .lineLimit(2)
+            .truncationMode(.head)
             .foregroundStyle(.primary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
@@ -248,6 +253,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Permissions").pvDisplay(.title)
                 .lineLimit(1).minimumScaleFactor(0.6)
+                .accessibilityIdentifier("onboarding-permissions")
             Text("Portavoz records locally; macOS asks for each permission once.")
                 .foregroundStyle(.ink3)
             permissionRow(

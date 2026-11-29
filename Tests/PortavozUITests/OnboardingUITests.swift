@@ -67,13 +67,13 @@ final class OnboardingUITests: PortavozUITestCase {
         let next = app.control(withIdentifier: "onboarding-continue")
         XCTAssertTrue(next.waitForStableFrame(timeout: 5, stableFor: 0.3))
         XCTAssertLessThanOrEqual(
-            next.frame.minY - listenButton.frame.maxY, 120,
+            next.frame.minY - listenButton.frame.maxY, 140,
             "the first-listen step must not leave an empty band above the footer")
         attachScreenshot(of: app, named: "pr-onboarding-step-first-listen")
 
         let steps = [
             ("onboarding-example-card", "during-meeting"),
-            ("onboarding-continue", "permissions"),
+            ("onboarding-permissions", "permissions"),
             ("onboarding-models-download", "models"),
             ("onboarding-voice-enroll", "voice")
         ]

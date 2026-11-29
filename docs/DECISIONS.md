@@ -24004,14 +24004,14 @@ attention. `PVStatus` (in `PVDesign.swift`) is a tone (done green, attention
 ink, active ink, quiet ink 3) plus a glyph; each domain state names its status
 once in `PVStatus+Domains.swift`, and views draw it with `PVStatusIcon` or
 `PVStatusLabel`. Green stays for completion only; attention keeps the ink of
-D643 and is told apart by its glyph; work under way is ink with the retry glyph
+D643 and is told apart by its glyph; work under way is ink
 on every screen, and idle background work is ink 3 even after a success.
 
 Blocks on paper used the system `.quaternary` fill, a grey that ignores the
 paper and card tokens. They now use `pvCardSurface` (card fill and hairline,
 the surface of `pvCard(.outlined)`); editors and previews inside sheets sit in
 a `pvWell` on sunk paper, and sidebar search fields, meters and rings use the
-`line` token. Native `.bordered` buttons outside Settings forms became
+`line` token. Native `.bordered` buttons, Settings' included, became
 `.pvSecondary`, system-blue `.link` buttons became `.pvLink` (ink), and the ad
 hoc capability and "Suggested" capsules became `pvNeutralChip`. In the
 onboarding every step action is secondary, so Continue is the one primary. Toolbar pills whose width is measured (D665) and the menu
@@ -24021,7 +24021,8 @@ bar's compact badge keep their sizes. An architecture test rejects
 The onboarding sheet was a fixed 520 × 520 pt, which left a 210 pt empty band
 under the first-listen step. It is now 520 pt wide and as tall as the step
 (capped at 620 pt, past which the step scrolls), and the first-listen step
-reserves room for a one-line caption so the sheet does not grow while you speak.
+keeps the live caption to its latest two lines, with room reserved for them and
+the result row, so the sheet does not grow while you speak.
 
 Native switches in dark mode already draw on `PVDesign.controlTint` (ink 3,
 3.1:1 under the white knob, D661), so they needed no change here.

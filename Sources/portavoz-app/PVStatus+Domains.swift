@@ -10,6 +10,7 @@ extension SkillExecutionState {
         switch self {
         case .succeeded: .success
         case .failed: .error
+        // A durable receipt still executing was interrupted and needs review.
         case .executing: .attention("hourglass")
         case .dismissed: .quiet("xmark.circle")
         case .confirmed, .proposed, .previewed: .quiet("clock")

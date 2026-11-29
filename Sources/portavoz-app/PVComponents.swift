@@ -99,9 +99,19 @@ struct RecordLabel: View {
 /// An inline text link in ink, never the system blue.
 struct PVLinkButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
+        PVLinkButtonBody(configuration: configuration)
+    }
+}
+
+private struct PVLinkButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
         configuration.label
             .foregroundStyle(PVDesign.accent)
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
             .contentShape(Rectangle())
     }
 }
