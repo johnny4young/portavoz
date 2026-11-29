@@ -50,71 +50,83 @@ struct MeetingActionItemsView: View {
     }
 
     private func actionRow(_ item: ActionItem, pending: CommitmentInboxCandidate?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Toggle(isOn: actionItemBinding(item)) {
-                Text(item.text).strikethrough(item.isDone)
-            }
-            .toggleStyle(.pvCheckbox)
-            .accessibilityIdentifier("action-item-\(item.id.uuidString)")
-            if let owner = values.speakerDisplayName(for: item.ownerSpeakerID) {
-                Text(owner)
-                    .pvNeutralChip()
-                    .fixedSize()
-                    .accessibilityLabel("\(L10n.text("Owner")): \(owner)")
-                    .accessibilityIdentifier("summary-todo-owner-\(item.id.uuidString)")
-            }
-            Spacer(minLength: 8)
-            if let pending, let commitmentActions = actions.commitmentActions {
-                pendingControls(pending, commitmentActions: commitmentActions)
-            }
-            if canCreateGitHubIssue(item) {
-                Button("Create GitHub issue") {
-                    actions.createGitHubIssue(item)
+        let hasPending = pending != nil && actions.commitmentActions != nil
+        let hasGitHub = canCreateGitHubIssue(item)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Toggle(isOn: actionItemBinding(item)) {
+                    Text(item.text).strikethrough(item.isDone)
                 }
-                .controlSize(.small)
-                .accessibilityIdentifier(
-                    "action-item-\(item.id.uuidString)-github")
-                .help(
-                    // Keep this as one literal so localization validation sees it.
-                    "Review the repository, the issue body and its sources before sending.")
+                .toggleStyle(.pvCheckbox)
+                .accessibilityIdentifier("action-item-\(item.id.uuidString)")
+                if let owner = values.speakerDisplayName(for: item.ownerSpeakerID) {
+                    Text(owner)
+                        .pvNeutralChip()
+                        .fixedSize()
+                        .accessibilityLabel("\(L10n.text("Owner")): \(owner)")
+                        .accessibilityIdentifier("summary-todo-owner-\(item.id.uuidString)")
+                }
+                Spacer(minLength: 0)
+            }
+            if hasPending || hasGitHub {
+                FlowLayout(spacing: 6, rowSpacing: 6) {
+                    if let pending, let commitmentActions = actions.commitmentActions {
+                        pendingControls(pending, commitmentActions: commitmentActions)
+                    }
+                    if hasGitHub {
+                        Button("Create GitHub issue") {
+                            actions.createGitHubIssue(item)
+                        }
+                        .controlSize(.small)
+                        .fixedSize()
+                        .accessibilityIdentifier(
+                            "action-item-\(item.id.uuidString)-github")
+                        .help(
+                            // Keep this as one literal so localization validation sees it.
+                            "Review the repository, the issue body and its sources before sending.")
+                    }
+                }
+                .padding(.leading, 22)
             }
         }
     }
 
+    @ViewBuilder
     private func pendingControls(
         _ candidate: CommitmentInboxCandidate,
         commitmentActions: MeetingCommitmentInboxActions
     ) -> some View {
         let canConfirm = candidate.evidence.status == .current && !candidate.evidence.segments.isEmpty
-        return HStack(spacing: 6) {
-            Text("Suggested")
-                .pvNeutralChip()
-            Button("Review and confirm…") {
-                editingCandidate = candidate
-            }
-            .buttonStyle(.pvPrimary)
-            .controlSize(.mini)
-            .disabled(!canConfirm || processingID != nil)
-            .help(canConfirm
-                ? L10n.text("Review the wording, owner, deadline, and source before confirming.")
-                : L10n.text("Regenerate the summary before confirming this stale source."))
-            .accessibilityIdentifier("action-item-\(candidate.id.uuidString)-confirm")
-            CommitmentReviewLaterMenu(
-                style: .titled("Review later"),
-                identifier: { "action-item-\(candidate.id.uuidString)-\($0)" },
-                reviewLater: { later in
-                    perform(candidate) { await commitmentActions.reviewLater(candidate, later) }
-                })
-            .controlSize(.mini)
+        Text("Suggested")
+            .pvNeutralChip()
             .fixedSize()
-            .disabled(processingID == candidate.id)
-            Button("Dismiss", role: .destructive) {
-                perform(candidate) { await commitmentActions.dismiss(candidate) }
-            }
-            .controlSize(.mini)
-            .disabled(processingID == candidate.id)
-            .accessibilityIdentifier("action-item-\(candidate.id.uuidString)-dismiss")
+        Button("Review and confirm…") {
+            editingCandidate = candidate
         }
+        .buttonStyle(.pvPrimary)
+        .controlSize(.mini)
+        .fixedSize()
+        .disabled(!canConfirm || processingID != nil)
+        .help(canConfirm
+            ? L10n.text("Review the wording, owner, deadline, and source before confirming.")
+            : L10n.text("Regenerate the summary before confirming this stale source."))
+        .accessibilityIdentifier("action-item-\(candidate.id.uuidString)-confirm")
+        CommitmentReviewLaterMenu(
+            style: .titled("Review later"),
+            identifier: { "action-item-\(candidate.id.uuidString)-\($0)" },
+            reviewLater: { later in
+                perform(candidate) { await commitmentActions.reviewLater(candidate, later) }
+            })
+        .controlSize(.mini)
+        .fixedSize()
+        .disabled(processingID == candidate.id)
+        Button("Dismiss", role: .destructive) {
+            perform(candidate) { await commitmentActions.dismiss(candidate) }
+        }
+        .controlSize(.mini)
+        .fixedSize()
+        .disabled(processingID == candidate.id)
+        .accessibilityIdentifier("action-item-\(candidate.id.uuidString)-dismiss")
     }
 
     /// Failures surface through the detail model's action error.
