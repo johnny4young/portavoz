@@ -587,6 +587,12 @@
     },
     {
       "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-todo-owner-\\(item.id.uuidString)\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
       "category": "presentation",
       "source": ".sheet(item: $editingCandidate) { candidate in",
       "occurrences": 1
@@ -3683,7 +3689,8 @@
         "meeting-detail-action-item-evidence",
         "meeting-detail-apuntador-evidence",
         "meeting-detail-decision-evidence",
-        "meeting-detail-summary-evidence"
+        "meeting-detail-summary-evidence",
+        "pr-summary-owner-and-evidence"
       ]
     },
     {

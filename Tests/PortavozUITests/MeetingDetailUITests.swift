@@ -1345,17 +1345,15 @@ final class MeetingDetailUITests: PortavozUITestCase {
             XCTFail("the action item must expose its exact transcript source")
             return
         }
-        XCTAssertEqual(
-            actionItemSource.value as? String,
-            "El rollout del modelo queda para el viernes.")
+        let ownerID = "summary-todo-owner-B5E00000-0000-4000-8000-000000000001"
+        XCTAssertTrue(app.descendants(matching: .any)[ownerID].waitForExistenceFast(timeout: 5))
+        XCTAssertEqual(actionItemSource.value as? String, "El rollout del modelo queda para el viernes.")
+        attachScreenshot(of: app, named: "pr-summary-owner-and-evidence")
         actionItemSource.click()
         XCTAssertTrue(try waitForEvidenceNavigation(in: app, selected: true))
         attachScreenshot(of: app, named: "meeting-detail-action-item-evidence")
 
-        try resetEvidenceNavigation(
-            chapter: resetChapter,
-            playbackToggle: playbackToggle,
-            in: app)
+        try resetEvidenceNavigation(chapter: resetChapter, playbackToggle: playbackToggle, in: app)
 
         selectRailTab("apuntador", in: app)
         XCTAssertTrue(

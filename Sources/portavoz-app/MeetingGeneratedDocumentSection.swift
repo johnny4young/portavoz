@@ -28,7 +28,49 @@ struct MeetingGeneratedDocumentValues {
     let freshness: DerivedArtifactFreshness
     let decisionConfirmations:
         [SummaryDecisionID: DecisionObservationConfirmationState]
-    var commitmentInbox: MeetingCommitmentInboxValues?
+    let commitmentInbox: MeetingCommitmentInboxValues?
+    let speakers: [Speaker]
+    private let speakersByID: [SpeakerID: Speaker]
+
+    init(
+        summary: MeetingReviewSummary,
+        transcriptRevision: Int,
+        segments: [TranscriptSegment],
+        recipes: [Recipe],
+        summaryLanguage: LanguageCode,
+        suggestedRecipe: Recipe?,
+        showThinSuggestion: Bool,
+        regenerating: Bool,
+        alternateEngine: MeetingGeneratedDocumentAlternateEngine?,
+        presentation: MeetingDetailPresentation,
+        freshness: DerivedArtifactFreshness,
+        decisionConfirmations: [SummaryDecisionID: DecisionObservationConfirmationState],
+        commitmentInbox: MeetingCommitmentInboxValues? = nil,
+        speakers: [Speaker] = []
+    ) {
+        self.summary = summary
+        self.transcriptRevision = transcriptRevision
+        self.segments = segments
+        self.recipes = recipes
+        self.summaryLanguage = summaryLanguage
+        self.suggestedRecipe = suggestedRecipe
+        self.showThinSuggestion = showThinSuggestion
+        self.regenerating = regenerating
+        self.alternateEngine = alternateEngine
+        self.presentation = presentation
+        self.freshness = freshness
+        self.decisionConfirmations = decisionConfirmations
+        self.commitmentInbox = commitmentInbox
+        self.speakers = speakers
+        self.speakersByID = Dictionary(
+            speakers.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+    }
+
+    func speakerDisplayName(for speakerID: SpeakerID?) -> String? {
+        guard let speakerID, let speaker = speakersByID[speakerID] else { return nil }
+        return VoiceName.of(speaker)
+    }
 }
 
 struct MeetingGeneratedDocumentActions {
@@ -394,6 +436,7 @@ struct MeetingGeneratedDocumentSection: View {
             staleIdentifier: staleIdentifier,
             unavailableIdentifier: unavailableIdentifier,
             clock: { values.presentation.clock($0) },
+            speakerName: { values.speakerDisplayName(for: $0.speakerID) },
             focus: actions.focusEvidence)
     }
 
@@ -574,25 +617,40 @@ struct MeetingEvidenceSources: View {
     let staleIdentifier: String
     let unavailableIdentifier: String
     let clock: @MainActor (TimeInterval) -> String
+    var speakerName: (@MainActor (TranscriptSegment) -> String?)?
     let focus: @MainActor (TranscriptSegment) -> Void
 
     @ViewBuilder
     var body: some View {
         switch resolution.status {
         case .current:
-            HStack(spacing: 6) {
+            FlowLayout(spacing: 6, rowSpacing: 6) {
                 Label("Sources", systemImage: "quote.bubble")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.ink3)
                 ForEach(Array(resolution.segments.enumerated()), id: \.element.id) { index, segment in
+                    let formattedClock = clock(segment.startTime)
+                    let speaker = speakerName?(segment)
+                    let accessibilityText = speaker.map { "\($0), \(formattedClock)" } ?? formattedClock
                     Button {
                         focus(segment)
                     } label: {
-                        Text(clock(segment.startTime)).font(PVFont.timeCode(.caption2))
+                        HStack(spacing: 4) {
+                            if let speaker, !speaker.isEmpty {
+                                Text(speaker)
+                                    .font(.caption2.weight(.medium))
+                                Text(verbatim: "·")
+                                    .font(.caption2)
+                                    .foregroundStyle(.ink3)
+                                    .accessibilityHidden(true)
+                            }
+                            Text(formattedClock).font(PVFont.timeCode(.caption2))
+                        }
                     }
                     .buttonStyle(.pvSecondary)
                     .controlSize(.mini)
                     .help(segment.text)
+                    .accessibilityLabel(accessibilityText)
                     .accessibilityIdentifier("\(sourceIdentifier)-\(index)")
                     .accessibilityValue(segment.text)
                 }

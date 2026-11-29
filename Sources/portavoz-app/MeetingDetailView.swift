@@ -264,7 +264,8 @@ private extension MeetingDetailView {
                 commitmentInbox: MeetingCommitmentInboxValues(
                     candidates: detail.commitmentInboxCandidates(),
                     ownerChoices: detail.commitmentOwnerChoices(),
-                    presentation: presentation)),
+                    presentation: presentation),
+                speakers: detail.speakers),
             actions: coordinator.generatedDocumentActions(
                 summary: summary,
                 detail: detail,

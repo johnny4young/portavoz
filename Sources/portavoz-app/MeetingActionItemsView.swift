@@ -56,6 +56,13 @@ struct MeetingActionItemsView: View {
             }
             .toggleStyle(.pvCheckbox)
             .accessibilityIdentifier("action-item-\(item.id.uuidString)")
+            if let owner = values.speakerDisplayName(for: item.ownerSpeakerID) {
+                Text(owner)
+                    .pvNeutralChip()
+                    .fixedSize()
+                    .accessibilityLabel("\(L10n.text("Owner")): \(owner)")
+                    .accessibilityIdentifier("summary-todo-owner-\(item.id.uuidString)")
+            }
             Spacer(minLength: 8)
             if let pending, let commitmentActions = actions.commitmentActions {
                 pendingControls(pending, commitmentActions: commitmentActions)
@@ -137,6 +144,7 @@ struct MeetingActionItemsView: View {
                 unavailableIdentifier:
                     "summary-action-item-\(item.id.uuidString)-unavailable",
                 clock: { values.presentation.clock($0) },
+                speakerName: { values.speakerDisplayName(for: $0.speakerID) },
                 focus: actions.focusEvidence)
         }
     }

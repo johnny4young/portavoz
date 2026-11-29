@@ -104,6 +104,8 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## November 29, 2026
 
+- **🌐 Bilingual citations & speaker chips** — cross-language summaries keep their verified clickable `[E#]` sources via bilingual meeting alignment, every owned to-do displays its owner chip, and summary source chips name who spoke beside the timestamp.
+- **⚡ Live summary refinement & safer long-call budgets** — concise model refinements now publish cleanly during active calls without stalling on outages or deleted notes, Ollama fits safely inside its default 4k context window without leaking unfinished reasoning, and cloud BYOK keeps longer meeting notes.
 - **🗂️ The selected meeting stays a light card** — clicking a meeting in the sidebar no longer paints it in your system accent colour, and a voice that holds 100% of a meeting or a live call shows its full share instead of "100…".
 - **🎙️ See what you're recording with** — the recording footer names your microphone, confirms call-safe capture and shows the language Portavoz hears, and resizing the window mid-call no longer resets the Apuntador panel or the note you're typing.
 - **🎧 Heard means heard** — a meeting only counts as heard when you listened through to the end with everyone playing; Only a voice skips the long silences inside its turns, and reloading the audio keeps the player where you left it.
