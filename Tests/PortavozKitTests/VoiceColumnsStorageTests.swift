@@ -206,7 +206,7 @@ final class VoiceColumnsStorageTests: XCTestCase {
         XCTAssertEqual(strip.duration, 210)
     }
 
-    func testV66DropsEveryCachedStripAndBriefAndWatchesText() throws {
+    func testV66DropsEveryCachedStripAndBriefAndWatchesWhatComposes() throws {
         let database = try DatabaseQueue()
         try StorageSchema.migrator().migrate(database, upTo: "v65")
         let meeting = UUID().uuidString
@@ -252,6 +252,14 @@ final class VoiceColumnsStorageTests: XCTestCase {
                 arguments: [meeting, now])
             try db.execute(sql: "UPDATE segment SET text = 'hola' WHERE id = ?", arguments: [segment])
             XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meetingVoiceColumns"), 0)
+            try db.execute(
+                sql: "INSERT INTO meetingVoiceColumns (meetingID, duration, columns, updatedAt) VALUES (?, 10, x'00', ?)",
+                arguments: [meeting, now])
+            try db.execute(sql: "UPDATE meetingBriefSource SET linesBuiltAt = ?", arguments: [now])
+            try db.execute(sql: "UPDATE segment SET confidence = 2 WHERE id = ?", arguments: [segment])
+            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meetingVoiceColumns"), 0)
+            XCTAssertEqual(
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meetingBriefSource WHERE linesBuiltAt IS NULL"), 1)
         }
     }
 

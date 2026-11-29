@@ -53,8 +53,8 @@ extension MeetingStore {
         try await voiceColumns(for: meetingIDs, recordingRebuildHolds: nil)
     }
 
-    /// Meetings rebuilt per write, so filling an upgraded library never holds
-    /// the writer past the interactive budget.
+    /// Meetings rebuilt per write: on a 10 000-meeting library each write holds
+    /// the writer about 230 ms at p95 (D688).
     static let voiceColumnsRebuildChunk = 10
 
     /// `recordingRebuildHolds` receives how long each rebuild write took.

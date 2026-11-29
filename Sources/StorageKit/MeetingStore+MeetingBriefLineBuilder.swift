@@ -53,7 +53,8 @@ extension MeetingStore {
             let known = talk[speaker]
             talk[speaker] = ((known?.seconds ?? 0) + seconds, known?.firstHeard ?? row.startTime)
             transcript.spoken[speaker, default: []].append(MeetingBriefLines.Spoken(
-                segmentID: row.sourceSegmentIDs.first, text: row.text, start: row.startTime))
+                segmentID: row.sourceSegmentIDs.first, text: row.text, start: row.startTime,
+                sourceSegmentIDs: row.sourceSegmentIDs))
             transcript.lines[row.id] = speaker
             for segment in row.sourceSegmentIDs where transcript.segments[segment] == nil {
                 transcript.segments[segment] = (speaker, row.startTime)

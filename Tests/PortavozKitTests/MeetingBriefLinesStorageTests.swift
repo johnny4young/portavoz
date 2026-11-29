@@ -391,6 +391,36 @@ final class MeetingBriefLinesStorageTests: XCTestCase {
         XCTAssertEqual(quotes?.map(\.time), [0])
     }
 
+    func testACommitmentCitingAnyLineOfAMergeTakesThatLinesPlace() async throws {
+        let meeting = Meeting(title: "Weekly sync", startedAt: base, endedAt: base.addingTimeInterval(600))
+        try await store.save(meeting)
+        let marta = Speaker(meetingID: meeting.id, label: "S1", displayName: "Marta")
+        try await store.save([marta])
+        let first = TranscriptSegment(
+            meetingID: meeting.id, speakerID: marta.id, channel: .system,
+            text: "I will write the migration plan", startTime: 0, endTime: 10, isFinal: true)
+        let second = TranscriptSegment(
+            meetingID: meeting.id, speakerID: marta.id, channel: .system,
+            text: "and share it tomorrow morning", startTime: 12, endTime: 20, isFinal: true)
+        try await store.save([first, second])
+        _ = try await store.appendTranscriptCorrections([TranscriptCorrectionEvent(
+            meetingID: meeting.id, baseTranscriptRevision: meeting.transcriptRevision,
+            targetSegmentIDs: [first.id, second.id], kind: .merge(replacementText: nil, language: nil),
+            sourceDeviceID: UUID(), createdAt: Date(timeIntervalSince1970: 10))])
+        let item = ActionItem(text: "Share the migration plan", ownerSpeakerID: marta.id)
+        _ = try await store.saveSummary(SummaryDraft(
+            meetingID: meeting.id, recipeID: Recipe.general.id, language: "en", markdown: "Summary.",
+            actionItems: [item],
+            actionItemEvidence: [SummaryActionItemEvidence(actionItemID: item.id, evidenceSegmentIDs: [second.id])]))
+        try await store.recordMeetingBriefSource(
+            eventID: eventID, eventStartAt: eventStart, sourceMeetingID: meeting.id, at: base)
+
+        let lines = try await read().people.first?.lines
+
+        XCTAssertEqual(lines?.map(\.kind), [.commitment], "the merged line is already the commitment's evidence")
+        XCTAssertEqual(lines?.map(\.segmentID), [second.id])
+    }
+
     func testARenamedSpeakerReadsWithTheNewName() async throws {
         let fixture = try await seed()
         try await record(fixture)

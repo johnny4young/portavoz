@@ -1578,9 +1578,9 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 66. Version 66 makes a segment text change drop
-the cached voice strip and rebuilds every cached strip and brief once, because
-both now read the composed rows. Version 65 keeps the calendar event a
+The current schema version is 66. Version 66 makes a segment text, channel or
+confidence change drop the cached voice strip and brief, and rebuilds every
+cached strip and brief once, because both now read the composed rows. Version 65 keeps the calendar event a
 recording was started from on its meeting, local to this Mac. Version 64 keys
 the in-memory semantic pack with a trigger-maintained `semantic-vector-pack` row. A nonunique meeting-directory index serves
 compression admission without rejecting historical duplicate owners. Its

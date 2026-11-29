@@ -39,7 +39,9 @@ extension MeetingStore {
                 var line: OpenItemSource.EvidenceLine?
                 if let lines = evidence[id] {
                     if transcripts[meetingID] == nil {
-                        transcripts[meetingID] = try Self.readableTranscript(in: db, for: meetingID)
+                        // One unreadable meeting must not drop every other item's source.
+                        transcripts[meetingID] = (try? Self.readableTranscript(in: db, for: meetingID))
+                            ?? AttributedTranscript()
                     }
                     // The first evidence line still in the readable transcript.
                     let segments = transcripts[meetingID]?.segments ?? [:]

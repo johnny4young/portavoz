@@ -64,7 +64,11 @@ extension MeetingStore {
             existingEmbeddings: existingEmbeddings,
             in: database)
         if try database.tableExists("meetingVoiceColumns") {
-            try refreshVoiceColumns(in: database, for: [meetingID])
+            // A strip that cannot rebuild stays dropped; the next read leaves only it absent.
+            try? database.inSavepoint {
+                try refreshVoiceColumns(in: database, for: [meetingID])
+                return .commit
+            }
         }
         guard hasStructuralProjection else { return }
         try refreshStructuralSearchProjection(

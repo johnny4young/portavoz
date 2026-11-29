@@ -244,7 +244,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `segmentCorrectedText` (v33/v37) | segmentID (TEXT PK, FK cascade), meetingID (FK cascade, indexed), correctionID (UNIQUE, FK cascade), baseTranscriptRevision, non-empty text, optional language, updatedAt, optional embedding BLOB and embeddingFingerprint; disposable one-row-per-segment projection of the active `replaceText` correction (D313), rebuilt transactionally with every correction/revision write and backfilled at migration; v37's derived vector belongs only to the exact current corrected source (D330) |
 | `segmentCorrectedSearch` (v33) | FTS5 external-content over segmentCorrectedText.text, synchronized by GRDB triggers exactly like `segmentSearch` |
 | `transcriptCorrectionSearchState` (v36) | meetingID (TEXT PK, FK cascade), baseTranscriptRevision, 64-character effective correctionRevision; sparse content-free lineage for active overlays only, rebuilt in the same transaction as corrected text and used to fence Spotlight summaries/text (D329) |
-| `meetingVoiceColumns` (v61) | meetingID (TEXT PK, FK cascade), duration (seconds, ≥ 0), columns BLOB (one byte per column, ≤ 2 000), updatedAt; disposable voice strip cache, see Voice strip columns (D648); v66 adds `text` to the segment trigger and empties the cache once (D688) |
+| `meetingVoiceColumns` (v61) | meetingID (TEXT PK, FK cascade), duration (seconds, ≥ 0), columns BLOB (one byte per column, ≤ 2 000), updatedAt; disposable voice strip cache, see Voice strip columns (D648); v66 adds `channel`, `text` and `confidence` to the segment trigger, as for the brief lines, and empties both caches once (D688) |
 | `meetingVoiceColumnsVoice` (v61) | meetingID FK cascade to `meetingVoiceColumns`, voiceIndex (0–254), speakerID, talkSeconds, firstHeard; primary key meeting + index; the strip's voice index map in first-heard order |
 | `meetingBriefSource` (v62) | id (INTEGER autoincrement PK), eventID (1–2 000 bytes), eventStartAt (indexed), unique eventID + eventStartAt, sourceMeetingID (FK cascade, indexed), preparedAt, linesBuiltAt (NULL = lines need a rebuild); the previous occurrence chosen for one occurrence of an upcoming event, see Brief lines (D650) |
 | `meetingBriefLine` (v62) | sourceID FK cascade to `meetingBriefSource`, ordinal (≥ 0), speakerID, kind (`quote`, `commitment`, `question`), text (nonblank), segmentID (nullable), time (seconds, ≥ 0), status (`said`, `unresolved`, `open`, `closed`, checked against kind), dueAt (only when `open`); primary key source + ordinal; disposable cache |
@@ -2265,13 +2265,14 @@ shortens the meeting without rewriting the asset's recorded duration), or the
 last turn, whichever is later.
 
 Triggers delete a meeting's row on segment insert/delete or a change to its
-meeting, speaker, text (v66), times, finality or tombstone; a speaker insert, tombstone or
+meeting, speaker, channel, text or confidence (v66), times, finality or tombstone; a speaker insert, tombstone or
 deletion; a
 `transcriptRevision` bump; any correction insert, delete or update; and an audio
 asset insert, delete or change to duration, supersession or tombstone.
 `refreshTranscriptCorrectionSearchProjection`, the hook every correction,
 revision, sync replay, audio trim, refine and transcript write already calls,
-rebuilds the row in the same transaction. `voiceColumns(for:)` reads many meetings at
+rebuilds the row in the same transaction; a rebuild that fails rolls back to its
+savepoint and leaves the row dropped, so it never blocks the correction write. `voiceColumns(for:)` reads many meetings at
 once and rebuilds missing rows ten meetings per write
 (`voiceColumnsRebuildChunk`), which is also how libraries from before v61, and
 every library after v66 empties the cache, fill in. On a 10 000-meeting library of

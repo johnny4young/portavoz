@@ -11,7 +11,8 @@ final class VoiceColumnsRebuildBenchmarkTests: XCTestCase {
     func testAnUpgradedLibraryRebuildsInBoundedWrites() async throws {
         let report = try await measure(meetings: 60, segmentsPerMeeting: 40)
         XCTAssertEqual(report.built, 60)
-        XCTAssertEqual(report.writes, 60 / MeetingStore.voiceColumnsRebuildChunk)
+        let chunk = MeetingStore.voiceColumnsRebuildChunk
+        XCTAssertEqual(report.writes, [50, 10].reduce(0) { $0 + ($1 + chunk - 1) / chunk })
     }
 
     func testTenThousandMeetingLibrary() async throws {

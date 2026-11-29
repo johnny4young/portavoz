@@ -80,6 +80,42 @@ final class OpenItemSourcesStorageTests: XCTestCase {
         XCTAssertTrue(none.isEmpty)
     }
 
+    func testAnUnreadableMeetingKeepsOtherSourcesAndCorrectionsWritable() async throws {
+        let store = try MeetingStore.inMemory()
+        var items: [(meeting: Meeting, segment: TranscriptSegment, item: ActionItem)] = []
+        for title in ["Healthy", "Unreadable"] {
+            let meeting = Meeting(title: title, startedAt: base, endedAt: base.addingTimeInterval(600))
+            try await store.save(meeting)
+            let marta = Speaker(meetingID: meeting.id, label: "S1", displayName: "Marta")
+            try await store.save([marta])
+            let segment = TranscriptSegment(
+                meetingID: meeting.id, speakerID: marta.id, channel: .system,
+                text: "Send the plan", startTime: 10, endTime: 20, isFinal: true)
+            try await store.save([segment])
+            let item = ActionItem(text: "Send the plan")
+            _ = try await store.saveSummary(SummaryDraft(
+                meetingID: meeting.id, recipeID: Recipe.general.id, language: "en", markdown: "Summary.",
+                actionItems: [item],
+                actionItemEvidence: [SummaryActionItemEvidence(actionItemID: item.id, evidenceSegmentIDs: [segment.id])]))
+            items.append((meeting, segment, item))
+        }
+        let unreadable = items[1]
+        try await store.database.write { db in
+            try db.execute(
+                sql: "UPDATE segment SET channel = 'future' WHERE id = ?",
+                arguments: [unreadable.segment.id.uuidString])
+        }
+
+        let sources = try await store.openItemSources(for: items.map(\.item.id))
+
+        XCTAssertEqual(sources[items[0].item.id]?.time, 10)
+        XCTAssertNil(sources[unreadable.item.id]?.time)
+        _ = try await store.appendTranscriptCorrections([TranscriptCorrectionEvent(
+            meetingID: unreadable.meeting.id, baseTranscriptRevision: unreadable.meeting.transcriptRevision,
+            targetSegmentIDs: [unreadable.segment.id], kind: .replaceText(text: "Send the new plan", language: nil),
+            sourceDeviceID: UUID(), createdAt: base)])
+    }
+
     func testASuppressedFirstLineFallsBackToTheNextEvidence() async throws {
         let store = try MeetingStore.inMemory()
         let meeting = Meeting(title: "Sync", startedAt: base, endedAt: base.addingTimeInterval(300))

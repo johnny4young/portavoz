@@ -119,11 +119,14 @@ public struct MeetingBriefLines: Sendable, Equatable {
         public let segmentID: UUID?
         public let text: String
         public let start: TimeInterval
+        /// Every accepted segment the line reads, so a merged line is used once.
+        public let sourceSegmentIDs: [UUID]
 
-        public init(segmentID: UUID?, text: String, start: TimeInterval) {
+        public init(segmentID: UUID?, text: String, start: TimeInterval, sourceSegmentIDs: [UUID]? = nil) {
             self.segmentID = segmentID
             self.text = text
             self.start = start
+            self.sourceSegmentIDs = sourceSegmentIDs ?? segmentID.map { [$0] } ?? []
         }
     }
 
@@ -139,7 +142,7 @@ public struct MeetingBriefLines: Sendable, Equatable {
             var chosen = Array((tracked[speaker] ?? []).prefix(maximumLinesPerPerson))
             let used = Set(chosen.compactMap(\.segmentID))
             let quotes = (spoken[speaker] ?? [])
-                .filter { line in line.segmentID.map { !used.contains($0) } ?? true }
+                .filter { line in used.isDisjoint(with: line.sourceSegmentIDs) }
                 .compactMap { line in quote(line.text).map { (line: line, text: $0) } }
                 .sorted { ($1.line.text.count, $0.line.start) < ($0.line.text.count, $1.line.start) }
             chosen += quotes.prefix(max(0, quoteFillCount - chosen.count)).map {

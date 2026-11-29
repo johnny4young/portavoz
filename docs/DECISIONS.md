@@ -24098,8 +24098,11 @@ would load every segment on each text edit. `MeetingReviewCore` composes once
 per load; its cast, Voices table and Meeting health use the composed rows, and
 the transcript reuses the same composition instead of composing again.
 
-Because text now decides which lines count, v66 adds `text` to the strip's
-segment trigger and empties every cached strip and brief once.
+Because text, channel and confidence now decide which rows compose, v66
+adds them to the strip's and the brief's segment triggers and empties every
+cached strip and brief once. A strip that cannot rebuild inside a correction
+write stays dropped instead of failing the write, and one unreadable meeting no
+longer drops the sources of every other to-do on Today.
 `voiceColumns(for:)` rebuilds missing strips ten meetings per write. Measured
 on a seeded 10 000-meeting library with 300 segments each (Debug build),
 the rebuild takes 1 000 writes and 114 s in the background, holding the writer
