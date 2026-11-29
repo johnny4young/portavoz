@@ -275,9 +275,9 @@ final class RecordingAssistUITests: PortavozUITestCase {
         // A hosted macOS 26 runner can drop a menu click while the previous menu is closing.
         let openChipMenu = { [self] (item: XCUIElement) in
             for _ in 0..<3 {
-                _ = app.menus.firstMatch.waitForNonExistence(timeout: 3)
+                _ = app.menus.firstMatch.waitForDisappearance(timeout: 3)
                 chip.click()
-                if item.waitForExistence(timeout: 3) { return }
+                if item.waitForExistenceFast(timeout: 3) { return }
                 typeKey(.escape, modifierFlags: [], in: app)
             }
             XCTFail("the chip menu never offered \(item)")
