@@ -28,10 +28,8 @@ final class MeetingMarginNotesUITests: PortavozUITestCase {
         XCTAssertFalse(
             app.control(withIdentifier: "detail-commitment-inbox").exists,
             "an anchored commitment is not repeated above the transcript")
-        XCTAssertTrue(
-            renderedText(of: app.control(withIdentifier: "margin-commitment-\(itemID)-attribution"))
-                .contains("Ana"),
-            "the card says who said it")
+        let attribution = renderedText(of: app.control(withIdentifier: "margin-commitment-\(itemID)-attribution"))
+        XCTAssertTrue(attribution.contains("Ana said it and owns it"), "the card says who said it and who owns it")
 
         let more = app.control(withIdentifier: "margin-commitment-\(itemID)-more")
         XCTAssertTrue(more.waitForHittable(timeout: 5))
@@ -166,6 +164,13 @@ final class MeetingMarginNotesUITests: PortavozUITestCase {
         XCTAssertGreaterThanOrEqual(voice.frame.minY, line.frame.maxY - 1, "a narrow page folds the card under its line")
         attachScreenshot(of: app, named: "pr-margin-tabs-voice")
         XCTAssertTrue(app.control(withIdentifier: "detail-voice-auto-keep-S1").exists)
+        let attribution = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH 'margin-commitment-' AND identifier ENDSWITH '-attribution'")).firstMatch
+        XCTAssertTrue(attribution.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(renderedText(of: attribution).contains("said it"))
+        XCTAssertFalse(
+            renderedText(of: attribution).contains("owns"),
+            "a voice not linked to a person owns nothing, as confirming preloads Unassigned")
         let undo = app.control(withIdentifier: "detail-voice-auto-undo-S1")
         XCTAssertTrue(undo.waitForHittable(timeout: 5))
         undo.click()

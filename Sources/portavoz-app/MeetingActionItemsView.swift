@@ -92,20 +92,15 @@ struct MeetingActionItemsView: View {
                 ? L10n.text("Review the wording, owner, deadline, and source before confirming.")
                 : L10n.text("Regenerate the summary before confirming this stale source."))
             .accessibilityIdentifier("action-item-\(candidate.id.uuidString)-confirm")
-            Menu("Review later") {
-                Button("Tomorrow") {
-                    deferCandidate(candidate, days: 1, actions: commitmentActions)
-                }
-                .accessibilityIdentifier("action-item-\(candidate.id.uuidString)-defer-tomorrow")
-                Button("Next week") {
-                    deferCandidate(candidate, days: 7, actions: commitmentActions)
-                }
-                .accessibilityIdentifier("action-item-\(candidate.id.uuidString)-defer-week")
-            }
+            CommitmentReviewLaterMenu(
+                style: .titled("Review later"),
+                identifier: { "action-item-\(candidate.id.uuidString)-\($0)" },
+                reviewLater: { later in
+                    perform(candidate) { await commitmentActions.reviewLater(candidate, later) }
+                })
             .controlSize(.mini)
             .fixedSize()
             .disabled(processingID == candidate.id)
-            .accessibilityIdentifier("action-item-\(candidate.id.uuidString)-defer")
             Button("Dismiss", role: .destructive) {
                 perform(candidate) { await commitmentActions.dismiss(candidate) }
             }
@@ -113,14 +108,6 @@ struct MeetingActionItemsView: View {
             .disabled(processingID == candidate.id)
             .accessibilityIdentifier("action-item-\(candidate.id.uuidString)-dismiss")
         }
-    }
-
-    private func deferCandidate(
-        _ candidate: CommitmentInboxCandidate,
-        days: Int,
-        actions commitmentActions: MeetingCommitmentInboxActions
-    ) {
-        perform(candidate) { await commitmentActions.deferCandidate(candidate, days: days) }
     }
 
     /// Failures surface through the detail model's action error.

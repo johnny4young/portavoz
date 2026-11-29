@@ -634,10 +634,16 @@ exists. A commitment card
 (`-caption`, amber when you own it, ink 3 otherwise), a checkbox with the item
 (`-done`, the same to-do toggle as the To-dos tab), who said the line and who
 owns it ("● Marta asked · ● You own it", or "● You said it and own it";
-`-attribution`, Today's said-it/asked rule) and, while it waits for review,
+`-attribution`, from `OpenItemSource.attributing`, the rule Today's to-dos use
+too: a confirmed assignee by name even when they never spoke, a proposal's
+owner only when that voice is linked to a person, since confirming preloads
+Unassigned otherwise (D687)) and, while it waits for review,
 Confirm… (`-confirm`, the commitment confirmation sheet hosted by the transcript
-section) and a ⋯ menu (`-more`) with Review later (`-defer-tomorrow`,
-`-defer-week`) and Dismiss (`-dismiss`). The commitment inbox above the
+section, preloading the owner the card names, after any speaker fix) and a ⋯ menu (`-more`) with Review later (`-defer-tomorrow`,
+`-defer-week`) and Dismiss (`-dismiss`). That menu, the inbox's and To-dos'
+Review later and Radar's Later are one `CommitmentReviewLaterMenu` over
+`CommitmentReviewLater` (Tomorrow, Next week), so the choices and their
+revisit dates never drift apart. The commitment inbox above the
 transcript lists only pending candidates whose evidence has no visible row,
 such as a hidden line (`MeetingMarginNotes.inbox`). Your notes join the same
 projection without needing a summary (D670): each note keys to the row active

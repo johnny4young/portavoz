@@ -47,7 +47,8 @@
     "Sources/portavoz-app/TranscriptStructuralCorrectionEditor.swift",
     "Sources/portavoz-app/MeetingVoicesTable.swift",
     "Sources/portavoz-app/MeetingMarginNotesView.swift",
-    "Sources/portavoz-app/MeetingDetailPeopleSection.swift"
+    "Sources/portavoz-app/MeetingDetailPeopleSection.swift",
+    "Sources/portavoz-app/CommitmentReviewLaterMenu.swift"
   ],
   "interactionSignals": [
     {
@@ -114,6 +115,60 @@
       "path": "Sources/portavoz-app/ChipLabel.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(undoAccessibilityIdentifier)",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+      "category": "control",
+      "source": "Button(\"Dismiss\", role: .destructive, action: dismiss)",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+      "category": "control",
+      "source": "Button(later.title) { reviewLater(later) }",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+      "category": "control",
+      "source": "Menu {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+      "category": "control",
+      "source": "Menu(\"Review later\") { choices }",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+      "category": "control",
+      "source": "Menu(title) { choices }",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(identifier(\"defer\"))",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(identifier(\"dismiss\"))",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(identifier(\"more\"))",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(identifier(later.identifierSuffix))",
       "occurrences": 1
     },
     {
@@ -497,25 +552,7 @@
     {
       "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
       "category": "control",
-      "source": "Button(\"Next week\") {",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
-      "category": "control",
       "source": "Button(\"Review and confirm…\") {",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
-      "category": "control",
-      "source": "Button(\"Tomorrow\") {",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
-      "category": "control",
-      "source": "Menu(\"Review later\") {",
       "occurrences": 1
     },
     {
@@ -534,24 +571,6 @@
       "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"action-item-\\(candidate.id.uuidString)-confirm\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"action-item-\\(candidate.id.uuidString)-defer\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"action-item-\\(candidate.id.uuidString)-defer-tomorrow\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"action-item-\\(candidate.id.uuidString)-defer-week\")",
       "occurrences": 1
     },
     {
@@ -605,25 +624,7 @@
     {
       "path": "Sources/portavoz-app/MeetingCommitmentInboxSection.swift",
       "category": "control",
-      "source": "Button(\"Next week\") {",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingCommitmentInboxSection.swift",
-      "category": "control",
       "source": "Button(\"Review and confirm…\") {",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingCommitmentInboxSection.swift",
-      "category": "control",
-      "source": "Button(\"Tomorrow\") {",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingCommitmentInboxSection.swift",
-      "category": "control",
-      "source": "Menu(\"Review later\") {",
       "occurrences": 1
     },
     {
@@ -654,24 +655,6 @@
       "path": "Sources/portavoz-app/MeetingCommitmentInboxSection.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"commitment-\\(candidate.id.uuidString)-caption\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingCommitmentInboxSection.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"commitment-\\(candidate.id.uuidString)-defer\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingCommitmentInboxSection.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"commitment-\\(candidate.id.uuidString)-defer-tomorrow\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingCommitmentInboxSection.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"commitment-\\(candidate.id.uuidString)-defer-week\")",
       "occurrences": 1
     },
     {
@@ -2153,24 +2136,6 @@
     {
       "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
       "category": "control",
-      "source": "Button(\"Dismiss\", role: .destructive) { context.review.dismiss(candidate) }",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "control",
-      "source": "Button(\"Next week\") { context.review.deferCandidate(candidate, 7) }",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "control",
-      "source": "Button(\"Tomorrow\") { context.review.deferCandidate(candidate, 1) }",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "control",
       "source": "Button(L10n.text(\"Keep name\")) { context.keepVoice(match) }",
       "occurrences": 1
     },
@@ -2178,18 +2143,6 @@
       "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
       "category": "control",
       "source": "Button(L10n.text(\"Undo\")) { context.undoVoice(match) }",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "control",
-      "source": "Menu {",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "control",
-      "source": "Menu(\"Review later\") {",
       "occurrences": 1
     },
     {
@@ -2225,31 +2178,7 @@
     {
       "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
       "category": "identifier",
-      "source": ".accessibilityIdentifier(\"\\(identifier)-defer-tomorrow\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"\\(identifier)-defer-week\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"\\(identifier)-dismiss\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "identifier",
       "source": ".accessibilityIdentifier(\"\\(identifier)-done\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"\\(identifier)-more\")",
       "occurrences": 1
     },
     {

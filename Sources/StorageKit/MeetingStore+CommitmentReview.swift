@@ -74,11 +74,12 @@ extension MeetingStore {
             regions: [
                 Table("meeting"), Table("summary"), Table("actionItem"),
                 Table("commitmentReviewDecision"), Table("commitmentSource"),
-                Table("commitment")
+                Table("commitment"), PersonRecord.select(Column("preferredName"), Column("deletedAt"))
             ],
             fetch: { database in
                 try Self.commitmentReviewStates(for: meetingID, in: database)
-            })
+            }
+        ).removeDuplicates()
         return observedStream(observation)
     }
 }
@@ -218,12 +219,15 @@ private extension MeetingStore {
                 result[itemID] = commitment
         }
 
+        let assigneeNames = try assigneeNames(of: commitmentByItem.values, in: database)
+
         return try itemRecords.map { record in
             let item = try record.actionItem
             let state = CommitmentReviewState(
                 actionItemID: item.id,
                 decision: decisions[item.id],
-                commitment: commitmentByItem[item.id])
+                commitment: commitmentByItem[item.id],
+                assigneeName: commitmentByItem[item.id]?.assignee.canonicalPersonID.flatMap { assigneeNames[$0] })
             do {
                 try CommitmentReviewPolicy.validate(state)
                 return state
@@ -232,6 +236,15 @@ private extension MeetingStore {
                     "persisted inbox state failed validation: \(error)")
             }
         }
+    }
+
+    private static func assigneeNames(
+        of commitments: some Sequence<Commitment>, in database: Database
+    ) throws -> [PersonID: String] {
+        try personNames(
+            Set(commitments.compactMap(\.assignee.canonicalPersonID?.rawValue.uuidString)),
+            includingRemoved: false,
+            in: database)
     }
 
     static func commitmentReviewMeetingExists(

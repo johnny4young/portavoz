@@ -185,6 +185,8 @@ public extension MeetingReviewReadModel {
             summary.draft.actionItemEvidence.map { ($0.actionItemID, $0) }, uniquingKeysWith: { first, _ in first })
         let candidates = Dictionary(
             commitmentInboxCandidates(at: date).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let voices = Dictionary(
+            speakers.map { ($0.id, OpenItemSource.Voice($0)) }, uniquingKeysWith: { first, _ in first })
         var commitments: [MeetingMarginNote] = []
         for item in summary.draft.actionItems {
             let status = candidates[item.id]?.status ?? Self.commitmentInboxStatus(states[item.id], at: date)
@@ -198,45 +200,50 @@ public extension MeetingReviewReadModel {
                       currentTranscriptRevision: meeting.transcriptRevision, segments: segments),
                   let anchor = anchor(resolution)
             else { continue }
+            let source = Self.marginSource(
+                item, row: anchor.row, line: anchor.line, confirmed: confirmed,
+                assigneeName: states[item.id]?.assigneeName, voices: voices)
             commitments.append(MeetingMarginNote(
                 rowID: anchor.row.id,
                 kind: .commitment(MeetingMarginNote.Commitment(
                     item: item,
-                    candidate: confirmed == nil ? candidates[item.id] : nil,
-                    source: marginSource(item, row: anchor.row, line: anchor.line, confirmed: confirmed)))))
+                    candidate: confirmed == nil ? candidates[item.id]?.preloading(source.owner) : nil,
+                    source: source))))
         }
         return decisions + commitments
     }
 
-    private func marginSource(
+    private static func marginSource(
         _ item: ActionItem,
         row: MeetingTranscriptContent.Row,
         line: TranscriptSegment,
-        confirmed: PortavozCore.Commitment?
+        confirmed: PortavozCore.Commitment?,
+        assigneeName: String?,
+        voices: [SpeakerID: OpenItemSource.Voice]
     ) -> OpenItemSource {
-        func voice(_ speaker: Speaker) -> OpenItemSource.Voice {
-            OpenItemSource.Voice(
-                speakerID: speaker.id, isMe: speaker.isMe, label: speaker.label,
-                displayName: speaker.displayName, personID: speaker.personID)
-        }
-        func voice(_ id: SpeakerID?) -> OpenItemSource.Voice? {
-            id.flatMap { id in speakers.first { $0.id == id } }.map(voice)
-        }
-        let owner: OpenItemSource.Voice?
-        switch confirmed?.assignee {
-        case .me:
-            owner = speakers.first(where: \.isMe).map(voice)
-                ?? OpenItemSource.Voice(speakerID: nil, isMe: true, label: "Me", displayName: nil)
-        case .person(let personID):
-            owner = speakers.first { $0.personID == personID }.map(voice)
-        case .unassigned:
-            owner = nil
-        case nil:
-            // The proposal's owner was read off the line's speaker before any speaker fix.
-            let proposed = item.ownerSpeakerID == line.speakerID ? row.speakerID : item.ownerSpeakerID
-            owner = voice(proposed)
-        }
-        return OpenItemSource(
-            saidBy: voice(row.speakerID), time: row.startTime, owner: owner, dueAt: confirmed?.dueAt)
+        OpenItemSource.attributing(
+            proposedOwner: item.ownerSpeakerID,
+            line: OpenItemSource.EvidenceLine(
+                storedSpeaker: line.speakerID, heardSpeaker: row.speakerID, start: row.startTime),
+            confirmation: confirmed.map {
+                OpenItemSource.Confirmation(assignee: $0.assignee, assigneeName: assigneeName, dueAt: $0.dueAt)
+            },
+            voices: voices)
+    }
+}
+
+private extension CommitmentInboxCandidate {
+    /// Confirming from a card preloads the owner the card names, after any speaker fix.
+    func preloading(_ owner: OpenItemSource.Voice?) -> CommitmentInboxCandidate {
+        CommitmentInboxCandidate(
+            actionItem: actionItem,
+            evidence: evidence,
+            suggestedOwner: owner.flatMap { voice in
+                voice.personID.map {
+                    CommitmentOwnerSuggestion(personID: $0, displayName: voice.displayName ?? voice.label)
+                }
+            },
+            suggestedDueAt: suggestedDueAt,
+            status: status)
     }
 }

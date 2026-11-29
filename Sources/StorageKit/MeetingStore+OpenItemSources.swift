@@ -20,7 +20,8 @@ extension MeetingStore {
                     SELECT actionItem.id, actionItem.meetingID, actionItem.ownerSpeakerID,
                            commitment.status AS commitmentStatus, commitment.dueAt AS dueAt,
                            commitment.assigneeKind AS assigneeKind,
-                           person.id AS personID, person.preferredName AS personName
+                           commitment.canonicalPersonID AS assigneePersonID,
+                           person.preferredName AS personName
                     FROM actionItem
                     JOIN meeting ON meeting.id = actionItem.meetingID AND meeting.deletedAt IS NULL
                     \(Self.actionItemLatestCommitmentJoinSQL)
@@ -32,39 +33,34 @@ extension MeetingStore {
                 let id: UUID = try PersistedIdentity.required(row["id"], table: "actionItem", column: "id")
                 let meetingID = MeetingID(rawValue: try PersistedIdentity.required(
                     row["meetingID"], table: "actionItem", column: "meetingID"))
-                var owner = try PersistedIdentity.optional(
+                let owner = try PersistedIdentity.optional(
                     row["ownerSpeakerID"], table: "actionItem", column: "ownerSpeakerID"
                 ).map(SpeakerID.init(rawValue:))
-                var said: (speaker: SpeakerID, start: TimeInterval)?
+                var line: OpenItemSource.EvidenceLine?
                 if let lines = evidence[id] {
                     if transcripts[meetingID] == nil {
                         transcripts[meetingID] = try Self.readableTranscript(in: db, for: meetingID)
                     }
                     // The first evidence line still in the readable transcript.
                     let segments = transcripts[meetingID]?.segments ?? [:]
-                    if let line = lines.first(where: { segments[$0.segment] != nil }),
-                       let heard = segments[line.segment] {
-                        said = (heard.speaker, heard.start)
-                        // The owner was read off the line's speaker before a speaker fix.
-                        if owner != nil, owner == line.rawSpeaker { owner = heard.speaker }
+                    if let first = lines.first(where: { segments[$0.segment] != nil }),
+                       let heard = segments[first.segment] {
+                        line = OpenItemSource.EvidenceLine(
+                            storedSpeaker: first.rawSpeaker, heardSpeaker: heard.speaker, start: heard.start)
                     }
                 }
                 let confirmed = (row["commitmentStatus"] as String?) == CommitmentStatus.confirmed.rawValue
                 pending.append(PendingSource(
-                    id: id, owner: owner, assigned: confirmed ? try Self.assignee(of: row) : nil,
-                    said: said, due: confirmed ? row["dueAt"] : nil))
-                for speaker in [owner, said?.speaker].compactMap(\.self) {
+                    id: id, owner: owner, line: line,
+                    confirmation: confirmed ? try Self.confirmation(of: row) : nil))
+                for speaker in [owner, line?.heardSpeaker].compactMap(\.self) {
                     speakerIDs.insert(speaker.rawValue.uuidString)
                 }
             }
             let voices = try Self.liveVoices(in: db, ids: Array(speakerIDs))
             return Dictionary(uniqueKeysWithValues: pending.map { item in
-                let saidBy = item.said.flatMap { voices[$0.speaker] }
-                return (item.id, OpenItemSource(
-                    saidBy: saidBy,
-                    time: saidBy == nil ? nil : item.said.map { max(0, $0.start) },
-                    owner: item.ownerVoice(in: voices),
-                    dueAt: item.due))
+                (item.id, OpenItemSource.attributing(
+                    proposedOwner: item.owner, line: item.line, confirmation: item.confirmation, voices: voices))
             })
         }
     }
@@ -72,26 +68,18 @@ extension MeetingStore {
     private struct PendingSource {
         let id: UUID
         let owner: SpeakerID?
-        /// A confirmed commitment's assignee wins over the proposal's owner;
-        /// `.some(nil)` means it was confirmed unassigned.
-        let assigned: OpenItemSource.Voice??
-        let said: (speaker: SpeakerID, start: TimeInterval)?
-        let due: Date?
-
-        func ownerVoice(in voices: [SpeakerID: OpenItemSource.Voice]) -> OpenItemSource.Voice? {
-            if case .some(let assignee) = assigned { return assignee }
-            return owner.flatMap { voices[$0] }
-        }
+        let line: OpenItemSource.EvidenceLine?
+        let confirmation: OpenItemSource.Confirmation?
     }
 
-    private struct EvidenceLine {
+    private struct EvidenceRef {
         let segment: UUID
         let rawSpeaker: SpeakerID?
     }
 
     /// Each item's evidence segments in order, with the speaker stored on each.
-    private static func evidenceSegments(in db: Database, itemIDs: [String]) throws -> [UUID: [EvidenceLine]] {
-        var lines: [UUID: [EvidenceLine]] = [:]
+    private static func evidenceSegments(in db: Database, itemIDs: [String]) throws -> [UUID: [EvidenceRef]] {
+        var lines: [UUID: [EvidenceRef]] = [:]
         for row in try Row.fetchAll(
             db,
             sql: """
@@ -107,7 +95,7 @@ extension MeetingStore {
             arguments: StatementArguments(itemIDs)) {
             let item: UUID = try PersistedIdentity.required(
                 row["actionItemID"], table: "summaryActionItemEvidence", column: "actionItemID")
-            lines[item, default: []].append(EvidenceLine(
+            lines[item, default: []].append(EvidenceRef(
                 segment: try PersistedIdentity.required(
                     row["segmentID"], table: "summaryActionItemEvidenceSegment", column: "segmentID"),
                 rawSpeaker: try PersistedIdentity.optional(
@@ -116,21 +104,15 @@ extension MeetingStore {
         return lines
     }
 
-    private static func assignee(of row: Row) throws -> OpenItemSource.Voice?? {
-        switch row["assigneeKind"] as String? {
-        case CommitmentAssigneeKind.me.rawValue:
-            return .some(OpenItemSource.Voice(speakerID: nil, isMe: true, label: "Me", displayName: nil))
-        case CommitmentAssigneeKind.person.rawValue:
-            guard let name: String = row["personName"] else { return .some(nil) }
-            return .some(OpenItemSource.Voice(
-                speakerID: nil, isMe: false, label: name, displayName: name,
-                personID: try PersistedIdentity.optional(row["personID"], table: "person", column: "id")
-                    .map(PersonID.init(rawValue:))))
-        case CommitmentAssigneeKind.unassigned.rawValue:
-            return .some(nil)
-        default:
-            return nil
-        }
+    private static func confirmation(of row: Row) throws -> OpenItemSource.Confirmation? {
+        guard let kind = (row["assigneeKind"] as String?).flatMap(CommitmentAssigneeKind.init(rawValue:)),
+              let assignee = CommitmentAssignee(
+                  kind: kind,
+                  canonicalPersonID: try PersistedIdentity.optional(
+                      row["assigneePersonID"], table: "commitment", column: "canonicalPersonID"
+                  ).map(PersonID.init(rawValue:)))
+        else { return nil }
+        return OpenItemSource.Confirmation(assignee: assignee, assigneeName: row["personName"], dueAt: row["dueAt"])
     }
 
     private static func liveVoices(in db: Database, ids: [String]) throws -> [SpeakerID: OpenItemSource.Voice] {
