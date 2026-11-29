@@ -70,6 +70,10 @@ No font binaries in the repo; the site loads **Fraunces, Instrument Sans, IBM Pl
 | `DismissibleSuggestionChip`, `UndoableAppliedChip` (`ChipLabel.swift`) | ✦ and voice-match suggestions on the green tint · offers on a soft neutral |
 | `StatusPill` | "Recording 12:04" on the red tint · solid "Now 3:15" |
 | `pvCard(.outlined)` / `pvCard(.generated)` + `PVCardCaption` | commitments and records outlined · Portavoz text on the green tint |
+| `pvCardSurface` / `pvWell` | card fill and hairline for any block on paper · sunk well for editors and previews |
+| `pvNeutralChip` | a fact in a chip: ink 2 on the offer tint |
+| `PVStatus` + `PVStatusIcon` / `PVStatusLabel` (`PVDesign.swift`) | one tone and glyph per state: done green, attention ink, active ink, quiet ink 3 |
+| `.pvLink` | an inline link in ink, never the system blue |
 | `PVSegmentedControl` | tabs on a tinted track, selected segment raised |
 | `PVCheckboxToggleStyle` (`.pvCheckbox`) | 15 pt box, ink fill and paper tick when on |
 

@@ -130,7 +130,7 @@ struct AskTopicMemoryView: View {
             }
         }
         .padding(12)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
     }
 
     private var jobPicker: some View {
@@ -306,7 +306,7 @@ extension AskTopicMemoryView {
             }
         }
         .padding(12)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
     }
 
     private func firstDiscussionCard(
@@ -344,7 +344,7 @@ extension AskTopicMemoryView {
                 "ask-topic-first-discussion-evidence-\(discussion.id.rawValue.uuidString)")
         }
         .padding(12)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
     }
 
     @ViewBuilder

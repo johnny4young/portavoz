@@ -42,12 +42,4 @@ extension CommitmentRadarView {
         }
     }
 
-    func activityColor(_ activity: CommitmentRadarActivity) -> Color {
-        switch activity {
-        case .new: PVDesign.accent
-        case .unchanged: PVDesign.ink3
-        case .completed: PVDesign.ok
-        case .reopened: PVDesign.caution
-        }
-    }
 }

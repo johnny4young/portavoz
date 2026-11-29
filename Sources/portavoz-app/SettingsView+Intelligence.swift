@@ -23,9 +23,8 @@ extension SettingsView {
         let model = services.semanticSearchPreparation
         return Section("Semantic search") {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: semanticSearchStatusIcon(model.phase))
+                PVStatusIcon(model.phase.status)
                     .font(.title2)
-                    .foregroundStyle(semanticSearchStatusTint(model.phase))
                     .frame(width: 28)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
@@ -174,29 +173,6 @@ extension SettingsView {
         case .unsupported: "unsupported"
         case .blockedByCapture: "blocked-by-capture"
         case .failed: "failed"
-        }
-    }
-
-    private func semanticSearchStatusIcon(
-        _ phase: SemanticSearchPreparationModel.Phase
-    ) -> String {
-        switch phase {
-        case .checking, .preparing: PVSymbol.retry
-        case .needsPreparation: PVSymbol.generate
-        case .ready: PVSymbol.success
-        case .unsupported: "minus.circle"
-        case .blockedByCapture: "waveform.circle"
-        case .failed: PVSymbol.error
-        }
-    }
-
-    private func semanticSearchStatusTint(
-        _ phase: SemanticSearchPreparationModel.Phase
-    ) -> Color {
-        switch phase {
-        case .ready: PVDesign.ok
-        case .blockedByCapture, .failed: PVDesign.caution
-        case .checking, .needsPreparation, .preparing, .unsupported: PVDesign.ink3
         }
     }
 

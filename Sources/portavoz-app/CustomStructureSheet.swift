@@ -45,7 +45,7 @@ struct CustomStructureSheet: View {
                     .frame(height: 92)
                     .overlay(
                         RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(.quaternary))
+                            .strokeBorder(PVDesign.line2))
                     .accessibilityIdentifier("structure-sections")
             }
 

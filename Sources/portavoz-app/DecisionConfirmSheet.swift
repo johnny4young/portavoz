@@ -35,7 +35,7 @@ struct DecisionConfirmSheet: View {
                             Button(topic.preferredLabel) {
                                 topicLabel = topic.preferredLabel
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.pvSecondary)
                             .controlSize(.small)
                             .accessibilityIdentifier(
                                 "decision-confirm-topic-\(topic.id.rawValue.uuidString)")

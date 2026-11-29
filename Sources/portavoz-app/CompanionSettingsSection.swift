@@ -66,9 +66,8 @@ struct CompanionSettingsSection: View {
 
     private var capabilityStatus: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(statusTitle, systemImage: statusSymbol)
+            PVStatusLabel(statusTitle, status: status)
                 .font(.callout.weight(.medium))
-                .foregroundStyle(statusTint)
                 .accessibilityIdentifier("settings-apuntador-status")
             Text(statusCause)
                 .font(.caption)
@@ -86,18 +85,11 @@ struct CompanionSettingsSection: View {
         }
     }
 
-    private var statusSymbol: String {
+    private var status: PVStatus {
         switch readiness {
-        case .ready, .readyThroughProvider: PVSymbol.success
-        case .questionsOnly: PVSymbol.warning
-        case .unavailable: PVSymbol.error
-        }
-    }
-
-    private var statusTint: Color {
-        switch readiness {
-        case .ready, .readyThroughProvider: PVDesign.ok
-        case .questionsOnly, .unavailable: PVDesign.caution
+        case .ready, .readyThroughProvider: .success
+        case .questionsOnly: .warning
+        case .unavailable: .error
         }
     }
 

@@ -312,7 +312,7 @@ struct HomeView: View {
         }
         .padding(PVDesign.space4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: PVDesign.radiusCard))
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
     }
 
     private func emptyLine(_ key: LocalizedStringKey) -> some View {

@@ -6,9 +6,7 @@ struct RecordingInputStatusView: View {
     var body: some View {
         if controller.inputPersistence.hasFailure {
             VStack(alignment: .leading, spacing: 8) {
-                Label(L10n.text("Couldn’t save this change. Your input has been kept."),
-                      systemImage: PVSymbol.warning)
-                    .foregroundStyle(PVDesign.caution)
+                PVStatusLabel(L10n.text("Couldn’t save this change. Your input has been kept."), status: .warning)
                 if !controller.inputPersistence.retainedText.isEmpty {
                     Text(controller.inputPersistence.retainedText)
                         .textSelection(.enabled)

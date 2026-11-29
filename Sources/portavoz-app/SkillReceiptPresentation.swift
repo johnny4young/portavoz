@@ -108,23 +108,4 @@ enum SkillReceiptPresentation {
             nil
         }
     }
-
-    /// SF symbol for a receipt state, shared by every receipt list.
-    static func icon(for state: SkillExecutionState) -> String {
-        switch state {
-        case .succeeded: PVSymbol.success
-        case .failed: PVSymbol.error
-        case .executing: "hourglass"
-        case .dismissed: "xmark.circle"
-        case .confirmed, .proposed, .previewed: "clock"
-        }
-    }
-
-    static func tint(for state: SkillExecutionState) -> Color {
-        switch state {
-        case .succeeded: PVDesign.ok
-        case .failed, .executing: PVDesign.caution
-        case .dismissed, .confirmed, .proposed, .previewed: PVDesign.ink3
-        }
-    }
 }

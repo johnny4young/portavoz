@@ -179,10 +179,7 @@ struct SkillsSettingsSection: View {
         VStack(alignment: .leading, spacing: 2) {
             switch skill.disclosureBoundary {
             case .noDirectNetworkHandoff:
-                Label(
-                    "No direct network handoff",
-                    systemImage: PVSymbol.privacy)
-                    .foregroundStyle(PVDesign.ok)
+                PVStatusLabel("No direct network handoff", status: .done(PVSymbol.privacy))
                     .accessibilityIdentifier(
                         "settings-skill-\(skill.id)-boundary")
                     .accessibilityLabel("No direct network handoff")
@@ -479,8 +476,7 @@ private extension SkillsSettingsSection {
             .accessibilityIdentifier("settings-skills-loading")
         } else if controlLoadFailed, snapshot == nil {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Action controls are unavailable", systemImage: PVSymbol.warning)
-                    .foregroundStyle(PVDesign.caution)
+                PVStatusLabel("Action controls are unavailable", status: .warning)
                     .accessibilityIdentifier("settings-skills-load-error")
                 Text("Nothing can be changed until Portavoz reads the durable policy.")
                     .font(.caption)
@@ -510,11 +506,9 @@ private extension SkillsSettingsSection {
             }
             if controlLoadFailed {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(
-                        "The last change could not be verified. Reload controls before trying again.",
-                        systemImage: PVSymbol.warning)
+                    PVStatusLabel(
+                        "The last change could not be verified. Reload controls before trying again.", status: .warning)
                         .font(.caption)
-                        .foregroundStyle(PVDesign.caution)
                         .accessibilityIdentifier("settings-skills-stale-error")
                     Button("Reload controls") {
                         Task { await load() }

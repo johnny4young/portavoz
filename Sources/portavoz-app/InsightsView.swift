@@ -127,7 +127,7 @@ struct InsightsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            .pvCardSurface()
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("insights-balance")
         } else {
@@ -145,7 +145,7 @@ struct InsightsView: View {
                 HStack(spacing: 10) {
                     if total > 0 {
                         ZStack {
-                            Circle().stroke(.quaternary, lineWidth: 5)
+                            Circle().stroke(PVDesign.line, lineWidth: 5)
                             Circle()
                                 .trim(from: 0, to: Double(facts.doneActionItems) / Double(total))
                                 .stroke(PVDesign.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
@@ -181,7 +181,7 @@ struct InsightsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                .pvCardSurface()
                 .contentShape(RoundedRectangle(cornerRadius: 10))
             }
             .buttonStyle(.plain)
@@ -219,7 +219,7 @@ struct InsightsView: View {
                     if let delta, delta != 0 {
                         Text(delta > 0 ? "▲ +\(delta)" : "▼ \(delta)")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(delta > 0 ? PVDesign.ok : PVDesign.ink3)
+                            .foregroundStyle(delta > 0 ? PVStatus.Tone.done.tint : PVDesign.ink3)
                     }
                 }
                 Text(label)
@@ -230,7 +230,7 @@ struct InsightsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
     }
 
     /// A tiny four-bar waveform whose peak is your amber — the brand mark
@@ -283,7 +283,7 @@ struct InsightsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
     }
 
     private func heatCell(
@@ -382,7 +382,7 @@ struct InsightsView: View {
         .frame(width: fixedWidth, alignment: .leading)
         .frame(maxWidth: fixedWidth == nil ? .infinity : nil, alignment: .leading)
         .padding(16)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
     }
 
     private func participantRow(_ person: InsightsParticipantVoice, colour: Color) -> some View {

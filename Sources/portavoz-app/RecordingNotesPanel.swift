@@ -43,11 +43,7 @@ struct RecordingNoteField: View {
         .padding(.horizontal, 13)
         .padding(.vertical, 9)
         .frame(minHeight: 34)
-        .background(PVDesign.card, in: RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous)
-                .strokeBorder(PVDesign.line, lineWidth: 1)
-        }
+        .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
         .disabled(controller.inputPersistence.isSaving || controller.inputPersistence.hasFailure)
     }
 

@@ -88,9 +88,8 @@ struct MeetingSyncSettingsSection: View {
 
     private var statusCard: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: statusIcon)
+            PVStatusIcon(status.phase.status)
                 .font(.title2)
-                .foregroundStyle(statusTint)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
@@ -227,25 +226,6 @@ struct MeetingSyncSettingsSection: View {
             ? L10n.text("1 conflict")
             : L10n.format("%d conflicts", status.progress.conflictCount)
         return "\(base) · \(conflictSuffix)"
-    }
-
-    private var statusIcon: String {
-        switch status.phase {
-        case .localOnly: "externaldrive"
-        case .pending: "icloud.and.arrow.up"
-        case .synchronized: "checkmark.icloud"
-        case .paused: "pause.circle"
-        case .retrying: PVSymbol.history
-        case .failed: "exclamationmark.icloud"
-        }
-    }
-
-    private var statusTint: Color {
-        switch status.phase {
-        case .synchronized: PVDesign.ok
-        case .failed: PVDesign.caution
-        default: PVDesign.accent
-        }
     }
 
     private func run(_ action: MeetingSyncModel.Action) {

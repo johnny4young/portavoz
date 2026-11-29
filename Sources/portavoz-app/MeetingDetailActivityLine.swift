@@ -76,7 +76,7 @@ struct MeetingDetailActivityLine: View {
     }
 
     private var chipSymbol: String {
-        values.privacyReceipt.map { privacyReceiptIcon($0.status) } ?? PVSymbol.history
+        values.privacyReceipt.map { $0.status.status.symbol } ?? PVSymbol.history
     }
 
     /// Q12/D316: every durable skill execution for this meeting — the
@@ -90,11 +90,7 @@ struct MeetingDetailActivityLine: View {
                     .foregroundStyle(.ink3)
                 ForEach(values.skillReceipts) { receipt in
                     HStack(spacing: 6) {
-                        Image(systemName: receipt.state == .succeeded
-                            ? PVSymbol.success
-                            : PVSymbol.warning)
-                            .foregroundStyle(
-                                receipt.state == .succeeded ? PVDesign.ok : PVDesign.caution)
+                        PVStatusIcon(receipt.state.status)
                         Text(skillReceiptTitle(receipt))
                             .font(.caption)
                         Spacer(minLength: 4)
@@ -132,11 +128,11 @@ struct MeetingDetailActivityLine: View {
     @ViewBuilder
     private var privacyReceiptSection: some View {
         if let receipt = values.privacyReceipt {
-            let tint = privacyReceiptTint(receipt.status)
+            let status = receipt.status.status
+            let tint = status.tint
             VStack(alignment: .leading, spacing: 8) {
-                Label("Activity", systemImage: privacyReceiptIcon(receipt.status))
+                PVStatusLabel("Activity", status: status)
                     .font(.headline)
-                    .foregroundStyle(tint)
                     .accessibilityIdentifier("detail-privacy-receipt")
                 Text(privacyReceiptHeadline(receipt))
                     .font(.callout.weight(.semibold))
@@ -184,9 +180,8 @@ struct MeetingDetailActivityLine: View {
     private func privacyReceiptSyncLine(_ disclosure: PrivacyReceiptSyncDisclosure) -> some View {
         if disclosure == .acknowledgedByPrivateCloud {
             VStack(alignment: .leading, spacing: 2) {
-                Label(L10n.text("Synced to private iCloud"), systemImage: "icloud.fill")
+                PVStatusLabel(L10n.text("Synced to private iCloud"), status: .done("icloud.fill"))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(PVDesign.ok)
                 Text(L10n.text(
                     "This meeting's text was stored in encrypted fields in your private iCloud database."))
                     .font(.caption2)
@@ -198,21 +193,6 @@ struct MeetingDetailActivityLine: View {
             .accessibilityValue(L10n.text(
                 "This meeting's text was stored in encrypted fields in your private iCloud database."))
             .accessibilityIdentifier("detail-privacy-receipt-sync")
-        }
-    }
-
-    private func privacyReceiptTint(_ status: PrivacyReceiptStatus) -> Color {
-        switch status {
-        case .allContentStayedOnDevice: PVDesign.ok
-        case .noRemoteTransferRecorded, .remoteTransferAttempted: PVDesign.caution
-        }
-    }
-
-    private func privacyReceiptIcon(_ status: PrivacyReceiptStatus) -> String {
-        switch status {
-        case .allContentStayedOnDevice: PVSymbol.privacy
-        case .noRemoteTransferRecorded: "clock.badge.questionmark"
-        case .remoteTransferAttempted: "arrow.up.right.square.fill"
         }
     }
 

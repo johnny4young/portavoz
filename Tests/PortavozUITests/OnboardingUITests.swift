@@ -57,6 +57,36 @@ final class OnboardingUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testEachStepFitsTheSheetWithoutAnEmptyBand() throws {
+        let app = try XCUIApplication.portavoz(showOnboarding: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        let listenButton = app.control(withIdentifier: "onboarding-first-listen-button")
+        XCTAssertTrue(listenButton.waitForExistenceFast(timeout: 15))
+        let next = app.control(withIdentifier: "onboarding-continue")
+        XCTAssertTrue(next.waitForStableFrame(timeout: 5, stableFor: 0.3))
+        XCTAssertLessThanOrEqual(
+            next.frame.minY - listenButton.frame.maxY, 140,
+            "the first-listen step must not leave an empty band above the footer")
+        attachScreenshot(of: app, named: "pr-onboarding-step-first-listen")
+
+        let steps = [
+            ("onboarding-example-card", "during-meeting"),
+            ("onboarding-permissions", "permissions"),
+            ("onboarding-models-download", "models"),
+            ("onboarding-voice-enroll", "voice")
+        ]
+        for (identifier, name) in steps {
+            next.click()
+            let landmark = app.control(withIdentifier: identifier)
+            XCTAssertTrue(landmark.waitForExistenceFast(timeout: 5), "\(name) must render")
+            XCTAssertTrue(next.waitForStableFrame(timeout: 5, stableFor: 0.3))
+            attachScreenshot(of: app, named: "pr-onboarding-step-\(name)")
+        }
+    }
+
+    @MainActor
     func testModelFailureCanContinueBackAndRetryWithoutDownloading() throws {
         let app = try XCUIApplication.portavoz(showOnboarding: true)
         app.launchArguments.append("-simulate-onboarding-model-recovery")

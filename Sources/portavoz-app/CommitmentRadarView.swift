@@ -221,7 +221,7 @@ private extension CommitmentRadarView {
             groupingMenu
         }
         .padding(14)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
     }
 
     var ownerMenu: some View {
@@ -416,9 +416,11 @@ private extension CommitmentRadarView {
             HStack(spacing: 8) {
                 firstSourceLink(item)
                 Spacer()
-                Text(L10n.format("%d sources", item.sourceCount))
+                Text(item.sourceCount == 1
+                    ? L10n.text("1 source") : L10n.format("%d sources", item.sourceCount))
                 Text("·")
-                Text(L10n.format("%d changes", item.historyCount))
+                Text(item.historyCount == 1
+                    ? L10n.text("1 change") : L10n.format("%d changes", item.historyCount))
             }
             .font(.caption)
 
@@ -430,8 +432,7 @@ private extension CommitmentRadarView {
                 Label("Sources and history", systemImage: PVSymbol.history)
                     .font(.caption.weight(.medium))
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(PVDesign.accent)
+            .buttonStyle(.pvLink)
             .accessibilityIdentifier(
                 "commitment-radar-details-\(item.id.rawValue.uuidString)")
             .popover(isPresented: expansionBinding(item.id), arrowEdge: .bottom) {
@@ -444,7 +445,7 @@ private extension CommitmentRadarView {
             }
         }
         .padding(16)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(
             "commitment-radar-item-\(item.id.rawValue.uuidString)")
@@ -459,6 +460,7 @@ private extension CommitmentRadarView {
                 Button("Due date") {
                     rescheduleItem = item
                 }
+                .buttonStyle(.pvSecondary)
                 .accessibilityIdentifier(
                     "commitment-radar-due-\(item.id.rawValue.uuidString)")
                 Button("Done") {
@@ -471,6 +473,7 @@ private extension CommitmentRadarView {
                 Button("Restore") {
                     Task { await model.send(.reopen(item.id)) }
                 }
+                .buttonStyle(.pvSecondary)
                 .accessibilityIdentifier(
                     "commitment-radar-reopen-\(item.id.rawValue.uuidString)")
             case .dismissed:
@@ -491,7 +494,7 @@ private extension CommitmentRadarView {
                     source.meetingTitle ?? L10n.text("Source meeting"),
                     systemImage: "arrow.up.right.square")
             }
-            .buttonStyle(.link)
+            .buttonStyle(.pvLink)
             .accessibilityIdentifier(
                 "commitment-radar-source-\(source.id.rawValue.uuidString)")
         } else {
@@ -542,7 +545,7 @@ private extension CommitmentRadarView {
                 Button(source.meetingTitle ?? L10n.text("Source meeting")) {
                     onOpenMeeting(meetingID, nil)
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.pvLink)
             } else {
                 Text("Source unavailable")
             }
@@ -564,7 +567,7 @@ private extension CommitmentRadarView {
                     Button(event.sourceMeetingTitle ?? L10n.text("Source meeting")) {
                         onOpenMeeting(meetingID, nil)
                     }
-                    .buttonStyle(.link)
+                    .buttonStyle(.pvLink)
                 }
             }
             .font(.caption2)
@@ -573,14 +576,10 @@ private extension CommitmentRadarView {
     }
 
     func activityBadge(_ activity: CommitmentRadarActivity) -> some View {
-        Text(activityLabel(activity))
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(activityColor(activity))
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                activityColor(activity).opacity(0.12),
-                in: Capsule())
+        let tint = activity.tone.tint
+        return Text(activityLabel(activity))
+            .foregroundStyle(tint)
+            .pvPill(tint.opacity(0.12))
     }
 }
 

@@ -18,9 +18,8 @@ struct ReminderDraftSheet: View {
             destination
             capabilities
             if let failure = confirmation?.failure {
-                Label(failure, systemImage: PVSymbol.error)
+                PVStatusLabel(failure, status: .error)
                     .font(.callout)
-                    .foregroundStyle(PVDesign.caution)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("reminder-draft-error")
             }
@@ -61,7 +60,7 @@ private extension ReminderDraftSheet {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 9))
+        .pvWell()
     }
 
     @ViewBuilder var destination: some View {
@@ -114,8 +113,7 @@ private extension ReminderDraftSheet {
             VStack(alignment: .leading, spacing: 8) {
                 if let target = confirmation?.target {
                     HStack(spacing: 8) {
-                        Image(systemName: "list.bullet.circle.fill")
-                            .foregroundStyle(PVDesign.ok)
+                        PVStatusIcon(.done("list.bullet.circle.fill"))
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Reminders list")
@@ -149,11 +147,7 @@ private extension ReminderDraftSheet {
 
     func capabilityChip(_ title: LocalizedStringKey) -> some View {
         Text(title)
-            .font(.caption2)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(PVDesign.accent.opacity(0.12), in: Capsule())
-            .foregroundStyle(PVDesign.accent)
+            .pvNeutralChip()
     }
 
     var controls: some View {

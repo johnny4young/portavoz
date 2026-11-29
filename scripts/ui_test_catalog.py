@@ -108,6 +108,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         test_id("OnboardingUITests", "testAdvancesFromFirstListenToLocalVoiceEnrollment"),
         test_id("OnboardingUITests", "testModelFailureCanContinueBackAndRetryWithoutDownloading"),
         test_id("OnboardingUITests", "testFirstListenSitsOnPaperInBothAppearances"),
+        test_id("OnboardingUITests", "testEachStepFitsTheSheetWithoutAnEmptyBand"),
     ),
     "meeting-chrome": (
         test_id("MeetingChromeUITests", "testMeetingToolbarWalksHistoryUnderABreadcrumb"),

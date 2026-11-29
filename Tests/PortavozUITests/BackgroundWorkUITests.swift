@@ -100,7 +100,7 @@ final class BackgroundWorkUITests: PortavozUITestCase {
             try app.staticTexts["background-work-status-memory-graph"]
                 .waitForLabelOrValue(idle, timeout: 5),
             "graph retry must clear only the graph attention state")
-        attachScreenshot(of: app, named: "background-work-center")
+        attachScreenshot(of: app, named: "pr-background-work-center")
     }
 
     @MainActor

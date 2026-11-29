@@ -68,10 +68,8 @@ struct SkillProposalSection: View {
             .accessibilityIdentifier("settings-skills-proposals-loading")
         } else if loadFailed {
             VStack(alignment: .leading, spacing: 8) {
-                Label(
-                    "Automations are unavailable",
-                    systemImage: PVSymbol.warning)
-                    .foregroundStyle(PVDesign.caution)
+                PVStatusLabel(
+                    "Automations are unavailable", status: .warning)
                     .accessibilityIdentifier(
                         "settings-skills-proposals-error")
                 Text("No suggestion is shown until Portavoz verifies its saved explanation.")
@@ -273,11 +271,9 @@ struct SkillProposalSection: View {
         position: SkillProposalAccessibilityPosition
     ) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Label(
-                "This proposal could not be opened. It remains available.",
-                systemImage: PVSymbol.warning)
+            PVStatusLabel(
+                "This proposal could not be opened. It remains available.", status: .warning)
                 .font(.caption)
-                .foregroundStyle(PVDesign.caution)
                 .accessibilityIdentifier(
                     reviewIdentifier("error", offer: offer))
             Button("Try again") { review(offer) }
@@ -303,11 +299,9 @@ struct SkillProposalSection: View {
         position: SkillProposalAccessibilityPosition
     ) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Label(
-                "This proposal could not be dismissed. It remains available.",
-                systemImage: PVSymbol.warning)
+            PVStatusLabel(
+                "This proposal could not be dismissed. It remains available.", status: .warning)
                 .font(.caption)
-                .foregroundStyle(PVDesign.caution)
                 .accessibilityIdentifier(
                     dismissalIdentifier("error", offer: offer))
             Button("Try again") { dismiss(offer) }

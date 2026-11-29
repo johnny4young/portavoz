@@ -8,23 +8,6 @@ struct RecordingNotice: Identifiable {
         case success
         case warning
         case error
-
-        var symbol: String {
-            switch self {
-            case .info: "info.circle"
-            case .success: PVSymbol.success
-            case .warning: PVSymbol.warning
-            case .error: PVSymbol.error
-            }
-        }
-
-        var tint: Color {
-            switch self {
-            case .info: PVDesign.ink3
-            case .success: PVDesign.ok
-            case .warning, .error: PVDesign.caution
-            }
-        }
     }
 
     struct Action {
@@ -110,7 +93,7 @@ struct RecordingStatusStrip: View {
             // one static text that carries the identifier and its own label,
             // which is what journeys and assistive technology read.
             HStack(spacing: 6) {
-                Image(systemName: notice.symbol ?? notice.severity.symbol)
+                Image(systemName: notice.symbol ?? notice.severity.status.symbol)
                     .accessibilityHidden(true)
                 // No vertical fixedSize here: inside the recording's flexible
                 // stack it would report a wrapped-at-zero-width height as the
@@ -124,13 +107,13 @@ struct RecordingStatusStrip: View {
             // button past the window edge.
             .frame(maxWidth: .infinity, alignment: .leading)
             .font(.caption.weight(.medium))
-            .foregroundStyle(notice.severity.tint)
+            .foregroundStyle(notice.severity.status.tint)
             ForEach(notice.actions, id: \.identifier) { action in
                 Button(action.title, action: action.perform)
                     .buttonStyle(.plain)
                     .fixedSize()
                     .font(.caption2.weight(action.prominent ? .semibold : .medium))
-                    .foregroundStyle(action.prominent ? notice.severity.tint : PVDesign.ink3)
+                    .foregroundStyle(action.prominent ? notice.severity.status.tint : PVDesign.ink3)
                     .accessibilityIdentifier(action.identifier)
             }
         }

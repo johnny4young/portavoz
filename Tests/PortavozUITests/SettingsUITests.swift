@@ -87,7 +87,7 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertFalse(
             app.buttons["settings-semantic-search-prepare"].exists,
             "reentering Settings must inspect shared readiness without reopening preparation")
-        attachScreenshot(of: app, named: "semantic-search-preparation")
+        attachScreenshot(of: app, named: "pr-settings-semantic-search")
     }
 
     @MainActor

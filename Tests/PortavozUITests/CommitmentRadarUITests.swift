@@ -284,7 +284,7 @@ final class CommitmentRadarUITests: PortavozUITestCase {
                 "Solo orientativo: ningún umbral ni automatización usa estas cifras.",
             ].contains(renderedText(of: advisoryNotice)),
             "quality advisory must stay exact and visible in the active locale, got \(renderedText(of: advisoryNotice))")
-        attachScreenshot(of: app, named: "commitment-field-quality")
+        attachScreenshot(of: app, named: "pr-commitment-field-quality")
     }
 
     @MainActor

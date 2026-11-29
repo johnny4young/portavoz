@@ -445,7 +445,7 @@ extension SettingsView {
                     } label: {
                         Text(item.token).font(.caption.monospaced())
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.pvSecondary)
                     .controlSize(.small)
                     .help("\(item.hint) — e.g. \(item.example)")
                 }
@@ -558,7 +558,7 @@ extension SettingsView {
                 Label(term, systemImage: "square.and.pencil")
                     .font(.caption)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.pvSecondary)
             .controlSize(.small)
             .help("Put \"\(term)\" in the field to review — fix the spelling if it was misheard, then Add")
             Button {

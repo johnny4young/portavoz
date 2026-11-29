@@ -416,7 +416,7 @@ extension LibraryView {
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .background(PVDesign.line, in: RoundedRectangle(cornerRadius: 8))
         .task(id: searchFocusRequested) {
             guard searchFocusRequested else { return }
             // A sidebar being revealed can take focus only once it is on screen.

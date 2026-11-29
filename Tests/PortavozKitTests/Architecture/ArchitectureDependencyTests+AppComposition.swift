@@ -2155,6 +2155,20 @@ extension ArchitectureDependencyTests {
                 + "Radar's Today column")
     }
 
+    func testSurfacesButtonsAndStatesComeFromTheFamilyComponents() throws {
+        let systemFills = try Self.sourceMatches(
+            under: "Sources/portavoz-app", pattern: #"\.quaternary\b"#, codeOnly: true)
+        XCTAssertEqual(systemFills, [], "cards sit on PVDesign.card, wells on paperSunk, tracks on line")
+
+        let nativeBordered = try Self.sourceMatches(
+            under: "Sources/portavoz-app", pattern: #"buttonStyle\(\.(bordered|link)\)"#, codeOnly: true)
+        XCTAssertEqual(nativeBordered, [], "secondary buttons are .pvSecondary; links are ink, not the system blue")
+
+        let okOwners = try Self.sourceMatches(
+            under: "Sources/portavoz-app", pattern: #"PVDesign\.(Tone\.)?ok\b"#, codeOnly: true)
+        XCTAssertEqual(okOwners, ["PVDesign.swift"], "a state's tint and glyph come from PVStatus")
+    }
+
     func testMotionGoesThroughTheReduceMotionHelper() throws {
         let rawMotion = try Self.sourceMatches(
             under: "Sources/portavoz-app",

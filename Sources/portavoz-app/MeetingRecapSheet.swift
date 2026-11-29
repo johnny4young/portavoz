@@ -111,7 +111,7 @@ struct MeetingRecapSheet: View {
             .font(.body)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(
-                RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
+                RoundedRectangle(cornerRadius: 6).stroke(PVDesign.line2))
             .accessibilityIdentifier("recap-body")
     }
 

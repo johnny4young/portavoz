@@ -119,7 +119,7 @@ private extension CommitmentFieldQualityView {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
     }
@@ -178,7 +178,7 @@ private extension CommitmentFieldQualityView {
             }
         }
         .padding(16)
-        .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 12))
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
     }
 }
 

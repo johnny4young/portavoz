@@ -271,10 +271,8 @@ struct SkillActivitySection: View {
     private var unavailableContent: some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Label(
-                    "History is unavailable",
-                    systemImage: PVSymbol.warning)
-                    .foregroundStyle(PVDesign.caution)
+                PVStatusLabel(
+                    "History is unavailable", status: .warning)
                 Text("The selected activity view could not be verified. No runs are shown.")
                     .font(.caption)
                     .foregroundStyle(.ink3)
@@ -357,8 +355,7 @@ struct SkillActivitySection: View {
             inspectReceipt(receipt)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: SkillReceiptPresentation.icon(for: receipt.state))
-                    .foregroundStyle(SkillReceiptPresentation.tint(for: receipt.state))
+                PVStatusIcon(receipt.state.status)
                     .frame(width: 18)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {

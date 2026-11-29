@@ -93,6 +93,6 @@ struct MeetingDetailRefineReviewSheet: View {
         }
         .frame(maxHeight: 180)
         .padding(8)
-        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
+        .pvWell()
     }
 }

@@ -122,7 +122,7 @@ struct LedgerSection: View {
                     L10n.text("Opt-in"),
                     "network transfers",
                     identifier: "settings-ledger-network-policy",
-                    tint: PVDesign.ok)
+                    tint: PVStatus.Tone.done.tint)
                 tile(
                     voiceText,
                     "voices, encrypted here",
@@ -161,7 +161,7 @@ struct LedgerSection: View {
         }
         .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
         .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
     }
 
     private var snapshot: LocalDataLedgerSnapshot? { model.snapshot }

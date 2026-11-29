@@ -142,9 +142,7 @@ struct GitHubIssueSkillSheet: View {
             }
             .frame(maxHeight: 180)
             .padding(10)
-            .background(
-                .quaternary.opacity(0.4),
-                in: RoundedRectangle(cornerRadius: 7))
+            .pvWell()
         }
     }
 
@@ -200,9 +198,8 @@ struct GitHubIssueSkillSheet: View {
     ) -> some View {
         switch result {
         case .published(let outputURL):
-            Label("GitHub issue created", systemImage: PVSymbol.success)
+            PVStatusLabel("GitHub issue created", status: .success)
                 .font(.headline)
-                .foregroundStyle(PVDesign.ok)
                 .accessibilityIdentifier("github-issue-result-title")
             if let outputURL {
                 resultURL(outputURL)
@@ -213,11 +210,9 @@ struct GitHubIssueSkillSheet: View {
                 resultActions(outputURL: nil)
             }
         case .outcomeUnknown(let outputURL, let message):
-            Label(
-                "Issue outcome unknown — check GitHub",
-                systemImage: PVSymbol.error)
+            PVStatusLabel(
+                "Issue outcome unknown — check GitHub", status: .error)
                 .font(.headline)
-                .foregroundStyle(PVDesign.caution)
                 .accessibilityIdentifier("github-issue-result-title")
             Text(message)
                 .font(.callout)
@@ -258,9 +253,8 @@ struct GitHubIssueSkillSheet: View {
 
     @ViewBuilder private var failureView: some View {
         if let failure {
-            Label(failure, systemImage: PVSymbol.error)
+            PVStatusLabel(failure, status: .error)
                 .font(.callout)
-                .foregroundStyle(PVDesign.caution)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("github-issue-error")
         }

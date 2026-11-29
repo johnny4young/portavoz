@@ -264,9 +264,7 @@ private struct FlowCitations: View {
                             .lineLimit(1)
                     }
                     .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(PVDesign.accent.opacity(0.14), in: Capsule())
+                    .pvPill(PVDesign.line)
                 }
                 .buttonStyle(.plain)
                 .help(citation.text)

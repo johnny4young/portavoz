@@ -55,14 +55,13 @@ struct TranscriptStructuralCorrectionControls: View {
                 availableActions
             }
             if let operationError {
-                Label(operationError, systemImage: PVSymbol.warning)
+                PVStatusLabel(operationError, status: .warning)
                     .font(.callout)
-                    .foregroundStyle(PVDesign.caution)
                     .accessibilityIdentifier("transcript-structure-error")
             }
         }
         .padding(12)
-        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("transcript-structure-controls")
     }
@@ -111,7 +110,7 @@ struct TranscriptStructuralCorrectionControls: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.pvSecondary)
                 .accessibilityIdentifier("transcript-structure-merge-\(candidate.id.uuidString)")
             }
         }
@@ -389,6 +388,6 @@ struct SuppressedTranscriptCorrectionsSheet: View {
             .accessibilityIdentifier("transcript-hidden-restore-\(context.id.uuidString)")
         }
         .padding(12)
-        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 9))
+        .pvCardSurface()
     }
 }

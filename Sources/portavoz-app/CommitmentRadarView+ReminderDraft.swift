@@ -12,6 +12,7 @@ extension CommitmentRadarView {
                 ) {
                     Task { await reminderDrafts.open(item.id) }
                 }
+                .buttonStyle(.pvSecondary)
                 .accessibilityIdentifier(
                     "commitment-radar-reminder-create-\(item.id.rawValue.uuidString)")
                 Button {
@@ -24,19 +25,15 @@ extension CommitmentRadarView {
                 .accessibilityIdentifier(
                     "commitment-radar-reminder-dismiss-\(item.id.rawValue.uuidString)")
             } else if surface.receipt?.state == .succeeded {
-                Label(
-                    "Created in Reminders",
-                    systemImage: PVSymbol.success)
+                PVStatusLabel(
+                    "Created in Reminders", status: .success)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(PVDesign.ok)
                     .accessibilityIdentifier(
                         "commitment-radar-reminder-created-\(item.id.rawValue.uuidString)")
             } else if let receipt = surface.receipt {
-                Label(
-                    reminderDraftReceiptLabel(receipt.state),
-                    systemImage: PVSymbol.error)
+                PVStatusLabel(
+                    reminderDraftReceiptLabel(receipt.state), status: .error)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(PVDesign.caution)
                     .accessibilityIdentifier(
                         "commitment-radar-reminder-status-\(item.id.rawValue.uuidString)")
             }

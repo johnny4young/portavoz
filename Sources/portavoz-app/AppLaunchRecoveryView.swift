@@ -135,14 +135,12 @@ struct AppLaunchRecoveryView: View {
             .accessibilityIdentifier(identifier)
             .accessibilityLabel(Text(working))
         case .succeeded:
-            Label(succeeded, systemImage: PVSymbol.success)
-                .foregroundStyle(PVDesign.ok)
+            PVStatusLabel(succeeded, status: .success)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(identifier)
                 .accessibilityLabel(Text(succeeded))
         case .failed:
-            Label(failed, systemImage: PVSymbol.error)
-                .foregroundStyle(PVDesign.caution)
+            PVStatusLabel(failed, status: .error)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(identifier)
                 .accessibilityLabel(Text(failed))

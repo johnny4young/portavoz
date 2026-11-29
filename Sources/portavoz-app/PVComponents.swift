@@ -96,6 +96,30 @@ struct RecordLabel: View {
     }
 }
 
+/// An inline text link in ink, never the system blue.
+struct PVLinkButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PVLinkButtonBody(configuration: configuration)
+    }
+}
+
+private struct PVLinkButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        configuration.label
+            .foregroundStyle(PVDesign.accent)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+            .contentShape(Rectangle())
+    }
+}
+
+extension ButtonStyle where Self == PVLinkButtonStyle {
+    static var pvLink: PVLinkButtonStyle { PVLinkButtonStyle() }
+}
+
 // MARK: Pills
 
 private struct PVPillShape: ViewModifier {
@@ -121,12 +145,18 @@ extension View {
     }
 }
 
+extension View {
+    /// A neutral chip that states a fact: ink 2 on the offer tint.
+    func pvNeutralChip() -> some View {
+        foregroundStyle(PVDesign.chipOfferInk).pvPill(PVDesign.chipOfferBg)
+    }
+}
+
 /// A neutral offer chip that is itself a button.
 struct PVOfferChipButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(PVDesign.chipOfferInk)
-            .pvPill(PVDesign.chipOfferBg)
+            .pvNeutralChip()
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.82 : 1)
     }
@@ -165,16 +195,31 @@ enum PVCardStyle {
 
 extension View {
     /// A full-width card; the content leads from the top-left corner.
+    @ViewBuilder
     func pvCard(_ style: PVCardStyle, padding: CGFloat = PVDesign.space3) -> some View {
-        let shape = RoundedRectangle(cornerRadius: PVDesign.radiusTile, style: .continuous)
-        let generated = style == .generated
-        return foregroundStyle(PVDesign.ink, generated ? PVDesign.ink2 : PVDesign.ink3, PVDesign.ink3)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-            .padding(padding)
-            .background(generated ? PVDesign.greenBg : PVDesign.card, in: shape)
-            .overlay {
-                if !generated { shape.strokeBorder(PVDesign.line, lineWidth: 1) }
-            }
+        let laidOut = frame(maxWidth: .infinity, alignment: .topLeading).padding(padding)
+        switch style {
+        case .outlined:
+            laidOut.foregroundStyle(PVDesign.ink, PVDesign.ink3, PVDesign.ink3).pvCardSurface()
+        case .generated:
+            laidOut.foregroundStyle(PVDesign.ink, PVDesign.ink2, PVDesign.ink3)
+                .background(
+                    PVDesign.greenBg,
+                    in: RoundedRectangle(cornerRadius: PVDesign.radiusTile, style: .continuous))
+        }
+    }
+
+    /// The card on paper without layout: card fill and a hairline, for blocks
+    /// that set their own padding.
+    func pvCardSurface(cornerRadius: CGFloat = PVDesign.radiusTile) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return background(PVDesign.card, in: shape)
+            .overlay { shape.strokeBorder(PVDesign.line, lineWidth: 1) }
+    }
+
+    /// A sunk well for text editors and previews inside a sheet or card.
+    func pvWell() -> some View {
+        background(PVDesign.paperSunk, in: RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous))
     }
 }
 
