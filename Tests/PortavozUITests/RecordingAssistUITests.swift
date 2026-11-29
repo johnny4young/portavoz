@@ -273,12 +273,12 @@ final class RecordingAssistUITests: PortavozUITestCase {
         let chip = app.control(withIdentifier: "recording-apuntador-state")
         XCTAssertTrue(chip.waitForExistenceFast(timeout: 3))
         // A hosted macOS 26 runner can drop a menu click while the previous menu is closing.
-        let openChipMenu = { (item: XCUIElement) in
+        let openChipMenu = { [self] (item: XCUIElement) in
             for _ in 0..<3 {
                 _ = app.menus.firstMatch.waitForNonExistence(timeout: 3)
                 chip.click()
                 if item.waitForExistence(timeout: 3) { return }
-                self.typeKey(.escape, modifierFlags: [], in: app)
+                typeKey(.escape, modifierFlags: [], in: app)
             }
             XCTFail("the chip menu never offered \(item)")
         }
