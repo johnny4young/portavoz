@@ -30,7 +30,7 @@ public struct MeetingVoiceTable: Sendable, Equatable {
     public let duration: TimeInterval
 
     /// Where a moment sits along a row: on the player's axis, which draws long
-    /// silences short, once audio is prepared; on `duration` otherwise.
+    /// silences short, once audio covers every turn; on `duration` otherwise.
     public enum Axis: Sendable, Equatable {
         case meeting(TimeInterval)
         case playback(PlaybackTimeline)
@@ -44,7 +44,9 @@ public struct MeetingVoiceTable: Sendable, Equatable {
     }
 
     public func axis(playback timeline: PlaybackTimeline?) -> Axis {
-        timeline.map(Axis.playback) ?? .meeting(duration)
+        let lastTurnEnd = (rows + others).compactMap(\.turns.last?.upperBound).max() ?? 0
+        guard let timeline, timeline.duration + Self.stepTolerance >= lastTurnEnd else { return .meeting(duration) }
+        return .playback(timeline)
     }
 
     public var count: Int { rows.count + others.count }
