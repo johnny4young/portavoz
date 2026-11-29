@@ -130,9 +130,10 @@ final class PublicShowcaseUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.control(withIdentifier: "insights-participant-Marta")
                 .waitForExistenceFast(timeout: 10))
-        XCTAssertTrue(
-            app.control(withIdentifier: "insights-participant-Ilarion")
-                .waitForExistenceFast(timeout: 10))
+        let martaCount = app.buttons["library-new-recording-button"].label == "Nueva grabación"
+            ? "2 reuniones · 13 min"
+            : "2 meetings · 13 min"
+        XCTAssertTrue(app.staticTexts[martaCount].waitForExistenceFast(timeout: 10))
         XCTAssertTrue(
             app.control(withIdentifier: "insights-balance")
                 .waitForExistenceFast(timeout: 10))
