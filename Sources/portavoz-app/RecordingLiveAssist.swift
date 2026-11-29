@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import IntelligenceKit
 import PortavozCore
@@ -324,21 +325,37 @@ struct RecordingNextQuestionCard: View {
 /// bar's body.
 struct RecordingTalkBalanceCue: View {
     let controller: RecordingController
+    static let spacing: CGFloat = 10
+    static let minimumBar: CGFloat = 60
+    static let labelFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    static let readingFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+
+    /// Its narrowest bar at its widest reading, for the footer to leave free.
+    static var minimumWidth: CGFloat {
+        PVTextMetrics.width(L10n.text("Talk balance"), labelFont) + 2 * spacing + minimumBar
+            + PVTextMetrics.width(reading(100), readingFont)
+    }
+
+    static func reading(_ percent: Int) -> String {
+        L10n.format("you %d%% · listening %d%%", percent, 100 - percent)
+    }
 
     var body: some View {
         if let balance = LiveTalkTimePolicy.balance(controller.captions) {
             let percent = Int((balance.meFraction * 100).rounded())
-            HStack(spacing: 10) {
+            HStack(spacing: Self.spacing) {
                 Text("Talk balance")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(Font(Self.labelFont))
                     .foregroundStyle(PVDesign.ink2)
+                    .lineLimit(1)
+                    .fixedSize()
                 LevelTrackBar(
                     fraction: balance.meFraction,
                     fill: VoicePalette.me.opacity(balance.isNotable ? 1 : 0.55),
                     track: PVDesign.line2)
-                    .frame(minWidth: 60, maxWidth: 200)
-                Text(L10n.format("you %d%% · listening %d%%", percent, 100 - percent))
-                    .font(.system(size: 12).monospacedDigit())
+                    .frame(minWidth: Self.minimumBar, maxWidth: 200)
+                Text(Self.reading(percent))
+                    .font(Font(Self.readingFont))
                     .foregroundStyle(PVDesign.ink3)
                     .lineLimit(1)
                     .fixedSize()

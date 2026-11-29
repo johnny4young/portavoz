@@ -40,13 +40,17 @@ enum LiveVoicesUITestScript {
 }
 
 struct UITestLiveVoicesRuntime: StartRecordingRuntime {
+    /// A fixed name, so the footer never reads the test host's own input.
+    static let microphone = StartRecordingMicrophone(name: "MacBook Pro Microphone", isCallSafe: true)
+
     func prepare(
         preferences: StartRecordingPreferencesSnapshot
     ) async throws -> StartRecordingPreparedRuntime {
         StartRecordingPreparedRuntime(
             channels: [.microphone, .system],
             tappedMeetingApps: ["Meet"],
-            liveTranscriptionAvailable: true)
+            liveTranscriptionAvailable: true,
+            microphone: Self.microphone)
     }
 
     func startCapture(

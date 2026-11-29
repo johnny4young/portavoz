@@ -6273,7 +6273,10 @@ title, "started · n voices so far" and Stop), the live Voices table
 (`RecordingLiveVoicesTable` over the pure `LiveVoiceTable`) with the assist
 panel beside it on a wide window (`RecordingStageLayout`), the live strip
 (`RecordingLiveStrip`), the captions, and `RecordingStageFooter` (talk balance,
-mute and level); a narrow window keeps the captions and assist split. Each is
+mute and level, the input's name, call-safe capture and the language from
+`StartRecordingCommit`); a narrow window keeps the captions and assist split.
+One `RecordingStageArrangement` layout places the stage at both widths, so
+crossing the threshold moves views rather than rebuilding them. Each is
 responsive by construction rather than by control truncation: the toolbar's
 `ViewThatFits` drops labels to glyphs, the hero steps its type down from the
 width it is given, the strip hides tick labels it has no room for, and the

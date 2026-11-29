@@ -50,6 +50,11 @@ public enum AudioDeviceCatalog {
         }
     }
 
+    /// A device's name, or nil when Core Audio cannot read it.
+    public static func name(of deviceID: AudioObjectID) -> String? {
+        stringProperty(deviceID, kAudioObjectPropertyName)
+    }
+
     /// The system default output device, or nil if none.
     public static func defaultOutputDeviceID() -> AudioObjectID? {
         var address = AudioObjectPropertyAddress(

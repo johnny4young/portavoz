@@ -23,14 +23,20 @@ final class RecordingController {
     private(set) var phase: RecordingPhase = .idle {
         didSet {
             processActivity.update(for: phase)
-            if phase != .recording { AppCallEndedNotification.withdraw() }
+            if phase != .recording {
+                AppCallEndedNotification.withdraw()
+                captureFacts.stopFollowing()
+            }
             services?.recordingPhaseDidChange(phase)
         }
     }
     @ObservationIgnored private let processActivity = RecordingProcessActivity()
     private(set) var failureContext: RecordingFailureContext?
     private(set) var captions: [TranscriptSegment] = [] {
-        didSet { liveVoices.requestRefresh() }
+        didSet {
+            liveVoices.requestRefresh()
+            captureFacts.sample(captions)
+        }
     }
     /// Apple Speech revisions are presentation only until finalized. They
     /// cannot feed summaries, translation, assistance, or Stop persistence.
@@ -59,6 +65,8 @@ final class RecordingController {
     /// Live voices, turns and note/question ticks, refreshed when their inputs
     /// change and on microphone speech flips (never per level sample).
     let liveVoices = RecordingLiveVoicesModel()
+    /// The footer's input, call-safe capture and language.
+    let captureFacts = RecordingCaptureFactsModel()
     /// Explicit per-recording proactive help. Its deterministic cards are
     /// source-closed, inert, throttled, and independently pausable.
     let proactiveAssist = RecordingProactiveAssistModel()
@@ -411,6 +419,8 @@ final class RecordingController {
             recordingShell = reservation.meeting
             reservedAssets = reservation.assets
             tappedMeetingApps = commit.tappedMeetingApps
+            captureFacts.apply(
+                microphone: commit.microphone, language: commit.transcriptLanguage, session: commit.session)
             session = commit.session
             services.requestSearchReconciliation()
             liveDiarizerFeed = diarizerFeed
@@ -441,41 +451,6 @@ final class RecordingController {
             if invalidations > 0 { services.requestSearchReconciliation() }
             presentStartFailure(failure)
         }
-    }
-
-    private func presentStartFailure(_ failure: StartRecordingFailure) {
-        let message: String
-        let recovery: RecordingFailureRecovery
-        // Catalog keys stay intact so extraction and lookup remain exact.
-        // swiftlint:disable line_length
-        switch failure {
-        case .preparationUnavailable:
-            message = L10n.text(
-                "Portavoz could not prepare the recording devices. Check permissions and try again.")
-            recovery = .retry
-        case .reservationUnavailable:
-            message = L10n.text(
-                "Portavoz could not create a safe local recording. Try again; no audio was started.")
-            recovery = .retry
-        case .captureUnavailable:
-            message = L10n.text(
-                "Audio capture could not start. Check microphone and system audio permissions, then try again.")
-            recovery = .retry
-        case .captureRecoveryPreserved:
-            message = L10n.text(
-                "Audio capture could not start, but any partial audio was preserved in the Library.")
-            recovery = .library
-        case .captureRecoveryFailed:
-            message = L10n.text(
-                "Audio capture could not start and Portavoz could not verify its local recovery state. Open support diagnostics before quitting.")
-            recovery = .supportDiagnostics
-        }
-        // swiftlint:enable line_length
-        presentFailure(
-            message,
-            code: failure.code,
-            category: failure.category,
-            recovery: recovery)
     }
 
     func requestLiveSummaryRefresh() {
@@ -569,6 +544,43 @@ final class RecordingController {
     private var isFailed: Bool {
         if case .failed = phase { return true }
         return false
+    }
+}
+
+extension RecordingController {
+    private func presentStartFailure(_ failure: StartRecordingFailure) {
+        let message: String
+        let recovery: RecordingFailureRecovery
+        // Catalog keys stay intact so extraction and lookup remain exact.
+        // swiftlint:disable line_length
+        switch failure {
+        case .preparationUnavailable:
+            message = L10n.text(
+                "Portavoz could not prepare the recording devices. Check permissions and try again.")
+            recovery = .retry
+        case .reservationUnavailable:
+            message = L10n.text(
+                "Portavoz could not create a safe local recording. Try again; no audio was started.")
+            recovery = .retry
+        case .captureUnavailable:
+            message = L10n.text(
+                "Audio capture could not start. Check microphone and system audio permissions, then try again.")
+            recovery = .retry
+        case .captureRecoveryPreserved:
+            message = L10n.text(
+                "Audio capture could not start, but any partial audio was preserved in the Library.")
+            recovery = .library
+        case .captureRecoveryFailed:
+            message = L10n.text(
+                "Audio capture could not start and Portavoz could not verify its local recovery state. Open support diagnostics before quitting.")
+            recovery = .supportDiagnostics
+        }
+        // swiftlint:enable line_length
+        presentFailure(
+            message,
+            code: failure.code,
+            category: failure.category,
+            recovery: recovery)
     }
 }
 

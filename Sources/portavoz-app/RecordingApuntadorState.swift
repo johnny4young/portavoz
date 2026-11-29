@@ -71,6 +71,8 @@ struct RecordingApuntadorStateChip: View {
     let turnOn: @MainActor () -> Void
     let turnOff: @MainActor () -> Void
     let openSettings: @MainActor () -> Void
+    /// A 322 pt panel with a badge or a long Notes count has no room for the word: a dot in its tint.
+    var compact = false
 
     var body: some View {
         Menu {
@@ -91,10 +93,15 @@ struct RecordingApuntadorStateChip: View {
                     .accessibilityIdentifier("recording-apuntador-turn-off")
             }
         } label: {
-            Text(state.shortTitle)
-                .foregroundStyle(state.tint)
-                .lineLimit(1)
-                .pvPill(state.fill)
+            Group {
+                if compact {
+                    Image(systemName: "circle.fill").font(.system(size: 7))
+                } else {
+                    Text(state.shortTitle).lineLimit(1)
+                }
+            }
+            .foregroundStyle(state.tint)
+            .pvPill(state.fill)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

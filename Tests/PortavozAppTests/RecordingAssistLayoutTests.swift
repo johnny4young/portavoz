@@ -1,4 +1,5 @@
 import Foundation
+import PortavozCore
 import XCTest
 
 @testable import portavoz_app
@@ -180,6 +181,70 @@ final class RecordingAssistLayoutTests: XCTestCase {
     func testThePanelKeepsTheBoardShareOfAWideRow() {
         XCTAssertEqual(RecordingStageLayout.panelWidth(for: 800), RecordingStageLayout.panelWidth)
         XCTAssertEqual(RecordingStageLayout.panelWidth(for: 1662), 551)
+    }
+
+    func testBesideThePanelTheStripAndCaptionsRunFullWidthUnderTheRow() {
+        let frames = RecordingStageLayout.frames(
+            size: CGSize(width: 1_000, height: 700), sideBySide: true, voicesHeight: 240, assistFraction: 0.42)
+        XCTAssertNil(frames.divider, "nothing to split beside the voices")
+        XCTAssertEqual(frames.panel.width, RecordingStageLayout.panelWidth(for: 1_000))
+        XCTAssertEqual(frames.panel.maxX, 980)
+        XCTAssertEqual(frames.voices.maxX + RecordingStageLayout.columnGap, frames.panel.minX)
+        XCTAssertEqual(frames.panel.height, RecordingStageLayout.panelMinimumHeight, "the row keeps the panel's floor")
+        XCTAssertEqual(frames.strip.minY, frames.panel.maxY + RecordingStageLayout.spacing)
+        XCTAssertEqual(frames.captions.minY, frames.strip.maxY + RecordingStageLayout.spacing)
+        XCTAssertEqual(frames.captions.maxY, 700)
+        XCTAssertEqual(frames.captions.width, 960)
+    }
+
+    func testStackedTheDividerSplitsWhatTheVoicesAndStripLeave() {
+        let frames = RecordingStageLayout.frames(
+            size: CGSize(width: 668, height: 900), sideBySide: false, voicesHeight: 100, assistFraction: 0.42)
+        let total = RecordingStageLayout.assistSplitTotal(stageHeight: 900, voicesHeight: 100)
+        let split = RecordingAssistLayout.split(total: total, fraction: 0.42)
+        XCTAssertEqual(frames.voices.width, 628)
+        XCTAssertEqual(frames.captions.minY, frames.strip.maxY + RecordingStageLayout.spacing)
+        XCTAssertEqual(frames.captions.height, split.captions)
+        XCTAssertEqual(frames.divider?.minY, frames.captions.maxY)
+        XCTAssertEqual(frames.divider?.width, 668, "the divider's pointer target spans the stage")
+        XCTAssertEqual(frames.panel.minY, frames.divider?.maxY)
+        XCTAssertEqual(frames.panel.height, split.assist)
+        XCTAssertEqual(frames.panel.maxY, 900)
+    }
+
+    func testFootFactsDropCallSafeThenTheLanguageWhenNarrow() {
+        let facts = RecordingCaptureFact.all(input: "MacBook Pro Microphone", callSafe: true, language: "English, auto")
+        XCTAssertEqual(facts.map(\.kind), [.input, .callSafe, .language], "the board's order")
+        XCTAssertEqual(
+            RecordingCaptureFact.variants(facts).map { $0.map(\.kind) },
+            [[.input, .callSafe, .language], [.input, .language], [.input], [.language]])
+        let unnamed = RecordingCaptureFact.all(input: nil, callSafe: false, language: "Auto-detect")
+        XCTAssertEqual(
+            RecordingCaptureFact.fitting(unnamed, width: 10, separator: 0) { _ in 10 }.map(\.kind), [.language])
+    }
+
+    func testFootFactsShowTheWidestSetThatFitsAndNeverTruncate() {
+        let facts = RecordingCaptureFact.all(input: "Mic", callSafe: true, language: "English")
+        let width: (String) -> CGFloat = { CGFloat($0.count * 10) }
+        // Mic 30 · call-safe 200 · English 70, separators 10 each.
+        XCTAssertEqual(
+            RecordingCaptureFact.fitting(facts, width: 320, separator: 10, measure: width).map(\.kind),
+            [.input, .callSafe, .language])
+        XCTAssertEqual(
+            RecordingCaptureFact.fitting(facts, width: 319, separator: 10, measure: width).map(\.kind),
+            [.input, .language])
+        XCTAssertEqual(
+            RecordingCaptureFact.fitting(facts, width: 60, separator: 10, measure: width).map(\.kind), [.input])
+        XCTAssertTrue(RecordingCaptureFact.fitting(facts, width: 29, separator: 10, measure: width).isEmpty)
+    }
+
+    func testTheFooterNamesThePinnedOrTheHeardLanguage() {
+        XCTAssertEqual(RecordingCaptureFact.language(policy: .fixed(.spanish), spoken: "en"), "Español")
+        XCTAssertEqual(RecordingCaptureFact.language(policy: .automatic, spoken: "es"), "Español, auto")
+        XCTAssertEqual(RecordingCaptureFact.language(policy: .automatic, spoken: "en"), "English, auto")
+        XCTAssertEqual(
+            RecordingCaptureFact.language(policy: .automatic, spoken: nil), "Auto-detect",
+            "a mixed or silent meeting says it is still detecting")
     }
 
     func testTheFocusSlotPrefersWhatTheUserIsWaitingFor() {

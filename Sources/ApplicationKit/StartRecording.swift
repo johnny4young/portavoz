@@ -84,21 +84,37 @@ public struct StartRecordingLiveCallbacks: Sendable {
     }
 }
 
+/// The microphone a recording opened, as the live stage names it. The
+/// session reports the name once capture runs and after every device change.
+public struct StartRecordingMicrophone: Equatable, Sendable {
+    public let name: String?
+    /// Raw capture that leaves voice processing to the meeting app.
+    public let isCallSafe: Bool
+
+    public init(name: String? = nil, isCallSafe: Bool) {
+        self.name = name
+        self.isCallSafe = isCallSafe
+    }
+}
+
 /// Structural sources selected by the platform runtime after mic preparation.
 /// Model readiness is evidence, never a gate for starting audio capture.
 public struct StartRecordingPreparedRuntime: Sendable {
     public let channels: [AudioChannel]
     public let tappedMeetingApps: [String]
     public let liveTranscriptionAvailable: Bool
+    public let microphone: StartRecordingMicrophone?
 
     public init(
         channels: [AudioChannel],
         tappedMeetingApps: [String] = [],
-        liveTranscriptionAvailable: Bool = true
+        liveTranscriptionAvailable: Bool = true,
+        microphone: StartRecordingMicrophone? = nil
     ) {
         self.channels = channels
         self.tappedMeetingApps = tappedMeetingApps
         self.liveTranscriptionAvailable = liveTranscriptionAvailable
+        self.microphone = microphone
     }
 }
 
@@ -132,6 +148,13 @@ public protocol StartRecordingSession: Sendable {
     func voiceprint() async -> Voiceprint?
     func cancelVoiceprintRead() async
     func setMicrophoneMuted(_ value: Bool)
+    /// Names the input the capture has open now and after each device change.
+    func setMicrophoneNameHandler(_ handler: @escaping @Sendable (String?) -> Void)
+}
+
+extension StartRecordingSession {
+    /// Sessions without a live device keep the name they started with.
+    public func setMicrophoneNameHandler(_ handler: @escaping @Sendable (String?) -> Void) {}
 }
 
 /// Concrete capture/model ownership remains in the app composition adapter.
@@ -239,17 +262,24 @@ public struct StartRecordingCommit: Sendable {
     public let session: any StartRecordingSession
     public let tappedMeetingApps: [String]
     public let liveTranscriptionAvailable: Bool
+    public let microphone: StartRecordingMicrophone?
+    /// The speech-recognition policy this capture was started with.
+    public let transcriptLanguage: TranscriptLanguagePolicy
 
     public init(
         reservation: StartRecordingReservation,
         session: any StartRecordingSession,
         tappedMeetingApps: [String],
-        liveTranscriptionAvailable: Bool = true
+        liveTranscriptionAvailable: Bool = true,
+        microphone: StartRecordingMicrophone? = nil,
+        transcriptLanguage: TranscriptLanguagePolicy = .automatic
     ) {
         self.reservation = reservation
         self.session = session
         self.tappedMeetingApps = tappedMeetingApps
         self.liveTranscriptionAvailable = liveTranscriptionAvailable
+        self.microphone = microphone
+        self.transcriptLanguage = transcriptLanguage
     }
 }
 
@@ -410,7 +440,9 @@ public struct StartRecording: ApplicationUseCase {
                 reservation: reservation,
                 session: session,
                 tappedMeetingApps: prepared.tappedMeetingApps,
-                liveTranscriptionAvailable: prepared.liveTranscriptionAvailable))
+                liveTranscriptionAvailable: prepared.liveTranscriptionAvailable,
+                microphone: prepared.microphone,
+                transcriptLanguage: preferences.transcriptLanguage))
         } catch {
             await runtime.cancelPreparation()
             let reconciliation = await reconcileFailedStart(
