@@ -56,8 +56,9 @@ public extension OpenItemSource {
         case .me:
             owner = Voice(speakerID: nil, isMe: true, label: "Me", displayName: nil)
         case .person(let personID):
-            // A voice linked to the assignee lends its tint; the name stays the person's.
+            // A voice linked to the assignee lends its tint, the line's first; the name stays the person's.
             let linked = [saidBy, proposedVoice].lazy.compactMap(\.self).first { $0.personID == personID }
+                ?? voices.values.filter { $0.personID == personID }.min { $0.label < $1.label }
             owner = confirmation?.assigneeName.map {
                 Voice(speakerID: linked?.speakerID, isMe: false, label: $0, displayName: $0, personID: personID)
             }

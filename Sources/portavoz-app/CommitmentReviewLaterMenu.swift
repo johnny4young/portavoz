@@ -19,7 +19,6 @@ enum CommitmentReviewLater: CaseIterable {
         }
     }
 
-    /// Suffix of the item's identifier: `defer-tomorrow`, `defer-week`.
     var identifierSuffix: String {
         switch self {
         case .tomorrow: "defer-tomorrow"

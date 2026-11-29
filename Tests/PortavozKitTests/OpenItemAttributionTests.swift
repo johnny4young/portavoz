@@ -52,6 +52,14 @@ final class OpenItemAttributionTests: XCTestCase {
         XCTAssertEqual(source.dueAt, due)
     }
 
+    func testAConfirmedPersonWhoSpokeElsewhereKeepsTheirVoicesTint() {
+        let source = OpenItemSource.attributing(
+            proposedOwner: guest.id, line: line(guest),
+            confirmation: .init(assignee: .person(ana.personID!), assigneeName: "Ana", dueAt: nil),
+            voices: voices)
+        XCTAssertEqual(source.owner?.speakerID, ana.id, "Ana spoke later in the meeting")
+    }
+
     func testAConfirmedAssigneeWinsOverTheProposal() {
         let mine = OpenItemSource.attributing(
             proposedOwner: ana.id, line: line(ana),
