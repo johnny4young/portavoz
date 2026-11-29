@@ -64,6 +64,10 @@ final class MeetingVoiceTableTests: XCTestCase {
             "with audio a turn sits where the player draws it, past shortened silences")
         XCTAssertLessThan(timeline.fraction(at: 100), 100 / 110, "the long pause is drawn short")
         XCTAssertEqual(table.axis(playback: timeline).fraction(at: 110), 1)
+        let shortTail = PlaybackTimeline(duration: 109.5, speech: [0...10, 100...109.5])
+        XCTAssertEqual(
+            table.axis(playback: shortTail), .playback(shortTail),
+            "a transcript a moment past the audio's end still sits on the player's axis")
         let clipped = PlaybackTimeline(duration: 6, speech: [0...6])
         XCTAssertEqual(
             table.axis(playback: clipped), .meeting(220),

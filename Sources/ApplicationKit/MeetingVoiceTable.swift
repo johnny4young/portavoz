@@ -43,11 +43,16 @@ public struct MeetingVoiceTable: Sendable, Equatable {
         }
     }
 
+    /// A transcript may run up to a speech margin past the audio; that tail
+    /// clamps to the strip's end instead of vanishing.
     public func axis(playback timeline: PlaybackTimeline?) -> Axis {
-        let lastTurnEnd = (rows + others).compactMap(\.turns.last?.upperBound).max() ?? 0
-        guard let timeline, timeline.duration + Self.stepTolerance >= lastTurnEnd else { return .meeting(duration) }
+        guard let timeline, timeline.duration + PlaybackTimeline.speechMargin >= lastTurnEnd else {
+            return .meeting(duration)
+        }
         return .playback(timeline)
     }
+
+    private let lastTurnEnd: TimeInterval
 
     public var count: Int { rows.count + others.count }
     public var isEmpty: Bool { rows.isEmpty && others.isEmpty }
@@ -75,5 +80,6 @@ public struct MeetingVoiceTable: Sendable, Equatable {
         }
         rows = cast.voices.compactMap(row)
         others = cast.others.compactMap(row)
+        lastTurnEnd = (rows + others).compactMap(\.turns.last?.upperBound).max() ?? 0
     }
 }

@@ -24045,11 +24045,10 @@ player's strip spans the audio and draws long silences short, so the same turn
 sat at two places. With audio prepared each row draws on the session's
 `PlaybackTimeline` (`MeetingVoiceTable.Axis`), the player's own axis, read
 from the session's fixed timeline rather than its observed clock; without
-audio, or when turns run past the audio's end, it keeps the meeting's length
+audio, or when turns run more than a second past the audio's end, it keeps the meeting's length
 so no turn vanishes.
 
 The public showcase journey that once timed out with the main thread busy in
 `MeetingDetailPageLayout` passes in under 30 s on the current page; the
 layout's explicit-alignment overrides and the lazy transcript runs of D669
 already keep its measurement bounded.
-

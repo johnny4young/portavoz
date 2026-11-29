@@ -33,7 +33,7 @@ final class MeetingPlaybackUITests: PortavozUITestCase {
         // Listening once makes the position worth keeping, so reopening resumes it.
         play.click()
         play.click()
-        XCTAssertEqual(play.label, "Play")
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { play.label == "Play" })
         let skipForward = app.buttons["player-skip-forward"]
         XCTAssertTrue(skipForward.waitForHittable(timeout: 5))
         skipForward.click()
