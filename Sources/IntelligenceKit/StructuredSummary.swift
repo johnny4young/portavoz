@@ -200,7 +200,8 @@ extension StructuredSummary {
         let evidenceIDs = SummaryEvidenceAdmission.validatedSegmentIDs(
             for: admitted.overview,
             candidateIDs: resolvedOverviewIDs,
-            segmentsByID: segmentsByID)
+            segmentsByID: segmentsByID,
+            targetLanguage: request.targetLanguage)
         let claims = evidenceIDs.isEmpty
             || admitted.overview.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? []
@@ -214,6 +215,7 @@ extension StructuredSummary {
             items: items,
             segmentIDsByTag: evidence.segmentIDsByTag,
             segmentsByID: segmentsByID,
+            targetLanguage: request.targetLanguage,
             includeEvidence: includeEvidence)
         return SummaryDraft(
             meetingID: request.meetingID,
@@ -295,6 +297,7 @@ extension StructuredSummary {
         items: [ActionItem],
         segmentIDsByTag: [String: UUID],
         segmentsByID: [UUID: TranscriptSegment],
+        targetLanguage: String,
         includeEvidence: Bool
     ) -> [SummaryActionItemEvidence] {
         guard includeEvidence, items.count == actionItems.count else { return [] }
@@ -305,7 +308,8 @@ extension StructuredSummary {
             let validatedIDs = SummaryEvidenceAdmission.validatedSegmentIDs(
                 for: structured.text,
                 candidateIDs: ids,
-                segmentsByID: segmentsByID)
+                segmentsByID: segmentsByID,
+                targetLanguage: targetLanguage)
             guard !validatedIDs.isEmpty else { return nil }
             return SummaryActionItemEvidence(
                 actionItemID: item.id,
@@ -340,7 +344,8 @@ extension StructuredSummary {
                 let validatedIDs = SummaryEvidenceAdmission.validatedSegmentIDs(
                     for: section.bullets[bulletOrdinal],
                     candidateIDs: ids,
-                    segmentsByID: segmentsByID)
+                    segmentsByID: segmentsByID,
+                    targetLanguage: request.targetLanguage)
                 guard !validatedIDs.isEmpty else { continue }
                 result.append(SummaryDecisionEvidence(
                     sectionOrdinal: renderedSectionOrdinal,

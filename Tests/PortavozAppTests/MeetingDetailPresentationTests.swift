@@ -1,4 +1,7 @@
+import ApplicationKit
 import Foundation
+import IntelligenceKit
+import PortavozCore
 import XCTest
 
 @testable import portavoz_app
@@ -69,5 +72,40 @@ final class MeetingDetailPresentationTests: XCTestCase {
         XCTAssertTrue(
             losAngeles.meetingKicker(startedAt: date, endedAt: nil, language: nil).contains("2023"))
         XCTAssertNotEqual(english.shortDate(date), losAngeles.shortDate(date))
+    }
+
+    func testGeneratedDocumentSpeakerDisplayNamePrefersDisplayNameAndVoiceName() {
+        let meetingID = MeetingID()
+        let me = Speaker(meetingID: meetingID, label: "Me", isMe: true)
+        let named = Speaker(meetingID: meetingID, label: "S1", displayName: "Ana")
+        let unnamed = Speaker(meetingID: meetingID, label: "S2")
+        let summary = MeetingReviewSummary(
+            draft: SummaryDraft(
+                meetingID: meetingID,
+                recipeID: Recipe.general.id,
+                language: "en",
+                markdown: "Overview",
+                actionItems: []),
+            version: 1)
+        let values = MeetingGeneratedDocumentValues(
+            summary: summary,
+            transcriptRevision: 1,
+            segments: [],
+            recipes: [Recipe.general],
+            summaryLanguage: LanguageCode("en")!,
+            suggestedRecipe: nil,
+            showThinSuggestion: false,
+            regenerating: false,
+            alternateEngine: nil,
+            presentation: MeetingDetailPresentation(locale: Locale(identifier: "en_US"), timeZone: utc),
+            freshness: .current,
+            decisionConfirmations: [:],
+            speakers: [me, named, unnamed])
+
+        XCTAssertEqual(values.speakerDisplayName(for: named.id), "Ana")
+        XCTAssertEqual(values.speakerDisplayName(for: me.id), VoiceName.of(me))
+        XCTAssertEqual(values.speakerDisplayName(for: unnamed.id), VoiceName.of(unnamed))
+        XCTAssertNil(values.speakerDisplayName(for: nil))
+        XCTAssertNil(values.speakerDisplayName(for: SpeakerID()))
     }
 }

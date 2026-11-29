@@ -219,13 +219,16 @@ final class RecordingController {
     /// Identity cursor rather than an array offset: live diarization can split
     /// one closed row into several stable rows. An offset can then skip a new
     /// piece or replay unrelated content, while IDs admit exactly unseen rows.
-    private var summarizedCaptionIDs: Set<UUID> = []
+    private(set) var summarizedCaptionIDs: Set<UUID> = []
     /// Always-available extractive authority for the rolling summary. Optional
     /// local models can refine its Markdown but never own this source cursor.
-    private var liveSummaryCheckpoint: DeterministicLiveSummaryCheckpoint?
-    /// Every content-free invalidation advances this fence. A provider result
-    /// cannot publish after a newer caption, speaker split, or note mutation.
-    private var liveSummarySourceRevision = 0
+    private(set) var liveSummaryCheckpoint: DeterministicLiveSummaryCheckpoint?
+    private(set) var liveSummaryIsExtractive = false
+    private(set) var liveSummaryRefinedExtractCount = 0
+    /// Every destructive invalidation advances this fence (reset, echo removal,
+    /// summarized row mutation, or note deletion). Ordinary forward speech does
+    /// not bump it so in-flight model refinements can publish cleanly.
+    private(set) var liveSummarySourceRevision = 0
     private(set) var meetingID = MeetingID()
     // Internal (not private) so the companion-detection extension file
     // can read it; still write-protected by convention.
@@ -272,7 +275,7 @@ final class RecordingController {
         translatedSourceTexts = [:]
         unsupportedTranslationRowIDs = []
         hasUnsupportedTranslationRows = false
-        liveSummary = nil
+        resetLiveSummaryState(advanceRevision: true)
         companionCards = []
         companionArtifactsByCardID = [:]
         companionTerminalRuns = []
@@ -281,7 +284,6 @@ final class RecordingController {
         contextItems = []
         drafts = RecordingDrafts()
         selectedAssistTab = .companion
-        liveSummaryCheckpoint = nil
         cancelLiveSummaryWork()
         cancelCompanionGeneration()
         lastOpenRowID = nil
@@ -366,9 +368,7 @@ final class RecordingController {
         translatedSourceTexts = [:]
         unsupportedTranslationRowIDs = []
         hasUnsupportedTranslationRows = false
-        liveSummary = nil
-        liveSummaryCheckpoint = nil
-        liveSummarySourceRevision = 0
+        resetLiveSummaryState(advanceRevision: false)
         summarizedCaptionIDs = []
         companionCards = []
         companionArtifactsByCardID = [:]
@@ -453,11 +453,37 @@ final class RecordingController {
         }
     }
 
-    func requestLiveSummaryRefresh() {
+    private func resetLiveSummaryState(advanceRevision: Bool) {
+        liveSummary = nil
+        liveSummaryIsExtractive = false
+        liveSummaryRefinedExtractCount = 0
+        liveSummaryCheckpoint = nil
+        if advanceRevision {
+            liveSummarySourceRevision &+= 1
+        } else {
+            liveSummarySourceRevision = 0
+        }
+    }
+
+    /// Marks the displayed live summary dirty after a destructive edit (echo
+    /// removal, summarized-row change, or deleted note) so the next cleaned
+    /// checkpoint or refinement can replace stale content without freezing.
+    func invalidateLiveSummarySource() {
         liveSummarySourceRevision &+= 1
-        // The first recording signal must also create the owner. Optional
-        // chaining here would drop every request until some unrelated path
-        // had already materialized the coordinator.
+        liveSummaryIsExtractive = true
+        liveSummaryRefinedExtractCount = 0
+        liveSummaryCheckpoint = nil
+        summarizedCaptionIDs.removeAll()
+        if phase == .recording {
+            requestLiveSummaryRefresh()
+        }
+    }
+
+    func requestLiveSummaryRefresh() {
+        // Do not bump `liveSummarySourceRevision` on ordinary forward speech:
+        // that revision fences destructive invalidations (echo removal, reset,
+        // note deletion) so in-flight model refinements can still land while
+        // the meeting continues speaking.
         liveSummaryCoordinator().request()
     }
 
@@ -658,15 +684,17 @@ extension RecordingController {
         guard let earliestInvalidated,
               earliestInvalidated < previousCount,
               captions.indices.contains(earliestInvalidated)
-        else { return }
+        else {
+            if removedEchoTail {
+                invalidateLiveSummarySource()
+            }
+            return
+        }
         let mutatedID = captions[earliestInvalidated].id
         unsupportedTranslationRowIDs.remove(mutatedID)
         let wasSummarized = summarizedCaptionIDs.remove(mutatedID) != nil
         if removedEchoTail || wasSummarized {
-            liveSummarySourceRevision &+= 1
-            if phase == .recording {
-                requestLiveSummaryRefresh()
-            }
+            invalidateLiveSummarySource()
         }
     }
 
@@ -1115,22 +1143,6 @@ private extension RecordingController {
                 spokenLanguage: nil).identifier
     }
 
-    func publishLiveSummaryCheckpoint(
-        _ checkpoint: DeterministicLiveSummaryCheckpoint,
-        window: [TranscriptSegment]
-    ) {
-        // Publish the checkpoint and cursor atomically before optional model
-        // suspension. Provider outages retain useful output without replay.
-        liveSummaryCheckpoint = checkpoint
-        summarizedCaptionIDs.formUnion(window.map(\.id))
-        if LiveSummaryPolicy.shouldReplace(
-            current: liveSummary,
-            candidate: checkpoint.markdown
-        ) {
-            liveSummary = checkpoint.markdown
-        }
-    }
-
     func refineLiveSummaryCheckpoint(
         checkpoint: DeterministicLiveSummaryCheckpoint,
         meetingID sourceMeetingID: MeetingID,
@@ -1148,12 +1160,12 @@ private extension RecordingController {
                 contextItems: contextItems)
             guard isCurrentLiveSummaryCycle(sourceMeetingID),
                 sourceRevision == liveSummarySourceRevision,
-                let refined,
-                LiveSummaryPolicy.shouldReplace(
-                    current: liveSummary,
-                    candidate: refined)
+                let refined
             else { return }
-            liveSummary = refined
+            _ = applyLiveSummaryRefinement(
+                refined,
+                extractCount: checkpoint.extracts.count,
+                sourceRevision: sourceRevision)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -1166,6 +1178,44 @@ private extension RecordingController {
         !Task.isCancelled
             && phase == .recording
             && meetingID == sourceMeetingID
+    }
+}
+
+extension RecordingController {
+    func publishLiveSummaryCheckpoint(
+        _ checkpoint: DeterministicLiveSummaryCheckpoint,
+        window: [TranscriptSegment]
+    ) {
+        // Publish the checkpoint and cursor atomically before optional model
+        // suspension. Provider outages retain useful output without replay.
+        liveSummaryCheckpoint = checkpoint
+        summarizedCaptionIDs.formUnion(window.map(\.id))
+        let refinementLagging = checkpoint.extracts.count >= liveSummaryRefinedExtractCount + 3
+        let canPublishExtractive = liveSummary == nil || liveSummaryIsExtractive || refinementLagging
+        let extractiveAllowed = !liveSummaryIsExtractive
+            || LiveSummaryPolicy.shouldReplace(current: liveSummary, candidate: checkpoint.markdown)
+        if canPublishExtractive, extractiveAllowed {
+            liveSummary = checkpoint.markdown
+            liveSummaryIsExtractive = true
+        }
+    }
+
+    @discardableResult
+    func applyLiveSummaryRefinement(
+        _ candidate: String,
+        extractCount: Int,
+        sourceRevision: Int
+    ) -> Bool {
+        guard sourceRevision == liveSummarySourceRevision,
+            LiveSummaryPolicy.shouldPublishRefinement(
+                current: liveSummary,
+                candidate: candidate,
+                replacesExtractive: liveSummaryIsExtractive)
+        else { return false }
+        liveSummary = candidate
+        liveSummaryIsExtractive = false
+        liveSummaryRefinedExtractCount = extractCount
+        return true
     }
 }
 
@@ -1205,10 +1255,18 @@ extension RecordingController {
     func removeContextItem(_ id: UUID) {
         guard phase == .recording, let writer = recordingInputWriter else { return }
         let sourceMeetingID = meetingID
+        // Fence before awaiting persistence so an in-flight refinement cannot
+        // publish a summary containing the note being deleted.
+        liveSummarySourceRevision &+= 1
+        liveSummaryIsExtractive = true
+        liveSummaryRefinedExtractCount = 0
         inputPersistence.enqueue { [weak self] in
             try await writer.execute(meetingID: sourceMeetingID, removing: [id])
-            self?.contextItems.removeAll { $0.id == id }
-            self?.requestLiveSummaryRefresh()
+            guard let self, self.meetingID == sourceMeetingID, self.phase == .recording else {
+                return
+            }
+            self.contextItems.removeAll { $0.id == id }
+            self.invalidateLiveSummarySource()
         }
     }
 

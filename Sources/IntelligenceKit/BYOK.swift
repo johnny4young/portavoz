@@ -147,6 +147,9 @@ public struct OpenAICompatibleSummaryClient: Sendable {
     }
 
     public var providerLabel: String { endpoint.host ?? "BYOK" }
+    var isLocalDeviceEndpoint: Bool {
+        endpoint.host.map { DataEgressDestination.scope(forHost: $0) == .localDevice } ?? false
+    }
 
     var destination: DataEgressDestination {
         DataEgressDestination(url: endpoint.appendingPathComponent("chat/completions"))
@@ -155,7 +158,8 @@ public struct OpenAICompatibleSummaryClient: Sendable {
     func completeSummary(
         system: String,
         user: String,
-        meetingID: MeetingID
+        meetingID: MeetingID,
+        maxTokens: Int? = nil
     ) async throws -> String {
         let networkRequest = try OpenAICompatibleChatCodec.urlRequest(
             endpoint: endpoint,
@@ -163,8 +167,8 @@ public struct OpenAICompatibleSummaryClient: Sendable {
             apiKey: apiKey,
             system: system,
             user: user,
-            temperature: 0.3,
-            maxTokens: nil,
+            temperature: 0.1,
+            maxTokens: maxTokens,
             timeoutInterval: requestTimeout)
         let metadata = DataEgressRequest(
             operation: .summaryGeneration,

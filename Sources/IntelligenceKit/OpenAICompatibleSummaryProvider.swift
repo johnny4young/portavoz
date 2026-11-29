@@ -11,6 +11,10 @@ import PortavozCore
 /// meetings map-reduce cleanly instead of overflowing `num_ctx`.
 public struct OpenAICompatibleSummaryProvider: SummaryProvider {
     private static let maximumCondensePasses = 3
+    public static let cloudNotesBudget = 16_000
+    public static let cloudPerNoteLimit = 600
+    public static let localNotesBudget = 800
+    public static let localPerNoteLimit = 120
 
     private let client: OpenAICompatibleSummaryClient
     public let contextCharacterBudget: Int?
@@ -36,7 +40,18 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
 
     public func summarize(_ request: SummaryRequest) async throws -> SummaryDraft {
         let material = try await preparedMaterial(for: request)
-        let prompt = Self.prompt(for: request, materialText: material)
+        let usesCloudNotesBudget = !client.isLocalDeviceEndpoint && contextCharacterBudget == nil
+        let notesBudget = usesCloudNotesBudget
+            ? Self.cloudNotesBudget
+            : Self.localNotesBudget
+        let perNoteLimit = usesCloudNotesBudget
+            ? Self.cloudPerNoteLimit
+            : Self.localPerNoteLimit
+        let prompt = Self.prompt(
+            for: request,
+            materialText: material,
+            notesBudget: notesBudget,
+            perNoteLimit: perNoteLimit)
         let content = try await client.completeSummary(
             system: prompt.system,
             user: prompt.user,
@@ -69,9 +84,16 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
                     user: PromptFactory.notesPrompt(
                         chunk: chunk, index: index, total: chunks.count),
                     meetingID: request.meetingID)
-                let visible = (ReasoningEnvelope.visibleText(raw) ?? raw)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                if !visible.isEmpty { notes.append(visible) }
+                // Never fall back to raw unfinished reasoning blocks (`<think>...`),
+                // which would inject chain-of-thought into the reduce pass.
+                guard let visible = ReasoningEnvelope.visibleText(raw)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines),
+                    !visible.isEmpty
+                else {
+                    throw IntelligenceError.providerFailed(
+                        "the model's reasoning never finished while condensing a transcript excerpt")
+                }
+                notes.append(visible)
             }
             let combined = notes.joined(separator: "\n\n")
             guard !combined.isEmpty, combined.count < current.count else { break }
@@ -87,15 +109,20 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
 
     // MARK: - Prompt/response contract (static + pure for tests)
 
+    /// Defaults remain conservative (`localNotesBudget`) so on-device callers
+    /// such as `MLXSummaryProvider` never inherit a cloud-sized notes window.
     static func prompt(
         for request: SummaryRequest,
-        materialText: String? = nil
+        materialText: String? = nil,
+        notesBudget: Int = OpenAICompatibleSummaryProvider.localNotesBudget,
+        perNoteLimit: Int = OpenAICompatibleSummaryProvider.localPerNoteLimit
     ) -> (system: String, user: String) {
         let material = materialText ?? TranscriptFormatter.formatWithEvidence(
             segments: request.segments, speakers: request.speakers).text
-        // The user's notes weave in exactly like on-device (D28); the cloud
-        // window is roomy, but the same budgets keep both paths comparable.
-        let notes = PromptFactory.notesBlock(request.contextItems)
+        let notes = PromptFactory.notesBlock(
+            request.contextItems,
+            perNoteLimit: perNoteLimit,
+            budget: notesBudget)
         let schemaNote = """
             Respond with ONLY a JSON object shaped exactly like:
             {"overview": "…", "overviewEvidence": ["E1"], \

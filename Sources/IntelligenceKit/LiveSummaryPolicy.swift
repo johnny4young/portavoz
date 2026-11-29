@@ -19,4 +19,26 @@ public enum LiveSummaryPolicy {
         guard let current, !current.isEmpty else { return true }
         return candidate.count * 10 >= current.count * 9
     }
+
+    /// Model refinement of an extractive checkpoint is intentionally more
+    /// concise than raw transcript quotes. Admit substantive synthesis when
+    /// upgrading from extractive text (rejecting short refusal stubs); keep the
+    /// monotonic 90% floor between consecutive model refinements.
+    public static func shouldPublishRefinement(
+        current: String?,
+        candidate: String,
+        replacesExtractive: Bool
+    ) -> Bool {
+        let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        guard let current, !current.isEmpty else { return true }
+        if replacesExtractive {
+            let wordCount = trimmed.split(whereSeparator: \.isWhitespace).count
+            let floor = current.count >= 320
+                ? max(80, min(160, current.count / 8))
+                : max(24, current.count / 2)
+            return trimmed.count >= floor && wordCount >= 8
+        }
+        return shouldReplace(current: current, candidate: trimmed)
+    }
 }

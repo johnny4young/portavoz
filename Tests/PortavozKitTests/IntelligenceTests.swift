@@ -1638,6 +1638,195 @@ final class LiveSummaryPolicyTests: XCTestCase {
             LiveSummaryPolicy.shouldReplace(
                 current: current, candidate: String(repeating: "y", count: 1400)))
     }
+
+    func testConciseModelRefinementReplacesVerboseExtractiveCheckpoint() {
+        let extractive = String(repeating: "Quoted raw transcript line. ", count: 60)
+        let conciseRefinement = """
+            ## Key Points
+            - Ship v2.3 on Friday with Ana owning the production rollout and post-deploy checks.
+            - Keep SQLite WAL enabled and monitor p95 latency across the first 24 hours.
+            """
+        XCTAssertTrue(
+            LiveSummaryPolicy.shouldPublishRefinement(
+                current: extractive,
+                candidate: conciseRefinement,
+                replacesExtractive: true))
+        XCTAssertFalse(
+            LiveSummaryPolicy.shouldPublishRefinement(
+                current: extractive,
+                candidate: "I can't summarize this.",
+                replacesExtractive: true),
+            "short refusal stubs must never replace a full extractive checkpoint")
+        XCTAssertFalse(
+            LiveSummaryPolicy.shouldPublishRefinement(
+                current: String(repeating: "x", count: 500),
+                candidate: String(repeating: "y", count: 200),
+                replacesExtractive: false))
+    }
+}
+
+final class BilingualSummaryAdmissionAndProviderBudgetTests: XCTestCase {
+    func testCrossLingualCitationsRequireSemanticAlignmentAndRejectUnrelatedOrSpanglishHallucinations() {
+        let meeting = MeetingID()
+        let ana = Speaker(meetingID: meeting, label: "S1", displayName: "Ana")
+        let budgetSegment = TranscriptSegment(
+            meetingID: meeting,
+            speakerID: ana.id,
+            channel: .system,
+            text: "I will send the updated budget spreadsheet before noon tomorrow.",
+            startTime: 12,
+            endTime: 18,
+            isFinal: true)
+        let fillerSegment = TranscriptSegment(
+            meetingID: meeting,
+            speakerID: ana.id,
+            channel: .system,
+            text: "Yeah sure, sounds good to me.",
+            startTime: 19,
+            endTime: 20,
+            isFinal: true)
+        let unrelatedEnglish = TranscriptSegment(
+            meetingID: meeting,
+            speakerID: ana.id,
+            channel: .system,
+            text: "We ordered pizza for lunch at the office today.",
+            startTime: 21,
+            endTime: 26,
+            isFinal: true)
+        let spanglishUnrelated = TranscriptSegment(
+            meetingID: meeting,
+            speakerID: ana.id,
+            channel: .system,
+            text: "Hacemos deploy del backend esta tarde.",
+            startTime: 27,
+            endTime: 30,
+            isFinal: true)
+        let shortEntitySegment = TranscriptSegment(
+            meetingID: meeting,
+            speakerID: ana.id,
+            channel: .system,
+            text: "Ana will call back after lunch.",
+            startTime: 31,
+            endTime: 34,
+            isFinal: true)
+
+        let segmentsByID = Dictionary(
+            uniqueKeysWithValues: [
+                budgetSegment, fillerSegment, unrelatedEnglish, spanglishUnrelated, shortEntitySegment
+            ].map { ($0.id, $0) })
+
+        // English transcript summarized in Spanish: zero >=5-char lexical overlap,
+        // aligned via bilingual pairs (send<->enviar, budget<->gastos, spreadsheet<->hoja, tomorrow<->manana).
+        let bilingualAdmitted = SummaryEvidenceAdmission.validatedSegmentIDs(
+            for: "Enviar la hoja de gastos actualizada mañana al mediodía",
+            candidateIDs: [budgetSegment.id, fillerSegment.id, unrelatedEnglish.id],
+            segmentsByID: segmentsByID,
+            targetLanguage: "es")
+        XCTAssertEqual(bilingualAdmitted, [budgetSegment.id])
+
+        // Unrelated English segment for a Spanish claim must be rejected even across languages.
+        let crossLingualUnrelated = SummaryEvidenceAdmission.validatedSegmentIDs(
+            for: "Migrar la base de datos antes del viernes",
+            candidateIDs: [unrelatedEnglish.id, spanglishUnrelated.id],
+            segmentsByID: segmentsByID,
+            targetLanguage: "es")
+        XCTAssertTrue(crossLingualUnrelated.isEmpty)
+
+        // Concise commitment with a shared proper noun grounds cleanly without >=5-char words.
+        let shortAdmitted = SummaryEvidenceAdmission.validatedSegmentIDs(
+            for: "Call Ana",
+            candidateIDs: [shortEntitySegment.id],
+            segmentsByID: segmentsByID,
+            targetLanguage: "en")
+        XCTAssertEqual(shortAdmitted, [shortEntitySegment.id])
+    }
+
+    func testOllamaUsesConservativeWindowAndRejectsUnfinishedReasoningInMapNotes() async throws {
+        XCTAssertLessThanOrEqual(OllamaService.defaultContextCharacterBudget, 8_000)
+
+        let truncatedGateway = MapReduceStubGateway(mapNote: "<think>still thinking without closing tag")
+        let meeting = MeetingID()
+        let speaker = Speaker(meetingID: meeting, label: "Me", isMe: true)
+        let longText = String(repeating: "Reviewed release milestones and owners. ", count: 40)
+        let segments = (0..<3).map { index in
+            TranscriptSegment(
+                meetingID: meeting,
+                speakerID: speaker.id,
+                channel: .microphone,
+                text: "Part \(index + 1): \(longText)",
+                startTime: TimeInterval(index * 10),
+                endTime: TimeInterval(index * 10 + 9),
+                isFinal: true)
+        }
+        let request = SummaryRequest(
+            meetingID: meeting,
+            segments: segments,
+            speakers: [speaker],
+            recipe: .general,
+            targetLanguage: "en",
+            glossary: [])
+
+        let provider = OllamaService.summaryProvider(
+            model: "qwen3:8b",
+            gateway: truncatedGateway,
+            contextCharacterBudget: 1_000)
+        do {
+            _ = try await provider.summarize(request)
+            XCTFail("unfinished <think> in map output must fail instead of leaking reasoning into reduce")
+        } catch IntelligenceError.providerFailed {}
+    }
+
+    func testRemoteCloudBYOKGetsLargeNotesBudgetWhileLocalEndpointsStayConservative() async throws {
+        let meeting = MeetingID()
+        let notes = (0..<20).map { index in
+            ContextItem(
+                meetingID: meeting,
+                kind: .note,
+                content: "Note \(index): " + String(repeating: "detail ", count: 35),
+                timestamp: TimeInterval(index * 60))
+        }
+        let request = SummaryRequest(
+            meetingID: meeting,
+            segments: [
+                TranscriptSegment(
+                    meetingID: meeting, channel: .microphone, text: "hello",
+                    startTime: 0, endTime: 1, isFinal: true)
+            ],
+            speakers: [],
+            recipe: .general,
+            targetLanguage: "en",
+            glossary: [],
+            contextItems: notes)
+
+        // Default prompt stays conservative so MLX / local callers never inherit a 16k notes window.
+        let defaultPrompt = OpenAICompatibleSummaryProvider.prompt(for: request)
+        XCTAssertFalse(defaultPrompt.user.contains("Note 19:"))
+
+        // Remote HTTPS BYOK gets the expanded cloud notes budget; local HTTP stays bounded.
+        let cloudGateway = MapReduceStubGateway()
+        let cloudProvider = OpenAICompatibleSummaryProvider(
+            endpoint: URL(string: "https://api.openai.com/v1")!,
+            model: "gpt-4o-mini",
+            apiKey: "test-key",
+            gateway: cloudGateway)
+        _ = try await cloudProvider.summarize(request)
+        let recordedCloudBody = await cloudGateway.recordedRequests.last?.httpBody
+        let cloudBody = try XCTUnwrap(recordedCloudBody)
+        let cloudPayload = String(decoding: cloudBody, as: UTF8.self)
+        XCTAssertTrue(cloudPayload.contains("Note 19:"), "remote cloud BYOK must keep long user notes")
+
+        let localGateway = MapReduceStubGateway()
+        let localProvider = OpenAICompatibleSummaryProvider(
+            endpoint: URL(string: "http://127.0.0.1:1234/v1")!,
+            model: "local-lmstudio",
+            apiKey: "local",
+            gateway: localGateway)
+        _ = try await localProvider.summarize(request)
+        let recordedLocalBody = await localGateway.recordedRequests.last?.httpBody
+        let localBody = try XCTUnwrap(recordedLocalBody)
+        let localPayload = String(decoding: localBody, as: UTF8.self)
+        XCTAssertFalse(localPayload.contains("Note 19:"), "local BYOK endpoints must keep conservative notes budget")
+    }
 }
 
 final class NamingExcerptTests: XCTestCase {
