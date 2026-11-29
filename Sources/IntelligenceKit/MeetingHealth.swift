@@ -36,8 +36,8 @@ public struct MeetingHealth: Sendable, Equatable {
     /// Same-speaker segments closer than this chain into one monologue.
     static let monologueGap: TimeInterval = 2.0
 
-    public static func compute(segments: [TranscriptSegment]) -> MeetingHealth {
-        let attributed = segments
+    public static func compute<Line: AttributedTranscriptLine>(lines: [Line]) -> MeetingHealth {
+        let attributed = lines
             .filter { $0.speakerID != nil && $0.endTime > $0.startTime }
             .sorted { $0.startTime < $1.startTime }
         guard !attributed.isEmpty else {
@@ -83,8 +83,8 @@ public struct MeetingHealth: Sendable, Equatable {
 
     /// B interrupts A when B (another speaker) starts while A is still
     /// talking and the overlap lasts at least `interruptionOverlap`.
-    private static func countInterruptions(
-        in segments: [TranscriptSegment],
+    private static func countInterruptions<Line: AttributedTranscriptLine>(
+        in segments: [Line],
         into counts: inout [SpeakerID: Int]
     ) {
         var prefixMaximumEnd: [TimeInterval] = []
@@ -117,8 +117,8 @@ public struct MeetingHealth: Sendable, Equatable {
         }
     }
 
-    private static func measureMonologues(
-        in segments: [TranscriptSegment],
+    private static func measureMonologues<Line: AttributedTranscriptLine>(
+        in segments: [Line],
         into longest: inout [SpeakerID: TimeInterval]
     ) {
         var currentSpeaker: SpeakerID?

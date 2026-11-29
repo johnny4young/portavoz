@@ -25,7 +25,7 @@ final class MeetingHealthTests: XCTestCase {
     }
 
     func testTalkTimeShareAndOrdering() {
-        let health = MeetingHealth.compute(segments: [
+        let health = MeetingHealth.compute(lines: [
             segment(ana, "hablo bastante rato seguido", 0, 30),
             segment(luis, "yo poquito", 31, 41),
         ])
@@ -39,7 +39,7 @@ final class MeetingHealthTests: XCTestCase {
     }
 
     func testQuestionsCountedForBothSpanishAndEnglishMarks() {
-        let health = MeetingHealth.compute(segments: [
+        let health = MeetingHealth.compute(lines: [
             segment(ana, "¿nos acompañas mañana?", 0, 3),
             segment(luis, "did that answer your question?", 4, 7),
             segment(ana, "sin pregunta aquí", 8, 10),
@@ -51,7 +51,7 @@ final class MeetingHealthTests: XCTestCase {
     }
 
     func testOverlapCountsAsInterruptionOnlyPastThreshold() {
-        let health = MeetingHealth.compute(segments: [
+        let health = MeetingHealth.compute(lines: [
             segment(ana, "estaba explicando el deploy completo", 0, 10),
             // Luis starts at 6 while Ana runs to 10 → 4 s overlap: interruption.
             segment(luis, "espera espera un momento", 6, 12),
@@ -65,7 +65,7 @@ final class MeetingHealthTests: XCTestCase {
     }
 
     func testOlderLongOverlapSurvivesANewerEndedSegment() {
-        let health = MeetingHealth.compute(segments: [
+        let health = MeetingHealth.compute(lines: [
             segment(ana, "explicación larga", 0, 10),
             segment(ana, "aclaración breve", 5, 6),
             // The nearest prior segment ended, but the older one still spans
@@ -100,7 +100,7 @@ final class MeetingHealthTests: XCTestCase {
                     start + duration)
             }
             let expected = exhaustiveInterruptions(in: segments)
-            let actual = MeetingHealth.compute(segments: segments)
+            let actual = MeetingHealth.compute(lines: segments)
 
             XCTAssertEqual(actual.interruptionsTotal, expected.values.reduce(0, +))
             for speaker in speakers {
@@ -113,7 +113,7 @@ final class MeetingHealthTests: XCTestCase {
     }
 
     func testLongestMonologueChainsCloseSegmentsOfSameSpeaker() {
-        let health = MeetingHealth.compute(segments: [
+        let health = MeetingHealth.compute(lines: [
             segment(ana, "primera parte", 0, 10),
             segment(ana, "sigue tras pausa corta", 11, 25),   // gap 1 s → chains: 0–25
             segment(luis, "interviene", 26, 30),
@@ -126,7 +126,7 @@ final class MeetingHealthTests: XCTestCase {
     }
 
     func testUnattributedSegmentsAreExcluded() {
-        let health = MeetingHealth.compute(segments: [
+        let health = MeetingHealth.compute(lines: [
             segment(ana, "atribuido", 0, 10),
             segment(nil, "nadie sabe de quién", 11, 30),
         ])
@@ -136,7 +136,7 @@ final class MeetingHealthTests: XCTestCase {
     }
 
     func testEmptyTranscriptYieldsEmptyHealth() {
-        let health = MeetingHealth.compute(segments: [])
+        let health = MeetingHealth.compute(lines: [TranscriptSegment]())
         XCTAssertTrue(health.stats.isEmpty)
         XCTAssertEqual(health.totalSpeechSeconds, 0)
     }

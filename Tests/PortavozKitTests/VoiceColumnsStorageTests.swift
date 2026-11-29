@@ -172,6 +172,97 @@ final class VoiceColumnsStorageTests: XCTestCase {
         XCTAssertEqual(strip.columns[60], 0)
     }
 
+    func testStripDrawsTheRowsTheTranscriptShows() async throws {
+        let fixture = try await seed()
+        var noise = TranscriptSegment(
+            meetingID: fixture.meeting.id, speakerID: fixture.me.id, channel: .microphone,
+            text: "…", startTime: 100, endTime: 150, isFinal: true)
+        try await store.save([noise])
+        let hidden = try await strip(fixture.meeting.id)
+        XCTAssertEqual(hidden.columns[120], silence, "the transcript hides a line without words")
+
+        noise.text = "ahora sí"
+        try await store.save([noise])
+        let dropped = try await cachedAt(fixture.meeting.id)
+        XCTAssertNil(dropped)
+        let shown = try await strip(fixture.meeting.id)
+        XCTAssertEqual(shown.columns[120], 1)
+    }
+
+    func testAMergedLineDrawsAsTheOneRowItBecomes() async throws {
+        let fixture = try await seed()
+        let tail = TranscriptSegment(
+            meetingID: fixture.meeting.id, speakerID: fixture.marta.id, channel: .system,
+            text: "y listo", startTime: 205, endTime: 210, isFinal: true)
+        try await store.save([tail])
+        _ = try await store.appendTranscriptCorrection(TranscriptCorrectionEvent(
+            meetingID: fixture.meeting.id, baseTranscriptRevision: fixture.meeting.transcriptRevision,
+            targetSegmentIDs: [fixture.segments[2].id, tail.id],
+            kind: .merge(replacementText: "vale y listo", language: nil),
+            sourceDeviceID: UUID(), createdAt: Date(timeIntervalSince1970: 10)))
+
+        let strip = try await strip(fixture.meeting.id)
+        XCTAssertEqual(strip.voices.map(\.talkSeconds), [100, 60])
+        XCTAssertEqual(strip.duration, 210)
+    }
+
+    func testV66DropsEveryCachedStripAndBriefAndWatchesWhatComposes() throws {
+        let database = try DatabaseQueue()
+        try StorageSchema.migrator().migrate(database, upTo: "v65")
+        let meeting = UUID().uuidString
+        let segment = UUID().uuidString
+        try database.write { db in
+            let now = Date()
+            try db.execute(
+                sql: """
+                    INSERT INTO meeting (id, title, startedAt, retention, createdAt, updatedAt)
+                    VALUES (?, 'Cached', ?, 'keep', ?, ?)
+                    """,
+                arguments: [meeting, now, now, now])
+            try db.execute(
+                sql: """
+                    INSERT INTO meetingVoiceColumns (meetingID, duration, columns, updatedAt)
+                    VALUES (?, 10, x'00', ?)
+                    """,
+                arguments: [meeting, now])
+            try db.execute(
+                sql: """
+                    INSERT INTO meetingBriefSource (eventID, eventStartAt, sourceMeetingID, preparedAt, linesBuiltAt)
+                    VALUES ('event', ?, ?, ?, ?)
+                    """,
+                arguments: [now, meeting, now, now])
+        }
+
+        try StorageSchema.migrator().migrate(database)
+
+        try database.write { db in
+            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meetingVoiceColumns"), 0)
+            XCTAssertEqual(
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meetingBriefSource WHERE linesBuiltAt IS NULL"), 1)
+            let now = Date()
+            try db.execute(
+                sql: """
+                    INSERT INTO segment
+                        (id, meetingID, channel, text, startTime, endTime, isFinal, createdAt, updatedAt)
+                    VALUES (?, ?, 'microphone', '…', 0, 10, 1, ?, ?)
+                    """,
+                arguments: [segment, meeting, now, now])
+            try db.execute(
+                sql: "INSERT INTO meetingVoiceColumns (meetingID, duration, columns, updatedAt) VALUES (?, 10, x'00', ?)",
+                arguments: [meeting, now])
+            try db.execute(sql: "UPDATE segment SET text = 'hola' WHERE id = ?", arguments: [segment])
+            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meetingVoiceColumns"), 0)
+            try db.execute(
+                sql: "INSERT INTO meetingVoiceColumns (meetingID, duration, columns, updatedAt) VALUES (?, 10, x'00', ?)",
+                arguments: [meeting, now])
+            try db.execute(sql: "UPDATE meetingBriefSource SET linesBuiltAt = ?", arguments: [now])
+            try db.execute(sql: "UPDATE segment SET confidence = 2 WHERE id = ?", arguments: [segment])
+            XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meetingVoiceColumns"), 0)
+            XCTAssertEqual(
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meetingBriefSource WHERE linesBuiltAt IS NULL"), 1)
+        }
+    }
+
     func testAudioLengthSetsTheTimeline() async throws {
         let fixture = try await seed()
         _ = try await store.voiceColumns(for: [fixture.meeting.id])
@@ -225,7 +316,7 @@ final class VoiceColumnsStorageTests: XCTestCase {
         let fixture = try await seed()
         let stored = try await strip(fixture.meeting.id)
         let detail = MeetingVoiceColumns(
-            speakers: [fixture.me, fixture.marta], segments: fixture.segments,
+            speakers: [fixture.me, fixture.marta], lines: fixture.segments,
             duration: 0, count: VoiceColumns.storedCount)
         XCTAssertEqual(detail, stored)
 

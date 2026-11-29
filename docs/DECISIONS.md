@@ -24073,3 +24073,41 @@ Review later's choices were written out in the inbox, To-dos, the margin and
 Radar's queue. `CommitmentReviewLaterMenu` draws them everywhere and
 `CommitmentReviewLater` owns the revisit dates; each surface keeps its own
 label and Dismiss placement.
+
+## D688 — One transcript projection for the transcript, strip, brief, search and cast
+
+The transcript, the voice strip, Today's brief, Ask's attribution and the
+meeting's cast each read a different version of a corrected meeting. Row
+composition lived in ApplicationKit's `ComposeTranscript`, which StorageKit
+cannot import, so storage rebuilt attribution with its own rules: a merged line
+with edited text was quoted with its pre-edit words, and a line without words
+counted toward the strip. The cast, the Voices table and Meeting health
+classified raw segments, so a speaker fix never moved talk time.
+
+`TranscriptRowComposition` in PortavozCore now owns row composition, with
+`TranscriptRow` as the row value (`MeetingTranscriptContent.Row` is an alias).
+ApplicationKit's `ComposeTranscript` wraps it with the raw or refined base,
+chapters and lineage. StorageKit reads every meeting through
+`TranscriptRowComposition.readableRows`: an invalid history still fails, and
+corrections that do not compose fall back to the accepted rows, as Meeting
+Detail does. The voice strip, brief lines, Ask's cited lines and Today's to-do
+attribution share that reader, and the structural search rows reuse the
+composer's split and merge rules. Search keeps its two narrow projections and
+their identities (D329, D334): rebuilding search from the whole composition
+would load every segment on each text edit. `MeetingReviewCore` composes once
+per load; its cast, Voices table and Meeting health use the composed rows, and
+the transcript reuses the same composition instead of composing again.
+
+Because text, channel and confidence now decide which rows compose, v66
+adds them to the strip's and the brief's segment triggers and empties every
+cached strip and brief once. A strip that cannot rebuild inside a correction
+write stays dropped instead of failing the write, and one unreadable meeting no
+longer drops the sources of every other to-do on Today.
+`voiceColumns(for:)` rebuilds missing strips ten meetings per write. Measured
+on a seeded 10 000-meeting library with 300 segments each (Debug build),
+the rebuild takes 1 000 writes and 114 s in the background, holding the writer
+106 ms at p50, 231 ms at p95 (inside the 250 ms interactive budget) and
+1.2 s at most, about 11 ms per meeting. The Library adapter's former 50 per
+write would hold it about half a second each time.
+`VoiceColumnsRebuildBenchmarkTests` keeps the run behind
+`PORTAVOZ_VOICE_COLUMNS_REBUILD_BENCHMARK=1`.

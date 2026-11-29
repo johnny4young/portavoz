@@ -44,42 +44,7 @@ public struct MeetingTranscriptLineage: Sendable, Equatable {
 /// retaining `sourceSegmentIDs`; SwiftUI therefore never needs to decide
 /// whether text is raw, refined, or composed.
 public struct MeetingTranscriptContent: Sendable, Equatable {
-    public struct Row: Sendable, Equatable, Identifiable {
-        public let id: UUID
-        public let sourceSegmentIDs: [UUID]
-        public let speakerID: SpeakerID?
-        public let channel: AudioChannel
-        public let text: String
-        public let language: String?
-        public let startTime: TimeInterval
-        public let endTime: TimeInterval
-        public let confidence: Double?
-        public let isFinal: Bool
-
-        public init(
-            id: UUID,
-            sourceSegmentIDs: [UUID],
-            speakerID: SpeakerID?,
-            channel: AudioChannel,
-            text: String,
-            language: String?,
-            startTime: TimeInterval,
-            endTime: TimeInterval,
-            confidence: Double?,
-            isFinal: Bool
-        ) {
-            self.id = id
-            self.sourceSegmentIDs = sourceSegmentIDs
-            self.speakerID = speakerID
-            self.channel = channel
-            self.text = text
-            self.language = language
-            self.startTime = startTime
-            self.endTime = endTime
-            self.confidence = confidence
-            self.isFinal = isFinal
-        }
-    }
+    public typealias Row = TranscriptRow
 
     public struct Chapter: Sendable, Equatable, Identifiable {
         public let startTime: TimeInterval
@@ -113,7 +78,7 @@ public struct MeetingTranscriptContent: Sendable, Equatable {
             baseMaterial: .unspecified)
     ) {
         self.baseTranscriptRevision = baseTranscriptRevision
-        self.rows = rows.sorted(by: Self.rowPrecedes)
+        self.rows = rows.sorted(by: Row.precedes)
         self.chapters = chapters.sorted {
             if $0.startTime != $1.startTime { return $0.startTime < $1.startTime }
             return $0.title < $1.title
@@ -151,19 +116,7 @@ public struct MeetingTranscriptContent: Sendable, Equatable {
         keepingSegmentIDs: Set<UUID> = []
     ) -> MeetingTranscriptContent {
         let segments = TranscriptContentPolicy.readableSegments(segments, keeping: keepingSegmentIDs)
-        let rows = segments.map { segment in
-            Row(
-                id: segment.id,
-                sourceSegmentIDs: [segment.id],
-                speakerID: segment.speakerID,
-                channel: segment.channel,
-                text: segment.text,
-                language: segment.language,
-                startTime: segment.startTime,
-                endTime: segment.endTime,
-                confidence: segment.confidence,
-                isFinal: segment.isFinal)
-        }
+        let rows = segments.map(Row.init(segment:))
         let chapters = ChapterExtractor.chapters(from: segments).map { chapter in
             Chapter(
                 startTime: chapter.startTime,
@@ -261,12 +214,6 @@ public struct MeetingTranscriptContent: Sendable, Equatable {
 
         return search(node: 1, lower: 0, upper: maximumEndTreeLeafCount)
     }
-
-    private static func rowPrecedes(_ lhs: Row, _ rhs: Row) -> Bool {
-        if lhs.startTime != rhs.startTime { return lhs.startTime < rhs.startTime }
-        if lhs.endTime != rhs.endTime { return lhs.endTime < rhs.endTime }
-        return lhs.id.uuidString < rhs.id.uuidString
-    }
 }
 
 /// Small value state for cross-section evidence navigation. It stores no
@@ -333,7 +280,7 @@ public struct MeetingTranscriptSourceMap: Sendable, Equatable {
     public init(rows: [MeetingTranscriptContent.Row]) {
         var rowsBySourceID: [UUID: [Location]] = [:]
         var sourcesByRowID: [UUID: [UUID]] = [:]
-        for row in rows.sorted(by: Self.rowPrecedes) {
+        for row in rows.sorted(by: TranscriptRow.precedes) {
             sourcesByRowID[row.id] = row.sourceSegmentIDs
             let location = Location(
                 rowID: row.id,
@@ -383,14 +330,5 @@ public struct MeetingTranscriptSourceMap: Sendable, Equatable {
         if timestamp < location.startTime { return location.startTime - timestamp }
         if timestamp > location.endTime { return timestamp - location.endTime }
         return 0
-    }
-
-    private static func rowPrecedes(
-        _ lhs: MeetingTranscriptContent.Row,
-        _ rhs: MeetingTranscriptContent.Row
-    ) -> Bool {
-        if lhs.startTime != rhs.startTime { return lhs.startTime < rhs.startTime }
-        if lhs.endTime != rhs.endTime { return lhs.endTime < rhs.endTime }
-        return lhs.id.uuidString < rhs.id.uuidString
     }
 }

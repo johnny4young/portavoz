@@ -205,10 +205,10 @@ extension VoiceCast {
 
     /// A finished meeting's cast, ranked by attributed talk. Members are
     /// passed in first-heard order, so a hue clash goes to whoever spoke first.
-    public init(speakers: [Speaker], segments: [TranscriptSegment]) {
+    public init<Line: AttributedTranscriptLine>(speakers: [Speaker], lines: [Line]) {
         var seconds: [SpeakerID: TimeInterval] = [:]
         var firstHeard: [SpeakerID: TimeInterval] = [:]
-        for segment in segments where segment.endTime > segment.startTime {
+        for segment in lines where segment.endTime > segment.startTime {
             guard let id = segment.speakerID else { continue }
             seconds[id, default: 0] += segment.endTime - segment.startTime
             firstHeard[id] = min(firstHeard[id] ?? segment.startTime, segment.startTime)

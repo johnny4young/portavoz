@@ -22,7 +22,7 @@ extension AppServices: LibraryModelClient {
             openItems: store.observeLibraryOpenItems(),
             trash: store.observeLibraryTrash(),
             storeVoiceColumns: { ids in
-                // Chunked so filling an upgraded library never holds the writer for long.
+                // The store bounds each write; chunks let a closed library stop early.
                 for start in stride(from: 0, to: ids.count, by: 50) where !Task.isCancelled {
                     _ = try? await store.voiceColumns(for: Array(ids[start..<min(ids.count, start + 50)]))
                 }

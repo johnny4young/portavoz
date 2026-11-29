@@ -108,7 +108,7 @@ private extension TranscriptStructuralSearchProjection {
             guard correction.targetSegmentIDs.count == 1,
                   let sourceID = correction.targetSegmentIDs.first,
                   let source = segmentByID[sourceID],
-                  splitIsValid(parts, inside: source)
+                  TranscriptRowComposition.splitIsValid(parts, inside: source)
             else { return nil }
             return parts.map { part in
                 TranscriptStructuralSearchRow(
@@ -128,17 +128,15 @@ private extension TranscriptStructuralSearchProjection {
                 segmentByID: segmentByID,
                 indexByID: indexByID)
             else { return nil }
-            let candidateLanguage = targets[0].language
-            let commonLanguage = targets.allSatisfy {
-                $0.language == candidateLanguage
-            } ? candidateLanguage : nil
+            let reading = TranscriptRowComposition.mergedReading(
+                targets, replacementText: replacementText, language: replacementLanguage)
             return [TranscriptStructuralSearchRow(
                 resultID: correction.id,
                 correctionID: correction.id,
                 sourceSegmentIDs: targets.map(\.id),
                 kind: .merge,
-                text: replacementText ?? targets.map(\.text).joined(separator: " "),
-                language: replacementLanguage ?? commonLanguage,
+                text: reading.text,
+                language: reading.language,
                 startTime: targets[0].startTime,
                 endTime: targets[targets.count - 1].endTime,
                 updatedAt: correction.updatedAt)]
@@ -167,27 +165,6 @@ private extension TranscriptStructuralSearchProjection {
         }
     }
 
-    static func splitIsValid(
-        _ parts: [TranscriptCorrectionPart],
-        inside source: TranscriptSegment
-    ) -> Bool {
-        guard parts.count >= 2,
-              Set(parts.map(\.id)).count == parts.count
-        else { return false }
-        var priorEnd = source.startTime
-        for part in parts {
-            guard TranscriptContentPolicy.hasLexicalContent(part.text),
-                  part.startTime.isFinite,
-                  part.endTime.isFinite,
-                  part.startTime == priorEnd,
-                  part.endTime > part.startTime,
-                  part.endTime <= source.endTime
-            else { return false }
-            priorEnd = part.endTime
-        }
-        return priorEnd == source.endTime
-    }
-
     static func mergedTargets(
         _ targetIDs: [UUID],
         segmentByID: [UUID: TranscriptSegment],
@@ -200,12 +177,6 @@ private extension TranscriptStructuralSearchProjection {
               indices == Array(indices[0]...indices[indices.count - 1])
         else { return nil }
         let targets = targetIDs.compactMap { segmentByID[$0] }
-        guard Set(targets.map(\.speakerID)).count == 1,
-              Set(targets.map(\.channel)).count == 1,
-              zip(targets, targets.dropFirst()).allSatisfy({ pair in
-                  pair.0.endTime <= pair.1.startTime
-              })
-        else { return nil }
-        return targets
+        return TranscriptRowComposition.mergeTargetsAreCompatible(targets) ? targets : nil
     }
 }

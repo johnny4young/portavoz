@@ -364,6 +364,63 @@ final class MeetingBriefLinesStorageTests: XCTestCase {
         XCTAssertEqual(refined.people[0].lines.map(\.text), ["esto es lo que dijo otra persona"])
     }
 
+    func testAMergedLineWithEditedTextIsQuotedAsTheTranscriptReadsIt() async throws {
+        let meeting = Meeting(title: "Weekly sync", startedAt: base, endedAt: base.addingTimeInterval(600))
+        try await store.save(meeting)
+        let marta = Speaker(meetingID: meeting.id, label: "S1", displayName: "Marta")
+        try await store.save([marta])
+        let first = TranscriptSegment(
+            meetingID: meeting.id, speakerID: marta.id, channel: .system,
+            text: "We should ship the onboarding", startTime: 0, endTime: 10, isFinal: true)
+        let second = TranscriptSegment(
+            meetingID: meeting.id, speakerID: marta.id, channel: .system,
+            text: "before the quarter ends", startTime: 12, endTime: 20, isFinal: true)
+        try await store.save([first, second])
+        let merged = "We should ship the new onboarding before the quarter ends"
+        _ = try await store.appendTranscriptCorrections([TranscriptCorrectionEvent(
+            meetingID: meeting.id, baseTranscriptRevision: meeting.transcriptRevision,
+            targetSegmentIDs: [first.id, second.id], kind: .merge(replacementText: merged, language: nil),
+            sourceDeviceID: UUID(), createdAt: Date(timeIntervalSince1970: 10))])
+        try await store.recordMeetingBriefSource(
+            eventID: eventID, eventStartAt: eventStart, sourceMeetingID: meeting.id, at: base)
+
+        let quotes = try await read().people.first?.lines
+
+        XCTAssertEqual(quotes?.map(\.text), [merged])
+        XCTAssertEqual(quotes?.map(\.segmentID), [first.id])
+        XCTAssertEqual(quotes?.map(\.time), [0])
+    }
+
+    func testACommitmentCitingAnyLineOfAMergeTakesThatLinesPlace() async throws {
+        let meeting = Meeting(title: "Weekly sync", startedAt: base, endedAt: base.addingTimeInterval(600))
+        try await store.save(meeting)
+        let marta = Speaker(meetingID: meeting.id, label: "S1", displayName: "Marta")
+        try await store.save([marta])
+        let first = TranscriptSegment(
+            meetingID: meeting.id, speakerID: marta.id, channel: .system,
+            text: "I will write the migration plan", startTime: 0, endTime: 10, isFinal: true)
+        let second = TranscriptSegment(
+            meetingID: meeting.id, speakerID: marta.id, channel: .system,
+            text: "and share it tomorrow morning", startTime: 12, endTime: 20, isFinal: true)
+        try await store.save([first, second])
+        _ = try await store.appendTranscriptCorrections([TranscriptCorrectionEvent(
+            meetingID: meeting.id, baseTranscriptRevision: meeting.transcriptRevision,
+            targetSegmentIDs: [first.id, second.id], kind: .merge(replacementText: nil, language: nil),
+            sourceDeviceID: UUID(), createdAt: Date(timeIntervalSince1970: 10))])
+        let item = ActionItem(text: "Share the migration plan", ownerSpeakerID: marta.id)
+        _ = try await store.saveSummary(SummaryDraft(
+            meetingID: meeting.id, recipeID: Recipe.general.id, language: "en", markdown: "Summary.",
+            actionItems: [item],
+            actionItemEvidence: [SummaryActionItemEvidence(actionItemID: item.id, evidenceSegmentIDs: [second.id])]))
+        try await store.recordMeetingBriefSource(
+            eventID: eventID, eventStartAt: eventStart, sourceMeetingID: meeting.id, at: base)
+
+        let lines = try await read().people.first?.lines
+
+        XCTAssertEqual(lines?.map(\.kind), [.commitment], "the merged line is already the commitment's evidence")
+        XCTAssertEqual(lines?.map(\.segmentID), [second.id])
+    }
+
     func testARenamedSpeakerReadsWithTheNewName() async throws {
         let fixture = try await seed()
         try await record(fixture)

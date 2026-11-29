@@ -7,9 +7,9 @@ extension MeetingStore {
         /// Live speakers with attributed speech, most talkative first.
         var speakers: [SpeakerID] = []
         var spoken: [SpeakerID: [MeetingBriefLines.Spoken]] = [:]
-        /// Who an accepted segment reads as, and when it starts.
+        /// Who an accepted segment reads as, and when its first row starts.
         var segments: [UUID: (speaker: SpeakerID, start: TimeInterval)] = [:]
-        /// Who each readable line reads as, split parts by their own ID.
+        /// Who each readable row reads as, by row ID.
         var lines: [UUID: SpeakerID] = [:]
         /// Every effective split part, heard or not.
         var splitParts: Set<UUID> = []
@@ -29,62 +29,35 @@ extension MeetingStore {
             speakers: transcript.speakers, tracked: tracked, spoken: transcript.spoken)
     }
 
-    /// Accepted segments of live speakers with the effective corrections
-    /// applied, the attribution the voice strip draws.
+    /// The readable rows of live speakers, the reading Meeting Detail and the
+    /// voice strip share.
     static func readableTranscript(
         in db: Database, for meetingID: MeetingID
     ) throws -> AttributedTranscript {
-        let key = meetingID.rawValue.uuidString
-        guard let revision = try Int.fetchOne(
-            db, sql: "SELECT transcriptRevision FROM meeting WHERE id = ? AND deletedAt IS NULL",
-            arguments: [key])
-        else { return AttributedTranscript() }
-        let history = try fetchTranscriptCorrectionHistory(meetingID: meetingID, in: db)
-        let corrections = try TranscriptCorrectionPolicy.effectiveCorrections(
-            in: history, meetingID: meetingID, baseTranscriptRevision: revision)
-        let replacements = Dictionary(
-            SegmentCorrectedTextProjection.activeReplacements(
-                history: history, meetingID: meetingID, baseTranscriptRevision: revision
-            ).map { ($0.segmentID, $0.text) },
-            uniquingKeysWith: { first, _ in first })
-        var texts: [UUID: String] = [:]
-        var accepted: [VoiceColumns.Line] = []
-        for row in try Row.fetchAll(
-            db,
-            sql: """
-                SELECT id, speakerID, text, startTime, endTime FROM segment
-                WHERE deletedAt IS NULL AND isFinal = 1 AND meetingID = ?
-                """,
-            arguments: [key]) {
-            let id = try PersistedIdentity.required(row["id"], table: "segment", column: "id")
-            let speaker = try PersistedIdentity.optional(
-                row["speakerID"], table: "segment", column: "speakerID")
-            texts[id] = replacements[id] ?? row["text"]
-            accepted.append(VoiceColumns.Line(
-                id: id, speaker: speaker.map(SpeakerID.init(rawValue:)),
-                start: row["startTime"], end: row["endTime"]))
+        guard let rows = try readableRows(in: db, for: [meetingID])[meetingID] else {
+            return AttributedTranscript()
         }
         let live = Set(try String.fetchAll(
             db, sql: "SELECT id FROM speaker WHERE deletedAt IS NULL AND meetingID = ?",
-            arguments: [key]).compactMap(UUID.init(uuidString:)))
+            arguments: [meetingID.rawValue.uuidString]).compactMap(UUID.init(uuidString:)))
         var transcript = AttributedTranscript()
-        for correction in corrections {
-            if case .split(let parts) = correction.kind { transcript.splitParts.formUnion(parts.map(\.id)) }
-        }
+        // Only a split gives one accepted segment several rows.
+        let rowsPerSource = Dictionary(rows.flatMap(\.sourceSegmentIDs).map { ($0, 1) }, uniquingKeysWith: +)
+        transcript.splitParts = Set(rows.filter { row in
+            row.sourceSegmentIDs.count == 1 && rowsPerSource[row.sourceSegmentIDs[0], default: 0] > 1
+        }.map(\.id))
         var talk: [SpeakerID: (seconds: TimeInterval, firstHeard: TimeInterval)] = [:]
-        let attributed = VoiceColumns.attributedLines(lines: accepted, corrections: corrections)
-            .filter { live.contains($0.speaker.rawValue) && $0.start.isFinite }
-            .sorted { ($0.start, $0.id.uuidString) < ($1.start, $1.id.uuidString) }
-        for line in attributed {
-            let seconds = line.end.isFinite && line.end > line.start ? line.end - line.start : 0
-            let known = talk[line.speaker]
-            talk[line.speaker] = ((known?.seconds ?? 0) + seconds, known?.firstHeard ?? line.start)
-            transcript.spoken[line.speaker, default: []].append(MeetingBriefLines.Spoken(
-                segmentID: line.segmentID,
-                text: line.partText ?? texts[line.id] ?? "", start: line.start))
-            transcript.lines[line.id] = line.speaker
-            if let segment = line.segmentID, transcript.segments[segment] == nil {
-                transcript.segments[segment] = (line.speaker, line.start)
+        for row in rows where row.startTime.isFinite {
+            guard let speaker = row.speakerID, live.contains(speaker.rawValue) else { continue }
+            let seconds = row.endTime.isFinite && row.endTime > row.startTime ? row.endTime - row.startTime : 0
+            let known = talk[speaker]
+            talk[speaker] = ((known?.seconds ?? 0) + seconds, known?.firstHeard ?? row.startTime)
+            transcript.spoken[speaker, default: []].append(MeetingBriefLines.Spoken(
+                segmentID: row.sourceSegmentIDs.first, text: row.text, start: row.startTime,
+                sourceSegmentIDs: row.sourceSegmentIDs))
+            transcript.lines[row.id] = speaker
+            for segment in row.sourceSegmentIDs where transcript.segments[segment] == nil {
+                transcript.segments[segment] = (speaker, row.startTime)
             }
         }
         transcript.speakers = talk

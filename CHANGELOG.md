@@ -90,6 +90,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## November 29, 2026
+
+- **✍️ Your edits reach the whole meeting** — fix who said a line, or merge and reword two lines, and the Voices table, Meeting health, voice strips, Today's brief quotes and Ask now read the meeting exactly as you corrected it.
+
 ## November 28, 2026
 
 - **👤 The right owner on every to-do** — a commitment you hand to someone who wasn't in the meeting now names them on its card, and a suggestion only names an owner when that voice is someone you've confirmed, the same one the Confirm sheet picks.

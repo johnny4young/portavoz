@@ -17,9 +17,9 @@ final class MeetingVoiceTableTests: XCTestCase {
             segment(marta.id, 30, 36),
             segment(nil, 40, 41)
         ]
-        let cast = VoiceCast(speakers: [me, marta, silent], segments: segments)
+        let cast = VoiceCast(speakers: [me, marta, silent], lines: segments)
 
-        let table = MeetingVoiceTable(cast: cast, segments: segments, meetingLength: 60)
+        let table = MeetingVoiceTable(cast: cast, lines: segments, meetingLength: 60)
 
         XCTAssertEqual(table.rows.map(\.speakerID), [marta.id, me.id], "a voice that never spoke has no row")
         XCTAssertTrue(table.others.isEmpty)
@@ -37,9 +37,9 @@ final class MeetingVoiceTableTests: XCTestCase {
             start += 10
             segments.append(segment(speaker.id, start, start + Double(20 - index)))
         }
-        let cast = VoiceCast(speakers: [me] + remotes, segments: segments)
+        let cast = VoiceCast(speakers: [me] + remotes, lines: segments)
 
-        let table = MeetingVoiceTable(cast: cast, segments: segments)
+        let table = MeetingVoiceTable(cast: cast, lines: segments)
 
         XCTAssertEqual(table.rows.count, 6)
         XCTAssertEqual(table.others.map(\.speakerID), Array(remotes.suffix(6).map(\.id)))
@@ -54,7 +54,7 @@ final class MeetingVoiceTableTests: XCTestCase {
         let marta = Speaker(meetingID: meeting, label: "S1", displayName: "Marta")
         let segments = [segment(marta.id, 0, 10), segment(marta.id, 100, 110)]
         let table = MeetingVoiceTable(
-            cast: VoiceCast(speakers: [marta], segments: segments), segments: segments, meetingLength: 220)
+            cast: VoiceCast(speakers: [marta], lines: segments), lines: segments, meetingLength: 220)
         let timeline = PlaybackTimeline(duration: 110, speech: segments.map { $0.startTime...$0.endTime })
 
         XCTAssertEqual(table.axis(playback: nil).fraction(at: 110), 0.5, accuracy: 1e-9)
@@ -82,7 +82,7 @@ final class MeetingVoiceTableTests: XCTestCase {
             segment(other.id, 30, 32), segment(speaker.id, 40, 42)
         ]
         let table = MeetingVoiceTable(
-            cast: VoiceCast(speakers: [speaker, other], segments: segments), segments: segments)
+            cast: VoiceCast(speakers: [speaker, other], lines: segments), lines: segments)
         let row = try XCTUnwrap(table.rows.first { $0.speakerID == speaker.id })
 
         XCTAssertEqual(row.nextTurn(after: -.infinity), 5)
@@ -101,7 +101,7 @@ final class MeetingVoiceTableTests: XCTestCase {
             segment(bruno.id, 12, 15), segment(marta.id, 15, 18)
         ]
         let table = MeetingVoiceTable(
-            cast: VoiceCast(speakers: [marta, bruno], segments: segments), segments: segments)
+            cast: VoiceCast(speakers: [marta, bruno], lines: segments), lines: segments)
         let row = try XCTUnwrap(table.rows.first { $0.speakerID == marta.id })
 
         XCTAssertEqual(row.turns, [0...12, 15...18], "a monologue split into sentences is one turn")
@@ -110,7 +110,7 @@ final class MeetingVoiceTableTests: XCTestCase {
 
     func testAMeetingWithoutAttributedSpeechHasNoRows() {
         let table = MeetingVoiceTable(
-            cast: VoiceCast(members: [], ordering: .talkShare), segments: [segment(nil, 0, 3)])
+            cast: VoiceCast(members: [], ordering: .talkShare), lines: [segment(nil, 0, 3)])
 
         XCTAssertTrue(table.isEmpty)
         XCTAssertEqual(table.duration, 0)

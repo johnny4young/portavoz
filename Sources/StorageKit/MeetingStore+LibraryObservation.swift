@@ -33,7 +33,8 @@ extension MeetingStore {
     /// and recompute every voice strip — the more of the library was being
     /// indexed, the more often it happened.
     static let librarySegmentRegion = SQLRequest<Row>(sql: """
-        SELECT meetingID, speakerID, deletedAt, startTime, endTime, isFinal FROM segment
+        SELECT meetingID, speakerID, channel, text, confidence, deletedAt, startTime, endTime, isFinal
+        FROM segment
         """)
 
     /// The `segment` columns full-text search reads. `text` is included, so an
