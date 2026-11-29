@@ -2983,6 +2983,12 @@ Disposable launches isolate auxiliary sensitive state as well as SQLite:
 Settings and Meeting Detail never inspect the host participant-voice gallery
 or its Keychain key while `-use-temp-store` is active.
 
+On hosted macOS 26, SwiftUI hit-testing can lag the pointer. A test reopens a
+`Menu` only after the previous menu has gone (`waitForDisappearance`), retries a
+dropped menu click a bounded number of times, and never hovers a `Menu` before
+clicking it, which can stop it opening. After scrolling a long page, the
+reveal helper moves the pointer so hit-testing follows the new geometry.
+
 `scripts/ui_test_scope.py` is the executable PR-impact policy for the UI
 catalog, and `scripts/ui_test_catalog.py` holds its data: tests by feature scope,
 canaries, the harness self-test and dependency owners. No path selects the complete
