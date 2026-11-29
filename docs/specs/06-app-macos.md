@@ -2401,7 +2401,9 @@ rest), truncated before the next tick and left out when under 32 pt fit;
 clicking one seeks to the chapter, and the titles are hidden from VoiceOver
 because Marginalia's chapter list is the accessible jump. Click or drag on the
 strip seeks; the strip is one adjustable element, "Playback position"
-(`player-strip`), valued with the clock and stepping 10 s. While Only my
+(`player-strip`), valued with the clock and stepping 10 s. Until AVPlayer
+finishes a seek, its time observer leaves the playhead on the seek target, so
+a paused click or an audio reload never snaps back to the old position. While Only my
 voice or a Voices-table Only plays one voice, the strip draws only that voice
 and playback skips the rest plus the dead time inside that voice's turns, so a
 focus never plays silence even with Skip silence off (D689).
