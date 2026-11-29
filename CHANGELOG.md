@@ -4,6 +4,18 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## 2.2.0 — November 29, 2026
+
+**Who said it, everywhere.**
+
+- **🗒️ Notes in the margin** — each decision and commitment sits beside the transcript line that produced it, with who asked, who owns it and when it's due; the margin splits into Marginalia, Apuntador and People, and your edits to the transcript reach the Voices table, strips, brief and Ask.
+- **🎙️ Recording as a live stage** — a big clock, who is speaking now, a strip of who spoke when up to a red "now" edge, Apuntador beside the voices, and a footer naming your microphone, call-safe capture and language; the menu bar shows the live meeting too.
+- **📞 One-click "Record call?"** — Portavoz notices a call starting in Zoom, Teams, Slack, Discord, Webex, FaceTime or a browser, even without a calendar event, and offers a calm banner to start recording.
+- **🗣️ Ask answers with who said it** — an answer reads like a page, with who said each quote, when, and a Play moment button, plus follow-up questions ready above the composer.
+- **📅 Radar by due date** — To review opens on columns from Overdue through next week, and each suggestion says who said it and who owns it, ready to confirm without leaving Radar.
+- **⌨️ Back, forward and the keyboard everywhere** — ⌘[ and ⌘] step between Today, Ask, Insights, Radar and your meetings, arrow keys walk tab rows, and every icon-only control speaks to VoiceOver.
+- **⚡ Faster, lighter, safer** — instant launch and faster search in big libraries, less memory on long meetings, recording that recovers instead of stalling, owner-only files and HTTPS for external models.
+
 ## 2.1.0 — November 22, 2026
 
 **Voices first, on paper.**
