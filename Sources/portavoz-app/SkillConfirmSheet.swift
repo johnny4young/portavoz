@@ -37,9 +37,8 @@ struct SkillConfirmSheet: View {
         preview
         capabilities
         if let failure {
-            Label(failure, systemImage: PVSymbol.error)
+            PVStatusLabel(failure, status: .error)
                 .font(.callout)
-                .foregroundStyle(PVDesign.caution)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("skill-confirm-error")
         }
@@ -72,18 +71,15 @@ struct SkillConfirmSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             switch result {
             case .gistPublished(let url):
-                Label(L10n.text("Gist published"), systemImage: PVSymbol.success)
+                PVStatusLabel(L10n.text("Gist published"), status: .success)
                     .font(.headline)
-                    .foregroundStyle(PVDesign.ok)
                     .accessibilityIdentifier("gist-result-title")
                 gistResultURL(url)
                 gistResultActions(outputURL: url)
             case .gistOutcomeUnknown(let outputURL, let message):
-                Label(
-                    L10n.text("Publication outcome unknown — check GitHub"),
-                    systemImage: PVSymbol.error)
+                PVStatusLabel(
+                    L10n.text("Publication outcome unknown — check GitHub"), status: .error)
                     .font(.headline)
-                    .foregroundStyle(PVDesign.caution)
                     .accessibilityIdentifier("gist-result-title")
                 Text(message)
                     .font(.callout)
@@ -159,7 +155,7 @@ struct SkillConfirmSheet: View {
                 }
                 .frame(maxHeight: 220)
                 .padding(10)
-                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 7))
+                .pvWell()
                 if target.offer.kind == .emailRecapDraft {
                     Label(
                         emailRecipientPolicy,
@@ -195,9 +191,7 @@ struct SkillConfirmSheet: View {
                 ReadOnlySkillDocumentText(text: draft.markdown)
                 .frame(maxHeight: 220)
                 .padding(10)
-                .background(
-                    .quaternary.opacity(0.4),
-                    in: RoundedRectangle(cornerRadius: 7))
+                .pvWell()
                 Label(
                     gistBoundary,
                     systemImage: PVSymbol.privacy)
@@ -221,7 +215,7 @@ struct SkillConfirmSheet: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 7))
+            .pvWell()
         }
     }
 
@@ -253,11 +247,7 @@ struct SkillConfirmSheet: View {
 
     private func capabilityChip(_ label: String) -> some View {
         Text(label)
-            .font(.caption2)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(PVDesign.accent.opacity(0.12), in: Capsule())
-            .foregroundStyle(PVDesign.accent)
+            .pvNeutralChip()
     }
 
     private var title: String {

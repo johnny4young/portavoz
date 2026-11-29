@@ -42,7 +42,7 @@ struct SettingsSidebar: View {
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 7)
-        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 7))
+        .background(PVDesign.line, in: RoundedRectangle(cornerRadius: 7))
         .padding(.horizontal, 10)
         .padding(.top, 10)
     }

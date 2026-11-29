@@ -181,7 +181,7 @@ struct RecordingProactiveAssistView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
     }
 
     private func suggestionCard(
@@ -311,7 +311,7 @@ struct RecordingNextQuestionCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
     }
 }
 

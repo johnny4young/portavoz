@@ -96,7 +96,7 @@ extension XCUIApplication {
     /// The host may be either appearance; the dark flag is honoured only by
     /// the disposable store.
     static func appearanceArguments(dark: Bool) -> [String] {
-        dark ? ["-seed-dark-appearance"] : ["-AppleInterfaceStyle", "Light"]
+        dark ? ["-seed-dark-appearance"] : ["-seed-light-appearance"]
     }
 
     @MainActor

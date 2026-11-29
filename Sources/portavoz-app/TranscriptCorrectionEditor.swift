@@ -57,9 +57,8 @@ struct TranscriptCorrectionEditor: View {
             originalEvidence
             history
             if let operationError {
-                Label(operationError, systemImage: PVSymbol.warning)
+                PVStatusLabel(operationError, status: .warning)
                     .font(.callout)
-                    .foregroundStyle(PVDesign.caution)
                     .accessibilityIdentifier("transcript-correction-error")
             }
             Spacer(minLength: 0)
@@ -91,7 +90,7 @@ struct TranscriptCorrectionEditor: View {
                 .focused($textEditorFocused)
                 .frame(minHeight: 110)
                 .padding(8)
-                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                .pvWell()
                 .accessibilityLabel("Corrected transcript text")
                 .accessibilityIdentifier("transcript-correction-text")
                 .disabled(context.hasStructuralCorrection || isSaving)

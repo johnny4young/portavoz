@@ -8,9 +8,8 @@ struct CommitmentReminderStatusCard: View {
     /// The explanation lives in the tooltip and the accessibility value.
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            Label(statusTitle, systemImage: statusIcon)
+            PVStatusLabel(statusTitle, status: status)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(statusColor)
                 .lineLimit(1)
                 .accessibilityValue(Text(statusDescription))
                 .help(statusDescription)
@@ -19,7 +18,7 @@ struct CommitmentReminderStatusCard: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(statusColor.opacity(0.10), in: Capsule())
+        .background(status.tint.opacity(0.10), in: Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("commitment-reminder-card")
         .onReceive(NotificationCenter.default.publisher(
@@ -84,9 +83,8 @@ private extension CommitmentReminderStatusCard {
                 .controlSize(.small)
                 .accessibilityIdentifier("commitment-reminder-reconciling")
         } else {
-            Label("On", systemImage: PVSymbol.success)
+            PVStatusLabel("On", status: .success)
                 .font(.caption.bold())
-                .foregroundStyle(PVDesign.ok)
                 .accessibilityIdentifier("commitment-reminder-enabled")
         }
     }
@@ -115,17 +113,13 @@ private extension CommitmentReminderStatusCard {
         }
     }
 
-    var statusIcon: String {
-        if model.state.phase == .failed { return PVSymbol.error }
+    var status: PVStatus {
+        if model.state.phase == .failed { return .error }
         return switch model.state.permission {
-        case .unknown, .notDetermined: "bell.badge"
-        case .denied: "bell.slash.fill"
-        case .enabled: "bell.fill"
+        case .unknown, .notDetermined: .attention("bell.badge")
+        case .denied: .attention("bell.slash.fill")
+        case .enabled: .done("bell.fill")
         }
     }
 
-    var statusColor: Color {
-        model.state.phase != .failed && model.state.permission == .enabled
-            ? PVDesign.ok : PVDesign.caution
-    }
 }

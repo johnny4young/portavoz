@@ -94,7 +94,7 @@ struct MirrorCard: View {
         }
         .frame(maxWidth: .infinity, minHeight: 62, alignment: .topLeading)
         .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
     }
 
     private func percent(_ fraction: Double) -> String {

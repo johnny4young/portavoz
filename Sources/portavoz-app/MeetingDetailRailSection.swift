@@ -252,9 +252,7 @@ struct MeetingDetailCompanionSection: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    .quaternary.opacity(0.4),
-                    in: RoundedRectangle(cornerRadius: 10))
+                .pvCardSurface()
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("detail-apuntador-section")
             }

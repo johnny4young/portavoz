@@ -25,9 +25,8 @@ struct MenuBarBriefConfirmSheet: View {
             .accessibilityIdentifier("menu-bar-brief-preview")
             capabilities
             if let failure {
-                Label(failure, systemImage: PVSymbol.error)
+                PVStatusLabel(failure, status: .error)
                     .font(.callout)
-                    .foregroundStyle(PVDesign.caution)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("menu-bar-brief-confirm-error")
             }
@@ -82,11 +81,7 @@ struct MenuBarBriefConfirmSheet: View {
         id: String
     ) -> some View {
         Text(label)
-            .font(.caption2)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(PVDesign.accent.opacity(0.12), in: Capsule())
-            .foregroundStyle(PVDesign.accent)
+            .pvNeutralChip()
             .accessibilityIdentifier("menu-bar-brief-capability-\(id)")
     }
 }
@@ -99,9 +94,8 @@ struct MenuBarPreparedBriefSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Brief ready", systemImage: PVSymbol.success)
+            PVStatusLabel("Brief ready", status: .success)
                 .font(.headline)
-                .foregroundStyle(PVDesign.ok)
             ScrollView {
                 MeetingBriefArtifactView(
                     brief: brief,

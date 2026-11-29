@@ -148,7 +148,7 @@ struct MeetingVoicesTable<Trailing: View>: View {
         .foregroundStyle(PVDesign.ink3)
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
-        .background(.quaternary.opacity(0.6), in: Capsule())
+        .background(PVDesign.line, in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
     }

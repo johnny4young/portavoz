@@ -82,7 +82,7 @@ struct RecordingCompanionCardsView: View {
         .buttonStyle(.plain)
         .padding(.vertical, 5)
         .padding(.horizontal, 10)
-        .background(.quaternary.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
+        .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
         .accessibilityIdentifier("recording-companion-folded-\(identity)")
     }
 

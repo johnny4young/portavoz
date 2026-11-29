@@ -161,13 +161,8 @@ struct RecordingHUDView: View {
                         .accessibilityIdentifier("recording-hud-call-ended")
                 }
                 if controller.systemCaptureHealth != .healthy {
-                    Label {
-                        Text(hudCaptureHealthMessage)
-                    } icon: {
-                        Image(systemName: hudCaptureHealthIcon)
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(hudCaptureHealthColor)
+                    PVStatusLabel(hudCaptureHealthMessage, status: controller.systemCaptureHealth.status)
+                        .font(.caption2.weight(.semibold))
                     .accessibilityIdentifier("recording-hud-system-capture-health")
                 }
             }
@@ -233,17 +228,6 @@ struct RecordingHUDView: View {
         return L10n.text(controller.systemCaptureHealth.compactStatusMessageKey)
     }
 
-    private var hudCaptureHealthIcon: String {
-        switch controller.systemCaptureHealth {
-        case .recovered: PVSymbol.success
-        case .failed: PVSymbol.error
-        case .healthy, .stalled, .recovering: PVSymbol.warning
-        }
-    }
-
-    private var hudCaptureHealthColor: Color {
-        controller.systemCaptureHealth == .recovered ? PVDesign.ok : PVDesign.caution
-    }
 }
 
 /// The only reader of the 20 Hz level in the HUD, behind an overlay so a

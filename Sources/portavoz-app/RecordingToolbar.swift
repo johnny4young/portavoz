@@ -163,7 +163,7 @@ private struct RecordingLevelMeter: View {
             .help(L10n.text(controller.micMuted
                     ? "Your mic is muted for Portavoz" : "Mute your mic for Portavoz"))
             Capsule()
-                .fill(.quaternary)
+                .fill(PVDesign.line)
                 .frame(width: 90, height: 5)
                 .overlay { RecordingLevelMeterFill(controller: controller) }
                 .opacity(controller.micMuted ? 0.4 : 1)

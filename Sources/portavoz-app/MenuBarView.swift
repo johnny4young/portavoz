@@ -149,9 +149,8 @@ struct MenuBarContent: View {
                 .accessibilityIdentifier("menu-bar-brief-dismiss")
                 .help("Don't suggest a brief for this event again")
             } else if model.state.preparedEventID == event.id {
-                Label("Brief prepared", systemImage: PVSymbol.success)
+                PVStatusLabel("Brief prepared", status: .success)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(PVDesign.ok)
                     .accessibilityIdentifier("menu-bar-brief-prepared")
             }
             // One recording at a time: the next meeting records once this one stops.

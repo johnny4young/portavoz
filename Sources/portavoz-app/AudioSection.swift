@@ -38,7 +38,7 @@ struct AudioSection: View {
                 Label("Call-safe capture", systemImage: "checkmark.shield")
                 Spacer()
                 Text("Always on")
-                    .foregroundStyle(PVDesign.ok)
+                    .foregroundStyle(PVStatus.Tone.done.tint)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings-call-safe-capture")

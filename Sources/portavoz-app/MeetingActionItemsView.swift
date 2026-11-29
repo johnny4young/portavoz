@@ -81,11 +81,7 @@ struct MeetingActionItemsView: View {
         let canConfirm = candidate.evidence.status == .current && !candidate.evidence.segments.isEmpty
         return HStack(spacing: 6) {
             Text("Suggested")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(PVDesign.accent)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(PVDesign.accent.opacity(0.12), in: Capsule())
+                .pvNeutralChip()
             Button("Review and confirm…") {
                 editingCandidate = candidate
             }

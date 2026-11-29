@@ -86,9 +86,7 @@ struct AskTopicDecisionChangesView: View {
             }
         }
         .padding(12)
-        .background(
-            .quaternary.opacity(0.35),
-            in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
     }
 
     private func orderedCitations(

@@ -137,7 +137,7 @@ struct SummaryCorrectionSheet: View {
                 .font(.body)
                 .frame(minHeight: 120)
                 .padding(6)
-                .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                .pvWell()
                 .accessibilityIdentifier("summary-feedback-correction-text")
                 .onChange(of: text) { _, value in
                     let limit = SummaryClaimFeedback.maximumCorrectionLength

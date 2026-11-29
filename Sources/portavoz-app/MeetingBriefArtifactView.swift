@@ -53,7 +53,7 @@ struct MeetingBriefArtifactView: View {
                 }
             }
             .padding(10)
-            .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
+            .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
         }
     }
 

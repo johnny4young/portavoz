@@ -67,11 +67,9 @@ struct StandingSkillRulesSection: View {
 
             if mutationFailed {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(
-                        "The last rule change could not be verified. Reload before trying again.",
-                        systemImage: PVSymbol.warning)
+                    PVStatusLabel(
+                        "The last rule change could not be verified. Reload before trying again.", status: .warning)
                         .font(.caption)
-                        .foregroundStyle(PVDesign.caution)
                         .accessibilityIdentifier(
                             "settings-standing-mutation-error")
                     Button("Reload automatic actions") {
@@ -108,10 +106,8 @@ private extension StandingSkillRulesSection {
 
     private var unavailableContent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(
-                "Automatic actions are unavailable",
-                systemImage: PVSymbol.warning)
-                .foregroundStyle(PVDesign.caution)
+            PVStatusLabel(
+                "Automatic actions are unavailable", status: .warning)
                 .accessibilityIdentifier("settings-standing-load-error")
             Button("Try again") { Task { await load() } }
                 .accessibilityIdentifier("settings-standing-load-retry")
@@ -277,9 +273,9 @@ private extension StandingSkillRulesSection {
             HStack(alignment: .firstTextBaseline) {
                 Label(
                     historyStatus(receipt),
-                    systemImage: SkillReceiptPresentation.icon(for: receipt.record.state))
+                    systemImage: receipt.record.state.status.symbol)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(SkillReceiptPresentation.tint(for: receipt.record.state))
+                    .foregroundStyle(receipt.record.state.status.tint)
                 Spacer()
                 Text(receipt.record.updatedAt, format: .dateTime
                     .month(.abbreviated).day().hour().minute())
@@ -365,8 +361,9 @@ private extension StandingSkillRulesSection {
         _ item: StandingSkillRuleControlItem,
         controls: StandingSkillRuleControlSnapshot
     ) -> Color {
-        item.isEffectivelyEnabled ? PVDesign.ok
-            : controls.isPaused || item.rule.isEnabled ? PVDesign.caution : PVDesign.ink3
+        let tone: PVStatus.Tone = item.isEffectivelyEnabled ? .done
+            : controls.isPaused || item.rule.isEnabled ? .attention : .quiet
+        return tone.tint
     }
 
     private func historyStatus(
@@ -483,9 +480,8 @@ private struct StandingSkillBriefSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("Prepared brief", systemImage: PVSymbol.success)
+            PVStatusLabel("Prepared brief", status: .success)
                 .font(.headline)
-                .foregroundStyle(PVDesign.ok)
             ScrollView {
                 MeetingBriefArtifactView(brief: brief, openMeeting: nil)
             }

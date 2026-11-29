@@ -19147,6 +19147,26 @@
         }
       }
     },
+    "1 change": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 cambio"
+          }
+        }
+      }
+    },
+    "1 source": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 fuente"
+          }
+        }
+      }
+    },
     "%d conflicts": {
       "localizations": {
         "es": {

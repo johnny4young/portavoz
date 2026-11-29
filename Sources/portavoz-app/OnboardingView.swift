@@ -23,13 +23,19 @@ struct OnboardingView: View {
     private let lastStep = 4
 
     var body: some View {
+        // The sheet is as tall as the step, so a short step leaves no empty
+        // band above the footer; a long one scrolls past the cap.
         VStack(spacing: 0) {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .padding(28)
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .padding(28)
+            }
             footer
         }
-        .frame(width: 520, height: 520)
+        .frame(width: 520)
+        .frame(maxHeight: 620)
+        .fixedSize(horizontal: false, vertical: true)
         .task {
             providerRecommendation = await services
                 .discoverLocalSummaryProviders().recommendation
@@ -114,7 +120,7 @@ struct OnboardingView: View {
             trailing()
         }
         .padding(10)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+        .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
     }
 
     /// One Apuntador card the way it will look mid-meeting, so the first real
@@ -161,7 +167,9 @@ struct OnboardingView: View {
                 .frame(height: 56)
                 .padding(.vertical, 4)
 
+            // Room for the live caption, so the sheet does not grow as you speak.
             firstListenBody
+                .frame(minHeight: 76, alignment: .top)
         }
     }
 
@@ -174,7 +182,7 @@ struct OnboardingView: View {
                 Label("Listen for 10 seconds", systemImage: "mic.fill")
             }
             .controlSize(.large)
-            .buttonStyle(.pvPrimary)
+            .buttonStyle(.pvSecondary)
             .accessibilityIdentifier("onboarding-first-listen-button")
         case .preparing:
             HStack(spacing: 8) {
@@ -191,8 +199,7 @@ struct OnboardingView: View {
             firstListenResult
         case .captionsUnavailable:
             VStack(alignment: .leading, spacing: 8) {
-                Label("Got it.", systemImage: PVSymbol.success)
-                    .foregroundStyle(PVDesign.ok)
+                PVStatusLabel("Got it.", status: .success)
                 Text("Live captions are unavailable right now. Recording still works.")
                     .font(.caption).foregroundStyle(.ink3)
             }
@@ -200,6 +207,7 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(message).font(.callout).foregroundStyle(.ink3)
                 Button("Try again") { listen.start() }
+                    .buttonStyle(.pvSecondary)
             }
         }
     }
@@ -264,25 +272,23 @@ struct OnboardingView: View {
     }
 
     private var models: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("On-device models").pvDisplay(.title)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Text("Models download once (about 1 GB) and work offline.")
-                    .foregroundStyle(.ink3)
-                modelPreparationStatus
-                if let providerRecommendation {
-                    Divider()
-                    Label(
-                        providerRecommendation.localizedHeadline,
-                        systemImage: PVSymbol.generate)
-                        .font(.callout.weight(.medium))
-                    ForEach(providerRecommendation.localizedReasons, id: \.self) { reason in
-                        Text("• \(reason)").font(.caption).foregroundStyle(.ink3)
-                    }
-                    Text("You can change the summary engine anytime in Settings.")
-                        .font(.caption).foregroundStyle(.ink3)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("On-device models").pvDisplay(.title)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text("Models download once (about 1 GB) and work offline.")
+                .foregroundStyle(.ink3)
+            modelPreparationStatus
+            if let providerRecommendation {
+                Divider()
+                Label(
+                    providerRecommendation.localizedHeadline,
+                    systemImage: PVSymbol.generate)
+                    .font(.callout.weight(.medium))
+                ForEach(providerRecommendation.localizedReasons, id: \.self) { reason in
+                    Text("• \(reason)").font(.caption).foregroundStyle(.ink3)
                 }
+                Text("You can change the summary engine anytime in Settings.")
+                    .font(.caption).foregroundStyle(.ink3)
             }
         }
     }
@@ -306,7 +312,7 @@ struct OnboardingView: View {
                 .foregroundStyle(.ink3)
             if enrolled {
                 HStack(spacing: 10) {
-                    Image(systemName: PVSymbol.success).foregroundStyle(PVDesign.ok)
+                    PVStatusIcon(.success)
                     Text("Voice enrolled").font(.callout)
                 }
             } else if enrolling {
@@ -318,16 +324,16 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if canReuseFirstListen {
                         Button("Use my first listen") { enrollVoice(reusingFirstListen: true) }
-                            .buttonStyle(.pvPrimary)
+                            .buttonStyle(.pvSecondary)
                             .accessibilityIdentifier("onboarding-voice-reuse")
                         Text("Reuses what you just said — no need to speak again.")
                             .font(.caption).foregroundStyle(.ink3)
                         Button("Record a fresh 12 seconds") { enrollVoice(reusingFirstListen: false) }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.pvSecondary)
                             .accessibilityIdentifier("onboarding-voice-record-fresh")
                     } else {
                         Button("Enroll my voice") { enrollVoice(reusingFirstListen: false) }
-                            .buttonStyle(.pvPrimary)
+                            .buttonStyle(.pvSecondary)
                             .accessibilityIdentifier("onboarding-voice-enroll")
                     }
                 }
@@ -349,6 +355,7 @@ struct OnboardingView: View {
             Spacer()
             if step > 0 {
                 Button("Back") { step -= 1 }
+                    .buttonStyle(.pvSecondary)
                     .accessibilityIdentifier("onboarding-back")
             }
             Button(step == lastStep ? L10n.text("Start using Portavoz") : L10n.text("Continue")) {
@@ -375,13 +382,15 @@ struct OnboardingView: View {
             }
             Spacer()
             if done {
-                Image(systemName: PVSymbol.success).foregroundStyle(PVDesign.ok)
+                PVStatusIcon(.success)
             } else if let action {
-                Button(actionLabel, action: action).controlSize(.small)
+                Button(actionLabel, action: action)
+                    .buttonStyle(.pvSecondary)
+                    .controlSize(.small)
             }
         }
         .padding(10)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+        .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
     }
 
     private var modelsStatus: String {
@@ -493,8 +502,7 @@ private extension OnboardingView {
     @ViewBuilder var modelPreparationStatus: some View {
         switch modelPreparation.phase {
         case .ready:
-            Label("Models ready", systemImage: PVSymbol.success)
-                .foregroundStyle(PVDesign.ok)
+            PVStatusLabel("Models ready", status: .success)
                 .accessibilityIdentifier("onboarding-models-ready")
         case .preparing:
             HStack(spacing: 10) {
@@ -512,8 +520,10 @@ private extension OnboardingView {
                     .accessibilityIdentifier("onboarding-models-error")
                 HStack {
                     Button("Try again") { downloadModels() }
+                        .buttonStyle(.pvSecondary)
                         .accessibilityIdentifier("onboarding-models-retry")
                     Button("Continue without models") { step += 1 }
+                        .buttonStyle(.pvSecondary)
                         .accessibilityIdentifier("onboarding-models-continue-without")
                 }
                 Text("You can still record audio. Transcription will be available after the models are ready.")
@@ -523,6 +533,7 @@ private extension OnboardingView {
         case .idle:
             HStack(spacing: 10) {
                 Button("Download now") { downloadModels() }
+                    .buttonStyle(.pvSecondary)
                     .accessibilityIdentifier("onboarding-models-download")
                 Text("Or skip — they download on your first recording.")
                     .font(.caption).foregroundStyle(.ink3)

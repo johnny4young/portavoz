@@ -18,7 +18,7 @@ struct CommitmentRadarAppEntityFocusBanner: View {
                 .accessibilityIdentifier("commitment-radar-clear-app-entity-focus")
         }
         .padding(12)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
     }
 
     private var title: String {

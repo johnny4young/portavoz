@@ -13,8 +13,7 @@ struct MLXModelRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: downloaded ? PVSymbol.success : "arrow.down.circle")
-                .foregroundStyle(downloaded ? PVDesign.ok : PVDesign.ink3)
+            PVStatusIcon(downloaded ? .success : .quiet("arrow.down.circle"))
             if downloaded {
                 Text("Qwen3.5 4B · downloaded · 3 GB").font(.caption)
                 Spacer()

@@ -96,11 +96,10 @@ struct SkillReceiptInspectionSheet: View {
                 .accessibilityIdentifier("skill-receipt-context-progress")
             } else if contextFailed {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(
+                    PVStatusLabel(
                         "Source context could not be verified. This did not start or change the action run.",
-                        systemImage: PVSymbol.warning)
+                        status: .warning)
                         .font(.callout)
-                        .foregroundStyle(PVDesign.caution)
                         .accessibilityIdentifier("skill-receipt-context-error")
                     Button("Try again") {
                         Task { await resolveContext() }
@@ -147,11 +146,9 @@ struct SkillReceiptInspectionSheet: View {
                 .accessibilityIdentifier("skill-receipt-recovery-progress")
             } else if recoveryFailed {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(
-                        "Recovery context could not be verified. Nothing ran.",
-                        systemImage: PVSymbol.warning)
+                    PVStatusLabel(
+                        "Recovery context could not be verified. Nothing ran.", status: .warning)
                         .font(.callout)
-                        .foregroundStyle(PVDesign.caution)
                         .accessibilityIdentifier("skill-receipt-recovery-error")
                     Button("Try again") {
                         Task { await resolveRecovery() }
@@ -206,11 +203,9 @@ struct SkillReceiptInspectionSheet: View {
             .accessibilityIdentifier("skill-receipt-revoke-progress")
         } else if revocationFailed {
             VStack(alignment: .leading, spacing: 8) {
-                Label(
-                    "Approval could not be revoked. The run is still waiting.",
-                    systemImage: PVSymbol.warning)
+                PVStatusLabel(
+                    "Approval could not be revoked. The run is still waiting.", status: .warning)
                     .font(.callout)
-                    .foregroundStyle(PVDesign.caution)
                     .accessibilityIdentifier("skill-receipt-revoke-error")
                 Button("Try again") {
                     Task { await revokeApproval() }
@@ -246,11 +241,9 @@ struct SkillReceiptInspectionSheet: View {
             .accessibilityIdentifier("skill-receipt-inspection-loading")
         } else if loadFailed || inspection == nil {
             VStack(alignment: .leading, spacing: 10) {
-                Label(
-                    "History is unavailable",
-                    systemImage: PVSymbol.warning)
+                PVStatusLabel(
+                    "History is unavailable", status: .warning)
                     .font(.headline)
-                    .foregroundStyle(PVDesign.caution)
                     .accessibilityIdentifier("skill-receipt-inspection-error")
                 Text(
                     "Portavoz could not verify this entry. Nothing runs or retries from here.")
@@ -279,8 +272,7 @@ struct SkillReceiptInspectionSheet: View {
         _ event: SkillControlCenterReceiptEvent
     ) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: eventSymbol(event.kind))
-                .foregroundStyle(eventTint(event.kind))
+            PVStatusIcon(event.kind.status)
                 .frame(width: 20)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
@@ -466,29 +458,6 @@ private extension SkillReceiptInspectionSheet {
         case .succeeded: L10n.text("Attempt reported success")
         case .failed: L10n.text("Attempt reported failure")
         case .cancelled: L10n.text("Cancelled before handoff")
-        }
-    }
-
-    func eventSymbol(
-        _ kind: SkillControlCenterReceiptEventKind
-    ) -> String {
-        switch kind {
-        case .confirmed: "person.crop.circle.badge.checkmark"
-        case .started: "play.circle.fill"
-        case .succeeded: PVSymbol.success
-        case .failed: PVSymbol.error
-        case .cancelled: "xmark.circle"
-        }
-    }
-
-    func eventTint(
-        _ kind: SkillControlCenterReceiptEventKind
-    ) -> Color {
-        switch kind {
-        case .confirmed, .started: PVDesign.ink3
-        case .succeeded: PVDesign.ok
-        case .failed: PVDesign.caution
-        case .cancelled: PVDesign.ink3
         }
     }
 

@@ -581,7 +581,7 @@ struct MeetingEvidenceSources: View {
                     } label: {
                         Text(clock(segment.startTime)).font(PVFont.timeCode(.caption2))
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.pvSecondary)
                     .controlSize(.mini)
                     .help(segment.text)
                     .accessibilityIdentifier("\(sourceIdentifier)-\(index)")

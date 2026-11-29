@@ -122,7 +122,7 @@ struct AskMemoryView: View {
             .accessibilityIdentifier("ask-memory-load")
         }
         .padding(12)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
     }
 
     @ViewBuilder
@@ -193,7 +193,7 @@ struct AskMemoryView: View {
             Button("Show active blockers") {
                 model.loadCommitmentBlockers(for: commitment.id)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.pvSecondary)
             .disabled(
                 model.state.selectedCommitmentIDForBlockers == commitment.id
                     && model.state.blockerOutcome == .loading)
@@ -210,7 +210,7 @@ struct AskMemoryView: View {
             }
         }
         .padding(12)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
     }
 
     @ViewBuilder

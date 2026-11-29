@@ -206,7 +206,7 @@ struct RecordingView: View {
 
     private func assistDivider(total: CGFloat) -> some View {
         Capsule()
-            .fill(.quaternary)
+            .fill(PVDesign.line2)
             .frame(width: 46, height: 4)
             .frame(maxWidth: .infinity, minHeight: RecordingAssistLayout.dividerHeight)
             .contentShape(Rectangle())

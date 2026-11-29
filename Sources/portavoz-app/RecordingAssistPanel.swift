@@ -149,11 +149,7 @@ private extension RecordingAssistPanel {
         .padding(.top, 11)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PVDesign.card, in: RoundedRectangle(cornerRadius: PVDesign.radiusCard, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: PVDesign.radiusCard, style: .continuous)
-                .strokeBorder(PVDesign.line, lineWidth: 1)
-        }
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recording-focus-card")
     }
@@ -344,7 +340,7 @@ struct RecordingCatchUpCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 10))
+        .pvCardSurface()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recording-catch-up-panel")
     }

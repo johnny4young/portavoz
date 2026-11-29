@@ -120,7 +120,7 @@ enum PVDesign {
     /// Portavoz speaking: briefs, summaries, suggestions, answers.
     static let green = Tone.green.color
     static let greenBg = Tone.greenBg.color
-    /// Done, ready, connected.
+    /// Done, ready, connected: reach it through `PVStatus`.
     static let ok = Tone.ok.color
     /// Warnings and errors carry no hue: ink plus a glyph.
     static let caution = ink
@@ -166,6 +166,74 @@ enum PVDesign {
     static let chipOfferInk = ink2
     static let chipOfferAlpha = 0.07
     static let chipOfferBg = Tone.ink.color(alpha: chipOfferAlpha)
+}
+
+/// What a state looks like on every screen: done is green, needing attention
+/// is ink with a warning or error glyph, work under way is ink and idle is
+/// ink 3. Domain states name theirs once (`PVStatus+Domains.swift`).
+struct PVStatus: Equatable, Sendable {
+    enum Tone: Equatable, Sendable {
+        case done, attention, active, quiet
+
+        var tint: Color {
+            switch self {
+            case .done: PVDesign.ok
+            case .attention: PVDesign.caution
+            case .active: PVDesign.accent
+            case .quiet: PVDesign.ink3
+            }
+        }
+    }
+
+    let tone: Tone
+    let symbol: String
+
+    var tint: Color { tone.tint }
+
+    static let success = PVStatus(tone: .done, symbol: PVSymbol.success)
+    static let warning = PVStatus(tone: .attention, symbol: PVSymbol.warning)
+    static let error = PVStatus(tone: .attention, symbol: PVSymbol.error)
+    static let working = PVStatus(tone: .active, symbol: PVSymbol.retry)
+
+    static func done(_ symbol: String) -> PVStatus { PVStatus(tone: .done, symbol: symbol) }
+    static func attention(_ symbol: String) -> PVStatus { PVStatus(tone: .attention, symbol: symbol) }
+    static func active(_ symbol: String) -> PVStatus { PVStatus(tone: .active, symbol: symbol) }
+    static func quiet(_ symbol: String) -> PVStatus { PVStatus(tone: .quiet, symbol: symbol) }
+}
+
+/// A state's title beside its glyph, both in its tint.
+struct PVStatusLabel: View {
+    let title: Text
+    let status: PVStatus
+
+    init(_ titleKey: LocalizedStringKey, status: PVStatus) {
+        title = Text(titleKey)
+        self.status = status
+    }
+
+    @_disfavoredOverload
+    init(_ title: String, status: PVStatus) {
+        self.title = Text(verbatim: title)
+        self.status = status
+    }
+
+    var body: some View {
+        Label { title } icon: { Image(systemName: status.symbol) }
+            .foregroundStyle(status.tint)
+    }
+}
+
+/// A state's glyph in its tint.
+struct PVStatusIcon: View {
+    let status: PVStatus
+
+    init(_ status: PVStatus) {
+        self.status = status
+    }
+
+    var body: some View {
+        Image(systemName: status.symbol).foregroundStyle(status.tint)
+    }
 }
 
 /// «The colour is the voice»: you are always amber; up to five named

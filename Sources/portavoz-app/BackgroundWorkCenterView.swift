@@ -37,9 +37,7 @@ struct BackgroundWorkIndicator: View {
                         ? L10n.text("Background work needs attention")
                         : L10n.text("Background work active"))
                 } icon: {
-                    Image(systemName: model.needsAttention
-                        ? PVSymbol.retry
-                        : PVSymbol.retry)
+                    Image(systemName: model.needsAttention ? PVSymbol.warning : PVSymbol.retry)
                 }
             }
             .help(L10n.text("Open background activity"))
@@ -55,8 +53,7 @@ private struct BackgroundWorkRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .foregroundStyle(tint)
+            PVStatusIcon(snapshot.status)
                 .frame(width: 22)
 
             VStack(alignment: .leading, spacing: 5) {
@@ -66,7 +63,7 @@ private struct BackgroundWorkRow: View {
                     Spacer(minLength: 8)
                     Text(statusText)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(tint)
+                        .foregroundStyle(snapshot.status.tint)
                         .accessibilityIdentifier(
                             "background-work-status-\(snapshot.owner.rawValue)")
                 }
@@ -254,22 +251,4 @@ private struct BackgroundWorkRow: View {
         }
     }
 
-    private var icon: String {
-        switch snapshot.phase {
-        case .failed: PVSymbol.error
-        case .retryScheduled: PVSymbol.history
-        case .waitingForRecording: "mic.fill"
-        case .running: PVSymbol.retry
-        case .idle: snapshot.lastOutcome == nil ? "circle" : PVSymbol.success
-        }
-    }
-
-    private var tint: Color {
-        switch snapshot.phase {
-        case .failed, .retryScheduled: PVDesign.caution
-        case .waitingForRecording: PVDesign.ink3
-        case .running: PVDesign.accent
-        case .idle: snapshot.lastOutcome == nil ? PVDesign.ink3 : PVDesign.ok
-        }
-    }
 }
