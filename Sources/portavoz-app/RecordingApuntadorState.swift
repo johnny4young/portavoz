@@ -107,7 +107,7 @@ struct RecordingApuntadorStateChip: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help(state.explanation)
+        .help(compact ? state.title + "\n" + state.explanation : state.explanation)
         .accessibilityLabel(state.title)
         .accessibilityValue(state.explanation)
         .accessibilityIdentifier("recording-apuntador-state")

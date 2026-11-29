@@ -1,4 +1,5 @@
 import ApplicationKit
+import Foundation
 import Observation
 import PortavozCore
 import TranscriptionKit
@@ -39,10 +40,13 @@ final class RecordingCaptureFactsModel {
         spokenLanguage = nil
         sampledRows = 0
         let current = generation
+        // The main queue keeps reports in order, so a rapid switch never ends on the older name.
         session?.setMicrophoneNameHandler { [weak self] name in
-            Task { @MainActor in
-                guard let self, self.generation == current, self.inputName != name else { return }
-                self.inputName = name
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.generation == current, self.inputName != name else { return }
+                    self.inputName = name
+                }
             }
         }
     }
@@ -57,7 +61,7 @@ final class RecordingCaptureFactsModel {
         guard language == .automatic else { return }
         let rows = captions.count
         let due = rows < sampledRows
-            || (rows > sampledRows && (rows < Self.eagerRows || rows - sampledRows >= 3))
+            || (rows > sampledRows && (rows <= Self.eagerRows || rows - sampledRows >= 3))
         guard due else { return }
         sampledRows = rows
         let detected = SpokenLanguageDetector.homogeneousLanguage(

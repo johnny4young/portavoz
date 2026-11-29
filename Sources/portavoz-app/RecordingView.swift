@@ -145,10 +145,13 @@ struct RecordingView: View {
                 fit: RecordingStageLayout.voices(height: stageSize.height, sideBySide: sideBySide))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { voicesHeight = $0 }
                 .stagePart(.voices)
+                .accessibilitySortPriority(4)
             RecordingLiveStrip(model: controller.liveVoices, startedAt: controller.startedAt)
                 .stagePart(.strip)
+                .accessibilitySortPriority(2)
             LiveRecordingCaptionsView(controller: controller)
                 .stagePart(.captions)
+                .accessibilitySortPriority(1)
             if !sideBySide {
                 assistDivider(total: RecordingStageLayout.assistSplitTotal(
                     stageHeight: stageSize.height, voicesHeight: voicesHeight))
@@ -159,7 +162,10 @@ struct RecordingView: View {
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
                 .stagePart(.panel)
+                // Beside the voices the panel is read right after them, as it sits.
+                .accessibilitySortPriority(sideBySide ? 3 : 0)
         }
+        .accessibilityElement(children: .contain)
     }
 
     private var assistPanel: some View {

@@ -24168,5 +24168,8 @@ a resize while recording rebuilt the assist panel and the captions: open card
 presentations, the unread count, the note field's focus and the captions' scroll
 were lost. `RecordingStageArrangement` is one `Layout` that places the voices,
 strip, captions, the stacked divider and the panel from
-`RecordingStageLayout.frames` at either width. The divider's drag divides the
-same total the layout splits, from the measured voices height.
+`RecordingStageLayout.frames` at either width, each child tagged with its part.
+The divider's drag divides the same total the layout splits, from the measured
+voices height. Frames are clamped to the stage, so a stage shorter than its
+content squeezes its lowest parts instead of drawing over the footer, and side
+by side VoiceOver reads the panel right after the voices it sits beside.

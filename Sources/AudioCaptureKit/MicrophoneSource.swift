@@ -238,6 +238,8 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
         continuation?.finish()
         continuation = nil
         failureHandler.withLock { $0 = nil }
+        // Nothing is open any more, whether the capture stopped or its delivery failed.
+        deviceNameHandler.withLock { $0 }?(nil)
     }
 
     /// Stops and detaches the current graph without ending the capture stream.
@@ -398,6 +400,7 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
             )
         } else {
             continuation?.finish(failure: .sourceFailed)
+            deviceNameHandler.withLock { $0 }?(nil)
         }
     }
 

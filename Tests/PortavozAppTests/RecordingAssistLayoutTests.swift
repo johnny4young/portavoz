@@ -1,3 +1,4 @@
+import ApplicationKit
 import Foundation
 import PortavozCore
 import XCTest
@@ -212,6 +213,22 @@ final class RecordingAssistLayoutTests: XCTestCase {
         XCTAssertEqual(frames.panel.maxY, 900)
     }
 
+    func testAStageShorterThanItsContentNeverPlacesAPartOutsideIt() {
+        let cases: [(CGSize, Bool, CGFloat)] = [
+            (CGSize(width: 600, height: 150), false, 66), (CGSize(width: 1_000, height: 260), true, 200)
+        ]
+        for (size, sideBySide, voices) in cases {
+            let frames = RecordingStageLayout.frames(
+                size: size, sideBySide: sideBySide, voicesHeight: voices, assistFraction: 0.42)
+            let parts = [frames.voices, frames.strip, frames.captions, frames.panel]
+                + [frames.divider].compactMap { $0 }
+            for frame in parts {
+                XCTAssertGreaterThanOrEqual(frame.minY, 0)
+                XCTAssertLessThanOrEqual(frame.maxY, size.height, "\(frame) in \(size)")
+            }
+        }
+    }
+
     func testFootFactsDropCallSafeThenTheLanguageWhenNarrow() {
         let facts = RecordingCaptureFact.all(input: "MacBook Pro Microphone", callSafe: true, language: "English, auto")
         XCTAssertEqual(facts.map(\.kind), [.input, .callSafe, .language], "the board's order")
@@ -245,6 +262,37 @@ final class RecordingAssistLayoutTests: XCTestCase {
         XCTAssertEqual(
             RecordingCaptureFact.language(policy: .automatic, spoken: nil), "Auto-detect",
             "a mixed or silent meeting says it is still detecting")
+    }
+
+    @MainActor
+    func testFooterLanguageSamplesNewRowsAndResetsWithTheCapture() async {
+        let model = RecordingCaptureFactsModel()
+        model.apply(
+            microphone: StartRecordingMicrophone(name: "Mic", isCallSafe: true), language: .automatic, session: nil)
+        XCTAssertEqual(model.inputName, "Mic")
+        XCTAssertTrue(model.isCallSafe)
+        let meeting = Meeting(title: "Sync", startedAt: Date())
+        func row(_ index: Int, _ language: String) -> TranscriptSegment {
+            TranscriptSegment(
+                meetingID: meeting.id, channel: .system, text: "row \(index)", language: language,
+                startTime: Double(index), endTime: Double(index) + 1, isFinal: true)
+        }
+        var rows = (0..<RecordingCaptureFactsModel.eagerRows).map { row($0, "es") }
+        model.sample(rows)
+        XCTAssertEqual(model.spokenLanguage, "es", "the sixth row is still sampled")
+        rows += [row(6, "en"), row(7, "en")]
+        model.sample(rows)
+        XCTAssertEqual(model.spokenLanguage, "es", "after the sixth, every third new row")
+        rows.append(row(8, "en"))
+        model.sample(rows)
+        XCTAssertNil(model.spokenLanguage, "a mixed window hears no single language")
+
+        model.apply(microphone: nil, language: .fixed(.spanish), session: nil)
+        XCTAssertNil(model.inputName)
+        XCTAssertFalse(model.isCallSafe)
+        model.sample(rows)
+        XCTAssertNil(model.spokenLanguage, "a pinned language is never detected")
+        XCTAssertEqual(model.languageLabel, "Español")
     }
 
     func testTheFocusSlotPrefersWhatTheUserIsWaitingFor() {
