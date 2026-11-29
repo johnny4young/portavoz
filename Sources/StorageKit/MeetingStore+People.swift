@@ -169,3 +169,18 @@ private extension MeetingStore {
         try PersonAliasRecord(alias, createdAt: timestamp, updatedAt: timestamp).insert(db)
     }
 }
+
+extension MeetingStore {
+    /// Preferred names by person ID; removed people only when asked for.
+    static func personNames(
+        _ ids: Set<String>, includingRemoved: Bool, in database: Database
+    ) throws -> [PersonID: String] {
+        guard !ids.isEmpty else { return [:] }
+        var request = PersonRecord.filter(ids.contains(Column("id")))
+        if !includingRemoved { request = request.filter(Column("deletedAt") == nil) }
+        return try Dictionary(uniqueKeysWithValues: request.fetchAll(database).map {
+            let person = try $0.person
+            return (person.id, person.preferredName)
+        })
+    }
+}

@@ -96,10 +96,8 @@ private extension CommitmentReviewQueueView {
         CommitmentReviewRow.Actions(
             confirm: { confirming = item },
             open: { onOpenMeeting(item.meetingID, $0) },
-            deferDays: { days in
-                guard let revisitAt = Calendar.autoupdatingCurrent.date(
-                    byAdding: .day, value: days, to: Date())
-                else { return }
+            reviewLater: { later in
+                guard let revisitAt = later.revisitAt() else { return }
                 Task {
                     await model.send(.deferReview(
                         meetingID: item.meetingID,
@@ -130,7 +128,7 @@ private struct CommitmentReviewRow: View {
     struct Actions {
         let confirm: () -> Void
         let open: (TimeInterval?) -> Void
-        let deferDays: (Int) -> Void
+        let reviewLater: (CommitmentReviewLater) -> Void
         let dismiss: () -> Void
         let presented: () -> Void
     }
@@ -264,17 +262,14 @@ private struct CommitmentReviewRow: View {
             .help("Open the full meeting before confirming.")
             .accessibilityIdentifier("commitment-review-open-\(id)")
 
-            Menu("Later") {
-                Button("Tomorrow") { actions.deferDays(1) }
-                    .accessibilityIdentifier("commitment-review-defer-tomorrow-\(id)")
-                Button("Next week") { actions.deferDays(7) }
-                    .accessibilityIdentifier("commitment-review-defer-week-\(id)")
-            }
+            CommitmentReviewLaterMenu(
+                style: .titled("Later"),
+                identifier: { "commitment-review-\($0)-\(id)" },
+                reviewLater: actions.reviewLater)
             .menuStyle(.button)
             .menuIndicator(.hidden)
             .fixedSize()
             .modifier(QuietAction())
-            .accessibilityIdentifier("commitment-review-defer-\(id)")
 
             Button("Dismiss", action: actions.dismiss)
                 .modifier(QuietAction())

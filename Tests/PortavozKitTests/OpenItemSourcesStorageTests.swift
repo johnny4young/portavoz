@@ -53,9 +53,8 @@ final class OpenItemSourcesStorageTests: XCTestCase {
         XCTAssertEqual(sources.count, 5, "an unknown item has no source")
         let askedSource = try XCTUnwrap(sources[asked.id])
         XCTAssertEqual(askedSource.saidBy?.displayName, "Marta")
-        XCTAssertEqual(askedSource.owner?.isMe, true)
+        XCTAssertNil(askedSource.owner, "a proposal names only a voice linked to a person")
         XCTAssertEqual(askedSource.time, 10)
-        XCTAssertFalse(askedSource.ownerSaidIt)
         XCTAssertNil(askedSource.dueAt, "only a confirmed commitment carries a due date")
 
         let saidSource = try XCTUnwrap(sources[said.id])
@@ -66,8 +65,7 @@ final class OpenItemSourcesStorageTests: XCTestCase {
 
         // The owner was read off the line's speaker, so fixing the speaker moves both.
         XCTAssertEqual(sources[corrected.id]?.saidBy?.isMe, true)
-        XCTAssertEqual(sources[corrected.id]?.owner?.isMe, true)
-        XCTAssertEqual(sources[corrected.id]?.ownerSaidIt, true)
+        XCTAssertNil(sources[corrected.id]?.owner, "the fixed speaker is you, not linked to a person")
 
         let reassignedSource = try XCTUnwrap(sources[reassigned.id])
         XCTAssertEqual(reassignedSource.owner?.isMe, true)
@@ -114,5 +112,46 @@ final class OpenItemSourcesStorageTests: XCTestCase {
         XCTAssertEqual(source.saidBy?.isMe, true)
         XCTAssertEqual(source.time, 50)
         XCTAssertTrue(source.ownerSaidIt)
+    }
+
+    func testOwnersAreLinkedVoicesOrConfirmedPeopleOutsideTheMeeting() async throws {
+        let store = try MeetingStore.inMemory()
+        let earlier = Meeting(title: "Kickoff", startedAt: base, endedAt: base.addingTimeInterval(60))
+        let meeting = Meeting(
+            title: "Sync", startedAt: base.addingTimeInterval(600), endedAt: base.addingTimeInterval(900))
+        try await store.save(earlier)
+        try await store.save(meeting)
+        let carlaVoice = Speaker(meetingID: earlier.id, label: "S1", displayName: "Carla")
+        let marta = Speaker(meetingID: meeting.id, label: "S1", displayName: "Marta")
+        try await store.save([carlaVoice, marta])
+        let martaPerson = try await store.createPersonAndLink(
+            speakerID: marta.id, preferredName: "Marta", source: .manualName).person
+        let carla = try await store.createPersonAndLink(
+            speakerID: carlaVoice.id, preferredName: "Carla", source: .manualName).person
+        let segment = TranscriptSegment(
+            meetingID: meeting.id, speakerID: marta.id, channel: .system,
+            text: "Someone sends the deck", startTime: 10, endTime: 20, isFinal: true)
+        try await store.save([segment])
+        let proposed = ActionItem(text: "Send the deck", ownerSpeakerID: marta.id)
+        let handedOff = ActionItem(text: "Book the venue", ownerSpeakerID: marta.id)
+        _ = try await store.saveSummary(SummaryDraft(
+            meetingID: meeting.id, recipeID: Recipe.general.id, language: "en", markdown: "Summary.",
+            actionItems: [proposed, handedOff],
+            actionItemEvidence: [proposed, handedOff].map {
+                SummaryActionItemEvidence(actionItemID: $0.id, evidenceSegmentIDs: [segment.id])
+            }))
+        _ = try await store.confirmCommitment(
+            CommitmentConfirmation(
+                title: handedOff.text, assignee: .person(carla.id), origin: .generatedActionItem(handedOff.id)),
+            at: base)
+
+        let sources = try await store.openItemSources(for: [proposed.id, handedOff.id])
+
+        XCTAssertEqual(sources[proposed.id]?.owner?.personID, martaPerson.id, "a linked voice may own a proposal")
+        XCTAssertEqual(sources[handedOff.id]?.owner?.displayName, "Carla", "a confirmed owner need not have spoken")
+        XCTAssertEqual(sources[handedOff.id]?.ownerSaidIt, false)
+        let states = try await store.commitmentReviewStates(for: meeting.id)
+        XCTAssertEqual(states.first { $0.actionItemID == handedOff.id }?.assigneeName, "Carla")
+        XCTAssertNil(states.first { $0.actionItemID == proposed.id }?.assigneeName)
     }
 }

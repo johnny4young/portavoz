@@ -141,8 +141,8 @@ struct MeetingTranscriptSection: View {
                 reviewing = MarginReviewTarget(
                     candidate: candidate, ownerChoices: ownerChoices, commitments: commitments)
             },
-            deferCandidate: { candidate, days in
-                save { await commitments.deferCandidate(candidate, days: days) }
+            reviewLater: { candidate, later in
+                save { await commitments.reviewLater(candidate, later) }
             },
             dismiss: { candidate in save { await commitments.dismiss(candidate) } },
             isBusy: isSaving)

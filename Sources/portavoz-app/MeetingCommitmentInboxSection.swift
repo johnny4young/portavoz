@@ -15,11 +15,9 @@ struct MeetingCommitmentInboxActions {
     let dismiss: @MainActor (CommitmentInboxCandidate) async -> Bool
     let deferUntil: @MainActor (CommitmentInboxCandidate, Date) async -> Bool
 
-    /// Puts the candidate back in review this many days from now.
     @MainActor
-    func deferCandidate(_ candidate: CommitmentInboxCandidate, days: Int) async -> Bool {
-        guard let revisitAt = Calendar.autoupdatingCurrent.date(byAdding: .day, value: days, to: Date())
-        else { return false }
+    func reviewLater(_ candidate: CommitmentInboxCandidate, _ later: CommitmentReviewLater) async -> Bool {
+        guard let revisitAt = later.revisitAt() else { return false }
         return await deferUntil(candidate, revisitAt)
     }
 }
@@ -129,18 +127,11 @@ struct MeetingCommitmentInboxSection: View {
             .controlSize(.small)
             .accessibilityIdentifier("commitment-\(candidate.id.uuidString)-dismiss")
 
-            Menu("Review later") {
-                Button("Tomorrow") {
-                    deferCandidate(candidate, days: 1)
-                }
-                .accessibilityIdentifier("commitment-\(candidate.id.uuidString)-defer-tomorrow")
-                Button("Next week") {
-                    deferCandidate(candidate, days: 7)
-                }
-                .accessibilityIdentifier("commitment-\(candidate.id.uuidString)-defer-week")
-            }
+            CommitmentReviewLaterMenu(
+                style: .titled("Review later"),
+                identifier: { "commitment-\(candidate.id.uuidString)-\($0)" },
+                reviewLater: { later in perform(candidate) { await actions.reviewLater(candidate, later) } })
             .controlSize(.small)
-            .accessibilityIdentifier("commitment-\(candidate.id.uuidString)-defer")
 
             Spacer()
 
@@ -154,10 +145,6 @@ struct MeetingCommitmentInboxSection: View {
             .accessibilityIdentifier("commitment-\(candidate.id.uuidString)-review")
         }
         .disabled(processingID == candidate.id)
-    }
-
-    private func deferCandidate(_ candidate: CommitmentInboxCandidate, days: Int) {
-        perform(candidate) { await actions.deferCandidate(candidate, days: days) }
     }
 
     private func perform(

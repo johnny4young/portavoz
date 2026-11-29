@@ -22,7 +22,7 @@ struct MeetingMarginNotesContext {
 /// Review entry points for a pending commitment, owned above the lazy rows.
 struct MeetingMarginReview {
     var open: @MainActor (CommitmentInboxCandidate) -> Void = { _ in }
-    var deferCandidate: @MainActor (CommitmentInboxCandidate, _ days: Int) -> Void = { _, _ in }
+    var reviewLater: @MainActor (CommitmentInboxCandidate, CommitmentReviewLater) -> Void = { _, _ in }
     var dismiss: @MainActor (CommitmentInboxCandidate) -> Void = { _ in }
     /// A review is being saved; every card's review controls wait for it.
     var isBusy = false
@@ -159,7 +159,10 @@ private struct MeetingMarginNoteCard: View {
                         .disabled(review.isBusy)
                     .help(L10n.text("Review the wording, owner, deadline, and source before confirming."))
                     Spacer(minLength: 0)
-                    reviewMenu(candidate, identifier: identifier)
+                    CommitmentReviewLaterMenu(
+                        style: .more(dismiss: { review.dismiss(candidate) }),
+                        identifier: { "\(identifier)-\($0)" },
+                        reviewLater: { review.reviewLater(candidate, $0) })
                         .disabled(review.isBusy)
                 }
             }
@@ -176,28 +179,6 @@ private struct MeetingMarginNoteCard: View {
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
-    }
-
-    private func reviewMenu(_ candidate: CommitmentInboxCandidate, identifier: String) -> some View {
-        Menu {
-            Menu("Review later") {
-                Button("Tomorrow") { context.review.deferCandidate(candidate, 1) }
-                    .accessibilityIdentifier("\(identifier)-defer-tomorrow")
-                Button("Next week") { context.review.deferCandidate(candidate, 7) }
-                    .accessibilityIdentifier("\(identifier)-defer-week")
-            }
-            Button("Dismiss", role: .destructive) { context.review.dismiss(candidate) }
-                .accessibilityIdentifier("\(identifier)-dismiss")
-        } label: {
-            Image(systemName: "ellipsis")
-                .foregroundStyle(PVDesign.ink3)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .accessibilityLabel(L10n.text("Review later"))
-        .help(L10n.text("Review later"))
-        .accessibilityIdentifier("\(identifier)-more")
     }
 
     /// "● Ana asked · ● You own it", or one clause when one person said and owns it.

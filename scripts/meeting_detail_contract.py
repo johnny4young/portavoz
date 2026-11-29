@@ -62,6 +62,7 @@ INTERACTION_SOURCE_PATHS = (
     "Sources/portavoz-app/MeetingVoicesTable.swift",
     "Sources/portavoz-app/MeetingMarginNotesView.swift",
     "Sources/portavoz-app/MeetingDetailPeopleSection.swift",
+    "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
 )
 
 PERFORMANCE_EVIDENCE_PATHS = (

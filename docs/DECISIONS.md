@@ -24052,3 +24052,24 @@ The public showcase journey that once timed out with the main thread busy in
 `MeetingDetailPageLayout` passes in under 30 s on the current page; the
 layout's explicit-alignment overrides and the lazy transcript runs of D669
 already keep its measurement bounded.
+
+## D687 — One attribution rule for to-do owners; one Review later menu
+
+Today's to-dos and Meeting Detail's margin cards each built who said an item
+and who owns it. The margin found a confirmed assignee only among the
+meeting's speakers, so a commitment confirmed to someone who never spoke
+showed no owner, and both named a proposal's owner from any voice while the
+confirmation sheet preloads Unassigned unless that voice is linked to a
+person. `OpenItemSource.attributing` in PortavozCore is now the only rule: a
+confirmed assignee wins (you, a person by preferred name, or nobody), and a
+proposal names its owner only when that voice is linked to a person, the same
+bar as the sheet's preload and Radar's suggested owner. Your own voice is not
+a linked person, so a proposal for you reads "You said it" without "own it"
+until you confirm it. Confirming from a margin card preloads the owner the card
+names, so a speaker fix on the evidence line moves both. Meeting Detail's
+review states carry the assignee's name for this.
+
+Review later's choices were written out in the inbox, To-dos, the margin and
+Radar's queue. `CommitmentReviewLaterMenu` draws them everywhere and
+`CommitmentReviewLater` owns the revisit dates; each surface keeps its own
+label and Dismiss placement.

@@ -21,7 +21,8 @@ final class MeetingMarginNotesTests: XCTestCase {
         guard case .decision(_, let statement) = row[0].kind else { return XCTFail("decision first") }
         XCTAssertEqual(statement, "▸ The rollout ships on Friday.", "the exact bullet text, as the summary confirms it")
         guard case .commitment(let commitment) = row[1].kind else { return XCTFail("commitment second") }
-        XCTAssertNotNil(commitment.candidate, "a pending item can be confirmed from its card")
+        XCTAssertEqual(
+            commitment.candidate?.suggestedOwner?.displayName, "Ana", "confirming preloads the owner the card names")
         XCTAssertEqual(commitment.source.saidBy?.displayName, "Ana")
         XCTAssertEqual(commitment.source.owner?.displayName, "Ana")
         XCTAssertTrue(commitment.source.ownerSaidIt)
@@ -60,6 +61,31 @@ final class MeetingMarginNotesTests: XCTestCase {
         XCTAssertEqual(commitments[0].source.dueAt, due)
         XCTAssertFalse(commitments[0].source.ownerSaidIt, "Ana said it, you own it")
         XCTAssertNil(commitments[1].candidate, "a done item keeps its card without review actions")
+    }
+
+    func testACardNamesAConfirmedOwnerWhoNeverSpokeAndNoUnlinkedProposal() {
+        let handedOff = ActionItem(text: "Book the venue", ownerSpeakerID: ana.id)
+        let proposedToYou = ActionItem(text: "Send the notes", ownerSpeakerID: me.id)
+        let carla = PersonID()
+        let notes = review(
+            items: [handedOff, proposedToYou],
+            evidence: [decided.id],
+            states: [
+                CommitmentReviewState(
+                    actionItemID: handedOff.id,
+                    commitment: Commitment(title: "Book the venue", assignee: .person(carla), createdAt: now),
+                    assigneeName: "Carla"),
+            ]
+        ).marginNotes(in: content(), at: now)
+
+        let sources = notes.notes(forRow: decided.id).compactMap { note -> OpenItemSource? in
+            if case .commitment(let commitment) = note.kind { return commitment.source }
+            return nil
+        }
+        XCTAssertEqual(sources.count, 2)
+        XCTAssertEqual(sources[0].owner?.displayName, "Carla", "a confirmed assignee need not be a speaker")
+        XCTAssertFalse(sources[0].ownerSaidIt)
+        XCTAssertNil(sources[1].owner, "your voice is not linked to a person, so confirming preloads Unassigned")
     }
 
     func testAnEvidenceLineThatIsNoLongerShownFallsToTheNextOne() {

@@ -1485,7 +1485,8 @@ the hero's invitees and the brief, to-do and pick-up meetings, recasting each
 from the library row's `VoiceStripSource`, so Today colours a person once. `LoadTodayWork` reads, outside the library
 observation, the saved playback positions behind "Pick up where you left off"
 (ordered by `TodayPickUp`) and who said each shown to-do (`openItemSources`,
-over the corrected transcript); the review queue's count behind the Radar badge
+over the corrected transcript, through `OpenItemSource.attributing`, the
+PortavozCore owner rule Meeting Detail's margin cards also use); the review queue's count behind the Radar badge
 rides the automation-count refresh. The sidebar lists past meetings only; the agenda lives on Today. One privacy promise exists in the main window: the sidebar footer chip
 "On your Mac" (`library-privacy-chip`), whose popover explains that nothing is
 sent unless the user asks and opens Settings on Data & privacy. Today,

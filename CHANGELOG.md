@@ -92,6 +92,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## November 28, 2026
 
+- **👤 The right owner on every to-do** — a commitment you hand to someone who wasn't in the meeting now names them on its card, and a suggestion only names an owner when that voice is someone you've confirmed, the same one the Confirm sheet picks.
 - **🎯 Scrub and see the line** — clicking or dragging the player's strip, or skipping 15 seconds, now brings that moment's transcript line into view even while paused, the Voices table's turns line up with the player's strip, and long meetings stay smoother while they play.
 - **📐 Summary menus stay in their gutter** — with copy, claim review and regenerate all on offer, Structure moves above the icons instead of running into the sidebar.
 - **🧾 One look for every status** — done, needs attention and failed now look the same in Settings, Radar, the meeting page and the recording HUD, cards sit on the same paper everywhere, and the first-run setup sheet fits each step without an empty gap.

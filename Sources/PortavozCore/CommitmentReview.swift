@@ -37,15 +37,19 @@ public struct CommitmentReviewState: Equatable, Sendable, Identifiable {
     public let actionItemID: UUID
     public let decision: CommitmentReviewDecision?
     public let commitment: Commitment?
+    /// The live preferred name of the person the commitment is assigned to.
+    public let assigneeName: String?
 
     public init(
         actionItemID: UUID,
         decision: CommitmentReviewDecision? = nil,
-        commitment: Commitment? = nil
+        commitment: Commitment? = nil,
+        assigneeName: String? = nil
     ) {
         self.actionItemID = actionItemID
         self.decision = decision
         self.commitment = commitment
+        self.assigneeName = assigneeName
     }
 }
 

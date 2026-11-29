@@ -317,17 +317,10 @@ private extension MeetingStore {
         eventRows: [CommitmentRadarEventRow],
         in database: Database
     ) throws -> [PersonID: String] {
-        let keys = Set(
-            roots.compactMap(\.canonicalPersonID)
-                + eventRows.compactMap(\.canonicalPersonID))
-        guard !keys.isEmpty else { return [:] }
-        let records = try PersonRecord
-            .filter(keys.contains(Column("id")))
-            .fetchAll(database)
-        return try Dictionary(uniqueKeysWithValues: records.map {
-            let person = try $0.person
-            return (person.id, person.preferredName)
-        })
+        try personNames(
+            Set(roots.compactMap(\.canonicalPersonID) + eventRows.compactMap(\.canonicalPersonID)),
+            includingRemoved: true,
+            in: database)
     }
 
     static func commitmentRadarAssigneeName(
