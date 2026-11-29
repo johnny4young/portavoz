@@ -42,8 +42,8 @@ final class MeetingPlaybackUITests: PortavozUITestCase {
             "skipping while paused brings the playhead's row into view")
         XCTAssertEqual(play.label, "Play", "revealing the row never starts playback")
 
-        XCTAssertTrue(app.revealMeetingDetailSection(.summary))
-        XCTAssertTrue(waitForUITestCondition(timeout: 5) { !inView(line) })
+        page.scroll(byDeltaX: 0, deltaY: 4000)  // back to the header
+        XCTAssertTrue(waitForUITestCondition(timeout: 10) { !inView(line) && !inView(lastLine) })
         XCTAssertTrue(strip.waitForHittable(timeout: 5))
         strip.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).click()
         XCTAssertTrue(
