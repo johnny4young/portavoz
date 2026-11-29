@@ -272,10 +272,15 @@ final class RecordingAssistUITests: PortavozUITestCase {
     private func assertApuntadorChipTogglesFromItsMenu(in app: XCUIApplication) {
         let chip = app.control(withIdentifier: "recording-apuntador-state")
         XCTAssertTrue(chip.waitForExistenceFast(timeout: 3))
-        // macOS 26 can keep hit-testing a closed menu until the resting pointer moves.
-        let openChipMenu = {
-            chip.hover()
-            chip.click()
+        // A hosted macOS 26 runner can drop a menu click while the previous menu is closing.
+        let openChipMenu = { (item: XCUIElement) in
+            for _ in 0..<3 {
+                _ = app.menus.firstMatch.waitForNonExistence(timeout: 3)
+                chip.click()
+                if item.waitForExistence(timeout: 3) { return }
+                self.typeKey(.escape, modifierFlags: [], in: app)
+            }
+            XCTFail("the chip menu never offered \(item)")
         }
         // The menu lists only the action for the current state, so reopen it after the chip changes.
         let chooseAndWaitForNewState = { (item: XCUIElement) in
@@ -285,16 +290,13 @@ final class RecordingAssistUITests: PortavozUITestCase {
                 predicate: NSPredicate(format: "label != %@", before), object: chip)
             XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 5), .completed, "the chip kept \(before)")
         }
-        openChipMenu()
         let turnOff = app.menuItems["recording-apuntador-turn-off"]
-        XCTAssertTrue(turnOff.waitForExistenceFast(timeout: 3))
-        chooseAndWaitForNewState(turnOff)
-        openChipMenu()
         let turnOn = app.menuItems["recording-apuntador-turn-on"]
-        XCTAssertTrue(turnOn.waitForExistenceFast(timeout: 3))
+        openChipMenu(turnOff)
+        chooseAndWaitForNewState(turnOff)
+        openChipMenu(turnOn)
         chooseAndWaitForNewState(turnOn)
-        openChipMenu()
-        XCTAssertTrue(turnOff.waitForExistenceFast(timeout: 3))
+        openChipMenu(turnOff)
     }
 
 }
