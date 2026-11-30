@@ -317,6 +317,9 @@ class LogDigestTests(unittest.TestCase):
         self.assertEqual(digest["swift_scope"], "full")
         narrowed = report.build_log_digest(self.STAMP + r"  PORTAVOZ_SWIFT_TEST_SCOPE: ^PortavozTests\.(A)/" + "\n")
         self.assertEqual(narrowed["swift_scope"], "contract-only")
+        app_scoped = report.build_log_digest(
+            self.STAMP + r"  PORTAVOZ_SWIFT_TEST_SCOPE: ^(PortavozAppTests\.|PortavozKitTests\.(A)/)" + "\n")
+        self.assertEqual(app_scoped["swift_scope"], "app-only")
 
     def test_scope_digest_counts_selectors_and_bounds_the_reason(self):
         log = (self.STAMP + "  SUMMARY: " + "x" * 500 + "\n"

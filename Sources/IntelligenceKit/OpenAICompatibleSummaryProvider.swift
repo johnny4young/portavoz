@@ -13,8 +13,8 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
     private static let maximumCondensePasses = 3
     public static let cloudNotesBudget = 16_000
     public static let cloudPerNoteLimit = 600
-    public static let localNotesBudget = 800
-    public static let localPerNoteLimit = 120
+    public static let localNotesBudget = TranscriptFormatter.onDeviceNotesBudget
+    public static let localPerNoteLimit = TranscriptFormatter.onDevicePerNoteLimit
 
     private let client: OpenAICompatibleSummaryClient
     public let contextCharacterBudget: Int?
@@ -39,14 +39,20 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
     }
 
     public func summarize(_ request: SummaryRequest) async throws -> SummaryDraft {
-        let material = try await preparedMaterial(for: request)
         let usesCloudNotesBudget = !client.isLocalDeviceEndpoint && contextCharacterBudget == nil
-        let notesBudget = usesCloudNotesBudget
+        let rawNotesBudget = usesCloudNotesBudget
             ? Self.cloudNotesBudget
             : Self.localNotesBudget
+        let notesBudget = contextCharacterBudget.map { min(rawNotesBudget, $0 / 4) } ?? rawNotesBudget
         let perNoteLimit = usesCloudNotesBudget
             ? Self.cloudPerNoteLimit
             : Self.localPerNoteLimit
+        let effectiveNotes = PromptFactory.notesBlock(
+            request.contextItems,
+            perNoteLimit: perNoteLimit,
+            budget: notesBudget)
+        let materialBudget = contextCharacterBudget.map { max(500, $0 - effectiveNotes.count) }
+        let material = try await preparedMaterial(for: request, budget: materialBudget)
         let prompt = Self.prompt(
             for: request,
             materialText: material,
@@ -62,10 +68,10 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
         return draft
     }
 
-    private func preparedMaterial(for request: SummaryRequest) async throws -> String {
+    private func preparedMaterial(for request: SummaryRequest, budget: Int?) async throws -> String {
         let transcript = TranscriptFormatter.formatWithEvidence(
             segments: request.segments, speakers: request.speakers).text
-        guard let budget = contextCharacterBudget, transcript.count > budget else {
+        guard let budget, transcript.count > budget else {
             return transcript
         }
         let mapSystem = PromptFactory.notesInstructions(

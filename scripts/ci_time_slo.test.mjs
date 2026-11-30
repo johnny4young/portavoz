@@ -63,6 +63,9 @@ test('the build log names the cache state and the Swift coverage', () => {
   assert.deepEqual(buildLogDigest(log(['Cache hit for: k', '  PORTAVOZ_SWIFT_TEST_SCOPE: '])), {cache: 'exact', coverage: 'full'});
   assert.deepEqual(buildLogDigest(log(['Cache hit for restore-key: k', '  PORTAVOZ_SWIFT_TEST_SCOPE: Tooling'])),
     {cache: 'fallback', coverage: 'contract-only'});
+  assert.deepEqual(buildLogDigest(log(['Cache hit for: k',
+    '  PORTAVOZ_SWIFT_TEST_SCOPE: ^(PortavozAppTests\\.|PortavozKitTests\\.(A)/)'])),
+    {cache: 'exact', coverage: 'app-only'});
   assert.equal(buildLogDigest(log(['Cache not found for input keys: k'])).cache, 'miss');
   assert.equal(buildLogDigest(log(['Cache hit for: k', '##[warning]Cached Swift build state failed freshness verification'])).cache, 'rejected');
   // The workflow script is echoed without a timestamp; only the annotation counts.

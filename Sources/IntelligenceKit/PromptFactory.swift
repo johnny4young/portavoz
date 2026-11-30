@@ -221,22 +221,57 @@ public enum PromptFactory {
         perNoteLimit: Int = 120,
         budget: Int = 800
     ) -> String {
-        var lines: [String] = []
-        var used = 0
-        for item in items.sorted(by: { $0.timestamp < $1.timestamp }) {
-            let content = item.content
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: "\n", with: " ")
-            guard !content.isEmpty else { continue }
-            let safeContent = TranscriptFormatter.escapeEvidenceTags(in: content)
-            let clipped = String(safeContent.prefix(perNoteLimit))
-            let total = Int(item.timestamp)
-            let line = String(format: "[%02d:%02d] %@", total / 60, total % 60, clipped)
-            guard used + line.count + 1 <= budget else { break }
-            lines.append(line)
-            used += line.count + 1
+        struct FormattedNote {
+            let timestamp: TimeInterval
+            let index: Int
+            let isPriority: Bool
+            let line: String
         }
-        return lines.joined(separator: "\n")
+        let formatted: [FormattedNote] = items
+            .enumerated()
+            .sorted { lhs, rhs in
+                lhs.element.timestamp == rhs.element.timestamp
+                    ? lhs.offset < rhs.offset
+                    : lhs.element.timestamp < rhs.element.timestamp
+            }
+            .compactMap { offset, item in
+                let content = item.content
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: "\n", with: " ")
+                guard !content.isEmpty else { return nil }
+                let safeContent = TranscriptFormatter.escapeEvidenceTags(in: content)
+                let clipped = String(safeContent.prefix(perNoteLimit))
+                let total = Int(item.timestamp)
+                let line = String(format: "[%02d:%02d] %@", total / 60, total % 60, clipped)
+                let isPriority = item.kind == .objective
+                    || ContextItem.NoteMarker.matches(content)
+                return FormattedNote(
+                    timestamp: item.timestamp,
+                    index: offset,
+                    isPriority: isPriority,
+                    line: line)
+            }
+
+        // Admit marked notes and objectives first when notes overflow the budget,
+        // then render all admitted notes in chronological order.
+        let orderedForAdmission = formatted.filter(\.isPriority) + formatted.filter { !$0.isPriority }
+        var admitted: [FormattedNote] = []
+        var used = 0
+        for note in orderedForAdmission {
+            let cost = note.line.count + 1
+            if used + cost <= budget {
+                admitted.append(note)
+                used += cost
+            } else if !note.isPriority {
+                break
+            }
+        }
+        return admitted
+            .sorted { lhs, rhs in
+                lhs.timestamp == rhs.timestamp ? lhs.index < rhs.index : lhs.timestamp < rhs.timestamp
+            }
+            .map(\.line)
+            .joined(separator: "\n")
     }
 
     /// Instructions for the on-demand next-question suggestion:

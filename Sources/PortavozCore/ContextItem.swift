@@ -16,6 +16,28 @@ public struct ContextItem: Codable, Sendable, Identifiable {
         case objective
     }
 
+    /// Structured prefixes stamped by 1-click live note markers and prioritized
+    /// when notes overflow summary prompt budgets.
+    public enum NoteMarker: String, CaseIterable, Identifiable, Sendable {
+        case decision
+        case action
+        case question
+
+        public var id: String { rawValue }
+
+        public var prefix: String {
+            switch self {
+            case .decision: "[Decision]"
+            case .action: "[Action]"
+            case .question: "[Question]"
+            }
+        }
+
+        public static func matches(_ content: String) -> Bool {
+            allCases.contains { content.hasPrefix($0.prefix) }
+        }
+    }
+
     public let id: UUID
     public let meetingID: MeetingID
     public let kind: Kind

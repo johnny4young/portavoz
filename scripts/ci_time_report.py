@@ -61,7 +61,7 @@ DEPENDENCY_FILES = frozenset({"Package.swift", "Package.resolved"})
 XCODE_PIN_FILE = "scripts/verify-ci-toolchain.sh"
 XCODE_PIN = re.compile(r"^[-+].*Xcode_\d", re.MULTILINE)
 INFRASTRUCTURE_STEP = re.compile(
-    r"^(Set up job|Complete job|Post |Run actions/|Verify fixed|Install checksum|Identify compatible|"
+    r"^(Set up job|Complete job|Post |Run actions/|Verify fixed|Cache checksum|Install checksum|Identify compatible|"
     r"Restore|Verify cached|Unpack|Archive|Publish|Preserve|Upload|Collect|Resolve the last|Explain the selection|"
     r"Check Swift cache|Save successful|Record |Create content-free)")
 GATE_JOBS = frozenset({"ui-test-gate", "gate"})
@@ -86,7 +86,7 @@ GATE_ADVISORY = re.compile(
     re.MULTILINE)
 SUMMARY_LIMIT = 240
 # Bump when a digest or a cached shape changes, or old answers keep being served.
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 MISSING_BUILD_LOG = {"cache": "log-unavailable", "compile_s": None, "swift_scope": None}
 MISSING_SCOPE_LOG = {"summary": None, "selectors": None}
 MISSING_GATE_LOG = {"advisory": False}
@@ -157,10 +157,19 @@ def build_log_digest(log: str) -> dict[str, Any]:
         cache = "unknown"
     compile_seconds = BUILD_COMPLETE.search(log)
     scope = SWIFT_SCOPE.search(log)
+    scope_value = None if scope is None else scope.group(1).strip()
+    if scope_value is None:
+        swift_scope = None
+    elif not scope_value:
+        swift_scope = "full"
+    elif scope_value.startswith("^(PortavozAppTests\\."):
+        swift_scope = "app-only"
+    else:
+        swift_scope = "contract-only"
     return {
         "cache": cache,
         "compile_s": round(float(compile_seconds.group(1))) if compile_seconds else None,
-        "swift_scope": None if scope is None else ("contract-only" if scope.group(1).strip() else "full"),
+        "swift_scope": swift_scope,
     }
 
 

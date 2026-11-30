@@ -18,7 +18,7 @@ export const productSteps = new Set([
   'Run functional UI evidence', 'Classify functional evidence and hosted runtime drift',
   'Require every lane the selection asked for', 'Fail the lane when its evidence is not complete',
 ]);
-const infrastructureStep = /^(Set up job|Complete job|Post |Run actions\/|Verify fixed|Install checksum|Identify compatible|Restore|Verify cached|Unpack|Archive|Publish|Preserve|Upload|Collect|Resolve the last|Explain the selection|Check Swift cache|Save successful|Record |Create content-free)/;
+const infrastructureStep = /^(Set up job|Complete job|Post |Run actions\/|Verify fixed|Cache checksum|Install checksum|Identify compatible|Restore|Verify cached|Unpack|Archive|Publish|Preserve|Upload|Collect|Resolve the last|Explain the selection|Check Swift cache|Save successful|Record |Create content-free)/;
 
 // A name matching neither policy is unknown; callers must not infer an outcome.
 export function classifyStep(name) {

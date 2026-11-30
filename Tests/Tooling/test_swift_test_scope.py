@@ -30,6 +30,19 @@ class SwiftTestScopeTests(unittest.TestCase):
                     self.assertIn(name, selected)
                 self.assertNotIn("WaveformTests", selected)
 
+    def test_app_only_diffs_select_app_tests_plus_checkout_readers(self):
+        for changed in (
+            ["Sources/portavoz-app/RecordingView.swift"],
+            ["Sources/portavoz-app/MenuBarView.swift", "docs/GAPS.md"],
+            ["Tests/PortavozAppTests/ActiveCallNudgeTests.swift"],
+        ):
+            with self.subTest(changed=changed):
+                selected = scope.selection(ROOT, changed)
+                self.assertTrue(selected.startswith(r"^(PortavozAppTests\.|PortavozKitTests\.("))
+                for name in ("ArchitectureDependencyTests", "EnglishSourceTests", "LocalizationTests"):
+                    self.assertIn(name, selected)
+                self.assertNotIn("WaveformTests", selected)
+
     def test_anything_that_can_change_the_build_or_runner_selects_everything(self):
         for changed in (["Sources/StorageKit/MeetingStore.swift"], ["Tests/PortavozKitTests/StorageTests.swift"],
                         ["Package.resolved"], ["Resources/Localization/Portavoz/Localizable.xcstrings"],

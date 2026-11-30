@@ -6,21 +6,9 @@ import SwiftUI
 
 /// Quick 1-click note markers that stamp anchored notes with clear structure
 /// for the live feed and the final structured summary.
-enum LiveNoteMarker: String, CaseIterable, Identifiable, Sendable {
-    case decision
-    case action
-    case question
+typealias LiveNoteMarker = ContextItem.NoteMarker
 
-    var id: String { rawValue }
-
-    var prefix: String {
-        switch self {
-        case .decision: "[Decision]"
-        case .action: "[Action]"
-        case .question: "[Question]"
-        }
-    }
-
+extension LiveNoteMarker {
     var shortLabel: String {
         switch self {
         case .decision: L10n.text("Decision")

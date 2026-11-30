@@ -20,7 +20,10 @@ public enum SummaryFingerprint {
         // must make, so it must invalidate the cache.
         let transcript = TranscriptFormatter.format(
             segments: request.segments, speakers: request.speakers)
-        let notes = PromptFactory.notesBlock(request.contextItems)
+        let notes = PromptFactory.notesBlock(
+            request.contextItems,
+            perNoteLimit: OpenAICompatibleSummaryProvider.cloudPerNoteLimit,
+            budget: OpenAICompatibleSummaryProvider.cloudNotesBudget)
         var canonical = [
             promptVersion,
             providerID,
