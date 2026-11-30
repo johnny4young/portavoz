@@ -389,6 +389,23 @@
         }
       }
     },
+    "%d meetings synced to Markdown folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d meetings synced to Markdown folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones sincronizadas en la carpeta Markdown."
+          }
+        }
+      }
+    },
     "%d meetings · %@": {
       "localizations": {
         "es": {
@@ -629,6 +646,23 @@
         }
       }
     },
+    "%d synced · %d could not be synced.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d synced · %d could not be synced."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d sincronizadas · %d no se pudieron sincronizar."
+          }
+        }
+      }
+    },
     "%d to go": {
       "localizations": {
         "es": {
@@ -775,6 +809,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 reunión grabada"
+          }
+        }
+      }
+    },
+    "1 meeting synced to Markdown folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 meeting synced to Markdown folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión sincronizada en la carpeta Markdown."
           }
         }
       }
@@ -2199,6 +2250,23 @@
         }
       }
     },
+    "Auto-sync finished meetings to Markdown folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-sync finished meetings to Markdown folder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizar automáticamente reuniones terminadas a carpeta Markdown"
+          }
+        }
+      }
+    },
     "Automatic": {
       "localizations": {
         "es": {
@@ -2816,6 +2884,23 @@
         }
       }
     },
+    "Change API key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change API key"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar clave API"
+          }
+        }
+      }
+    },
     "Change how this line is grouped. The recording stays as it is.": {
       "localizations": {
         "es": {
@@ -3142,6 +3227,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elige entre 1 y 1.000 archivos de audio para importar."
+          }
+        }
+      }
+    },
+    "Choose folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose folder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir carpeta"
+          }
+        }
+      }
+    },
+    "Choose folder…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose folder…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir carpeta…"
           }
         }
       }
@@ -3561,6 +3680,23 @@
         }
       }
     },
+    "Configure your Linear API key first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure your Linear API key first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura primero tu clave API de Linear."
+          }
+        }
+      }
+    },
     "Confirm": {
       "localizations": {
         "es": {
@@ -3767,6 +3903,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Al confirmar, se envían este título, contenido y los fragmentos citados a este repositorio y se crea un issue."
+          }
+        }
+      }
+    },
+    "Confirming sends this title, description, and cited excerpts to Linear and creates one issue.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirming sends this title, description, and cited excerpts to Linear and creates one issue."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al confirmar se envían este título, descripción y fragmentos citados a Linear para crear un issue."
           }
         }
       }
@@ -4461,6 +4614,23 @@
         }
       }
     },
+    "Could not save the Linear API key in Keychain.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the Linear API key in Keychain."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar la clave API de Linear en el Llavero."
+          }
+        }
+      }
+    },
     "Could not save this correction. Try again.": {
       "localizations": {
         "es": {
@@ -4607,6 +4777,23 @@
         }
       }
     },
+    "Couldn’t sync to the Markdown folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t sync to the Markdown folder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo sincronizar con la carpeta Markdown."
+          }
+        }
+      }
+    },
     "Couldn’t update reminder suggestion": {
       "localizations": {
         "es": {
@@ -4697,6 +4884,23 @@
         }
       }
     },
+    "Create Linear issue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create Linear issue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear issue en Linear"
+          }
+        }
+      }
+    },
     "Create a separate person": {
       "localizations": {
         "es": {
@@ -4733,6 +4937,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Crear un issue de GitHub"
+          }
+        }
+      }
+    },
+    "Create one Linear issue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create one Linear issue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crear un issue en Linear"
           }
         }
       }
@@ -4793,6 +5014,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Crea un issue de GitHub con citas desde una tarea pendiente después de que revises el repositorio y el contenido exacto."
+          }
+        }
+      }
+    },
+    "Creates one cited Linear issue from a pending action item after you review the team ID and exact description.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creates one cited Linear issue from a pending action item after you review the team ID and exact description."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crea un issue citado en Linear desde una tarea pendiente después de revisar el ID de equipo y la descripción exacta."
           }
         }
       }
@@ -5150,6 +5388,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eliminada %@"
+          }
+        }
+      }
+    },
+    "Description": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Description"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descripción"
           }
         }
       }
@@ -6124,6 +6379,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ingresa un repositorio de GitHub como owner/name."
+          }
+        }
+      }
+    },
+    "Enter a valid Linear team ID.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid Linear team ID."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingresa un ID de equipo de Linear válido."
           }
         }
       }
@@ -7615,6 +7887,23 @@
         }
       }
     },
+    "Issue outcome unknown — check Linear": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue outcome unknown — check Linear"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resultado del issue desconocido — revisa Linear"
+          }
+        }
+      }
+    },
     "It leaves the transcript view, but the original and a restore action remain available.": {
       "localizations": {
         "es": {
@@ -7731,6 +8020,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conservar regla"
+          }
+        }
+      }
+    },
+    "Keep saved key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep saved key"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conservar clave guardada"
           }
         }
       }
@@ -7982,12 +8288,182 @@
         }
       }
     },
+    "Linear API key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear API key"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clave API de Linear"
+          }
+        }
+      }
+    },
+    "Linear API key saved in Keychain": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear API key saved in Keychain"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clave API de Linear guardada en el Llavero"
+          }
+        }
+      }
+    },
     "Linear action item": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Pendiente de Linear"
+          }
+        }
+      }
+    },
+    "Linear issue created": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear issue created"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue de Linear creado"
+          }
+        }
+      }
+    },
+    "Linear issue creation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear issue creation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Creación de issue en Linear"
+          }
+        }
+      }
+    },
+    "Linear issue — created": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear issue — created"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue de Linear — creado"
+          }
+        }
+      }
+    },
+    "Linear issue — outcome unknown, check Linear": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear issue — outcome unknown, check Linear"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue de Linear — resultado desconocido, revisa Linear"
+          }
+        }
+      }
+    },
+    "Linear may have created this issue. Check the team before trying again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear may have created this issue. Check the team before trying again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede que Linear haya creado este issue. Revisa el equipo antes de volver a intentarlo."
+          }
+        }
+      }
+    },
+    "Linear rejected the API key. Enter a valid key and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear rejected the API key. Enter a valid key and try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear rechazó la clave API. Ingresa una clave válida e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Linear rejected this request. Check the team ID and API key, then try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear rejected this request. Check the team ID and API key, then try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear rechazó esta solicitud. Revisa el ID de equipo y la clave API e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Linear team ID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear team ID"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ID de equipo en Linear"
           }
         }
       }
@@ -13937,6 +14413,23 @@
         }
       }
     },
+    "Review the exact Linear issue": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the exact Linear issue"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el issue exacto de Linear"
+          }
+        }
+      }
+    },
     "Review the refined transcript": {
       "localizations": {
         "es": {
@@ -13953,6 +14446,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Revisa el repositorio, el cuerpo del issue y sus fuentes antes de enviar."
+          }
+        }
+      }
+    },
+    "Review the team ID, the issue description and its sources before sending.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the team ID, the issue description and its sources before sending."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa el ID del equipo, la descripción del issue y sus fuentes antes de enviar."
           }
         }
       }
@@ -15564,6 +16074,23 @@
         }
       }
     },
+    "Stored in your macOS Keychain. Never included in backups or logs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stored in your macOS Keychain. Never included in backups or logs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guarda en el Llavero de macOS. Nunca se incluye en respaldos ni registros."
+          }
+        }
+      }
+    },
     "Stored remembered voices could not be opened. Nothing was changed.": {
       "localizations": {
         "es": {
@@ -15940,6 +16467,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sincronizando"
+          }
+        }
+      }
+    },
+    "Syncing…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronizando…"
           }
         }
       }
@@ -19975,6 +20519,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "balance de habla"
+          }
+        }
+      }
+    },
+    "team-id": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "team-id"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "id-de-equipo"
           }
         }
       }

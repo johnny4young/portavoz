@@ -6,6 +6,8 @@ import PortavozCore
 /// (D8); callers inject tokens from the platform secret adapter.
 public enum IssueExporterError: Error, LocalizedError {
     case invalidRepository
+    case authenticationFailed
+    case graphQLError(String)
     case requestFailed(status: Int, body: String)
     case malformedResponse
 
@@ -13,10 +15,14 @@ public enum IssueExporterError: Error, LocalizedError {
         switch self {
         case .invalidRepository:
             return "invalid GitHub repository; use owner/name"
+        case .authenticationFailed:
+            return "the tracker rejected the API key"
+        case .graphQLError(let message):
+            return "the tracker rejected the request: \(message)"
         case .requestFailed(let status, let body):
             return "the tracker responded \(status): \(body)"
         case .malformedResponse:
-            return "respuesta sin URL de issue"
+            return "tracker response did not include a valid issue URL"
         }
     }
 }
@@ -196,14 +202,31 @@ public struct LinearExporter: Sendable {
         meetingTitle: String,
         ownerName: String? = nil
     ) async throws -> URL {
+        try await publish(
+            title: item.text,
+            description: GitHubIssuesExporter.body(
+                item: item, meetingTitle: meetingTitle, ownerName: ownerName),
+            meetingID: meetingID)
+    }
+
+    /// Publishes the exact title and description the caller already presented.
+    /// The exporter never reconstructs reviewed material after confirmation.
+    public func publish(
+        title: String,
+        description: String,
+        meetingID: MeetingID
+    ) async throws -> URL {
         let request = try Self.request(
-            item: item, meetingTitle: meetingTitle, ownerName: ownerName,
+            title: title, description: description,
             teamID: teamID, token: token)
+        guard let destination = request.url else {
+            throw IssueExporterError.malformedResponse
+        }
         let response = try await gateway.perform(
             request,
             metadata: DataEgressRequest(
                 operation: .createLinearIssue,
-                destination: DataEgressDestination(url: request.url!),
+                destination: DataEgressDestination(url: destination),
                 dataClassification: .meetingActionItem,
                 meetingID: meetingID,
                 consentSource: .explicitLinearIssuePublish,
@@ -221,6 +244,20 @@ public struct LinearExporter: Sendable {
         item: ActionItem, meetingTitle: String, ownerName: String?,
         teamID: String, token: String
     ) throws -> URLRequest {
+        try request(
+            title: item.text,
+            description: GitHubIssuesExporter.body(
+                item: item, meetingTitle: meetingTitle, ownerName: ownerName),
+            teamID: teamID,
+            token: token)
+    }
+
+    static func request(
+        title: String,
+        description: String,
+        teamID: String,
+        token: String
+    ) throws -> URLRequest {
         var request = URLRequest(url: URL(string: "https://api.linear.app/graphql")!)
         request.httpMethod = "POST"
         // Linear personal API keys go bare in Authorization (no Bearer).
@@ -235,23 +272,24 @@ public struct LinearExporter: Sendable {
             "variables": [
                 "input": [
                     "teamId": teamID,
-                    "title": item.text,
-                    "description": GitHubIssuesExporter.body(
-                        item: item, meetingTitle: meetingTitle, ownerName: ownerName)
+                    "title": title,
+                    "description": description
                 ]
             ]
         ])
         return request
     }
 
-    // DTOs de la respuesta GraphQL, aplanados a nivel de tipo (nesting ≤ 1).
-    // El anidamiento Decodable no necesita reflejar la forma del JSON: cada
-    // struct solo declara sus propias claves.
+    // Flat Decodable DTOs for the GraphQL response (nesting <= 1).
     private struct GraphQLResponse: Decodable {
         let data: DataBox?
+        let errors: [GraphQLErrorEntry]?
+    }
+    private struct GraphQLErrorEntry: Decodable {
+        let message: String
     }
     private struct DataBox: Decodable {
-        let issueCreate: IssueCreate
+        let issueCreate: IssueCreate?
     }
     private struct IssueCreate: Decodable {
         let success: Bool
@@ -260,12 +298,29 @@ public struct LinearExporter: Sendable {
     private struct Issue: Decodable { let url: String }
 
     static func parseResponse(_ data: Data) throws -> URL {
+        guard let parsed = try? JSONDecoder().decode(GraphQLResponse.self, from: data) else {
+            throw IssueExporterError.malformedResponse
+        }
+        if let firstError = parsed.errors?.first?.message, !firstError.isEmpty {
+            throw IssueExporterError.graphQLError(firstError)
+        }
         guard
-            let parsed = try? JSONDecoder().decode(GraphQLResponse.self, from: data),
             let issueCreate = parsed.data?.issueCreate,
             issueCreate.success,
             let raw = issueCreate.issue?.url,
-            let url = URL(string: raw)
+            let url = URL(string: raw),
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            components.scheme == "https",
+            components.host == "linear.app",
+            components.port == nil,
+            components.user == nil,
+            components.password == nil,
+            components.query == nil,
+            components.fragment == nil,
+            url.pathComponents.count >= 4,
+            url.pathComponents[2] == "issue",
+            !url.pathComponents.contains("."),
+            !url.pathComponents.contains("..")
         else { throw IssueExporterError.malformedResponse }
         return url
     }

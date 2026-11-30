@@ -86,6 +86,14 @@ struct MeetingDetailFlowActions {
     let confirmGitHubIssue:
         @MainActor (GitHubIssueDraft, UUID, Date)
             async -> MeetingDetailFlowState.GitHubIssueConfirmationResult
+    let hasLinearToken: @MainActor () async -> Bool
+    let saveLinearToken: @MainActor (String) async throws -> Void
+    let prepareLinearIssue:
+        @MainActor (MeetingDetailFlowState.LinearIssueTarget, String)
+            async -> MeetingDetailFlowState.LinearIssueDraftResult
+    let confirmLinearIssue:
+        @MainActor (LinearIssueDraft, UUID, Date)
+            async -> MeetingDetailFlowState.LinearIssueConfirmationResult
     let correctTranscript: @MainActor (
         MeetingTranscriptContent.Row,
         String,
@@ -207,22 +215,49 @@ struct MeetingDetailFlowHost<Content: View>: View {
                     })
             }
         case .githubIssueSkill:
-            if let target = flow.githubIssueTarget {
-                GitHubIssueSkillSheet(
-                    target: target,
-                    prepare: { repository in
-                        await actions.prepareGitHubIssue(target, repository)
-                    },
-                    confirm: actions.confirmGitHubIssue,
-                    copyText: actions.copyText,
-                    openURL: actions.openURL,
-                    dismiss: {
-                        flow.githubIssueTarget = nil
-                        flow.sheet = nil
-                    })
-            }
+            githubIssueSheet
+        case .linearIssueSkill:
+            linearIssueSheet
         case .correctTranscript:
             transcriptCorrectionSheet
+        }
+    }
+
+    @ViewBuilder
+    private var githubIssueSheet: some View {
+        if let target = flow.githubIssueTarget {
+            GitHubIssueSkillSheet(
+                target: target,
+                prepare: { repository in
+                    await actions.prepareGitHubIssue(target, repository)
+                },
+                confirm: actions.confirmGitHubIssue,
+                copyText: actions.copyText,
+                openURL: actions.openURL,
+                dismiss: {
+                    flow.githubIssueTarget = nil
+                    flow.sheet = nil
+                })
+        }
+    }
+
+    @ViewBuilder
+    private var linearIssueSheet: some View {
+        if let target = flow.linearIssueTarget {
+            LinearIssueSkillSheet(
+                target: target,
+                hasToken: actions.hasLinearToken,
+                saveToken: actions.saveLinearToken,
+                prepare: { teamID in
+                    await actions.prepareLinearIssue(target, teamID)
+                },
+                confirm: actions.confirmLinearIssue,
+                copyText: actions.copyText,
+                openURL: actions.openURL,
+                dismiss: {
+                    flow.linearIssueTarget = nil
+                    flow.sheet = nil
+                })
         }
     }
 

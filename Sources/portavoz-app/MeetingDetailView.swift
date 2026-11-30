@@ -417,6 +417,10 @@ private extension MeetingDetailView {
             confirmSkill: coordinator.confirmSkill,
             prepareGitHubIssue: coordinator.prepareGitHubIssueSkill,
             confirmGitHubIssue: coordinator.confirmGitHubIssueSkill,
+            hasLinearToken: coordinator.hasLinearToken,
+            saveLinearToken: coordinator.saveLinearToken,
+            prepareLinearIssue: coordinator.prepareLinearIssueSkill,
+            confirmLinearIssue: coordinator.confirmLinearIssueSkill,
             correctTranscript: coordinator.correctTranscript,
             restructureTranscript: coordinator.restructureTranscript)
     }

@@ -1382,7 +1382,7 @@ and permanently supersede the derived work fenced against them. Every
 reproduces the Swift comparator exactly.
 
 `spotlightDocuments()` is the D85/D329 read-side projection for local OS search.
-One `DatabaseQueue.read` first executes a bounded content-free overlay probe. An
+One read transaction on the WAL `DatabasePool` (originally a `DatabaseQueue` before WAL adoption) first executes a bounded content-free overlay probe. An
 accepted-only library keeps D85's fast transcript statement while still
 validating D329 summary provenance; active correction history or sparse state
 selects the correction-aware CTEs in the same SQLite snapshot. Both set-based
@@ -1402,7 +1402,7 @@ StorageKit returns platform-neutral `SpotlightDocument` values; Core Spotlight
 batching, protection, retry, and cleanup remain private app adapter concerns.
 `spotlightIndexSnapshot()` performs that meeting projection plus canonical-
 person and non-dismissed confirmed/done commitment reads inside the same
-`DatabaseQueue.read`. Its `SpotlightPersonDocument` contains only stable person
+read transaction (`DatabasePool.read` on file-backed stores). Its `SpotlightPersonDocument` contains only stable person
 identity and preferred name; its `SpotlightCommitmentDocument` contains only
 stable commitment identity, title, and optional due date. The deterministic
 orders and strict persisted-identity decoding make the complete snapshot safe
@@ -1579,7 +1579,7 @@ selection, ordering, tombstone scope, and strict decoding therefore remain
 identical. The app maps these StorageKit edge values into storage-independent
 ApplicationKit review updates.
 
-The database remains a `DatabaseQueue`. The original scoped-observation slices
+File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v67 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
 added no migration; 3H adds only the schema-v7 receipt tables, while 3I adds no
 schema and leaves all existing rows and query behavior unchanged.
 

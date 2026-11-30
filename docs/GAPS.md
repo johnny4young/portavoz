@@ -672,6 +672,15 @@ distribution cell.
 | **Commercial launch blocker, not an OSS candidate blocker** | Purchase, activation, and restore are still missing. | Implement and qualify licensing only before selling 1.0 as a paid PRO launch; a free/open-source 1.0 candidate must not imply that commerce exists. |
 | **Post-1.0 backlog** | Quick Look, broader user-authored actions, visual graph, broader graph CLI/MCP/sync/export, and alternate retrieval/ASR authorities remain unstarted. **Mobile foundation implemented (D438):** the shared Core/Storage/Application/Integrations targets compile for iOS 17, compatible commitment histories have a deterministic merge, and heavy Mac work has a content-free lease/CAS contract. There is still no iOS/iPadOS/watchOS app target, mobile capture owner, signed CloudKit adapter, transport/persistence composition, mobile UI/XCUITest host, model/resource evidence, PiP/Watch feature, or physical field proof. | Follow `docs/IOS.md` after 1.0.0 qualification: read-only text continuity → in-person mic capture → notes/review/corrections/commitments → explicit heavy-work handoff → bounded iPad/Watch feasibility. Require the autonomous and physical matrices there; never promote package compilation into a shipping claim. |
 
+### Post-2.2 hardware, account, and field-gated horizon (Band D)
+
+The macOS 2.2+ engineering milestones (WAL `DatabasePool`, bilingual verified citations, Executive Brief and due-date chips, Design/Client/Weekly templates, proactive live Apuntador and signal strip, long-meeting structured chunking on Apple Intelligence and MLX, review-first Linear issue export, opt-in Markdown vault auto-sync, and Phase 1–2 CI/test acceleration) are implemented in code. Four remaining items stay explicitly gated on physical hardware, production Apple/merchant accounts, or real-world acoustic corpora:
+
+1. **Two-Mac CloudKit production sync qualification** — execute the 27-stage `production-sync-qualification-app` matrix across two physical Macs against the production CloudKit container/profile before turning Sync on publicly.
+2. **Physical iOS companion app (`docs/IOS.md`)** — build the iPhone in-person recorder and read-only library companion syncing via CloudKit over the shared iOS-compilable core targets.
+3. **Commercial PRO checkout & license activation (`docs/PRODUCT.md`)** — implement store/merchant purchase, activation, and restore flows before shipping paid PRO tiers.
+4. **Field multilingual acoustic & echo calibration** — collect real-world mixed ES/EN batch WER (< 15% target) and loudspeaker-bleed suppression evidence across built-in mic/speaker and AirPods rigs.
+
 ## Answer timeout boundary
 
 The monotonic admission correction (D480) prevents expired generated snapshots

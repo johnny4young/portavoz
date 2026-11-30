@@ -30,6 +30,7 @@ final class MeetingDetailFlowState {
         case confirmDecision
         case confirmSkill
         case githubIssueSkill
+        case linearIssueSkill
         case correctTranscript
 
         var id: String { rawValue }
@@ -88,6 +89,23 @@ final class MeetingDetailFlowState {
         case failed(String)
     }
 
+    struct LinearIssueTarget: Equatable {
+        let meetingID: MeetingID
+        let actionItemID: UUID
+        let actionItemText: String
+    }
+
+    enum LinearIssueDraftResult: Equatable {
+        case prepared(LinearIssueDraft)
+        case failed(String)
+    }
+
+    enum LinearIssueConfirmationResult: Equatable {
+        case published(URL?)
+        case outcomeUnknown(outputURL: URL?, message: String)
+        case failed(String)
+    }
+
     /// The generated decision the confirm sheet is acting on. Route payload
     /// kept beside the route, matching the rename-title pattern.
     struct DecisionConfirmTarget: Equatable {
@@ -138,6 +156,9 @@ final class MeetingDetailFlowState {
             if sheet != .githubIssueSkill {
                 githubIssueTarget = nil
             }
+            if sheet != .linearIssueSkill {
+                linearIssueTarget = nil
+            }
         }
     }
     var dialog: DialogRoute?
@@ -154,6 +175,7 @@ final class MeetingDetailFlowState {
     @ObservationIgnored var marginDecisionsLoadedFor: Int?
     var skillConfirmTarget: SkillConfirmTarget?
     var githubIssueTarget: GitHubIssueTarget?
+    var linearIssueTarget: LinearIssueTarget?
     var renameSpeakerName = ""
     var isRegenerating = false
     /// Accepting or dismissing the thin-summary chip retires it for this visit.

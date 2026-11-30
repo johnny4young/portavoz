@@ -222,13 +222,21 @@ runtime constructs or warms an AVAudioEngine input graph.
 ### Database launch state (D319)
 
 `PortavozApp` owns one `AppLaunchModel`, not an eagerly infallible
-`AppServices`. The model attempts the throwing service factory synchronously so
-normal startup remains deterministic, but `AppServices` opens `MeetingStore`
-before installing telemetry or constructing any other owner. The root renders
+`AppServices`. On ordinary launches, the model opens and migrates `MeetingStore`
+asynchronously off `@MainActor` via `AppServices.openMeetingStoreOffMainActor(storagePolicy:)`
+before composing `AppServices`, keeping startup deterministic without blocking the main
+thread; `AppServices` binds that authority before installing telemetry or
+constructing any other owner. The root renders
 `ContentView`, commands, Settings, and the live menu-bar model only from a
 complete ready graph. Opening and database-unavailable states render no normal
 feature control; only readiness starts pressure/search/reminder/sync/backup,
 recording/job recovery, provider discovery, and legacy-dictation retention, once.
+File-write and process maintenance helpers (`SupportDiagnosticsSection`,
+`CommandLineToolModel`, `LifecycleMeetingSyncClient`, and `MeetingPlayer`) also
+perform disk I/O off `@MainActor`.
+Meeting Detail supports review-first issue creation for both GitHub and Linear
+(`LinearIssueCreateSkill`), and Settings › Your data includes opt-in automatic
+Markdown vault sync (`MarkdownVaultAutoSyncModel`) for Obsidian/Logseq folders.
 
 The database-unavailable view is one bilingual, keyboard-accessible SwiftUI
 surface available on every supported macOS version. Its stable

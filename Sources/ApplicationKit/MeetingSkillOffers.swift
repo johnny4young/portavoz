@@ -226,6 +226,8 @@ public struct LoadMeetingSkillReceipts: ApplicationUseCase {
             idempotencyKeyPrefix: "\(MeetingPackageExportSkill.id):\(key):")
         records += try await store.skillExecutions(
             idempotencyKeyPrefix: "\(GitHubIssueCreateSkill.id):\(key):")
+        records += try await store.skillExecutions(
+            idempotencyKeyPrefix: "\(LinearIssueCreateSkill.id):\(key):")
         return records
             .sorted {
                 if $0.updatedAt != $1.updatedAt {

@@ -176,6 +176,8 @@ final class MeetingDetailModel {
             return await performSkill(offer, context: context)
         case .performGitHubIssue(let context):
             return await performGitHubIssue(context)
+        case .performLinearIssue(let context):
+            return await performLinearIssue(context)
         case .dismissSkillOffer(let offer):
             await dismissSkillOffer(offer)
             return nil
@@ -213,31 +215,6 @@ final class MeetingDetailModel {
         }
     }
 
-    private func sendPreparationAction(_ action: PreparationAction) async -> Effect? {
-        switch action {
-        case .prepareDocument(let format, let options):
-            return await prepareDocument(format, options: options)
-        case .publishGist(let options):
-            return await publishGist(options: options)
-        case .loadNameSuggestions:
-            return await loadNameSuggestions()
-        case .loadVoiceSuggestions:
-            await loadVoiceSuggestions()
-            return nil
-        case .loadMetadataSuggestions:
-            await loadMetadataSuggestions()
-            return nil
-        case .loadDecisionConfirmations:
-            await loadDecisionConfirmations()
-            return nil
-        case .loadSkillOffers:
-            await loadSkillOffers()
-            return nil
-        case .prepareGitHubIssue(let request):
-            return await prepareGitHubIssue(request)
-        }
-    }
-
     private func sendAudioAction(_ action: AudioAction) async -> Effect? {
         switch action {
         case .loadPlayback:
@@ -262,7 +239,7 @@ final class MeetingDetailModel {
     }
 }
 
-private extension MeetingDetailModel {
+extension MeetingDetailModel {
     func renameMeeting(_ original: Meeting, title: String) async {
         var meeting = original
         meeting.title = title

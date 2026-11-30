@@ -12,6 +12,10 @@ struct BackupSection: View {
         services.libraryMarkdownBackup
     }
 
+    private var vaultSync: MarkdownVaultAutoSyncModel {
+        services.markdownVaultAutoSync
+    }
+
     var body: some View {
         Section("Your data") {
             Button {
@@ -29,6 +33,52 @@ struct BackupSection: View {
                     .foregroundStyle(.ink3)
                     .accessibilityIdentifier("settings-backup-status")
             }
+
+            Divider()
+
+            Toggle(
+                "Auto-sync finished meetings to Markdown folder",
+                isOn: vaultSyncEnabledBinding
+            )
+            .disabled(vaultSync.folderURL == nil && !vaultSync.isEnabled)
+            .accessibilityIdentifier("settings-vault-autosync-toggle")
+
+            HStack(spacing: 8) {
+                Button("Choose folder…") {
+                    chooseVaultFolder()
+                }
+                .accessibilityIdentifier("settings-vault-choose-folder")
+                if vaultSync.folderURL != nil {
+                    Button(vaultSync.isSyncing ? "Syncing…" : "Sync now") {
+                        Task { await vaultSync.syncNow() }
+                    }
+                    .disabled(vaultSync.isSyncing)
+                    .accessibilityIdentifier("settings-vault-sync-now")
+                    Button("Clear", role: .destructive) {
+                        vaultSync.clearFolder()
+                    }
+                    .disabled(vaultSync.isSyncing)
+                    .accessibilityIdentifier("settings-vault-clear-folder")
+                }
+                if let folderName = vaultSync.folderDisplayName {
+                    Text(folderName)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.ink3)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .accessibilityIdentifier("settings-vault-folder-name")
+                }
+            }
+            if let vaultStatusText {
+                Text(vaultStatusText)
+                    .font(.caption)
+                    .foregroundStyle(
+                        vaultSync.lastError == nil
+                            ? AnyShapeStyle(.ink3)
+                            : AnyShapeStyle(PVDesign.caution)
+                    )
+                    .accessibilityIdentifier("settings-vault-status")
+            }
             Text(
                 // One-line UI help text.
                 // swiftlint:disable:next line_length
@@ -37,6 +87,41 @@ struct BackupSection: View {
             .font(.caption)
             .foregroundStyle(.ink3)
         }
+    }
+
+    private var vaultSyncEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { vaultSync.isEnabled },
+            set: { newValue in
+                vaultSync.isEnabled = newValue
+            })
+    }
+
+    private var vaultStatusText: String? {
+        if let error = vaultSync.lastError {
+            return error
+        }
+        if vaultSync.lastFailedCount > 0 {
+            return L10n.format(
+                "%d synced · %d could not be synced.",
+                vaultSync.lastSyncedCount,
+                vaultSync.lastFailedCount)
+        }
+        if vaultSync.lastSyncedCount == 1 {
+            return L10n.text("1 meeting synced to Markdown folder.")
+        }
+        if vaultSync.lastSyncedCount > 1 {
+            return L10n.format("%d meetings synced to Markdown folder.", vaultSync.lastSyncedCount)
+        }
+        return nil
+    }
+
+    private func chooseVaultFolder() {
+        guard let folder = chooseDestination(
+            environmentKey: "PORTAVOZ_UI_TEST_VAULT_FOLDER",
+            prompt: L10n.text("Choose folder")
+        ) else { return }
+        vaultSync.chooseFolder(folder)
     }
 
     @ViewBuilder
@@ -87,15 +172,19 @@ struct BackupSection: View {
     }
 
     private func chooseFolderAndExport() {
-        guard !model.isRunning, let folder = chooseDestination() else { return }
+        guard !model.isRunning,
+              let folder = chooseDestination(
+                  environmentKey: "PORTAVOZ_UI_TEST_BACKUP_FOLDER",
+                  prompt: L10n.text("Export here"))
+        else { return }
         Task { await model.export(to: folder) }
     }
 
     @MainActor
-    private func chooseDestination() -> URL? {
+    private func chooseDestination(environmentKey: String, prompt: String) -> URL? {
         let process = ProcessInfo.processInfo
         if process.arguments.contains("-use-temp-store"),
-           let path = process.environment["PORTAVOZ_UI_TEST_BACKUP_FOLDER"] {
+           let path = process.environment[environmentKey] {
             return URL(fileURLWithPath: path, isDirectory: true)
         }
 
@@ -104,7 +193,7 @@ struct BackupSection: View {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = L10n.text("Export here")
+        panel.prompt = prompt
         return panel.runModal() == .OK ? panel.url : nil
     }
 }

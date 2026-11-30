@@ -8,7 +8,27 @@ import Foundation
 /// and falls back to `localizedDescription` for everything unmapped.
 enum UseCaseErrorMessages {
     static func describe(_ error: any Error) -> String {
-        audioCompressionMessage(error) ?? describeOtherUseCase(error)
+        audioCompressionMessage(error)
+            ?? documentAndPublishingMessage(error)
+            ?? describeOtherUseCase(error)
+    }
+
+    private static func documentAndPublishingMessage(_ error: any Error) -> String? {
+        switch error {
+        case PublishMeetingActionItemsError.meetingOrSummaryNotFound:
+            L10n.text("The meeting does not exist or has no summary.")
+        case ExportMeetingDocumentError.meetingNotFound:
+            L10n.text("The meeting could not be found.")
+        case AppMeetingDocumentError.missingGitHubToken:
+            L10n.text("Configure your GitHub token in Settings (⌘,) first.")
+        case AppMeetingDocumentError.missingLinearToken:
+            L10n.text("Configure your Linear API key first.")
+        case SecretGistPublishError.invalidDraft,
+             SecretGistPublishError.missingMeeting:
+            L10n.text(
+                "The Gist preview could not be verified. Review a fresh proposal.")
+        default: nil
+        }
     }
 
     private static func audioCompressionMessage(_ error: any Error) -> String? {
@@ -39,16 +59,6 @@ enum UseCaseErrorMessages {
             L10n.text("The finalized capture audio is no longer available.")
         case RefineMeetingError.audioNotRetained, RefineMeetingError.audioUnavailable:
             L10n.text("This meeting has no stored audio.")
-        case PublishMeetingActionItemsError.meetingOrSummaryNotFound:
-            L10n.text("The meeting does not exist or has no summary.")
-        case ExportMeetingDocumentError.meetingNotFound:
-            L10n.text("The meeting could not be found.")
-        case AppMeetingDocumentError.missingGitHubToken:
-            L10n.text("Configure your GitHub token in Settings (⌘,) first.")
-        case SecretGistPublishError.invalidDraft,
-             SecretGistPublishError.missingMeeting:
-            L10n.text(
-                "The Gist preview could not be verified. Review a fresh proposal.")
         default:
             error.localizedDescription
         }

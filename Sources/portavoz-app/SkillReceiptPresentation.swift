@@ -9,6 +9,7 @@ enum SkillReceiptPresentation {
         case EmailRecapDraftSkill.id: L10n.text("Email recap draft")
         case SecretGistPublishSkill.id: L10n.text("Secret Gist publication")
         case GitHubIssueCreateSkill.id: L10n.text("GitHub issue creation")
+        case LinearIssueCreateSkill.id: L10n.text("Linear issue creation")
         case MeetingPackageExportSkill.id: L10n.text("Text-only meeting package")
         case ReminderDraftSkill.id: L10n.text("Reminder draft")
         case PreMeetingBriefSkill.id: L10n.text("Pre-meeting brief")
@@ -67,9 +68,15 @@ enum SkillReceiptPresentation {
         case (GitHubIssueCreateSkill.id, .failed),
              (GitHubIssueCreateSkill.id, .executing):
             L10n.text("GitHub issue — outcome unknown, check GitHub")
+        case (LinearIssueCreateSkill.id, .succeeded):
+            L10n.text("Linear issue — created")
+        case (LinearIssueCreateSkill.id, .failed),
+             (LinearIssueCreateSkill.id, .executing):
+            L10n.text("Linear issue — outcome unknown, check Linear")
         case (EmailRecapDraftSkill.id, _),
              (SecretGistPublishSkill.id, _),
-             (GitHubIssueCreateSkill.id, _):
+             (GitHubIssueCreateSkill.id, _),
+             (LinearIssueCreateSkill.id, _):
             L10n.format("%@ — did not finish", skillTitle(skillID))
         default:
             nil
@@ -81,31 +88,48 @@ enum SkillReceiptPresentation {
         state: SkillExecutionState,
         failureCategory: FailureCategory?
     ) -> String? {
+        if let issue = issueExternalStatus(
+            skillID: skillID,
+            state: state,
+            failureCategory: failureCategory) {
+            return issue
+        }
         switch (skillID, state) {
         case (EmailRecapDraftSkill.id, .succeeded):
-            L10n.text("Handoff requested")
+            return L10n.text("Handoff requested")
         case (EmailRecapDraftSkill.id, .failed):
-            L10n.text("Email app did not open")
+            return L10n.text("Email app did not open")
         case (EmailRecapDraftSkill.id, .executing):
-            L10n.text("Handoff status unknown")
+            return L10n.text("Handoff status unknown")
         case (SecretGistPublishSkill.id, .succeeded):
-            L10n.text("Secret Gist published")
+            return L10n.text("Secret Gist published")
         case (SecretGistPublishSkill.id, .failed)
             where failureCategory == .external
                 || failureCategory == .destructive:
-            L10n.text("Publication outcome unknown — check GitHub")
+            return L10n.text("Publication outcome unknown — check GitHub")
         case (SecretGistPublishSkill.id, .executing):
-            L10n.text("Publication outcome unknown — check GitHub")
-        case (GitHubIssueCreateSkill.id, .succeeded):
-            L10n.text("GitHub issue created")
-        case (GitHubIssueCreateSkill.id, .failed)
-            where failureCategory == .external
-                || failureCategory == .destructive:
-            L10n.text("Issue outcome unknown — check GitHub")
-        case (GitHubIssueCreateSkill.id, .executing):
-            L10n.text("Issue outcome unknown — check GitHub")
+            return L10n.text("Publication outcome unknown — check GitHub")
         default:
-            nil
+            return nil
+        }
+    }
+
+    private static func issueExternalStatus(
+        skillID: String,
+        state: SkillExecutionState,
+        failureCategory: FailureCategory?
+    ) -> String? {
+        let isExternalFailure = state == .executing
+            || (state == .failed && (failureCategory == .external || failureCategory == .destructive))
+        switch skillID {
+        case GitHubIssueCreateSkill.id:
+            if state == .succeeded { return L10n.text("GitHub issue created") }
+            return isExternalFailure ? L10n.text("Issue outcome unknown — check GitHub") : nil
+        case LinearIssueCreateSkill.id:
+            if state == .succeeded { return L10n.text("Linear issue created") }
+            return isExternalFailure ? L10n.text("Issue outcome unknown — check Linear") : nil
+        default:
+            return nil
         }
     }
 }

@@ -150,12 +150,11 @@ truth and exit evidence remain authoritative in `GAPS.md` and the as-built
 specs. Progressive reliability, selected-engine manual Ask, explicit fail-
 closed source policy, consented cited direct-Web pages, pull-based interview
 assistance, typed raw-note Ask, and bounded source-closed proactive help are
-implemented. The later bounded extension adds a seventh review-first action
-for one evidenced GitHub issue and one explicitly created recurring rule for
+implemented. The later bounded extension adds review-first actions for one evidenced GitHub issue and one evidenced Linear issue (`LinearIssueCreateSkill`), opt-in local Markdown vault auto-sync for Obsidian/Logseq folders, and one explicitly created recurring rule for
 local pre-meeting briefs, with pause, receipts, recovery, and capture priority.
 That rule does not authorize recurring external effects or arbitrary actions.
 Portavoz does not provide broad Web search discovery or autonomous
-external action; exact 1.0 admission remains open.
+external action; post-2.2 hardware/account/field qualification items remain tracked in `GAPS.md`.
 
 ## Standout UX (signature moments)
 

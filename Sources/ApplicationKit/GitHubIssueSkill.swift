@@ -210,17 +210,43 @@ public struct PrepareGitHubIssueDraft: ApplicationUseCase {
         guard let repository = GitHubIssueRepository(request.repository) else {
             throw GitHubIssueSkillError.invalidRepository
         }
-        guard let detail = try await library.detail(request.meetingID),
+        let prepared = try await prepareMaterial(
+            meetingID: request.meetingID,
+            actionItemID: request.actionItemID)
+        let draft = GitHubIssueDraft(
+            meetingID: prepared.meetingID,
+            actionItemID: prepared.actionItemID,
+            repository: repository,
+            title: prepared.title,
+            body: prepared.body,
+            citations: prepared.citations)
+        guard draft.isValid else { throw GitHubIssueSkillError.invalidDraft }
+        return draft
+    }
+
+    struct PreparedIssueMaterial: Sendable {
+        let meetingID: MeetingID
+        let actionItemID: UUID
+        let title: String
+        let body: String
+        let citations: [GitHubIssueCitation]
+    }
+
+    func prepareMaterial(
+        meetingID: MeetingID,
+        actionItemID: UUID
+    ) async throws -> PreparedIssueMaterial {
+        guard let detail = try await library.detail(meetingID),
               let summary = detail.summary
         else { throw GitHubIssueSkillError.meetingOrSummaryNotFound }
         guard detail.summaryCorrectionSource.matches(detail.correctionRevision) else {
             throw GitHubIssueSkillError.staleSummary
         }
         guard let item = summary.actionItems.first(where: {
-            $0.id == request.actionItemID && !$0.isDone
+            $0.id == actionItemID && !$0.isDone
         }) else { throw GitHubIssueSkillError.actionItemUnavailable }
         let matchingEvidence = summary.actionItemEvidence.filter {
-            $0.actionItemID == request.actionItemID
+            $0.actionItemID == actionItemID
         }
         guard matchingEvidence.count == 1 else {
             throw GitHubIssueSkillError.citationsUnavailable
@@ -246,15 +272,12 @@ public struct PrepareGitHubIssueDraft: ApplicationUseCase {
             owner: owner,
             language: summary.language,
             citations: citations)
-        let draft = GitHubIssueDraft(
+        return PreparedIssueMaterial(
             meetingID: detail.meeting.id,
             actionItemID: item.id,
-            repository: repository,
             title: title,
             body: body,
             citations: citations)
-        guard draft.isValid else { throw GitHubIssueSkillError.invalidDraft }
-        return draft
     }
 
     private func currentTranscriptRows(

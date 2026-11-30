@@ -287,7 +287,8 @@ final class SkillsControlCenterTests: XCTestCase {
                 PreMeetingBriefSkill.id,
                 EmailRecapDraftSkill.id,
                 SecretGistPublishSkill.id,
-                GitHubIssueCreateSkill.id
+                GitHubIssueCreateSkill.id,
+                LinearIssueCreateSkill.id
             ])
         XCTAssertEqual(
             snapshot.skills.filter { $0.availability == .planned }.map(\.id),
@@ -566,7 +567,8 @@ final class SkillsControlCenterTests: XCTestCase {
             [
                 EmailRecapDraftSkill.id,
                 SecretGistPublishSkill.id,
-                GitHubIssueCreateSkill.id
+                GitHubIssueCreateSkill.id,
+                LinearIssueCreateSkill.id
             ])
         XCTAssertTrue(snapshot.skills.allSatisfy {
             $0.definition.confirmationPolicy == .explicitPerProposal

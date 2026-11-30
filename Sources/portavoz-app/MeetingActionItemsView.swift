@@ -92,6 +92,16 @@ struct MeetingActionItemsView: View {
                         .help(
                             // Keep this as one literal so localization validation sees it.
                             "Review the repository, the issue body and its sources before sending.")
+                        Button("Create Linear issue") {
+                            actions.createLinearIssue(item)
+                        }
+                        .controlSize(.small)
+                        .fixedSize()
+                        .accessibilityIdentifier(
+                            "action-item-\(item.id.uuidString)-linear")
+                        .help(
+                            // Keep this as one literal so localization validation sees it.
+                            "Review the team ID, the issue description and its sources before sending.")
                     }
                 }
                 .padding(.leading, 22)
