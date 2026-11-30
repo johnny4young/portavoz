@@ -1578,7 +1578,11 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 66. Version 66 makes a segment text, channel or
+The current schema version is 67. Version 67 adds optional action-item metadata
+(`ownerHint`, `deadlineText`, `suggestedDueDate`) and analytical section bullet
+evidence (`summarySectionEvidence`, `summarySectionEvidenceSegment`) without
+modifying existing rows or conflating analytical citations with typed decision
+observations. Version 66 makes a segment text, channel or
 confidence change drop the cached voice strip and brief, and rebuilds every
 cached strip and brief once, because both now read the composed rows. Version 65 keeps the calendar event a
 recording was started from on its meeting, local to this Mac. Version 64 keys

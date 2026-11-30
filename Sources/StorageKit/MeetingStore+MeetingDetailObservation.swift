@@ -51,7 +51,8 @@ extension MeetingStore {
                 Table("meeting"), Table("summary"), Table("actionItem"),
                 Table("summaryClaim"), Table("summaryClaimSegment"),
                 Table("summaryClaimFeedback"), Table("summaryDecisionEvidence"),
-                Table("summaryDecisionEvidenceSegment"), Table("summaryActionItemEvidence"),
+                Table("summaryDecisionEvidenceSegment"), Table("summarySectionEvidence"),
+                Table("summarySectionEvidenceSegment"), Table("summaryActionItemEvidence"),
                 Table("summaryActionItemEvidenceSegment"), Table("generationRun")
             ],
             fetch: { database in

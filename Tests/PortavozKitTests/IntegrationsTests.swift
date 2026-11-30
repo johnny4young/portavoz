@@ -83,6 +83,25 @@ final class MeetingExporterTests: XCTestCase {
         XCTAssertTrue(plain.contains("Summary corto."))
         XCTAssertTrue(plain.contains("Decisiones"))
         XCTAssertTrue(plain.contains("• Deploy el viernes"))
+
+        let withDeadline = SummaryDraft(
+            meetingID: meeting, recipeID: "general", language: "en",
+            markdown: "Team finalized v2.3.\n\n## Decisions\n- Ship Friday\n▸ Keep WAL enabled",
+            actionItems: [
+                ActionItem(text: "Prepare release notes", ownerSpeakerID: ana.id, deadlineText: "Friday"),
+                ActionItem(text: "Ping legal", ownerHint: "Carlos", deadlineText: "Oct 15")
+            ])
+        let notion = MeetingExporter.summary(withDeadline, speakers: speakers, format: .notion)
+        XCTAssertTrue(notion.contains("> Team finalized v2.3."))
+        XCTAssertTrue(notion.contains("- Keep WAL enabled"))
+        XCTAssertTrue(notion.contains("- [ ] Prepare release notes — Ana (Friday)"))
+        XCTAssertTrue(notion.contains("- [ ] Ping legal — Carlos (Oct 15)"))
+
+        let email = MeetingExporter.summary(withDeadline, speakers: speakers, format: .email)
+        XCTAssertFalse(email.contains("##"))
+        XCTAssertTrue(email.contains("Decisions:"))
+        XCTAssertTrue(email.contains("Action Items:"))
+        XCTAssertTrue(email.contains("- [ ] Prepare release notes — Ana (Friday)"))
     }
 
     /// The recap rides the same renderer as the summary copy, so a channel

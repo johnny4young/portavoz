@@ -20,8 +20,8 @@ extension AppServices {
         }
         return try await SuggestMeetingReviewMetadata(
             generator: AppMeetingReviewMetadataGenerator(
-                isAvailable: !ProcessInfo.processInfo.arguments.contains("-seed-scale")
-                    && foundationModelsCapability.isAvailable)
+                isScaleFixture: ProcessInfo.processInfo.arguments.contains("-seed-scale"),
+                foundationModelsAvailable: foundationModelsCapability.isAvailable)
         ).execute(request)
     }
 }
@@ -30,10 +30,13 @@ extension AppServices {
 /// scale-fixture exclusion. ApplicationKit receives only capability-neutral
 /// optional values and independently admits them before presentation.
 private struct AppMeetingReviewMetadataGenerator: MeetingReviewMetadataGenerating {
-    let isAvailable: Bool
+    let isScaleFixture: Bool
+    let foundationModelsAvailable: Bool
+
+    var isAvailable: Bool { !isScaleFixture }
 
     func chapterTitle(for text: String) async throws -> String? {
-        guard isAvailable else { return nil }
+        guard foundationModelsAvailable else { return nil }
         let result = await ChapterTitler.title(forChapterText: text)
         try Task.checkCancellation()
         return result
@@ -43,7 +46,7 @@ private struct AppMeetingReviewMetadataGenerator: MeetingReviewMetadataGeneratin
         summaryMarkdown: String,
         currentTitle: String
     ) async throws -> String? {
-        guard isAvailable else { return nil }
+        guard foundationModelsAvailable else { return nil }
         let result = await TitleSuggester.suggest(
             summaryMarkdown: summaryMarkdown,
             currentTitle: currentTitle)
@@ -55,10 +58,25 @@ private struct AppMeetingReviewMetadataGenerator: MeetingReviewMetadataGeneratin
         segments: [TranscriptSegment],
         speakerCount: Int
     ) async throws -> Recipe? {
-        guard isAvailable else { return nil }
+        try await meetingRecipe(title: "", segments: segments, speakerCount: speakerCount)
+    }
+
+    func meetingRecipe(
+        title: String,
+        segments: [TranscriptSegment],
+        speakerCount: Int
+    ) async throws -> Recipe? {
+        if let deterministic = MeetingTypeDetector.classifyDeterministically(
+            title: title,
+            segments: segments,
+            speakerCount: speakerCount) {
+            return deterministic
+        }
+        guard foundationModelsAvailable else { return nil }
         let result = await MeetingTypeDetector.detect(
             segments: segments,
-            speakerCount: speakerCount)
+            speakerCount: speakerCount,
+            title: title)
         try Task.checkCancellation()
         return result
     }

@@ -28,12 +28,20 @@ public struct StructuredSummary: Codable, Sendable, Equatable {
         /// Speaker label as spoken in the transcript ("Me", "S1", a name);
         /// empty when ownership wasn't stated.
         public var owner: String
+        /// Exact spoken deadline phrase (e.g. "Friday", "Oct 15"), or nil/empty when unstated.
+        public var deadline: String?
         /// Exact request-local E-tags supporting this commitment.
         public var evidence: [String]?
 
-        public init(text: String, owner: String = "", evidence: [String]? = nil) {
+        public init(
+            text: String,
+            owner: String = "",
+            deadline: String? = nil,
+            evidence: [String]? = nil
+        ) {
             self.text = text
             self.owner = owner
+            self.deadline = deadline
             self.evidence = evidence
         }
     }
@@ -88,8 +96,9 @@ extension StructuredSummary {
         for section in sections where !section.bullets.isEmpty {
             // Models sometimes narrate the action items as a section despite
             // the schema note; the canonical block below already owns them,
-            // so an action-items-shaped section would only duplicate.
-            if !actionItems.isEmpty, Self.isActionItemsHeading(section.heading) { continue }
+            // so an action-items-shaped section would only duplicate — unless
+            // the recipe explicitly defines that section (e.g. "Next Steps").
+            if !actionItems.isEmpty, Self.shouldDropDuplicateActionSection(section, recipe: recipe) { continue }
             var block = "## \(section.heading)"
             for bullet in section.bullets {
                 block += "\n- \(bullet)"
@@ -107,6 +116,20 @@ extension StructuredSummary {
             parts.append(block)
         }
         return parts.joined(separator: "\n\n")
+    }
+
+    /// Drops model-narrated duplicate action-item sections unless the active
+    /// recipe explicitly declares that section (e.g. "Next Steps" or its localized form).
+    private static func shouldDropDuplicateActionSection(_ section: Section, recipe: Recipe) -> Bool {
+        let heading = section.heading.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isExplicitRecipeSection = recipe.sections.contains { recipeSection in
+            recipeSection.caseInsensitiveCompare(heading) == .orderedSame
+                || (recipeSection.caseInsensitiveCompare("Next Steps") == .orderedSame
+                    && heading.folding(
+                        options: [.diacriticInsensitive, .caseInsensitive],
+                        locale: Locale(identifier: "en_US_POSIX")) == "proximos pasos")
+        }
+        return !isExplicitRecipeSection && isActionItemsHeading(heading)
     }
 
     /// Headings that mean "action items" in the languages the app ships:
@@ -177,15 +200,27 @@ extension StructuredSummary {
         for request: SummaryRequest,
         includeEvidence: Bool = true
     ) -> SummaryDraft {
-        var admitted = self
+        var admitted = sanitizedForRendering()
+        let transcriptCorpus = request.segments.map(\.text).joined(separator: " ")
         let groundedActions = SummaryActionAdmission.admittedItems(
-            actionItems,
-            sections: sections,
+            admitted.actionItems,
+            sections: admitted.sections,
             recipe: request.recipe)
-            .compactMap { Self.groundedAction($0, speakers: request.speakers) }
+            .compactMap {
+                Self.groundedAction($0, speakers: request.speakers, transcriptCorpus: transcriptCorpus)
+            }
         admitted.actionItems = groundedActions.map(\.item)
-        let items = groundedActions.map {
-            ActionItem(text: $0.item.text, ownerSpeakerID: $0.ownerSpeakerID)
+        let items = groundedActions.map { grounded in
+            let deadlineText = grounded.deadlineText
+            let suggestedDueDate = RelativeDeadlineParser.parse(
+                deadlineText,
+                relativeTo: request.meetingDate)
+            return ActionItem(
+                text: grounded.item.text,
+                ownerSpeakerID: grounded.ownerSpeakerID,
+                ownerHint: grounded.ownerHint,
+                deadlineText: deadlineText,
+                suggestedDueDate: suggestedDueDate)
         }
         let evidence = TranscriptFormatter.formatWithEvidence(
             segments: request.segments,
@@ -193,30 +228,6 @@ extension StructuredSummary {
         let segmentsByID = Dictionary(
             request.segments.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first })
-        let resolvedOverviewIDs = includeEvidence
-            ? TranscriptFormatter.resolveEvidenceTags(
-                admitted.overviewEvidence ?? [], segmentIDsByTag: evidence.segmentIDsByTag)
-            : []
-        let evidenceIDs = SummaryEvidenceAdmission.validatedSegmentIDs(
-            for: admitted.overview,
-            candidateIDs: resolvedOverviewIDs,
-            segmentsByID: segmentsByID,
-            targetLanguage: request.targetLanguage)
-        let claims = evidenceIDs.isEmpty
-            || admitted.overview.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? []
-            : [SummaryClaim(kind: .overview, evidenceSegmentIDs: evidenceIDs)]
-        let decisions = admitted.typedDecisionEvidence(
-            for: request,
-            segmentIDsByTag: evidence.segmentIDsByTag,
-            segmentsByID: segmentsByID,
-            includeEvidence: includeEvidence)
-        let actionEvidence = admitted.typedActionItemEvidence(
-            items: items,
-            segmentIDsByTag: evidence.segmentIDsByTag,
-            segmentsByID: segmentsByID,
-            targetLanguage: request.targetLanguage,
-            includeEvidence: includeEvidence)
         return SummaryDraft(
             meetingID: request.meetingID,
             recipeID: request.recipe.id,
@@ -224,24 +235,102 @@ extension StructuredSummary {
             markdown: admitted.markdown(
                 recipe: request.recipe, language: request.targetLanguage),
             actionItems: items,
-            claims: claims,
-            decisionEvidence: decisions,
-            actionItemEvidence: actionEvidence
+            claims: admitted.typedOverviewClaims(
+                for: request,
+                segmentIDsByTag: evidence.segmentIDsByTag,
+                segmentsByID: segmentsByID,
+                includeEvidence: includeEvidence),
+            decisionEvidence: admitted.typedDecisionEvidence(
+                for: request,
+                segmentIDsByTag: evidence.segmentIDsByTag,
+                segmentsByID: segmentsByID,
+                includeEvidence: includeEvidence),
+            sectionEvidence: admitted.typedSectionEvidence(
+                for: request,
+                segmentIDsByTag: evidence.segmentIDsByTag,
+                segmentsByID: segmentsByID,
+                includeEvidence: includeEvidence),
+            actionItemEvidence: admitted.typedActionItemEvidence(
+                items: items,
+                segmentIDsByTag: evidence.segmentIDsByTag,
+                segmentsByID: segmentsByID,
+                targetLanguage: request.targetLanguage,
+                includeEvidence: includeEvidence)
         )
+    }
+
+    private func typedOverviewClaims(
+        for request: SummaryRequest,
+        segmentIDsByTag: [String: UUID],
+        segmentsByID: [UUID: TranscriptSegment],
+        includeEvidence: Bool
+    ) -> [SummaryClaim] {
+        guard includeEvidence,
+              !overview.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return [] }
+        let resolvedIDs = TranscriptFormatter.resolveEvidenceTags(
+            overviewEvidence ?? [],
+            segmentIDsByTag: segmentIDsByTag)
+        let evidenceIDs = SummaryEvidenceAdmission.validatedSegmentIDs(
+            for: overview,
+            candidateIDs: resolvedIDs,
+            segmentsByID: segmentsByID,
+            targetLanguage: request.targetLanguage)
+        return evidenceIDs.isEmpty
+            ? []
+            : [SummaryClaim(kind: .overview, evidenceSegmentIDs: evidenceIDs)]
     }
 
     private struct GroundedAction {
         let item: Item
         let ownerSpeakerID: SpeakerID?
+        let ownerHint: String?
+        let deadlineText: String?
+    }
+
+    private static let genericOwnerPlaceholders: Set<String> = [
+        "team", "everyone", "all", "someone", "tbd", "n/a", "none", "unknown",
+        "equipo", "todos", "alguien", "nadie", "sin asignar", "unassigned"
+    ]
+
+    /// Collapses embedded newlines inside bullets and drops blank bullets along
+    /// with their paired `bulletEvidence` entries so rendered Markdown line
+    /// counts always match `SummaryMarkdownOutline` ordinals 1-to-1.
+    private func sanitizedForRendering() -> StructuredSummary {
+        var copy = self
+        copy.sections = sections.map { section in
+            let pairedEvidence = section.bulletEvidence
+            let hasAlignedEvidence = pairedEvidence?.count == section.bullets.count
+            var cleanBullets: [String] = []
+            var cleanEvidence: [[String]] = []
+            for (index, rawBullet) in section.bullets.enumerated() {
+                let singleLine = rawBullet
+                    .components(separatedBy: .newlines)
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " ")
+                guard !singleLine.isEmpty else { continue }
+                cleanBullets.append(singleLine)
+                if hasAlignedEvidence, let tags = pairedEvidence?[index] {
+                    cleanEvidence.append(tags)
+                }
+            }
+            return Section(
+                heading: section.heading.trimmingCharacters(in: .whitespacesAndNewlines),
+                bullets: cleanBullets,
+                bulletEvidence: hasAlignedEvidence ? cleanEvidence : nil)
+        }
+        return copy
     }
 
     /// Generated owner strings are untrusted. Exact labels take precedence;
     /// a display name is admitted only when it uniquely identifies one cast
-    /// member. Carry the resolved ID beside the rendered value so typed
-    /// projection never re-resolves an ambiguous canonical name.
+    /// member. Unmatched plausible owner names stay in `ownerHint` only when
+    /// actually spoken in the transcript so identity is never fabricated.
     private static func groundedAction(
         _ item: Item,
-        speakers: [Speaker]
+        speakers: [Speaker],
+        transcriptCorpus: String
     ) -> GroundedAction? {
         let rawOwner = item.owner.trimmingCharacters(in: .whitespacesAndNewlines)
         let speaker = matchedSpeaker(for: rawOwner, speakers: speakers)
@@ -255,9 +344,35 @@ extension StructuredSummary {
             }
             return speaker.label
         } ?? ""
-        guard !admitted.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { return nil }
-        return GroundedAction(item: admitted, ownerSpeakerID: speaker?.id)
+        let trimmedText = admitted.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty else { return nil }
+        admitted.text = trimmedText
+        let ownerHint: String?
+        if speaker == nil,
+           !rawOwner.isEmpty,
+           rawOwner.count <= 40,
+           !genericOwnerPlaceholders.contains(rawOwner.lowercased()),
+           isMentionedInTranscript(rawOwner, corpus: transcriptCorpus) {
+            ownerHint = rawOwner
+        } else {
+            ownerHint = nil
+        }
+        let cleanedDeadline = item.deadline?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let deadlineText = (cleanedDeadline?.isEmpty == false && (cleanedDeadline?.count ?? 0) <= 60)
+            ? cleanedDeadline
+            : nil
+        return GroundedAction(
+            item: admitted,
+            ownerSpeakerID: speaker?.id,
+            ownerHint: ownerHint,
+            deadlineText: deadlineText)
+    }
+
+    private static func isMentionedInTranscript(_ name: String, corpus: String) -> Bool {
+        let escaped = NSRegularExpression.escapedPattern(for: name)
+        let pattern = "(?<![\\p{L}\\p{N}_])\(escaped)(?![\\p{L}\\p{N}_])"
+        return corpus.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     private static func matchedSpeaker(
@@ -331,7 +446,7 @@ extension StructuredSummary {
         var result: [SummaryDecisionEvidence] = []
         var renderedSectionOrdinal = 0
         for (sectionIndex, section) in sections.enumerated() where !section.bullets.isEmpty {
-            if !actionItems.isEmpty, Self.isActionItemsHeading(section.heading) { continue }
+            if !actionItems.isEmpty, Self.shouldDropDuplicateActionSection(section, recipe: request.recipe) { continue }
             defer { renderedSectionOrdinal += 1 }
             guard request.recipe.decisionSectionIndexes.contains(sectionIndex),
                   let bulletEvidence = section.bulletEvidence,
@@ -356,15 +471,72 @@ extension StructuredSummary {
         return result
     }
 
+    private func typedSectionEvidence(
+        for request: SummaryRequest,
+        segmentIDsByTag: [String: UUID],
+        segmentsByID: [UUID: TranscriptSegment],
+        includeEvidence: Bool
+    ) -> [SummarySectionEvidence] {
+        guard includeEvidence else { return [] }
+        let decisionIndexes = Set(request.recipe.decisionSectionIndexes)
+        let matchesRecipeOrder = sections.count == request.recipe.sections.count
+        var result: [SummarySectionEvidence] = []
+        var renderedSectionOrdinal = 0
+        for (sectionIndex, section) in sections.enumerated() where !section.bullets.isEmpty {
+            if !actionItems.isEmpty, Self.shouldDropDuplicateActionSection(section, recipe: request.recipe) { continue }
+            defer { renderedSectionOrdinal += 1 }
+            // Decision sections already carry typed decisionEvidence; avoid duplicating rows.
+            if matchesRecipeOrder, decisionIndexes.contains(sectionIndex) { continue }
+            guard let bulletEvidence = section.bulletEvidence,
+                  bulletEvidence.count == section.bullets.count
+            else { continue }
+            for (bulletOrdinal, tags) in bulletEvidence.enumerated() {
+                let ids = TranscriptFormatter.resolveEvidenceTags(
+                    tags,
+                    segmentIDsByTag: segmentIDsByTag)
+                let validatedIDs = SummaryEvidenceAdmission.validatedSegmentIDs(
+                    for: section.bullets[bulletOrdinal],
+                    candidateIDs: ids,
+                    segmentsByID: segmentsByID,
+                    targetLanguage: request.targetLanguage)
+                guard !validatedIDs.isEmpty else { continue }
+                result.append(SummarySectionEvidence(
+                    sectionOrdinal: renderedSectionOrdinal,
+                    bulletOrdinal: bulletOrdinal,
+                    evidenceSegmentIDs: validatedIDs))
+            }
+        }
+        return result
+    }
+
+    static func translatedSectionEvidence(
+        from pivot: SummaryDraft,
+        into sections: [Section]
+    ) -> [SummarySectionEvidence] {
+        let rendered = sections.filter { !$0.bullets.isEmpty }
+        return pivot.sectionEvidence.compactMap { entry in
+            guard rendered.indices.contains(entry.sectionOrdinal),
+                  rendered[entry.sectionOrdinal].bullets.indices.contains(entry.bulletOrdinal)
+            else { return nil }
+            return SummarySectionEvidence(
+                sectionOrdinal: entry.sectionOrdinal,
+                bulletOrdinal: entry.bulletOrdinal,
+                sourceTranscriptRevision: entry.sourceTranscriptRevision,
+                evidenceSegmentIDs: entry.evidenceSegmentIDs,
+                unavailableEvidenceCount: entry.unavailableEvidenceCount)
+        }
+    }
+
     /// Translation preserves typed evidence only when the rendered section
     /// and bullet coordinate still exists after positional validation.
     static func translatedDecisionEvidence(
         from pivot: SummaryDraft,
         into sections: [Section]
     ) -> [SummaryDecisionEvidence] {
-        pivot.decisionEvidence.compactMap { decision in
-            guard sections.indices.contains(decision.sectionOrdinal),
-                  sections[decision.sectionOrdinal].bullets.indices.contains(
+        let rendered = sections.filter { !$0.bullets.isEmpty }
+        return pivot.decisionEvidence.compactMap { decision in
+            guard rendered.indices.contains(decision.sectionOrdinal),
+                  rendered[decision.sectionOrdinal].bullets.indices.contains(
                     decision.bulletOrdinal)
             else { return nil }
             return SummaryDecisionEvidence(

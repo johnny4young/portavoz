@@ -15,14 +15,15 @@ public struct Recipe: Codable, Sendable, Identifiable {
         self.instructions = instructions
     }
 
-    /// The default general-purpose meeting recipe.
+    /// The default general-purpose meeting recipe. Overview and commitments have
+    /// dedicated structured fields, so sections stay focused on concrete outcomes.
     public static let general = Recipe(
         id: "general",
         displayName: "General meeting",
-        sections: ["Overview", "Decisions", "Action Items", "Open Questions"],
+        sections: ["Decisions", "Risks & Blockers", "Open Questions"],
         // One-line prompt instruction.
         // swiftlint:disable:next line_length
-        instructions: "Summarize the meeting faithfully. Attribute decisions and commitments to named speakers. Never invent content."
+        instructions: "Summarize the meeting faithfully with concrete decisions, risks or blockers, and open questions. Attribute decisions and commitments to named speakers with deadlines when stated. Never invent content."
     )
 
     // Typed recipes (M13b): each reshapes the summary for one meeting kind.
@@ -91,9 +92,36 @@ public struct Recipe: Codable, Sendable, Identifiable {
         instructions: "This is a team retrospective. Group what went well and what needs improvement by theme, keeping who raised each point, and capture the concrete agreements the team committed to. Never invent content."
     )
 
+    public static let designReview = Recipe(
+        id: "design-review",
+        displayName: "Design / ADR",
+        sections: ["Problem & Context", "Options Considered", "Decisions", "Risks & Open Questions"],
+        // One-line prompt instruction.
+        // swiftlint:disable:next line_length
+        instructions: "This is an architecture or design review. State the problem and constraints, the alternatives weighed with their trade-offs, the decisions reached, and unresolved risks or open questions. Never invent content."
+    )
+
+    public static let clientCall = Recipe(
+        id: "client-call",
+        displayName: "Client / Sales",
+        sections: ["Client Context", "Needs & Requirements", "Objections & Risks", "Agreements"],
+        // One-line prompt instruction.
+        // swiftlint:disable:next line_length
+        instructions: "This is a client or sales call. Capture the customer's context, stated needs and requirements in their own terms, objections or deal risks raised, and concrete agreements or commitments. Never invent content."
+    )
+
+    public static let weeklySync = Recipe(
+        id: "weekly-sync",
+        displayName: "Weekly Sync",
+        sections: ["Highlights", "Blockers & Risks", "Decisions", "Open Questions"],
+        // One-line prompt instruction.
+        // swiftlint:disable:next line_length
+        instructions: "This is a recurring team sync. Capture meaningful progress highlights, blockers or risks needing attention, concrete decisions reached, and open questions to follow up on. Never invent content."
+    )
+
     public static let all: [Recipe] = [
         .general, .standup, .oneOnOne, .planning, .interview,
-        .discovery, .postmortem, .retro
+        .discovery, .postmortem, .retro, .designReview, .clientCall, .weeklySync
     ]
 
     public static func byID(_ id: String) -> Recipe? {
@@ -105,17 +133,21 @@ public struct Recipe: Codable, Sendable, Identifiable {
     /// stay unclassified until their schema can declare a kind directly.
     public var decisionSectionIndexes: [Int] {
         switch id {
-        case Self.general.id, Self.planning.id:
+        case Self.general.id:
+            [0]
+        case Self.planning.id:
             [1]
-        case Self.oneOnOne.id, Self.retro.id:
+        case Self.oneOnOne.id, Self.retro.id, Self.designReview.id, Self.weeklySync.id:
             [2]
+        case Self.clientCall.id:
+            [3]
         default:
             []
         }
     }
 
     /// Prefix that marks a user-authored structure, distinguishing it from
-    /// the five built-ins.
+    /// built-in structures.
     public static let customIDPrefix = "custom-"
 
     /// Whether an id refers to a user-authored structure.
@@ -164,6 +196,9 @@ public struct SummaryDraft: Codable, Sendable {
     /// Exact transcript support for individual bullets in decision-bearing
     /// sections. Positions refer to the rendered, nonempty `##` sections.
     public let decisionEvidence: [SummaryDecisionEvidence]
+    /// Exact transcript support for bullets in non-decision analytical sections
+    /// (blockers, risks, open questions, root causes, custom sections).
+    public let sectionEvidence: [SummarySectionEvidence]
     /// Exact transcript support keyed to durable action-item identity.
     /// Completion state can change without changing this generated evidence.
     public let actionItemEvidence: [SummaryActionItemEvidence]
@@ -178,6 +213,7 @@ public struct SummaryDraft: Codable, Sendable {
         actionItems: [ActionItem], fingerprint: String? = nil,
         claims: [SummaryClaim] = [],
         decisionEvidence: [SummaryDecisionEvidence] = [],
+        sectionEvidence: [SummarySectionEvidence] = [],
         actionItemEvidence: [SummaryActionItemEvidence] = []
     ) {
         self.meetingID = meetingID
@@ -188,12 +224,13 @@ public struct SummaryDraft: Codable, Sendable {
         self.fingerprint = fingerprint
         self.claims = claims
         self.decisionEvidence = decisionEvidence
+        self.sectionEvidence = sectionEvidence
         self.actionItemEvidence = actionItemEvidence
     }
 
     private enum CodingKeys: String, CodingKey {
         case meetingID, recipeID, language, markdown, actionItems, fingerprint, claims
-        case decisionEvidence, actionItemEvidence
+        case decisionEvidence, sectionEvidence, actionItemEvidence
     }
 
     public init(from decoder: Decoder) throws {
@@ -208,6 +245,9 @@ public struct SummaryDraft: Codable, Sendable {
         decisionEvidence = try container.decodeIfPresent(
             [SummaryDecisionEvidence].self,
             forKey: .decisionEvidence) ?? []
+        sectionEvidence = try container.decodeIfPresent(
+            [SummarySectionEvidence].self,
+            forKey: .sectionEvidence) ?? []
         actionItemEvidence = try container.decodeIfPresent(
             [SummaryActionItemEvidence].self,
             forKey: .actionItemEvidence) ?? []
@@ -472,17 +512,90 @@ func resolveTranscriptEvidence(
     return TranscriptEvidenceResolution(status: .current, segments: resolved)
 }
 
+/// Typed provenance for one non-decision analytical section bullet (blockers,
+/// risks, root causes, open questions, custom structures). Kept distinct from
+/// `SummaryDecisionEvidence` so decision confirmation and continuity only ever
+/// see real decision sections.
+public struct SummarySectionEvidence: Codable, Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public let sectionOrdinal: Int
+    public let bulletOrdinal: Int
+    public let sourceTranscriptRevision: Int?
+    public let evidenceSegmentIDs: [UUID]
+    public let unavailableEvidenceCount: Int
+
+    public init(
+        id: UUID = UUID(),
+        sectionOrdinal: Int,
+        bulletOrdinal: Int,
+        sourceTranscriptRevision: Int? = nil,
+        evidenceSegmentIDs: [UUID],
+        unavailableEvidenceCount: Int = 0
+    ) {
+        self.id = id
+        self.sectionOrdinal = sectionOrdinal
+        self.bulletOrdinal = bulletOrdinal
+        self.sourceTranscriptRevision = sourceTranscriptRevision
+        self.evidenceSegmentIDs = evidenceSegmentIDs
+        self.unavailableEvidenceCount = unavailableEvidenceCount
+    }
+
+    public func resolveEvidence(
+        currentTranscriptRevision: Int,
+        segments: [TranscriptSegment]
+    ) -> SummaryClaimEvidenceResolution {
+        resolveTranscriptEvidence(
+            sourceTranscriptRevision: sourceTranscriptRevision,
+            evidenceSegmentIDs: evidenceSegmentIDs,
+            unavailableEvidenceCount: unavailableEvidenceCount,
+            currentTranscriptRevision: currentTranscriptRevision,
+            segments: segments)
+    }
+}
+
 public struct ActionItem: Codable, Sendable, Identifiable {
     public let id: UUID
     public var text: String
     /// The speaker who owns the commitment, when attribution is possible.
     public var ownerSpeakerID: SpeakerID?
+    /// Spoken owner name when attribution could not uniquely map to one cast member.
+    public var ownerHint: String?
+    /// Exact spoken deadline phrase (e.g. "Friday", "by Oct 15"), when stated.
+    public var deadlineText: String?
+    /// Deterministic date parsed from `deadlineText` relative to the meeting start date.
+    public var suggestedDueDate: Date?
     public var isDone: Bool
 
-    public init(id: UUID = UUID(), text: String, ownerSpeakerID: SpeakerID? = nil, isDone: Bool = false) {
+    public init(
+        id: UUID = UUID(),
+        text: String,
+        ownerSpeakerID: SpeakerID? = nil,
+        ownerHint: String? = nil,
+        deadlineText: String? = nil,
+        suggestedDueDate: Date? = nil,
+        isDone: Bool = false
+    ) {
         self.id = id
         self.text = text
         self.ownerSpeakerID = ownerSpeakerID
+        self.ownerHint = ownerHint
+        self.deadlineText = deadlineText
+        self.suggestedDueDate = suggestedDueDate
         self.isDone = isDone
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, text, ownerSpeakerID, ownerHint, deadlineText, suggestedDueDate, isDone
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        text = try container.decode(String.self, forKey: .text)
+        ownerSpeakerID = try container.decodeIfPresent(SpeakerID.self, forKey: .ownerSpeakerID)
+        ownerHint = try container.decodeIfPresent(String.self, forKey: .ownerHint)
+        deadlineText = try container.decodeIfPresent(String.self, forKey: .deadlineText)
+        suggestedDueDate = try container.decodeIfPresent(Date.self, forKey: .suggestedDueDate)
+        isDone = try container.decode(Bool.self, forKey: .isDone)
     }
 }

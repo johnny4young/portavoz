@@ -388,7 +388,8 @@ public struct SummarizeAudioFile: ApplicationUseCase {
             speakers: attribution.speakers,
             recipe: .general,
             targetLanguage: request.outputLanguage,
-            glossary: request.glossary)
+            glossary: request.glossary,
+            meetingDate: now())
         let started = now()
         let draft = try await processor.summarize(summaryRequest)
         let elapsed = now().timeIntervalSince(started)

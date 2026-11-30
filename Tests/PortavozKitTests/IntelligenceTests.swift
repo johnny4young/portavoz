@@ -580,12 +580,11 @@ final class StructuredSummaryTests: XCTestCase {
         let cited = StructuredSummary(
             overview: "Overview",
             sections: [
-                .init(heading: "Overview", bullets: ["Context"]),
                 .init(
                     heading: "Decisions",
                     bullets: ["Ship Friday", "Keep local"],
                     bulletEvidence: [["E1", "E2", "E404", "E2"], []]),
-                .init(heading: "Action Items", bullets: []),
+                .init(heading: "Risks & Blockers", bullets: []),
                 .init(heading: "Open Questions", bullets: ["Budget?"])
             ],
             actionItems: [])
@@ -597,7 +596,7 @@ final class StructuredSummaryTests: XCTestCase {
 
         let evidence = try XCTUnwrap(cited.draft(for: request).decisionEvidence.first)
         XCTAssertEqual(cited.draft(for: request).decisionEvidence.count, 1)
-        XCTAssertEqual(evidence.sectionOrdinal, 1)
+        XCTAssertEqual(evidence.sectionOrdinal, 0)
         XCTAssertEqual(evidence.bulletOrdinal, 0)
         XCTAssertEqual(evidence.evidenceSegmentIDs, [second.id])
         XCTAssertTrue(cited.draft(for: request, includeEvidence: false).decisionEvidence.isEmpty)
@@ -666,9 +665,8 @@ final class StructuredSummaryTests: XCTestCase {
         let cited = StructuredSummary(
             overview: "The team selected a local engine.",
             sections: [
-                .init(heading: "Overview", bullets: []),
                 .init(heading: "Decisions", bullets: [copied]),
-                .init(heading: "Action Items", bullets: []),
+                .init(heading: "Risks & Blockers", bullets: []),
                 .init(heading: "Open Questions", bullets: [])
             ],
             actionItems: [
@@ -704,9 +702,8 @@ final class StructuredSummaryTests: XCTestCase {
         let cited = StructuredSummary(
             overview: "The team selected a filtering approach.",
             sections: [
-                .init(heading: "Overview", bullets: []),
                 .init(heading: "Decisions", bullets: ["S2: '\(copied).'"]),
-                .init(heading: "Action Items", bullets: []),
+                .init(heading: "Risks & Blockers", bullets: []),
                 .init(heading: "Open Questions", bullets: [])
             ],
             actionItems: [
@@ -1826,6 +1823,111 @@ final class BilingualSummaryAdmissionAndProviderBudgetTests: XCTestCase {
         let localBody = try XCTUnwrap(recordedLocalBody)
         let localPayload = String(decoding: localBody, as: UTF8.self)
         XCTAssertFalse(localPayload.contains("Note 19:"), "local BYOK endpoints must keep conservative notes budget")
+    }
+
+    func testNextStepsSectionDeadlinesOwnerHintsAndAnalyticalSectionEvidence() throws {
+        let meeting = MeetingID()
+        let ana = Speaker(meetingID: meeting, label: "S1", displayName: "Ana")
+        let s1 = TranscriptSegment(
+            meetingID: meeting, speakerID: ana.id, channel: .system,
+            text: "We decided to keep SQLite WAL enabled for the rollout.",
+            startTime: 0, endTime: 4, isFinal: true)
+        let s2 = TranscriptSegment(
+            meetingID: meeting, speakerID: ana.id, channel: .system,
+            text: "Main blocker is waiting for staging credentials from security.",
+            startTime: 4, endTime: 8, isFinal: true)
+        let s3 = TranscriptSegment(
+            meetingID: meeting, speakerID: ana.id, channel: .system,
+            text: "Ana will publish the migration guide by Friday and Carlos will review legal terms.",
+            startTime: 8, endTime: 13, isFinal: true)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let meetingDate = try XCTUnwrap(utc.date(from: DateComponents(
+            year: 2026, month: 10, day: 14, hour: 15)))
+
+        let structured = StructuredSummary(
+            overview: "Team reviewed SQLite WAL rollout and staging credential blockers.",
+            sections: [
+                .init(
+                    heading: "Decisions",
+                    bullets: ["Keep SQLite WAL enabled for the rollout"],
+                    bulletEvidence: [["E1"]]),
+                .init(
+                    heading: "Risks & Blockers",
+                    bullets: ["Waiting for staging credentials from security"],
+                    bulletEvidence: [["E2"]]),
+                .init(
+                    heading: "Open Questions",
+                    bullets: [],
+                    bulletEvidence: [])
+            ],
+            actionItems: [
+                .init(text: "Publish the migration guide", owner: "S1", deadline: "Friday", evidence: ["E3"]),
+                .init(text: "Review legal terms", owner: "Carlos", deadline: "next week", evidence: ["E3"]),
+                .init(text: "Monitor alerts", owner: "Team", deadline: "soon", evidence: ["E3"])
+            ],
+            overviewEvidence: ["E1"])
+
+        let request = SummaryRequest(
+            meetingID: meeting,
+            segments: [s1, s2, s3],
+            speakers: [ana],
+            recipe: .general,
+            targetLanguage: "en",
+            meetingDate: meetingDate)
+        let draft = structured.draft(for: request)
+
+        XCTAssertEqual(draft.decisionEvidence.count, 1)
+        XCTAssertEqual(draft.decisionEvidence.first?.sectionOrdinal, 0)
+        XCTAssertEqual(draft.decisionEvidence.first?.evidenceSegmentIDs, [s1.id])
+
+        XCTAssertEqual(draft.sectionEvidence.count, 1)
+        XCTAssertEqual(draft.sectionEvidence.first?.sectionOrdinal, 1)
+        XCTAssertEqual(draft.sectionEvidence.first?.evidenceSegmentIDs, [s2.id])
+
+        XCTAssertEqual(draft.actionItems.count, 3)
+        XCTAssertEqual(draft.actionItems[0].ownerSpeakerID, ana.id)
+        XCTAssertNil(draft.actionItems[0].ownerHint)
+        XCTAssertEqual(draft.actionItems[0].deadlineText, "Friday")
+        XCTAssertNotNil(draft.actionItems[0].suggestedDueDate)
+
+        XCTAssertNil(draft.actionItems[1].ownerSpeakerID)
+        XCTAssertEqual(draft.actionItems[1].ownerHint, "Carlos")
+        XCTAssertEqual(draft.actionItems[1].deadlineText, "next week")
+
+        XCTAssertNil(draft.actionItems[2].ownerHint, "generic owner placeholder must stay nil")
+        XCTAssertNil(draft.actionItems[2].suggestedDueDate, "vague deadline must not guess a date")
+
+        // Unmentioned owner names must never be promoted to ownerHint, and blank/multiline
+        // bullets must sanitize cleanly so sectionEvidence ordinals stay aligned with outline.
+        let noisy = StructuredSummary(
+            overview: "Team reviewed blockers.",
+            sections: [
+                .init(heading: "Decisions", bullets: ["   ", "Keep SQLite WAL\nfor rollout"], bulletEvidence: [[], ["E1"]]),
+                .init(heading: "Risks & Blockers", bullets: ["", "Waiting for staging\ncredentials"], bulletEvidence: [[], ["E2"]]),
+                .init(heading: "Open Questions", bullets: [], bulletEvidence: [])
+            ],
+            actionItems: [
+                .init(text: "Review legal terms", owner: "UnmentionedPerson", evidence: ["E3"])
+            ])
+        let noisyDraft = noisy.draft(for: request)
+        XCTAssertNil(noisyDraft.actionItems.first?.ownerHint)
+        XCTAssertEqual(noisyDraft.decisionEvidence.first?.bulletOrdinal, 0)
+        XCTAssertEqual(noisyDraft.sectionEvidence.first?.bulletOrdinal, 0)
+
+        // Recipes with a "Next Steps" section must no longer be silently dropped.
+        let planningSummary = StructuredSummary(
+            overview: "Scoped Q3.",
+            sections: [
+                .init(heading: "Goals", bullets: ["Ship iOS companion"]),
+                .init(heading: "Scope Decisions", bullets: ["Defer widget"]),
+                .init(heading: "Risks", bullets: ["App Review timing"]),
+                .init(heading: "Next Steps", bullets: ["Finalize TestFlight build"])
+            ],
+            actionItems: [.init(text: "Upload TestFlight build", owner: "S1")])
+        let planningMarkdown = planningSummary.markdown(recipe: .planning, language: "en")
+        XCTAssertTrue(planningMarkdown.contains("## Next Steps"))
+        XCTAssertTrue(planningMarkdown.contains("Finalize TestFlight build"))
     }
 }
 

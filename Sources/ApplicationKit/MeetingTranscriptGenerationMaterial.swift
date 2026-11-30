@@ -48,6 +48,15 @@ public struct MeetingTranscriptGenerationMaterial: Sendable {
                     evidenceSegmentIDs: acceptedIDs(for: evidence.evidenceSegmentIDs),
                     unavailableEvidenceCount: evidence.unavailableEvidenceCount)
             },
+            sectionEvidence: draft.sectionEvidence.map { evidence in
+                SummarySectionEvidence(
+                    id: evidence.id,
+                    sectionOrdinal: evidence.sectionOrdinal,
+                    bulletOrdinal: evidence.bulletOrdinal,
+                    sourceTranscriptRevision: baseTranscriptRevision,
+                    evidenceSegmentIDs: acceptedIDs(for: evidence.evidenceSegmentIDs),
+                    unavailableEvidenceCount: evidence.unavailableEvidenceCount)
+            },
             actionItemEvidence: draft.actionItemEvidence.map { evidence in
                 SummaryActionItemEvidence(
                     id: evidence.id,

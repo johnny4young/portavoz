@@ -32,20 +32,38 @@ public enum SummarySpeakerRename {
             (old: item.id, new: ActionItem(
                 text: replace(item.text),
                 ownerSpeakerID: item.ownerSpeakerID,
+                ownerHint: item.ownerHint.map(replace),
+                deadlineText: item.deadlineText,
+                suggestedDueDate: item.suggestedDueDate,
                 isDone: item.isDone))
         }
         guard markdown != draft.markdown
-            || zip(draft.actionItems, items).contains(where: { $0.text != $1.new.text })
+            || zip(draft.actionItems, items).contains(where: {
+                $0.text != $1.new.text || $0.ownerHint != $1.new.ownerHint
+            })
         else { return nil }
 
         // Snapshots are immutable rows, so the next version mints its own IDs.
         let itemIDs = Dictionary(uniqueKeysWithValues: items.map { ($0.old, $0.new.id) })
-        return SummaryDraft(
+        return rebuildDraft(
+            from: draft,
+            markdown: markdown,
+            actionItems: items.map(\.new),
+            itemIDs: itemIDs)
+    }
+
+    private static func rebuildDraft(
+        from draft: SummaryDraft,
+        markdown: String,
+        actionItems: [ActionItem],
+        itemIDs: [UUID: UUID]
+    ) -> SummaryDraft {
+        SummaryDraft(
             meetingID: draft.meetingID,
             recipeID: draft.recipeID,
             language: draft.language,
             markdown: markdown,
-            actionItems: items.map(\.new),
+            actionItems: actionItems,
             claims: draft.claims.map {
                 SummaryClaim(
                     kind: $0.kind,
@@ -56,6 +74,14 @@ public enum SummarySpeakerRename {
             },
             decisionEvidence: draft.decisionEvidence.map {
                 SummaryDecisionEvidence(
+                    sectionOrdinal: $0.sectionOrdinal,
+                    bulletOrdinal: $0.bulletOrdinal,
+                    sourceTranscriptRevision: $0.sourceTranscriptRevision,
+                    evidenceSegmentIDs: $0.evidenceSegmentIDs,
+                    unavailableEvidenceCount: $0.unavailableEvidenceCount)
+            },
+            sectionEvidence: draft.sectionEvidence.map {
+                SummarySectionEvidence(
                     sectionOrdinal: $0.sectionOrdinal,
                     bulletOrdinal: $0.bulletOrdinal,
                     sourceTranscriptRevision: $0.sourceTranscriptRevision,

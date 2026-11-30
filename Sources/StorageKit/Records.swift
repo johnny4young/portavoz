@@ -613,6 +613,9 @@ struct ActionItemRecord: Codable, FetchableRecord, PersistableRecord {
     var meetingID: String
     var text: String
     var ownerSpeakerID: String?
+    var ownerHint: String?
+    var deadlineText: String?
+    var suggestedDueDate: Date?
     var isDone: Bool
     var createdAt: Date
     var updatedAt: Date
@@ -631,6 +634,9 @@ struct ActionItemRecord: Codable, FetchableRecord, PersistableRecord {
                 ownerSpeakerID: try PersistedIdentity.optional(
                     ownerSpeakerID, table: Self.databaseTableName, column: "ownerSpeakerID"
                 ).map { SpeakerID(rawValue: $0) },
+                ownerHint: ownerHint,
+                deadlineText: deadlineText,
+                suggestedDueDate: suggestedDueDate,
                 isDone: isDone
             )
         }

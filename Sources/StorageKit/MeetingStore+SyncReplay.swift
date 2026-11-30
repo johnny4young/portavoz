@@ -128,6 +128,11 @@ extension MeetingStore {
                 evidence.unavailableEvidenceCount == 0
                     && !evidence.evidenceSegmentIDs.isEmpty
                     && evidence.evidenceSegmentIDs.allSatisfy(segmentIDs.contains)
+            }),
+            summary.sectionEvidence.allSatisfy({ evidence in
+                evidence.unavailableEvidenceCount == 0
+                    && !evidence.evidenceSegmentIDs.isEmpty
+                    && evidence.evidenceSegmentIDs.allSatisfy(segmentIDs.contains)
             }) else {
                 throw StorageError.invalidSyncState(
                     "remote summary evidence is partial or foreign")

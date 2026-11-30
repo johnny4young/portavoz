@@ -185,28 +185,19 @@ extension MeetingStore {
                 meetingID: meetingKey,
                 text: item.text,
                 ownerSpeakerID: item.ownerSpeakerID?.rawValue.uuidString,
+                ownerHint: item.ownerHint,
+                deadlineText: item.deadlineText,
+                suggestedDueDate: item.suggestedDueDate,
                 isDone: item.isDone,
                 createdAt: timestamp,
                 updatedAt: timestamp,
                 deletedAt: nil)
             try record.insert(db)
         }
-        try insertSummaryActionItemEvidence(
-            draft.actionItemEvidence,
+        try insertAllSummaryEvidence(
             draft: draft,
-            at: timestamp,
-            in: db)
-        try insertSummaryClaims(
-            draft.claims,
             summaryID: summaryID,
-            meetingID: draft.meetingID,
-            allowFeedback: allowClaimFeedback,
-            at: timestamp,
-            in: db)
-        try insertSummaryDecisionEvidence(
-            draft.decisionEvidence,
-            summaryID: summaryID,
-            draft: draft,
+            allowClaimFeedback: allowClaimFeedback,
             at: timestamp,
             in: db)
         return version
@@ -242,33 +233,24 @@ extension MeetingStore {
                 meetingID: summary.meetingID.rawValue.uuidString,
                 text: item.text,
                 ownerSpeakerID: item.ownerSpeakerID?.rawValue.uuidString,
+                ownerHint: item.ownerHint,
+                deadlineText: item.deadlineText,
+                suggestedDueDate: item.suggestedDueDate,
                 isDone: item.isDone,
                 createdAt: synced.createdAt,
                 updatedAt: synced.updatedAt,
                 deletedAt: nil)
                 .insert(db)
         }
-        try insertSummaryActionItemEvidence(
-            summary.actionItemEvidence,
+        try insertAllSummaryEvidence(
             draft: draft,
-            at: summary.createdAt,
-            in: db)
-        try insertSummaryClaims(
-            summary.claims,
             summaryID: summaryKey,
-            meetingID: summary.meetingID,
-            allowFeedback: true,
-            at: summary.createdAt,
-            in: db)
-        try insertSummaryDecisionEvidence(
-            summary.decisionEvidence,
-            summaryID: summaryKey,
-            draft: draft,
+            allowClaimFeedback: true,
             at: summary.createdAt,
             in: db)
     }
 
-    private static func insertSummaryClaims(
+    static func insertSummaryClaims(
         _ claims: [SummaryClaim],
         summaryID: String,
         meetingID: MeetingID,
@@ -488,6 +470,7 @@ extension MeetingStore {
             in: db)
         let claims = try summaryClaims(summaryID: record.id, in: db)
         let decisions = try summaryDecisionEvidence(summaryID: record.id, in: db)
+        let sectionEvidence = try summarySectionEvidence(summaryID: record.id, in: db)
         let draft = SummaryDraft(
             meetingID: meetingID,
             recipeID: record.recipeID,
@@ -497,6 +480,7 @@ extension MeetingStore {
             fingerprint: record.fingerprint,
             claims: claims,
             decisionEvidence: decisions,
+            sectionEvidence: sectionEvidence,
             actionItemEvidence: actionEvidence)
         return (draft, record.version)
     }
@@ -727,6 +711,9 @@ extension MeetingStore {
                 SELECT actionItem.id AS id,
                        actionItem.text AS text,
                        actionItem.ownerSpeakerID AS ownerSpeakerID,
+                       actionItem.ownerHint AS ownerHint,
+                       actionItem.deadlineText AS deadlineText,
+                       actionItem.suggestedDueDate AS suggestedDueDate,
                        actionItem.meetingID AS meetingID,
                        meeting.title AS title
                 FROM actionItem
@@ -758,6 +745,9 @@ extension MeetingStore {
                         row["ownerSpeakerID"] as String?,
                         table: "actionItem", column: "ownerSpeakerID"
                     ).map { SpeakerID(rawValue: $0) },
+                    ownerHint: row["ownerHint"],
+                    deadlineText: row["deadlineText"],
+                    suggestedDueDate: row["suggestedDueDate"],
                     isDone: false)
             )
         }

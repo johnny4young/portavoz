@@ -498,7 +498,8 @@ private extension ProcessPostCaptureJobs {
             targetLanguage: preferences.outputLanguage,
             glossary: preferences.vocabulary,
             contextItems: try await store.postCaptureContextItems(meeting.id),
-            detail: preferences.detail)
+            detail: preferences.detail,
+            meetingDate: meeting.startedAt)
     }
 }
 

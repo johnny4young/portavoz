@@ -17,7 +17,7 @@ import GRDB
 /// sqlite-vec (embeddings for local RAG) intentionally waits for M8 — it
 /// needs a C extension and nothing before RAG reads vectors.
 public enum StorageSchema {
-    public static let version = 66
+    public static let version = 67
 
     // Sequential migration registry (one per schema version);
     // inherently long body that grows with each migration.
@@ -296,6 +296,7 @@ public enum StorageSchema {
         registerSemanticVectorPackVersionMigration(in: &migrator)
         registerMeetingCalendarEventMigration(in: &migrator)
         registerReadableRowsMigration(in: &migrator)
+        registerSummaryActionMetadataMigration(in: &migrator)
 
         return migrator
     }

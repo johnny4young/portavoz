@@ -280,7 +280,8 @@ public struct ImportMeeting: ApplicationUseCase {
             speakers: content.speakers,
             recipe: .general,
             targetLanguage: language.identifier,
-            glossary: preferences.vocabulary)
+            glossary: preferences.vocabulary,
+            meetingDate: now())
         guard case .available(let provider) =
             await summaryProviders.resolveImportMeetingSummaryProvider()
         else { return }

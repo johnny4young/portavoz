@@ -188,7 +188,12 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                     "translation lost action items (\(texts.count)/\(pivot.actionItems.count))")
             }
             items = zip(pivot.actionItems, texts).map { original, text in
-                ActionItem(text: text, ownerSpeakerID: original.ownerSpeakerID)
+                ActionItem(
+                    text: text,
+                    ownerSpeakerID: original.ownerSpeakerID,
+                    ownerHint: original.ownerHint,
+                    deadlineText: original.deadlineText,
+                    suggestedDueDate: original.suggestedDueDate)
             }
             // Owner labels for the rendered block come from the pivot's own
             // markdown ("— S1" suffixes), positionally when they line up.
@@ -200,11 +205,16 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
 
         let complete = StructuredSummary(
             overview: overview, sections: sections, actionItems: renderedItems)
+        let preservingRecipe = Recipe(
+            id: pivot.recipeID,
+            displayName: "",
+            sections: sections.map(\.heading),
+            instructions: "")
         return SummaryDraft(
             meetingID: pivot.meetingID,
             recipeID: pivot.recipeID,
             language: targetLanguage,
-            markdown: complete.markdown(recipe: .general, language: targetLanguage),
+            markdown: complete.markdown(recipe: preservingRecipe, language: targetLanguage),
             actionItems: items,
             fingerprint: pivot.fingerprint,
             claims: pivot.claims.map { claim in
@@ -215,6 +225,9 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                     unavailableEvidenceCount: claim.unavailableEvidenceCount)
             },
             decisionEvidence: StructuredSummary.translatedDecisionEvidence(
+                from: pivot,
+                into: sections),
+            sectionEvidence: StructuredSummary.translatedSectionEvidence(
                 from: pivot,
                 into: sections),
             actionItemEvidence: StructuredSummary.translatedActionItemEvidence(
@@ -600,7 +613,7 @@ struct GeneratedSection {
     @Guide(
         description:
             "One exact E-tag array per bullet, same order and count; "
-            + "use tags only for instructed decision sections and [] otherwise"
+            + "use up to 4 tags for every directly supported bullet and [] when none apply"
     )
     var bulletEvidence: [[String]]
 }
@@ -611,6 +624,8 @@ struct GeneratedActionItem {
     var text: String
     @Guide(description: "Speaker label of the owner (e.g. Me, S1), or empty string if not stated")
     var owner: String
+    @Guide(description: "Exact spoken deadline or date (e.g. Friday, Oct 15), or empty string if not stated")
+    var deadline: String
     @Guide(
         description:
             "Up to 4 exact E-tags from the material that directly support this commitment; empty when none apply"
@@ -629,7 +644,11 @@ extension GeneratedSummary {
                     bulletEvidence: $0.bulletEvidence)
             },
             actionItems: actionItems.map {
-                .init(text: $0.text, owner: $0.owner, evidence: $0.evidence)
+                .init(
+                    text: $0.text,
+                    owner: $0.owner,
+                    deadline: $0.deadline.isEmpty ? nil : $0.deadline,
+                    evidence: $0.evidence)
             },
             overviewEvidence: overviewEvidence
         )

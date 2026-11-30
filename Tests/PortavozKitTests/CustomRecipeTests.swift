@@ -41,7 +41,10 @@ final class CustomRecipeTests: XCTestCase {
     func testTheStructureMenuSeedsEveryBuiltInTemplate() {
         XCTAssertEqual(
             Recipe.all.map(\.id),
-            ["general", "standup", "one-on-one", "planning", "interview", "discovery", "postmortem", "retro"])
+            [
+                "general", "standup", "one-on-one", "planning", "interview",
+                "discovery", "postmortem", "retro", "design-review", "client-call", "weekly-sync"
+            ])
     }
 
     func testBuiltInsAreNotCustom() {

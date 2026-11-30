@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%.1f seconds": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.1f segundos"
+          }
+        }
+      }
+    },
+    "%@ asked": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo pidió %@"
+          }
+        }
+      }
+    },
+    "%@ asked you": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ te preguntó"
+          }
+        }
+      }
+    },
+    "%@ asked you · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ te preguntó · %@"
+          }
+        }
+      }
+    },
     "%@ in meetings with no decision": {
       "localizations": {
         "es": {
@@ -21,16 +61,6 @@
         }
       }
     },
-    "%@, auto": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@, automático"
-          }
-        }
-      }
-    },
     "%@ min": {
       "localizations": {
         "es": {
@@ -41,12 +71,62 @@
         }
       }
     },
+    "%@ owns it": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es de %@"
+          }
+        }
+      }
+    },
+    "%@ said it": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo dijo %@"
+          }
+        }
+      }
+    },
+    "%@ said it and owns it": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo dijo %@ y es suyo"
+          }
+        }
+      }
+    },
     "%@ · by voice": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ · por voz"
+          }
+        }
+      }
+    },
+    "%@ — %d meetings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %d reuniones"
+          }
+        }
+      }
+    },
+    "%@ — 1 meeting": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — 1 reunión"
           }
         }
       }
@@ -71,6 +151,46 @@
         }
       }
     },
+    "%@ — no meetings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — sin reuniones"
+          }
+        }
+      }
+    },
+    "%@, auto": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, automático"
+          }
+        }
+      }
+    },
+    "%@: %d words": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %d palabras"
+          }
+        }
+      }
+    },
+    "%d automations": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d automatizaciones"
+          }
+        }
+      }
+    },
     "%d awaiting review": {
       "localizations": {
         "es": {
@@ -91,6 +211,16 @@
         }
       }
     },
+    "%d conflicts": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d conflictos"
+          }
+        }
+      }
+    },
     "%d earlier changes not shown": {
       "localizations": {
         "es": {
@@ -107,6 +237,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Exportadas: %d · No se pudieron exportar: %d."
+          }
+        }
+      }
+    },
+    "%d h %d min": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d h %d min"
+          }
+        }
+      }
+    },
+    "%d h ago": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hace %d h"
+          }
+        }
+      }
+    },
+    "%d interruptions": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d interrupciones"
           }
         }
       }
@@ -151,6 +311,16 @@
         }
       }
     },
+    "%d meetings recorded": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones grabadas"
+          }
+        }
+      }
+    },
     "%d meetings · %@": {
       "localizations": {
         "es": {
@@ -171,12 +341,32 @@
         }
       }
     },
+    "%d min ago": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hace %d min"
+          }
+        }
+      }
+    },
     "%d model(s) available.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "%d modelo(s) disponible(s)."
+          }
+        }
+      }
+    },
+    "%d moments": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d momentos"
           }
         }
       }
@@ -271,6 +461,16 @@
         }
       }
     },
+    "%d open commitments": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d compromisos abiertos"
+          }
+        }
+      }
+    },
     "%d open — review": {
       "localizations": {
         "es": {
@@ -287,6 +487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d presentadas"
+          }
+        }
+      }
+    },
+    "%d questions": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d preguntas"
           }
         }
       }
@@ -321,12 +531,72 @@
         }
       }
     },
+    "%d s ago": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hace %d s"
+          }
+        }
+      }
+    },
     "%d sources": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "%d fuentes"
+          }
+        }
+      }
+    },
+    "%d suggestions to review in Radar": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d sugerencias por revisar en Radar"
+          }
+        }
+      }
+    },
+    "%d to go": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d por delante"
+          }
+        }
+      }
+    },
+    "%d voices": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d voces"
+          }
+        }
+      }
+    },
+    "%d voices so far": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d voces hasta ahora"
+          }
+        }
+      }
+    },
+    "%d voices · %d in colour": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d voces · %d en color"
           }
         }
       }
@@ -361,12 +631,62 @@
         }
       }
     },
+    "%lld imports · %lld unfinished": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld importaciones · %lld sin terminar"
+          }
+        }
+      }
+    },
     "+%d more": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "+%d más"
+          }
+        }
+      }
+    },
+    "1 automation": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 automatización"
+          }
+        }
+      }
+    },
+    "1 change": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 cambio"
+          }
+        }
+      }
+    },
+    "1 conflict": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 conflicto"
+          }
+        }
+      }
+    },
+    "1 meeting": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión"
           }
         }
       }
@@ -381,12 +701,42 @@
         }
       }
     },
+    "1 meeting recorded": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión grabada"
+          }
+        }
+      }
+    },
     "1 meeting · %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "1 reunión · %@"
+          }
+        }
+      }
+    },
+    "1 moment": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 momento"
+          }
+        }
+      }
+    },
+    "1 open commitment": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 compromiso abierto"
           }
         }
       }
@@ -401,6 +751,26 @@
         }
       }
     },
+    "1 source": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 fuente"
+          }
+        }
+      }
+    },
+    "1 suggestion to review in Radar": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 sugerencia por revisar en Radar"
+          }
+        }
+      }
+    },
     "1 voice": {
       "localizations": {
         "es": {
@@ -411,12 +781,32 @@
         }
       }
     },
+    "1 voice so far": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 voz hasta ahora"
+          }
+        }
+      }
+    },
     "10 minutes before": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "10 minutos antes"
+          }
+        }
+      }
+    },
+    "12-week meeting rhythm: %d meetings, up to %d on the busiest day": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ritmo de reuniones en 12 semanas: %d reuniones, hasta %d en el día con más actividad"
           }
         }
       }
@@ -441,6 +831,16 @@
         }
       }
     },
+    "30 days": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 días"
+          }
+        }
+      }
+    },
     "5 minutes before": {
       "localizations": {
         "es": {
@@ -451,12 +851,32 @@
         }
       }
     },
+    "7 days": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 días"
+          }
+        }
+      }
+    },
     "A confirmed commitment can become a reminder.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Un compromiso confirmado puede convertirse en recordatorio."
+          }
+        }
+      }
+    },
+    "A file Portavoz didn't create is already at ~/.local/bin/portavoz-cli.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya hay en ~/.local/bin/portavoz-cli un archivo que Portavoz no creó."
           }
         }
       }
@@ -521,472 +941,22 @@
         }
       }
     },
-    "Code": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Código"
-          }
-        }
-      }
-    },
-    "Commitments": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compromisos"
-          }
-        }
-      }
-    },
-    "Commitments, decisions and your notes sit beside the line that produced them.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los compromisos, las decisiones y tus notas van junto a la línea que los originó."
-          }
-        }
-      }
-    },
-    "File": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Archivo"
-          }
-        }
-      }
-    },
-    "Last heard: %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se oyó por último: %@"
-          }
-        }
-      }
-    },
-    "Link": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enlace"
-          }
-        }
-      }
-    },
-    "Marginalia": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Al margen"
-          }
-        }
-      }
-    },
-    "Named by voice": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nombrado por su voz"
-          }
-        }
-      }
-    },
-    "Next · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Próxima · %@"
-          }
-        }
-      }
-    },
-    "Note": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nota"
-          }
-        }
-      }
-    },
-    "Objective": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Objetivo"
-          }
-        }
-      }
-    },
-    "Open the commitment": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir el compromiso"
-          }
-        }
-      }
-    },
-    "confirmed": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "confirmado"
-          }
-        }
-      }
-    },
-    "speaking": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "hablando"
-          }
-        }
-      }
-    },
-    "Suggested names and voices appear here.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aquí aparecen los nombres y las voces sugeridos."
-          }
-        }
-      }
-    },
-    "actions suggestions skills automation automations shortcut pause enable history local drafts exports": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "acciones sugerencias habilidades automatización automatizaciones atajo pausar activar historial borradores locales exportaciones"
-          }
-        }
-      }
-    },
-    "Automations · %d to review": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatizaciones · %d por revisar"
-          }
-        }
-      }
-    },
-    "Brief · what they said last time": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Brief · lo que dijeron la última vez"
-          }
-        }
-      }
-    },
-    "byok api key github gist token mcp endpoint openai cli command line claude providers": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "byok api key github gist token mcp endpoint openai cli línea de comandos claude proveedores"
-          }
-        }
-      }
-    },
-    "closed": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "cerrado"
-          }
-        }
-      }
-    },
-    "Commitment · suggested due %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compromiso · vence %@ (sugerido)"
-          }
-        }
-      }
-    },
-    "Current time": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tiempo actual"
-          }
-        }
-      }
-    },
-    "daily": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "diaria"
-          }
-        }
-      }
-    },
-    "h": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "h"
-          }
-        }
-      }
-    },
-    "Items indexed: %d · links updated: %d": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elementos indexados: %d · vínculos actualizados: %d"
-          }
-        }
-      }
-    },
-    "Later today": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Más tarde hoy"
-          }
-        }
-      }
-    },
-    "min": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "min"
-          }
-        }
-      }
-    },
-    "monthly": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mensual"
-          }
-        }
-      }
-    },
-    "Nobody was heard last time.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La vez anterior no se oyó a nadie."
-          }
-        }
-      }
-    },
-    "Nothing from a previous meeting yet.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aún no hay nada de una reunión anterior."
-          }
-        }
-      }
-    },
-    "Now": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ahora"
-          }
-        }
-      }
-    },
-    "Now %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ahora %@"
-          }
-        }
-      }
-    },
-    "open": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "abierto"
-          }
-        }
-      }
-    },
-    "Open brief": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir brief"
-          }
-        }
-      }
-    },
-    "Open the meeting at this moment": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir la reunión en este momento"
-          }
-        }
-      }
-    },
-    "open, due %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "abierto, vence %@"
-          }
-        }
-      }
-    },
-    "open, due today": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "abierto, vence hoy"
-          }
-        }
-      }
-    },
-    "open, due tomorrow": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "abierto, vence mañana"
-          }
-        }
-      }
-    },
-    "open, overdue": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "abierto, vencido"
-          }
-        }
-      }
-    },
-    "call safe capture echo aec microphone mic level system audio": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "llamada segura captura eco aec micrófono mic nivel audio del sistema"
-          }
-        }
-      }
-    },
-    "Could not delete them. Try again.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron eliminar. Inténtalo de nuevo."
-          }
-        }
-      }
-    },
-    "Delete dictation history and statistics": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eliminar historial y estadísticas de dictado"
-          }
-        }
-      }
-    },
-    "Delete dictation history and statistics?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Eliminar el historial y las estadísticas de dictado?"
-          }
-        }
-      }
-    },
-    "Dictation moved to Secreteo": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El dictado se mudó a Secreteo"
-          }
-        }
-      }
-    },
-    "Finish recording before applying settings. Your review is still open.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finaliza la grabación antes de aplicar los ajustes. La revisión sigue abierta."
-          }
-        }
-      }
-    },
-    "Move language and vocabulary preferences. Review every change before applying it.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transfiere preferencias de idioma y vocabulario. Revisa cada cambio antes de aplicarlo."
-          }
-        }
-      }
-    },
     "API key": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Clave API"
+          }
+        }
+      }
+    },
+    "Accessibility": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accesibilidad"
           }
         }
       }
@@ -1067,6 +1037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Las acciones están en pausa en Configuración."
+          }
+        }
+      }
+    },
+    "Actions · Shortcuts · providers · GitHub · CLI": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acciones · Atajos · proveedores · GitHub · CLI"
           }
         }
       }
@@ -1351,12 +1331,42 @@
         }
       }
     },
+    "Allowed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitido"
+          }
+        }
+      }
+    },
+    "Also used by %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También usado por %@"
+          }
+        }
+      }
+    },
     "Always on": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Siempre activa"
+          }
+        }
+      }
+    },
+    "Amber is you, their color is them. The bar is your share of talk with them.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El ámbar eres tú y su color es esa persona. La barra es tu parte del habla con ella."
           }
         }
       }
@@ -1377,6 +1387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se puede preparar un próximo evento del calendario."
+          }
+        }
+      }
+    },
+    "Another audio operation is finishing. Retry shortly.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra operación de audio está terminando. Reintenta en un momento."
           }
         }
       }
@@ -1471,6 +1491,16 @@
         }
       }
     },
+    "App": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App"
+          }
+        }
+      }
+    },
     "App, macOS, model, audio health and processing status. Never meeting text, prompts, secrets or paths.": {
       "localizations": {
         "es": {
@@ -1497,6 +1527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apple Intelligence está listo en este Mac: los resúmenes usan su modelo en el dispositivo."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is turned off (System Settings → Apple Intelligence & Siri)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Intelligence está desactivado (Ajustes del Sistema → Apple Intelligence y Siri)"
           }
         }
       }
@@ -1811,6 +1851,16 @@
         }
       }
     },
+    "Ask a follow-up…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haz otra pregunta…"
+          }
+        }
+      }
+    },
     "Ask about this page…": {
       "localizations": {
         "es": {
@@ -1887,6 +1937,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pregúntale a tu semana…"
+          }
+        }
+      }
+    },
+    "Asked you · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te preguntaron · %@"
           }
         }
       }
@@ -1971,6 +2031,16 @@
         }
       }
     },
+    "Audio & transcription": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio y transcripción"
+          }
+        }
+      }
+    },
     "Audio capture could not start and Portavoz could not verify its local recovery state. Open support diagnostics before quitting.": {
       "localizations": {
         "es": {
@@ -2011,6 +2081,36 @@
         }
       }
     },
+    "Audio imports": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importaciones de audio"
+          }
+        }
+      }
+    },
+    "Audio imports · %lld unfinished": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importaciones de audio · %lld sin terminar"
+          }
+        }
+      }
+    },
+    "Audio work is still finishing. Try again shortly.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El trabajo de audio aún está terminando. Vuelve a intentarlo en un momento."
+          }
+        }
+      }
+    },
     "Auto-detect": {
       "localizations": {
         "es": {
@@ -2027,136 +2127,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "La detección automática conserva el idioma de cada persona en reuniones mixtas. Fija un solo idioma únicamente cuando el audio bajo o ruidoso se haya detectado mal."
-          }
-        }
-      }
-    },
-    "Back 15 seconds": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retroceder 15 segundos"
-          }
-        }
-      }
-    },
-    "Both sides have been quiet. Portavoz stops recording in %lld min.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ambos lados han estado en silencio. Portavoz detendrá la grabación en %lld min."
-          }
-        }
-      }
-    },
-    "Call ended? Stopping in %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Terminó la llamada? Se detiene en %@"
-          }
-        }
-      }
-    },
-    "Choose another": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elegir otra"
-          }
-        }
-      }
-    },
-    "Clip %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fragmento %@"
-          }
-        }
-      }
-    },
-    "Complete the audio import before compressing it.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Completa la importación de audio antes de comprimirlo."
-          }
-        }
-      }
-    },
-    "Concise": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conciso"
-          }
-        }
-      }
-    },
-    "Default": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Predeterminado"
-          }
-        }
-      }
-    },
-    "Did the call end?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Terminó la llamada?"
-          }
-        }
-      }
-    },
-    "Did the call end? Both sides are quiet. Recording stops in %@.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Terminó la llamada? Ambos lados están en silencio. La grabación se detiene en %@."
-          }
-        }
-      }
-    },
-    "Download languages": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Descargar idiomas"
-          }
-        }
-      }
-    },
-    "Duplicate": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Duplicar"
-          }
-        }
-      }
-    },
-    "Edit": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Editar"
           }
         }
       }
@@ -2241,6 +2211,16 @@
         }
       }
     },
+    "Automations · %d to review": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatizaciones · %d por revisar"
+          }
+        }
+      }
+    },
     "Available actions": {
       "localizations": {
         "es": {
@@ -2267,6 +2247,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Atrás"
+          }
+        }
+      }
+    },
+    "Back 15 seconds": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retroceder 15 segundos"
           }
         }
       }
@@ -2351,6 +2341,23 @@
         }
       }
     },
+    "Blockers & Risks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockers & Risks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloqueos y riesgos"
+          }
+        }
+      }
+    },
     "Blocks: %@": {
       "localizations": {
         "es": {
@@ -2367,6 +2374,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Contenido"
+          }
+        }
+      }
+    },
+    "Both sides have been quiet. Portavoz stops recording in %lld min.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ambos lados han estado en silencio. Portavoz detendrá la grabación en %lld min."
           }
         }
       }
@@ -2407,6 +2424,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brief listo — intento %d"
+          }
+        }
+      }
+    },
+    "Brief · what they said last time": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brief · lo que dijeron la última vez"
           }
         }
       }
@@ -2491,6 +2518,26 @@
         }
       }
     },
+    "Call ended? Stopping in %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Terminó la llamada? Se detiene en %@"
+          }
+        }
+      }
+    },
+    "Call in %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llamada en %@"
+          }
+        }
+      }
+    },
     "Call may have ended — stop recording": {
       "localizations": {
         "es": {
@@ -2507,16 +2554,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Captura segura para llamadas"
-          }
-        }
-      }
-    },
-    "call-safe capture on": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "captura segura para llamadas activa"
           }
         }
       }
@@ -2591,12 +2628,32 @@
         }
       }
     },
+    "Cancelled — import the file again to continue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelado: vuelve a importar el archivo para continuar"
+          }
+        }
+      }
+    },
     "Cancelled — nothing ran": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Cancelado — no se ejecutó nada"
+          }
+        }
+      }
+    },
+    "Cancelled — retry when you are ready": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelado: reintenta cuando quieras"
           }
         }
       }
@@ -2861,6 +2918,16 @@
         }
       }
     },
+    "Checking and copying audio…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificando y copiando el audio…"
+          }
+        }
+      }
+    },
     "Checking files already on this Mac…": {
       "localizations": {
         "es": {
@@ -2921,6 +2988,16 @@
         }
       }
     },
+    "Choose M4A, CAF, WAV, MP3, AAC, AIFF or M4B audio files to import.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige archivos de audio M4A, CAF, WAV, MP3, AAC, AIFF o M4B para importar."
+          }
+        }
+      }
+    },
     "Choose a folder for the recovery copy": {
       "localizations": {
         "es": {
@@ -2967,6 +3044,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elige una persona existente o conserva esta como una persona distinta. Portavoz nunca combina personas automáticamente."
+          }
+        }
+      }
+    },
+    "Choose another": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir otra"
+          }
+        }
+      }
+    },
+    "Choose audio files to transcribe, or one .portavoz meeting file": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige archivos de audio para transcribir o un archivo de reunión .portavoz"
+          }
+        }
+      }
+    },
+    "Choose between 1 and 1,000 audio files to import.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige entre 1 y 1.000 archivos de audio para importar."
           }
         }
       }
@@ -3031,6 +3138,50 @@
         }
       }
     },
+    "Client / Sales": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client / Sales"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cliente / Ventas"
+          }
+        }
+      }
+    },
+    "Client Context": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Client Context"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contexto del cliente"
+          }
+        }
+      }
+    },
+    "Clip %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragmento %@"
+          }
+        }
+      }
+    },
     "Close": {
       "localizations": {
         "es": {
@@ -3091,6 +3242,36 @@
         }
       }
     },
+    "Code": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraído"
+          }
+        }
+      }
+    },
+    "Command-line tool & MCP": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herramienta de línea de comandos y MCP"
+          }
+        }
+      }
+    },
     "Commitment": {
       "localizations": {
         "es": {
@@ -3121,6 +3302,36 @@
         }
       }
     },
+    "Commitment · due %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compromiso · vence %@"
+          }
+        }
+      }
+    },
+    "Commitment · suggested due %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compromiso · vence %@ (sugerido)"
+          }
+        }
+      }
+    },
+    "Commitments": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compromisos"
+          }
+        }
+      }
+    },
     "Commitments for %@": {
       "localizations": {
         "es": {
@@ -3141,12 +3352,32 @@
         }
       }
     },
+    "Commitments, decisions and your notes sit beside the line that produced them.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los compromisos, las decisiones y tus notas van junto a la línea que los originó."
+          }
+        }
+      }
+    },
     "Compact — less disk": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Compacto — menos disco"
+          }
+        }
+      }
+    },
+    "Complete the audio import before compressing it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completa la importación de audio antes de comprimirlo."
           }
         }
       }
@@ -3191,6 +3422,16 @@
         }
       }
     },
+    "Concise": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conciso"
+          }
+        }
+      }
+    },
     "Configure your GitHub token in Settings (⌘,) first.": {
       "localizations": {
         "es": {
@@ -3207,6 +3448,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Confirmar"
+          }
+        }
+      }
+    },
+    "Confirm a suggestion in To review to track it here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirma una sugerencia en Por revisar para seguirla aquí."
           }
         }
       }
@@ -3371,6 +3622,16 @@
         }
       }
     },
+    "Confirmed · %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmados · %d"
+          }
+        }
+      }
+    },
     "Confirmed — waiting": {
       "localizations": {
         "es": {
@@ -3411,6 +3672,16 @@
         }
       }
     },
+    "Connect Claude Code": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar Claude Code"
+          }
+        }
+      }
+    },
     "Connect your calendar": {
       "localizations": {
         "es": {
@@ -3447,6 +3718,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Continuar"
+          }
+        }
+      }
+    },
+    "Continue without models": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar sin modelos"
           }
         }
       }
@@ -3493,6 +3774,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Convierte el audio a AAC para ahorrar espacio, sin pérdida audible en voz"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiado"
           }
         }
       }
@@ -3557,6 +3848,40 @@
         }
       }
     },
+    "Copy for Email": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy for Email"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar para correo"
+          }
+        }
+      }
+    },
+    "Copy for Notion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy for Notion"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar para Notion"
+          }
+        }
+      }
+    },
     "Copy for Slack": {
       "localizations": {
         "es": {
@@ -3583,6 +3908,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copiar respuesta"
+          }
+        }
+      }
+    },
+    "Copy summary": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar resumen"
           }
         }
       }
@@ -3763,6 +4098,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudieron eliminar todas las voces recordadas. No se marcaron como eliminadas; inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Could not delete them. Try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron eliminar. Inténtalo de nuevo."
           }
         }
       }
@@ -4203,6 +4548,16 @@
         }
       }
     },
+    "Counts the questions this speaker asked": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuenta las preguntas que hizo esta persona"
+          }
+        }
+      }
+    },
     "Covered speech": {
       "localizations": {
         "es": {
@@ -4403,6 +4758,16 @@
         }
       }
     },
+    "Current time": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiempo actual"
+          }
+        }
+      }
+    },
     "Current value": {
       "localizations": {
         "es": {
@@ -4443,6 +4808,16 @@
         }
       }
     },
+    "Data & privacy": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datos y privacidad"
+          }
+        }
+      }
+    },
     "Database file found": {
       "localizations": {
         "es": {
@@ -4459,6 +4834,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se encontró el archivo de la base de datos"
+          }
+        }
+      }
+    },
+    "Decision": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisión"
           }
         }
       }
@@ -4483,6 +4868,16 @@
         }
       }
     },
+    "Default": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Predeterminado"
+          }
+        }
+      }
+    },
     "Degraded result": {
       "localizations": {
         "es": {
@@ -4503,12 +4898,42 @@
         }
       }
     },
+    "Delete %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar %@"
+          }
+        }
+      }
+    },
     "Delete automatic action": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Eliminar acción automática"
+          }
+        }
+      }
+    },
+    "Delete dictation history and statistics": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar historial y estadísticas de dictado"
+          }
+        }
+      }
+    },
+    "Delete dictation history and statistics?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar el historial y las estadísticas de dictado?"
           }
         }
       }
@@ -4593,12 +5018,49 @@
         }
       }
     },
+    "Design / ADR": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design / ADR"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diseño / ADR"
+          }
+        }
+      }
+    },
     "Destructive-risk failure": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Fallo con riesgo destructivo"
+          }
+        }
+      }
+    },
+    "Detail": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detalle"
+          }
+        }
+      }
+    },
+    "Detailed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detallado"
           }
         }
       }
@@ -4649,6 +5111,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dictado"
+          }
+        }
+      }
+    },
+    "Dictation history": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historial de dictado"
+          }
+        }
+      }
+    },
+    "Dictation moved to Secreteo": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El dictado se mudó a Secreteo"
+          }
+        }
+      }
+    },
+    "Dictation polish text": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto de dictado para pulir"
+          }
+        }
+      }
+    },
+    "Did the call end?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Terminó la llamada?"
+          }
+        }
+      }
+    },
+    "Did the call end? Both sides are quiet. Recording stops in %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Terminó la llamada? Ambos lados están en silencio. La grabación se detiene en %@."
           }
         }
       }
@@ -4725,6 +5237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descartar sugerencia de brief"
+          }
+        }
+      }
+    },
+    "Dismiss call nudge": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar aviso de llamada"
           }
         }
       }
@@ -4815,6 +5337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descartando…"
+          }
+        }
+      }
+    },
+    "Don't suggest \"%@\" again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No volver a sugerir \"%@\""
           }
         }
       }
@@ -4949,6 +5481,16 @@
         }
       }
     },
+    "Download languages": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargar idiomas"
+          }
+        }
+      }
+    },
     "Download model (3 GB)": {
       "localizations": {
         "es": {
@@ -4975,6 +5517,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descargado · "
+          }
+        }
+      }
+    },
+    "Downloading Whisper %@… %lld%%": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando Whisper %@… %lld%%"
           }
         }
       }
@@ -5059,6 +5611,23 @@
         }
       }
     },
+    "Due": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vence"
+          }
+        }
+      }
+    },
     "Due %@": {
       "localizations": {
         "es": {
@@ -5089,6 +5658,16 @@
         }
       }
     },
+    "Duplicate": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicar"
+          }
+        }
+      }
+    },
     "During the meeting": {
       "localizations": {
         "es": {
@@ -5115,6 +5694,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Antes"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar"
+          }
+        }
+      }
+    },
+    "Edit %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar %@"
           }
         }
       }
@@ -5439,6 +6038,16 @@
         }
       }
     },
+    "Expanded": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expandido"
+          }
+        }
+      }
+    },
     "Export": {
       "localizations": {
         "es": {
@@ -5699,6 +6308,16 @@
         }
       }
     },
+    "File": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivo"
+          }
+        }
+      }
+    },
     "Files may include private vocabulary. Permissions, secrets and feature activation never transfer.": {
       "localizations": {
         "es": {
@@ -5799,6 +6418,26 @@
         }
       }
     },
+    "Finish": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminar"
+          }
+        }
+      }
+    },
+    "Finish recording before applying settings. Your review is still open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finaliza la grabación antes de aplicar los ajustes. La revisión sigue abierta."
+          }
+        }
+      }
+    },
     "Finish the current recording before preparing Apple Speech.": {
       "localizations": {
         "es": {
@@ -5889,6 +6528,16 @@
         }
       }
     },
+    "Follow up": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sigue preguntando"
+          }
+        }
+      }
+    },
     "Follow-ups": {
       "localizations": {
         "es": {
@@ -5935,6 +6584,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Olvidar todas las voces"
+          }
+        }
+      }
+    },
+    "Forward": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adelante"
           }
         }
       }
@@ -6005,6 +6664,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Los cambios futuros ya se sincronizan. Esta acción única también cifra y pone en cola las reuniones que existían antes de activar la sincronización; el audio nunca se incluye."
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General"
           }
         }
       }
@@ -6209,16 +6878,6 @@
         }
       }
     },
-    "Hangout": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Charla"
-          }
-        }
-      }
-    },
     "HUD": {
       "localizations": {
         "es": {
@@ -6245,6 +6904,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Estado de entrega desconocido"
+          }
+        }
+      }
+    },
+    "Hangout": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charla"
           }
         }
       }
@@ -6315,6 +6984,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "¿Ocultar esta línea como ruido?"
+          }
+        }
+      }
+    },
+    "Highlights": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highlights"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destacados"
           }
         }
       }
@@ -6409,12 +7095,32 @@
         }
       }
     },
+    "If your terminal can't find portavoz-cli, add ~/.local/bin to your PATH.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si tu terminal no encuentra portavoz-cli, agrega ~/.local/bin a tu PATH."
+          }
+        }
+      }
+    },
     "Import": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Importar"
+          }
+        }
+      }
+    },
+    "Import a meeting bundle on its own, or choose multiple audio files.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importa un archivo de reunión por separado o elige varios archivos de audio."
           }
         }
       }
@@ -6455,6 +7161,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se importaron %lld ajustes. Los permisos y la activación de funciones no han cambiado."
+          }
+        }
+      }
+    },
+    "Imports continue when you close this panel. Your original files stay unchanged.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las importaciones continúan al cerrar este panel. Tus archivos originales no se modifican."
           }
         }
       }
@@ -6569,6 +7285,16 @@
         }
       }
     },
+    "Inserted": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insertado"
+          }
+        }
+      }
+    },
     "Insights": {
       "localizations": {
         "es": {
@@ -6585,6 +7311,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inspeccionar historial de ejecución"
+          }
+        }
+      }
+    },
+    "Install": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalar"
+          }
+        }
+      }
+    },
+    "Install the command-line tool?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Instalar la herramienta de línea de comandos?"
+          }
+        }
+      }
+    },
+    "Installed at ~/.local/bin/portavoz-cli.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalada en ~/.local/bin/portavoz-cli."
+          }
+        }
+      }
+    },
+    "Install…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instalar…"
           }
         }
       }
@@ -6685,6 +7451,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saldrá de la vista de transcripción, pero el original y una acción para restaurarlo seguirán disponibles."
+          }
+        }
+      }
+    },
+    "Items indexed: %d · links updated: %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elementos indexados: %d · vínculos actualizados: %d"
           }
         }
       }
@@ -6839,12 +7615,32 @@
         }
       }
     },
+    "Language · menu bar · calendar · talk time": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idioma · barra de menú · calendario · tiempo de habla"
+          }
+        }
+      }
+    },
     "Last 90 days of suggestions you reviewed.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Últimos 90 días de sugerencias que revisaste."
+          }
+        }
+      }
+    },
+    "Last heard: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se oyó por último: %@"
           }
         }
       }
@@ -6885,6 +7681,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Última ejecución no disponible"
+          }
+        }
+      }
+    },
+    "Later": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más tarde"
+          }
+        }
+      }
+    },
+    "Later today": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más tarde hoy"
           }
         }
       }
@@ -6959,6 +7775,16 @@
         }
       }
     },
+    "Limit": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Límite"
+          }
+        }
+      }
+    },
     "Line structure": {
       "localizations": {
         "es": {
@@ -6975,6 +7801,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pendiente de Linear"
+          }
+        }
+      }
+    },
+    "Link": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace"
           }
         }
       }
@@ -7019,6 +7855,16 @@
         }
       }
     },
+    "Listening": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchando"
+          }
+        }
+      }
+    },
     "Listening for questions": {
       "localizations": {
         "es": {
@@ -7059,22 +7905,22 @@
         }
       }
     },
-    "Live captions could not start. Audio is safe; Stop will create the complete transcript.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron iniciar los subtítulos en vivo. El audio sigue guardándose correctamente; al detener la grabación se creará la transcripción completa."
-          }
-        }
-      }
-    },
     "Live captions are unavailable right now. Recording still works.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Los subtítulos en vivo no están disponibles en este momento. Grabar sigue funcionando."
+          }
+        }
+      }
+    },
+    "Live captions could not start. Audio is safe; Stop will create the complete transcript.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron iniciar los subtítulos en vivo. El audio sigue guardándose correctamente; al detener la grabación se creará la transcripción completa."
           }
         }
       }
@@ -7279,6 +8125,16 @@
         }
       }
     },
+    "Local AI tools such as Claude Code can read your meetings through Portavoz's MCP server. It runs only on this Mac.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las herramientas de IA locales, como Claude Code, pueden leer tus reuniones a través del servidor MCP de Portavoz. Solo funciona en este Mac."
+          }
+        }
+      }
+    },
     "Local Ollama: summaries on your Mac, without Apple Intelligence.": {
       "localizations": {
         "es": {
@@ -7325,6 +8181,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Solo señales locales · sin modelo, solicitud Web ni acción automática"
+          }
+        }
+      }
+    },
+    "Marginalia": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al margen"
           }
         }
       }
@@ -7679,6 +8545,16 @@
         }
       }
     },
+    "Microphone · transcription · Whisper · vocabulary": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Micrófono · transcripción · Whisper · vocabulario"
+          }
+        }
+      }
+    },
     "Migration failed: %@. Nothing was lost — recordings that were not moved are still read from the previous folder; you can retry.": {
       "localizations": {
         "es": {
@@ -7729,6 +8605,16 @@
         }
       }
     },
+    "Model credits": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créditos de modelos"
+          }
+        }
+      }
+    },
     "Model memory": {
       "localizations": {
         "es": {
@@ -7739,12 +8625,62 @@
         }
       }
     },
+    "Model preparation was interrupted. You can try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La preparación de los modelos se interrumpió. Puedes intentarlo de nuevo."
+          }
+        }
+      }
+    },
+    "Models could not be downloaded. Check your connection and try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron descargar los modelos. Comprueba la conexión e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Models could not be prepared. Try again, or continue setup and download them later.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron preparar los modelos. Reinténtalo o continúa la configuración y descárgalos después."
+          }
+        }
+      }
+    },
+    "Models could not be saved. Check available disk space and try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron guardar los modelos. Comprueba el espacio libre e inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "Models download once (about 1 GB) and work offline.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Los modelos se descargan una vez (cerca de 1 GB) y funcionan sin conexión."
+          }
+        }
+      }
+    },
+    "Models on this Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelos en esta Mac"
           }
         }
       }
@@ -7869,6 +8805,26 @@
         }
       }
     },
+    "Move language and vocabulary preferences. Review every change before applying it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfiere preferencias de idioma y vocabulario. Revisa cada cambio antes de aplicarlo."
+          }
+        }
+      }
+    },
+    "Move to Recently deleted": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover a Eliminadas recientemente"
+          }
+        }
+      }
+    },
     "Moving recording %d of %d…": {
       "localizations": {
         "es": {
@@ -7929,12 +8885,39 @@
         }
       }
     },
+    "Named by voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrado por su voz"
+          }
+        }
+      }
+    },
     "Needs & Constraints": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Necesidades y restricciones"
+          }
+        }
+      }
+    },
+    "Needs & Requirements": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs & Requirements"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesidades y requisitos"
           }
         }
       }
@@ -8059,6 +9042,16 @@
         }
       }
     },
+    "Next": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente"
+          }
+        }
+      }
+    },
     "Next Steps": {
       "localizations": {
         "es": {
@@ -8109,6 +9102,16 @@
         }
       }
     },
+    "Next · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próxima · %@"
+          }
+        }
+      }
+    },
     "No %@ runs match the selected time period.": {
       "localizations": {
         "es": {
@@ -8145,6 +9148,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No hubo respuesta esta vez. La grabación y sus subtítulos permanecen intactos."
+          }
+        }
+      }
+    },
+    "No audio imports": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay importaciones de audio"
           }
         }
       }
@@ -8399,6 +9412,16 @@
         }
       }
     },
+    "No models on this Mac yet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay modelos en esta Mac"
+          }
+        }
+      }
+    },
     "No owner suggested": {
       "localizations": {
         "es": {
@@ -8425,6 +9448,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aún no hay historial de calidad"
+          }
+        }
+      }
+    },
+    "No questions or interruptions.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin preguntas ni interrupciones."
           }
         }
       }
@@ -8589,6 +9622,16 @@
         }
       }
     },
+    "Nobody was heard last time.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La vez anterior no se oyó a nadie."
+          }
+        }
+      }
+    },
     "Noise is hidden from the reading. The recording stays as it is.": {
       "localizations": {
         "es": {
@@ -8649,12 +9692,52 @@
         }
       }
     },
+    "Not on your shell path yet.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no está en el PATH de tu shell."
+          }
+        }
+      }
+    },
+    "Note": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota"
+          }
+        }
+      }
+    },
+    "Note at %@…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota en %@…"
+          }
+        }
+      }
+    },
     "Notes": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Notas"
+          }
+        }
+      }
+    },
+    "Notes · %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notas · %d"
           }
         }
       }
@@ -8679,6 +9762,16 @@
         }
       }
     },
+    "Nothing from a previous meeting yet.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay nada de una reunión anterior."
+          }
+        }
+      }
+    },
     "Nothing is sent unless you ask for it. Every transfer is logged here.": {
       "localizations": {
         "es": {
@@ -8695,6 +9788,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se envía nada hasta que confirmes el issue."
+          }
+        }
+      }
+    },
+    "Nothing left to pick up": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada pendiente por retomar"
           }
         }
       }
@@ -8769,12 +9872,59 @@
         }
       }
     },
+    "Now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora"
+          }
+        }
+      }
+    },
+    "Now %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora %@"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "OK"
+          }
+        }
+      }
+    },
+    "Objections & Risks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objections & Risks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objeciones y riesgos"
+          }
+        }
+      }
+    },
+    "Objective": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Objetivo"
           }
         }
       }
@@ -8805,6 +9955,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desactivada. Portavoz no ha contactado iCloud para sincronizar reuniones."
+          }
+        }
+      }
+    },
+    "Offer to record active calls": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ofrecer grabar llamadas activas"
           }
         }
       }
@@ -8939,6 +10099,16 @@
         }
       }
     },
+    "Only": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo"
+          }
+        }
+      }
+    },
     "Only %d GB of free disk remains; use Compact Whisper to save about 1 GB.": {
       "localizations": {
         "es": {
@@ -9059,6 +10229,16 @@
         }
       }
     },
+    "Open Radar to review commitments": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Radar para revisar compromisos"
+          }
+        }
+      }
+    },
     "Open System Settings": {
       "localizations": {
         "es": {
@@ -9085,6 +10265,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abrir actividad en segundo plano"
+          }
+        }
+      }
+    },
+    "Open brief": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir brief"
           }
         }
       }
@@ -9129,12 +10319,32 @@
         }
       }
     },
+    "Open the commitment": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir el compromiso"
+          }
+        }
+      }
+    },
     "Open the full meeting before confirming.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Abre la reunión completa antes de confirmar."
+          }
+        }
+      }
+    },
+    "Open the meeting at this moment": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir la reunión en este momento"
           }
         }
       }
@@ -9175,6 +10385,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abre esta entrada junto a su evento de calendario en la barra de menús."
+          }
+        }
+      }
+    },
+    "Open this meeting": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre esta reunión"
+          }
+        }
+      }
+    },
+    "Open this meeting where you stopped listening": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre esta reunión donde dejaste de escuchar"
           }
         }
       }
@@ -9239,12 +10469,39 @@
         }
       }
     },
+    "Options Considered": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options Considered"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opciones evaluadas"
+          }
+        }
+      }
+    },
     "Or skip — they download on your first recording.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "O sáltalo: se descargan en tu primera grabación."
+          }
+        }
+      }
+    },
+    "Original": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original"
           }
         }
       }
@@ -9269,6 +10526,16 @@
         }
       }
     },
+    "Other MCP clients (JSON)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otros clientes MCP (JSON)"
+          }
+        }
+      }
+    },
     "Other or unknown": {
       "localizations": {
         "es": {
@@ -9285,6 +10552,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otros"
+          }
+        }
+      }
+    },
+    "Others · %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otros · %d"
           }
         }
       }
@@ -9345,6 +10622,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Coordinación del responsable"
+          }
+        }
+      }
+    },
+    "Owner: %@?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Responsable: %@?"
           }
         }
       }
@@ -9479,12 +10766,39 @@
         }
       }
     },
+    "Pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pending"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendiente"
+          }
+        }
+      }
+    },
     "People": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Personas"
+          }
+        }
+      }
+    },
+    "Period": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Periodo"
           }
         }
       }
@@ -9545,6 +10859,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reproducir"
+          }
+        }
+      }
+    },
+    "Play everyone again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a escuchar a todos"
+          }
+        }
+      }
+    },
+    "Play moment": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducir momento"
+          }
+        }
+      }
+    },
+    "Play only %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchar solo a %@"
+          }
+        }
+      }
+    },
+    "Play only this voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchar solo esta voz"
           }
         }
       }
@@ -9779,6 +11133,16 @@
         }
       }
     },
+    "Portavoz downloads these models only when a feature needs them, and they run on this Mac. Each keeps its own license.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz descarga estos modelos solo cuando una función los necesita, y se ejecutan en esta Mac. Cada uno conserva su propia licencia."
+          }
+        }
+      }
+    },
     "Portavoz found partial audio but could not save its recovery state. Keep the app open and export support diagnostics.": {
       "localizations": {
         "es": {
@@ -9909,12 +11273,62 @@
         }
       }
     },
+    "Portavoz will create a link at ~/.local/bin/portavoz-cli to the tool inside this app. Your shell settings aren't changed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz creará un enlace en ~/.local/bin/portavoz-cli a la herramienta dentro de esta app. No se cambia la configuración de tu shell."
+          }
+        }
+      }
+    },
     "Portavoz will handle the stop request after it finishes opening.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Portavoz procesará la solicitud de detención cuando termine de abrirse."
+          }
+        }
+      }
+    },
+    "Portavoz · from %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz · de %@"
+          }
+        }
+      }
+    },
+    "Portavoz · from %@ in %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz · de %@ en %@"
+          }
+        }
+      }
+    },
+    "Portavoz:": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz:"
+          }
+        }
+      }
+    },
+    "Post-meeting Shortcut": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atajo al terminar"
           }
         }
       }
@@ -10149,6 +11563,26 @@
         }
       }
     },
+    "Previous": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anterior"
+          }
+        }
+      }
+    },
+    "Privacy · iCloud sync · storage · diagnostics": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacidad · sincronización iCloud · almacenamiento · diagnóstico"
+          }
+        }
+      }
+    },
     "Private due-date reminders": {
       "localizations": {
         "es": {
@@ -10209,6 +11643,23 @@
         }
       }
     },
+    "Problem & Context": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problem & Context"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Problema y contexto"
+          }
+        }
+      }
+    },
     "Problems Uncovered": {
       "localizations": {
         "es": {
@@ -10225,6 +11676,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Procesamiento"
+          }
+        }
+      }
+    },
+    "Processing failed. Check model readiness and available storage, then retry.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El procesamiento falló. Comprueba que los modelos estén listos y haya espacio disponible, y reintenta."
           }
         }
       }
@@ -10559,6 +12020,16 @@
         }
       }
     },
+    "Re-transcribe": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a transcribir"
+          }
+        }
+      }
+    },
     "Re-transcribe in English": {
       "localizations": {
         "es": {
@@ -10625,6 +12096,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Léelo, edita lo que quieras y luego elige a dónde va."
+          }
+        }
+      }
+    },
+    "Ready": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listo"
           }
         }
       }
@@ -10719,6 +12200,26 @@
         }
       }
     },
+    "Recognize %@ in future meetings?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Reconocer a %@ en próximas reuniones?"
+          }
+        }
+      }
+    },
+    "Recommended memory: %d GB or more.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memoria recomendada: %d GB o más."
+          }
+        }
+      }
+    },
     "Record": {
       "localizations": {
         "es": {
@@ -10735,6 +12236,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grabar 12 segundos nuevos"
+          }
+        }
+      }
+    },
+    "Record call?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Grabar llamada?"
           }
         }
       }
@@ -10855,6 +12366,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fallo recuperable"
+          }
+        }
+      }
+    },
+    "Recovered: %d · cleared: %d · waiting: %d · needs attention: %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuperadas: %d · liberadas: %d · en espera: %d · atención: %d"
           }
         }
       }
@@ -11189,16 +12710,6 @@
         }
       }
     },
-    "reminder calendar agenda title template mirror talk time participation": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "aviso calendario agenda título plantilla espejo tiempo de habla participación"
-          }
-        }
-      }
-    },
     "Reminder draft": {
       "localizations": {
         "es": {
@@ -11389,6 +12900,26 @@
         }
       }
     },
+    "Remove \"%@\"": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar \"%@\""
+          }
+        }
+      }
+    },
+    "Remove %@ of silence at the end…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar %@ de silencio al final…"
+          }
+        }
+      }
+    },
     "Remove card": {
       "localizations": {
         "es": {
@@ -11429,6 +12960,16 @@
         }
       }
     },
+    "Remove the silence at the end?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quitar el silencio del final?"
+          }
+        }
+      }
+    },
     "Remove this Mac": {
       "localizations": {
         "es": {
@@ -11465,6 +13006,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quitar el tema “%@”"
+          }
+        }
+      }
+    },
+    "Removed %@ of silence.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se quitaron %@ de silencio."
+          }
+        }
+      }
+    },
+    "Removing silence…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitando silencio…"
           }
         }
       }
@@ -11515,6 +13076,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reemplazar"
+          }
+        }
+      }
+    },
+    "Replace link…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reemplazar enlace…"
           }
         }
       }
@@ -12025,6 +13596,16 @@
         }
       }
     },
+    "Review what Portavoz suggested in Radar": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa en Radar lo que Portavoz sugirió"
+          }
+        }
+      }
+    },
     "Revoke approval": {
       "localizations": {
         "es": {
@@ -12051,6 +13632,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Riesgos"
+          }
+        }
+      }
+    },
+    "Risks & Blockers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Risks & Blockers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riesgos y bloqueos"
+          }
+        }
+      }
+    },
+    "Risks & Open Questions": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Risks & Open Questions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riesgos y preguntas abiertas"
           }
         }
       }
@@ -12237,6 +13852,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Decisiones de alcance"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar"
           }
         }
       }
@@ -12591,6 +14216,16 @@
         }
       }
     },
+    "Send question": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar pregunta"
+          }
+        }
+      }
+    },
     "Sends only the detected question, never audio or meeting text.": {
       "localizations": {
         "es": {
@@ -12617,6 +14252,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archivo de ajustes guardado. Mantenlo privado: incluye tu vocabulario."
+          }
+        }
+      }
+    },
+    "Share": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir"
           }
         }
       }
@@ -12821,6 +14466,16 @@
         }
       }
     },
+    "Shows a one-click banner when Zoom, Teams, Slack, or a browser call starts — even without a calendar event.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra un banner de un clic cuando empieza una llamada en Zoom, Teams, Slack o el navegador, aunque no esté en el calendario."
+          }
+        }
+      }
+    },
     "Shows today's and tomorrow's meetings with a brief for each.": {
       "localizations": {
         "es": {
@@ -13017,6 +14672,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Algo salió mal"
+          }
+        }
+      }
+    },
+    "Sounds like %@ — name": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suena como %@ — nombrar"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuente"
           }
         }
       }
@@ -13301,6 +14976,16 @@
         }
       }
     },
+    "Standard": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estándar"
+          }
+        }
+      }
+    },
     "Standup": {
       "localizations": {
         "es": {
@@ -13411,22 +15096,22 @@
         }
       }
     },
+    "Step through their turns · right-click to rename": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recorre sus turnos · clic derecho para renombrar"
+          }
+        }
+      }
+    },
     "Still open": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Sigue pendiente"
-          }
-        }
-      }
-    },
-    "still unresolved": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sin resolver"
           }
         }
       }
@@ -13551,6 +15236,16 @@
         }
       }
     },
+    "Suggested": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugerido"
+          }
+        }
+      }
+    },
     "Suggested for this Mac: lightweight memory.": {
       "localizations": {
         "es": {
@@ -13567,6 +15262,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sugeridos de tus reuniones — haz clic para revisar antes de agregar"
+          }
+        }
+      }
+    },
+    "Suggested names and voices appear here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí aparecen los nombres y las voces sugeridos."
           }
         }
       }
@@ -13661,6 +15366,16 @@
         }
       }
     },
+    "Suggests this name when the voice is heard again. The voiceprint stays encrypted on this Mac; remove it in Settings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugiere este nombre cuando vuelva a escucharse esta voz. La huella de voz queda cifrada en esta Mac; puedes borrarla en Ajustes."
+          }
+        }
+      }
+    },
     "Summarize as %@?": {
       "localizations": {
         "es": {
@@ -13681,6 +15396,16 @@
         }
       }
     },
+    "Summary couldn’t finish": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El resumen no pudo terminar"
+          }
+        }
+      }
+    },
     "Summary engine": {
       "localizations": {
         "es": {
@@ -13691,22 +15416,12 @@
         }
       }
     },
-    "suggested, waiting for you": {
+    "Summary engine · Apuntador · voices · search": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "sugerido, te espera"
-          }
-        }
-      }
-    },
-    "summary engine apple ollama mlx model memory ram lightweight semantic search structures custom": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "motor resumen apple ollama mlx memoria modelos ram ligero búsqueda semántica estructuras personalizadas"
+            "value": "Motor de resumen · Apuntador · voces · búsqueda"
           }
         }
       }
@@ -13717,6 +15432,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Idioma del resumen"
+          }
+        }
+      }
+    },
+    "Summary looks thin — make it detailed?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El resumen quedó corto — ¿hacerlo detallado?"
           }
         }
       }
@@ -13837,6 +15562,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Balance de habla"
+          }
+        }
+      }
+    },
+    "Talk-time mirror": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espejo de participación"
           }
         }
       }
@@ -14021,6 +15756,16 @@
         }
       }
     },
+    "The audio after the last phrase is deleted for good, and transcript edits are reset.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio después de la última frase se borra para siempre y se descartan las correcciones de la transcripción."
+          }
+        }
+      }
+    },
     "The audio could not be finalized, but its recovery file was preserved.": {
       "localizations": {
         "es": {
@@ -14141,6 +15886,16 @@
         }
       }
     },
+    "The command-line tool could not be installed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo instalar la herramienta de línea de comandos."
+          }
+        }
+      }
+    },
     "The conversation so far does not answer that.": {
       "localizations": {
         "es": {
@@ -14231,6 +15986,16 @@
         }
       }
     },
+    "The import queue could not be updated. Your original files have not been changed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo actualizar la cola de importaciones. Tus archivos originales no se han modificado."
+          }
+        }
+      }
+    },
     "The issue could not be created. Nothing left Portavoz.": {
       "localizations": {
         "es": {
@@ -14311,6 +16076,16 @@
         }
       }
     },
+    "The local model couldn’t finish this summary. Try again with a shorter detail level, or check its model in Intelligence Settings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo local no pudo terminar este resumen. Vuelve a intentarlo con un nivel de detalle más corto o revisa su modelo en Ajustes de Inteligencia."
+          }
+        }
+      }
+    },
     "The meeting app": {
       "localizations": {
         "es": {
@@ -14361,12 +16136,62 @@
         }
       }
     },
+    "The meeting was deleted, but some audio files could not be removed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reunión se eliminó, pero no se pudieron borrar algunos archivos de audio."
+          }
+        }
+      }
+    },
     "The memory request was not specific enough to answer safely.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "La solicitud de memoria no es lo bastante específica para responder de forma segura."
+          }
+        }
+      }
+    },
+    "The original changed. Import it again as a new file.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El original cambió. Impórtalo de nuevo como un archivo nuevo."
+          }
+        }
+      }
+    },
+    "The original could not be copied. Import it again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo copiar el original. Vuelve a importarlo."
+          }
+        }
+      }
+    },
+    "The original is unavailable. Reconnect its drive, then import it again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El original no está disponible. Reconecta su unidad y vuelve a importarlo."
+          }
+        }
+      }
+    },
+    "The original is unavailable. Reconnect its drive, then retry.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El original no está disponible. Reconecta su unidad y reintenta."
           }
         }
       }
@@ -14521,6 +16346,16 @@
         }
       }
     },
+    "The retained copy could not be verified. Import the original again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo verificar la copia conservada. Importa de nuevo el original."
+          }
+        }
+      }
+    },
     "The selected activity view could not be verified. No runs are shown.": {
       "localizations": {
         "es": {
@@ -14631,12 +16466,12 @@
         }
       }
     },
-    "then %@": {
+    "There is no long silence at the end to remove.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "luego %@"
+            "value": "No hay un silencio largo al final para quitar."
           }
         }
       }
@@ -14761,26 +16596,6 @@
         }
       }
     },
-    "This can't be undone.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se puede deshacer."
-          }
-        }
-      }
-    },
-    "This file includes your vocabulary. Share it only with people you trust.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este archivo incluye tu vocabulario. Compártelo solo con personas de confianza."
-          }
-        }
-      }
-    },
     "This Gist attempt may have reached GitHub. Check your Gists before publishing again.": {
       "localizations": {
         "es": {
@@ -14797,6 +16612,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este Mac"
+          }
+        }
+      }
+    },
+    "This Mac has less memory than recommended; performance may be slower.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este Mac tiene menos memoria de la recomendada; el rendimiento puede ser más lento."
           }
         }
       }
@@ -14871,6 +16696,16 @@
         }
       }
     },
+    "This build doesn't include the command-line tool.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta versión no incluye la herramienta de línea de comandos."
+          }
+        }
+      }
+    },
     "This build is not provisioned for iCloud sync. Install a signed Portavoz release with CloudKit enabled.": {
       "localizations": {
         "es": {
@@ -14881,12 +16716,42 @@
         }
       }
     },
+    "This can't be undone.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede deshacer."
+          }
+        }
+      }
+    },
     "This changes generated summaries only. Transcript language is controlled separately above and is never changed by this setting.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Esto solo cambia los resúmenes generados. El idioma de transcripción se controla por separado arriba y este ajuste nunca lo cambia."
+          }
+        }
+      }
+    },
+    "This changes generated summaries only. Transcript language is set in Audio & transcription.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto cambia solo los resúmenes generados. El idioma de transcripción se configura en Audio y transcripción."
+          }
+        }
+      }
+    },
+    "This changes the Portavoz interface only. Transcript and summary languages are configured separately.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto cambia solo la interfaz de Portavoz. Los idiomas de transcripción y resumen se configuran aparte."
           }
         }
       }
@@ -14937,6 +16802,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este issue exacto ya estaba registrado como completado."
+          }
+        }
+      }
+    },
+    "This file includes your vocabulary. Share it only with people you trust.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este archivo incluye tu vocabulario. Compártelo solo con personas de confianza."
           }
         }
       }
@@ -15037,6 +16912,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esta reunión no tiene audio guardado."
+          }
+        }
+      }
+    },
+    "This meeting is long but its summary came out very small. Regenerate a detailed summary — nothing changes unless you click.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La reunión es larga pero su resumen salió muy pequeño. Regenera un resumen detallado — nada cambia a menos que hagas clic."
           }
         }
       }
@@ -15207,6 +17092,33 @@
           "stringUnit": {
             "state": "translated",
             "value": "Por revisar"
+          }
+        }
+      }
+    },
+    "To review · %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por revisar · %d"
+          }
+        }
+      }
+    },
+    "To-dos": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To-dos"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendientes"
           }
         }
       }
@@ -15401,6 +17313,26 @@
         }
       }
     },
+    "Transcript edits conflict between two Macs on %d meetings. Review or undo your recent edits to resume syncing them.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay ediciones de transcripción en conflicto entre dos Macs en %d reuniones. Revisa o deshaz tus ediciones recientes para reanudar su sincronización."
+          }
+        }
+      }
+    },
+    "Transcript edits conflict between two Macs on 1 meeting. Review or undo your recent edits to resume syncing it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay ediciones de transcripción en conflicto entre dos Macs en 1 reunión. Revisa o deshaz tus ediciones recientes para reanudar su sincronización."
+          }
+        }
+      }
+    },
     "Transcript language": {
       "localizations": {
         "es": {
@@ -15537,6 +17469,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activa el Apuntador para ver las preguntas que te hace la reunión."
+          }
+        }
+      }
+    },
+    "Turn off": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivar"
           }
         }
       }
@@ -15811,6 +17753,16 @@
         }
       }
     },
+    "Used by %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usado por %@"
+          }
+        }
+      }
+    },
     "Uses only earlier finalized captions. It never starts, stops, or speaks for you.": {
       "localizations": {
         "es": {
@@ -15921,12 +17873,32 @@
         }
       }
     },
+    "Voices": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voces"
+          }
+        }
+      }
+    },
     "Voices you chose to remember, used to suggest names. Right-click a name to forget it.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Voces que decidiste recordar, usadas para sugerir nombres. Clic derecho en un nombre para olvidarla."
+          }
+        }
+      }
+    },
+    "Wait for processing to finish before removing silence.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espera a que termine el procesamiento antes de quitar el silencio."
           }
         }
       }
@@ -15951,16 +17923,6 @@
         }
       }
     },
-    "Waiting for iCloud account status.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esperando el estado de la cuenta de iCloud."
-          }
-        }
-      }
-    },
     "Waiting for capture to end": {
       "localizations": {
         "es": {
@@ -15971,12 +17933,32 @@
         }
       }
     },
+    "Waiting for iCloud account status.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando el estado de la cuenta de iCloud."
+          }
+        }
+      }
+    },
     "Waiting for your Reminders choice…": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Esperando tu elección sobre Recordatorios…"
+          }
+        }
+      }
+    },
+    "Waiting to import": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En espera de importación"
           }
         }
       }
@@ -16081,12 +18063,19 @@
         }
       }
     },
-    "weekly": {
+    "Weekly Sync": {
+      "extractionState": "manual",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weekly Sync"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "semanal"
+            "value": "Sync semanal"
           }
         }
       }
@@ -16211,6 +18200,36 @@
         }
       }
     },
+    "Who said it": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quién lo dijo"
+          }
+        }
+      }
+    },
+    "Who spoke today": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quién habló hoy"
+          }
+        }
+      }
+    },
+    "Who spoke when": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quién habló cuándo"
+          }
+        }
+      }
+    },
     "Who you talk with, and how": {
       "localizations": {
         "es": {
@@ -16237,6 +18256,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Con %d GB de RAM, prefiere modelos Ollama de hasta 8B para mantener Portavoz fluido."
+          }
+        }
+      }
+    },
+    "Words": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabras"
           }
         }
       }
@@ -16281,22 +18310,22 @@
         }
       }
     },
+    "Writes one Markdown file per meeting — summary, action items and full transcript — into a folder you choose. Plain files you can read, search, and back up without Portavoz.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe un archivo Markdown por reunión — resumen, pendientes y transcripción completa — en la carpeta que elijas. Archivos de texto que puedes leer, buscar y respaldar sin Portavoz."
+          }
+        }
+      }
+    },
     "Year": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Año"
-          }
-        }
-      }
-    },
-    "yearly": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "anual"
           }
         }
       }
@@ -16311,12 +18340,82 @@
         }
       }
     },
+    "You %d%%, %@ %d%%": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tú %d%%, %@ %d%%"
+          }
+        }
+      }
+    },
+    "You asked": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo pediste tú"
+          }
+        }
+      }
+    },
+    "You asked · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntaste · %@"
+          }
+        }
+      }
+    },
     "You can change the summary engine anytime in Settings.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Puedes cambiar el motor de resúmenes cuando quieras en Ajustes."
+          }
+        }
+      }
+    },
+    "You can still record audio. Transcription will be available after the models are ready.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes seguir grabando audio. La transcripción estará disponible cuando los modelos estén listos."
+          }
+        }
+      }
+    },
+    "You own it": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es tuyo"
+          }
+        }
+      }
+    },
+    "You said it": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo dijiste tú"
+          }
+        }
+      }
+    },
+    "You said it and own it": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo dijiste tú y es tuyo"
           }
         }
       }
@@ -16627,12 +18726,52 @@
         }
       }
     },
+    "Yours to do": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo tuyo por hacer"
+          }
+        }
+      }
+    },
     "action items": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "pendientes"
+          }
+        }
+      }
+    },
+    "actions suggestions skills automation automations shortcut pause enable history local drafts exports": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "acciones sugerencias habilidades automatización automatizaciones atajo pausar activar historial borradores locales exportaciones"
+          }
+        }
+      }
+    },
+    "active call nudge zoom teams slack meet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "llamada activa aviso zoom teams slack meet grabar"
+          }
+        }
+      }
+    },
+    "answered on your Mac · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "respondida en tu Mac · %@"
           }
         }
       }
@@ -16677,12 +18816,62 @@
         }
       }
     },
+    "byok api key github gist token mcp endpoint openai cli command line claude providers": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "byok api key github gist token mcp endpoint openai cli línea de comandos claude proveedores"
+          }
+        }
+      }
+    },
     "calendar event": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "evento del calendario"
+          }
+        }
+      }
+    },
+    "call safe capture echo aec microphone mic level system audio": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "llamada segura captura eco aec micrófono mic nivel audio del sistema"
+          }
+        }
+      }
+    },
+    "call-safe capture on": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "captura segura para llamadas activa"
+          }
+        }
+      }
+    },
+    "closed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cerrado"
+          }
+        }
+      }
+    },
+    "confirmed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "confirmado"
           }
         }
       }
@@ -16717,6 +18906,16 @@
         }
       }
     },
+    "daily": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "diaria"
+          }
+        }
+      }
+    },
     "destination you select": {
       "localizations": {
         "es": {
@@ -16747,12 +18946,42 @@
         }
       }
     },
+    "from %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "del %@"
+          }
+        }
+      }
+    },
     "from this meeting": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "de esta reunión"
+          }
+        }
+      }
+    },
+    "from today": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de hoy"
+          }
+        }
+      }
+    },
+    "h": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "h"
           }
         }
       }
@@ -16813,6 +19042,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "icloud nube sincronización estado biblioteca existente cifrado dispositivos pausar quitar"
+          }
+        }
+      }
+    },
+    "in %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en %@"
           }
         }
       }
@@ -16947,12 +19186,42 @@
         }
       }
     },
+    "min": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "min"
+          }
+        }
+      }
+    },
+    "monthly": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mensual"
+          }
+        }
+      }
+    },
     "network transfers": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "transferencias por red"
+          }
+        }
+      }
+    },
+    "not named yet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sin nombre aún"
           }
         }
       }
@@ -16967,12 +19236,72 @@
         }
       }
     },
+    "now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ahora"
+          }
+        }
+      }
+    },
+    "open": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abierto"
+          }
+        }
+      }
+    },
     "open to-dos": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "pendientes abiertos"
+          }
+        }
+      }
+    },
+    "open, due %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abierto, vence %@"
+          }
+        }
+      }
+    },
+    "open, due today": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abierto, vence hoy"
+          }
+        }
+      }
+    },
+    "open, due tomorrow": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abierto, vence mañana"
+          }
+        }
+      }
+    },
+    "open, overdue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abierto, vencido"
           }
         }
       }
@@ -17037,12 +19366,112 @@
         }
       }
     },
+    "reminder calendar agenda title template mirror talk time participation": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "aviso calendario agenda título plantilla espejo tiempo de habla participación"
+          }
+        }
+      }
+    },
+    "since %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desde el %@"
+          }
+        }
+      }
+    },
+    "speaking": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hablando"
+          }
+        }
+      }
+    },
+    "speaking now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hablando ahora"
+          }
+        }
+      }
+    },
+    "speaking now · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hablando ahora · %@"
+          }
+        }
+      }
+    },
+    "started %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "inicio %@"
+          }
+        }
+      }
+    },
     "stays on your Mac": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "se queda en tu Mac"
+          }
+        }
+      }
+    },
+    "still unresolved": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sin resolver"
+          }
+        }
+      }
+    },
+    "stopped at %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "te quedaste en %@"
+          }
+        }
+      }
+    },
+    "suggested, waiting for you": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sugerido, te espera"
+          }
+        }
+      }
+    },
+    "summary engine apple ollama mlx model memory ram lightweight semantic search structures custom": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "motor resumen apple ollama mlx memoria modelos ram ligero búsqueda semántica estructuras personalizadas"
           }
         }
       }
@@ -17067,12 +19496,62 @@
         }
       }
     },
+    "the on-device model is still downloading; try again in a few minutes": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el modelo del dispositivo aún se está descargando; inténtalo de nuevo en unos minutos"
+          }
+        }
+      }
+    },
+    "then %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "luego %@"
+          }
+        }
+      }
+    },
+    "this device does not support Apple Intelligence": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "este Mac no es compatible con Apple Intelligence"
+          }
+        }
+      }
+    },
+    "today": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hoy"
+          }
+        }
+      }
+    },
     "transcript": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "transcripción"
+          }
+        }
+      }
+    },
+    "unheard": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sin escuchar"
           }
         }
       }
@@ -17097,6 +19576,26 @@
         }
       }
     },
+    "weekly": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "semanal"
+          }
+        }
+      }
+    },
+    "whisper refine transcription language vocabulary apple speech parakeet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "whisper mejorar idioma transcripción vocabulario apple speech parakeet"
+          }
+        }
+      }
+    },
     "writes a local draft": {
       "localizations": {
         "es": {
@@ -17117,12 +19616,42 @@
         }
       }
     },
+    "yearly": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "anual"
+          }
+        }
+      }
+    },
+    "yesterday": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ayer"
+          }
+        }
+      }
+    },
     "you %d%% · listen %d%%": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "hablas %d%% · escuchas %d%%"
+          }
+        }
+      }
+    },
+    "you %d%% · listening %d%%": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tú %d%% · escuchando %d%%"
           }
         }
       }
@@ -17167,6 +19696,26 @@
         }
       }
     },
+    "your note · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tu nota · %@"
+          }
+        }
+      }
+    },
+    "~/.local/bin/portavoz-cli points to another copy.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~/.local/bin/portavoz-cli apunta a otra copia."
+          }
+        }
+      }
+    },
     "“%@”": {
       "localizations": {
         "es": {
@@ -17193,2266 +19742,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "→ Español"
-          }
-        }
-      }
-    },
-    "Expanded": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expandido"
-          }
-        }
-      }
-    },
-    "Collapsed": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Contraído"
-          }
-        }
-      }
-    },
-    "%lld imports · %lld unfinished": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld importaciones · %lld sin terminar"
-          }
-        }
-      }
-    },
-    "Another audio operation is finishing. Retry shortly.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otra operación de audio está terminando. Reintenta en un momento."
-          }
-        }
-      }
-    },
-    "Cancelled — import the file again to continue": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancelado: vuelve a importar el archivo para continuar"
-          }
-        }
-      }
-    },
-    "The original is unavailable. Reconnect its drive, then import it again.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El original no está disponible. Reconecta su unidad y vuelve a importarlo."
-          }
-        }
-      }
-    },
-    "The original could not be copied. Import it again.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo copiar el original. Vuelve a importarlo."
-          }
-        }
-      }
-    },
-    "Audio imports": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Importaciones de audio"
-          }
-        }
-      }
-    },
-    "Audio imports · %lld unfinished": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Importaciones de audio · %lld sin terminar"
-          }
-        }
-      }
-    },
-    "Audio work is still finishing. Try again shortly.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El trabajo de audio aún está terminando. Vuelve a intentarlo en un momento."
-          }
-        }
-      }
-    },
-    "Cancelled — retry when you are ready": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancelado: reintenta cuando quieras"
-          }
-        }
-      }
-    },
-    "Checking and copying audio…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verificando y copiando el audio…"
-          }
-        }
-      }
-    },
-    "Choose audio files to transcribe, or one .portavoz meeting file": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige archivos de audio para transcribir o un archivo de reunión .portavoz"
-          }
-        }
-      }
-    },
-    "Choose between 1 and 1,000 audio files to import.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige entre 1 y 1.000 archivos de audio para importar."
-          }
-        }
-      }
-    },
-    "Choose M4A, CAF, WAV, MP3, AAC, AIFF or M4B audio files to import.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige archivos de audio M4A, CAF, WAV, MP3, AAC, AIFF o M4B para importar."
-          }
-        }
-      }
-    },
-    "Downloading Whisper %@… %lld%%": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Descargando Whisper %@… %lld%%"
-          }
-        }
-      }
-    },
-    "Import a meeting bundle on its own, or choose multiple audio files.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Importa un archivo de reunión por separado o elige varios archivos de audio."
-          }
-        }
-      }
-    },
-    "Imports continue when you close this panel. Your original files stay unchanged.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las importaciones continúan al cerrar este panel. Tus archivos originales no se modifican."
-          }
-        }
-      }
-    },
-    "Next": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Siguiente"
-          }
-        }
-      }
-    },
-    "No audio imports": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No hay importaciones de audio"
-          }
-        }
-      }
-    },
-    "Previous": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anterior"
-          }
-        }
-      }
-    },
-    "Processing failed. Check model readiness and available storage, then retry.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El procesamiento falló. Comprueba que los modelos estén listos y haya espacio disponible, y reintenta."
-          }
-        }
-      }
-    },
-    "Ready": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listo"
-          }
-        }
-      }
-    },
-    "The import queue could not be updated. Your original files have not been changed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo actualizar la cola de importaciones. Tus archivos originales no se han modificado."
-          }
-        }
-      }
-    },
-    "The meeting was deleted, but some audio files could not be removed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La reunión se eliminó, pero no se pudieron borrar algunos archivos de audio."
-          }
-        }
-      }
-    },
-    "The original changed. Import it again as a new file.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El original cambió. Impórtalo de nuevo como un archivo nuevo."
-          }
-        }
-      }
-    },
-    "The original is unavailable. Reconnect its drive, then retry.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El original no está disponible. Reconecta su unidad y reintenta."
-          }
-        }
-      }
-    },
-    "The retained copy could not be verified. Import the original again.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo verificar la copia conservada. Importa de nuevo el original."
-          }
-        }
-      }
-    },
-    "Waiting to import": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En espera de importación"
-          }
-        }
-      }
-    },
-    "Continue without models": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continuar sin modelos"
-          }
-        }
-      }
-    },
-    "Model preparation was interrupted. You can try again.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La preparación de los modelos se interrumpió. Puedes intentarlo de nuevo."
-          }
-        }
-      }
-    },
-    "Models could not be downloaded. Check your connection and try again.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron descargar los modelos. Comprueba la conexión e inténtalo de nuevo."
-          }
-        }
-      }
-    },
-    "Models could not be prepared. Try again, or continue setup and download them later.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron preparar los modelos. Reinténtalo o continúa la configuración y descárgalos después."
-          }
-        }
-      }
-    },
-    "Models could not be saved. Check available disk space and try again.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron guardar los modelos. Comprueba el espacio libre e inténtalo de nuevo."
-          }
-        }
-      }
-    },
-    "You can still record audio. Transcription will be available after the models are ready.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Puedes seguir grabando audio. La transcripción estará disponible cuando los modelos estén listos."
-          }
-        }
-      }
-    },
-    "Model credits": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Créditos de modelos"
-          }
-        }
-      }
-    },
-    "No models on this Mac yet": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aún no hay modelos en esta Mac"
-          }
-        }
-      }
-    },
-    "Models on this Mac": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modelos en esta Mac"
-          }
-        }
-      }
-    },
-    "Also used by %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "También usado por %@"
-          }
-        }
-      }
-    },
-    "Used by %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usado por %@"
-          }
-        }
-      }
-    },
-    "Portavoz downloads these models only when a feature needs them, and they run on this Mac. Each keeps its own license.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Portavoz descarga estos modelos solo cuando una función los necesita, y se ejecutan en esta Mac. Cada uno conserva su propia licencia."
-          }
-        }
-      }
-    },
-    "%.1f seconds": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%.1f segundos"
-          }
-        }
-      }
-    },
-    "Finish": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Terminar"
-          }
-        }
-      }
-    },
-    "Accessibility": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accesibilidad"
-          }
-        }
-      }
-    },
-    "Allowed": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permitido"
-          }
-        }
-      }
-    },
-    "Original": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Original"
-          }
-        }
-      }
-    },
-    "Copied": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copiado"
-          }
-        }
-      }
-    },
-    "Inserted": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Insertado"
-          }
-        }
-      }
-    },
-    "Dictation history": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Historial de dictado"
-          }
-        }
-      }
-    },
-    "App": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "App"
-          }
-        }
-      }
-    },
-    "in %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "en %@"
-          }
-        }
-      }
-    },
-    "since %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "desde el %@"
-          }
-        }
-      }
-    },
-    "from today": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "de hoy"
-          }
-        }
-      }
-    },
-    "from %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "del %@"
-          }
-        }
-      }
-    },
-    "Command-line tool & MCP": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Herramienta de línea de comandos y MCP"
-          }
-        }
-      }
-    },
-    "Local AI tools such as Claude Code can read your meetings through Portavoz's MCP server. It runs only on this Mac.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las herramientas de IA locales, como Claude Code, pueden leer tus reuniones a través del servidor MCP de Portavoz. Solo funciona en este Mac."
-          }
-        }
-      }
-    },
-    "This build doesn't include the command-line tool.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esta versión no incluye la herramienta de línea de comandos."
-          }
-        }
-      }
-    },
-    "Install the command-line tool?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Instalar la herramienta de línea de comandos?"
-          }
-        }
-      }
-    },
-    "Install": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Instalar"
-          }
-        }
-      }
-    },
-    "Portavoz will create a link at ~/.local/bin/portavoz-cli to the tool inside this app. Your shell settings aren't changed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Portavoz creará un enlace en ~/.local/bin/portavoz-cli a la herramienta dentro de esta app. No se cambia la configuración de tu shell."
-          }
-        }
-      }
-    },
-    "Install…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Instalar…"
-          }
-        }
-      }
-    },
-    "Replace link…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reemplazar enlace…"
-          }
-        }
-      }
-    },
-    "If your terminal can't find portavoz-cli, add ~/.local/bin to your PATH.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si tu terminal no encuentra portavoz-cli, agrega ~/.local/bin a tu PATH."
-          }
-        }
-      }
-    },
-    "Connect Claude Code": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conectar Claude Code"
-          }
-        }
-      }
-    },
-    "Other MCP clients (JSON)": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otros clientes MCP (JSON)"
-          }
-        }
-      }
-    },
-    "Installed at ~/.local/bin/portavoz-cli.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Instalada en ~/.local/bin/portavoz-cli."
-          }
-        }
-      }
-    },
-    "Not on your shell path yet.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aún no está en el PATH de tu shell."
-          }
-        }
-      }
-    },
-    "~/.local/bin/portavoz-cli points to another copy.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "~/.local/bin/portavoz-cli apunta a otra copia."
-          }
-        }
-      }
-    },
-    "A file Portavoz didn't create is already at ~/.local/bin/portavoz-cli.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ya hay en ~/.local/bin/portavoz-cli un archivo que Portavoz no creó."
-          }
-        }
-      }
-    },
-    "The command-line tool could not be installed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo instalar la herramienta de línea de comandos."
-          }
-        }
-      }
-    },
-    "Words": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Palabras"
-          }
-        }
-      }
-    },
-    "Limit": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Límite"
-          }
-        }
-      }
-    },
-    "Search": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Buscar"
-          }
-        }
-      }
-    },
-    "Period": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Periodo"
-          }
-        }
-      }
-    },
-    "7 days": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "7 días"
-          }
-        }
-      }
-    },
-    "30 days": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "30 días"
-          }
-        }
-      }
-    },
-    "%@: %d words": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: %d palabras"
-          }
-        }
-      }
-    },
-    "Dictation polish text": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Texto de dictado para pulir"
-          }
-        }
-      }
-    },
-    "this device does not support Apple Intelligence": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "este Mac no es compatible con Apple Intelligence"
-          }
-        }
-      }
-    },
-    "Apple Intelligence is turned off (System Settings → Apple Intelligence & Siri)": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple Intelligence está desactivado (Ajustes del Sistema → Apple Intelligence y Siri)"
-          }
-        }
-      }
-    },
-    "the on-device model is still downloading; try again in a few minutes": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "el modelo del dispositivo aún se está descargando; inténtalo de nuevo en unos minutos"
-          }
-        }
-      }
-    },
-    "Removed %@ of silence.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se quitaron %@ de silencio."
-          }
-        }
-      }
-    },
-    "Remove %@ of silence at the end…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quitar %@ de silencio al final…"
-          }
-        }
-      }
-    },
-    "Remove the silence at the end?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Quitar el silencio del final?"
-          }
-        }
-      }
-    },
-    "The audio after the last phrase is deleted for good, and transcript edits are reset.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El audio después de la última frase se borra para siempre y se descartan las correcciones de la transcripción."
-          }
-        }
-      }
-    },
-    "Removing silence…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quitando silencio…"
-          }
-        }
-      }
-    },
-    "There is no long silence at the end to remove.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No hay un silencio largo al final para quitar."
-          }
-        }
-      }
-    },
-    "Wait for processing to finish before removing silence.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Espera a que termine el procesamiento antes de quitar el silencio."
-          }
-        }
-      }
-    },
-    "Standard": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Estándar"
-          }
-        }
-      }
-    },
-    "Detailed": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detallado"
-          }
-        }
-      }
-    },
-    "Detail": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detalle"
-          }
-        }
-      }
-    },
-    "Summary looks thin — make it detailed?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El resumen quedó corto — ¿hacerlo detallado?"
-          }
-        }
-      }
-    },
-    "The local model couldn’t finish this summary. Try again with a shorter detail level, or check its model in Intelligence Settings.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El modelo local no pudo terminar este resumen. Vuelve a intentarlo con un nivel de detalle más corto o revisa su modelo en Ajustes de Inteligencia."
-          }
-        }
-      }
-    },
-    "Summary couldn’t finish": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El resumen no pudo terminar"
-          }
-        }
-      }
-    },
-    "This meeting is long but its summary came out very small. Regenerate a detailed summary — nothing changes unless you click.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La reunión es larga pero su resumen salió muy pequeño. Regenera un resumen detallado — nada cambia a menos que hagas clic."
-          }
-        }
-      }
-    },
-    "Recognize %@ in future meetings?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Reconocer a %@ en próximas reuniones?"
-          }
-        }
-      }
-    },
-    "Suggests this name when the voice is heard again. The voiceprint stays encrypted on this Mac; remove it in Settings.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sugiere este nombre cuando vuelva a escucharse esta voz. La huella de voz queda cifrada en esta Mac; puedes borrarla en Ajustes."
-          }
-        }
-      }
-    },
-    "Amber is you, their color is them. The bar is your share of talk with them.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El ámbar eres tú y su color es esa persona. La barra es tu parte del habla con ella."
-          }
-        }
-      }
-    },
-    "Others · %d": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otros · %d"
-          }
-        }
-      }
-    },
-    "Who spoke when": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quién habló cuándo"
-          }
-        }
-      }
-    },
-    "Who spoke today": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quién habló hoy"
-          }
-        }
-      }
-    },
-    "1 meeting recorded": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 reunión grabada"
-          }
-        }
-      }
-    },
-    "%d meetings recorded": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d reuniones grabadas"
-          }
-        }
-      }
-    },
-    "%d to go": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d por delante"
-          }
-        }
-      }
-    },
-    "not named yet": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sin nombre aún"
-          }
-        }
-      }
-    },
-    "%d h %d min": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d h %d min"
-          }
-        }
-      }
-    },
-    "Yours to do": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo tuyo por hacer"
-          }
-        }
-      }
-    },
-    "1 suggestion to review in Radar": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 sugerencia por revisar en Radar"
-          }
-        }
-      }
-    },
-    "%d suggestions to review in Radar": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d sugerencias por revisar en Radar"
-          }
-        }
-      }
-    },
-    "You said it": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo dijiste tú"
-          }
-        }
-      }
-    },
-    "You asked": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo pediste tú"
-          }
-        }
-      }
-    },
-    "%@ said it": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo dijo %@"
-          }
-        }
-      }
-    },
-    "%@ said it and owns it": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo dijo %@ y es suyo"
-          }
-        }
-      }
-    },
-    "You said it and own it": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo dijiste tú y es tuyo"
-          }
-        }
-      }
-    },
-    "%@ owns it": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es de %@"
-          }
-        }
-      }
-    },
-    "You own it": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es tuyo"
-          }
-        }
-      }
-    },
-    "Decision": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Decisión"
-          }
-        }
-      }
-    },
-    "Commitment · due %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compromiso · vence %@"
-          }
-        }
-      }
-    },
-    "%@ asked": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo pidió %@"
-          }
-        }
-      }
-    },
-    "stopped at %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "te quedaste en %@"
-          }
-        }
-      }
-    },
-    "unheard": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sin escuchar"
-          }
-        }
-      }
-    },
-    "Review what Portavoz suggested in Radar": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Revisa en Radar lo que Portavoz sugirió"
-          }
-        }
-      }
-    },
-    "Open this meeting where you stopped listening": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abre esta reunión donde dejaste de escuchar"
-          }
-        }
-      }
-    },
-    "Nothing left to pick up": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nada pendiente por retomar"
-          }
-        }
-      }
-    },
-    "Open this meeting": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abre esta reunión"
-          }
-        }
-      }
-    },
-    "Voices": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voces"
-          }
-        }
-      }
-    },
-    "%d voices": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d voces"
-          }
-        }
-      }
-    },
-    "%d voices · %d in colour": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d voces · %d en color"
-          }
-        }
-      }
-    },
-    "Step through their turns · right-click to rename": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recorre sus turnos · clic derecho para renombrar"
-          }
-        }
-      }
-    },
-    "Sounds like %@ — name": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Suena como %@ — nombrar"
-          }
-        }
-      }
-    },
-    "Play everyone again": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volver a escuchar a todos"
-          }
-        }
-      }
-    },
-    "Play only this voice": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escuchar solo esta voz"
-          }
-        }
-      }
-    },
-    "Play only %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escuchar solo a %@"
-          }
-        }
-      }
-    },
-    "Only": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo"
-          }
-        }
-      }
-    },
-    "No questions or interruptions.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin preguntas ni interrupciones."
-          }
-        }
-      }
-    },
-    "Counts the questions this speaker asked": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuenta las preguntas que hizo esta persona"
-          }
-        }
-      }
-    },
-    "Copy summary": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Copiar resumen"
-          }
-        }
-      }
-    },
-    "Share": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compartir"
-          }
-        }
-      }
-    },
-    "Re-transcribe": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volver a transcribir"
-          }
-        }
-      }
-    },
-    "Move to Recently deleted": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mover a Eliminadas recientemente"
-          }
-        }
-      }
-    },
-    "1 automation": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 automatización"
-          }
-        }
-      }
-    },
-    "%d automations": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d automatizaciones"
-          }
-        }
-      }
-    },
-    "Forward": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adelante"
-          }
-        }
-      }
-    },
-    "Send question": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enviar pregunta"
-          }
-        }
-      }
-    },
-    "Edit %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Editar %@"
-          }
-        }
-      }
-    },
-    "Delete %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eliminar %@"
-          }
-        }
-      }
-    },
-    "%d questions": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d preguntas"
-          }
-        }
-      }
-    },
-    "%d interruptions": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d interrupciones"
-          }
-        }
-      }
-    },
-    "Open Radar to review commitments": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abrir Radar para revisar compromisos"
-          }
-        }
-      }
-    },
-    "12-week meeting rhythm: %d meetings, up to %d on the busiest day": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ritmo de reuniones en 12 semanas: %d reuniones, hasta %d en el día con más actividad"
-          }
-        }
-      }
-    },
-    "You %d%%, %@ %d%%": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tú %d%%, %@ %d%%"
-          }
-        }
-      }
-    },
-    "%@ — %d meetings": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ — %d reuniones"
-          }
-        }
-      }
-    },
-    "%@ — 1 meeting": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ — 1 reunión"
-          }
-        }
-      }
-    },
-    "%@ — no meetings": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ — sin reuniones"
-          }
-        }
-      }
-    },
-    "Remove \"%@\"": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quitar \"%@\""
-          }
-        }
-      }
-    },
-    "Don't suggest \"%@\" again": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No volver a sugerir \"%@\""
-          }
-        }
-      }
-    },
-    "Turn off": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desactivar"
-          }
-        }
-      }
-    },
-    "Suggested": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sugerido"
-          }
-        }
-      }
-    },
-    "Confirmed · %d": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Confirmados · %d"
-          }
-        }
-      }
-    },
-    "To review · %d": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Por revisar · %d"
-          }
-        }
-      }
-    },
-    "Source": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fuente"
-          }
-        }
-      }
-    },
-    "General": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "General"
-          }
-        }
-      }
-    },
-    "Audio & transcription": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Audio y transcripción"
-          }
-        }
-      }
-    },
-    "Data & privacy": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datos y privacidad"
-          }
-        }
-      }
-    },
-    "Language · menu bar · calendar · talk time": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Idioma · barra de menú · calendario · tiempo de habla"
-          }
-        }
-      }
-    },
-    "Microphone · transcription · Whisper · vocabulary": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Micrófono · transcripción · Whisper · vocabulario"
-          }
-        }
-      }
-    },
-    "Summary engine · Apuntador · voices · search": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Motor de resumen · Apuntador · voces · búsqueda"
-          }
-        }
-      }
-    },
-    "Actions · Shortcuts · providers · GitHub · CLI": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Acciones · Atajos · proveedores · GitHub · CLI"
-          }
-        }
-      }
-    },
-    "Privacy · iCloud sync · storage · diagnostics": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Privacidad · sincronización iCloud · almacenamiento · diagnóstico"
-          }
-        }
-      }
-    },
-    "whisper refine transcription language vocabulary apple speech parakeet": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "whisper mejorar idioma transcripción vocabulario apple speech parakeet"
-          }
-        }
-      }
-    },
-    "Post-meeting Shortcut": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Atajo al terminar"
-          }
-        }
-      }
-    },
-    "Talk-time mirror": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Espejo de participación"
-          }
-        }
-      }
-    },
-    "Recommended memory: %d GB or more.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Memoria recomendada: %d GB o más."
-          }
-        }
-      }
-    },
-    "This Mac has less memory than recommended; performance may be slower.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este Mac tiene menos memoria de la recomendada; el rendimiento puede ser más lento."
-          }
-        }
-      }
-    },
-    "Writes one Markdown file per meeting — summary, action items and full transcript — into a folder you choose. Plain files you can read, search, and back up without Portavoz.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escribe un archivo Markdown por reunión — resumen, pendientes y transcripción completa — en la carpeta que elijas. Archivos de texto que puedes leer, buscar y respaldar sin Portavoz."
-          }
-        }
-      }
-    },
-    "Recovered: %d · cleared: %d · waiting: %d · needs attention: %d": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recuperadas: %d · liberadas: %d · en espera: %d · atención: %d"
-          }
-        }
-      }
-    },
-    "This changes the Portavoz interface only. Transcript and summary languages are configured separately.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esto cambia solo la interfaz de Portavoz. Los idiomas de transcripción y resumen se configuran aparte."
-          }
-        }
-      }
-    },
-    "This changes generated summaries only. Transcript language is set in Audio & transcription.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esto cambia solo los resúmenes generados. El idioma de transcripción se configura en Audio y transcripción."
-          }
-        }
-      }
-    },
-    "1 voice so far": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 voz hasta ahora"
-          }
-        }
-      }
-    },
-    "%d voices so far": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d voces hasta ahora"
-          }
-        }
-      }
-    },
-    "started %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "inicio %@"
-          }
-        }
-      }
-    },
-    "speaking now": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "hablando ahora"
-          }
-        }
-      }
-    },
-    "speaking now · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "hablando ahora · %@"
-          }
-        }
-      }
-    },
-    "now": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ahora"
-          }
-        }
-      }
-    },
-    "your note · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "tu nota · %@"
-          }
-        }
-      }
-    },
-    "%@ asked you · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ te preguntó · %@"
-          }
-        }
-      }
-    },
-    "Asked you · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Te preguntaron · %@"
-          }
-        }
-      }
-    },
-    "Listening": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escuchando"
-          }
-        }
-      }
-    },
-    "%@ asked you": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ te preguntó"
-          }
-        }
-      }
-    },
-    "Notes · %d": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Notas · %d"
-          }
-        }
-      }
-    },
-    "Note at %@…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nota en %@…"
-          }
-        }
-      }
-    },
-    "Portavoz:": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Portavoz:"
-          }
-        }
-      }
-    },
-    "%d s ago": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "hace %d s"
-          }
-        }
-      }
-    },
-    "%d min ago": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "hace %d min"
-          }
-        }
-      }
-    },
-    "%d h ago": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "hace %d h"
-          }
-        }
-      }
-    },
-    "you %d%% · listening %d%%": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "tú %d%% · escuchando %d%%"
-          }
-        }
-      }
-    },
-    "1 conflict": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 conflicto"
-          }
-        }
-      }
-    },
-    "1 change": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 cambio"
-          }
-        }
-      }
-    },
-    "1 source": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 fuente"
-          }
-        }
-      }
-    },
-    "%d conflicts": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d conflictos"
-          }
-        }
-      }
-    },
-    "Transcript edits conflict between two Macs on 1 meeting. Review or undo your recent edits to resume syncing it.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hay ediciones de transcripción en conflicto entre dos Macs en 1 reunión. Revisa o deshaz tus ediciones recientes para reanudar su sincronización."
-          }
-        }
-      }
-    },
-    "Transcript edits conflict between two Macs on %d meetings. Review or undo your recent edits to resume syncing them.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hay ediciones de transcripción en conflicto entre dos Macs en %d reuniones. Revisa o deshaz tus ediciones recientes para reanudar su sincronización."
-          }
-        }
-      }
-    },
-    "Offer to record active calls": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ofrecer grabar llamadas activas"
-          }
-        }
-      }
-    },
-    "Shows a one-click banner when Zoom, Teams, Slack, or a browser call starts — even without a calendar event.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Muestra un banner de un clic cuando empieza una llamada en Zoom, Teams, Slack o el navegador, aunque no esté en el calendario."
-          }
-        }
-      }
-    },
-    "Call in %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Llamada en %@"
-          }
-        }
-      }
-    },
-    "Record call?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Grabar llamada?"
-          }
-        }
-      }
-    },
-    "Dismiss call nudge": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Descartar aviso de llamada"
-          }
-        }
-      }
-    },
-    "active call nudge zoom teams slack meet": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "llamada activa aviso zoom teams slack meet grabar"
-          }
-        }
-      }
-    },
-    "today": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "hoy"
-          }
-        }
-      }
-    },
-    "yesterday": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ayer"
-          }
-        }
-      }
-    },
-    "1 meeting": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 reunión"
-          }
-        }
-      }
-    },
-    "Portavoz · from %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Portavoz · de %@"
-          }
-        }
-      }
-    },
-    "Portavoz · from %@ in %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Portavoz · de %@ en %@"
-          }
-        }
-      }
-    },
-    "1 open commitment": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 compromiso abierto"
-          }
-        }
-      }
-    },
-    "%d open commitments": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d compromisos abiertos"
-          }
-        }
-      }
-    },
-    "1 moment": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 momento"
-          }
-        }
-      }
-    },
-    "%d moments": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d momentos"
-          }
-        }
-      }
-    },
-    "answered on your Mac · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "respondida en tu Mac · %@"
-          }
-        }
-      }
-    },
-    "You asked · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preguntaste · %@"
-          }
-        }
-      }
-    },
-    "Who said it": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quién lo dijo"
-          }
-        }
-      }
-    },
-    "Play moment": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproducir momento"
-          }
-        }
-      }
-    },
-    "Follow up": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sigue preguntando"
-          }
-        }
-      }
-    },
-    "Ask a follow-up…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Haz otra pregunta…"
-          }
-        }
-      }
-    },
-    "Owner: %@?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Responsable: %@?"
-          }
-        }
-      }
-    },
-    "Later": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Más tarde"
-          }
-        }
-      }
-    },
-    "Confirm a suggestion in To review to track it here.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Confirma una sugerencia en Por revisar para seguirla aquí."
           }
         }
       }

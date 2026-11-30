@@ -168,6 +168,7 @@ public struct RegenerateSummaryRequest: Sendable {
     public let sourceCorrectionRevision: TranscriptCorrectionRevision
     public let evidenceSourceIDsByGeneratedID: [UUID: [UUID]]
     public let detail: SummaryDetail
+    public let meetingDate: Date?
 
     public init(
         meetingID: MeetingID,
@@ -179,7 +180,8 @@ public struct RegenerateSummaryRequest: Sendable {
         sourceCorrectionRevision: TranscriptCorrectionRevision,
         providerOverride: SummaryEngine? = nil,
         evidenceSourceIDsByGeneratedID: [UUID: [UUID]] = [:],
-        detail: SummaryDetail = .standard
+        detail: SummaryDetail = .standard,
+        meetingDate: Date? = nil
     ) {
         self.meetingID = meetingID
         self.segments = segments
@@ -191,6 +193,7 @@ public struct RegenerateSummaryRequest: Sendable {
         self.sourceCorrectionRevision = sourceCorrectionRevision
         self.evidenceSourceIDsByGeneratedID = evidenceSourceIDsByGeneratedID
         self.detail = detail
+        self.meetingDate = meetingDate
     }
 }
 
@@ -240,7 +243,8 @@ public struct RegenerateSummary: ApplicationUseCase {
             targetLanguage: request.targetLanguage,
             glossary: glossary,
             contextItems: contextItems,
-            detail: request.detail)
+            detail: request.detail,
+            meetingDate: request.meetingDate)
 
         switch await providers.resolve(override: request.providerOverride) {
         case .unavailable(let reason):

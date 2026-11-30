@@ -45,7 +45,10 @@ public enum PromptFactory {
         discovery (learning a user's or customer's problems, needs and context), \
         postmortem (reconstructing an incident: timeline, causes, follow-ups), \
         retro (a team reviews how a period went: went well, to improve, agreements), \
-        general (anything else: reviews, debugging sessions, broad discussions).
+        design-review (weighing architecture/design options, trade-offs, ADR decisions), \
+        client-call (sales, demo, or account call with customer needs and objections), \
+        weekly-sync (recurring team status sync covering highlights, blockers and decisions), \
+        general (anything else: ad-hoc debugging sessions, broad discussions).
         Examples:
         - "yesterday I finished the migration, today I'll take the API, no blockers" → standup
         - "how are you feeling about the workload? — honestly a bit stretched" → one-on-one
@@ -54,6 +57,9 @@ public enum PromptFactory {
         - "walk me through how your team handles invoices today" → discovery
         - "the outage started at 9:14 when the deploy hit the primary region" → postmortem
         - "this sprint the reviews went great but the handoffs kept slipping" → retro
+        - "option A uses SQLite WAL while option B introduces a separate queue; let's go with A" → design-review
+        - "our procurement team needs SOC2 before Q4 and we're comparing pricing tiers" → client-call
+        - "weekly update: mobile shipped v2.1, backend is blocked on staging credentials" → weekly-sync
         - "the bug is in the retry loop, look at line 40" → general
         \(sourceMaterialGuard())
         When unsure, answer general.
@@ -114,21 +120,24 @@ public enum PromptFactory {
                 + "When no explicit commitment exists, return no action item.")
         lines.append(
             "When the material has [E#] tags, cite only exact tags that directly support "
-                + "the overview, a decision-bearing bullet, or an action item; "
-                + "never invent or alter a tag.")
+                + "the overview, a decision-bearing bullet, an analytical section bullet, "
+                + "or an action item; never invent or alter a tag.")
         lines.append(
-            "Attach exact source tags to every supported action item in its dedicated field; "
-                + "use no tags when the commitment is not directly supported.")
+            "Attach exact source tags to every supported action item in its dedicated field, "
+                + "and record its exact spoken deadline when stated (leave deadline empty otherwise).")
         let decisionSections = recipe.decisionSectionIndexes.compactMap { index in
             recipe.sections.indices.contains(index) ? recipe.sections[index] : nil
         }
         if decisionSections.isEmpty {
-            lines.append("This recipe has no typed decision section; section bullets need no evidence.")
+            lines.append(
+                "Attach exact source tags to every supported bullet in each section, "
+                    + "or [] when no direct source applies.")
         } else {
             lines.append(
                 "These instructed sections contain typed decisions: "
                     + decisionSections.joined(separator: ", ")
-                    + ". Attach exact source tags to each supported bullet in those sections only.")
+                    + ". Attach exact source tags to every supported bullet across all sections, "
+                    + "especially decisions, blockers, risks, and open questions.")
         }
         return lines.joined(separator: "\n")
     }

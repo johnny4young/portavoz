@@ -40,8 +40,10 @@ public enum MeetingExporter {
                     uniqueKeysWithValues: speakers.map { ($0.id, displayName($0)) })
                 for item in summary.actionItems {
                     let mark = item.isDone ? "x" : " "
-                    let owner = item.ownerSpeakerID.flatMap { labelsByID[$0] }.map { " — \($0)" } ?? ""
-                    block += "- [\(mark)] \(item.text)\(owner)\n"
+                    let resolvedOwner = item.ownerSpeakerID.flatMap { labelsByID[$0] } ?? item.ownerHint
+                    let owner = resolvedOwner.map { " — \($0)" } ?? ""
+                    let deadline = item.deadlineText.map { " (\($0))" } ?? ""
+                    block += "- [\(mark)] \(item.text)\(owner)\(deadline)\n"
                 }
             }
             parts.append(block.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -120,11 +122,15 @@ public enum MeetingExporter {
         case plainText
         case markdown
         case slack
+        case notion
+        case email
     }
 
     /// The summary (overview + sections + pending items) rendered for the
     /// clipboard. Markdown is canonical; plain text strips syntax; Slack uses
-    /// mrkdwn (`*bold*`, `•` bullets, no `#` headings — what Slack renders).
+    /// mrkdwn (`*bold*`, `•` bullets, no `#` headings — what Slack renders);
+    /// Notion formats an opening callout plus native Markdown checklists;
+    /// Email strips raw syntax into a ready-to-send digest.
     public static func summary(
         _ summary: SummaryDraft,
         speakers: [Speaker] = [],
@@ -137,11 +143,15 @@ public enum MeetingExporter {
             markdown = removingActionItemsBlock(from: markdown)
             let labelsByID = Dictionary(
                 uniqueKeysWithValues: speakers.map { ($0.id, displayName($0)) })
-            markdown += "\n\n## Pendientes\n"
+            let heading = summary.language.lowercased().hasPrefix("es")
+                ? "Pendientes" : "Action Items"
+            markdown += "\n\n## \(heading)\n"
             for item in summary.actionItems {
                 let mark = item.isDone ? "x" : " "
-                let owner = item.ownerSpeakerID.flatMap { labelsByID[$0] }.map { " — \($0)" } ?? ""
-                markdown += "- [\(mark)] \(item.text)\(owner)\n"
+                let resolvedOwner = item.ownerSpeakerID.flatMap { labelsByID[$0] } ?? item.ownerHint
+                let owner = resolvedOwner.map { " — \($0)" } ?? ""
+                let deadline = item.deadlineText.map { " (\($0))" } ?? ""
+                markdown += "- [\(mark)] \(item.text)\(owner)\(deadline)\n"
             }
         }
         return render(markdown, format: format)
@@ -156,7 +166,65 @@ public enum MeetingExporter {
         case .markdown: return trimmed + "\n"
         case .plainText: return renderLines(trimmed, slack: false)
         case .slack: return renderLines(trimmed, slack: true)
+        case .notion: return renderNotion(trimmed)
+        case .email: return renderEmail(trimmed)
         }
+    }
+
+    /// Formats Markdown for direct paste into Notion: converts the opening
+    /// overview paragraph into a callout quote and normalizes `▸ ` coauthoring
+    /// bullets to native `- ` list items while keeping headings and checkboxes.
+    private static func renderNotion(_ markdown: String) -> String {
+        var out: [String] = []
+        var seenHeading = false
+        for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("#") {
+                seenHeading = true
+                out.append(line)
+                continue
+            }
+            if !seenHeading, !trimmed.isEmpty {
+                out.append("> \(trimmed)")
+                continue
+            }
+            if trimmed.hasPrefix("▸ ") {
+                out.append("- " + trimmed.dropFirst(2))
+                continue
+            }
+            out.append(line)
+        }
+        return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
+    }
+
+    /// Formats a clean, syntax-free email digest ready to paste into Mail/Gmail.
+    private static func renderEmail(_ markdown: String) -> String {
+        var out: [String] = []
+        for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let hashes = trimmed.firstIndex(where: { $0 != "#" }), trimmed.hasPrefix("#") {
+                let heading = inlines(
+                    trimmed[hashes...].trimmingCharacters(in: .whitespaces),
+                    slack: false)
+                out.append("\(heading):")
+                continue
+            }
+            if let range = trimmed.range(of: #"^[-*] \[( |x)\] "#, options: .regularExpression) {
+                let done = trimmed[range].contains("x")
+                let text = inlines(String(trimmed[range.upperBound...]), slack: false)
+                out.append(done ? "- [Done] \(text)" : "- [ ] \(text)")
+                continue
+            }
+            if let range = trimmed.range(of: #"^([-*] |▸ )"#, options: .regularExpression) {
+                let text = inlines(String(trimmed[range.upperBound...]), slack: false)
+                out.append("- \(text)")
+                continue
+            }
+            out.append(inlines(line, slack: false))
+        }
+        return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
     }
 
     /// Line-by-line rewrite of the summary markdown. Plain text drops every

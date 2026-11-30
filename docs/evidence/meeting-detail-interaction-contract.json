@@ -588,6 +588,12 @@
     {
       "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-todo-due-\\(item.id.uuidString)\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"summary-todo-owner-\\(item.id.uuidString)\")",
       "occurrences": 1
     },
@@ -1909,6 +1915,18 @@
       "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
       "category": "control",
       "source": "Button(\"Copy as plain text\") { actions.copy(.plainText) }",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "control",
+      "source": "Button(\"Copy for Email\") { actions.copy(.email) }",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "control",
+      "source": "Button(\"Copy for Notion\") { actions.copy(.notion) }",
       "occurrences": 1
     },
     {
@@ -3690,6 +3708,7 @@
         "meeting-detail-apuntador-evidence",
         "meeting-detail-decision-evidence",
         "meeting-detail-summary-evidence",
+        "pr-executive-brief-summary",
         "pr-summary-owner-and-evidence"
       ]
     },

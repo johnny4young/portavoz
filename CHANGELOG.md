@@ -104,6 +104,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## November 29, 2026
 
+- **📋 Executive Brief, due-date chips & new templates** — summaries now open on a scannable Executive Brief (overview, decisions, and to-dos with owners and due dates at a glance), add built-in **Design / ADR**, **Client / Sales**, and **Weekly Sync** structures with automatic pre-detection, cite sources across blockers and open questions, and copy cleanly for Notion and Email.
 - **🌐 Bilingual citations & speaker chips** — cross-language summaries keep their verified clickable `[E#]` sources via bilingual meeting alignment, every owned to-do displays its owner chip, and summary source chips name who spoke beside the timestamp.
 - **⚡ Live summary refinement & safer long-call budgets** — concise model refinements now publish cleanly during active calls without stalling on outages or deleted notes, Ollama fits safely inside its default 4k context window without leaking unfinished reasoning, and cloud BYOK keeps longer meeting notes.
 - **🗂️ The selected meeting stays a light card** — clicking a meeting in the sidebar no longer paints it in your system accent colour, and a voice that holds 100% of a meeting or a live call shows its full share instead of "100…".
