@@ -41,10 +41,12 @@ final class MeetingSyncStateTests: XCTestCase {
                      WHERE type = 'trigger' AND name LIKE '%_sync_%'
                      ORDER BY name
                     """)
-            XCTAssertEqual(triggers.count, 54)
+            XCTAssertEqual(triggers.count, 60)
             XCTAssertTrue(triggers.contains("meeting_sync_au"))
             XCTAssertTrue(triggers.contains("companionCardEvidenceSegment_sync_au"))
             XCTAssertTrue(triggers.contains("summaryClaimFeedback_sync_au"))
+            XCTAssertTrue(triggers.contains("summarySectionEvidence_sync_ai"))
+            XCTAssertTrue(triggers.contains("summarySectionEvidenceSegment_sync_au"))
             XCTAssertTrue(triggers.contains("transcriptCorrection_sync_ai"))
             XCTAssertTrue(triggers.contains("transcriptCorrection_sync_au"))
             XCTAssertTrue(triggers.contains("transcriptCorrection_sync_ad"))

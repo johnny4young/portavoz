@@ -33,6 +33,21 @@ public protocol MeetingReviewMetadataGenerating: Sendable {
         segments: [TranscriptSegment],
         speakerCount: Int
     ) async throws -> Recipe?
+    func meetingRecipe(
+        title: String,
+        segments: [TranscriptSegment],
+        speakerCount: Int
+    ) async throws -> Recipe?
+}
+
+public extension MeetingReviewMetadataGenerating {
+    func meetingRecipe(
+        title: String,
+        segments: [TranscriptSegment],
+        speakerCount: Int
+    ) async throws -> Recipe? {
+        try await meetingRecipe(segments: segments, speakerCount: speakerCount)
+    }
 }
 
 public struct SuggestMeetingReviewMetadataRequest: Sendable {
@@ -101,6 +116,7 @@ private extension SuggestMeetingReviewMetadata {
 
         let generated = try await bestEffort {
             try await generator.meetingRecipe(
+                title: detail.meeting.title,
                 segments: segments,
                 speakerCount: detail.speakers.count)
         }

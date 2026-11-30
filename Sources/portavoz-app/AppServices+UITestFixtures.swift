@@ -231,7 +231,8 @@ extension AppServices {
         var actionItems = [ActionItem(
             id: Self.seedActionItemID,
             text: "Prepare the rollout",
-            ownerSpeakerID: ownerID)]
+            ownerSpeakerID: ownerID,
+            deadlineText: "Friday")]
         var actionItemEvidence = [SummaryActionItemEvidence(
             actionItemID: Self.seedActionItemID,
             evidenceSegmentIDs: [citedSegmentID])]

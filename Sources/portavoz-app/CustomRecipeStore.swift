@@ -2,7 +2,7 @@ import Foundation
 import PortavozCore
 
 /// User-defined summary structures ("recipes"), stored as JSON in
-/// UserDefaults alongside the five built-ins. A custom structure appears in
+/// UserDefaults alongside the built-in structures. A custom structure appears in
 /// the meeting's "Structure" menu and shapes the summary's sections exactly
 /// like a built-in — it's just a `Recipe` the user authored (name + sections
 /// + optional instructions). The parsing/validation lives in

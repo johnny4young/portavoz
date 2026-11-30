@@ -24,6 +24,9 @@ public struct SummaryRequest: Sendable {
     /// never contradict. Empty = summarize the material alone.
     public var contextItems: [ContextItem]
     public var detail: SummaryDetail
+    /// Meeting start date used to resolve relative spoken deadlines ("Friday",
+    /// "tomorrow") deterministically. `nil` disables calendar date resolution.
+    public var meetingDate: Date?
 
     public init(
         meetingID: MeetingID,
@@ -33,7 +36,8 @@ public struct SummaryRequest: Sendable {
         targetLanguage: String = "en",
         glossary: [String] = [],
         contextItems: [ContextItem] = [],
-        detail: SummaryDetail = .standard
+        detail: SummaryDetail = .standard,
+        meetingDate: Date? = nil
     ) {
         self.meetingID = meetingID
         self.segments = segments
@@ -43,6 +47,7 @@ public struct SummaryRequest: Sendable {
         self.glossary = glossary
         self.contextItems = contextItems
         self.detail = detail
+        self.meetingDate = meetingDate
     }
 }
 

@@ -3,17 +3,6 @@ import IntelligenceKit
 import PortavozCore
 import SwiftUI
 
-enum MeetingGeneratedDocumentCopyFormat {
-    case plainText
-    case markdown
-    case slack
-}
-
-struct MeetingGeneratedDocumentAlternateEngine {
-    let engine: SummaryEngine
-    let label: String
-}
-
 struct MeetingGeneratedDocumentValues {
     let summary: MeetingReviewSummary
     let transcriptRevision: Int
@@ -70,6 +59,14 @@ struct MeetingGeneratedDocumentValues {
     func speakerDisplayName(for speakerID: SpeakerID?) -> String? {
         guard let speakerID, let speaker = speakersByID[speakerID] else { return nil }
         return VoiceName.of(speaker)
+    }
+
+    func dueLabel(for item: ActionItem) -> String? {
+        if let date = item.suggestedDueDate {
+            return presentation.shortDate(date)
+        }
+        let raw = item.deadlineText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return raw.isEmpty ? nil : raw
     }
 }
 
@@ -232,6 +229,8 @@ struct MeetingGeneratedDocumentSection: View {
             Button("Copy as plain text") { actions.copy(.plainText) }
             Button("Copy as Markdown") { actions.copy(.markdown) }
             Button("Copy for Slack") { actions.copy(.slack) }
+            Button("Copy for Notion") { actions.copy(.notion) }
+            Button("Copy for Email") { actions.copy(.email) }
         } label: {
             Image(systemName: "doc.on.doc")
         }
@@ -312,12 +311,17 @@ struct MeetingGeneratedDocumentSection: View {
                 section,
                 draft: values.summary.draft)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 MarkdownText(text: document.overviewMarkdown)
                     .pvDisplay(.standfirst)
                     .lineSpacing(4)
                     .accessibilityIdentifier("detail-standfirst")
                 overviewEvidence
+                MeetingExecutiveBriefView(
+                    values: values,
+                    sections: document.sections,
+                    selectTab: { tabSelection = $0 },
+                    todosTab: Self.todosTab)
             }
         }
     }
@@ -331,45 +335,70 @@ struct MeetingGeneratedDocumentSection: View {
         _ section: MeetingGeneratedDocumentPresentation.Section,
         draft: SummaryDraft
     ) -> some View {
-        let evidenceByBullet = draft.decisionEvidence
-            .filter { $0.sectionOrdinal == section.sourceOrdinal }
-            .reduce(into: [Int: SummaryDecisionEvidence]()) { result, evidence in
-                if result[evidence.bulletOrdinal] == nil {
-                    result[evidence.bulletOrdinal] = evidence
-                }
-            }
-        if evidenceByBullet.isEmpty {
+        let decisionByBullet = Dictionary(
+            draft.decisionEvidence
+                .filter { $0.sectionOrdinal == section.sourceOrdinal }
+                .map { ($0.bulletOrdinal, $0) },
+            uniquingKeysWith: { first, _ in first })
+        let sectionEvidenceByBullet = Dictionary(
+            draft.sectionEvidence
+                .filter { $0.sectionOrdinal == section.sourceOrdinal }
+                .map { ($0.bulletOrdinal, $0) },
+            uniquingKeysWith: { first, _ in first })
+        if decisionByBullet.isEmpty && sectionEvidenceByBullet.isEmpty {
             MarkdownText(text: section.body)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(section.bulletLines.enumerated()), id: \.offset) { index, bullet in
-                    VStack(alignment: .leading, spacing: 6) {
-                        MarkdownText(text: bullet)
-                        if let evidence = evidenceByBullet[index] {
-                            let resolution = currentResolution(evidence.resolveEvidence(
-                                currentTranscriptRevision: values.transcriptRevision,
-                                segments: values.segments))
-                            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                evidenceSources(
-                                    resolution,
-                                    sourceIdentifier:
-                                        "summary-decision-\(section.sourceOrdinal)-\(index)-evidence",
-                                    staleIdentifier:
-                                        "summary-decision-\(section.sourceOrdinal)-\(index)-stale",
-                                    unavailableIdentifier:
-                                        "summary-decision-\(section.sourceOrdinal)-\(index)-unavailable")
-                                decisionConfirmation(
-                                    evidence,
-                                    bullet: bullet,
-                                    resolution: resolution,
-                                    identifier:
-                                        "summary-decision-\(section.sourceOrdinal)-\(index)")
-                            }
-                        }
-                    }
+                    sectionBulletRow(
+                        bullet,
+                        sectionOrdinal: section.sourceOrdinal,
+                        index: index,
+                        decision: decisionByBullet[index],
+                        sectionEvidence: sectionEvidenceByBullet[index])
                 }
             }
-            .onAppear { actions.decisionsDidAppear() }
+            .onAppear {
+                if !decisionByBullet.isEmpty { actions.decisionsDidAppear() }
+            }
+        }
+    }
+
+    private func sectionBulletRow(
+        _ bullet: String,
+        sectionOrdinal: Int,
+        index: Int,
+        decision: SummaryDecisionEvidence?,
+        sectionEvidence: SummarySectionEvidence?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            MarkdownText(text: bullet)
+            if let evidence = decision {
+                let resolution = currentResolution(evidence.resolveEvidence(
+                    currentTranscriptRevision: values.transcriptRevision,
+                    segments: values.segments))
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    evidenceSources(
+                        resolution,
+                        sourceIdentifier: "summary-decision-\(sectionOrdinal)-\(index)-evidence",
+                        staleIdentifier: "summary-decision-\(sectionOrdinal)-\(index)-stale",
+                        unavailableIdentifier: "summary-decision-\(sectionOrdinal)-\(index)-unavailable")
+                    decisionConfirmation(
+                        evidence,
+                        bullet: bullet,
+                        resolution: resolution,
+                        identifier: "summary-decision-\(sectionOrdinal)-\(index)")
+                }
+            } else if let evidence = sectionEvidence {
+                let resolution = currentResolution(evidence.resolveEvidence(
+                    currentTranscriptRevision: values.transcriptRevision,
+                    segments: values.segments))
+                evidenceSources(
+                    resolution,
+                    sourceIdentifier: "summary-section-\(sectionOrdinal)-\(index)-evidence",
+                    staleIdentifier: "summary-section-\(sectionOrdinal)-\(index)-stale",
+                    unavailableIdentifier: "summary-section-\(sectionOrdinal)-\(index)-unavailable")
+            }
         }
     }
 
@@ -630,7 +659,8 @@ struct MeetingEvidenceSources: View {
                     .foregroundStyle(.ink3)
                 ForEach(Array(resolution.segments.enumerated()), id: \.element.id) { index, segment in
                     let formattedClock = clock(segment.startTime)
-                    let speaker = speakerName?(segment)
+                    let rawSpeaker = speakerName?(segment)
+                    let speaker = rawSpeaker.flatMap { $0.isEmpty ? nil : $0 }
                     let accessibilityText = speaker.map { "\($0), \(formattedClock)" } ?? formattedClock
                     Button {
                         focus(segment)

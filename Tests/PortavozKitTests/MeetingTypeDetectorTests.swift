@@ -13,7 +13,7 @@ final class RecipeCatalogTests: XCTestCase {
             Set(Recipe.all.map(\.id)),
             [
                 "general", "standup", "one-on-one", "planning", "interview",
-                "discovery", "postmortem", "retro"
+                "discovery", "postmortem", "retro", "design-review", "client-call", "weekly-sync"
             ])
         for recipe in Recipe.all {
             XCTAssertEqual(Recipe.byID(recipe.id)?.displayName, recipe.displayName)
@@ -49,17 +49,53 @@ final class RecipeCatalogTests: XCTestCase {
         XCTAssertEqual(Recipe.postmortem.decisionSectionIndexes, [])
     }
 
-    func testExcerptCapsLengthAndLeadsWithSpeakerCount() throws {
+    func testExcerptStratifiesLongMeetingsAndCapsLength() throws {
         let meeting = MeetingID()
-        let long = String(repeating: "palabra ", count: 80)
         let segments = (0..<40).map { index in
-            TranscriptSegment(
-                meetingID: meeting, channel: .system, text: long,
+            let marker = index == 0 ? "OPENING-SMALLTALK" : (index == 20 ? "MIDDLE-DECISION" : (index == 39 ? "CLOSING-WRAPUP" : "Turn \(index)"))
+            return TranscriptSegment(
+                meetingID: meeting, channel: .system, text: "\(marker): " + String(repeating: "palabra ", count: 12),
                 startTime: TimeInterval(index), endTime: TimeInterval(index) + 1, isFinal: true)
         }
         let excerpt = MeetingTypeDetector.excerpt(segments: segments, speakerCount: 3)
         XCTAssertTrue(excerpt.hasPrefix("Speakers: 3"))
         XCTAssertLessThan(excerpt.count, 2600, "capped well under the 3B's window")
+        XCTAssertTrue(excerpt.contains("OPENING-SMALLTALK"))
+        XCTAssertTrue(excerpt.contains("MIDDLE-DECISION"))
+        XCTAssertTrue(excerpt.contains("CLOSING-WRAPUP"))
+    }
+
+    func testDeterministicClassifierUsesTitleParticipantsAndTranscriptCues() {
+        XCTAssertEqual(
+            MeetingTypeDetector.classifyDeterministically(title: "ADR: Search Indexing Architecture", speakerCount: 4)?.id,
+            Recipe.designReview.id)
+        XCTAssertEqual(
+            MeetingTypeDetector.classifyDeterministically(title: "Product Demo with Acme", speakerCount: 3)?.id,
+            Recipe.clientCall.id)
+        XCTAssertEqual(
+            MeetingTypeDetector.classifyDeterministically(title: "Sync semanal plataforma", speakerCount: 5)?.id,
+            Recipe.weeklySync.id)
+        XCTAssertEqual(
+            MeetingTypeDetector.classifyDeterministically(title: "1:1 Ana / Johnny", speakerCount: 2)?.id,
+            Recipe.oneOnOne.id)
+        XCTAssertEqual(
+            MeetingTypeDetector.classifyDeterministically(
+                title: "1:1 Ana / Johnny", attendeeCount: 2, speakerCount: 3)?.id,
+            Recipe.oneOnOne.id)
+        XCTAssertEqual(
+            MeetingTypeDetector.classifyDeterministically(title: "Retrospectiva de sprint", speakerCount: 5)?.id,
+            Recipe.retro.id)
+        XCTAssertNil(
+            MeetingTypeDetector.classifyDeterministically(title: "Release candidate review", speakerCount: 4))
+        XCTAssertNil(
+            MeetingTypeDetector.classifyDeterministically(title: "Hiring plan Q4", speakerCount: 4))
+        XCTAssertNil(
+            MeetingTypeDetector.classifyDeterministically(title: "RFC factura mensual", speakerCount: 2))
+        XCTAssertNil(
+            MeetingTypeDetector.classifyDeterministically(title: "1:1 All Hands", speakerCount: 8),
+            "1:1 title with many speakers must not classify as one-on-one")
+        XCTAssertNil(
+            MeetingTypeDetector.classifyDeterministically(title: "2026-11-29 Meeting", speakerCount: 2))
     }
 }
 

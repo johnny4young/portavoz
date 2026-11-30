@@ -215,20 +215,13 @@ public struct MeetingBundle: Codable, Sendable {
                     id: item.importedID,
                     text: item.source.text,
                     ownerSpeakerID: item.source.ownerSpeakerID.flatMap { speakerMap[$0] },
+                    ownerHint: item.source.ownerHint,
+                    deadlineText: item.source.deadlineText,
+                    suggestedDueDate: item.source.suggestedDueDate,
                     isDone: item.source.isDone)
             },
             fingerprint: summary.fingerprint,
-            claims: summary.claims.compactMap { claim in
-                let evidenceIDs = claim.evidenceSegmentIDs.compactMap { segmentMap[$0] }
-                guard evidenceIDs.count == claim.evidenceSegmentIDs.count,
-                      claim.unavailableEvidenceCount == 0
-                else { return nil }
-                return SummaryClaim(
-                    kind: claim.kind,
-                    sourceTranscriptRevision: nil,
-                    evidenceSegmentIDs: evidenceIDs,
-                    feedback: claim.feedback)
-            },
+            claims: Self.remapClaims(summary.claims, segmentMap: segmentMap),
             decisionEvidence: summary.decisionEvidence.compactMap { decision in
                 let evidenceIDs = decision.evidenceSegmentIDs.compactMap { segmentMap[$0] }
                 guard evidenceIDs.count == decision.evidenceSegmentIDs.count,
@@ -240,16 +233,62 @@ public struct MeetingBundle: Codable, Sendable {
                     sourceTranscriptRevision: nil,
                     evidenceSegmentIDs: evidenceIDs)
             },
-            actionItemEvidence: summary.actionItemEvidence.compactMap { evidence in
-                let evidenceIDs = evidence.evidenceSegmentIDs.compactMap { segmentMap[$0] }
-                guard let actionItemID = actionItemMap[evidence.actionItemID],
-                      evidenceIDs.count == evidence.evidenceSegmentIDs.count,
-                      evidence.unavailableEvidenceCount == 0
-                else { return nil }
-                return SummaryActionItemEvidence(
-                    actionItemID: actionItemID,
-                    sourceTranscriptRevision: nil,
-                    evidenceSegmentIDs: evidenceIDs)
-            })
+            sectionEvidence: Self.remapSectionEvidence(summary.sectionEvidence, segmentMap: segmentMap),
+            actionItemEvidence: Self.remapActionItemEvidence(
+                summary.actionItemEvidence,
+                actionItemMap: actionItemMap,
+                segmentMap: segmentMap))
+    }
+
+    private static func remapClaims(
+        _ entries: [SummaryClaim],
+        segmentMap: [UUID: UUID]
+    ) -> [SummaryClaim] {
+        entries.compactMap { claim in
+            let evidenceIDs = claim.evidenceSegmentIDs.compactMap { segmentMap[$0] }
+            guard evidenceIDs.count == claim.evidenceSegmentIDs.count,
+                  claim.unavailableEvidenceCount == 0
+            else { return nil }
+            return SummaryClaim(
+                kind: claim.kind,
+                sourceTranscriptRevision: nil,
+                evidenceSegmentIDs: evidenceIDs,
+                feedback: claim.feedback)
+        }
+    }
+
+    private static func remapActionItemEvidence(
+        _ entries: [SummaryActionItemEvidence],
+        actionItemMap: [UUID: UUID],
+        segmentMap: [UUID: UUID]
+    ) -> [SummaryActionItemEvidence] {
+        entries.compactMap { evidence in
+            let evidenceIDs = evidence.evidenceSegmentIDs.compactMap { segmentMap[$0] }
+            guard let actionItemID = actionItemMap[evidence.actionItemID],
+                  evidenceIDs.count == evidence.evidenceSegmentIDs.count,
+                  evidence.unavailableEvidenceCount == 0
+            else { return nil }
+            return SummaryActionItemEvidence(
+                actionItemID: actionItemID,
+                sourceTranscriptRevision: nil,
+                evidenceSegmentIDs: evidenceIDs)
+        }
+    }
+
+    private static func remapSectionEvidence(
+        _ entries: [SummarySectionEvidence],
+        segmentMap: [UUID: UUID]
+    ) -> [SummarySectionEvidence] {
+        entries.compactMap { entry in
+            let evidenceIDs = entry.evidenceSegmentIDs.compactMap { segmentMap[$0] }
+            guard evidenceIDs.count == entry.evidenceSegmentIDs.count,
+                  entry.unavailableEvidenceCount == 0
+            else { return nil }
+            return SummarySectionEvidence(
+                sectionOrdinal: entry.sectionOrdinal,
+                bulletOrdinal: entry.bulletOrdinal,
+                sourceTranscriptRevision: nil,
+                evidenceSegmentIDs: evidenceIDs)
+        }
     }
 }

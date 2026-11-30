@@ -1236,12 +1236,11 @@ final class MeetingDetailUITests: PortavozUITestCase {
             generatedDocument.waitForExistenceFast(timeout: 10),
             "generated claims and commitments must stay inside one document section")
 
-        // The default "Summary" tab shows the intro/overview.
-        XCTAssertTrue(
-            generatedDocument.staticTexts[
-                "El equipo revisó el presupuesto y fijó el rollout."]
-                .waitForExistenceFast(timeout: 10),
-            "the summary's Summary tab must show the overview")
+        // The default "Summary" tab shows the Executive Brief (overview + scannable digest).
+        XCTAssertTrue(generatedDocument.staticTexts["El equipo revisó el presupuesto y fijó el rollout."]
+            .waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(generatedDocument.descendants(matching: .any)["detail-executive-brief"]
+            .waitForExistenceFast(timeout: 5))
         XCTAssertFalse(
             generatedDocument.descendants(matching: .any)["summary-tab-2"].exists,
             "the canonical commitment appendix must not duplicate the typed To-dos tab")
@@ -1286,6 +1285,7 @@ final class MeetingDetailUITests: PortavozUITestCase {
             XCTFail("the overview must expose its persisted transcript source")
             return
         }
+        attachScreenshot(of: app, named: "pr-executive-brief-summary")
         XCTAssertEqual(
             source.value as? String,
             "El rollout del modelo queda para el viernes.")
@@ -1346,7 +1346,9 @@ final class MeetingDetailUITests: PortavozUITestCase {
             return
         }
         let ownerID = "summary-todo-owner-B5E00000-0000-4000-8000-000000000001"
+        let dueID = "summary-todo-due-B5E00000-0000-4000-8000-000000000001"
         XCTAssertTrue(app.descendants(matching: .any)[ownerID].waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)[dueID].waitForExistenceFast(timeout: 5))
         XCTAssertEqual(actionItemSource.value as? String, "El rollout del modelo queda para el viernes.")
         attachScreenshot(of: app, named: "pr-summary-owner-and-evidence")
         actionItemSource.click()

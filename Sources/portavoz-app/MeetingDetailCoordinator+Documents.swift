@@ -59,6 +59,8 @@ extension MeetingDetailCoordinator {
                 case .plainText: .plainText
                 case .markdown: .markdown
                 case .slack: .slack
+                case .notion: .notion
+                case .email: .email
                 }
                 copySummary(summary.draft, speakers: detail.speakers, as: exportFormat)
             },
@@ -249,7 +251,8 @@ extension MeetingDetailCoordinator {
                 sourceCorrectionRevision: material.correctionRevision,
                 providerOverride: engine,
                 evidenceSourceIDsByGeneratedID: material.sourceSegmentIDsByGeneratedID,
-                detail: level)
+                detail: level,
+                meetingDate: detail.meeting.startedAt)
             await applyRegenerateResult(await sceneActions.regenerateSummary(request))
         }
     }

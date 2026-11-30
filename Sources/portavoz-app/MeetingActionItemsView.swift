@@ -52,24 +52,32 @@ struct MeetingActionItemsView: View {
     private func actionRow(_ item: ActionItem, pending: CommitmentInboxCandidate?) -> some View {
         let hasPending = pending != nil && actions.commitmentActions != nil
         let hasGitHub = canCreateGitHubIssue(item)
+        let owner = values.speakerDisplayName(for: item.ownerSpeakerID) ?? item.ownerHint
+        let dueLabel = values.dueLabel(for: item)
+        let hasChips = (owner != nil && !(owner?.isEmpty ?? true)) || dueLabel != nil
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Toggle(isOn: actionItemBinding(item)) {
-                    Text(item.text).strikethrough(item.isDone)
-                }
-                .toggleStyle(.pvCheckbox)
-                .accessibilityIdentifier("action-item-\(item.id.uuidString)")
-                if let owner = values.speakerDisplayName(for: item.ownerSpeakerID) {
-                    Text(owner)
-                        .pvNeutralChip()
-                        .fixedSize()
-                        .accessibilityLabel("\(L10n.text("Owner")): \(owner)")
-                        .accessibilityIdentifier("summary-todo-owner-\(item.id.uuidString)")
-                }
-                Spacer(minLength: 0)
+            Toggle(isOn: actionItemBinding(item)) {
+                Text(item.text).strikethrough(item.isDone)
             }
-            if hasPending || hasGitHub {
+            .toggleStyle(.pvCheckbox)
+            .accessibilityIdentifier("action-item-\(item.id.uuidString)")
+            if hasChips || hasPending || hasGitHub {
                 FlowLayout(spacing: 6, rowSpacing: 6) {
+                    if let owner, !owner.isEmpty {
+                        Text(owner)
+                            .lineLimit(1)
+                            .pvNeutralChip()
+                            .accessibilityLabel("\(L10n.text("Owner")): \(owner)")
+                            .accessibilityIdentifier("summary-todo-owner-\(item.id.uuidString)")
+                    }
+                    if let dueLabel {
+                        Label(dueLabel, systemImage: "calendar")
+                            .lineLimit(1)
+                            .pvNeutralChip()
+                            .help(item.deadlineText ?? dueLabel)
+                            .accessibilityLabel("\(L10n.text("Due")): \(dueLabel)")
+                            .accessibilityIdentifier("summary-todo-due-\(item.id.uuidString)")
+                    }
                     if let pending, let commitmentActions = actions.commitmentActions {
                         pendingControls(pending, commitmentActions: commitmentActions)
                     }

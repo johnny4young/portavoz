@@ -209,9 +209,12 @@ final class CoreTypesTests: XCTestCase {
     }
 
     func testBuiltInRecipesClassifyDecisionSectionsExplicitly() {
-        XCTAssertEqual(Recipe.general.decisionSectionIndexes, [1])
+        XCTAssertEqual(Recipe.general.decisionSectionIndexes, [0])
         XCTAssertEqual(Recipe.planning.decisionSectionIndexes, [1])
         XCTAssertEqual(Recipe.oneOnOne.decisionSectionIndexes, [2])
+        XCTAssertEqual(Recipe.designReview.decisionSectionIndexes, [2])
+        XCTAssertEqual(Recipe.weeklySync.decisionSectionIndexes, [2])
+        XCTAssertEqual(Recipe.clientCall.decisionSectionIndexes, [3])
         XCTAssertTrue(Recipe.standup.decisionSectionIndexes.isEmpty)
         XCTAssertTrue(Recipe.interview.decisionSectionIndexes.isEmpty)
         XCTAssertTrue(Recipe(
@@ -219,6 +222,57 @@ final class CoreTypesTests: XCTestCase {
             displayName: "Custom",
             sections: ["Decisions"],
             instructions: "Capture decisions").decisionSectionIndexes.isEmpty)
+    }
+
+    func testRelativeDeadlineParserResolvesExplicitDatesAndRejectsVaguePhrases() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        // Wednesday, 2026-10-14 15:00 UTC.
+        let reference = try XCTUnwrap(utc.date(from: DateComponents(
+            year: 2026, month: 10, day: 14, hour: 15)))
+
+        func ymd(_ date: Date?) -> (Int, Int, Int)? {
+            guard let date else { return nil }
+            let comps = utc.dateComponents([.year, .month, .day], from: date)
+            return (comps.year ?? 0, comps.month ?? 0, comps.day ?? 0)
+        }
+
+        XCTAssertEqual(
+            ymd(RelativeDeadlineParser.parse("today", relativeTo: reference, calendar: utc)).map { "\($0)" },
+            "(2026, 10, 14)")
+        XCTAssertEqual(
+            ymd(RelativeDeadlineParser.parse("mañana", relativeTo: reference, calendar: utc)).map { "\($0)" },
+            "(2026, 10, 15)")
+        XCTAssertEqual(
+            ymd(RelativeDeadlineParser.parse("by Friday", relativeTo: reference, calendar: utc)).map { "\($0)" },
+            "(2026, 10, 16)")
+        XCTAssertEqual(
+            ymd(RelativeDeadlineParser.parse("para el lunes", relativeTo: reference, calendar: utc)).map { "\($0)" },
+            "(2026, 10, 19)")
+        XCTAssertEqual(
+            ymd(RelativeDeadlineParser.parse("2026-11-02", relativeTo: reference, calendar: utc)).map { "\($0)" },
+            "(2026, 11, 2)")
+        XCTAssertEqual(
+            ymd(RelativeDeadlineParser.parse("15 de noviembre", relativeTo: reference, calendar: utc)).map { "\($0)" },
+            "(2026, 11, 15)")
+        XCTAssertNil(RelativeDeadlineParser.parse("soon", relativeTo: reference, calendar: utc))
+        XCTAssertNil(RelativeDeadlineParser.parse("next quarter", relativeTo: reference, calendar: utc))
+        XCTAssertNil(RelativeDeadlineParser.parse("esta mañana", relativeTo: reference, calendar: utc))
+        XCTAssertNil(RelativeDeadlineParser.parse("pasado mañana", relativeTo: reference, calendar: utc))
+        XCTAssertNil(RelativeDeadlineParser.parse("2 days ago", relativeTo: reference, calendar: utc))
+        XCTAssertNil(RelativeDeadlineParser.parse("Monday or Tuesday", relativeTo: reference, calendar: utc))
+        XCTAssertNil(RelativeDeadlineParser.parse("end of next week", relativeTo: reference, calendar: utc))
+        XCTAssertEqual(
+            ymd(RelativeDeadlineParser.parse("Friday, Oct 30", relativeTo: reference, calendar: utc)).map { "\($0)" },
+            "(2026, 10, 30)")
+        XCTAssertEqual(
+            ymd(RelativeDeadlineParser.parse("Oct 15, 2027", relativeTo: reference, calendar: utc)).map { "\($0)" },
+            "(2027, 10, 15)")
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = TimeZone(secondsFromGMT: 0)!
+        XCTAssertEqual(
+            ymd(RelativeDeadlineParser.parse("2026-11-02", relativeTo: reference, calendar: buddhist)).map { "\($0)" },
+            "(2026, 11, 2)")
     }
 
     func testSummaryClaimFailsClosedWhenRevisionOrEvidenceChanges() {
@@ -280,7 +334,9 @@ final class CoreTypesTests: XCTestCase {
 
 final class IntelligenceTypesTests: XCTestCase {
     func testGeneralRecipeHasAttributionAwareInstructions() {
-        XCTAssertTrue(Recipe.general.sections.contains("Action Items"))
+        XCTAssertEqual(Recipe.general.sections, ["Decisions", "Risks & Blockers", "Open Questions"])
+        XCTAssertFalse(Recipe.general.sections.contains("Action Items"))
+        XCTAssertFalse(Recipe.general.sections.contains("Overview"))
         XCTAssertTrue(Recipe.general.instructions.contains("Never invent"))
     }
 

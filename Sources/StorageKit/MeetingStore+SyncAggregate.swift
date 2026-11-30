@@ -30,6 +30,7 @@ public struct MeetingSyncSummary: Codable, Sendable {
     public let actionItems: [MeetingSyncTimed<ActionItem>]
     public let claims: [SummaryClaim]
     public let decisionEvidence: [SummaryDecisionEvidence]
+    public let sectionEvidence: [SummarySectionEvidence]
     public let actionItemEvidence: [SummaryActionItemEvidence]
 
     public init(
@@ -44,6 +45,7 @@ public struct MeetingSyncSummary: Codable, Sendable {
         actionItems: [MeetingSyncTimed<ActionItem>],
         claims: [SummaryClaim],
         decisionEvidence: [SummaryDecisionEvidence],
+        sectionEvidence: [SummarySectionEvidence] = [],
         actionItemEvidence: [SummaryActionItemEvidence]
     ) {
         self.id = id
@@ -57,7 +59,32 @@ public struct MeetingSyncSummary: Codable, Sendable {
         self.actionItems = actionItems
         self.claims = claims
         self.decisionEvidence = decisionEvidence
+        self.sectionEvidence = sectionEvidence
         self.actionItemEvidence = actionItemEvidence
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, meetingID, recipeID, language, markdown, version, fingerprint, createdAt
+        case actionItems, claims, decisionEvidence, sectionEvidence, actionItemEvidence
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        meetingID = try container.decode(MeetingID.self, forKey: .meetingID)
+        recipeID = try container.decode(String.self, forKey: .recipeID)
+        language = try container.decode(String.self, forKey: .language)
+        markdown = try container.decode(String.self, forKey: .markdown)
+        version = try container.decode(Int.self, forKey: .version)
+        fingerprint = try container.decodeIfPresent(String.self, forKey: .fingerprint)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        actionItems = try container.decode([MeetingSyncTimed<ActionItem>].self, forKey: .actionItems)
+        claims = try container.decode([SummaryClaim].self, forKey: .claims)
+        decisionEvidence = try container.decode([SummaryDecisionEvidence].self, forKey: .decisionEvidence)
+        sectionEvidence = try container.decodeIfPresent(
+            [SummarySectionEvidence].self,
+            forKey: .sectionEvidence) ?? []
+        actionItemEvidence = try container.decode([SummaryActionItemEvidence].self, forKey: .actionItemEvidence)
     }
 
     var draft: SummaryDraft {
@@ -70,6 +97,7 @@ public struct MeetingSyncSummary: Codable, Sendable {
             fingerprint: fingerprint,
             claims: claims,
             decisionEvidence: decisionEvidence,
+            sectionEvidence: sectionEvidence,
             actionItemEvidence: actionItemEvidence)
     }
 }
@@ -78,21 +106,16 @@ extension MeetingSyncSummary {
     /// Generated summary content is immutable after its identity is published.
     /// Only task completion metadata and current claim feedback may converge.
     func immutableDifference(from other: MeetingSyncSummary) -> String? {
-        guard id == other.id else { return "identity" }
-        guard meetingID == other.meetingID else { return "meeting relation" }
-        guard recipeID == other.recipeID else { return "recipe" }
-        guard language == other.language else { return "language" }
-        guard markdown == other.markdown else { return "markdown" }
-        guard version == other.version else { return "version" }
-        guard fingerprint == other.fingerprint else { return "fingerprint" }
-        guard sameMeetingSyncInstant(createdAt, other.createdAt) else {
-            return "creation time"
+        if let headerDifference = immutableHeaderDifference(from: other) {
+            return headerDifference
         }
-
         guard sameMeetingSyncElements(actionItems, other.actionItems, compare: { left, right in
             left.value.id == right.value.id
                 && left.value.text == right.value.text
                 && left.value.ownerSpeakerID == right.value.ownerSpeakerID
+                && left.value.ownerHint == right.value.ownerHint
+                && left.value.deadlineText == right.value.deadlineText
+                && sameOptionalMeetingSyncInstant(left.value.suggestedDueDate, right.value.suggestedDueDate)
                 && sameMeetingSyncInstant(left.createdAt, right.createdAt)
         }) else { return "action item" }
         guard sameMeetingSyncElements(claims, other.claims, compare: { left, right in
@@ -115,6 +138,18 @@ extension MeetingSyncSummary {
             }
         ) else { return "decision evidence" }
         guard sameMeetingSyncElements(
+            sectionEvidence,
+            other.sectionEvidence,
+            compare: { left, right in
+                left.id == right.id
+                    && left.sectionOrdinal == right.sectionOrdinal
+                    && left.bulletOrdinal == right.bulletOrdinal
+                    && left.sourceTranscriptRevision == right.sourceTranscriptRevision
+                    && left.evidenceSegmentIDs == right.evidenceSegmentIDs
+                    && left.unavailableEvidenceCount == right.unavailableEvidenceCount
+            }
+        ) else { return "section evidence" }
+        guard sameMeetingSyncElements(
             actionItemEvidence,
             other.actionItemEvidence,
             compare: { left, right in
@@ -126,6 +161,26 @@ extension MeetingSyncSummary {
             }
         ) else { return "action-item evidence" }
         return nil
+    }
+
+    private func immutableHeaderDifference(from other: MeetingSyncSummary) -> String? {
+        guard id == other.id else { return "identity" }
+        guard meetingID == other.meetingID else { return "meeting relation" }
+        guard recipeID == other.recipeID else { return "recipe" }
+        guard language == other.language else { return "language" }
+        guard markdown == other.markdown else { return "markdown" }
+        guard version == other.version else { return "version" }
+        guard fingerprint == other.fingerprint else { return "fingerprint" }
+        guard sameMeetingSyncInstant(createdAt, other.createdAt) else { return "creation time" }
+        return nil
+    }
+}
+
+private func sameOptionalMeetingSyncInstant(_ left: Date?, _ right: Date?) -> Bool {
+    switch (left, right) {
+    case (.none, .none): true
+    case let (.some(lhs), .some(rhs)): sameMeetingSyncInstant(lhs, rhs)
+    default: false
     }
 }
 
@@ -590,6 +645,7 @@ extension MeetingStore {
                     actionItems: items,
                     claims: snapshot.draft.claims,
                     decisionEvidence: snapshot.draft.decisionEvidence,
+                    sectionEvidence: snapshot.draft.sectionEvidence,
                     actionItemEvidence: snapshot.draft.actionItemEvidence)
             }
     }
