@@ -4,6 +4,16 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## 2.3.0 — November 30, 2026
+
+**Sharper briefs, live signals, your tools.**
+
+- **📋 Executive Brief, due dates & new templates** — summaries open on a scannable Executive Brief (overview, decisions, and to-dos with owner and due-date chips), add built-in **Design / ADR**, **Client / Sales**, and **Weekly Sync** templates with automatic pre-detection, cite sources across blockers and open questions, and copy cleanly for Slack, Notion, and Email.
+- **🌐 Bilingual citations & stronger long-meeting summaries** — cross-language summaries keep verified clickable `[E#]` sources naming who spoke beside the timestamp, Apple Intelligence extracts structured decisions, commitments, blockers, and `[E#]` tags per chunk before reducing, embedded MLX gains hierarchical chunking for >60 min calls and automatic JSON repair, and local note budgets expand to 1,600 characters while prioritizing marked notes.
+- **✨ Proactive live Apuntador & calm signals** — recording uses a slim editorial header, promotes the live summary to its own **Summary** tab, adds one-click **Decision / Action / Question** note markers (`⌃⇧D/A/Q`), surfaces a calm single-slot signal strip for commitments, decisions, language switches, talk balance, and calendar wrap-ups, supports one-click Apuntador activation with past-meeting memory and local Ollama/MLX answers, brings live translation and cards into the floating HUD and menu bar, and links passive call nudges to active calendar events with a **Mini-panel** start option.
+- **📌 Linear issues & automatic Markdown vault sync** — create cited Linear issues right beside GitHub issues from Meeting Detail action items with review-first confirmation and Keychain API key management, or enable opt-in automatic Markdown vault sync (Obsidian / Logseq) in Settings › Your data without ever overwriting your own notes outside Portavoz's managed block.
+- **⚡ Faster & smoother** — diagnostics exports, sync cleanup, CLI linking, and audio checks stay off the main thread, and the landing page ships faster WebP captures.
+
 ## 2.2.0 — November 29, 2026
 
 **Who said it, everywhere.**
