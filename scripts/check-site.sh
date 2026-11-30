@@ -18,6 +18,10 @@ fail() {
 for screenshot in today meeting-detail recording-live-translation insights; do
 	[ -f "site/assets/screenshots/$screenshot.png" ] \
 		|| fail "site screenshot is missing: $screenshot.png"
+	[ -f "site/assets/screenshots/$screenshot.webp" ] \
+		|| fail "site screenshot WebP is missing: $screenshot.webp"
+	[ -f "site/assets/screenshots/$screenshot-640.webp" ] \
+		|| fail "site screenshot mobile WebP is missing: $screenshot-640.webp"
 done
 
 # The site is bilingual (ES default + EN toggle); it declares a lang and the
