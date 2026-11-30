@@ -197,6 +197,9 @@ final class AppServices {
     /// pre-meeting banner): ContentView observes it, applies it to its
     /// route, and clears it.
     var pendingRoute: Route?
+    /// One-shot flag consumed by RecordingView to enter compact HUD mode
+    /// immediately (used by ActiveCallNudge's Mini-panel button and MenuBar).
+    var pendingRecordingStartInHUD = false
     /// A feature can open the native Settings scene at the exact recovery
     /// pane. Settings consumes this one-shot route whether its window is new
     /// or already open.
@@ -534,16 +537,15 @@ final class AppServices {
         BundledLiveQuestionDetector.resourceIsLoadable
     }
 
-    /// Whether Apuntador can draft answers, not only show questions: the
-    /// on-device model, or a BYOK provider that would actually build a client
-    /// (enabled, valid endpoint, model and readable key), never the consent
-    /// flag alone.
+    /// Whether Apuntador can draft answers, not only show questions: Apple
+    /// Intelligence, a configured local Ollama/MLX engine, or a BYOK provider
+    /// that would actually build a client (never the consent flag alone).
     func companionAnswersAvailable() async -> Bool {
         if appleSummaryAvailable { return true }
-        // The disposable UI-test store never reaches the Keychain (the same
-        // rule the BYOK pane follows), so journeys never pay for or prompt on
-        // a Keychain read.
+        // The disposable UI-test store never reaches the Keychain or host
+        // runtimes, keeping journeys deterministic and prompt-free.
         if usesTemporaryMeetingStore { return false }
+        if await localCompanionAnswerer() != nil { return true }
         return await companionBYOKClient() != nil
     }
 

@@ -11,6 +11,36 @@ enum ActiveCallNudgePreferences {
     }
 }
 
+enum ActiveCallCalendarMatcher {
+    /// Matches a non-all-day calendar event that is actively underway or
+    /// starting within `toleranceMinutes` (default 10 min), preferring an
+    /// in-progress event over an upcoming one.
+    static func matchingEvent(
+        in events: [UpcomingEvent],
+        at now: Date,
+        toleranceMinutes: Double = 10
+    ) -> UpcomingEvent? {
+        let lead = toleranceMinutes * 60
+        let defaultDuration: TimeInterval = 60 * 60
+        let allDayThreshold: TimeInterval = 23 * 3_600
+        let eligible = events.compactMap { event -> (event: UpcomingEvent, inProgress: Bool)? in
+            let effectiveEnd = event.endDate ?? event.startDate.addingTimeInterval(defaultDuration)
+            guard effectiveEnd.timeIntervalSince(event.startDate) < allDayThreshold else { return nil }
+            let windowStart = event.startDate.addingTimeInterval(-lead)
+            guard now >= windowStart && now <= effectiveEnd else { return nil }
+            return (event, now >= event.startDate)
+        }
+        if let ongoing = eligible.filter(\.inProgress).min(by: {
+            abs($0.event.startDate.timeIntervalSince(now)) < abs($1.event.startDate.timeIntervalSince(now))
+        }) {
+            return ongoing.event
+        }
+        return eligible.min(by: {
+            abs($0.event.startDate.timeIntervalSince(now)) < abs($1.event.startDate.timeIntervalSince(now))
+        })?.event
+    }
+}
+
 /// Passive active-call detector and floating one-click banner. Watches Core
 /// Audio's process-object list for meeting apps actively using the microphone
 /// without reading audio samples or requiring calendar access.
@@ -43,15 +73,26 @@ final class ActiveCallNudgeController {
     private func pollOnce() async {
         guard let services else { return }
         let recording = services.recording
+        let now = Date()
         let nudge = poll(
             enabled: ActiveCallNudgePreferences.isEnabled(in: services.defaults),
             isRecording: recording.phase == .recording || recording.phase == .preparing,
             canOffer: recording.canStart(services: services)
                 && !services.meetingReminder.isShowingBanner,
-            at: Date())
+            at: now)
         if let nudge {
             if shownNudge != nudge {
-                show(nudge)
+                let matchedEvent = await services.matchingActiveCalendarEvent(at: now)
+                // Re-verify every guard after the async calendar read.
+                guard !Task.isCancelled,
+                      ActiveCallNudgePreferences.isEnabled(in: services.defaults),
+                      !services.meetingReminder.isShowingBanner,
+                      detector.activeNudge == nudge,
+                      recording.canStart(services: services),
+                      recording.phase != .recording,
+                      recording.phase != .preparing
+                else { return }
+                show(nudge, matchedEvent: matchedEvent)
             }
         } else if panel != nil {
             close()
@@ -81,20 +122,26 @@ final class ActiveCallNudgeController {
         close()
     }
 
-    private func show(_ nudge: ActiveCallNudge) {
+    private func show(_ nudge: ActiveCallNudge, matchedEvent: UpcomingEvent?) {
         close()
         shownNudge = nudge
         let content = ActiveCallBannerView(
             appName: nudge.appName,
+            eventTitle: matchedEvent?.title,
             onRecord: { [weak self] in
                 guard let self else { return }
-                self.services?.presentRecording(for: nil)
+                self.services?.presentRecording(for: matchedEvent, startInHUD: false)
+                self.accept(at: Date())
+            },
+            onRecordHUD: { [weak self] in
+                guard let self else { return }
+                self.services?.presentRecording(for: matchedEvent, startInHUD: true)
                 self.accept(at: Date())
             },
             onDismiss: { [weak self] in self?.dismiss(at: Date()) })
 
         let panel = ActiveCallBannerPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 64),
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 68),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false)
@@ -104,10 +151,11 @@ final class ActiveCallNudgeController {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
+        panel.sharingType = .none
         panel.contentView = NSHostingView(rootView: AnyView(content))
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: frame.maxX - 376, y: frame.maxY - 80))
+            panel.setFrameOrigin(NSPoint(x: frame.maxX - 436, y: frame.maxY - 84))
         }
         panel.orderFrontRegardless()
         self.panel = panel
@@ -134,7 +182,9 @@ private final class ActiveCallBannerPanel: NSPanel {
 
 struct ActiveCallBannerView: View {
     let appName: String
+    var eventTitle: String?
     let onRecord: () -> Void
+    var onRecordHUD: (() -> Void)?
     let onDismiss: () -> Void
 
     var body: some View {
@@ -144,14 +194,26 @@ struct ActiveCallBannerView: View {
                 .foregroundStyle(PVDesign.accent)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(L10n.format("Call in %@", appName))
+                Text(eventTitle ?? L10n.format("Call in %@", appName))
                     .font(.callout.weight(.semibold))
                     .lineLimit(1)
-                Text("Record call?")
+                Text(eventTitle != nil
+                    ? L10n.format("%@ · Record call?", appName)
+                    : L10n.text("Record call?"))
                     .font(.caption)
                     .foregroundStyle(.ink3)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
+            if let onRecordHUD {
+                Button(action: onRecordHUD) {
+                    Label(L10n.text("Mini-panel"), systemImage: "arrow.down.right.and.arrow.up.left")
+                        .font(.caption)
+                }
+                .buttonStyle(.pvSecondary)
+                .controlSize(.small)
+                .accessibilityIdentifier("active-call-record-hud")
+            }
             Button(action: onRecord) {
                 Label("Record", systemImage: PVSymbol.record)
                     .font(.caption)
@@ -170,7 +232,7 @@ struct ActiveCallBannerView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .frame(width: 360)
+        .frame(width: 420)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
     }
 }

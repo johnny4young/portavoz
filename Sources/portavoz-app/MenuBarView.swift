@@ -20,7 +20,9 @@ struct MenuBarContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if recording {
-                MenuBarLiveMeeting(controller: services.recording)
+                MenuBarLiveMeeting(
+                    controller: services.recording,
+                    onOpenFloatingPanel: openFloatingPanel)
             }
             quickActions
             if let nextEvent = model.state.nextEvent {
@@ -261,6 +263,12 @@ struct MenuBarContent: View {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    private func openFloatingPanel() {
+        services.pendingRecordingStartInHUD = true
+        services.pendingRoute = .recording(nil)
+        openMainWindow()
+    }
+
     private var briefConfirmationBinding:
         Binding<MenuBarModel.BriefConfirmTarget?> {
         Binding(
@@ -288,9 +296,10 @@ struct MenuBarContent: View {
 }
 
 /// The meeting being recorded: the kicker and clock, its title, the strip up
-/// to now and who is speaking. Only this view reads the clock and the voices.
+/// to now, who is speaking, and the latest Apuntador card when present.
 private struct MenuBarLiveMeeting: View {
     let controller: RecordingController
+    let onOpenFloatingPanel: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -308,9 +317,43 @@ private struct MenuBarLiveMeeting: View {
                 .accessibilityIdentifier("menu-bar-recording-title")
             MenuBarLiveVoices(model: controller.liveVoices)
                 .padding(.top, 10)
+            if let card = CompanionCardWindow.focusCard(controller.companionCards) {
+                liveApuntadorCard(card)
+                    .padding(.top, 8)
+            }
+            Button(action: onOpenFloatingPanel) {
+                Label(L10n.text("Floating mini panel"), systemImage: "arrow.down.right.and.arrow.up.left")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(PVDesign.ink2)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
+            .accessibilityIdentifier("menu-bar-open-hud")
         }
         .padding(.horizontal, 4)
         .padding(.bottom, 2)
+    }
+
+    private func liveApuntadorCard(_ card: CompanionCard) -> some View {
+        let tint: Color = card.directed ? PVDesign.youInk : PVDesign.accent
+        return VStack(alignment: .leading, spacing: 3) {
+            Label(card.question, systemImage: PVSymbol.apuntador)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(PVDesign.ink)
+                .lineLimit(2)
+            if !card.answer.isEmpty {
+                Text(card.answer)
+                    .font(.caption)
+                    .foregroundStyle(PVDesign.ink2)
+                    .lineLimit(2)
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(tint.opacity(0.24), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("menu-bar-apuntador-card")
     }
 }
 

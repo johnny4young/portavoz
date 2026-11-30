@@ -11,6 +11,13 @@ final class RecordingStageUITests: PortavozUITestCase {
         let clock = app.control(withIdentifier: "recording-elapsed-time")
         XCTAssertTrue(clock.waitForExistenceFast(timeout: 10))
         XCTAssertTrue(renderedText(of: clock).hasPrefix("12:"), "the clock reads the call's elapsed time: \(renderedText(of: clock))")
+        XCTAssertLessThan(clock.frame.height, 64, "the compact editorial header keeps the clock slim")
+        XCTAssertTrue(app.buttons["recording-assist-tab-summary"].exists, "the Summary tab is first-class")
+        XCTAssertTrue(app.buttons["recording-marker-decision"].exists, "quick Decision marker is visible")
+        XCTAssertTrue(app.buttons["recording-marker-action"].exists, "quick Action marker is visible")
+        XCTAssertTrue(app.buttons["recording-marker-question"].exists, "quick Question marker is visible")
+        let enableCTA = app.buttons["recording-apuntador-enable-cta"]
+        XCTAssertTrue(enableCTA.exists, "turning on Apuntador is a one-click CTA in its empty state")
         let returnToRecording = app.buttons["library-return-to-recording"]
         XCTAssertTrue(returnToRecording.label.contains("12:"), "the sidebar shows the elapsed time: \(returnToRecording.label)")
         // A 1024 pt display has room for the shared row, and so three rows, only without the sidebar.

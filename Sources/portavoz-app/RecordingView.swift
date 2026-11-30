@@ -64,6 +64,7 @@ struct RecordingView: View {
                 RecordingStageHero(controller: controller, onStop: stop)
                 RecordingStatusStrip(notices: notices)
                 RecordingInputStatusView(controller: controller)
+                RecordingSignalStrip(controller: controller)
                 stage
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .onGeometryChange(for: CGSize.self) {
@@ -120,7 +121,29 @@ struct RecordingView: View {
         .liveTranslation(controller)
         .task { await startRecording() }
         .task { apuntadorAnswersAvailable = await services.companionAnswersAvailable() }
-        .onDisappear { hud.close() }
+        .onChange(of: controller.phase, initial: true) { _, phase in
+            switch phase {
+            case .recording:
+                if services.pendingRecordingStartInHUD {
+                    services.pendingRecordingStartInHUD = false
+                    enterCompactMode()
+                }
+            case .idle, .done, .failed:
+                services.pendingRecordingStartInHUD = false
+            case .preparing, .processing:
+                break
+            }
+        }
+        .onChange(of: services.pendingRecordingStartInHUD) { _, requested in
+            if requested, controller.phase == .recording {
+                services.pendingRecordingStartInHUD = false
+                enterCompactMode()
+            }
+        }
+        .onDisappear {
+            services.pendingRecordingStartInHUD = false
+            hud.close()
+        }
     }
 
     @MainActor
@@ -239,7 +262,10 @@ struct RecordingView: View {
             onExpand: { exitCompactMode() },
             onStop: stop,
             onHeight: { [hud] height in hud.setContentHeight(height) }))
-        NSApp.keyWindow?.miniaturize(nil)
+        let mainWindow = NSApp.windows.first {
+            !($0 is NSPanel) && $0.canBecomeMain && $0.isVisible
+        }
+        (mainWindow ?? NSApp.keyWindow)?.miniaturize(nil)
     }
 
     private func exitCompactMode() {

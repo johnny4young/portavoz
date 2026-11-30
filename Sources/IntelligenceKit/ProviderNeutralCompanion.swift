@@ -16,6 +16,8 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
 
     private let detector: any LiveQuestionDetecting
     private let byok: CompanionBYOKClient?
+    private let localAnswerer: (any LocalCompanionAnswering)?
+    private let priorContextProvider: (@Sendable (_ question: String, _ meetingID: MeetingID) async -> [RAGPassage])?
     private let externalProvider: CompanionExternalProviderIdentity?
     private let egressConsentSource: DataEgressConsentSource
     private let allowsFoundationModelChallenger: Bool
@@ -25,6 +27,8 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
     public init(
         detector: any LiveQuestionDetecting = BundledLiveQuestionDetector.shared,
         byok: CompanionBYOKClient? = nil,
+        localAnswerer: (any LocalCompanionAnswering)? = nil,
+        priorContextProvider: (@Sendable (_ question: String, _ meetingID: MeetingID) async -> [RAGPassage])? = nil,
         egressConsentSource: DataEgressConsentSource = .explicitCompanionClient,
         allowsFoundationModelChallenger: Bool = true,
         makeGenerationRunID: @escaping @Sendable () -> GenerationRunID = {
@@ -34,6 +38,8 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
     ) {
         self.detector = detector
         self.byok = byok
+        self.localAnswerer = localAnswerer
+        self.priorContextProvider = priorContextProvider
         externalProvider = byok.map {
             CompanionExternalProviderIdentity(
                 providerID: $0.providerLabel,
@@ -63,7 +69,10 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
             return .noArtifact
         }
         guard !Task.isCancelled else { return .noArtifact }
-        guard let attempt = generationAttempt(for: request)
+        // Only enrich with prior-meeting passages for confirmed context questions.
+        let effectiveRequest = await enrichedRequestIfNeeded(request, detection: detection)
+        guard !Task.isCancelled else { return .noArtifact }
+        guard let attempt = generationAttempt(for: effectiveRequest)
         else { return .unavailable }
 
         var trace = CompanionProcessTrace(
@@ -72,32 +81,32 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
             classifierModelID: detection.modelID)
         do {
             if let challenger = try await foundationModelsResult(
-                request: request,
+                request: effectiveRequest,
                 authoritativeDetection: detection,
                 trace: &trace) {
                 return artifact(
                     challenger.card,
                     evidenceIndexes: challenger.answerEvidenceIndexes,
-                    request: request,
+                    request: effectiveRequest,
                     trace: challenger.trace,
                     attempt: attempt)
             }
 
-            let directed = request.ownerName.map {
-                QuestionHeuristic.mentions($0, in: request.candidate)
+            let directed = effectiveRequest.ownerName.map {
+                QuestionHeuristic.mentions($0, in: effectiveRequest.candidate)
             } ?? false
             if detection.kind == .logistics, !directed {
                 return .noArtifact
             }
-            let card = try await fallbackCard(
+            let fallback = try await fallbackCard(
                 detection: detection,
-                request: request,
+                request: effectiveRequest,
                 directed: directed,
                 trace: &trace)
             return artifact(
-                card,
-                evidenceIndexes: [],
-                request: request,
+                fallback.card,
+                evidenceIndexes: fallback.evidenceIndexes,
+                request: effectiveRequest,
                 trace: trace,
                 attempt: attempt)
         } catch {
@@ -108,6 +117,27 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                 card: nil,
                 at: now()))
         }
+    }
+
+    private func enrichedRequestIfNeeded(
+        _ request: CompanionGenerationRequest,
+        detection: LiveQuestionDetection
+    ) async -> CompanionGenerationRequest {
+        guard detection.kind == .context, let priorContextProvider else { return request }
+        let prior = await priorContextProvider(detection.question, request.meetingID)
+        guard !prior.isEmpty else { return request }
+        return CompanionGenerationRequest(
+            meetingID: request.meetingID,
+            sourceTranscriptRevision: request.sourceTranscriptRevision,
+            sourceCorrectionRevision: request.sourceCorrectionRevision,
+            workflow: request.workflow,
+            candidate: request.candidate,
+            questionSegmentIDs: request.questionSegmentIDs,
+            recentTranscript: request.recentTranscript + prior,
+            evidenceSourceIDsByGeneratedID: request.evidenceSourceIDsByGeneratedID,
+            ownerName: request.ownerName,
+            outputLanguage: request.outputLanguage,
+            askedAt: request.askedAt)
     }
 
     private func generationAttempt(
@@ -125,44 +155,114 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
         request: CompanionGenerationRequest,
         directed: Bool,
         trace: inout CompanionProcessTrace
-    ) async throws -> CompanionCard {
-        guard detection.kind == .knowledge, let byok else {
-            return questionOnlyCard(
+    ) async throws -> (card: CompanionCard, evidenceIndexes: [Int]) {
+        if detection.kind == .knowledge, let byok {
+            trace.answerProviderID = byok.providerLabel
+            trace.answerModelID = byok.model
+            trace.externalDestinationScope = byok.destination.scope
+            trace.externalTransferOccurred = true
+            do {
+                let raw = try await byok.completeCompanionQuestion(
+                    system: Self.knowledgeInstructions,
+                    user: detection.question,
+                    maxTokens: 400,
+                    context: CompanionDataEgressContext(
+                        meetingID: request.meetingID,
+                        consentSource: egressConsentSource))
+                trace.externalTransferSucceeded = true
+                if let answer = CompanionAnswer.usable(raw) {
+                    return (
+                        CompanionCard(
+                            question: detection.question,
+                            answer: answer,
+                            kind: .knowledge,
+                            source: byok.providerLabel,
+                            directed: directed,
+                            askedAt: request.askedAt),
+                        []
+                    )
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+            }
+        }
+        if let local = try await localAnswerCard(
+            detection: detection,
+            request: request,
+            directed: directed,
+            trace: &trace) {
+            return local
+        }
+        return (
+            questionOnlyCard(
                 detection: detection,
                 directed: directed,
-                askedAt: request.askedAt)
-        }
-        trace.answerProviderID = byok.providerLabel
-        trace.answerModelID = byok.model
-        trace.externalDestinationScope = byok.destination.scope
-        trace.externalTransferOccurred = true
+                askedAt: request.askedAt),
+            []
+        )
+    }
+
+    private func localAnswerCard(
+        detection: LiveQuestionDetection,
+        request: CompanionGenerationRequest,
+        directed: Bool,
+        trace: inout CompanionProcessTrace
+    ) async throws -> (card: CompanionCard, evidenceIndexes: [Int])? {
+        guard let localAnswerer else { return nil }
         do {
-            let raw = try await byok.completeCompanionQuestion(
-                system: Self.knowledgeInstructions,
-                user: detection.question,
-                maxTokens: 400,
-                context: CompanionDataEgressContext(
-                    meetingID: request.meetingID,
-                    consentSource: egressConsentSource))
-            trace.externalTransferSucceeded = true
-            if let answer = CompanionAnswer.usable(raw) {
-                return CompanionCard(
-                    question: detection.question,
-                    answer: answer,
-                    kind: .knowledge,
-                    source: byok.providerLabel,
-                    directed: directed,
-                    askedAt: request.askedAt)
+            switch detection.kind {
+            case .knowledge:
+                let raw = try await localAnswerer.answerKnowledge(
+                    detection.question,
+                    instructions: Self.knowledgeInstructions,
+                    meetingID: request.meetingID)
+                guard let answer = CompanionAnswer.usable(raw) else { return nil }
+                trace.answerProviderID = localAnswerer.providerID
+                trace.answerModelID = localAnswerer.modelID
+                return (
+                    CompanionCard(
+                        question: detection.question,
+                        answer: answer,
+                        kind: .knowledge,
+                        source: localAnswerer.sourceLabel,
+                        directed: directed,
+                        askedAt: request.askedAt),
+                    []
+                )
+            case .context:
+                guard !request.recentTranscript.isEmpty else { return nil }
+                let raw = try await localAnswerer.answerContext(
+                    detection.question,
+                    passages: request.recentTranscript,
+                    meetingID: request.meetingID)
+                let evidence = CompanionAnswer.citedPassageIndexes(
+                    raw,
+                    passageCount: request.recentTranscript.count)
+                // Grounded context answers must cite at least one retrieved passage.
+                guard !evidence.isEmpty, let answer = CompanionAnswer.usable(raw) else { return nil }
+                trace.answerProviderID = localAnswerer.providerID
+                trace.answerModelID = localAnswerer.modelID
+                return (
+                    CompanionCard(
+                        question: detection.question,
+                        answer: answer,
+                        kind: .context,
+                        source: localAnswerer.sourceLabel,
+                        directed: directed,
+                        askedAt: request.askedAt),
+                    evidence
+                )
+            case .logistics:
+                return nil
             }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             try Task.checkCancellation()
+            return nil
         }
-        return questionOnlyCard(
-            detection: detection,
-            directed: directed,
-            askedAt: request.askedAt)
     }
 
     private func questionOnlyCard(

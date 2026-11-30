@@ -13,21 +13,21 @@ struct RecordingStageHero: View {
     var body: some View {
         HStack(alignment: .center, spacing: scale.spacing) {
             RecordingElapsedClock(startedAt: controller.startedAt, size: scale.clock)
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(controller.title ?? L10n.text("Recording"))
                     .pvDisplay(scale.title)
                     .foregroundStyle(PVDesign.ink)
-                    .lineLimit(2)
+                    .lineLimit(1)
                     .accessibilityIdentifier("recording-stage-title")
                 RecordingStageDetail(controller: controller)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: onStop) {
                 Label("Stop", systemImage: PVSymbol.stop)
-                    .padding(.horizontal, scale == .compact ? 2 : 6)
+                    .padding(.horizontal, scale == .compact ? 2 : 4)
             }
             .buttonStyle(.pvStop)
-            .controlSize(scale == .compact ? .large : .extraLarge)
+            .controlSize(scale == .compact ? .regular : .large)
             .keyboardShortcut(".")
             .fixedSize()
             .accessibilityIdentifier("recording-stop")
@@ -48,21 +48,21 @@ enum RecordingStageHeroScale: Equatable {
 
     var clock: CGFloat {
         switch self {
-        case .wide: 112
-        case .medium: 88
-        case .compact: 64
+        case .wide: 44
+        case .medium: 38
+        case .compact: 32
         }
     }
 
     var title: PVDisplayStyle {
         switch self {
-        case .wide: .stageTitle
-        case .medium: .stageTitle.sized(26)
-        case .compact: .stageTitle.sized(22)
+        case .wide: .stageTitle.sized(20)
+        case .medium: .stageTitle.sized(18)
+        case .compact: .stageTitle.sized(16)
         }
     }
 
-    var spacing: CGFloat { self == .compact ? 18 : 30 }
+    var spacing: CGFloat { self == .compact ? 12 : 16 }
 }
 
 /// "Meet · started 5:30 PM · 12 voices so far". The only part of the hero

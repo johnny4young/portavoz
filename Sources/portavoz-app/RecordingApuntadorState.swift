@@ -71,6 +71,8 @@ struct RecordingApuntadorStateChip: View {
     let turnOn: @MainActor () -> Void
     let turnOff: @MainActor () -> Void
     let openSettings: @MainActor () -> Void
+    var proactiveSignalsEnabled = true
+    var setProactiveSignalsEnabled: (@MainActor (Bool) -> Void)?
     /// A 322 pt panel with a badge or a long Notes count has no room for the word: a dot in its tint.
     var compact = false
 
@@ -83,12 +85,30 @@ struct RecordingApuntadorStateChip: View {
             case .questionsOnly:
                 Button(L10n.text("Settings"), action: openSettings)
                     .accessibilityIdentifier("recording-apuntador-settings")
+                if let setProactiveSignalsEnabled {
+                    Button(proactiveSignalsEnabled
+                        ? L10n.text("Pause live signals")
+                        : L10n.text("Resume live signals")
+                    ) {
+                        setProactiveSignalsEnabled(!proactiveSignalsEnabled)
+                    }
+                    .accessibilityIdentifier("recording-apuntador-proactive-toggle")
+                }
                 Button(L10n.text("Turn off"), action: turnOff)
                     .accessibilityIdentifier("recording-apuntador-turn-off")
             case .unavailable:
                 Button(L10n.text("Settings"), action: openSettings)
                     .accessibilityIdentifier("recording-apuntador-settings")
             case .listening:
+                if let setProactiveSignalsEnabled {
+                    Button(proactiveSignalsEnabled
+                        ? L10n.text("Pause live signals")
+                        : L10n.text("Resume live signals")
+                    ) {
+                        setProactiveSignalsEnabled(!proactiveSignalsEnabled)
+                    }
+                    .accessibilityIdentifier("recording-apuntador-proactive-toggle")
+                }
                 Button(L10n.text("Turn off"), action: turnOff)
                     .accessibilityIdentifier("recording-apuntador-turn-off")
             }
@@ -97,7 +117,12 @@ struct RecordingApuntadorStateChip: View {
                 if compact {
                     Image(systemName: "circle.fill").font(.system(size: 7))
                 } else {
-                    Text(state.shortTitle).lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(state.shortTitle).lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8, weight: .bold))
+                            .accessibilityHidden(true)
+                    }
                 }
             }
             .foregroundStyle(state.tint)

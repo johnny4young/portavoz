@@ -67,6 +67,27 @@ extension AppServices {
             runtime: client)
     }
 
+    /// Reuses the single process-owned MLX runtime for Apuntador live answers.
+    func makeMLXCompanionAnswerer(
+        modelDirectory: URL,
+        priority: IntelligenceScheduler.Priority = .interactive,
+        workloadClass: ResourceWorkloadClass = .liveInteractive
+    ) -> MLXCompanionAnswerer {
+        let client = AppMLXSummaryRuntimeClient { [weak self] system, user, directory in
+            guard let self else { throw MLXRuntimeError.servicesUnavailable }
+            return try await self.respondWithMLXRuntime(
+                system: system,
+                user: user,
+                directory: directory,
+                workloadClass: workloadClass)
+        }
+        return MLXCompanionAnswerer(
+            modelDirectory: modelDirectory,
+            modelID: ModelCatalog.mlxQwen35.id,
+            priority: priority,
+            runtime: client)
+    }
+
     /// Acquires the exact runtime, generates while its active-use token is
     /// held, and arms the existing idle policy on every terminal outcome.
     private func respondWithMLXRuntime(

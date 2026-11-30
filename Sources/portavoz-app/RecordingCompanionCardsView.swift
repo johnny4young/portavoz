@@ -14,6 +14,9 @@ struct RecordingCompanionCardsView: View {
     let focused: UUID?
     /// What the empty list says; the state chip decides it.
     let emptyMessage: String
+    var apuntadorState: RecordingApuntadorState = .listening
+    var onTurnOn: (@MainActor () -> Void)?
+    var onOpenSettings: (@MainActor () -> Void)?
 
     private var rows: [CompanionCardWindow.Row] {
         CompanionCardWindow.rows(
@@ -27,7 +30,11 @@ struct RecordingCompanionCardsView: View {
         if rows.isEmpty {
             RecordingAssistEmptyState(
                 symbol: PVSymbol.apuntador,
-                message: emptyMessage)
+                message: emptyMessage,
+                actionTitle: emptyActionTitle,
+                actionIdentifier: emptyActionIdentifier,
+                prominentAction: apuntadorState == .off,
+                action: emptyAction)
         } else {
             ScrollView {
                 // A plain stack, not a lazy one: the window bounds this list to
@@ -208,6 +215,33 @@ struct RecordingCompanionCardsView: View {
         }
         return base
     }
+
+    private var emptyActionTitle: String? {
+        switch apuntadorState {
+        case .off:
+            onTurnOn != nil ? L10n.text("Turn on Apuntador") : nil
+        case .questionsOnly:
+            onOpenSettings != nil ? L10n.text("Configure answer engine") : nil
+        case .listening, .unavailable:
+            nil
+        }
+    }
+
+    private var emptyActionIdentifier: String? {
+        switch apuntadorState {
+        case .off: "recording-apuntador-enable-cta"
+        case .questionsOnly: "recording-apuntador-configure-cta"
+        case .listening, .unavailable: nil
+        }
+    }
+
+    private var emptyAction: (@MainActor () -> Void)? {
+        switch apuntadorState {
+        case .off: onTurnOn
+        case .questionsOnly: onOpenSettings
+        case .listening, .unavailable: nil
+        }
+    }
 }
 
 /// A tab that is reachable but has nothing yet says so, instead of opening
@@ -215,9 +249,13 @@ struct RecordingCompanionCardsView: View {
 struct RecordingAssistEmptyState: View {
     let symbol: String
     let message: String
+    var actionTitle: String?
+    var actionIdentifier: String?
+    var prominentAction = false
+    var action: (@MainActor () -> Void)?
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             Image(systemName: symbol)
                 .font(.title3)
                 .foregroundStyle(.ink3)
@@ -226,8 +264,31 @@ struct RecordingAssistEmptyState: View {
                 .foregroundStyle(.ink3)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            if let actionTitle, let action {
+                emptyActionButton(title: actionTitle, action: action)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 24)
+    }
+
+    @ViewBuilder
+    private func emptyActionButton(title: String, action: @escaping @MainActor () -> Void) -> some View {
+        let base = Group {
+            if prominentAction {
+                Button(title, action: action)
+                    .buttonStyle(.pvPrimary)
+                    .controlSize(.small)
+            } else {
+                Button(title, action: action)
+                    .buttonStyle(.pvSecondary)
+                    .controlSize(.small)
+            }
+        }
+        if let actionIdentifier {
+            base.accessibilityIdentifier(actionIdentifier)
+        } else {
+            base
+        }
     }
 }
