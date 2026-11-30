@@ -1,324 +1,791 @@
-<!doctype html>
-<html lang="es" data-lang="es">
+<!DOCTYPE html>
+<html lang="es" data-lang="es" data-mode="dark" data-type="software" data-motion data-radius="soft" data-ground="sage" data-buttons="pill">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#121615">
-  <title>Portavoz — Cada voz tiene dueño, y tú tienes todas</title>
-  <meta name="description" content="Asistente de reuniones local-first para Mac: transcripción multilingüe, traducción en vivo, voces separadas, búsqueda privada y resúmenes on-device.">
-  <link rel="icon" href="assets/portavoz-icon.svg" type="image/svg+xml">
-  <link rel="canonical" href="https://portavoz.app/">
-  <meta property="og:title" content="Portavoz — Every voice has an owner, and you own them all">
-  <meta property="og:description" content="Local-first meeting assistant for Mac. Multilingual live transcription, private search, clear playback, and on-device summaries.">
-  <meta property="og:image" content="https://portavoz.app/assets/og.png">
-  <meta property="og:url" content="https://portavoz.app/">
-  <meta property="og:type" content="website">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,400..700,50&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
+<script src="boot.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="site-kind" content="software">
+<meta name="theme-color" content="#121615">
+<title>portavoz — Transcripción y diarización local en tu Mac</title>
+<meta name="description" content="Aplicación nativa para macOS que captura llamadas, transcribe sin salir de tu Mac, identifica hablantes y guarda notas y resúmenes en formato abierto.">
+<meta property="og:title" content="portavoz — Transcripción y diarización local en tu Mac">
+<meta property="og:description" content="Transcripción en vivo, traducción español-inglés, diarización y Preguntar con citas en tu Mac, código abierto bajo licencia MIT.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://portavoz.app/">
+<meta property="og:image" content="https://portavoz.app/assets/og.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://portavoz.app/assets/og.png">
+<link rel="canonical" href="https://portavoz.app/">
+<link rel="icon" type="image/svg+xml" href="assets/portavoz-icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..500;1,9..144,400&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="modulepreload" href="vendor/kit/moments/moments.js">
+<link rel="modulepreload" href="vendor/kit/moments/lib.js">
+<link rel="modulepreload" href="vendor/kit/moments/cursor-spotlight/moment.js">
+<link rel="modulepreload" href="vendor/kit/moments/word-highlight/moment.js">
+<link rel="stylesheet" href="vendor/kit/system.css">
+<link rel="stylesheet" href="vendor/kit/ui/cards.css">
+<link rel="stylesheet" href="vendor/kit/ui/base.css">
+<link rel="stylesheet" href="vendor/kit/ui/voice/fragment.css">
+<link rel="stylesheet" href="vendor/kit/ui/checklist/fragment.css">
+<link rel="stylesheet" href="vendor/kit/ui/search/fragment.css">
+<link rel="stylesheet" href="vendor/kit/ui/integrations/fragment.css">
+<link rel="stylesheet" href="vendor/kit/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="vendor/kit/motion/motion.css">
+<link rel="stylesheet" href="vendor/kit/layout/layout.css">
+<link rel="stylesheet" href="styles.css">
+<script src="vendor/kit/backgrounds/backgrounds.js"></script>
 </head>
 <body>
-
-<header class="top">
-  <a class="brand" href="#">
-    <img src="assets/portavoz-icon.svg" alt="" width="28" height="28">
-    <span>Portavoz</span>
+<header class="nav">
+  <a class="skip-link" href="#main">
+    <span class="es">Saltar al contenido</span>
+    <span class="en">Skip to content</span>
   </a>
-  <nav class="top-links">
-    <a href="#features"><span class="es">Qué hace</span><span class="en">Features</span></a>
-    <a href="#numbers"><span class="es">Números</span><span class="en">Numbers</span></a>
-    <a href="#privacy"><span class="es">Privacidad</span><span class="en">Privacy</span></a>
-    <a href="https://github.com/johnny4young/portavoz">GitHub</a>
-  </nav>
-  <div class="lang-toggle" role="group" aria-label="Language">
-    <button data-lang-val="en" aria-label="English">EN</button>
-    <button data-lang-val="es" aria-label="Español">ES</button>
+  <div class="wrap nav__bar">
+    <a class="nav__logo" href="#top">
+      <img src="assets/portavoz-icon.svg" alt="" width="24" height="24">
+      <span>portavoz</span>
+    </a>
+    <nav class="nav__links" aria-label="Navegación principal" data-aria-es="Navegación principal" data-aria-en="Primary navigation">
+      <div class="nav__item">
+        <a class="nav__link" href="#tour">
+          <span class="es">Cuatro vistas</span>
+          <span class="en">Four views</span>
+          <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-4">
+              <p class="t-label"><span class="es">Vistas</span><span class="en">Views</span></p>
+              <a href="#tour">
+                <span class="es">Hoy y detalle de reunión</span>
+                <span class="en">Today and meeting detail</span>
+                <span><span class="es">Resumen, voces y notas al margen</span><span class="en">Summaries, voices, Marginalia</span></span>
+              </a>
+              <a href="#tour">
+                <span class="es">En vivo y traducción</span>
+                <span class="en">Live stage and translation</span>
+                <span><span class="es">Captura por app y Apuntador</span><span class="en">App capture and Apuntador</span></span>
+              </a>
+            </div>
+            <div class="menu-col span-4">
+              <p class="t-label"><span class="es">Motor local</span><span class="en">Local engine</span></p>
+              <a href="#capabilities">
+                <span class="es">Capacidades locales</span>
+                <span class="en">Local capabilities</span>
+                <span><span class="es">Parakeet, WhisperKit y pyannote</span><span class="en">Parakeet, WhisperKit, and pyannote</span></span>
+              </a>
+              <a href="#numbers">
+                <span class="es">Cifras en Apple Silicon</span>
+                <span class="en">Apple Silicon benchmarks</span>
+                <span><span class="es">Latencia, DER y búsqueda local</span><span class="en">Latency, DER, local search</span></span>
+              </a>
+            </div>
+            <div class="menu-col span-4">
+              <p class="t-label"><span class="es">Propiedad</span><span class="en">Ownership</span></p>
+              <a href="#ownership">
+                <span class="es">SQLite y paquetes .portavoz</span>
+                <span class="en">SQLite and .portavoz bundles</span>
+                <span><span class="es">App Support/Portavoz y Markdown</span><span class="en">App Support/Portavoz and Markdown</span></span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#capabilities"><span class="es">Capacidades</span><span class="en">Capabilities</span></a></div>
+      <div class="nav__item"><a class="nav__link" href="#numbers"><span class="es">Cifras</span><span class="en">Benchmarks</span></a></div>
+      <div class="nav__item"><a class="nav__link" href="https://github.com/johnny4young/portavoz" target="_blank" rel="noopener">GitHub</a></div>
+    </nav>
+    <div class="nav__actions">
+      <div class="lang-toggle" role="group" aria-label="Idioma" data-aria-es="Idioma" data-aria-en="Language">
+        <button type="button" data-lang-val="es" aria-pressed="true">ES</button>
+        <button type="button" data-lang-val="en" aria-pressed="false">EN</button>
+      </div>
+      <a class="btn btn--primary" href="https://github.com/johnny4young/portavoz/releases/latest" target="_blank" rel="noopener">
+        <span class="es">Descargar para Mac</span>
+        <span class="en">Download for Mac</span>
+      </a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Abrir menú" data-aria-es="Abrir menú" data-aria-en="Open menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
   </div>
 </header>
 
-<main>
-  <!-- Hero: the copy on the left, the "constelación de voces" on the right —
-       each dot a voice orbiting the breathing P; the amber one is you. -->
-  <section class="hero">
-    <div class="hero-copy">
-      <a class="release-kicker" href="https://github.com/johnny4young/portavoz/releases/latest">
-        <span class="es">Portavoz 2.2.0 · quién lo dijo, en todas partes</span>
-        <span class="en">Portavoz 2.2.0 · who said it, everywhere</span>
-      </a>
-      <h1>
-        <span class="es">Cada voz tiene dueño<em> — y tú tienes todas.</em></span>
-        <span class="en">Every voice has an owner<em> — and you own them all.</em></span>
-      </h1>
-      <p class="lede">
-        <span class="es">Graba, transcribe y separa cada voz de la reunión — local por defecto, sin bots ni cuentas. La constelación es tu sala: cada punto una voz, la ámbar eres tú.</span>
-        <span class="en">Records, transcribes and tells apart every voice in the meeting — local by default, with no bots or accounts. The constellation is your room: every dot a voice, the amber one is you.</span>
-      </p>
-      <div class="cta-row">
-        <a class="download-primary" href="https://github.com/johnny4young/portavoz/releases/latest">
-          <span class="es">Descargar DMG notarizado</span><span class="en">Download notarized DMG</span>
-        </a>
-        <button type="button" class="brew" id="brew" aria-live="polite">
-          <code>brew install --cask johnny4young/tap/portavoz</code>
-          <span class="brew-hint"><span class="es">copiar</span><span class="en">copy</span></span>
-        </button>
-      </div>
-      <p class="install-hint">
-        <span class="es">Abre el DMG y arrastra Portavoz a Aplicaciones. Si prefieres la terminal, usa Homebrew.</span>
-        <span class="en">Open the DMG and drag Portavoz to Applications. Prefer the terminal? Use Homebrew.</span>
-      </p>
-      <div class="stats">
-        <span><b>0.68 s</b> <span class="es">lag p95</span><span class="en">p95 lag</span></span>
-        <span><b>7.6%</b> DER</span>
-        <span><b>0</b> <span class="es">subidas silenciosas</span><span class="en">silent uploads</span></span>
-      </div>
-      <p class="platform">
-        <span class="es">macOS Tahoe (26)+ · Apple Silicon · código abierto MIT · <a href="https://github.com/johnny4young/portavoz/releases/download/v1.2.0/Portavoz-1.2.0.dmg">¿Usas macOS 14.4–15? Descarga 1.2.0</a></span>
-        <span class="en">macOS Tahoe (26)+ · Apple Silicon · MIT open source · <a href="https://github.com/johnny4young/portavoz/releases/download/v1.2.0/Portavoz-1.2.0.dmg">On macOS 14.4–15? Get 1.2.0</a></span>
-      </p>
-    </div>
-
-    <div class="constellation" aria-hidden="true">
-      <div class="ring ring-1"></div>
-      <div class="ring ring-2"></div>
-      <div class="ring ring-3"></div>
-      <div class="core">
-        <div class="sidewave left">
-          <i style="height:16%;opacity:.24;animation-delay:1.08s"></i>
-          <i style="height:28%;opacity:.38;animation-delay:.9s"></i>
-          <i style="height:44%;opacity:.55;animation-delay:.72s"></i>
-          <i style="height:62%;opacity:.72;animation-delay:.54s"></i>
-          <i style="height:82%;opacity:.88;animation-delay:.36s"></i>
+<main id="main">
+  <section class="hero hero--collage" id="top" data-enter aria-labelledby="hero-h">
+    <div class="wrap">
+      <div class="hero-text grid hero__grid">
+        <div class="hero__text span-5">
+          <h1 id="hero-h">
+            <span class="es">Transcripción y voces locales para Mac</span>
+            <span class="en">Local meeting notes and voices on Mac</span>
+          </h1>
+          <p class="hero__lead">
+            <span class="es">Captura llamadas en tu Mac, separa hablantes con 7.6% DER y pregunta en 100k fragmentos locales en 66.89 ms p95.</span>
+            <span class="en">Capture calls on Mac, separate speakers at 7.6% DER, and ask across 100k local segments in 66.89 ms p95.</span>
+          </p>
+          <div class="hero__actions">
+            <div class="btn-row">
+              <a class="btn btn--primary download-primary" href="https://github.com/johnny4young/portavoz/releases/latest" target="_blank" rel="noopener">
+                <span class="es">Descargar para Mac</span>
+                <span class="en">Download for Mac</span>
+              </a>
+              <button type="button" class="btn-brew" id="brew" aria-label="Copiar comando brew" data-aria-es="Copiar comando brew" data-aria-en="Copy brew command">
+                <svg class="btn-brew__icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M3 10.5V3.5A1.5 1.5 0 0 1 4.5 2h6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+                <code>brew install --cask johnny4young/tap/portavoz</code>
+                <span class="brew-hint" aria-live="polite"><span class="es">copiar</span><span class="en">copy</span></span>
+              </button>
+            </div>
+            <p class="platform">
+              <span class="es">macOS Tahoe (26)+ · Apple Silicon · Abre el DMG y arrastra Portavoz a Aplicaciones. · En macOS 14.4–15 usa <a href="https://github.com/johnny4young/portavoz/releases/download/v1.2.0/Portavoz-1.2.0.dmg">Portavoz 1.2.0</a>.</span>
+              <span class="en">macOS Tahoe (26)+ · Apple Silicon · Open the DMG and drag Portavoz to Applications. · On macOS 14.4–15, use <a href="https://github.com/johnny4young/portavoz/releases/download/v1.2.0/Portavoz-1.2.0.dmg">Portavoz 1.2.0</a>.</span>
+            </p>
+            <p class="hero__proof">
+              <a class="release-kicker" href="https://github.com/johnny4young/portavoz/releases/latest" target="_blank" rel="noopener">
+                <span class="es">Portavoz 2.2.0 · App macOS · MIT</span>
+                <span class="en">Portavoz 2.2.0 · Native macOS · MIT</span>
+              </a>
+            </p>
+          </div>
         </div>
-        <div class="glyph-p">
-          <span class="halo"></span>
-          <span class="p">P</span>
-          <i class="stem"></i>
-        </div>
-        <div class="sidewave right">
-          <i style="height:82%;opacity:.88;animation-delay:.36s"></i>
-          <i style="height:62%;opacity:.72;animation-delay:.54s"></i>
-          <i style="height:44%;opacity:.55;animation-delay:.72s"></i>
-          <i style="height:28%;opacity:.38;animation-delay:.9s"></i>
-          <i style="height:16%;opacity:.24;animation-delay:1.08s"></i>
+
+        <div class="hero__art span-6 start-7" data-moment="cursor-spotlight" data-moment-opts='{"rest":[0.74,0.26],"radius":420}' role="img" aria-label="Ventana de Portavoz con transcripción en vivo, balance de voces y notas locales de Apuntador" data-aria-es="Ventana de Portavoz con transcripción en vivo, balance de voces y notas locales de Apuntador" data-aria-en="Portavoz window with live transcript, speaker balance, and local Apuntador notes">
+          <div class="ly-piece ly-piece--main p-win" aria-hidden="true">
+            <div class="p-win__bar">
+              <span class="p-win__dots"><i></i><i></i><i></i></span>
+              <img class="p-win__brand" src="assets/portavoz-icon.svg" alt="" width="16" height="16">
+              <span>portavoz · Sync semanal QVTL</span>
+            </div>
+            <div class="p-win__body">
+              <div class="p-win__side">
+                <span class="p-win__nav"><span class="es">Hoy</span><span class="en">Today</span></span>
+                <span class="p-win__nav is-on"><span class="es">En vivo</span><span class="en">Live</span> <span class="p-win__pill">REC</span></span>
+                <span class="p-win__nav"><span class="es">Preguntar</span><span class="en">Ask</span></span>
+                <span class="p-win__nav">Insights</span>
+                <span class="p-win__nav">Radar <span class="p-win__pill">4</span></span>
+              </div>
+              <div class="p-win__main">
+                <div class="p-win__head">
+                  <p class="p-win__title">Sprint Demo · Zephyr</p>
+                  <span class="p-win__chip"><i></i><span class="es">En tu Mac</span><span class="en">On your Mac</span></span>
+                </div>
+                <div class="p-mix">
+                  <div class="p-mix__bar">
+                    <span class="p-mix__s1"></span>
+                    <span class="p-mix__s2"></span>
+                    <span class="p-mix__s3"></span>
+                  </div>
+                  <div class="p-mix__legend">
+                    <span><i style="background:#2d55bd"></i>Marta 39%</span>
+                    <span><i style="background:#a8426f"></i>Camila 34%</span>
+                    <span><i style="background:#b47812"></i><span class="es">Tú</span><span class="en">You</span> 27%</span>
+                  </div>
+                </div>
+                <div class="p-turns">
+                  <div class="p-turn">
+                    <span class="p-turn__t">00:14</span>
+                    <div>
+                      <span class="p-turn__who">Marta</span>
+                      <span class="es">Cerramos Kepler antes del viernes.</span>
+                      <span class="en">We wrap Kepler before Friday.</span>
+                      <div class="p-turn__tr"><span class="es">EN · Lock Kepler plan by Friday.</span><span class="en">ES · Cerramos Kepler antes del viernes.</span></div>
+                    </div>
+                  </div>
+                  <div class="p-turn">
+                    <span class="p-turn__t">01:02</span>
+                    <div>
+                      <span class="p-turn__who">Camila</span>
+                      <span class="es">Los 40 equipos del lab pasaron inicio.</span>
+                      <span class="en">All 40 lab units passed startup checks.</span>
+                    </div>
+                  </div>
+                  <div class="p-turn">
+                    <span class="p-turn__t">01:48</span>
+                    <div>
+                      <span class="p-turn__who"><span class="es">Tú</span><span class="en">You</span></span>
+                      <span class="es">Fijamos el checklist en Radar con citas al segundo.</span>
+                      <span class="en">Pin the checklist in Radar with exact citations.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ly-piece ly-piece--note" aria-hidden="true">
+            <div class="p-card__head">
+              <p class="p-card__title">Apuntador</p>
+              <span class="p-win__chip"><i></i>Local</span>
+            </div>
+            <div class="p-note__line"><i>✓</i><span><b class="es">Hablantes:</b><b class="en">Speakers:</b> <b>S3 → Camila</b></span></div>
+            <div class="p-note__line"><i>✓</i><span><b class="es">Lag en vivo:</b><b class="en">Live lag:</b> <b>0.68 s p95</b></span></div>
+            <div class="p-note__line"><i>✓</i><span><b class="es">Archivo:</b><b class="en">Store:</b> <b>portavoz.sqlite</b></span></div>
+          </div>
         </div>
       </div>
-      <div class="orbit orbit-a"><span class="voice-chip cobalt">Marta · 38%</span></div>
-      <div class="orbit orbit-b"><span class="voice-chip madder">Ilarion · 25%</span></div>
-      <div class="orbit orbit-c"><span class="voice-chip me"><span><span class="es">Yo</span><span class="en">Me</span> · 24%</span></span></div>
     </div>
   </section>
 
-  <section id="screens">
-    <h2><span class="es">Míralo en acción.</span><span class="en">See it in action.</span></h2>
-    <p class="section-lede">
-      <span class="es">Todo lo que ves aquí se calcula y se dibuja en tu Mac. Toca para ampliar.</span>
-      <span class="en">Everything you see here is computed and rendered on your Mac. Tap to enlarge.</span>
-    </p>
-    <div class="thumbs">
-      <button class="thumb" type="button" data-full="assets/screenshots/today.png">
-        <img src="assets/screenshots/today.png" width="1048" height="949" loading="lazy"
-          alt="Today: a countdown to the next meeting with who is invited, a brief of what each person said last time, later meetings, your to-dos with who said them, and meetings to pick back up on their voice strips">
-        <span class="thumb-cap"><span class="es">Hoy, de un vistazo</span><span class="en">Today, at a glance</span></span>
-      </button>
-      <button class="thumb" type="button" data-full="assets/screenshots/meeting-detail.png">
-        <img src="assets/screenshots/meeting-detail.png" width="1048" height="949" loading="lazy"
-          alt="A Portavoz meeting page: serif title, a Voices table with each person's share and turns, the summary as a lede, transcript in chapters with who spoke in the margin, and the player docked along the bottom">
-        <span class="thumb-cap"><span class="es">Revisión + audio claro</span><span class="en">Review + clear playback</span></span>
-      </button>
-      <button class="thumb" type="button" data-full="assets/screenshots/recording-live-translation.png">
-        <img src="assets/screenshots/recording-live-translation.png" width="1048" height="949" loading="lazy"
-          alt="A live recording: the running clock, live voices with their share of talk, Apuntador, the voice strip up to now, and each caption with its English translation underneath">
-        <span class="thumb-cap"><span class="es">Grabación + traducción</span><span class="en">Live + translation</span></span>
-      </button>
-      <button class="thumb" type="button" data-full="assets/screenshots/insights.png">
-        <img src="assets/screenshots/insights.png" width="1048" height="949" loading="lazy"
-          alt="Insights: meetings, recorded time, talk balance and open commitments for the month, a 12-week rhythm heatmap, and a bar per person for who you talk with">
-        <span class="thumb-cap"><span class="es">Insights</span><span class="en">Insights</span></span>
-      </button>
+  <section class="section" id="tour" aria-labelledby="tour-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="tour-h">
+          <span class="es">4 vistas de Portavoz en tu Mac</span>
+          <span class="en">4 Portavoz views on Mac</span>
+        </h2>
+      </div>
+      <div class="grid tour-grid">
+        <div class="span-5">
+          <div class="tour-tabs" role="tablist" aria-label="Vistas de Portavoz" data-aria-es="Vistas de Portavoz" data-aria-en="Portavoz views">
+            <button type="button" class="tour-tab" role="tab" id="t-tab-0" aria-selected="true" aria-controls="tour-shot-0">
+              <span class="tour-tab__kicker">01 · <span class="es">Hoy</span><span class="en">Today</span></span>
+              <span class="tour-tab__name"><span class="es">Hoy</span><span class="en">Today</span></span>
+              <span class="tour-tab__desc"><span class="es">Cuenta regresiva, contexto previo y pendientes.</span><span class="en">Countdown, prior context, open Radar tasks.</span></span>
+            </button>
+            <button type="button" class="tour-tab" role="tab" id="t-tab-1" aria-selected="false" aria-controls="tour-shot-1">
+              <span class="tour-tab__kicker">02 · <span class="es">Reunión</span><span class="en">Meeting</span></span>
+              <span class="tour-tab__name"><span class="es">Detalle</span><span class="en">Detail</span></span>
+              <span class="tour-tab__desc"><span class="es">Voces, Solo mi voz, silencios y Marginalia.</span><span class="en">Voices, Only my voice, silence skip, Marginalia.</span></span>
+            </button>
+            <button type="button" class="tour-tab" role="tab" id="t-tab-2" aria-selected="false" aria-controls="tour-shot-2">
+              <span class="tour-tab__kicker">03 · <span class="es">En vivo</span><span class="en">Live</span></span>
+              <span class="tour-tab__name"><span class="es">En vivo</span><span class="en">Live stage</span></span>
+              <span class="tour-tab__desc"><span class="es">Subtítulos por app y traducción ES ↔ EN.</span><span class="en">Per-app subtitles and ES ↔ EN translation.</span></span>
+            </button>
+            <button type="button" class="tour-tab" role="tab" id="t-tab-3" aria-selected="false" aria-controls="tour-shot-3">
+              <span class="tour-tab__kicker">04 · Insights</span>
+              <span class="tour-tab__name">Insights</span>
+              <span class="tour-tab__desc"><span class="es">Balance de habla y ritmo desde SQLite local.</span><span class="en">Talk balance and pace read from local SQLite.</span></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="span-6 start-7">
+          <div class="tour-stage">
+            <div id="tour-shot-0" role="tabpanel" aria-labelledby="t-tab-0">
+              <button type="button" class="thumb tour-shot" data-full="assets/screenshots/today.png" aria-label="Ampliar vista Hoy" data-aria-es="Ampliar vista Hoy" data-aria-en="Expand Today view">
+                <img src="assets/screenshots/today.png" alt="Pantalla Hoy de Portavoz con cuenta regresiva, resumen previo y pendientes en tu Mac" data-alt-es="Pantalla Hoy de Portavoz con cuenta regresiva, resumen previo y pendientes en tu Mac" data-alt-en="Portavoz Today screen showing countdown, pre-meeting brief, and Radar tasks on Mac" width="750" height="679" loading="lazy">
+              </button>
+            </div>
+            <div id="tour-shot-1" role="tabpanel" aria-labelledby="t-tab-1" hidden>
+              <button type="button" class="thumb tour-shot" data-full="assets/screenshots/meeting-detail.png" aria-label="Ampliar vista Detalle de reunión" data-aria-es="Ampliar vista Detalle de reunión" data-aria-en="Expand Meeting Detail view">
+                <img src="assets/screenshots/meeting-detail.png" alt="Detalle de reunión con participantes, resumen estructurado, notas Marginalia y reproductor de audio" data-alt-es="Detalle de reunión con participantes, resumen estructurado, notas Marginalia y reproductor de audio" data-alt-en="Meeting Detail view showing participants, structured summary, Marginalia notes, and audio player" width="750" height="679" loading="lazy">
+              </button>
+            </div>
+            <div id="tour-shot-2" role="tabpanel" aria-labelledby="t-tab-2" hidden>
+              <button type="button" class="thumb tour-shot" data-full="assets/screenshots/recording-live-translation.png" aria-label="Ampliar vista En vivo y traducción" data-aria-es="Ampliar vista En vivo y traducción" data-aria-en="Expand Live translation view">
+                <img src="assets/screenshots/recording-live-translation.png" alt="Grabación en vivo con traducción instantánea español a inglés y barra de balance de voz" data-alt-es="Grabación en vivo con traducción instantánea español a inglés y barra de balance de voz" data-alt-en="Live recording stage with real-time Spanish to English translation and speaker balance bar" width="750" height="679" loading="lazy">
+              </button>
+            </div>
+            <div id="tour-shot-3" role="tabpanel" aria-labelledby="t-tab-3" hidden>
+              <button type="button" class="thumb tour-shot" data-full="assets/screenshots/insights.png" aria-label="Ampliar vista Insights" data-aria-es="Ampliar vista Insights" data-aria-en="Expand Insights view">
+                <img src="assets/screenshots/insights.png" alt="Vista Insights con distribución de tiempo por participante y ritmo semanal de llamadas" data-alt-es="Vista Insights con distribución de tiempo por participante y ritmo semanal de llamadas" data-alt-en="Insights view showing speaker distribution and weekly meeting cadence" width="750" height="679" loading="lazy">
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
-  <dialog class="lightbox" id="lightbox">
-    <button class="lb-close" type="button" autofocus><span aria-hidden="true">✕</span><span class="lb-label"><span class="es">Cerrar</span><span class="en">Close</span></span></button>
-    <img id="lbImg" src="" alt="">
-  </dialog>
+  <section class="section" id="capabilities" aria-labelledby="caps-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="caps-h">
+          <span class="es">Capacidades locales sobre tu Mac</span>
+          <span class="en">Local capabilities on your Mac</span>
+        </h2>
+      </div>
+      <div class="grid caps-grid">
+        <article class="card card--row">
+          <h3>
+            <span class="es">Audio y traducción por aplicación</span>
+            <span class="en">Per-app audio and live translation</span>
+          </h3>
+          <p>
+            <span class="es">Captura Zoom, Meet o Teams directo en macOS con subtítulos español e inglés al hablar.</span>
+            <span class="en">Captures Zoom, Meet, or Teams directly on macOS with live Spanish and English captions.</span>
+          </p>
+          <div class="panel panel--inset" role="img" aria-label="Tarjeta de audio en vivo con traducción bilingüe" data-aria-es="Tarjeta de audio en vivo con traducción bilingüe" data-aria-en="Live audio card with bilingual translation">
+            <div class="stage">
+              <div class="at-rise fit" style="--fit-max: 300px">
+                <div class="ui ui-panel ui-voice" data-ui="voice" data-ui-still data-ui-opts='{"orb":false}' aria-hidden="true">
+                  <div class="ui-voice__top">
+                    <span class="ui-chip ui-chip--ink">Meet · ES → EN</span>
+                    <span class="ui-spacer"></span>
+                    <span class="ui-voice__time" data-voice-time>02:14</span>
+                  </div>
+                  <div class="ui-voice__orb" data-voice-orb></div>
+                  <div class="ui-voice__who"><span class="ui-voice__name">Portavoz Live</span><span class="ui-voice__with">Marta · Camila</span></div>
+                  <div class="ui-voice__cap" data-voice-cap><span class="es">Cierra el plan Kepler el viernes.</span><span class="en">Lock the Kepler plan by Friday.</span></div>
+                  <div class="ui-voice__bar">
+                    <span class="ui-voice__btn" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><rect x="6" y="2" width="4" height="8" rx="2"/><path d="M3.5 8a4.5 4.5 0 0 0 9 0M8 12.5V14"/></svg></span>
+                    <span class="ui-voice__wave" aria-hidden="true"><i style="--h:4"></i><i style="--h:8"></i><i style="--h:14"></i><i style="--h:10"></i><i style="--h:18"></i><i style="--h:12"></i><i style="--h:20"></i><i style="--h:15"></i><i style="--h:9"></i><i style="--h:16"></i><i style="--h:11"></i><i style="--h:6"></i><i style="--h:13"></i><i style="--h:18"></i><i style="--h:12"></i><i style="--h:7"></i></span>
+                    <span class="ui-voice__btn ui-voice__end" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.2 9.6c3.4-2.6 8.2-2.6 11.6 0l-1.1 1.9-2.5-.9V8.9a7.5 7.5 0 0 0-4.4 0v1.7l-2.5.9z"/></svg></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
 
-  <section id="features">
-    <h2><span class="es">Nativo, local, serio.</span><span class="en">Native, local, serious.</span></h2>
-    <div class="cards">
-      <article>
-        <h3><span class="es">Transcripción en vivo</span><span class="en">Live transcription</span></h3>
-        <p><span class="es">Subtítulos en menos de un segundo sobre el Neural Engine. Cada actor conserva el idioma que habló; la traducción opcional aparece en un riel separado, sin reemplazar el original.</span><span class="en">Captions in under a second on the Neural Engine. Every speaker keeps the language they used; optional live translation appears in a separate rail without replacing the source.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Cada voz, separada</span><span class="en">Every voice, told apart</span></h3>
-        <p><span class="es">Diarización on-device; tus palabras son tuyas por diseño de hardware — el mic y la llamada jamás se mezclan.</span><span class="en">On-device diarization; your words are yours by hardware design — the mic and the call never mix.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Tres motores de resumen locales</span><span class="en">Three local summary engines</span></h3>
-        <p><span class="es">Apple Intelligence, Ollama o el modelo integrado. Decisiones, preguntas abiertas y pendientes con responsable — y crea tus propias estructuras de resumen más allá de las integradas.</span><span class="en">Apple Intelligence, Ollama, or the built-in model. Decisions, open questions and owner-tagged action items — and author your own summary structures beyond the built-in ones.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Tu día en una pantalla</span><span class="en">Your day on one screen</span></h3>
-        <p><span class="es">Agenda con brief y grabación por evento, pendientes abiertos, reuniones por retomar y preguntas de un clic. Sin scroll, sin escribir.</span><span class="en">Agenda with a brief and a recording per event, open to-dos, meetings to pick back up, and one-click questions. No scroll, no typing.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Preparado antes de entrar</span><span class="en">Prepared before you join</span></h3>
-        <p><span class="es">Briefs desde tu calendario con citas verificables, aviso previo a la reunión y grabaciones que nacen con el nombre real del evento.</span><span class="en">Calendar briefs with verifiable citations, a pre-meeting heads-up, and recordings born with the real event name.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Audio de primera clase</span><span class="en">First-class audio</span></h3>
-        <p><span class="es">Player sincronizado, waveform por canal, clips exportables y compresión AAC. <b>Audio claro</b> atenúa el eco del altavoz de forma reversible sin reescribir tu grabación original.</span><span class="en">Synced player, per-channel waveform, exportable clips and AAC compression. <b>Clear playback</b> reversibly suppresses speaker echo without rewriting the original recording.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Pregúntale a tu historial</span><span class="en">Ask your history</span></h3>
-        <p><span class="es">Búsqueda local que entiende tildes, términos equivalentes en español/inglés y similitud semántica. Ask y ⌘K responden con citas que saltan al segundo exacto; MCP abre la misma biblioteca a tus herramientas.</span><span class="en">Local search understands accents, equivalent Spanish/English terms, and semantic similarity. Ask and ⌘K answer with citations that jump to the exact second; MCP opens the same library to your tools.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Recuperación sin perder audio</span><span class="en">Recovery without lost audio</span></h3>
-        <p><span class="es">La reunión y sus canales existen antes del primer byte. Si falla el procesamiento, Portavoz conserva el audio finalizado, explica qué pasó y ofrece un único reintento seguro.</span><span class="en">The meeting and its channels exist before the first byte. If processing fails, Portavoz preserves finalized audio, explains what happened, and offers one safe retry.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Sugerencias, nunca órdenes</span><span class="en">Suggestions, never commands</span></h3>
-        <p><span class="es">Títulos, estructuras y nombres aparecen como preguntas con aplicar o ignorar. Nada cambia solo, y una sugerencia descartada deja de ocupar tu revisión.</span><span class="en">Titles, structures, and names appear as questions you can apply or dismiss. Nothing changes on its own, and an ignored suggestion leaves your review.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Promesas confirmadas, recordatorios privados</span><span class="en">Confirmed promises, private reminders</span></h3>
-        <p><span class="es">Nada se convierte en compromiso hasta que lo confirmas con sus fuentes. Radar reúne el trabajo real y, solo si das permiso, programa avisos locales genéricos para las fechas que tú elegiste. Tocar un aviso vuelve a Radar; abrir Portavoz nunca pide permiso ni consulta en segundo plano.</span><span class="en">Nothing becomes a commitment until you confirm it with its sources. Radar gathers the real work and, only with your permission, schedules generic local alerts for dates you chose. Tapping an alert returns to Radar; opening Portavoz never asks or polls in the background.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Corrige sin borrar el original</span><span class="en">Correct without erasing the original</span></h3>
-        <p><span class="es">Corrige texto o hablante, divide una línea, combina habla adyacente de forma explícita u oculta ruido sin reescribir la grabación aceptada. Todo se puede deshacer y las líneas ocultas siguen disponibles para restaurar.</span><span class="en">Fix text or a speaker, split a line, explicitly merge adjacent speech, or hide noise without rewriting the accepted recording. Every change is undoable, and hidden lines remain available to restore.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Estadísticas que te reflejan</span><span class="en">Insights that reflect you</span></h3>
-        <p><span class="es">Tu ritmo por semana, mes o año; con quién hablas y cuánto (ámbar eres tú); y un espejo opcional al terminar cada reunión — medido, no juzgado.</span><span class="en">Your rhythm by week, month or year; who you talk with and how much (amber is you); and an optional mirror after each meeting — measured, not judged.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Dicta en cualquier app</span><span class="en">Dictate into any app</span></h3>
-        <p><span class="es">Un atajo global (⌥⌘D) transcribe tu voz directo donde escribas — tap para alternar o mantén para walkie-talkie. Nada se guarda.</span><span class="en">A global hotkey (⌥⌘D) transcribes your voice straight into wherever you're typing — tap to toggle or hold to talk. Nothing is stored.</span></p>
-      </article>
-      <article>
-        <h3><span class="es">Vive en la barra de menús</span><span class="en">Lives in the menu bar</span></h3>
-        <p><span class="es">Estado de grabación, un clic para grabar/dictar/preguntar y tu próxima reunión del calendario — con la ventana cerrada.</span><span class="en">Recording state, one-click record/dictate/ask, and your next calendar meeting — with the window closed.</span></p>
-      </article>
+        <article class="card card--row">
+          <h3>
+            <span class="es">Notas Marginalia y voces locales</span>
+            <span class="en">Local speakers and Marginalia notes</span>
+          </h3>
+          <p>
+            <span class="es">Anota en el margen o nombra una voz; resumen, Radar y Preguntar se actualizan al momento.</span>
+            <span class="en">Jot margin notes or label a voice; summaries, Radar items, and Ask update together.</span>
+          </p>
+          <div class="panel panel--inset" role="img" aria-label="Lista de sincronización automática de Marginalia" data-aria-es="Lista de sincronización automática de Marginalia" data-aria-en="Automatic Marginalia update checklist">
+            <div class="stage">
+              <div class="at-corner fit" style="--fit-max: 356px">
+                <div class="ui ui-panel ui-checks" data-ui="checklist" data-ui-loop aria-hidden="true">
+                  <div class="ui-checks__head">
+                    <div class="ui-title">Marginalia · Zephyr</div>
+                    <span class="ui-spacer"></span>
+                    <div class="ui-meta" data-checks-count>2 / 4</div>
+                  </div>
+                  <div class="ui-checks__bar"><i data-checks-bar style="--k:0.5"></i></div>
+                  <ul class="ui-checks__list">
+                    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label"><span class="es">Renombrar S3 a Camila</span><span class="en">Rename S3 to Camila</span></span></li>
+                    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label"><span class="es">Actualizar resumen</span><span class="en">Refresh summary</span></span></li>
+                    <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label"><span class="es">Fijar entrega en Radar</span><span class="en">Pin due date in Radar</span></span></li>
+                    <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label"><span class="es">Guardar en SQLite local</span><span class="en">Save in local SQLite</span></span></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card card--row">
+          <h3>
+            <span class="es">Búsqueda ⌘K y Preguntar local</span>
+            <span class="en">Library search ⌘K and local Ask</span>
+          </h3>
+          <p>
+            <span class="es">Pregunta con Apple Intelligence, Ollama o Qwen3.5 MLX y salta directo al segundo del audio.</span>
+            <span class="en">Query calls via Apple Intelligence, Ollama, or Qwen3.5 MLX and jump to exact clips.</span>
+          </p>
+          <div class="panel panel--inset" role="img" aria-label="Paleta ⌘K local y marcas de tiempo" data-aria-es="Paleta ⌘K local y marcas de tiempo" data-aria-en="Local ⌘K search palette and timestamps">
+            <div class="stage">
+              <div class="at-rise fit" style="--fit-max: 376px">
+                <div class="ui ui-panel ui-search" data-ui="search" data-ui-still aria-hidden="true">
+                  <div class="ui-search__field">
+                    <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+                    <span class="ui-search__q"><span data-search-q>Kepler lab demo</span><i class="ui-search__caret"></i></span>
+                    <kbd class="ui-search__kbd">⌘ K</kbd>
+                  </div>
+                  <div class="ui-search__group">SQLite FTS5 + Accelerate</div>
+                  <ul class="ui-search__list" data-search-list>
+                    <li class="ui-search__row is-sel"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t"><b>Kepler</b> · Camila</span><span class="ui-search__m">03:00</span></li>
+                    <li class="ui-search__row"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t"><b>Lab</b> 40 · Marta</span><span class="ui-search__m">22:54</span></li>
+                    <li class="ui-search__row"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t"><b>Demo</b> · QA</span><span class="ui-search__m">27:10</span></li>
+                  </ul>
+                  <div class="ui-search__foot"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> <span class="es">salto</span><span class="en">jump</span></span><span><kbd>Enter</kbd> <span class="es">abrir</span><span class="en">open</span></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card card--row">
+          <h3>
+            <span class="es">Archivo SQLite y exportaciones en Mac</span>
+            <span class="en">SQLite archive and exports on Mac</span>
+          </h3>
+          <p>
+            <span class="es">Exporta tareas a GitHub, Linear o Gist bajo demanda; tu historial vive en App Support/Portavoz.</span>
+            <span class="en">Export actions to GitHub, Linear, or Gist on request; history stays in App Support/Portavoz.</span>
+          </p>
+          <div class="panel panel--inset" role="img" aria-label="Biblioteca local y exportaciones bajo demanda" data-aria-es="Biblioteca local y exportaciones bajo demanda" data-aria-en="Local SQLite library and on-demand exports">
+            <div class="stage">
+              <div class="at-rise fit" style="--fit-max: 376px">
+                <div class="ui ui-panel ui-apps" data-ui="integrations" data-ui-still aria-hidden="true">
+                  <div class="ui-head">
+                    <div class="ui-title">App Support/Portavoz</div>
+                    <span class="ui-spacer"></span>
+                    <div class="ui-meta" data-apps-count>3 local</div>
+                  </div>
+                  <ul class="ui-apps__list">
+                    <li class="ui-app is-on">
+                      <span class="ui-logo ui-logo--sm"><img src="vendor/kit/ui/icons/md.svg" alt="" width="20" height="20" loading="lazy"></span>
+                      <span class="ui-app__text"><span class="ui-app__name">Markdown · .portavoz</span><span class="ui-app__sub"><span class="es">SQLite y audio en Mac</span><span class="en">SQLite &amp; audio on Mac</span></span></span>
+                      <span class="ui-app__state"><span class="ui-chip ui-app__on">Local</span></span>
+                    </li>
+                    <li class="ui-app is-on">
+                      <span class="ui-logo ui-logo--sm"><img src="vendor/kit/ui/icons/github.svg" alt="" width="20" height="20" loading="lazy"></span>
+                      <span class="ui-app__text"><span class="ui-app__name">GitHub &amp; Gist</span><span class="ui-app__sub"><span class="es">Issues y Gist</span><span class="en">Issues and Gist</span></span></span>
+                      <span class="ui-app__state"><span class="ui-chip ui-app__on"><span class="es">Listo</span><span class="en">Ready</span></span></span>
+                    </li>
+                    <li class="ui-app" data-apps-target>
+                      <span class="ui-logo ui-logo--sm"><img src="vendor/kit/ui/icons/linear.svg" alt="" width="20" height="20" loading="lazy"></span>
+                      <span class="ui-app__text"><span class="ui-app__name">Linear</span><span class="ui-app__sub"><span class="es">Desde Radar</span><span class="en">Radar tasks</span></span></span>
+                      <span class="ui-app__state"><span class="ui-chip ui-app__on"><span class="es">Activo</span><span class="en">Linked</span></span><button class="ui-btn ui-btn--ghost ui-btn--sm ui-app__connect" type="button" tabindex="-1"><span class="ui-spin ui-app__spin" aria-hidden="true"></span><span class="es">Exportar</span><span class="en">Export</span></button></span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
     </div>
   </section>
 
-  <section id="numbers">
-    <h2><span class="es">Medido, no prometido.</span><span class="en">Measured, not promised.</span></h2>
-    <p class="section-lede"><span class="es">En un MacBook Pro M4 Max — cada número es reproducible con el CLI del repo.</span><span class="en">On an M4 Max MacBook Pro — every number is reproducible with the repo's CLI.</span></p>
-    <dl class="ledger">
-      <div><dt><span class="es">Lag de finalización en vivo</span><span class="en">Live finalization lag</span></dt><dd>p95 0.68 s</dd></div>
-      <div><dt><span class="es">En vivo bajo carga batch</span><span class="en">Live under batch load</span></dt><dd>p95 0.53 s</dd></div>
-      <div><dt><span class="es">Re-pase Whisper</span><span class="en">Whisper refine</span></dt><dd>23–42×</dd></div>
-      <div><dt><span class="es">Diarización (muestra AMI)</span><span class="en">Diarization (AMI sample)</span></dt><dd>DER 7.6%</dd></div>
-      <div><dt><span class="es">Drift entre canales · 30 min</span><span class="en">Dual-channel drift · 30 min</span></dt><dd>4 ms</dd></div>
-      <div><dt><span class="es">Búsqueda exacta · 100k segmentos</span><span class="en">Exact search · 100k segments</span></dt><dd>p95 30.99 ms</dd></div>
-      <div><dt><span class="es">Búsqueda semántica · 100k segmentos</span><span class="en">Semantic search · 100k segments</span></dt><dd>p95 90.22 ms</dd></div>
-    </dl>
+  <section class="section statement bg-band bg-bleed bg-tint" id="ownership" data-moment="word-highlight" aria-labelledby="stmt-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="stmt-h">
+          <span class="es">Archivo abierto en Portavoz</span>
+          <span class="en">Open archive in Portavoz</span>
+        </h2>
+      </div>
+      <p class="mo-wh__text" id="stmt-p" data-es-html="Portavoz corre bajo licencia MIT y guarda tu historial en SQLite dentro de <strong>App Support/Portavoz</strong>, exportable como Markdown o paquetes <strong>.portavoz</strong>." data-en-html="Portavoz runs under MIT and saves every meeting in SQLite inside <strong>App Support/Portavoz</strong>, exportable to Markdown or <strong>.portavoz</strong> bundles.">Portavoz corre bajo licencia MIT y guarda tu historial en SQLite dentro de <strong>App Support/Portavoz</strong>, exportable como Markdown o paquetes <strong>.portavoz</strong>.</p>
+    </div>
   </section>
 
-  <section id="privacy">
-    <h2><span class="es">Tu historial jamás es rehén.</span><span class="en">Your history is never hostage.</span></h2>
-    <p class="privacy-body">
-      <span class="es">Sin telemetría por defecto. Sin cuentas. Tus reuniones viven en un SQLite tuyo y salen como Markdown, PDF, SRT, WebVTT o un bundle <code>.portavoz</code>. Los proveedores remotos y la sincronización requieren una decisión explícita; cada reunión conserva un recibo sin contenido de lo que ocurrió. Código abierto MIT: compílalo si no quieres creernos.</span>
-      <span class="en">No telemetry by default. No accounts. Your meetings live in a SQLite file you own and export as Markdown, PDF, SRT, WebVTT, or a <code>.portavoz</code> bundle. Remote providers and sync require an explicit choice; every meeting keeps a content-free receipt of what happened. MIT open source: build it yourself if you'd rather not take our word.</span>
-    </p>
+  <section class="section" id="numbers" aria-labelledby="numbers-h">
+    <div class="wrap grid numbers-grid">
+      <div class="span-5">
+        <div class="section-head">
+          <h2 id="numbers-h">
+            <span class="es">Cifras medidas en Apple Silicon</span>
+            <span class="en">Benchmarks on Apple Silicon</span>
+          </h2>
+        </div>
+        <p class="numbers-meta">MacBook Pro M4 Max · 36 GB · macOS 26</p>
+        <ul class="rows bench-rows">
+          <li>
+            <span class="rows__name">
+              <span class="es">Lag en vivo (p95)</span>
+              <span class="en">Live lag (p95)</span>
+              <small>Parakeet TDT 0.6B v3 (ANE)</small>
+            </span>
+            <span class="rows__value">0.68 s</span>
+          </li>
+          <li>
+            <span class="rows__name">
+              <span class="es">En vivo bajo carga batch</span>
+              <span class="en">Live under batch load</span>
+              <small>Parakeet + WhisperKit</small>
+            </span>
+            <span class="rows__value">0.53 s</span>
+          </li>
+          <li>
+            <span class="rows__name">
+              <span class="es">Re-pase offline</span>
+              <span class="en">Whisper refine</span>
+              <small>Whisper large-v3-turbo</small>
+            </span>
+            <span class="rows__value">23–42×</span>
+          </li>
+          <li>
+            <span class="rows__name">
+              <span class="es">Diarización (AMI)</span>
+              <span class="en">Diarization (AMI)</span>
+              <small>pyannote + WeSpeaker</small>
+            </span>
+            <span class="rows__value">7.6% DER</span>
+          </li>
+          <li>
+            <span class="rows__name">
+              <span class="es">Búsqueda exacta · 100k</span>
+              <span class="en">Exact search · 100k</span>
+              <small>SQLite FTS5 · Ask 66.89 ms</small>
+            </span>
+            <span class="rows__value">30.99 ms</span>
+          </li>
+          <li>
+            <span class="rows__name">
+              <span class="es">Búsqueda semántica · 100k</span>
+              <span class="en">Semantic search · 100k</span>
+              <small>Cosine 512-d · Accelerate</small>
+            </span>
+            <span class="rows__value">90.22 ms</span>
+          </li>
+          <li>
+            <span class="rows__name">
+              <span class="es">Red en ruta local</span>
+              <span class="en">Local path network</span>
+              <small>Hardened Runtime · Notarized</small>
+            </span>
+            <span class="rows__value">0 bytes</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="span-6 start-7">
+        <div class="numbers-panel" role="region" aria-labelledby="pipe-h">
+          <div class="ui pipe-card">
+            <div class="pipe-card__head">
+              <p class="pipe-card__title" id="pipe-h">
+                <span class="es">MacBook Pro M4 Max · Dos planificadores</span>
+                <span class="en">MacBook Pro M4 Max · Dual scheduler</span>
+              </p>
+              <p class="pipe-card__sub">
+                <span class="es">Captura en vivo separada del re-pase batch</span>
+                <span class="en">Live capture isolated from offline refine</span>
+              </p>
+            </div>
+            <ul class="pipe-bars">
+              <li class="pipe-row">
+                <div class="pipe-row__top">
+                  <span class="pipe-row__name"><span class="es">Vivo · Parakeet TDT v3</span><span class="en">Live · Parakeet TDT v3</span></span>
+                  <span class="pipe-row__val is-cobalt">ANE real-time</span>
+                </div>
+                <span class="pipe-track pipe-track--cobalt"><i style="width: 24%"></i></span>
+              </li>
+              <li class="pipe-row">
+                <div class="pipe-row__top">
+                  <span class="pipe-row__name"><span class="es">Re-pase · WhisperKit</span><span class="en">Refine · WhisperKit</span></span>
+                  <span class="pipe-row__val is-madder">23–42× batch</span>
+                </div>
+                <span class="pipe-track pipe-track--madder"><i style="width: 56%"></i></span>
+              </li>
+              <li class="pipe-row">
+                <div class="pipe-row__top">
+                  <span class="pipe-row__name"><span class="es">Voces · pyannote + WeSpeaker</span><span class="en">Speakers · pyannote + WeSpeaker</span></span>
+                  <span class="pipe-row__val is-amber">FluidAudio</span>
+                </div>
+                <span class="pipe-track pipe-track--amber"><i style="width: 34%"></i></span>
+              </li>
+              <li class="pipe-row pipe-row--extra">
+                <div class="pipe-row__top">
+                  <span class="pipe-row__name"><span class="es">Archivo local</span><span class="en">Local store</span></span>
+                  <span class="pipe-row__val is-sage">portavoz.sqlite</span>
+                </div>
+                <span class="pipe-track pipe-track--sage"><i style="width: 72%"></i></span>
+              </li>
+            </ul>
+            <div class="pipe-net">
+              <span class="pipe-net__dot" aria-hidden="true"></span>
+              <span class="es">Hardened Runtime · Sin red por defecto</span>
+              <span class="en">Hardened Runtime · No default network</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 </main>
 
-<footer>
-  <img src="assets/portavoz-icon.svg" alt="" width="22" height="22">
-  <nav>
-    <a href="https://github.com/johnny4young/portavoz">GitHub</a>
-    <a href="https://github.com/johnny4young/portavoz/blob/main/CHANGELOG.md"><span class="es">Novedades</span><span class="en">Changelog</span></a>
-    <a href="https://github.com/johnny4young/portavoz/releases"><span class="es">Descargas</span><span class="en">Releases</span></a>
-    <a href="https://github.com/johnny4young/homebrew-tap">Homebrew tap</a>
-    <a href="https://github.com/johnny4young/portavoz/blob/main/LICENSE">MIT</a>
-  </nav>
+<dialog class="lightbox" id="lightbox" aria-label="Vista ampliada de pantalla" data-aria-es="Vista ampliada de pantalla" data-aria-en="Expanded screenshot view">
+  <button type="button" class="lb-close" autofocus aria-label="Cerrar" data-aria-es="Cerrar" data-aria-en="Close">×</button>
+  <img id="lbImg" src="" alt="" width="750" height="679">
+</dialog>
+
+<footer class="footer closing bg-halo" id="privacy" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="grid close-grid">
+        <div class="span-5 close-main">
+          <div class="section-head">
+            <h2 id="close-h">
+              <span class="es">Tu historial en tu Mac</span>
+              <span class="en">Your history on your Mac</span>
+            </h2>
+          </div>
+          <p class="close-lede">
+            <span class="es">Transcripción, diarización y Preguntar local sobre tu propio archivo SQLite sin cuentas ni nube obligatoria.</span>
+            <span class="en">Local transcription, diarization, and Ask on your own SQLite library with no account or forced cloud.</span>
+          </p>
+          <div class="btn-row">
+            <a class="btn btn--primary" href="https://github.com/johnny4young/portavoz/releases/latest" target="_blank" rel="noopener">
+              <span class="es">Descargar para Mac</span>
+              <span class="en">Download for Mac</span>
+            </a>
+            <a class="btn btn--secondary" href="https://github.com/johnny4young/portavoz" target="_blank" rel="noopener">
+              <span class="es">Ver código MIT</span>
+              <span class="en">Read MIT source</span>
+            </a>
+          </div>
+        </div>
+        <div class="span-6 start-7 close-aside">
+          <ul class="rows close-facts">
+            <li>
+              <span class="rows__name"><span class="es">Almacenamiento</span><span class="en">Storage</span></span>
+              <span class="rows__value"><span class="es">SQLite · App Support</span><span class="en">SQLite · App Support</span></span>
+            </li>
+            <li>
+              <span class="rows__name"><span class="es">Exportación</span><span class="en">Exports</span></span>
+              <span class="rows__value">Markdown · PDF · .portavoz</span>
+            </li>
+            <li>
+              <span class="rows__name"><span class="es">Seguridad</span><span class="en">Security</span></span>
+              <span class="rows__value">Hardened Runtime · Notarized</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-6 stack-5">
+          <a class="nav__logo" href="#top">
+            <img src="assets/portavoz-icon.svg" alt="" width="24" height="24" loading="lazy">
+            <span>portavoz</span>
+          </a>
+          <p class="footer__lede">
+            <span class="es">Asistente nativo de reuniones para macOS. Audio local bajo licencia MIT.</span>
+            <span class="en">Native macOS meeting workspace. On-device audio under MIT.</span>
+          </p>
+        </div>
+        <div class="span-3 footer__col">
+          <h3><span class="es">Producto</span><span class="en">Product</span></h3>
+          <ul>
+            <li><a href="#tour"><span class="es">Cuatro vistas</span><span class="en">Four views</span></a></li>
+            <li><a href="#capabilities"><span class="es">Capacidades</span><span class="en">Capabilities</span></a></li>
+            <li><a href="#numbers"><span class="es">Cifras medidas</span><span class="en">Benchmarks</span></a></li>
+          </ul>
+        </div>
+        <div class="span-3 footer__col">
+          <h3><span class="es">Proyecto</span><span class="en">Project</span></h3>
+          <ul>
+            <li><a href="https://github.com/johnny4young/portavoz/blob/main/CHANGELOG.md" target="_blank" rel="noopener"><span class="es">Novedades</span><span class="en">CHANGELOG.md</span></a></li>
+            <li><a href="https://github.com/johnny4young/portavoz/releases" target="_blank" rel="noopener"><span class="es">Descargas (DMG)</span><span class="en">Releases (DMG)</span></a></li>
+            <li><a href="https://github.com/johnny4young/homebrew-tap" target="_blank" rel="noopener">Homebrew Tap</a></li>
+            <li><a href="https://github.com/johnny4young/portavoz/blob/main/LICENSE" target="_blank" rel="noopener"><span class="es">Licencia MIT</span><span class="en">MIT License</span></a></li>
+            <li><a href="https://github.com/johnny4young/portavoz" target="_blank" rel="noopener">GitHub</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer__legal">
+        <span><span class="es">Portavoz · Licencia MIT · Hardened Runtime</span><span class="en">Portavoz · MIT License · Hardened Runtime</span></span>
+        <span>Apple Silicon · macOS 26+</span>
+      </div>
+    </div>
+  </div>
 </footer>
 
+<script type="module" src="vendor/kit/system.js"></script>
+<script type="module" src="vendor/kit/motion/motion.js"></script>
+<script type="module" src="vendor/kit/layout/layout.js"></script>
 <script>
-  // Language toggle — exactly one language visible at a time (CSS does the
-  // hiding via [data-lang]); persisted so a reload keeps your choice.
-  (function () {
-    var root = document.documentElement;
-    // Persistence is optional: restricted storage must not disable the page.
-    var saved;
-    try { saved = localStorage.getItem("portavoz-lang"); } catch (e) {}
-    if (saved === "en" || saved === "es") {
-      root.setAttribute("data-lang", saved);
-      root.setAttribute("lang", saved);
+(() => {
+  var root = document.documentElement;
+  var stmtP = document.getElementById("stmt-p");
+  var langBtns = document.querySelectorAll(".lang-toggle button");
+  function syncDynamicAria(lang) {
+    if (typeof document.querySelectorAll !== "function") return;
+    document.querySelectorAll("[data-aria-es]").forEach(function (el) {
+      var val = el && el.getAttribute && el.getAttribute(lang === "en" ? "data-aria-en" : "data-aria-es");
+      if (val) el.setAttribute("aria-label", val);
+    });
+    document.querySelectorAll("[data-alt-es]").forEach(function (el) {
+      var val = el && el.getAttribute && el.getAttribute(lang === "en" ? "data-alt-en" : "data-alt-es");
+      if (val) el.setAttribute("alt", val);
+    });
+    document.querySelectorAll(".nav__expand").forEach(function (el) {
+      if (!el || !el.setAttribute) return;
+      el.setAttribute("aria-label", lang === "en" ? "Show section links" : "Mostrar enlaces de sección");
+    });
+    document.querySelectorAll(".ui-pause").forEach(function (el) {
+      if (!el || !el.setAttribute) return;
+      var paused = el.classList && el.classList.contains("is-paused");
+      el.setAttribute("aria-label", lang === "en" ? (paused ? "Play animation" : "Pause animation") : (paused ? "Reanudar animación" : "Pausar animación"));
+    });
+  }
+  function syncStatement(lang) {
+    if (!stmtP || !stmtP.getAttribute) return;
+    var html = stmtP.getAttribute(lang === "en" ? "data-en-html" : "data-es-html");
+    if (!html) return;
+    if (stmtP.querySelector && stmtP.querySelector(".mo-w")) {
+      stmtP.innerHTML = html.replace(/<[^>]+>|[^\s<]+/g, function (tok) {
+        return tok.charAt(0) === "<" ? tok : '<span class="mo-w is-on"><span class="mo-i">' + tok + "</span></span>";
+      });
+    } else {
+      stmtP.innerHTML = html;
     }
-    document.querySelectorAll(".lang-toggle button").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var lang = btn.getAttribute("data-lang-val");
-        root.setAttribute("data-lang", lang);
-        root.setAttribute("lang", lang);
-        try { localStorage.setItem("portavoz-lang", lang); } catch (e) {}
-      });
+  }
+  function syncLang(lang) {
+    root.setAttribute("data-lang", lang);
+    root.setAttribute("lang", lang);
+    langBtns.forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-lang-val") === lang ? "true" : "false");
     });
+    syncStatement(lang);
+    syncDynamicAria(lang);
+    if (typeof document.title === "string") {
+      document.title = lang === "en"
+        ? "portavoz — Local meeting notes and diarization on Mac"
+        : "portavoz — Transcripción y diarización local en tu Mac";
+    }
+  }
+  var saved;
+  try { saved = localStorage.getItem("portavoz-lang"); } catch (e) {}
+  if (saved === "en" || saved === "es") syncLang(saved);
+  else syncLang(root.getAttribute("data-lang") || "es");
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(function () {
+      syncDynamicAria(root.getAttribute("data-lang") || "es");
+    });
+  }
+  langBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var lang = btn.getAttribute("data-lang-val");
+      syncLang(lang);
+      try { localStorage.setItem("portavoz-lang", lang); } catch (e) {}
+    });
+  });
 
-    // Copy the brew command with "copiado ✓ / copied ✓" feedback (1.6 s).
-    var brew = document.getElementById("brew");
-    var hint = brew.querySelector(".brew-hint");
-    // Repeat clicks coalesce through the flag rather than `disabled`, which
-    // would drop keyboard focus from the button mid-copy. aria-busy holds the
-    // live region's announcement until the final outcome is in place.
-    var copying = false;
-    brew.addEventListener("click", async function () {
-      if (copying) return;
-      copying = true;
-      brew.setAttribute("aria-busy", "true");
-      clearTimeout(brew._t);
-      brew.classList.remove("copied");
-      hint.innerHTML = '<span class="es">copiando…</span><span class="en">copying…</span>';
-      try {
-        await navigator.clipboard.writeText(
-          "brew install --cask johnny4young/tap/portavoz"
-        );
-        hint.innerHTML = '<span class="es">copiado ✓</span><span class="en">copied ✓</span>';
-        brew.classList.add("copied");
-        brew._t = setTimeout(function () {
-          hint.innerHTML = '<span class="es">copiar</span><span class="en">copy</span>';
-          brew.classList.remove("copied");
-        }, 1600);
-      } catch (e) {
-        // Keep the command visible and selectable for manual copying.
-        hint.innerHTML = '<span class="es">copia manualmente</span><span class="en">copy manually</span>';
-      } finally {
-        copying = false;
-        brew.setAttribute("aria-busy", "false");
-      }
-    });
+  var brew = document.getElementById("brew");
+  var hint = brew.querySelector(".brew-hint");
+  var copying = false;
+  brew.addEventListener("click", async function () {
+    if (copying) return;
+    copying = true;
+    brew.setAttribute("aria-busy", "true");
+    clearTimeout(brew._t);
+    brew.classList.remove("copied");
+    hint.innerHTML = '<span class="es">copiando…</span><span class="en">copying…</span>';
+    try {
+      await navigator.clipboard.writeText(
+        "brew install --cask johnny4young/tap/portavoz"
+      );
+      hint.innerHTML = '<span class="es">copiado ✓</span><span class="en">copied ✓</span>';
+      brew.classList.add("copied");
+      brew._t = setTimeout(function () {
+        hint.innerHTML = '<span class="es">copiar</span><span class="en">copy</span>';
+        brew.classList.remove("copied");
+      }, 1600);
+    } catch (e) {
+      hint.innerHTML = '<span class="es">copia manualmente</span><span class="en">copy manually</span>';
+    } finally {
+      copying = false;
+      brew.setAttribute("aria-busy", "false");
+    }
+  });
 
-    // Screenshot lightbox: the modal <dialog> owns initial focus, inertness and
-    // Escape. Every close route (✕, backdrop, Escape) refocuses the thumbnail.
-    var lb = document.getElementById("lightbox");
-    var lbImg = document.getElementById("lbImg");
-    var lbLauncher = null;
-    document.querySelectorAll(".thumb").forEach(function (t) {
-      t.addEventListener("click", function () {
-        var alt = t.querySelector("img").getAttribute("alt") || "";
-        lbLauncher = t;
-        lbImg.setAttribute("src", t.getAttribute("data-full"));
-        lbImg.setAttribute("alt", alt);
-        lb.showModal();
-      });
+  var lb = document.getElementById("lightbox");
+  var lbImg = document.getElementById("lbImg");
+  var lbLauncher = null;
+  document.querySelectorAll(".thumb").forEach(function (t) {
+    t.addEventListener("click", function () {
+      var alt = t.querySelector("img").getAttribute("alt") || "";
+      lbLauncher = t;
+      lbImg.setAttribute("src", t.getAttribute("data-full"));
+      lbImg.setAttribute("alt", alt);
+      lb.showModal();
     });
-    lb.addEventListener("click", function (e) {
-      if (e.target !== lbImg) lb.close();
-    });
-    lb.addEventListener("close", function () {
-      lbImg.setAttribute("src", "");
-      if (lbLauncher) lbLauncher.focus();
-      lbLauncher = null;
-    });
-  })();
+  });
+  lb.addEventListener("click", function (e) {
+    if (e.target !== lbImg) lb.close();
+  });
+  lb.addEventListener("close", function () {
+    lbImg.setAttribute("src", "");
+    if (lbLauncher) lbLauncher.focus();
+    lbLauncher = null;
+  });
+})();
 </script>
-
 </body>
 </html>
