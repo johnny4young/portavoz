@@ -101,6 +101,67 @@ extension RecordingController {
         proactiveAssist.dismiss(id)
     }
 
+    func observeLiveProactiveSignal(closedRow: TranscriptSegment?) {
+        guard phase == .recording else { return }
+        let isTyping = !drafts.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let preferredLanguage = AppLanguage.current.locale.language.languageCode?.identifier ?? "en"
+        let context = LiveProactiveSignalContext(
+            closedRow: closedRow,
+            captions: captions,
+            preferredLanguage: preferredLanguage,
+            translationTarget: translationTarget,
+            pendingObjectiveCount: objectives.pending.count,
+            elapsed: max(0, Date().timeIntervalSince(startedAt)),
+            eventEndDate: liveSignals.eventEndDate)
+        liveSignals.observe(
+            apuntadorEnabled: companionEnabled,
+            isTypingNote: isTyping,
+            context: context)
+    }
+
+    func acceptLiveProactiveSignal(_ signal: LiveProactiveSignal) {
+        switch signal.kind {
+        case .commitment:
+            guard !inputPersistence.isSaving, !inputPersistence.hasFailure,
+                  recordingInputWriter != nil else { return }
+            liveSignals.dismiss(signal.id)
+            addContextNote("\(LiveNoteMarker.action.prefix) \(signal.fullText)", at: signal.timestamp)
+        case .decision:
+            guard !inputPersistence.isSaving, !inputPersistence.hasFailure,
+                  recordingInputWriter != nil else { return }
+            liveSignals.dismiss(signal.id)
+            addContextNote("\(LiveNoteMarker.decision.prefix) \(signal.fullText)", at: signal.timestamp)
+        case .languageSwitch:
+            liveSignals.dismiss(signal.id)
+            if let target = signal.suggestedTargetLanguage {
+                translationTarget = target
+            }
+        case .talkBalanceLow, .meetingEndingSoon:
+            liveSignals.dismiss(signal.id)
+            selectedAssistTab = .objectives
+        case .talkBalanceHigh:
+            liveSignals.dismiss(signal.id)
+        }
+    }
+
+    func applyNoteMarker(_ marker: LiveNoteMarker) {
+        guard phase == .recording, !inputPersistence.isSaving, !inputPersistence.hasFailure else { return }
+        let trimmed = drafts.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let parsed = LiveNoteMarker.parse(trimmed) {
+            if parsed.body.isEmpty {
+                drafts.note = "\(marker.prefix) "
+            } else {
+                addContextNote("\(marker.prefix) \(parsed.body)", expectedDraft: trimmed)
+            }
+            return
+        }
+        if trimmed.isEmpty {
+            drafts.note = "\(marker.prefix) "
+        } else {
+            addContextNote("\(marker.prefix) \(trimmed)", expectedDraft: trimmed)
+        }
+    }
+
     func addObjective(_ text: String) {
         addObjectives([text])
     }

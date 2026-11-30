@@ -132,6 +132,12 @@ actor AppUpcomingEventSource: StandingPreMeetingBriefEventSource {
         return CalendarAttendeeSource().nextEvent()
     }
 
+    func upcomingEvents() -> [UpcomingEvent] {
+        if usesTemporaryStore { return seededEvent.map { [$0] } ?? [] }
+        guard !CalendarAttendeeSource.accessUndetermined else { return [] }
+        return CalendarAttendeeSource().upcomingEvents()
+    }
+
     func upcomingEvent(matching identifier: String) throws -> UpcomingEvent? {
         if usesTemporaryStore {
             if simulatedReconciliationCancellationCount > 0 {

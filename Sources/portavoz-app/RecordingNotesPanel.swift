@@ -6,50 +6,92 @@ import SwiftUI
 /// intent — expanded with facts and marked as yours (▸).
 ///
 /// The field sits under every assist tab, so a note never waits for a tab
-/// switch; the Notes tab lists what was taken and the running summary.
+/// switch; quick marker pills stamp structured decisions, actions and questions.
 struct RecordingNoteField: View {
     @Bindable var controller: RecordingController
+    var showsQuickMarkers = true
+    var enableShortcuts = true
 
     var body: some View {
         let isDraftEmpty = controller.drafts.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "pencil")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.ink3)
-                .accessibilityHidden(true)
-            TextField("", text: $controller.drafts.note, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12.5))
-                .lineLimit(1...3)
-                .onSubmit(add)
-                .accessibilityLabel(L10n.text("Add a note…"))
-                .accessibilityIdentifier("recording-note-field")
-                .overlay(alignment: .topLeading) {
-                    if isDraftEmpty {
-                        RecordingNotePlaceholder(startedAt: controller.startedAt)
-                    }
-                }
-            if !isDraftEmpty {
-                Button(action: add) {
-                    Image(systemName: "arrow.up.circle.fill").imageScale(.medium)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(PVDesign.accent)
-                .help(L10n.text("Add note (⏎)"))
-                .accessibilityLabel(L10n.text("Add note (⏎)"))
-                .accessibilityIdentifier("recording-note-add")
+        VStack(alignment: .leading, spacing: 6) {
+            if showsQuickMarkers {
+                markerBar
             }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "pencil")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.ink3)
+                    .accessibilityHidden(true)
+                TextField("", text: $controller.drafts.note, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+                    .lineLimit(1...3)
+                    .onSubmit(add)
+                    .accessibilityLabel(L10n.text("Add a note…"))
+                    .accessibilityIdentifier("recording-note-field")
+                    .overlay(alignment: .topLeading) {
+                        if isDraftEmpty {
+                            RecordingNotePlaceholder(startedAt: controller.startedAt)
+                        }
+                    }
+                if !isDraftEmpty {
+                    Button(action: add) {
+                        Image(systemName: "arrow.up.circle.fill").imageScale(.medium)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(PVDesign.accent)
+                    .help(L10n.text("Add note (⏎)"))
+                    .accessibilityLabel(L10n.text("Add note (⏎)"))
+                    .accessibilityIdentifier("recording-note-add")
+                }
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 9)
+            .frame(minHeight: 34)
+            .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 9)
-        .frame(minHeight: 34)
-        .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
         .disabled(controller.inputPersistence.isSaving || controller.inputPersistence.hasFailure)
+    }
+
+    private var markerBar: some View {
+        HStack(spacing: 6) {
+            ForEach(LiveNoteMarker.allCases) { marker in
+                markerButton(marker)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recording-note-markers")
+    }
+
+    @ViewBuilder
+    private func markerButton(_ marker: LiveNoteMarker) -> some View {
+        let button = Button {
+            controller.applyNoteMarker(marker)
+        } label: {
+            Label(marker.shortLabel, systemImage: marker.symbol)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(PVDesign.ink2)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(PVDesign.line, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(marker.accessibilityIdentifier)
+        .help(L10n.format("Mark as %@", marker.shortLabel))
+
+        if enableShortcuts {
+            button.keyboardShortcut(marker.shortcutKey, modifiers: [.control, .shift])
+        } else {
+            button
+        }
     }
 
     private func add() {
         let note = controller.drafts.note.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !note.isEmpty else { return }
+        if let parsed = LiveNoteMarker.parse(note), parsed.body.isEmpty { return }
         controller.addContextNote(note)
     }
 }
@@ -73,53 +115,85 @@ private struct RecordingNotePlaceholder: View {
     }
 }
 
-/// The Notes tab: your notes, newest first, then the running summary.
+/// The Summary tab: the rolling live summary promoted out of Notes so it stays
+/// one click away throughout the call.
+struct RecordingLiveSummaryPanel: View {
+    let controller: RecordingController
+
+    var body: some View {
+        if let markdown = controller.liveSummary {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    MarkdownText(text: markdown)
+                        .font(.callout)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("recording-live-summary")
+            }
+        } else {
+            RecordingAssistEmptyState(
+                symbol: "doc.text",
+                message: L10n.text(
+                    "Live highlights update here as the conversation progresses."))
+        }
+    }
+}
+
+/// The Notes tab: your anchored notes, newest first.
 struct RecordingNotesPanel: View {
     @Bindable var controller: RecordingController
 
     var body: some View {
-        if controller.contextItems.isEmpty && controller.liveSummary == nil {
+        if controller.contextItems.isEmpty {
             RecordingAssistEmptyState(
                 symbol: "square.and.pencil",
                 message: L10n.text(
                     "They guide the final summary: they are expanded with facts and marked as yours (▸)."))
         } else {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if !controller.contextItems.isEmpty {
-                        LazyVStack(alignment: .leading, spacing: 6) {
-                            // Newest first — the note you just took is right there.
-                            ForEach(controller.contextItems.reversed()) { item in
-                                note(item)
-                            }
-                        }
-                        .accessibilityIdentifier("recording-notes-list")
-                    }
-                    if let markdown = controller.liveSummary {
-                        VStack(alignment: .leading, spacing: 6) {
-                            PVCardCaption(text: L10n.text("Summary"), tint: PVDesign.ink3)
-                            MarkdownText(text: markdown)
-                                .font(.callout)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("recording-live-summary")
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    // Newest first — the note you just took is right there.
+                    ForEach(controller.contextItems.reversed()) { item in
+                        note(item)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("recording-notes-list")
             }
         }
     }
 
     private func note(_ item: ContextItem) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("▸").foregroundStyle(PVDesign.youInk)
+        let parsed = LiveNoteMarker.parse(item.content)
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let parsed {
+                Image(systemName: parsed.marker.symbol)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(PVDesign.youInk)
+                    .accessibilityHidden(true)
+            } else {
+                Text("▸").foregroundStyle(PVDesign.youInk)
+            }
             Text(ClockFormat.mmss(item.timestamp))
                 .font(PVFont.timeCode(.caption2))
                 .foregroundStyle(.ink3)
-            Text(item.content)
-                .font(.callout)
-                .textSelection(.enabled)
+            if let parsed {
+                Text(parsed.marker.shortLabel)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(PVDesign.youInk)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(PVDesign.youInk.opacity(0.12), in: Capsule())
+                Text(parsed.body.isEmpty ? item.content : parsed.body)
+                    .font(.callout)
+                    .textSelection(.enabled)
+            } else {
+                Text(item.content)
+                    .font(.callout)
+                    .textSelection(.enabled)
+            }
             Spacer(minLength: 2)
             Button {
                 controller.removeContextItem(item.id)

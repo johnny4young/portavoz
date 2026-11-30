@@ -64,6 +64,74 @@ final class ActiveCallNudgeTests: XCTestCase {
         defaults.set(false, forKey: ActiveCallNudgePreferences.enabledKey)
         XCTAssertFalse(ActiveCallNudgePreferences.isEnabled(in: defaults))
     }
+
+    func testCalendarMatcherFindsOngoingOrImminentEventAndRejectsDistantOnes() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let ongoing = UpcomingEvent(
+            id: "ongoing",
+            title: "Architecture Review",
+            startDate: now.addingTimeInterval(-15 * 60),
+            attendees: ["Ana"],
+            endDate: now.addingTimeInterval(45 * 60))
+        let later = UpcomingEvent(
+            id: "later",
+            title: "Afternoon Sync",
+            startDate: now.addingTimeInterval(30 * 60),
+            attendees: ["Luis"],
+            endDate: now.addingTimeInterval(60 * 60))
+        let past = UpcomingEvent(
+            id: "past",
+            title: "Morning Standup",
+            startDate: now.addingTimeInterval(-90 * 60),
+            attendees: ["Marta"],
+            endDate: now.addingTimeInterval(-60 * 60))
+
+        let allDay = UpcomingEvent(
+            id: "all-day",
+            title: "Out of Office",
+            startDate: now.addingTimeInterval(-4 * 3_600),
+            attendees: [],
+            endDate: now.addingTimeInterval(20 * 3_600))
+
+        XCTAssertEqual(
+            ActiveCallCalendarMatcher.matchingEvent(in: [past, later, allDay, ongoing], at: now)?.id,
+            "ongoing")
+        XCTAssertNil(ActiveCallCalendarMatcher.matchingEvent(in: [past, later, allDay], at: now))
+
+        let imminent = UpcomingEvent(
+            id: "imminent",
+            title: "Design Sync",
+            startDate: now.addingTimeInterval(6 * 60),
+            attendees: [],
+            endDate: now.addingTimeInterval(36 * 60))
+        XCTAssertEqual(
+            ActiveCallCalendarMatcher.matchingEvent(in: [ongoing, imminent], at: now)?.id,
+            "ongoing",
+            "prefers an event currently in progress over an upcoming one")
+        XCTAssertEqual(
+            ActiveCallCalendarMatcher.matchingEvent(in: [past, later, imminent], at: now)?.id,
+            "imminent")
+    }
+
+    func testLiveNoteMarkerParsesTaggedNotesCleanly() {
+        let decision = LiveNoteMarker.parse("[Decision] Use WAL mode")
+        XCTAssertEqual(decision?.marker, .decision)
+        XCTAssertEqual(decision?.body, "Use WAL mode")
+
+        let multiline = LiveNoteMarker.parse("[Decision]\nUse WAL mode")
+        XCTAssertEqual(multiline?.marker, .decision)
+        XCTAssertEqual(multiline?.body, "Use WAL mode")
+
+        let action = LiveNoteMarker.parse("[Action] Send RFC tomorrow")
+        XCTAssertEqual(action?.marker, .action)
+        XCTAssertEqual(action?.body, "Send RFC tomorrow")
+
+        let bare = LiveNoteMarker.parse("[Question]")
+        XCTAssertEqual(bare?.marker, .question)
+        XCTAssertEqual(bare?.body, "")
+
+        XCTAssertNil(LiveNoteMarker.parse("Plain meeting note"))
+    }
 }
 
 @MainActor

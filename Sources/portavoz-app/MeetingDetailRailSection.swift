@@ -12,7 +12,7 @@ enum MeetingDetailRailTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .marginalia: L10n.text("Marginalia")
+        case .marginalia: L10n.text("Notes & Chapters")
         case .apuntador: L10n.text("Apuntador")
         case .people: L10n.text("People")
         }
@@ -70,8 +70,8 @@ struct MeetingDetailRailSection: View {
     }
 
     private var tabBar: some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 14) {
+        HStack(spacing: 0) {
+            HStack(spacing: 10) {
                 ForEach(MeetingDetailRailTab.allCases) { tab in
                     tabButton(tab)
                 }
@@ -87,7 +87,7 @@ struct MeetingDetailRailSection: View {
     /// Text tabs; the chosen one is ink with a hairline under it.
     private func tabButton(_ tab: MeetingDetailRailTab) -> some View {
         let selected = tab == values.selectedTab
-        let count = tab == .people ? values.people.count : 0
+        let count = badgeCount(for: tab)
         return Button {
             actions.selectTab(tab)
         } label: {
@@ -117,6 +117,17 @@ struct MeetingDetailRailSection: View {
         .accessibilityValue(count > 0 ? Text(count, format: .number) : Text(verbatim: ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("detail-rail-tab-\(tab.rawValue)")
+    }
+
+    private func badgeCount(for tab: MeetingDetailRailTab) -> Int {
+        switch tab {
+        case .marginalia:
+            values.chapters.count + values.notes.notes.contextItems.count
+        case .apuntador:
+            values.companionCards.count
+        case .people:
+            values.people.count
+        }
     }
 
     @ViewBuilder

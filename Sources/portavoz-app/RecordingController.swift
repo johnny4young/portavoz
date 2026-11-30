@@ -70,6 +70,7 @@ final class RecordingController {
     /// Explicit per-recording proactive help. Its deterministic cards are
     /// source-closed, inert, throttled, and independently pausable.
     let proactiveAssist = RecordingProactiveAssistModel()
+    let liveSignals: RecordingProactiveSignalModel
     /// The user's notes during the meeting (D28): intent for the summary.
     /// Notes enter summary input only after their canonical rows commit.
     private(set) var contextItems: [ContextItem] = [] {
@@ -99,6 +100,7 @@ final class RecordingController {
             // disabling it must cancel any pending speculative detection.
             if !companionEnabled {
                 cancelCompanionGeneration()
+                liveSignals.dismiss()
             }
             armTurnEndpointDeadline()
         }
@@ -255,6 +257,7 @@ final class RecordingController {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        liveSignals = RecordingProactiveSignalModel(defaults: defaults)
         companionEnabled = defaults.bool(forKey: "companionEnabled")
         liveVoices.connect { [weak self] in self?.liveVoiceSource() }
     }
@@ -280,6 +283,7 @@ final class RecordingController {
         companionArtifactsByCardID = [:]
         companionTerminalRuns = []
         proactiveAssist.reset()
+        liveSignals.reset()
         liveVoices.reset()
         contextItems = []
         drafts = RecordingDrafts()
@@ -310,6 +314,7 @@ final class RecordingController {
         guard canStart(services: services) else { return }
 
         resetForRecordingStart()
+        liveSignals.eventEndDate = event?.endDate
         self.services = services
         phase = .preparing
         let (diarizerStream, diarizerFeed) = AsyncStream.makeStream(
@@ -349,6 +354,7 @@ final class RecordingController {
         nextQuestion.dismiss()
         interviewAssist.reset()
         proactiveAssist.reset()
+        liveSignals.reset()
         objectives.reset()
         liveVoices.reset()
         liveDiarizerFeed?.finish()
@@ -1235,17 +1241,24 @@ extension RecordingController {
         companionArtifactsByCardID[id] = nil
     }
 
-    /// Adds a typed note anchored to the current moment of the recording.
-    func addContextNote(_ text: String, kind: ContextItem.Kind = .note) {
+    /// Adds a typed note anchored to `timestamp` (or the current moment).
+    func addContextNote(
+        _ text: String,
+        kind: ContextItem.Kind = .note,
+        at timestamp: TimeInterval? = nil,
+        expectedDraft: String? = nil
+    ) {
         let content = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty, phase == .recording, let writer = recordingInputWriter else { return }
-        let item = ContextItem(meetingID: meetingID, kind: kind, content: content,
-                               timestamp: max(0, Date().timeIntervalSince(startedAt)))
+        if let parsed = LiveNoteMarker.parse(content), parsed.body.isEmpty { return }
+        let anchor = max(0, timestamp ?? Date().timeIntervalSince(startedAt))
+        let item = ContextItem(meetingID: meetingID, kind: kind, content: content, timestamp: anchor)
+        let matchDraft = expectedDraft ?? content
         inputPersistence.enqueue(text: content) { [weak self] in
             try await writer.execute(meetingID: item.meetingID, items: [item])
             guard let self else { return }
             self.contextItems.append(item)
-            if self.drafts.note.trimmingCharacters(in: .whitespacesAndNewlines) == content {
+            if self.drafts.note.trimmingCharacters(in: .whitespacesAndNewlines) == matchDraft {
                 self.drafts.note = ""
             }
             self.requestLiveSummaryRefresh()

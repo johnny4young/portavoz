@@ -71,6 +71,57 @@
         }
       }
     },
+    "%@ min left · %@ open objectives": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ min left · %@ open objectives"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quedan %@ min · %@ objetivos abiertos"
+          }
+        }
+      }
+    },
+    "%@ min left · %d open objectives": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ min left · %d open objectives"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quedan %@ min · %d objetivos abiertos"
+          }
+        }
+      }
+    },
+    "%@ min left · 1 open objective": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ min left · 1 open objective"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quedan %@ min · 1 objetivo abierto"
+          }
+        }
+      }
+    },
     "%@ owns it": {
       "localizations": {
         "es": {
@@ -97,6 +148,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lo dijo %@ y es suyo"
+          }
+        }
+      }
+    },
+    "%@ · Record call?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Record call?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · ¿Grabar llamada?"
           }
         }
       }
@@ -3282,6 +3350,40 @@
         }
       }
     },
+    "Commitment detected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commitment detected"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compromiso detectado"
+          }
+        }
+      }
+    },
+    "Commitment detected · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commitment detected · %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compromiso detectado · %@"
+          }
+        }
+      }
+    },
     "Commitment reminder": {
       "localizations": {
         "es": {
@@ -3428,6 +3530,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conciso"
+          }
+        }
+      }
+    },
+    "Configure answer engine": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure answer engine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurar motor de respuestas"
           }
         }
       }
@@ -4858,6 +4977,23 @@
         }
       }
     },
+    "Decision detected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decision detected"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisión detectada"
+          }
+        }
+      }
+    },
     "Decisions": {
       "localizations": {
         "es": {
@@ -5277,6 +5413,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descartar sugerencia de persona"
+          }
+        }
+      }
+    },
+    "Dismiss signal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss signal"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar aviso"
           }
         }
       }
@@ -5894,6 +6047,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "English"
+          }
+        }
+      }
+    },
+    "English speech detected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English speech detected"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se detectó inglés"
           }
         }
       }
@@ -7615,6 +7785,23 @@
         }
       }
     },
+    "Language change detected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language change detected"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se detectó cambio de idioma"
+          }
+        }
+      }
+    },
     "Language · menu bar · calendar · talk time": {
       "localizations": {
         "es": {
@@ -7875,6 +8062,57 @@
         }
       }
     },
+    "Listening quietly · %@ open objectives": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening quietly · %@ open objectives"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchando en silencio · %@ objetivos abiertos"
+          }
+        }
+      }
+    },
+    "Listening quietly · %d open objectives": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening quietly · %d open objectives"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchando en silencio · %d objetivos abiertos"
+          }
+        }
+      }
+    },
+    "Listening quietly · 1 open objective": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listening quietly · 1 open objective"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchando en silencio · 1 objetivo abierto"
+          }
+        }
+      }
+    },
     "Listening…": {
       "localizations": {
         "es": {
@@ -7931,6 +8169,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Los subtítulos en vivo se detuvieron antes de tiempo y el audio guardado no tiene habla utilizable, así que solo se conservaron las líneas parciales. Tu audio y tus notas están a salvo en esta reunión."
+          }
+        }
+      }
+    },
+    "Live highlights update here as the conversation progresses.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live highlights update here as the conversation progresses."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los puntos clave en vivo se actualizan aquí mientras avanza la conversación."
           }
         }
       }
@@ -8195,6 +8450,40 @@
         }
       }
     },
+    "Mark action": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark action"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar acción"
+          }
+        }
+      }
+    },
+    "Mark as %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar como %@"
+          }
+        }
+      }
+    },
     "Mark clip end": {
       "localizations": {
         "es": {
@@ -8231,6 +8520,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marcar el inicio del clip en la posición actual"
+          }
+        }
+      }
+    },
+    "Mark decision": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark decision"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar decisión"
           }
         }
       }
@@ -8571,6 +8877,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Míos"
+          }
+        }
+      }
+    },
+    "Mini-panel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mini-panel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minipanel"
           }
         }
       }
@@ -9732,6 +10055,23 @@
         }
       }
     },
+    "Notes & Chapters": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes & Chapters"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notas y capítulos"
+          }
+        }
+      }
+    },
     "Notes · %d": {
       "localizations": {
         "es": {
@@ -10712,6 +11052,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pausar todas las acciones"
+          }
+        }
+      }
+    },
+    "Pause live signals": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause live signals"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar señales en vivo"
           }
         }
       }
@@ -11876,6 +12233,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Calidad"
+          }
+        }
+      }
+    },
+    "Question": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Question"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pregunta"
           }
         }
       }
@@ -13176,6 +13550,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resultados"
+          }
+        }
+      }
+    },
+    "Resume live signals": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume live signals"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reanudar señales en vivo"
           }
         }
       }
@@ -14852,6 +15243,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Español"
+          }
+        }
+      }
+    },
+    "Spanish speech detected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spanish speech detected"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se detectó español"
           }
         }
       }
@@ -17383,6 +17791,23 @@
         }
       }
     },
+    "Translate live": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate live"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traducir en vivo"
+          }
+        }
+      }
+    },
     "Translating a transcript": {
       "localizations": {
         "es": {
@@ -17489,6 +17914,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Activar"
+          }
+        }
+      }
+    },
+    "Turn on Apuntador": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on Apuntador"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activar Apuntador"
+          }
+        }
+      }
+    },
+    "Turn on live captions translation?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on live captions translation?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Activar traducción en vivo?"
           }
         }
       }
@@ -17809,6 +18268,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verificando el contexto de origen…"
+          }
+        }
+      }
+    },
+    "View objectives": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View objectives"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver objetivos"
           }
         }
       }
@@ -18416,6 +18892,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lo dijiste tú y es tuyo"
+          }
+        }
+      }
+    },
+    "You spoke %@%% recently — room to invite others": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You spoke %@%% recently — room to invite others"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hablaste %@%% recientemente — espacio para invitar a otros"
           }
         }
       }

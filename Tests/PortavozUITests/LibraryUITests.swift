@@ -726,7 +726,7 @@ final class LibraryUITests: PortavozUITestCase {
                 "without an answer engine Apuntador must show an honest question-only card")
             XCTAssertTrue(ready ? transcriptVisible : transcript.waitForExistenceFast(timeout: 8))
         }
-        try app.openAssistTab("notes")
+        try app.openAssistTab("summary")
         let liveSummary = app.control(withIdentifier: "recording-live-summary")
         let expectedLiveHighlights = UITestLocale.environmentLocale == "es"
             ? "Puntos clave en vivo"

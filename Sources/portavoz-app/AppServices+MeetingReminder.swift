@@ -13,13 +13,21 @@ extension AppServices {
 
     /// Routes a floating prompt's Record click, reopening the library window
     /// when it was closed.
-    func presentRecording(for event: UpcomingEvent?) {
+    func presentRecording(for event: UpcomingEvent?, startInHUD: Bool = false) {
+        pendingRecordingStartInHUD = startInHUD
         pendingRoute = .recording(event)
         if let openMainWindow = palette.openMainWindow {
             openMainWindow()
         } else {
             NSApp.activate(ignoringOtherApps: true)
         }
+    }
+
+    /// Best-effort no-prompt lookup for an ongoing calendar event matching an
+    /// active call detected passively via Core Audio.
+    func matchingActiveCalendarEvent(at now: Date = Date()) async -> UpcomingEvent? {
+        let events = await upcomingEventSource.upcomingEvents()
+        return ActiveCallCalendarMatcher.matchingEvent(in: events, at: now)
     }
 
     func nextMeetingReminder(

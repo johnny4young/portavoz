@@ -17,8 +17,8 @@ enum RecordingAssistLayout {
     /// The captions' 42 pt top fade plus one clear caption row: what a short
     /// window keeps before the assist floor gives way.
     static let compactCaptionsHeight: CGFloat = 76
-    /// The tabs, the focus card, a usable list and the note field under every tab.
-    static let minimumAssistHeight: CGFloat = 212
+    /// The tabs, the focus card, a usable list and the note field with markers.
+    static let minimumAssistHeight: CGFloat = 238
     /// Pointer target for the divider; the visible capsule is thinner.
     static let dividerHeight: CGFloat = 14
     /// One keyboard or VoiceOver step on the divider.
@@ -72,11 +72,12 @@ enum RecordingAssistLayout {
     }
 }
 
-/// The assist area keeps three tabs: Apuntador (questions, interview and
-/// proactive signals), Objectives, and Notes with the running summary. The
-/// focus slot under the tabs lifts urgent cards (D504).
+/// The assist area keeps four tabs: Apuntador (questions, interview and
+/// proactive signals), Summary (rolling live highlights), Objectives, and
+/// Notes. The focus slot under the tabs lifts urgent cards (D504).
 enum RecordingAssistTab: String, CaseIterable, Identifiable, Sendable {
     case companion
+    case summary
     case objectives
     case notes
 
@@ -85,6 +86,7 @@ enum RecordingAssistTab: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .companion: L10n.text("Apuntador")
+        case .summary: L10n.text("Summary")
         case .objectives: L10n.text("Objectives")
         case .notes: L10n.text("Notes")
         }

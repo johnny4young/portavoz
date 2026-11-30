@@ -66,6 +66,60 @@ extension AppServices {
             gateway: dataEgressGateway)
     }
 
+    /// Local Ollama or embedded MLX answerer for Apuntador when Apple
+    /// Intelligence is unavailable. Never touches remote endpoints.
+    func localCompanionAnswerer() async -> (any LocalCompanionAnswering)? {
+        guard !usesTemporaryMeetingStore else { return nil }
+        switch summaryEngine {
+        case .appleOnDevice:
+            return nil
+        case .ollama:
+            guard let ollamaModel, await OllamaService.isRunning() else { return nil }
+            return OllamaService.companionAnswerer(
+                model: ollamaModel,
+                gateway: dataEgressGateway)
+        case .mlx:
+            guard let directory = await modelLifecycle.installation(
+                for: ModelCatalog.mlxQwen35)?.directory
+            else { return nil }
+            return makeMLXCompanionAnswerer(
+                modelDirectory: directory,
+                priority: .interactive,
+                workloadClass: .liveInteractive)
+        }
+    }
+
+    /// Bounded past-meeting FTS snippets to ground live Apuntador answers in
+    /// prior decisions and discussions without mutating current-meeting evidence.
+    func pastMeetingPassagesForCompanion(
+        question: String,
+        excluding meetingID: MeetingID
+    ) async -> [RAGPassage] {
+        guard !usesTemporaryMeetingStore else { return [] }
+        let keywords = question
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count >= 4 }
+            .prefix(8)
+            .joined(separator: " ")
+        guard !keywords.isEmpty else { return [] }
+        let hits = (try? await store.search(keywords, limit: 6, requireAll: false)) ?? []
+        var passages: [RAGPassage] = []
+        passages.reserveCapacity(3)
+        for hit in hits where hit.meetingID != meetingID {
+            let clean = hit.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard !clean.isEmpty else { continue }
+            let bounded = clean.count > 260 ? String(clean.prefix(257)) + "..." : clean
+            passages.append(RAGPassage(
+                segmentID: hit.segmentID,
+                meetingID: hit.meetingID,
+                meetingTitle: hit.meetingTitle,
+                timestamp: hit.startTime,
+                text: bounded))
+            if passages.count == 3 { break }
+        }
+        return passages
+    }
+
     /// Refines the already-published deterministic rolling checkpoint with
     /// the explicitly selected local engine. Unavailable assets return nil;
     /// provider failures and cancellation remain errors so the controller can

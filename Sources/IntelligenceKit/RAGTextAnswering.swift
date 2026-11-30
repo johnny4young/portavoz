@@ -507,6 +507,21 @@ public struct OpenAICompatibleRAGClient: Sendable {
         dataClassification: DataEgressClassification = .meetingAnswerMaterial,
         maximumResponseTokens: Int = RAGAnswerPrompt.maximumResponseTokens
     ) async throws -> String {
+        try await complete(
+            system: system,
+            user: user,
+            meetingID: nil,
+            dataClassification: dataClassification,
+            maximumResponseTokens: maximumResponseTokens)
+    }
+
+    public func complete(
+        system: String,
+        user: String,
+        meetingID: MeetingID?,
+        dataClassification: DataEgressClassification = .meetingAnswerMaterial,
+        maximumResponseTokens: Int = RAGAnswerPrompt.maximumResponseTokens
+    ) async throws -> String {
         let request = try OpenAICompatibleChatCodec.urlRequest(
             endpoint: endpoint,
             model: model,
@@ -521,7 +536,7 @@ public struct OpenAICompatibleRAGClient: Sendable {
             operation: .askAnswerGeneration,
             destination: destination,
             dataClassification: dataClassification,
-            meetingID: nil,
+            meetingID: meetingID,
             consentSource: consentSource,
             providerDisclosure: DataEgressProviderDisclosure(
                 providerID: endpoint.host ?? "Ollama",

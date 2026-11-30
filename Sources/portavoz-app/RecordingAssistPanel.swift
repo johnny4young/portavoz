@@ -37,6 +37,7 @@ struct RecordingAssistPanel: View {
     /// Owned here so switching tabs does not reset what the user opened.
     @State private var presentations: [UUID: CompanionCardPresentation] = [:]
     @State private var companionUnread = RecordingAssistUnread()
+    @State private var summaryUpdatedUnread = false
 
     private var tab: RecordingAssistTab { controller.selectedAssistTab }
 
@@ -71,8 +72,18 @@ struct RecordingAssistPanel: View {
             presentations = presentations.filter { ids.contains($0.key) }
         }
         .onChange(of: tab) { _, current in
-            guard current == .companion else { return }
-            companionUnread.markSeen(companionIDs)
+            if current == .companion {
+                companionUnread.markSeen(companionIDs)
+            } else if current == .summary {
+                summaryUpdatedUnread = false
+            }
+        }
+        .onChange(of: controller.liveSummary) { _, updated in
+            if updated == nil {
+                summaryUpdatedUnread = false
+            } else if tab != .summary {
+                summaryUpdatedUnread = true
+            }
         }
         // Without this the container identifier propagates onto every leaf
         // and shadows the inner ones, so the focus card becomes unaddressable.
@@ -191,14 +202,14 @@ private struct RecordingAskedYouHeader: View {
 
 private extension RecordingAssistPanel {
     var tabBar: some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 14) {
+        HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach(RecordingAssistTab.allCases) { candidate in
                     tabButton(candidate)
                 }
             }
             .pvArrowKeySelection(RecordingAssistTab.allCases, selection: tab) { controller.selectedAssistTab = $0 }
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
             ViewThatFits(in: .horizontal) {
                 apuntadorChip(compact: false)
                 apuntadorChip(compact: true)
@@ -214,6 +225,8 @@ private extension RecordingAssistPanel {
             turnOn: { controller.companionEnabled = true },
             turnOff: { controller.companionEnabled = false },
             openSettings: openApuntadorSettings,
+            proactiveSignalsEnabled: controller.liveSignals.isEnabled,
+            setProactiveSignalsEnabled: { controller.liveSignals.isEnabled = $0 },
             compact: compact)
     }
 
@@ -222,6 +235,7 @@ private extension RecordingAssistPanel {
         let badge = candidate == .companion
             ? companionUnread.count(in: companionIDs)
             : 0
+        let showsSummaryDot = candidate == .summary && summaryUpdatedUnread
         return Button {
             controller.selectedAssistTab = candidate
         } label: {
@@ -234,6 +248,11 @@ private extension RecordingAssistPanel {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(PVDesign.ink, in: Capsule())
+                } else if showsSummaryDot {
+                    Circle()
+                        .fill(PVDesign.green)
+                        .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
                 }
             }
             .lineLimit(1)
@@ -250,6 +269,7 @@ private extension RecordingAssistPanel {
         .pvSegmentButton()
         .foregroundStyle(isActive ? AnyShapeStyle(PVDesign.ink) : AnyShapeStyle(.ink3))
         .accessibilityIdentifier("recording-assist-tab-\(candidate.rawValue)")
+        .accessibilityValue(showsSummaryDot ? L10n.text("Updated") : "")
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
@@ -275,6 +295,8 @@ private extension RecordingAssistPanel {
         switch tab {
         case .companion:
             unifiedApuntadorTab
+        case .summary:
+            RecordingLiveSummaryPanel(controller: controller)
         case .objectives:
             objectivesScroller
         case .notes:
@@ -308,7 +330,10 @@ private extension RecordingAssistPanel {
                         controller: controller,
                         presentations: $presentations,
                         focused: focusedCardID,
-                        emptyMessage: apuntadorState.explanation)
+                        emptyMessage: apuntadorState.explanation,
+                        apuntadorState: apuntadorState,
+                        onTurnOn: { controller.companionEnabled = true },
+                        onOpenSettings: openApuntadorSettings)
                 }
                 .padding(.vertical, 2)
             }
@@ -318,7 +343,10 @@ private extension RecordingAssistPanel {
                 controller: controller,
                 presentations: $presentations,
                 focused: focusedCardID,
-                emptyMessage: apuntadorState.explanation)
+                emptyMessage: apuntadorState.explanation,
+                apuntadorState: apuntadorState,
+                onTurnOn: { controller.companionEnabled = true },
+                onOpenSettings: openApuntadorSettings)
         }
     }
 }

@@ -105,6 +105,14 @@ public enum OllamaService {
             consentSource: .summaryEngineSettings)
     }
 
+    /// A local Apuntador answerer pinned to loopback Ollama (no cloud egress).
+    public static func companionAnswerer(
+        model: String,
+        gateway: any DataEgressGateway
+    ) -> OllamaCompanionAnswerer {
+        OllamaCompanionAnswerer(model: model, gateway: gateway)
+    }
+
     /// Stable identity used by both the summary material cache and durable
     /// operation fingerprints. It mirrors the provider's endpoint-host/model
     /// identity instead of inventing a second Ollama-specific key.

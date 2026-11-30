@@ -43,6 +43,7 @@ extension RecordingController {
         defer { if closed.channel != .microphone { applyLiveSpeakerHints() } }
         requestLiveSummaryRefresh()
         observeProactiveAssist()
+        observeLiveProactiveSignal(closedRow: closed)
         guard TurnEndpointPolicy.shouldDetect(
             after: speculativeTurnMark,
             rowID: closed.id,
@@ -138,6 +139,13 @@ extension RecordingController {
                 // the injected client is nil and Companion remains on-device.
                 let companion = ProviderNeutralProvenanceCompanion(
                     byok: await services.companionBYOKClient(),
+                    localAnswerer: await services.localCompanionAnswerer(),
+                    priorContextProvider: { [weak services] question, meetingID in
+                        guard let services else { return [] }
+                        return await services.pastMeetingPassagesForCompanion(
+                            question: question,
+                            excluding: meetingID)
+                    },
                     egressConsentSource: .companionBYOKSettings,
                     allowsFoundationModelChallenger: services.appleSummaryAvailable)
                 return await companion.generate(request)
