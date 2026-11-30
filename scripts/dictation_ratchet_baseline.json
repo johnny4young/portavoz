@@ -68,7 +68,6 @@
     "scripts/repository_hygiene.test.mjs": 3,
     "scripts/ui_test_catalog.py": 8,
     "scripts/ui_test_scope.py": 10,
-    "scripts/xctest_class_seconds.json": 1,
-    "site/index.html": 4
+    "scripts/xctest_class_seconds.json": 1
   }
 }

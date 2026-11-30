@@ -67,4 +67,14 @@ rm -f \
 	assets/screenshots/recording-companion.png \
 	site/assets/screenshots/recording-companion.png
 
+command -v cwebp >/dev/null 2>&1 || {
+	printf '✗ cwebp is required to refresh site/assets/screenshots/*.webp (brew install webp)\n' >&2
+	exit 1
+}
+for screenshot in today meeting-detail recording-live-translation insights; do
+	cwebp -resize 1048 0 -q 88 -m 6 "site/assets/screenshots/$screenshot.png" -o "site/assets/screenshots/$screenshot.webp" >/dev/null
+	cwebp -resize 640 0 -q 88 -m 6 "site/assets/screenshots/$screenshot.png" -o "site/assets/screenshots/$screenshot-640.webp" >/dev/null
+	printf '✓ site/assets/screenshots/%s.webp (+ -640.webp)\n' "$screenshot"
+done
+
 printf '✓ public screenshots regenerated from disposable XCUITest fixtures\n'
