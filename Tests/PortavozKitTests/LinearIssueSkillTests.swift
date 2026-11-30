@@ -7,7 +7,7 @@ import XCTest
 
 final class LinearIssueSkillTests: XCTestCase {
     func testLinearTeamIDValidationRejectsMalformedInput() {
-        XCTAssertNotNil(LinearTeamID("ENG-1"))
+        XCTAssertNotNil(LinearTeamID("team-alpha"))
         XCTAssertNotNil(LinearTeamID("123e4567-e89b-12d3-a456-426614174000"))
         XCTAssertEqual(LinearTeamID("  TEAM_42  ")?.rawValue, "TEAM_42")
         XCTAssertNil(LinearTeamID(""))
@@ -71,9 +71,9 @@ final class LinearIssueSkillTests: XCTestCase {
 
     func testLinearExporterPublishExactDraftAndRejectNonLinearURLs() async throws {
         let gateway = LinearCapturingGateway(
-            responseJSON: #"{"data":{"issueCreate":{"success":true,"issue":{"url":"https://linear.app/acme/issue/ENG-99"}}}}"#)
+            responseJSON: #"{"data":{"issueCreate":{"success":true,"issue":{"url":"https://linear.app/acme/issue/DEMO-99"}}}}"#)
         let exporter = LinearExporter(
-            teamID: "ENG-TEAM",
+            teamID: "TEAM-DEMO",
             token: "lin_api_secret",
             gateway: gateway)
         let meetingID = MeetingID()
@@ -83,7 +83,7 @@ final class LinearIssueSkillTests: XCTestCase {
             description: "Reviewed body with [00:42] Ana excerpt.",
             meetingID: meetingID)
 
-        XCTAssertEqual(url.absoluteString, "https://linear.app/acme/issue/ENG-99")
+        XCTAssertEqual(url.absoluteString, "https://linear.app/acme/issue/DEMO-99")
         let captured = await gateway.lastRequest()
         XCTAssertEqual(captured?.metadata.operation, .createLinearIssue)
         XCTAssertEqual(captured?.metadata.consentSource, .explicitLinearIssuePublish)
