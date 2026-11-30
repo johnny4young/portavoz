@@ -5,12 +5,15 @@ import PortavozCore
 
 enum AppMeetingDocumentError: Error, LocalizedError {
     case missingGitHubToken
+    case missingLinearToken
     case unexpectedResult
 
     var errorDescription: String? {
         switch self {
         case .missingGitHubToken:
             "Configure your GitHub token in Settings (⌘,) first."
+        case .missingLinearToken:
+            "Configure your Linear API key first."
         case .unexpectedResult:
             "The meeting document could not be prepared."
         }

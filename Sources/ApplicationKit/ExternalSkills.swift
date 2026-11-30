@@ -9,7 +9,8 @@ public enum ExternalSkills {
         [
             EmailRecapDraftSkill.definition,
             SecretGistPublishSkill.definition,
-            GitHubIssueCreateSkill.definition
+            GitHubIssueCreateSkill.definition,
+            LinearIssueCreateSkill.definition
         ]
     }
 

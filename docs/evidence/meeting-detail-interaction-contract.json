@@ -546,6 +546,12 @@
     {
       "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
       "category": "control",
+      "source": "Button(\"Create Linear issue\") {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
+      "category": "control",
       "source": "Button(\"Dismiss\", role: .destructive) {",
       "occurrences": 1
     },
@@ -565,7 +571,7 @@
       "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(",
-      "occurrences": 1
+      "occurrences": 2
     },
     {
       "path": "Sources/portavoz-app/MeetingActionItemsView.swift",
@@ -1162,6 +1168,12 @@
       "occurrences": 1
     },
     {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Skills.swift",
+      "category": "presentation",
+      "source": "flow.sheet = .linearIssueSkill",
+      "occurrences": 1
+    },
+    {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator.swift",
       "category": "navigation",
       "source": "NSWorkspace.shared.open(url)",
@@ -1417,7 +1429,7 @@
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "presentation",
       "source": "flow.sheet = nil",
-      "occurrences": 3
+      "occurrences": 4
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",

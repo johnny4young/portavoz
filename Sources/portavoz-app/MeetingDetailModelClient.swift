@@ -83,6 +83,16 @@ protocol MeetingDetailModelClient: AnyObject {
         proposalID: UUID,
         proposedAt: Date
     ) async throws -> MeetingDetailSkillExecutionResult
+    func prepareMeetingDetailLinearIssueDraft(
+        _ request: PrepareLinearIssueDraftRequest
+    ) async throws -> LinearIssueDraft
+    func performMeetingDetailLinearIssue(
+        _ draft: LinearIssueDraft,
+        proposalID: UUID,
+        proposedAt: Date
+    ) async throws -> MeetingDetailSkillExecutionResult
+    func hasLinearToken() async -> Bool
+    func saveLinearToken(_ token: String) async throws
     func dismissMeetingDetailSkillOffer(_ offer: MeetingSkillOffer) async throws
     func deleteMeetingDetailCompanionCard(_ id: UUID) async throws
     func deleteMeetingDetail(_ id: MeetingID) async throws
@@ -127,4 +137,24 @@ protocol MeetingDetailModelClient: AnyObject {
     ) async throws -> ManageMeetingVoiceMemoryResult
     func requestMeetingDetailSearchReindex()
     func requestMeetingDetailMemoryGraphReindex()
+}
+
+extension MeetingDetailModelClient {
+    func prepareMeetingDetailLinearIssueDraft(
+        _ request: PrepareLinearIssueDraftRequest
+    ) async throws -> LinearIssueDraft {
+        throw LinearIssueSkillError.citationsUnavailable
+    }
+
+    func performMeetingDetailLinearIssue(
+        _ draft: LinearIssueDraft,
+        proposalID: UUID,
+        proposedAt: Date
+    ) async throws -> MeetingDetailSkillExecutionResult {
+        throw LinearIssueSkillError.invalidDraft
+    }
+
+    func hasLinearToken() async -> Bool { true }
+
+    func saveLinearToken(_ token: String) async throws {}
 }

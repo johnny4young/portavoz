@@ -52,6 +52,9 @@ public enum SkillCatalogue {
             availability: .available),
         SkillCatalogueEntry(
             definition: GitHubIssueCreateSkill.definition,
+            availability: .available),
+        SkillCatalogueEntry(
+            definition: LinearIssueCreateSkill.definition,
             availability: .available)
     ]
 }

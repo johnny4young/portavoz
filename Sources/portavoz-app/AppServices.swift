@@ -158,6 +158,8 @@ final class AppServices {
     /// Whole-library export state outlives Settings windows so closing a pane
     /// cannot cancel publication or start a competing backup.
     let libraryMarkdownBackup: LibraryMarkdownBackupModel
+    /// Opt-in background Markdown vault sync for Obsidian / Logseq folders.
+    let markdownVaultAutoSync: MarkdownVaultAutoSyncModel
     /// Process-scoped opt-in CloudKit policy and wakeup owner. The XCUITest
     /// composition is an explicit in-memory fake and production construction
     /// remains CKContainer-free until prior consent or Enable.
@@ -388,6 +390,9 @@ final class AppServices {
             telemetry: workloadTelemetry, captureState: resourceCaptureState)
         libraryMarkdownBackup = Self.makeLibraryMarkdownBackupModel(
             store: store, captureState: resourceCaptureState, usesTemporaryStore: usesTemporaryStore)
+        markdownVaultAutoSync = MarkdownVaultAutoSyncModel(
+            store: store,
+            usesTemporaryStore: usesTemporaryStore)
         spotlightIndexer = SpotlightIndexer(
             store: store,
             enabled: !usesTemporaryStore && SpotlightIndexer.indexingAvailable,
@@ -572,7 +577,9 @@ final class AppServices {
         }
         mlxDownloaded = true
     }
+}
 
+extension AppServices {
     func deleteMLXModel() async throws {
         guard mlxRuntimeLoad == nil else {
             throw MLXRuntimeError.modelInUse
@@ -584,9 +591,7 @@ final class AppServices {
         try await modelLifecycle.remove(ModelCatalog.mlxQwen35)
         mlxDownloaded = false
     }
-}
 
-extension AppServices {
     static func makeModelStore(usesTemporaryStore: Bool) -> ModelStore {
         let identifier = Bundle.main.bundleIdentifier ?? "app.portavoz.mac.unbundled"
         let consumer = ModelStore.Consumer(

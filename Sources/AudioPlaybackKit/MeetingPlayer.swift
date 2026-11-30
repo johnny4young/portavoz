@@ -153,7 +153,9 @@ public final class MeetingPlayer {
     /// Builds a player mixing every existing channel file. Returns nil when
     /// none is readable (e.g. audio deleted by the retention policy).
     public static func make(channelFiles: [URL]) async -> MeetingPlayer? {
-        let existing = channelFiles.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let existing = await Task.detached(priority: .userInitiated) {
+            channelFiles.filter { FileManager.default.fileExists(atPath: $0.path) }
+        }.value
         guard !existing.isEmpty else { return nil }
         guard let mixed = await MeetingAudioComposition.make(channelFiles: existing) else {
             return nil

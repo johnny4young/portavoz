@@ -64,7 +64,8 @@ final class LocalSkillsTests: XCTestCase {
         XCTAssertEqual(ExternalSkills.definitions, [
             EmailRecapDraftSkill.definition,
             SecretGistPublishSkill.definition,
-            GitHubIssueCreateSkill.definition
+            GitHubIssueCreateSkill.definition,
+            LinearIssueCreateSkill.definition
         ])
         for definition in ExternalSkills.definitions {
             XCTAssertTrue(definition.isValid, definition.id)

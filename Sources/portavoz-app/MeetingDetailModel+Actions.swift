@@ -16,6 +16,12 @@ extension MeetingDetailModel {
         let proposedAt: Date
     }
 
+    struct LinearIssueExecutionContext {
+        let draft: LinearIssueDraft
+        let proposalID: UUID
+        let proposedAt: Date
+    }
+
     enum CommitmentAction {
         case confirm(ConfirmMeetingCommitmentRequest)
         case review(ReviewMeetingCommitmentRequest)
@@ -45,6 +51,7 @@ extension MeetingDetailModel {
         case retractDecisionTopic(DecisionTopicLinkRetraction)
         case performSkill(MeetingSkillOffer, SkillExecutionContext)
         case performGitHubIssue(GitHubIssueExecutionContext)
+        case performLinearIssue(LinearIssueExecutionContext)
         case dismissSkillOffer(MeetingSkillOffer)
     }
 
@@ -67,6 +74,7 @@ extension MeetingDetailModel {
         case loadDecisionConfirmations
         case loadSkillOffers
         case prepareGitHubIssue(PrepareGitHubIssueDraftRequest)
+        case prepareLinearIssue(PrepareLinearIssueDraftRequest)
     }
 
     enum AudioAction {
@@ -217,6 +225,24 @@ extension MeetingDetailModel {
             .review(.preparation(.prepareGitHubIssue(request)))
         }
 
+        static func performLinearIssue(
+            _ draft: LinearIssueDraft,
+            proposalID: UUID,
+            proposedAt: Date
+        ) -> Self {
+            .content(.artifact(.performLinearIssue(
+                LinearIssueExecutionContext(
+                    draft: draft,
+                    proposalID: proposalID,
+                    proposedAt: proposedAt))))
+        }
+
+        static func prepareLinearIssue(
+            _ request: PrepareLinearIssueDraftRequest
+        ) -> Self {
+            .review(.preparation(.prepareLinearIssue(request)))
+        }
+
         static var loadSkillOffers: Self {
             .review(.preparation(.loadSkillOffers))
         }
@@ -294,6 +320,9 @@ extension MeetingDetailModel {
         case gitHubIssuePrepared(GitHubIssueDraft)
         case gitHubIssuePerformed(outputURL: URL?)
         case gitHubIssueOutcomeUnknown(message: String, outputURL: URL?)
+        case linearIssuePrepared(LinearIssueDraft)
+        case linearIssuePerformed(outputURL: URL?)
+        case linearIssueOutcomeUnknown(message: String, outputURL: URL?)
         case meetingDeleted(MeetingID)
         case documentPrepared(PreparedMeetingDocument)
         case gistPublished(URL)

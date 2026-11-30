@@ -13,7 +13,7 @@ struct CommandLineToolSection: View {
             Text(L10n.text(Self.explanationKey))
                 .font(.caption)
                 .foregroundStyle(.ink3)
-                .onAppear { model.refresh() }
+                .task { await model.refreshAsync() }
             if model.toolAvailable {
                 installRow
                 commandRows
@@ -37,15 +37,17 @@ struct CommandLineToolSection: View {
             Spacer()
             switch model.state {
             case .installed:
-                Button("Remove", role: .destructive) { model.remove() }
+                Button("Remove", role: .destructive) { Task { await model.removeAsync() } }
+                    .disabled(model.isUpdating)
                     .accessibilityIdentifier("settings-cli-remove")
             case .notInstalled, .linkedElsewhere:
                 Button(model.state == .notInstalled ? "Install…" : "Replace link…") { confirmingInstall = true }
+                    .disabled(model.isUpdating)
                     .accessibilityIdentifier("settings-cli-install")
                     .confirmationDialog(
                         "Install the command-line tool?", isPresented: $confirmingInstall, titleVisibility: .visible
                     ) {
-                        Button("Install") { model.install() }
+                        Button("Install") { Task { await model.installAsync() } }
                             .accessibilityIdentifier("settings-cli-install-confirm")
                     } message: {
                         Text(L10n.text(Self.confirmationKey))

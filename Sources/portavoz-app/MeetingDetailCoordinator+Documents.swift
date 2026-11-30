@@ -81,6 +81,7 @@ extension MeetingDetailCoordinator {
             },
             setActionItem: setActionItem,
             createGitHubIssue: openGitHubIssueSkill,
+            createLinearIssue: openLinearIssueSkill,
             focusEvidence: focusEvidence,
             setClaimFeedback: { claimID, feedback in
                 let effect = await model.send(.setSummaryClaimFeedback(claimID, feedback))

@@ -54,6 +54,60 @@ extension MeetingDetailCoordinator {
         }
     }
 
+    func hasLinearToken() async -> Bool {
+        await model.hasLinearToken()
+    }
+
+    func saveLinearToken(_ token: String) async throws {
+        try await model.saveLinearToken(token)
+    }
+
+    func openLinearIssueSkill(_ item: ActionItem) {
+        flow.linearIssueTarget = MeetingDetailFlowState.LinearIssueTarget(
+            meetingID: meetingID,
+            actionItemID: item.id,
+            actionItemText: item.text)
+        flow.sheet = .linearIssueSkill
+    }
+
+    func prepareLinearIssueSkill(
+        _ target: MeetingDetailFlowState.LinearIssueTarget,
+        teamID: String
+    ) async -> MeetingDetailFlowState.LinearIssueDraftResult {
+        let effect = await model.send(.prepareLinearIssue(
+            PrepareLinearIssueDraftRequest(
+                meetingID: target.meetingID,
+                actionItemID: target.actionItemID,
+                teamID: teamID)))
+        guard case .linearIssuePrepared(let draft) = effect else {
+            return .failed(model.state.lastActionError ?? L10n.text(
+                "The issue draft could not be prepared."))
+        }
+        return .prepared(draft)
+    }
+
+    func confirmLinearIssueSkill(
+        _ draft: LinearIssueDraft,
+        proposalID: UUID,
+        proposedAt: Date
+    ) async -> MeetingDetailFlowState.LinearIssueConfirmationResult {
+        let effect = await model.send(.performLinearIssue(
+            draft,
+            proposalID: proposalID,
+            proposedAt: proposedAt))
+        switch effect {
+        case .linearIssuePerformed(let outputURL):
+            return .published(outputURL)
+        case .linearIssueOutcomeUnknown(let message, let outputURL):
+            return .outcomeUnknown(
+                outputURL: outputURL,
+                message: message)
+        default:
+            return .failed(model.state.lastActionError ?? L10n.text(
+                "The issue could not be created. Nothing left Portavoz."))
+        }
+    }
+
     func openSkillOffer(
         _ offer: MeetingSkillOffer,
         detail: MeetingReviewReadModel

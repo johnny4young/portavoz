@@ -54,7 +54,9 @@ struct SupportDiagnosticsSection: View {
                     exporting = false
                     return
                 }
-                try data.write(to: destination, options: .atomic)
+                try await Task.detached(priority: .userInitiated) {
+                    try data.write(to: destination, options: .atomic)
+                }.value
                 status = L10n.text("Support file saved — no meeting content included.")
             } catch {
                 status = L10n.text("Could not create the support file. Try again.")

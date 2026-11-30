@@ -57,6 +57,12 @@ final class PostCaptureProcessingSupervisor {
         services: AppServices
     ) async {
         drainTask = nil
+        if result.durableStateChanged, result.processedJobCount > 0 {
+            Task { @MainActor [weak services] in
+                guard let services else { return }
+                await services.markdownVaultAutoSync.syncRecentCompletedMeetings()
+            }
+        }
         let claimFailed = result.issues.contains { $0.stage == .claim }
         failedClaims = claimFailed ? failedClaims + 1 : 0
         if rerunRequested {

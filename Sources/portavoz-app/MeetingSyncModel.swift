@@ -328,6 +328,7 @@ final class LifecycleMeetingSyncClient: MeetingSyncModelClient {
     private let transportRoot: URL
     private let lifecycleFactory: @MainActor () throws -> CloudMeetingSyncLifecycle
     private var lifecycle: CloudMeetingSyncLifecycle?
+    private var isRemoving = false
 
     init(
         transportRoot: URL,
@@ -377,8 +378,17 @@ final class LifecycleMeetingSyncClient: MeetingSyncModelClient {
         if let lifecycle {
             return await lifecycle.removeThisDevice()
         }
+        guard !isRemoving else { return .failed(.transportStateUnavailable) }
+        isRemoving = true
+        defer { isRemoving = false }
         do {
-            try? FileManager.default.removeItem(at: transportRoot)
+            let root = transportRoot
+            await Task.detached(priority: .utility) {
+                try? FileManager.default.removeItem(at: root)
+            }.value
+            if let existing = lifecycle {
+                return await existing.currentStatus()
+            }
             lifecycle = try lifecycleFactory()
             return await lifecycle?.currentStatus() ?? .failed(.transportStateUnavailable)
         } catch {

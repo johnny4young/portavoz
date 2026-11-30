@@ -79,6 +79,7 @@ struct MeetingGeneratedDocumentActions {
     let dismissThinSuggestion: @MainActor () -> Void
     let setActionItem: @MainActor (ActionItem, Bool) -> Void
     let createGitHubIssue: @MainActor (ActionItem) -> Void
+    let createLinearIssue: @MainActor (ActionItem) -> Void
     let focusEvidence: @MainActor (TranscriptSegment) -> Void
     let setClaimFeedback:
         @MainActor (SummaryClaimID, SummaryClaimFeedback?) async -> Bool

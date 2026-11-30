@@ -595,6 +595,11 @@ private extension SkillsSettingsSection {
                 // Keep this as one literal so localization validation sees it.
                 // swiftlint:disable:next line_length
                 "Creates one cited GitHub issue from a pending action item after you review the repository and exact body.")
+        case LinearIssueCreateSkill.id:
+            L10n.text(
+                // Keep this as one literal so localization validation sees it.
+                // swiftlint:disable:next line_length
+                "Creates one cited Linear issue from a pending action item after you review the team ID and exact description.")
         case MeetingPackageExportSkill.id:
             L10n.text("Writes a text-only package to the destination you approve.")
         case ReminderDraftSkill.id:
@@ -612,6 +617,7 @@ private extension SkillsSettingsSection {
         case EmailRecapDraftSkill.id: "envelope.open"
         case SecretGistPublishSkill.id: "chevron.left.forwardslash.chevron.right"
         case GitHubIssueCreateSkill.id: "ladybug"
+        case LinearIssueCreateSkill.id: "square.stack.3d.up"
         case MeetingPackageExportSkill.id: "shippingbox"
         case ReminderDraftSkill.id: "checklist"
         case PreMeetingBriefSkill.id: "calendar.badge.clock"

@@ -392,7 +392,11 @@ The implemented application workflows include:
   same cancellation-aware failure boundary as attribution;
 - relational `.portavoz` bundle import and read-consistent bundle export;
 - read-consistent staged whole-library Markdown backup with typed partial
-  results and capture checkpoints;
+  results and capture checkpoints, plus opt-in atomic Markdown vault auto-sync
+  (`MarkdownVaultExporter`) preserving user notes outside managed markers;
+- review-first external issue creation for both GitHub (`GitHubIssueCreateSkill`)
+  and Linear (`LinearIssueCreateSkill`), verifying exact citations and
+  idempotency before Keychain credentials or egress receipts;
 - reviewable refinement and revision-fenced acceptance;
 - pre-capture recording reservation and failure reconciliation;
 - audio-first stop, durable processing admission, and terminal recovery state;
