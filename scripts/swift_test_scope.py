@@ -2,9 +2,11 @@
 """Select the Swift test classes a pull request can affect.
 
 A diff confined to documentation, the website, CI configuration or tooling cannot
-change compiled code, but Swift tests that read repository files can still fail on it.
-Such a diff runs only the classes whose sources read the checkout; any other
-diff, or anything this policy cannot read, runs the complete suite.
+change compiled code, so it runs only the classes whose sources read the checkout.
+A diff confined to `Sources/portavoz-app/` or `Tests/PortavozAppTests/` (plus any
+contract-only paths) runs `PortavozAppTests` and the `PortavozKitTests` classes
+that read checkout files. Any other diff, or anything this policy cannot read,
+runs the complete suite.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = ("Tests/PortavozKitTests", "Tests/PortavozAppTests")
 CONTRACT_ONLY_PREFIXES = ("docs/", "site/", "Tests/Tooling/", ".github/", "scripts/")
 CONTRACT_ONLY_FILES = frozenset({"LICENSE", "Makefile"})
+APP_ONLY_PREFIXES = ("Sources/portavoz-app/", "Tests/PortavozAppTests/")
 # These decide how the Swift suite builds or runs, so changing one needs the whole suite.
 RUNS_THE_SUITE = frozenset({
     ".github/workflows/ci.yml",
@@ -46,9 +49,13 @@ def contract_only(path: str) -> bool:
     return "/" not in path and path.endswith(".md")
 
 
-def reading_classes(root: Path) -> list[str]:
+def app_only(path: str) -> bool:
+    return contract_only(path) or path.startswith(APP_ONLY_PREFIXES)
+
+
+def reading_classes(root: Path, targets: tuple[str, ...] = TESTS) -> list[str]:
     names: set[str] = set()
-    for source in sorted(source for tests in TESTS for source in (root / tests).rglob("*.swift")):
+    for source in sorted(source for tests in targets for source in (root / tests).rglob("*.swift")):
         text = source.read_text(encoding="utf-8")
         if READS_CHECKOUT.search(text):
             names.update(name for name in DECLARATION.findall(text) if name.endswith("Tests"))
@@ -59,10 +66,16 @@ def reading_classes(root: Path) -> list[str]:
 
 def selection(root: Path, changed: list[str]) -> str:
     """An anchored class filter, or an empty string for the complete suite."""
-    if not changed or not all(contract_only(path) for path in changed):
+    if not changed:
         return ""
-    alternatives = "|".join(re.escape(name) for name in reading_classes(root))
-    return f"^{MODULE}\\.({alternatives})/"
+    if all(contract_only(path) for path in changed):
+        alternatives = "|".join(re.escape(name) for name in reading_classes(root))
+        return f"^{MODULE}\\.({alternatives})/"
+    if all(app_only(path) for path in changed):
+        alternatives = "|".join(
+            re.escape(name) for name in reading_classes(root, targets=("Tests/PortavozKitTests",)))
+        return f"^(PortavozAppTests\\.|PortavozKitTests\\.({alternatives})/)"
+    return ""
 
 
 def changed_files(root: Path, base: str, head: str) -> list[str]:

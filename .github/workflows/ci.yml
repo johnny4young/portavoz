@@ -267,6 +267,12 @@ jobs:
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
 
+      - name: Cache checksum-pinned XcodeGen 2.46.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/portavoz-xcodegen/xcodegen.zip
+          key: xcodegen-zip-2.46.0-4d9e34b62172d645
+
       - name: Install checksum-pinned XcodeGen 2.46.0
         run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
 
@@ -324,6 +330,12 @@ jobs:
 
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
+
+      - name: Cache checksum-pinned XcodeGen 2.46.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/portavoz-xcodegen/xcodegen.zip
+          key: xcodegen-zip-2.46.0-4d9e34b62172d645
 
       - name: Install checksum-pinned XcodeGen 2.46.0
         run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
@@ -624,6 +636,12 @@ jobs:
           package-manager-cache: false
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
+      - name: Cache checksum-pinned XcodeGen 2.46.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/portavoz-xcodegen/xcodegen.zip
+          key: xcodegen-zip-2.46.0-4d9e34b62172d645
+
       - name: Install checksum-pinned XcodeGen 2.46.0
         run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
       - name: Collect six fresh-app review measurements

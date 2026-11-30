@@ -30,7 +30,10 @@ public enum TranscriptFormatter {
 
     /// Maximum character budget reserved for user notes in the final guided
     /// pass so long notes condense before sharing the 4,096-token window.
-    public static let onDeviceNotesBudget = 1200
+    public static let onDeviceNotesBudget = 1600
+
+    /// Per-note character cap shared across local summary providers.
+    public static let onDevicePerNoteLimit = 180
 
     /// Finite floor for retrying a map chunk after the framework reports a
     /// context overflow. A failure at this size propagates instead of looping.

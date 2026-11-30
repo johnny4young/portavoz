@@ -46,7 +46,13 @@ export function buildLogDigest(log) {
   const clean = log.replace(/\x1b\[[0-9;]*m/g, '');
   const cache = CACHE_PATTERNS.find(([, pattern]) => pattern.test(clean))?.[0] ?? 'unknown';
   const scope = SWIFT_SCOPE.exec(clean);
-  return {cache, coverage: scope === null ? 'unknown' : scope[1].trim() ? 'contract-only' : 'full'};
+  const scopeValue = scope === null ? null : scope[1].trim();
+  const coverage = scopeValue === null
+    ? 'unknown'
+    : !scopeValue
+      ? 'full'
+      : scopeValue.startsWith('^(PortavozAppTests\\.') ? 'app-only' : 'contract-only';
+  return {cache, coverage};
 }
 
 export function exemptFromChanges(changes) {

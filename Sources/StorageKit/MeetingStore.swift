@@ -292,17 +292,24 @@ public final class MeetingStore: Sendable {
         }
     }
 
-    /// Ephemeral store for tests and previews.
+    /// Ephemeral store for tests and previews. Clones a single process-wide
+    /// pre-migrated SQLite template via `sqlite3_backup` so tests avoid
+    /// replaying every schema migration per instance.
     public static func inMemory() throws -> MeetingStore {
         let queue = try DatabaseQueue(
             configuration: Self.databaseConfiguration(busyTimeout: Self.defaultBusyTimeout))
-        return try MeetingStore(database: queue)
+        try MeetingStoreInMemoryTemplate.shared.clone(into: queue)
+        try queue.write { db in
+            try db.execute(
+                sql: "UPDATE privacyReceiptCoverage SET trackingStartedAt = ? WHERE id = ?",
+                arguments: [Date(), "meeting-content-egress"])
+        }
+        return MeetingStore(preMigratedDatabase: queue)
     }
 
-    private init(database: any DatabaseWriter) throws {
-        self.database = database
+    private init(preMigratedDatabase: any DatabaseWriter) {
+        self.database = preMigratedDatabase
         self.semanticVectorCache = SemanticVectorPackCache()
-        try StorageSchema.migrator().migrate(database)
     }
 
     /// Releases the transient packed semantic vector cache without touching SQLite rows.
@@ -318,6 +325,28 @@ public final class MeetingStore: Sendable {
             try database.execute(sql: "PRAGMA busy_timeout = \(busyMilliseconds)")
         }
         return configuration
+    }
+
+    /// One lazily migrated empty in-memory database per process, copied into
+    /// each `MeetingStore.inMemory()` via SQLite's online backup API.
+    private final class MeetingStoreInMemoryTemplate: @unchecked Sendable {
+        static let shared = MeetingStoreInMemoryTemplate()
+
+        private let lock = NSLock()
+        private var template: DatabaseQueue?
+
+        func clone(into destination: DatabaseQueue) throws {
+            let source = try lock.withLock { () -> DatabaseQueue in
+                if let existing = template { return existing }
+                let fresh = try DatabaseQueue(
+                    configuration: MeetingStore.databaseConfiguration(
+                        busyTimeout: MeetingStore.defaultBusyTimeout))
+                try StorageSchema.migrator().migrate(fresh)
+                template = fresh
+                return fresh
+            }
+            try source.backup(to: destination)
+        }
     }
 
     // MARK: - Meetings

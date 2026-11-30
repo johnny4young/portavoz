@@ -369,7 +369,10 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
 
         // D28: the user's notes ride the FINAL pass as intent; their size
         // comes out of the material budget so the guided pass fits 4,096 tokens.
-        let effectiveNotes = PromptFactory.notesBlock(request.contextItems)
+        let effectiveNotes = PromptFactory.notesBlock(
+            request.contextItems,
+            perNoteLimit: TranscriptFormatter.onDevicePerNoteLimit,
+            budget: TranscriptFormatter.onDeviceNotesBudget)
         let materialBudget = TranscriptFormatter.onDeviceReduceMaterialBudget(
             notesCharacterCount: effectiveNotes.count)
         let condensed = try await condense(
@@ -415,8 +418,12 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                 detail: detail,
                 priority: priority))
         }
+        let combined = notes.joined(separator: "\n")
+        if chunks.count == 1, combined.count >= text.count {
+            throw IntelligenceError.providerFailed("transcript did not converge while condensing")
+        }
         return try await condense(
-            notes.joined(separator: "\n"),
+            combined,
             targetLanguage: targetLanguage, glossary: glossary, detail: detail,
             priority: priority, reduceBudget: reduceBudget, depth: depth + 1)
     }
@@ -436,19 +443,17 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
         priority: IntelligenceScheduler.Priority
     ) async throws -> [String] {
         do {
-            // Fresh sessions do not accumulate earlier map prompts.
-            let session = LanguageModelSession(
-                instructions: PromptFactory.notesInstructions(
-                    targetLanguage: targetLanguage, glossary: glossary, detail: detail))
-            // 250 tokens (~1000 chars; 350 when detailed) from a 4000-char chunk keeps
-            // recursive reduction convergent.
-            let note = try await IntelligenceScheduler.shared.run(priority) {
-                try await session.respond(
-                    to: PromptFactory.notesPrompt(
-                        chunk: chunk, index: index, total: total),
-                    options: .greedy(maximumResponseTokens: detail.noteTokens)
-                ).content
-            }
+            // Fresh sessions do not accumulate earlier map prompts. Guided
+            // extraction preserves decisions, owners, deadlines, blockers, and
+            // [E#] tags across recursive map-reduce levels on long meetings.
+            let instructions = PromptFactory.notesInstructions(
+                targetLanguage: targetLanguage, glossary: glossary, detail: detail)
+            let prompt = PromptFactory.notesPrompt(chunk: chunk, index: index, total: total)
+            let note = try await condenseSingleChunk(
+                instructions: instructions,
+                prompt: prompt,
+                detail: detail,
+                priority: priority)
             return [note]
         } catch let generationError as LanguageModelSession.GenerationError {
             guard case .exceededContextWindowSize = generationError else {
@@ -474,6 +479,38 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                     priority: priority))
             }
             return notes
+        }
+    }
+
+    private func condenseSingleChunk(
+        instructions: String,
+        prompt: String,
+        detail: SummaryDetail,
+        priority: IntelligenceScheduler.Priority
+    ) async throws -> String {
+        do {
+            return try await IntelligenceScheduler.shared.run(priority) {
+                let session = LanguageModelSession(instructions: instructions)
+                return try await session.respond(
+                    to: prompt,
+                    generating: CondensedChunkNotes.self,
+                    options: .greedy(maximumResponseTokens: detail.noteTokens + 100)
+                ).content.rendered
+            }
+        } catch let generationError as LanguageModelSession.GenerationError {
+            switch generationError {
+            case .decodingFailure, .unsupportedGuide:
+                try Task.checkCancellation()
+                return try await IntelligenceScheduler.shared.run(priority) {
+                    let session = LanguageModelSession(instructions: instructions)
+                    return try await session.respond(
+                        to: prompt,
+                        options: .greedy(maximumResponseTokens: detail.noteTokens)
+                    ).content
+                }
+            default:
+                throw generationError
+            }
         }
     }
 }
