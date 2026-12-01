@@ -72,4 +72,46 @@ final class SummaryDraftCleanupTests: XCTestCase {
 
         XCTAssertTrue(generated.draft(for: request).markdown.hasPrefix("Se confirmó la fecha de salida.\n\n"))
     }
+
+    func testDraftStripsUnicodeAndMultiWordOwnerSubjectsWithoutCorruptingImperativesOrSharedSubjects() {
+        let strasse = Speaker(meetingID: meeting, label: "S1", displayName: " Strasse ")
+        let fullName = Speaker(meetingID: meeting, label: "S2", displayName: "Daniel de la Cruz")
+        let mark = Speaker(meetingID: meeting, label: "S3", displayName: "Mark")
+        var generated = Self.summary
+        generated.actionItems = [
+            .init(text: "Straße will send the report.", owner: "S1"),
+            .init(text: "Daniel de la Cruz revisará el contrato.", owner: "S2"),
+            .init(text: "S1 y/o Daniel prepararán la demo.", owner: "S1"),
+            .init(text: "Mark the release notes as final.", owner: "Mark"),
+        ]
+        let request = SummaryRequest(
+            meetingID: meeting, segments: [], speakers: [strasse, fullName, mark],
+            recipe: .general, targetLanguage: "en", glossary: [])
+
+        let markdown = generated.draft(for: request).markdown
+
+        XCTAssertTrue(markdown.contains("- [ ] Will send the report. — Strasse"), markdown)
+        XCTAssertTrue(markdown.contains("- [ ] Revisará el contrato. — Daniel de la Cruz"), markdown)
+        XCTAssertTrue(markdown.contains("- [ ] S1 y/o Daniel prepararán la demo. — Strasse"), markdown)
+        XCTAssertTrue(markdown.contains("- [ ] Mark the release notes as final. — Mark"), markdown)
+    }
+
+    func testDraftPreservesOverviewParagraphsAndIgnoresDroppedDuplicateActionSections() {
+        let generated = StructuredSummary(
+            overview: "Primer párrafo.\n\nSe confirmó la fecha de salida. Segundo párrafo.\n\nPreparar demo.",
+            sections: [
+                .init(heading: "Decisiones", bullets: ["Se confirmó la fecha de salida."]),
+                .init(heading: "Tareas", bullets: ["Preparar demo."]),
+            ],
+            actionItems: [.init(text: "Enviar resumen", owner: "S1")])
+        let request = SummaryRequest(
+            meetingID: meeting, segments: [], speakers: [Speaker(meetingID: meeting, label: "S1")],
+            recipe: .general, targetLanguage: "es", glossary: [])
+
+        let markdown = generated.draft(for: request).markdown
+
+        XCTAssertTrue(
+            markdown.hasPrefix("Primer párrafo.\n\nSegundo párrafo.\n\nPreparar demo.\n\n## Decisiones"),
+            markdown)
+    }
 }

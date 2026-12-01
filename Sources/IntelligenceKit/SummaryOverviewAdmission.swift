@@ -11,10 +11,22 @@ enum SummaryOverviewAdmission {
     ) -> String {
         let repeated = Set(bullets.map(normalized).filter { !$0.isEmpty })
         guard !repeated.isEmpty else { return overview }
-        let sentences = sentences(in: overview)
-        let kept = sentences.filter { !repeated.contains(normalized($0)) }
-        guard !kept.isEmpty, kept.count < sentences.count else { return overview }
-        return kept.joined(separator: " ")
+        let paragraphs = overview.components(separatedBy: "\n\n")
+        var removedAny = false
+        var keptParagraphs: [String] = []
+        for paragraph in paragraphs {
+            let paragraphSentences = sentences(in: paragraph)
+            guard !paragraphSentences.isEmpty else { continue }
+            let kept = paragraphSentences.filter { !repeated.contains(normalized($0)) }
+            if kept.count < paragraphSentences.count {
+                removedAny = true
+            }
+            if !kept.isEmpty {
+                keptParagraphs.append(kept.joined(separator: " "))
+            }
+        }
+        guard removedAny, !keptParagraphs.isEmpty else { return overview }
+        return keptParagraphs.joined(separator: "\n\n")
     }
 
     private static func sentences(in text: String) -> [String] {
