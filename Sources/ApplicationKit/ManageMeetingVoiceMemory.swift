@@ -185,9 +185,14 @@ private extension ManageMeetingVoiceMemory {
         else { return .mergeSuggestions([]) }
 
         let names = Dictionary(voices.map { ($0.label, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+        // A name the person gave outranks talk time: the unnamed voice folds into it.
+        let speech = Self.remoteSpeechSeconds(in: detail)
+        let priority = Dictionary(uniqueKeysWithValues: voices.map { voice in
+            (voice.label, (speech[voice.label] ?? 0) + (voice.displayName == nil ? 0 : 1_000_000))
+        })
         let suggestions = VoiceMergeAdvisor.suggestions(
             voiceprints: prints.mapValues(\.embedding),
-            speechSeconds: Self.remoteSpeechSeconds(in: detail))
+            speechSeconds: priority)
             .filter { suggestion in
                 guard let voiceName = names[suggestion.voiceLabel].flatMap({ $0 }),
                       let intoName = names[suggestion.intoLabel].flatMap({ $0 })

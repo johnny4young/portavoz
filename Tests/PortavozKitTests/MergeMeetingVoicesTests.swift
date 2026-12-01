@@ -61,6 +61,16 @@ final class MergeMeetingVoicesTests: XCTestCase {
         XCTAssertEqual(suggestions, .mergeSuggestions([]))
     }
 
+    func testMergeSuggestionKeepsTheNamedVoiceEvenWithLessSpeech() async throws {
+        let fixture = VoiceMergeFixture(fragmentName: "Ana")
+        let suggestions = try await fixture.voiceMemory().execute(.init(
+            action: .mergeSuggestions(meetingID: fixture.meetingID)))
+
+        XCTAssertEqual(suggestions, .mergeSuggestions([
+            MeetingVoiceMergeSuggestion(speakerLabel: "S2", intoLabel: "S1", distance: 0)
+        ]))
+    }
+
     func testMergeSuggestionFoldsTheShorterVoiceIntoTheCloseOne() async throws {
         let fixture = VoiceMergeFixture()
         let suggestions = try await fixture.voiceMemory().execute(.init(

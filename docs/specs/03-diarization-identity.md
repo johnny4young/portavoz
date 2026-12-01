@@ -167,7 +167,8 @@ S2"; "Me" keeps its label. `VoiceMergeAdvisor` (pure) visits voices from most
 to least speech; each one either folds into an earlier kept voice (cosine
 distance ≤ 0.40, next kept voice ≥ 0.08 farther) or is kept, so suggestions
 never chain. `ManageMeetingVoiceMemory.mergeSuggestions` extracts voiceprints
-for every remote voice not already folded, drops pairs the person named
+for every remote voice not already folded, ranks named voices ahead of talk
+time so an unnamed voice folds into a named one, drops pairs the person named
 differently, and returns label pairs with their distances.
 `MergeMeetingVoices` applies `.merge(voice:into:)` as one speaker correction
 per line (restore when the line already belonged to the target) and

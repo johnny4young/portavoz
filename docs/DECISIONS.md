@@ -24192,7 +24192,8 @@ voice is within 0.40 cosine distance and the next one is at least 0.08 farther.
 Measured with `portavoz-cli bench-voice-distances`: one person's short replies
 against their long turns 0.13; the two real AMI speakers 0.53; distinct field
 voices 0.86–1.0. The clustering threshold (D17) is unchanged. Two voices the
-person already named differently are never offered.
+person already named differently are never offered, and a named voice is
+always the one kept: the unnamed voice folds into it whatever their talk time.
 
 Nothing merges without a tap. `MergeMeetingVoices` writes one ordinary speaker
 correction per affected line, so the accepted attribution stays in history,
