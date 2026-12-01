@@ -594,7 +594,7 @@ extension ArchitectureDependencyTests {
             "the screenshot request itself must own each static evidence snapshot")
 
         XCTAssertTrue(skills.contains(
-            "the live pane must expose the seven-action candidate catalogue"))
+            "the live pane must expose the eight-action candidate catalogue"))
         XCTAssertFalse(skills.contains("assertReceiptScopes"))
         XCTAssertEqual(
             skills.components(separatedBy: "auditSkillDescriptions(in: app)").count - 1,
