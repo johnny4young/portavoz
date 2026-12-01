@@ -889,6 +889,52 @@ final class MeetingDetailModelTests: XCTestCase {
         XCTAssertFalse(early.calls.contains(.renameSpeaker("Ana")))
     }
 
+    func testVoiceMergeLifecycleClearsFoldedTargetsRetriesAfterCancellationAndSkipsZeroReindex() async {
+        let meetingID = MeetingID()
+        let meeting = Meeting(id: meetingID, title: "Sync", startedAt: Date(timeIntervalSince1970: 0))
+        let s1 = Speaker(meetingID: meetingID, label: "S1")
+        let s2 = Speaker(meetingID: meetingID, label: "S2")
+        let s3 = Speaker(meetingID: meetingID, label: "S3")
+        let segments = [
+            TranscriptSegment(meetingID: meetingID, speakerID: s1.id, channel: .system, text: "a", startTime: 0, endTime: 10, isFinal: true),
+            TranscriptSegment(meetingID: meetingID, speakerID: s2.id, channel: .system, text: "b", startTime: 11, endTime: 15, isFinal: true),
+            TranscriptSegment(meetingID: meetingID, speakerID: s3.id, channel: .system, text: "c", startTime: 16, endTime: 30, isFinal: true),
+        ]
+        let core = MeetingReviewCore(meeting: meeting, speakers: [s1, s2, s3], segments: segments)
+        let client = MeetingDetailModelClientFake(updates: [.core(core)])
+        client.voiceSuggestionsResult = []
+        client.voiceMergeSuggestionsResult = [
+            MeetingVoiceMergeSuggestion(speakerLabel: "S2", intoLabel: "S1", distance: 0.15)
+        ]
+        client.voiceMergeCancellationsRemaining = 1
+        let model = MeetingDetailModel(meetingID: meetingID, client: client)
+        await model.observe()
+
+        await model.send(.loadVoiceSuggestions)
+        XCTAssertTrue(model.voiceMergeValues(core).suggestions.isEmpty, "cancellation leaves merges unloaded")
+        await model.send(.loadVoiceSuggestions)
+        XCTAssertEqual(model.voiceMergeValues(core).suggestions.map(\.speakerLabel), ["S2"], "retry after cancellation succeeds")
+
+        // Renaming S2 to a named speaker while S1 stays unnamed must hide the now-invalid suggestion.
+        let renamedS2 = Speaker(id: s2.id, meetingID: meetingID, label: "S2", displayName: "Ana")
+        let renamedCore = MeetingReviewCore(meeting: meeting, speakers: [s1, renamedS2, s3], segments: segments)
+        XCTAssertTrue(model.voiceMergeValues(renamedCore).suggestions.isEmpty)
+
+        // Folding S1 away clears S2 -> S1 targeting S1, and zero changed lines skips reindexing.
+        client.mergeVoicesResult = 0
+        _ = await model.mergeVoices(.merge(voice: s1.id, into: s3.id))
+        XCTAssertTrue(model.voiceMergeValues(core).suggestions.isEmpty)
+        XCTAssertEqual(client.searchReindexRequests, 0)
+
+        // Separate failures use separate-specific copy rather than merge copy.
+        client.mergeVoicesError = MergeMeetingVoicesError.invalidVoices
+        let effect = await model.mergeVoices(.separate(voice: s1.id, from: s3.id))
+        guard case .operationFailed(let message) = effect else {
+            return XCTFail("expected operationFailed for separate error")
+        }
+        XCTAssertTrue(message.contains("separate"), message)
+    }
+
     func testOptionalSuggestionsCanBeDismissedWithoutMutatingMeetingContent() async {
         let fixture = MeetingDetailModelFixture()
         let client = MeetingDetailModelClientFake(
@@ -1408,6 +1454,10 @@ private final class MeetingDetailModelClientFake: MeetingDetailModelClient {
     var voiceSuggestionsResult: [MeetingVoiceSuggestion] = [
         MeetingVoiceSuggestion(speakerLabel: "S1", name: "Ana", distance: 0),
     ]
+    var voiceMergeSuggestionsResult: [MeetingVoiceMergeSuggestion] = []
+    var voiceMergeCancellationsRemaining = 0
+    var mergeVoicesResult = 1
+    var mergeVoicesError: (any Error)?
     private let person: Person
 
     init(
@@ -1665,6 +1715,23 @@ private final class MeetingDetailModelClientFake: MeetingDetailModelClient {
         try fail(.loadVoiceSuggestions)
         try Task.checkCancellation()
         return voiceSuggestionsResult
+    }
+
+    func meetingDetailVoiceMergeSuggestions(
+        _ meetingID: MeetingID
+    ) throws -> [MeetingVoiceMergeSuggestion] {
+        if voiceMergeCancellationsRemaining > 0 {
+            voiceMergeCancellationsRemaining -= 1
+            throw CancellationError()
+        }
+        return voiceMergeSuggestionsResult
+    }
+
+    func mergeMeetingDetailVoices(
+        _ request: MergeMeetingVoicesRequest
+    ) throws -> Int {
+        if let mergeVoicesError { throw mergeVoicesError }
+        return mergeVoicesResult
     }
 
     func meetingDetailMetadataSuggestions(

@@ -23,6 +23,7 @@ final class MeetingDetailModel {
         }
         var voiceSuggestions: [MeetingVoiceSuggestion] { voice.offered }
         var autoAssignedVoices: [MeetingVoiceSuggestion] { voice.autoAssigned }
+        fileprivate(set) var voiceMerges = MeetingDetailVoiceMerges()
         fileprivate(set) var suggestedTitle: String?
         fileprivate(set) var suggestedRecipe: Recipe?
         fileprivate(set) var dismissedThinSummaryVersion: Int?
@@ -76,6 +77,10 @@ final class MeetingDetailModel {
     func dismissNameSuggestion(label: String) { state.nameSuggestions.removeAll { $0.label == label } }
 
     func dismissVoiceSuggestion(speakerLabel: String) { state.voice.dismiss(speakerLabel) }
+
+    func mutateVoiceMerges<T>(_ mutate: (inout MeetingDetailVoiceMerges) -> T) -> T {
+        mutate(&state.voiceMerges)
+    }
 
     func keepAutoAssignedVoice(speakerLabel: String) { state.voice.keep(speakerLabel) }
 
@@ -579,11 +584,12 @@ extension MeetingDetailModel {
     }
 
     func loadVoiceSuggestions() async {
-        guard let speakers = state.readModel?.speakers,
-              state.voice.begin(speakers: speakers)
-        else { return }
-        // Speakers just marked evaluated must finish even when a newer revision cancels the caller.
-        await Task { await evaluateVoiceSuggestions() }.value
+        if let speakers = state.readModel?.speakers,
+           state.voice.begin(speakers: speakers) {
+            // Speakers just marked evaluated must finish even when a newer revision cancels the caller.
+            await Task { await evaluateVoiceSuggestions() }.value
+        }
+        await loadVoiceMergeSuggestions()
     }
 
     private func evaluateVoiceSuggestions() async {

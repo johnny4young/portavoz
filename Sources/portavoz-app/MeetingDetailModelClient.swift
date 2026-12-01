@@ -112,6 +112,10 @@ protocol MeetingDetailModelClient: AnyObject {
     func meetingDetailVoiceSuggestions(
         _ meetingID: MeetingID
     ) async throws -> [MeetingVoiceSuggestion]
+    func meetingDetailVoiceMergeSuggestions(
+        _ meetingID: MeetingID
+    ) async throws -> [MeetingVoiceMergeSuggestion]
+    func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int
     func meetingDetailMetadataSuggestions(
         _ request: SuggestMeetingReviewMetadataRequest
     ) async throws -> MeetingReviewMetadataSuggestions
@@ -140,6 +144,12 @@ protocol MeetingDetailModelClient: AnyObject {
 }
 
 extension MeetingDetailModelClient {
+    func meetingDetailVoiceMergeSuggestions(
+        _ meetingID: MeetingID
+    ) async throws -> [MeetingVoiceMergeSuggestion] { [] }
+
+    func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int { 0 }
+
     func prepareMeetingDetailLinearIssueDraft(
         _ request: PrepareLinearIssueDraftRequest
     ) async throws -> LinearIssueDraft {

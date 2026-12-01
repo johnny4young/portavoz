@@ -366,6 +366,25 @@ final class MergeMicroClustersTests: XCTestCase {
         XCTAssertEqual(merged[1].endTime, 34)
     }
 
+    func testSurvivingLabelsAreNumberedInOrderOfFirstSpeech() {
+        let turns = [
+            turn("S4", 84, 90),
+            turn("S2", 36, 40),
+            turn("Me", 0, 30),
+            turn("S11", 654, 660),
+            turn("S2", 700, 702),
+        ]
+        let renumbered = PyannoteDiarizer.renumberedByFirstAppearance(turns)
+        XCTAssertEqual(renumbered.map(\.voiceLabel), ["S2", "S1", "Me", "S3", "S1"])
+        XCTAssertEqual(renumbered[0].startTime, 84)
+        XCTAssertEqual(renumbered[0].endTime, 90)
+
+        let tied = PyannoteDiarizer.renumberedByFirstAppearance([
+            turn("S9", 10, 15), turn("S2", 10, 15)
+        ])
+        XCTAssertEqual(tied.map(\.voiceLabel), ["S2", "S1"])
+    }
+
     func testShortRealSpeakerSurvivesWhenNothingIsMajor() {
         // Nobody reaches 15 s: a short meeting, not fragmentation.
         let turns = [turn("S1", 0, 5), turn("S2", 6, 10)]

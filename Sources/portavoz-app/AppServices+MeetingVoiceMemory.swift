@@ -15,6 +15,15 @@ extension AppServices {
         return suggestions
     }
 
+    func meetingDetailVoiceMergeSuggestions(
+        _ meetingID: MeetingID
+    ) async throws -> [MeetingVoiceMergeSuggestion] {
+        guard case .mergeSuggestions(let suggestions) = try await meetingVoiceMemory.execute(
+            .init(action: .mergeSuggestions(meetingID: meetingID)))
+        else { return [] }
+        return suggestions
+    }
+
     func canRememberMeetingDetailVoice(named name: String) async -> Bool {
         guard case .canRemember(let canRemember) = try? await meetingVoiceMemory.execute(
             .init(action: .canRemember(name: name)))
@@ -36,6 +45,12 @@ extension AppServices {
                 library: .local(store: store),
                 memory: MeetingVoiceMatchFixture(),
                 extractor: MeetingVoiceMatchFixture())
+        }
+        if usesTemporaryMeetingStore, ProcessInfo.processInfo.arguments.contains(MeetingVoiceFragmentFixture.argument) {
+            return ManageMeetingVoiceMemory(
+                library: .local(store: store),
+                memory: MeetingVoiceFragmentFixture(),
+                extractor: MeetingVoiceFragmentFixture())
         }
         return ManageMeetingVoiceMemory(
             library: .local(store: store),

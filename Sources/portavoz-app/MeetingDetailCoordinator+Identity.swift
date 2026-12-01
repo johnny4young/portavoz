@@ -76,6 +76,18 @@ extension MeetingDetailCoordinator {
         model.dismissVoiceSuggestion(speakerLabel: speakerLabel)
     }
 
+    func mergeVoices(_ action: MergeMeetingVoicesAction) {
+        Task { @MainActor in
+            if case .operationFailed(let message) = await model.mergeVoices(action) {
+                flow.alert = .failure(message)
+            }
+        }
+    }
+
+    var voiceMergeActions: MeetingVoiceMergeActions {
+        MeetingVoiceMergeActions(merge: mergeVoices, dismiss: { self.model.dismissVoiceMerge(speakerLabel: $0) })
+    }
+
     func undoVoiceAutoAssign(_ voice: MeetingVoiceSuggestion) {
         VoiceSuggestionLog.undone(voice)
         Task { await model.send(.undoVoiceAutoAssign(speakerLabel: voice.speakerLabel)) }
