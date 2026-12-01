@@ -106,9 +106,7 @@ extension StructuredSummary {
             parts.append(block)
         }
         if !actionItems.isEmpty {
-            let heading = language?.lowercased().hasPrefix("es") == true
-                ? "Pendientes" : "Action Items"
-            var block = "## \(heading)"
+            var block = "## \(SummaryActionItemsHeading.text(for: language))"
             for item in actionItems {
                 let owner = item.owner.isEmpty ? "" : " — \(item.owner)"
                 block += "\n- [ ] \(item.text)\(owner)"
@@ -165,8 +163,7 @@ extension StructuredSummary {
                 // Only the two headings OUR renderer emits for the canonical
                 // block — the broader isActionItemsHeading set would swallow
                 // a real "Next Steps" section on re-parse.
-                inActionItems = heading.caseInsensitiveCompare("Action Items") == .orderedSame
-                    || heading.caseInsensitiveCompare("Pendientes") == .orderedSame
+                inActionItems = SummaryActionItemsHeading.isCanonical(heading)
                 current = inActionItems ? nil : Section(heading: heading, bullets: [])
             } else if inActionItems, line.hasPrefix("- ") {
                 var text = String(line.dropFirst(2))
@@ -201,6 +198,9 @@ extension StructuredSummary {
         includeEvidence: Bool = true
     ) -> SummaryDraft {
         var admitted = sanitizedForRendering()
+        admitted.overview = SummaryOverviewAdmission.overview(
+            admitted.overview,
+            withoutSentencesRepeatedIn: admitted.sections.flatMap(\.bullets))
         let transcriptCorpus = request.segments.map(\.text).joined(separator: " ")
         let groundedActions = SummaryActionAdmission.admittedItems(
             admitted.actionItems,
@@ -336,6 +336,18 @@ extension StructuredSummary {
         let speaker = matchedSpeaker(for: rawOwner, speakers: speakers)
         var admitted = item
         admitted.text = strippingOwnerPrefix(from: item.text, owner: rawOwner)
+        if let speaker {
+            // Only a grounded owner renders after the task, so only then is a
+            // repeated subject redundant.
+            let names = [rawOwner, speaker.label, speaker.displayName ?? ""].filter { !$0.isEmpty }
+            for name in names {
+                let stripped = strippingOwnerSubject(from: admitted.text, owner: name)
+                if stripped != admitted.text {
+                    admitted.text = stripped
+                    break
+                }
+            }
+        }
         admitted.owner = speaker.map { speaker in
             if let displayName = speaker.displayName?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
@@ -407,6 +419,25 @@ extension StructuredSummary {
         }
         return trimmed
     }
+
+    /// "S4 will draft the plan" → "Will draft the plan". A following
+    /// conjunction ("S4 and Ana …") means a shared subject; keep it.
+    private static func strippingOwnerSubject(from text: String, owner: String) -> String {
+        let prefix = owner + " "
+        guard text.range(of: prefix, options: [.anchored, .caseInsensitive]) != nil else {
+            return text
+        }
+        let remainder = text.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        let nextWord = remainder.prefix { !$0.isWhitespace }.lowercased()
+        guard let first = remainder.first, first.isLowercase,
+              !ownerSubjectConjunctions.contains(nextWord)
+        else { return text }
+        return first.uppercased() + remainder.dropFirst()
+    }
+
+    private static let ownerSubjectConjunctions: Set<String> = [
+        "y", "e", "o", "u", "con", "and", "or", "with"
+    ]
 
     private func typedActionItemEvidence(
         items: [ActionItem],

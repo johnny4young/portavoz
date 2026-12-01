@@ -559,4 +559,37 @@ final class ExporterActionItemsDedupTests: XCTestCase {
         let markdown = "Overview.\n\n## Decisions\n- a"
         XCTAssertEqual(MeetingExporter.removingActionItemsBlock(from: markdown), markdown)
     }
+
+    func testSpanishSummaryCopyListsPendientesOnce() {
+        let draft = SummaryDraft(
+            meetingID: MeetingID(),
+            recipeID: "general",
+            language: "es",
+            markdown: "Resumen.\n\n## Decisiones\n- lanzar el lunes\n\n## Pendientes\n- [ ] preparar la demo — S1",
+            actionItems: [ActionItem(text: "preparar la demo", ownerHint: "S1")])
+
+        for format in [MeetingExporter.SummaryFormat.markdown, .plainText, .slack] {
+            let text = MeetingExporter.summary(draft, format: format)
+            XCTAssertEqual(text.components(separatedBy: "Pendientes").count, 2, "\(format)")
+            XCTAssertEqual(text.components(separatedBy: "preparar la demo").count, 2, "\(format)")
+        }
+    }
+
+    func testMeetingExportListsActionItemsOnceInTheSummaryLanguage() {
+        let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 0))
+        for (language, heading) in [("es", "Pendientes"), ("en", "Action Items")] {
+            let draft = SummaryDraft(
+                meetingID: meeting.id,
+                recipeID: "general",
+                language: language,
+                markdown: "Overview.\n\n## \(heading)\n- [ ] ship it — S1",
+                actionItems: [ActionItem(text: "ship it", ownerHint: "S1")])
+
+            let markdown = MeetingExporter.markdown(
+                meeting: meeting, speakers: [], segments: [], summary: draft)
+
+            XCTAssertEqual(markdown.components(separatedBy: "ship it").count, 2, language)
+            XCTAssertTrue(markdown.contains("### \(heading)\n- [ ] ship it — S1"), language)
+        }
+    }
 }
