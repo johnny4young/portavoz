@@ -369,6 +369,8 @@ public enum PromptFactory {
             directive +=
                 " Keep these terms exactly as written, never translated: "
                 + glossary.joined(separator: ", ") + "."
+                + " They are the correct spellings of names and terms in this meeting;"
+                + " when the material has a word that sounds like one of them, write the term as listed."
         }
         return directive
     }
