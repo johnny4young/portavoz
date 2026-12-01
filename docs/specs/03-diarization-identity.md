@@ -159,6 +159,23 @@ batch identity cannot accidentally sample different enrollment state (D49).
 - 256-dim WeSpeaker embedding from ~12 s of voice alone (the source audio is NOT retained). AES-GCM encrypted; the key is ONLY in Keychain (`app.portavoz.voiceprint-key`). `VoiceprintStore` receives the Core `SecretStoring` port from app/CLI composition and never imports or constructs Keychain. Its default file lives under `Portavoz/voiceprint.enc` in the platform Application Support container, so an eventual iOS app remains inside its own container without a macOS-home fallback. An existing ciphertext with a missing or malformed key throws a typed storage error; `save` cannot create a replacement key or overwrite that file. AES-GCM serialization is guarded rather than force-unwrapped. `delete()` is the only recovery boundary that destroys the file + key and permits a fresh enrollment. It is never synchronized (reenrollment per device).
 - Enrollment: app (Settings → "Enroll my voice", 12 s) or CLI `voice enroll --file <wav>`. Every path enters `ApplicationKit.ManageLocalVoiceIdentity`. CLI enrollment admits a source file. Settings requests a fresh echo-cancelled capture; Onboarding either reuses its already captured first-listen sample or requests a fresh raw capture. The workflow bounds capture to 1...60 seconds, requires at least four seconds of finite sample data, emits typed capture/extraction/persistence progress, and writes only after extraction succeeds. App composition retains microphone lifetime, exact capture mode, guaranteed stop, one process-owned verified model-pair lease, transient extraction, and encrypted Keychain-backed storage. Saving or deleting identity does not invalidate weights because every future operation samples the current value into a fresh diarizer. A failed delete remains visible and does not clear the enrolled state. Disposable UI-test composition never reads or mutates the host identity. Status and delete never load a model or read source audio (D103/D106). The diarizer loads the enrolled value with `initializeKnownSpeakers(isPermanent: true)` → reserved cross-channel "Me" label (hybrid meetings: your voice arriving through the room/system is also yours).
 
+## Voice numbering and split voices (D691)
+
+`diarizeFile` ends with `renumberedByFirstAppearance`: surviving voices are
+S1, S2, … in the order they first speak, so merges no longer leave "S4, S11,
+S2"; "Me" keeps its label. `VoiceMergeAdvisor` (pure) visits voices from most
+to least speech; each one either folds into an earlier kept voice (cosine
+distance ≤ 0.40, next kept voice ≥ 0.08 farther) or is kept, so suggestions
+never chain. `ManageMeetingVoiceMemory.mergeSuggestions` extracts voiceprints
+for every remote voice not already folded, drops pairs the person named
+differently, and returns label pairs with their distances.
+`MergeMeetingVoices` applies `.merge(voice:into:)` as one speaker correction
+per line (restore when the line already belonged to the target) and
+`.separate(voice:from:)` as restores; `MeetingVoiceMerges.merged` reads which
+voices are folded from the live corrections. `portavoz-cli
+bench-voice-distances --file <wav>` prints per-voice speech and pairwise
+distances without content.
+
 ## Remembered participant voices (Jul 2026) — cross-meeting naming
 
 Field request: remember a participant's voice across meetings to autosuggest their name. STRICTER rules than for the user's own voiceprint (storing third-party biometrics is more sensitive, D8):

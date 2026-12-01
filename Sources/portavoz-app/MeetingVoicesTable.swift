@@ -16,6 +16,7 @@ struct MeetingVoicesTableActions {
     let rename: @MainActor (Speaker) -> Void
     let acceptVoiceSuggestion: @MainActor (MeetingVoiceSuggestion) -> Void
     let dismissVoiceSuggestion: @MainActor (String) -> Void
+    let voiceMerges: MeetingVoiceMergeActions
 }
 
 /// Who spoke in a meeting, by talk share: each voice with its share, talk
@@ -25,6 +26,7 @@ struct MeetingVoicesTable<Trailing: View>: View {
     let table: MeetingVoiceTable
     let speakers: [Speaker]
     let voiceSuggestions: [MeetingVoiceSuggestion]
+    let voiceMerges: MeetingVoiceMergeValues
     /// Nil without audio.
     let playback: MeetingVoicesPlayback?
     var health: MeetingHealth?
@@ -171,7 +173,9 @@ struct MeetingVoicesTable<Trailing: View>: View {
                     .layoutPriority(-1)
                     .accessibilityIdentifier("voice-turns-\(speaker.label)")
                 HStack(spacing: columnSpacing) {
-                    if let suggestion = suggestions[speaker.label] {
+                    if let merge = voiceMerges.suggestions.first(where: { $0.speakerLabel == speaker.label }) {
+                        mergeChip(merge)
+                    } else if let suggestion = suggestions[speaker.label] {
                         suggestionChip(suggestion)
                     }
                     if playback != nil && table.count > 1 {
@@ -188,8 +192,55 @@ struct MeetingVoicesTable<Trailing: View>: View {
             .contextMenu {
                 Button("Rename…") { actions.rename(speaker) }
                     .accessibilityIdentifier("cast-speaker-rename-\(speaker.label)")
+                voiceMergeMenu(speaker)
             }
         }
+    }
+
+    @ViewBuilder
+    private func voiceMergeMenu(_ speaker: Speaker) -> some View {
+        if !speaker.isMe {
+            let targets = speakers.filter { other in
+                !other.isMe && other.id != speaker.id
+                    && (table.rows + table.others).contains { $0.speakerID == other.id }
+            }
+            if !targets.isEmpty {
+                Menu("Merge into") {
+                    ForEach(targets) { target in
+                        Button(VoiceName.of(target)) {
+                            actions.voiceMerges.merge(.merge(voice: speaker.id, into: target.id))
+                        }
+                        .accessibilityIdentifier("cast-speaker-merge-\(speaker.label)-\(target.label)")
+                    }
+                }
+            }
+            ForEach(voiceMerges.merged.filter { $0.intoID == speaker.id }, id: \.voiceID) { merged in
+                if let voice = speakers.first(where: { $0.id == merged.voiceID }) {
+                    Button(L10n.format("Separate %@", VoiceName.of(voice))) {
+                        actions.voiceMerges.merge(.separate(voice: merged.voiceID, from: speaker.id))
+                    }
+                    .accessibilityIdentifier("cast-speaker-separate-\(voice.label)")
+                }
+            }
+        }
+    }
+
+    private func mergeChip(_ suggestion: MeetingVoiceMergeSuggestion) -> some View {
+        let into = speakers.first { $0.label == suggestion.intoLabel }
+        let match = Int(((1 - suggestion.distance) * 100).rounded())
+        let intoName = into.map(VoiceName.of(_:)) ?? suggestion.intoLabel
+        return DismissibleSuggestionChip(
+            kind: .voice,
+            text: L10n.format("Same voice as %@ · %d%% — merge", intoName, match),
+            acceptAccessibilityIdentifier: "detail-voice-merge-\(suggestion.speakerLabel)",
+            dismissAccessibilityIdentifier: "detail-voice-merge-dismiss-\(suggestion.speakerLabel)",
+            accept: {
+                guard let voice = speakers.first(where: { $0.label == suggestion.speakerLabel }), let into
+                else { return }
+                actions.voiceMerges.merge(.merge(voice: voice.id, into: into.id))
+            },
+            dismiss: { actions.voiceMerges.dismiss(suggestion.speakerLabel) })
+            .help("Their voiceprints match")
     }
 
     private func nameButton(_ row: MeetingVoiceTable.Row, speaker: Speaker) -> some View {

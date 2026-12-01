@@ -3295,6 +3295,16 @@
         }
       }
     },
+    "Choose two different voices from this meeting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige dos voces distintas de esta reunión."
+          }
+        }
+      }
+    },
     "Clean": {
       "localizations": {
         "es": {
@@ -4540,6 +4550,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudieron consultar las personas recordadas."
+          }
+        }
+      }
+    },
+    "Could not merge these voices: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron unir estas voces: %@"
           }
         }
       }
@@ -9233,6 +9253,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Visibilidad en la barra de menús"
+          }
+        }
+      }
+    },
+    "Merge into": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unir con"
           }
         }
       }
@@ -14601,6 +14631,16 @@
         }
       }
     },
+    "Same voice as %@ · %d%% — merge": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Misma voz que %@ · %d%% — unir"
+          }
+        }
+      }
+    },
     "Sample": {
       "localizations": {
         "es": {
@@ -15133,6 +15173,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Envía solo la pregunta detectada, nunca audio ni texto de la reunión."
+          }
+        }
+      }
+    },
+    "Separate %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Separar %@"
           }
         }
       }
@@ -17404,6 +17454,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La muestra de voz es demasiado corta o inválida."
+          }
+        }
+      }
+    },
+    "Their voiceprints match": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus huellas de voz coinciden"
           }
         }
       }

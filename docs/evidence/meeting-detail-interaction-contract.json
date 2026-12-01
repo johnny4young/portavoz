@@ -1141,7 +1141,7 @@
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
       "category": "presentation",
       "source": "flow.alert = .failure(message)",
-      "occurrences": 4
+      "occurrences": 5
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
@@ -2742,7 +2742,25 @@
     {
       "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
       "category": "control",
+      "source": "Button(L10n.format(\"Separate %@\", VoiceName.of(voice))) {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
+      "category": "control",
+      "source": "Button(VoiceName.of(target)) {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
+      "category": "control",
       "source": "DismissibleSuggestionChip(",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
+      "category": "control",
+      "source": "Menu(\"Merge into\") {",
       "occurrences": 1
     },
     {
@@ -2750,6 +2768,12 @@
       "category": "control",
       "source": "return Button {",
       "occurrences": 2
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
+      "category": "control",
+      "source": "return DismissibleSuggestionChip(",
+      "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
@@ -2766,8 +2790,20 @@
     {
       "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"cast-speaker-merge-\\(speaker.label)-\\(target.label)\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"cast-speaker-rename-\\(speaker.label)\")",
       "occurrences": 2
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"cast-speaker-separate-\\(voice.label)\")",
+      "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingVoicesTable.swift",

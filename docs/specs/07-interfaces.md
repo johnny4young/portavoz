@@ -110,6 +110,7 @@ finish so the reported concurrent-load measurement remains comparable.
 | `secrets` | `set-github-token <token> \| clear-github-token` (Keychain; equivalents for Linear) |
 | `voice` | `enroll [--file <wav>] \| status \| delete` |
 | `der` | `--file <wav> --reference <rttm> [--threshold t] [--collar s]` — DER harness |
+| `bench-voice-distances` | `--file <wav> [--models-dir <dir>]` — content-free per-voice speech, pairwise voiceprint distances and the merges `VoiceMergeAdvisor` would offer (D691) |
 | `mcp` | MCP server over stdio (see below) |
 | `ask` | `"<pregunta>" [--db <path>] [--limit n]` — local RAG with citations |
 | `issues` | `--meeting <uuid> (--github <owner/repo> \| --linear-team <id>)` |

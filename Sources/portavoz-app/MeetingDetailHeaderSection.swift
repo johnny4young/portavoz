@@ -17,6 +17,7 @@ struct MeetingDetailHeaderValues {
     /// Suggested names wait in the margin's People tab.
     let hasNameSuggestions: Bool
     let voiceSuggestions: [MeetingVoiceSuggestion]
+    let voiceMerges: MeetingVoiceMergeValues
 }
 
 struct MeetingDetailHeaderActions {
@@ -29,6 +30,7 @@ struct MeetingDetailHeaderActions {
     let suggestNames: @MainActor () -> Void
     let acceptVoiceSuggestion: @MainActor (MeetingVoiceSuggestion) -> Void
     let dismissVoiceSuggestion: @MainActor (String) -> Void
+    let voiceMerges: MeetingVoiceMergeActions
 }
 
 /// Meeting identity, facts, and participants.
@@ -101,6 +103,7 @@ struct MeetingDetailHeaderSection<Receipt: View>: View {
                 table: values.voiceTable,
                 speakers: values.speakers,
                 voiceSuggestions: values.voiceSuggestions,
+                voiceMerges: values.voiceMerges,
                 playback: values.playback,
                 health: values.health,
                 actions: MeetingVoicesTableActions(
@@ -108,7 +111,8 @@ struct MeetingDetailHeaderSection<Receipt: View>: View {
                     toggleOnly: actions.toggleOnly,
                     rename: actions.renameSpeaker,
                     acceptVoiceSuggestion: actions.acceptVoiceSuggestion,
-                    dismissVoiceSuggestion: actions.dismissVoiceSuggestion)
+                    dismissVoiceSuggestion: actions.dismissVoiceSuggestion,
+                    voiceMerges: actions.voiceMerges)
             ) {
                 if values.speakers.contains(where: { !$0.isMe && $0.displayName == nil }) {
                     suggestNamesControl

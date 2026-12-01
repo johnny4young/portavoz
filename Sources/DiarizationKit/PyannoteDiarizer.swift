@@ -240,8 +240,28 @@ public actor PyannoteDiarizer: Diarizer {
                 atTime: offset)
             turns.append(contentsOf: result.segments.map(Self.turn(from:)))
         }
-        return Self.mergeMicroClusters(
-            Self.sanitizeTurns(turns, audioDuration: duration))
+        return Self.renumberedByFirstAppearance(
+            Self.mergeMicroClusters(
+                Self.sanitizeTurns(turns, audioDuration: duration)))
+    }
+
+    /// Cluster ids are creation order across every window, so survivors of
+    /// the merges above read "S4, S11, S2". People are numbered S1, S2, …
+    /// in the order they first speak; "Me" keeps its label.
+    static func renumberedByFirstAppearance(_ turns: [SpeakerTurn]) -> [SpeakerTurn] {
+        var labels: [String: String] = [:]
+        for turn in turns.sorted(by: { $0.startTime < $1.startTime })
+        where turn.voiceLabel != enrolledLabel && labels[turn.voiceLabel] == nil {
+            labels[turn.voiceLabel] = "S\(labels.count + 1)"
+        }
+        return turns.map { turn in
+            guard let label = labels[turn.voiceLabel] else { return turn }
+            return SpeakerTurn(
+                voiceLabel: label,
+                startTime: turn.startTime,
+                endTime: turn.endTime,
+                confidence: turn.confidence)
+        }
     }
 
     /// Drops phantom speakers born in the last, zero-padded window: the

@@ -42,6 +42,8 @@ public enum PortavozCLI {
             await VoiceCommand.run(arguments, platform: platform)
         case "der":
             await DerCommand.run(arguments)
+        case "bench-voice-distances":
+            await BenchVoiceDistancesCommand.run(arguments)
         case "mcp":
             await McpCommand.run(arguments, platform: platform)
         case "ask":
@@ -145,6 +147,7 @@ public enum PortavozCLI {
               portavoz-cli export --meeting <uuid> [--format md|pdf|srt|vtt] [--out <path>] [--gist [--public]]
               portavoz-cli secrets <set-github-token <token>|clear-github-token>
               portavoz-cli voice <enroll --file <wav>|status|delete>
+              portavoz-cli bench-voice-distances --file <wav> [--models-dir <dir>]
               portavoz-cli der --file <wav> --reference <rttm> [--threshold t]
               portavoz-cli mcp [--db <path>]     (register: claude mcp add portavoz -- portavoz-cli mcp)
               portavoz-cli models <download|verify|path> [--models-dir <dir>]

@@ -28,6 +28,21 @@ public struct MeetingVoiceSuggestion: Equatable, Sendable {
     }
 }
 
+/// One voice that sounds like another in the same meeting.
+public struct MeetingVoiceMergeSuggestion: Equatable, Sendable {
+    public let speakerLabel: String
+    public let intoLabel: String
+    public let distance: Float
+    public let runnerUpDistance: Float?
+
+    public init(speakerLabel: String, intoLabel: String, distance: Float, runnerUpDistance: Float? = nil) {
+        self.speakerLabel = speakerLabel
+        self.intoLabel = intoLabel
+        self.distance = distance
+        self.runnerUpDistance = runnerUpDistance
+    }
+}
+
 public protocol RememberedVoiceMemory: Sendable {
     func rememberedVoices() async throws -> [RememberedVoice]
     func rememberVoice(_ voice: RememberedVoice) async throws
@@ -42,6 +57,7 @@ public protocol MeetingVoiceprintExtracting: Sendable {
 
 public enum ManageMeetingVoiceMemoryAction: Sendable {
     case suggestions(meetingID: MeetingID)
+    case mergeSuggestions(meetingID: MeetingID)
     case canRemember(name: String)
     case remember(meetingID: MeetingID, speakerID: SpeakerID)
 }
@@ -56,6 +72,7 @@ public struct ManageMeetingVoiceMemoryRequest: Sendable {
 
 public enum ManageMeetingVoiceMemoryResult: Equatable, Sendable {
     case suggestions([MeetingVoiceSuggestion])
+    case mergeSuggestions([MeetingVoiceMergeSuggestion])
     case canRemember(Bool)
     case remembered
     case insufficientAudio
@@ -99,6 +116,8 @@ public struct ManageMeetingVoiceMemory: ApplicationUseCase {
         switch request.action {
         case .suggestions(let meetingID):
             return try await suggestions(for: meetingID)
+        case .mergeSuggestions(let meetingID):
+            return try await mergeSuggestions(for: meetingID)
         case .canRemember(let name):
             let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { return .canRemember(false) }
@@ -144,6 +163,41 @@ private extension ManageMeetingVoiceMemory {
                 distance: $0.distance,
                 runnerUpDistance: $0.runnerUpDistance,
                 speechSeconds: speech[$0.voiceLabel] ?? 0)
+        })
+    }
+
+    /// Never offers to fold two voices the person already named differently,
+    /// or a voice already folded into another.
+    func mergeSuggestions(
+        for meetingID: MeetingID
+    ) async throws -> ManageMeetingVoiceMemoryResult {
+        guard let detail = try await library.detail(meetingID) else {
+            throw ManageMeetingVoiceMemoryError.meetingNotFound
+        }
+        let merged = Set(MeetingVoiceMerges.merged(
+            segments: detail.segments, corrections: detail.corrections,
+            meetingID: meetingID, revision: detail.meeting.transcriptRevision).map(\.voiceID))
+        let voices = detail.speakers.filter { !$0.isMe && !merged.contains($0.id) }
+        guard voices.count >= 2,
+              let prints = try? await extractor.extractVoiceprints(
+                from: detail, speakerLabels: voices.map(\.label)),
+              prints.count >= 2
+        else { return .mergeSuggestions([]) }
+
+        let names = Dictionary(voices.map { ($0.label, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+        let suggestions = VoiceMergeAdvisor.suggestions(
+            voiceprints: prints.mapValues(\.embedding),
+            speechSeconds: Self.remoteSpeechSeconds(in: detail))
+            .filter { suggestion in
+                guard let voiceName = names[suggestion.voiceLabel].flatMap({ $0 }),
+                      let intoName = names[suggestion.intoLabel].flatMap({ $0 })
+                else { return true }
+                return voiceName.caseInsensitiveCompare(intoName) == .orderedSame
+            }
+        return .mergeSuggestions(suggestions.map {
+            MeetingVoiceMergeSuggestion(
+                speakerLabel: $0.voiceLabel, intoLabel: $0.intoLabel,
+                distance: $0.distance, runnerUpDistance: $0.runnerUpDistance)
         })
     }
 

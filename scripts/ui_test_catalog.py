@@ -130,6 +130,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "meeting-naming": (
         test_id("MeetingDetailUITests", "testAConfidentVoiceMatchNamesTheSpeakerAndCanBeUndone"),
+        test_id("MeetingVoiceMergeUITests", "testASplitVoiceIsOfferedToMergeAndCanBeSeparatedAgain"),
         test_id("MeetingDetailUITests", "testNamedSpeakerCanBeRememberedAsCanonicalPerson"),
         test_id("MeetingDetailUITests", "testFamilyControlsShapeCastSuggestionsTabsAndCommitmentCards"),
         test_id("MeetingDetailUITests", "testManyVoicesKeepSixInTheCastAndFoldTheRestIntoOthers"),

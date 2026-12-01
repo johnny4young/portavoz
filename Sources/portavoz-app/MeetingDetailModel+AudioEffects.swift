@@ -34,7 +34,7 @@ extension MeetingDetailModel {
                 return .voiceRemembered
             case .insufficientAudio:
                 return .voiceMemoryInsufficientAudio
-            case .suggestions, .canRemember:
+            case .suggestions, .mergeSuggestions, .canRemember:
                 return .operationFailed(L10n.text("Could not remember the voice."))
             }
         } catch {
