@@ -950,7 +950,7 @@ escapes so the file stays inside the English-source gate.
   snapshot. None of these choices changes transcript text or the separate
   transcription policy.
 - **The 3B ignores weak directives**: "BCP-47 tag es" comes out in English. What works: human-readable name ("Spanish (español)", `languageName(for:)` via Locale) + repeat the instruction AT THE END of the user prompt.
-- Verbatim glossary (terms that are never translated) — comes from the user's vocabulary and/or `--glossary`.
+- Verbatim glossary (terms that are never translated) — comes from the user's vocabulary and/or `--glossary`. The same directive treats them as the preferred spellings when those terms appear, so a close mishearing that fits the context is written as listed ("Para kit" → "Parakeet") without replacing ordinary words that already make sense. A non-empty glossary is fingerprinted with `PromptFactory.glossaryDirectiveVersion` (`g2:`) so earlier snapshots are not reused as if produced by this prompt; glossary-free requests keep their identity.
 - The real FoundationModels API is verified in the local SDK's `.swiftinterface` — a better source than any documentation.
 
 ## BYOK (D8/D67/D68) — gateway-backed summary and Apuntador clients

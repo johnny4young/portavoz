@@ -28,7 +28,10 @@ public enum SummaryFingerprint {
             promptVersion,
             providerID,
             request.recipe.id,
-            request.glossary.joined(separator: ","),
+            // The glossary also corrects mishearings now; a glossary-free request keeps its identity.
+            request.glossary.isEmpty
+                ? ""
+                : "\(PromptFactory.glossaryDirectiveVersion):" + request.glossary.joined(separator: ","),
             notes,
             transcript
         ].joined(separator: "\u{1F}")  // unit separator: fields can't bleed
