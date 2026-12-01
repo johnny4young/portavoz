@@ -198,9 +198,6 @@ extension StructuredSummary {
         includeEvidence: Bool = true
     ) -> SummaryDraft {
         var admitted = sanitizedForRendering()
-        admitted.overview = SummaryOverviewAdmission.overview(
-            admitted.overview,
-            withoutSentencesRepeatedIn: admitted.sections.flatMap(\.bullets))
         let transcriptCorpus = request.segments.map(\.text).joined(separator: " ")
         let groundedActions = SummaryActionAdmission.admittedItems(
             admitted.actionItems,
@@ -210,6 +207,9 @@ extension StructuredSummary {
                 Self.groundedAction($0, speakers: request.speakers, transcriptCorpus: transcriptCorpus)
             }
         admitted.actionItems = groundedActions.map(\.item)
+        admitted.overview = SummaryOverviewAdmission.overview(
+            admitted.overview,
+            withoutSentencesRepeatedIn: admitted.renderedSectionBullets(for: request.recipe))
         let items = groundedActions.map { grounded in
             let deadlineText = grounded.deadlineText
             let suggestedDueDate = RelativeDeadlineParser.parse(
@@ -257,6 +257,12 @@ extension StructuredSummary {
                 targetLanguage: request.targetLanguage,
                 includeEvidence: includeEvidence)
         )
+    }
+
+    private func renderedSectionBullets(for recipe: Recipe) -> [String] {
+        sections
+            .filter { actionItems.isEmpty || !Self.shouldDropDuplicateActionSection($0, recipe: recipe) }
+            .flatMap(\.bullets)
     }
 
     private func typedOverviewClaims(
@@ -334,12 +340,18 @@ extension StructuredSummary {
     ) -> GroundedAction? {
         let rawOwner = item.owner.trimmingCharacters(in: .whitespacesAndNewlines)
         let speaker = matchedSpeaker(for: rawOwner, speakers: speakers)
+        let trimmedDisplayName = speaker?.displayName?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         var admitted = item
         admitted.text = strippingOwnerPrefix(from: item.text, owner: rawOwner)
         if let speaker {
             // Only a grounded owner renders after the task, so only then is a
-            // repeated subject redundant.
-            let names = [rawOwner, speaker.label, speaker.displayName ?? ""].filter { !$0.isEmpty }
+            // repeated subject redundant; try longest names first so a full name
+            // wins over a shorter prefix alias.
+            let names = [rawOwner, speaker.label, trimmedDisplayName ?? ""]
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .sorted { $0.count > $1.count }
             for name in names {
                 let stripped = strippingOwnerSubject(from: admitted.text, owner: name)
                 if stripped != admitted.text {
@@ -349,9 +361,7 @@ extension StructuredSummary {
             }
         }
         admitted.owner = speaker.map { speaker in
-            if let displayName = speaker.displayName?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-                !displayName.isEmpty {
+            if let displayName = trimmedDisplayName, !displayName.isEmpty {
                 return displayName
             }
             return speaker.label
@@ -410,33 +420,40 @@ extension StructuredSummary {
         guard !owner.isEmpty else { return trimmed }
         for separator in [":", " —", " -"] {
             let prefix = owner + separator
-            guard trimmed.range(
+            guard let match = trimmed.range(
                 of: prefix,
-                options: [.anchored, .caseInsensitive]) != nil
+                options: [.anchored, .caseInsensitive])
             else { continue }
-            return trimmed.dropFirst(prefix.count)
+            return trimmed[match.upperBound...]
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return trimmed
     }
 
     /// "S4 will draft the plan" → "Will draft the plan". A following
-    /// conjunction ("S4 and Ana …") means a shared subject; keep it.
+    /// conjunction ("S4 and Ana …") means a shared subject; a following
+    /// determiner ("Mark the notes …") means an imperative verb. Keep both.
     private static func strippingOwnerSubject(from text: String, owner: String) -> String {
         let prefix = owner + " "
-        guard text.range(of: prefix, options: [.anchored, .caseInsensitive]) != nil else {
+        guard let match = text.range(of: prefix, options: [.anchored, .caseInsensitive]) else {
             return text
         }
-        let remainder = text.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
-        let nextWord = remainder.prefix { !$0.isWhitespace }.lowercased()
+        let remainder = text[match.upperBound...].trimmingCharacters(in: .whitespaces)
+        let nextWord = remainder.prefix { !$0.isWhitespace && !",/;".contains($0) }.lowercased()
         guard let first = remainder.first, first.isLowercase,
-              !ownerSubjectConjunctions.contains(nextWord)
+              !ownerSubjectConjunctions.contains(nextWord),
+              !ownerSubjectDeterminers.contains(nextWord)
         else { return text }
         return first.uppercased() + remainder.dropFirst()
     }
 
     private static let ownerSubjectConjunctions: Set<String> = [
         "y", "e", "o", "u", "con", "and", "or", "with"
+    ]
+
+    private static let ownerSubjectDeterminers: Set<String> = [
+        "the", "a", "an", "this", "that", "these", "those",
+        "el", "la", "los", "las", "un", "una", "unos", "unas"
     ]
 
     private func typedActionItemEvidence(

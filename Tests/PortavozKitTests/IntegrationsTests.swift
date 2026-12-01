@@ -568,7 +568,7 @@ final class ExporterActionItemsDedupTests: XCTestCase {
             markdown: "Resumen.\n\n## Decisiones\n- lanzar el lunes\n\n## Pendientes\n- [ ] preparar la demo — S1",
             actionItems: [ActionItem(text: "preparar la demo", ownerHint: "S1")])
 
-        for format in [MeetingExporter.SummaryFormat.markdown, .plainText, .slack] {
+        for format in MeetingExporter.SummaryFormat.allCases {
             let text = MeetingExporter.summary(draft, format: format)
             XCTAssertEqual(text.components(separatedBy: "Pendientes").count, 2, "\(format)")
             XCTAssertEqual(text.components(separatedBy: "preparar la demo").count, 2, "\(format)")
