@@ -18,7 +18,8 @@ final class PromptFactoryTests: XCTestCase {
         }
         XCTAssertTrue(instructions.contains("Spanish (español)"))
         XCTAssertTrue(instructions.contains("Parakeet, rollback"))
-        XCTAssertTrue(instructions.contains("sounds like one of them, write the term as listed"))
+        XCTAssertTrue(instructions.contains("close mishearing that sounds like one of them"))
+        XCTAssertTrue(instructions.contains("never replace ordinary words that already make sense"))
         XCTAssertTrue(instructions.contains("never invent"))
         XCTAssertTrue(instructions.contains("\"Me\" is the device owner"))
         XCTAssertTrue(instructions.contains("Decisions"))

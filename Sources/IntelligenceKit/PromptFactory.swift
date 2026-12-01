@@ -358,6 +358,10 @@ public enum PromptFactory {
         ].joined(separator: "\n")
     }
 
+    /// Bump when the glossary directive changes enough that cached summaries
+    /// with a non-empty glossary should regenerate.
+    static let glossaryDirectiveVersion = "g2"
+
     /// The bilingual core: output language + glossary terms kept verbatim.
     /// Acceptance (M4): a Spanish summary of an English meeting must keep
     /// the glossary untranslated.
@@ -369,8 +373,9 @@ public enum PromptFactory {
             directive +=
                 " Keep these terms exactly as written, never translated: "
                 + glossary.joined(separator: ", ") + "."
-                + " They are the correct spellings of names and terms in this meeting;"
-                + " when the material has a word that sounds like one of them, write the term as listed."
+                + " They are the preferred spellings when those names or terms appear;"
+                + " if the material has a close mishearing that sounds like one of them and fits the context,"
+                + " write the term as listed, but never replace ordinary words that already make sense."
         }
         return directive
     }

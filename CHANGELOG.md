@@ -114,7 +114,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 1, 2026
 
-- **🔤 Your vocabulary fixes misheard names in summaries** — names and terms you add in Settings › Vocabulary are now treated as the correct spelling, so a summary writes "Cognosos" or "Leverage" even when the transcript heard "Cognos" or "Leveras".
+- **🔤 Your vocabulary fixes misheard names in summaries** — names and terms you add in Settings › Vocabulary are now treated as the preferred spelling, so a summary writes "Portavoz" or "Parakeet" even when the transcript heard "Porta voz" or "Para kit".
 
 ## November 29, 2026
 
