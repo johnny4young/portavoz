@@ -199,8 +199,9 @@ final class RecordingStageUITests: PortavozUITestCase {
     private func launchStage(_ arguments: [String]) throws -> XCUIApplication {
         let app = try XCUIApplication.portavoz(seedDemo: true, simulateNoAppleIntelligence: true)
         app.launchArguments += ["-simulate-live-voices"] + arguments
-        // The host's own pinned language must not change what the footer reads.
-        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] = #"{"transcriptionLanguage":"auto"}"#
+        // Pin language and Apuntador state so prior tests' persistent defaults do not leak in.
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
+            #"{"transcriptionLanguage":"auto","companionEnabled":false}"#
         app.launchPortavoz()
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
         app.buttons["library-new-recording-button"].click()
