@@ -112,6 +112,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 1, 2026
+
+- **🧹 Cleaner copied summaries** — copying or exporting a Spanish summary lists **Pendientes** once instead of twice, a to-do no longer repeats its owner ("S4 documentará… — S4" now reads "Documentará… — S4"), and the overview stops restating the decisions listed right below it.
+
 ## November 29, 2026
 
 - **📌 Linear issues & automatic Markdown vault sync** — create cited Linear issues right beside GitHub issues from Meeting Detail action items with the same review-first confirmation flow and Keychain API key storage, or enable opt-in automatic Markdown vault sync (Obsidian / Logseq) in Settings › Your data without ever overwriting your own notes outside Portavoz's managed block.
