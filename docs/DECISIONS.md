@@ -24176,3 +24176,29 @@ The divider's drag divides the same total the layout splits, from the measured
 voices height. Frames are clamped to the stage, so a stage shorter than its
 content squeezes its lowest parts instead of drawing over the footer, and side
 by side VoiceOver reads the panel right after the voices it sits beside.
+
+## D691 — A voice split by clustering is offered to merge, and merging is a speaker correction
+
+Real remote meetings split one person into two voices: their short replies
+embed differently from their long turns, so the clusterer opens another
+cluster that survives `mergeMicroClusters` once it passes 15 s. Surviving
+labels also kept FluidAudio's creation numbers ("S4, S11, S2").
+
+Batch diarization now numbers surviving voices S1, S2, … in the order they
+first speak; "Me" keeps its label. Meeting Detail compares every remote voice
+of the open meeting with the voiceprints the voice memory already extracts and
+`VoiceMergeAdvisor` offers "Same voice as … — merge" when the closest kept
+voice is within 0.40 cosine distance and the next one is at least 0.08 farther.
+Measured with `portavoz-cli bench-voice-distances`: one person's short replies
+against their long turns 0.13; the two real AMI speakers 0.53; distinct field
+voices 0.86–1.0. The clustering threshold (D17) is unchanged. Two voices the
+person already named differently are never offered, and a named voice is
+always the one kept: the unnamed voice folds into it whatever their talk time.
+
+Nothing merges without a tap. `MergeMeetingVoices` writes one ordinary speaker
+correction per affected line, so the accepted attribution stays in history,
+the cast, health, search and summaries follow the existing correction lineage
+(D229–D233), and "Separate" on the absorbing voice restores every line at any
+time. Lines under a structural correction keep their speaker. "Me" is never
+merged in either direction.
+

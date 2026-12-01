@@ -151,7 +151,11 @@ display name is admitted only when unique. The resolved `SpeakerID` travels
 beside the canonical rendered owner into typed action projection; unknown and
 ambiguous generated names are cleared rather than re-resolved by array order. A
 matching leading owner prefix is removed from the task text so
-`Daniel: task — Daniel` cannot render. It also admits only tags
+`Daniel: task — Daniel` cannot render; for a grounded owner, a repeated
+sentence subject is dropped too (`S4 will draft …` renders as
+`Will draft … — S4`) unless a conjunction makes it a shared subject. The
+overview loses any sentence repeated verbatim as a section bullet
+(`SummaryOverviewAdmission`), but is never emptied. It also admits only tags
 emitted for that request. Unknown, altered, repeated, or excess tags disappear;
 no valid tag, no distinctive lexical overlap, or an empty overview produces no claim. Tag-shaped literals in
 transcript text, speaker names, and user notes are escaped before prompting,
@@ -999,8 +1003,10 @@ produces BEFORE generating; the "Summarize as X?" chip
 inside a generated summary are translated by the model (prompt rule); the
 one heading WE render — the canonical action-items block — now follows the
 output language ("Pendientes" for `es`), passed as
-`markdown(recipe:language:)`. `parse` reads back exactly those two
-headings and no others: the broader `isActionItemsHeading` set stays
+`markdown(recipe:language:)`. Renderer, parser and exporters share those
+two headings through PortavozCore's `SummaryActionItemsHeading`; copy and Markdown export strip the snapshot's
+block in either language before appending the library's live list, so it
+appears once. `parse` reads back exactly those two headings and no others: the broader `isActionItemsHeading` set stays
 confined to dropping a model-narrated duplicate section while rendering,
 so a genuine "Next Steps" section survives the round trip.
 

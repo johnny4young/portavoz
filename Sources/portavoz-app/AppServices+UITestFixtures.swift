@@ -41,7 +41,7 @@ extension AppServices {
             companionQuestionID: companionQuestionID)
         try? await store.save(seedSegments)
         await seedVoiceMatchSpeechIfRequested(meetingID: meeting.id, speakerID: ana.id)
-        await seedManyVoicesIfRequested(meetingID: meeting.id)
+        await seedExtraVoicesIfRequested(meetingID: meeting.id)
         await seedSummaryIfRequested(
             meetingID: meeting.id,
             ownerID: ana.id,
@@ -89,7 +89,7 @@ extension AppServices {
 
     /// Ten more remote voices (two unnamed) so the meeting has twelve and the
     /// cast folds six of them into "Others · 6".
-    private func seedManyVoicesIfRequested(meetingID: MeetingID) async {
+    func seedManyVoicesIfRequested(meetingID: MeetingID) async {
         guard ProcessInfo.processInfo.arguments.contains("-seed-many-voices") else { return }
         let voices: [(name: String?, seconds: TimeInterval)] = [
             ("Marta", 30), ("Diego", 26), ("Ilarion", 22), ("Nora", 18), ("Carla", 14),

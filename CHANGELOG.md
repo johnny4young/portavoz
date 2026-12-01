@@ -115,6 +115,8 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 1, 2026
 
 - **🔤 Your vocabulary fixes misheard names in summaries** — names and terms you add in Settings › Vocabulary are now treated as the preferred spelling, so a summary writes "Portavoz" or "Parakeet" even when the transcript heard "Porta voz" or "Para kit".
+- **🗣️ One person, one voice** — voices are numbered S1, S2… in the order they first speak, and when someone's short replies were split into a second voice, the Voices table offers "Same voice as S1 — merge"; one tap folds every line back, and "Separate" on the other voice undoes it any time.
+- **🧹 Cleaner copied summaries** — copying or exporting a Spanish summary lists **Pendientes** once instead of twice, a to-do no longer repeats its owner ("S4 documentará… — S4" now reads "Documentará… — S4"), and the overview stops restating the decisions listed right below it.
 
 ## November 29, 2026
 

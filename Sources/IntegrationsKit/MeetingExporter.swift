@@ -33,9 +33,12 @@ public enum MeetingExporter {
         if let summary {
             let versionTag = summaryVersion.map { " (v\($0) · \(summary.language))" } ?? " (\(summary.language))"
             var block = "## Summary\(versionTag)\n\n"
-            block += demoteHeadings(in: summary.markdown)
+            let summaryMarkdown = summary.actionItems.isEmpty
+                ? summary.markdown
+                : removingActionItemsBlock(from: summary.markdown)
+            block += demoteHeadings(in: summaryMarkdown)
             if !summary.actionItems.isEmpty {
-                block += "\n\n### Pendientes\n"
+                block += "\n\n### \(SummaryActionItemsHeading.text(for: summary.language))\n"
                 let labelsByID = Dictionary(
                     uniqueKeysWithValues: speakers.map { ($0.id, displayName($0)) })
                 for item in summary.actionItems {
@@ -143,9 +146,7 @@ public enum MeetingExporter {
             markdown = removingActionItemsBlock(from: markdown)
             let labelsByID = Dictionary(
                 uniqueKeysWithValues: speakers.map { ($0.id, displayName($0)) })
-            let heading = summary.language.lowercased().hasPrefix("es")
-                ? "Pendientes" : "Action Items"
-            markdown += "\n\n## \(heading)\n"
+            markdown += "\n\n## \(SummaryActionItemsHeading.text(for: summary.language))\n"
             for item in summary.actionItems {
                 let mark = item.isDone ? "x" : " "
                 let resolvedOwner = item.ownerSpeakerID.flatMap { labelsByID[$0] } ?? item.ownerHint
@@ -370,12 +371,14 @@ public enum MeetingExporter {
 }
 
 extension MeetingExporter {
-    /// Drops the snapshot's "## Action Items" block (up to the next heading
+    /// Drops the snapshot's canonical action-items block (up to the next heading
     /// or the end) so exports carry one authoritative pending list.
     static func removingActionItemsBlock(from markdown: String) -> String {
         var lines = markdown.components(separatedBy: "\n")
-        guard let start = lines.firstIndex(where: {
-            $0.trimmingCharacters(in: .whitespaces).lowercased() == "## action items"
+        guard let start = lines.lastIndex(where: {
+            let line = $0.trimmingCharacters(in: .whitespaces)
+            return line.hasPrefix("## ")
+                && SummaryActionItemsHeading.isCanonical(String(line.dropFirst(3)))
         }) else { return markdown }
         var end = start + 1
         while end < lines.count,

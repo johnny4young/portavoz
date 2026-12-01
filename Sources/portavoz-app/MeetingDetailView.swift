@@ -313,7 +313,7 @@ private extension MeetingDetailView {
                 toggleOnly: { player?.toggleFocus(on: $0.speakerID, turns: $0.turns) },
                 suggestNames: coordinator.suggestNames,
                 acceptVoiceSuggestion: { coordinator.acceptVoiceSuggestion($0, in: detail) },
-                dismissVoiceSuggestion: coordinator.dismissVoiceSuggestion),
+                dismissVoiceSuggestion: coordinator.dismissVoiceSuggestion, voiceMerges: coordinator.voiceMergeActions),
             receipt: {
                 MeetingDetailActivityLine(values: MeetingDetailActivityValues(
                     privacyReceipt: detail.privacyReceipt,
@@ -336,7 +336,7 @@ private extension MeetingDetailView {
             playback: player.map { MeetingVoicesPlayback(focus: $0.voiceFocus, timeline: $0.timeline) },
             isSuggestingNames: model.state.isSuggestingNames,
             hasNameSuggestions: !model.state.nameSuggestions.isEmpty,
-            voiceSuggestions: model.state.voiceSuggestions)
+            voiceSuggestions: model.state.voiceSuggestions, voiceMerges: model.voiceMergeValues(detail.core))
     }
 
     private func actionToolbar(_ detail: MeetingReviewReadModel) -> some View {

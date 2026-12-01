@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 163
+    "expectedCaseCount": 164
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -94,6 +94,7 @@
     "MeetingDetailUITests/testMeetingReviewSurfacesRemainCompleteAndActionable()": 32.0,
     "MeetingDetailUITests/testMostRecentRecipeRemainsVisibleAfterReload()": 20.0,
     "MeetingDetailUITests/testAConfidentVoiceMatchNamesTheSpeakerAndCanBeUndone()": 20.0,
+    "MeetingVoiceMergeUITests/testASplitVoiceIsOfferedToMergeAndCanBeSeparatedAgain()": 20.0,
     "MeetingDetailUITests/testNamedSpeakerCanBeRememberedAsCanonicalPerson()": 20.0,
     "MeetingDetailUITests/testRecapSheetDraftsFromTheSummaryWithoutTheTranscript()": 20.0,
     "MeetingDetailUITests/testRunningRefineCanBeCanceledWithoutChangingTheTranscript()": 20.0,

@@ -85,6 +85,10 @@ extension AppServices: MeetingDetailModelClient {
         try await makeTranscriptRestructurer().execute(request)
     }
 
+    func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int {
+        try await makeVoiceMerger().execute(request)
+    }
+
     func findMeetingDetailPeople(matchingAlias alias: String) async throws -> [Person] {
         try await FindCanonicalPeople(store: store).execute(alias)
     }
@@ -317,6 +321,13 @@ private func makeApplicationMeetingReviewCore(
 private extension AppServices {
     func makeTranscriptEditor() -> CorrectMeetingTranscript {
         CorrectMeetingTranscript(
+            repository: AppTranscriptCorrectionRepository(store: store),
+            sourceDeviceID: Self.persistentMeetingSyncDeviceID())
+    }
+
+    func makeVoiceMerger() -> MergeMeetingVoices {
+        MergeMeetingVoices(
+            library: .local(store: store),
             repository: AppTranscriptCorrectionRepository(store: store),
             sourceDeviceID: Self.persistentMeetingSyncDeviceID())
     }

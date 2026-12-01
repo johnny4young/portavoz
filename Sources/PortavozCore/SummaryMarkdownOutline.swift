@@ -85,3 +85,21 @@ public struct SummaryMarkdownOutline: Sendable, Equatable {
         return ["- ", "* ", "· ", "▸ "].contains(where: trimmed.hasPrefix)
     }
 }
+
+/// The heading the summary renderer writes above its canonical action-items
+/// block. Renderer, parser, exporters and review surfaces share it so a
+/// localized snapshot is never mistaken for a regular section.
+public enum SummaryActionItemsHeading {
+    public static let english = "Action Items"
+    public static let spanish = "Pendientes"
+
+    public static func text(for language: String?) -> String {
+        language?.lowercased().hasPrefix("es") == true ? spanish : english
+    }
+
+    public static func isCanonical(_ heading: String) -> Bool {
+        let trimmed = heading.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.caseInsensitiveCompare(english) == .orderedSame
+            || trimmed.caseInsensitiveCompare(spanish) == .orderedSame
+    }
+}

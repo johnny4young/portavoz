@@ -16,6 +16,8 @@ public struct MeetingReviewCore: Sendable {
     public let voiceCast: VoiceCast
     public let voiceTable: MeetingVoiceTable
     public let health: MeetingHealth
+    /// Voices folded into another through speaker corrections.
+    public let mergedVoices: [MergedMeetingVoice]
     /// Nil when the current corrections do not compose.
     let composition: ComposedTranscriptRows?
 
@@ -49,6 +51,10 @@ public struct MeetingReviewCore: Sendable {
             cast: voiceCast, lines: readableRows,
             meetingLength: meeting.endedAt.map { $0.timeIntervalSince(meeting.startedAt) } ?? 0)
         health = MeetingHealth.compute(lines: readableRows)
+        mergedVoices = MeetingVoiceMerges.merged(
+            segments: segments, corrections: currentCorrections,
+            meetingID: meeting.id, revision: meeting.transcriptRevision,
+            speakers: speakers)
     }
 
     private static func derivedCorrectionRevision(
