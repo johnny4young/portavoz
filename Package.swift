@@ -59,11 +59,11 @@ let package = Package(
         // Macs with neither Apple Intelligence nor Ollama. Pinned exact:
         // the LLM API surface moves between minors. No default traits: the
         // FoundationModels adapter and its grammar engine stay out of the app.
-        .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", exact: "3.32.3", traits: []),
+        .package(url: "https://github.com/ml-explore/mlx-swift-lm.git", exact: "3.33.0", traits: []),
         // Tokenizer runtime for the embedded summarizer: mlx-swift-lm 3.x
         // deliberately decoupled swift-transformers — the app provides it
         // through the MLXHuggingFace macros.
-        .package(url: "https://github.com/huggingface/swift-transformers.git", .upToNextMinor(from: "1.3.5")),
+        .package(url: "https://github.com/huggingface/swift-transformers.git", .upToNextMinor(from: "1.4.0")),
     ],
     targets: [
         // Shared domain primitives every Kit builds on.
