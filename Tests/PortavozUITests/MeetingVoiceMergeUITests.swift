@@ -32,6 +32,10 @@ final class MeetingVoiceMergeUITests: PortavozUITestCase {
         XCTAssertTrue(separate.waitForExistenceFast(timeout: 5), "the voice it absorbed can be separated again")
         separate.click()
 
+        // A short voice folds back into "Others · n" once restored.
+        let others = app.control(withIdentifier: "cast-others")
+        XCTAssertTrue(others.waitForExistenceFast(timeout: 10), "the restored voice is back in the cast")
+        others.click()
         XCTAssertTrue(fragment.waitForExistenceFast(timeout: 10), "separating restores the original voice")
         XCTAssertFalse(merge.exists, "a merge the person already acted on is not offered again this visit")
     }

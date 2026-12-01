@@ -55,10 +55,13 @@ struct MeetingVoicesTable<Trailing: View>: View {
                     }
                     if !table.others.isEmpty {
                         othersRow(names: table.others.compactMap { byID[$0.speakerID].map(VoiceName.of(_:)) })
-                        // Collapsed, a folded voice still shows while it offers a name or plays alone.
+                        // Collapsed, a folded voice still shows while it offers a name or merge, or plays alone.
                         ForEach(table.others.filter { other in
                             showsOthers || other.speakerID == playback?.focus
-                                || byID[other.speakerID].map { suggestions[$0.label] != nil } == true
+                                || byID[other.speakerID].map { speaker in
+                                    suggestions[speaker.label] != nil
+                                        || voiceMerges.suggestions.contains { $0.speakerLabel == speaker.label }
+                                } == true
                         }) {
                             row($0, speaker: byID[$0.speakerID], suggestions: suggestions)
                         }
