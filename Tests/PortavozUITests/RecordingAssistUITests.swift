@@ -273,9 +273,12 @@ final class RecordingAssistUITests: PortavozUITestCase {
         let chip = app.control(withIdentifier: "recording-apuntador-state")
         XCTAssertTrue(chip.waitForExistenceFast(timeout: 3))
         // A hosted macOS 26 runner can drop a menu click while the previous menu is closing.
+        let chipMenuItem = app.menuItems.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'recording-apuntador-'")
+        ).firstMatch
         let openChipMenu = { [self] (item: XCUIElement) in
             for _ in 0..<3 {
-                _ = app.menus.firstMatch.waitForDisappearance(timeout: 3)
+                _ = chipMenuItem.waitForDisappearance(timeout: 3)
                 chip.click()
                 if item.waitForExistenceFast(timeout: 3) { return }
                 typeKey(.escape, modifierFlags: [], in: app)
@@ -284,11 +287,14 @@ final class RecordingAssistUITests: PortavozUITestCase {
         }
         // The menu lists only the action for the current state, so reopen it after the chip changes.
         let chooseAndWaitForNewState = { (item: XCUIElement) in
-            let before = chip.label
+            let before = renderedText(of: chip)
             item.click()
-            let changed = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "label != %@", before), object: chip)
-            XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 5), .completed, "the chip kept \(before)")
+            XCTAssertTrue(
+                waitForUITestCondition(timeout: 5) {
+                    let current = renderedText(of: chip)
+                    return !current.isEmpty && current != before
+                },
+                "the chip kept \(before)")
         }
         let turnOff = app.menuItems["recording-apuntador-turn-off"]
         let turnOn = app.menuItems["recording-apuntador-turn-on"]

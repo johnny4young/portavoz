@@ -18,7 +18,7 @@ enum RecordingAssistLayout {
     /// window keeps before the assist floor gives way.
     static let compactCaptionsHeight: CGFloat = 76
     /// The tabs, the focus card, a usable list and the note field with markers.
-    static let minimumAssistHeight: CGFloat = 238
+    static let minimumAssistHeight: CGFloat = 250
     /// Pointer target for the divider; the visible capsule is thinner.
     static let dividerHeight: CGFloat = 14
     /// One keyboard or VoiceOver step on the divider.

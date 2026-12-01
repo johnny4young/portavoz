@@ -596,7 +596,8 @@ final class SkillsSettingsUITests: PortavozUITestCase {
             "settings-skill-pre-meeting-brief-enabled",
             "settings-skill-email-recap-draft-enabled",
             "settings-skill-secret-gist-publish-enabled",
-            "settings-skill-github-issue-create-enabled"
+            "settings-skill-github-issue-create-enabled",
+            "settings-skill-linear-issue-create-enabled"
         ]
         let catalogue = try skillsObservation(
             requiredIdentifiers: expectedSkillIdentifiers.union(["settings-skills-pause-all"]), in: app)
@@ -604,7 +605,7 @@ final class SkillsSettingsUITests: PortavozUITestCase {
             $0.identifier.hasPrefix("settings-skill-") && $0.identifier.hasSuffix("-enabled")
         }, in: catalogue)
         XCTAssertEqual(availableToggles.count, expectedSkillIdentifiers.count,
-                       "the live pane must expose the seven-action candidate catalogue")
+                       "the live pane must expose the eight-action candidate catalogue")
         XCTAssertEqual(Set(availableToggles.map(\.identifier)), expectedSkillIdentifiers,
                        "the live pane must expose exactly the reviewed Skill catalogue")
         XCTAssertFalse(try skillToggleIsOn("settings-skills-pause-all", in: catalogue))
