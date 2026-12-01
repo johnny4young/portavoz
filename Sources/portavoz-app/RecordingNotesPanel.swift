@@ -14,7 +14,7 @@ struct RecordingNoteField: View {
 
     var body: some View {
         let isDraftEmpty = controller.drafts.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             if showsQuickMarkers {
                 markerBar
             }
@@ -47,8 +47,8 @@ struct RecordingNoteField: View {
                 }
             }
             .padding(.horizontal, 13)
-            .padding(.vertical, 9)
-            .frame(minHeight: 34)
+            .padding(.vertical, 7)
+            .frame(minHeight: 32)
             .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
         }
         .disabled(controller.inputPersistence.isSaving || controller.inputPersistence.hasFailure)

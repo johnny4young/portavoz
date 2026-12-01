@@ -57,7 +57,7 @@ struct RecordingAssistPanel: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             tabBar
             focusSlot
             // In a short area the open panel gives way, not the tabs or the note field.

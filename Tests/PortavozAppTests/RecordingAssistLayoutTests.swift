@@ -159,14 +159,14 @@ final class RecordingAssistLayoutTests: XCTestCase {
         // Beside the panel only the strip and the captions sit under the table.
         XCTAssertEqual(Layout.voices(height: 474, sideBySide: true), .rows(6))
         XCTAssertEqual(Layout.voices(height: 473, sideBySide: true), .rows(5))
-        XCTAssertEqual(Layout.voices(height: 726, sideBySide: false), .rows(6))
-        XCTAssertEqual(Layout.voices(height: 725, sideBySide: false), .rows(5))
+        XCTAssertEqual(Layout.voices(height: 738, sideBySide: false), .rows(6))
+        XCTAssertEqual(Layout.voices(height: 737, sideBySide: false), .rows(5))
     }
 
     func testAStackedStageTooShortForTheTableShowsOnlyWhoLeads() {
         typealias Layout = RecordingStageLayout
-        XCTAssertEqual(Layout.voices(height: 576, sideBySide: false), .rows(1))
-        XCTAssertEqual(Layout.voices(height: 575, sideBySide: false), .leadOnly)
+        XCTAssertEqual(Layout.voices(height: 588, sideBySide: false), .rows(1))
+        XCTAssertEqual(Layout.voices(height: 587, sideBySide: false), .leadOnly)
         XCTAssertEqual(Layout.voices(height: 430, sideBySide: false), .leadOnly)
         XCTAssertEqual(Layout.voices(height: 0, sideBySide: false), .leadOnly)
         XCTAssertEqual(Layout.voices(height: .nan, sideBySide: false), .leadOnly)
