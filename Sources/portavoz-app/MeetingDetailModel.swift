@@ -78,24 +78,8 @@ final class MeetingDetailModel {
 
     func dismissVoiceSuggestion(speakerLabel: String) { state.voice.dismiss(speakerLabel) }
 
-    func dismissVoiceMerge(speakerLabel: String) { state.voiceMerges.dismiss(speakerLabel) }
-
-    /// Folds or separates voices through speaker corrections; the review stream redraws the cast.
-    func mergeVoices(_ action: MergeMeetingVoicesAction) async -> Effect? {
-        guard state.voiceMerges.beginMerge() else { return nil }
-        defer { state.voiceMerges.isMerging = false }
-        do {
-            _ = try await client.mergeMeetingDetailVoices(.init(meetingID: meetingID, action: action))
-            if case .merge(let voice, _) = action,
-               let label = state.readModel?.speakers.first(where: { $0.id == voice })?.label {
-                state.voiceMerges.dismiss(label)
-            }
-            client.requestMeetingDetailSearchReindex()
-            return nil
-        } catch {
-            return .operationFailed(L10n.format(
-                "Could not merge these voices: %@", UseCaseErrorMessages.describe(error)))
-        }
+    func mutateVoiceMerges<T>(_ mutate: (inout MeetingDetailVoiceMerges) -> T) -> T {
+        mutate(&state.voiceMerges)
     }
 
     func keepAutoAssignedVoice(speakerLabel: String) { state.voice.keep(speakerLabel) }
@@ -600,15 +584,12 @@ extension MeetingDetailModel {
     }
 
     func loadVoiceSuggestions() async {
-        if let speakers = state.readModel?.speakers, state.voiceMerges.begin(speakers: speakers) {
-            let merges = (try? await client.meetingDetailVoiceMergeSuggestions(meetingID)) ?? []
-            state.voiceMerges.receive(merges)
+        if let speakers = state.readModel?.speakers,
+           state.voice.begin(speakers: speakers) {
+            // Speakers just marked evaluated must finish even when a newer revision cancels the caller.
+            await Task { await evaluateVoiceSuggestions() }.value
         }
-        guard let speakers = state.readModel?.speakers,
-              state.voice.begin(speakers: speakers)
-        else { return }
-        // Speakers just marked evaluated must finish even when a newer revision cancels the caller.
-        await Task { await evaluateVoiceSuggestions() }.value
+        await loadVoiceMergeSuggestions()
     }
 
     private func evaluateVoiceSuggestions() async {

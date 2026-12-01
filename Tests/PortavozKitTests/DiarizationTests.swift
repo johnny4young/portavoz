@@ -378,6 +378,11 @@ final class MergeMicroClustersTests: XCTestCase {
         XCTAssertEqual(renumbered.map(\.voiceLabel), ["S2", "S1", "Me", "S3", "S1"])
         XCTAssertEqual(renumbered[0].startTime, 84)
         XCTAssertEqual(renumbered[0].endTime, 90)
+
+        let tied = PyannoteDiarizer.renumberedByFirstAppearance([
+            turn("S9", 10, 15), turn("S2", 10, 15)
+        ])
+        XCTAssertEqual(tied.map(\.voiceLabel), ["S2", "S1"])
     }
 
     func testShortRealSpeakerSurvivesWhenNothingIsMajor() {

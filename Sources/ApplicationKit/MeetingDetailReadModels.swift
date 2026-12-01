@@ -53,7 +53,8 @@ public struct MeetingReviewCore: Sendable {
         health = MeetingHealth.compute(lines: readableRows)
         mergedVoices = MeetingVoiceMerges.merged(
             segments: segments, corrections: currentCorrections,
-            meetingID: meeting.id, revision: meeting.transcriptRevision)
+            meetingID: meeting.id, revision: meeting.transcriptRevision,
+            speakers: speakers)
     }
 
     private static func derivedCorrectionRevision(

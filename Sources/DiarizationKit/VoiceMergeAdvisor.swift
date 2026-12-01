@@ -27,39 +27,82 @@ public enum VoiceMergeAdvisor {
 
     /// Voices are visited from most to least speech; each one either folds
     /// into an earlier kept voice or is kept itself, so suggestions never chain.
+    /// Tentative suggestions are re-checked against the final kept set so a
+    /// lower-speech distinct voice still enforces `minimumMargin`.
     public static func suggestions(
         voiceprints: [String: [Float]],
-        speechSeconds: [String: Double]
+        speechSeconds: [String: Double],
+        canMerge: (_ voiceLabel: String, _ intoLabel: String) -> Bool = { _, _ in true }
     ) -> [Suggestion] {
         let ordered = voiceprints.keys.sorted { first, second in
             let firstSpeech = speechSeconds[first] ?? 0
             let secondSpeech = speechSeconds[second] ?? 0
             return firstSpeech != secondSpeech ? firstSpeech > secondSpeech : first < second
         }
+        let rankByLabel = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($0.element, $0.offset) })
         var kept: [String] = []
-        var result: [Suggestion] = []
+        var tentative: [String] = []
         for label in ordered {
-            guard let embedding = voiceprints[label] else { continue }
-            let ranked = kept
-                .compactMap { other in
-                    voiceprints[other]
-                        .flatMap { VoiceMatcher.cosineDistance(embedding, $0) }
-                        .map { (label: other, distance: $0) }
-                }
-                .sorted { $0.distance < $1.distance }
-            if let best = ranked.first,
-               best.distance <= maxCosineDistance,
-               ranked.count < 2 || ranked[1].distance - best.distance >= minimumMargin {
-                result.append(Suggestion(
-                    voiceLabel: label,
-                    intoLabel: best.label,
-                    distance: best.distance,
-                    runnerUpDistance: ranked.count > 1 ? ranked[1].distance : nil))
+            let candidate = match(
+                label, against: kept, voiceprints: voiceprints,
+                rankByLabel: rankByLabel, canMerge: canMerge)
+            if candidate != nil {
+                tentative.append(label)
             } else {
                 kept.append(label)
             }
         }
-        return result
+        while true {
+            var remaining: [String] = []
+            var promoted = false
+            for label in tentative {
+                let candidate = match(
+                    label, against: kept, voiceprints: voiceprints,
+                    rankByLabel: rankByLabel, canMerge: canMerge)
+                if candidate != nil {
+                    remaining.append(label)
+                } else {
+                    kept.append(label)
+                    promoted = true
+                }
+            }
+            tentative = remaining
+            if !promoted { break }
+        }
+        return tentative.compactMap {
+            match($0, against: kept, voiceprints: voiceprints, rankByLabel: rankByLabel, canMerge: canMerge)
+        }
+    }
+
+    private static func match(
+        _ label: String,
+        against kept: [String],
+        voiceprints: [String: [Float]],
+        rankByLabel: [String: Int],
+        canMerge: (_ voiceLabel: String, _ intoLabel: String) -> Bool
+    ) -> Suggestion? {
+        guard let embedding = voiceprints[label] else { return nil }
+        let ranked = kept
+            .compactMap { other -> (label: String, distance: Float)? in
+                guard other != label,
+                      let otherEmbedding = voiceprints[other],
+                      let distance = VoiceMatcher.cosineDistance(embedding, otherEmbedding),
+                      distance.isFinite
+                else { return nil }
+                return (label: other, distance: distance)
+            }
+            .sorted { $0.distance < $1.distance }
+        guard let best = ranked.first,
+              best.distance <= maxCosineDistance,
+              (rankByLabel[best.label] ?? .max) < (rankByLabel[label] ?? .min),
+              canMerge(label, best.label),
+              ranked.count < 2 || ranked[1].distance - best.distance >= minimumMargin
+        else { return nil }
+        return Suggestion(
+            voiceLabel: label,
+            intoLabel: best.label,
+            distance: best.distance,
+            runnerUpDistance: ranked.count > 1 ? ranked[1].distance : nil)
     }
 
     /// Every pairwise distance, closest first, for calibration output.

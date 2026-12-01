@@ -4701,6 +4701,16 @@
         }
       }
     },
+    "Could not separate these voices: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron separar estas voces: %@"
+          }
+        }
+      }
+    },
     "Could not search meetings.": {
       "localizations": {
         "es": {

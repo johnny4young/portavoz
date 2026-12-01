@@ -116,17 +116,31 @@ public enum MeetingVoiceMerges {
         segments: [TranscriptSegment],
         corrections: [TranscriptCorrectionEvent],
         meetingID: MeetingID,
-        revision: Int
+        revision: Int,
+        speakers: [Speaker] = []
     ) -> [MergedMeetingVoice] {
         guard let lanes = try? terminalLanes(history: corrections, meetingID: meetingID, revision: revision)
         else { return [] }
-        var seen: Set<String> = []
-        var result: [MergedMeetingVoice] = []
+        let meIDs = Set(speakers.filter(\.isMe).map(\.id))
+        var order: [SpeakerID] = []
+        var liveTargetsByOriginal: [SpeakerID: Set<SpeakerID?>] = [:]
         for segment in segments {
-            guard let original = segment.speakerID,
-                  case .changeSpeaker(let into?) = lanes[segment.id]?[.speaker]?.kind,
+            let terminal = lanes[segment.id] ?? [:]
+            if let structural = terminal[.structure], structural.kind != .restore { continue }
+            guard let original = segment.speakerID, !meIDs.contains(original) else { continue }
+            if liveTargetsByOriginal[original] == nil {
+                order.append(original)
+            }
+            let current = speaker(of: segment, terminal: terminal[.speaker])
+            liveTargetsByOriginal[original, default: []].insert(current)
+        }
+        var result: [MergedMeetingVoice] = []
+        for original in order {
+            guard let targets = liveTargetsByOriginal[original],
+                  targets.count == 1,
+                  let into = targets.first.flatMap({ $0 }),
                   into != original,
-                  seen.insert("\(original.rawValue)>\(into.rawValue)").inserted
+                  !meIDs.contains(into)
             else { continue }
             result.append(MergedMeetingVoice(voiceID: original, intoID: into))
         }

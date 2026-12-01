@@ -250,7 +250,11 @@ public actor PyannoteDiarizer: Diarizer {
     /// in the order they first speak; "Me" keeps its label.
     static func renumberedByFirstAppearance(_ turns: [SpeakerTurn]) -> [SpeakerTurn] {
         var labels: [String: String] = [:]
-        for turn in turns.sorted(by: { $0.startTime < $1.startTime })
+        for turn in turns.sorted(by: {
+            if $0.startTime != $1.startTime { return $0.startTime < $1.startTime }
+            if $0.endTime != $1.endTime { return $0.endTime < $1.endTime }
+            return $0.voiceLabel < $1.voiceLabel
+        })
         where turn.voiceLabel != enrolledLabel && labels[turn.voiceLabel] == nil {
             labels[turn.voiceLabel] = "S\(labels.count + 1)"
         }

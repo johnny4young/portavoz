@@ -98,6 +98,7 @@ struct MeetingVoicesTable<Trailing: View>: View {
         .contextMenu {
             Button("Rename…") { actions.rename(speaker) }
                 .accessibilityIdentifier("cast-speaker-rename-\(speaker.label)")
+            voiceMergeMenu(speaker)
         }
     }
 
@@ -229,8 +230,10 @@ struct MeetingVoicesTable<Trailing: View>: View {
     }
 
     private func mergeChip(_ suggestion: MeetingVoiceMergeSuggestion) -> some View {
-        let into = speakers.first { $0.label == suggestion.intoLabel }
-        let match = Int(((1 - suggestion.distance) * 100).rounded())
+        let activeIDs = Set((table.rows + table.others).map(\.speakerID))
+        let into = speakers.first { $0.label == suggestion.intoLabel && activeIDs.contains($0.id) }
+        let clamped = suggestion.distance.isFinite ? max(0, min(1, 1 - suggestion.distance)) : 0
+        let match = Int((clamped * 100).rounded())
         let intoName = into.map(VoiceName.of(_:)) ?? suggestion.intoLabel
         return DismissibleSuggestionChip(
             kind: .voice,
@@ -238,7 +241,9 @@ struct MeetingVoicesTable<Trailing: View>: View {
             acceptAccessibilityIdentifier: "detail-voice-merge-\(suggestion.speakerLabel)",
             dismissAccessibilityIdentifier: "detail-voice-merge-dismiss-\(suggestion.speakerLabel)",
             accept: {
-                guard let voice = speakers.first(where: { $0.label == suggestion.speakerLabel }), let into
+                guard let voice = speakers.first(where: {
+                    $0.label == suggestion.speakerLabel && activeIDs.contains($0.id)
+                }), let into
                 else { return }
                 actions.voiceMerges.merge(.merge(voice: voice.id, into: into.id))
             },

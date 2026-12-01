@@ -176,34 +176,58 @@ private extension ManageMeetingVoiceMemory {
         }
         let merged = Set(MeetingVoiceMerges.merged(
             segments: detail.segments, corrections: detail.corrections,
-            meetingID: meetingID, revision: detail.meeting.transcriptRevision).map(\.voiceID))
+            meetingID: meetingID, revision: detail.meeting.transcriptRevision,
+            speakers: detail.speakers).map(\.voiceID))
         let voices = detail.speakers.filter { !$0.isMe && !merged.contains($0.id) }
-        guard voices.count >= 2,
-              let prints = try? await extractor.extractVoiceprints(
-                from: detail, speakerLabels: voices.map(\.label)),
-              prints.count >= 2
-        else { return .mergeSuggestions([]) }
+        var seenLabels: Set<String> = []
+        let uniqueLabels = voices.map(\.label).filter { seenLabels.insert($0).inserted }
+        guard uniqueLabels.count >= 2 else { return .mergeSuggestions([]) }
+        let prints: [String: Voiceprint]
+        do {
+            prints = try await extractor.extractVoiceprints(
+                from: detail, speakerLabels: uniqueLabels)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return .mergeSuggestions([])
+        }
+        guard prints.count >= 2 else { return .mergeSuggestions([]) }
 
-        let names = Dictionary(voices.map { ($0.label, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+        let names = Dictionary(
+            voices.map { ($0.label, Self.normalizedName($0.displayName)) },
+            uniquingKeysWith: { first, _ in first })
         // A name the person gave outranks talk time: the unnamed voice folds into it.
         let speech = Self.remoteSpeechSeconds(in: detail)
-        let priority = Dictionary(uniqueKeysWithValues: voices.map { voice in
-            (voice.label, (speech[voice.label] ?? 0) + (voice.displayName == nil ? 0 : 1_000_000))
-        })
+        let priority = Dictionary(
+            voices.map { voice in
+                let nameBoost: Double = names[voice.label].flatMap({ $0 }) == nil ? 0 : 1_000_000
+                return (voice.label, (speech[voice.label] ?? 0) + nameBoost)
+            },
+            uniquingKeysWith: { first, _ in first })
         let suggestions = VoiceMergeAdvisor.suggestions(
             voiceprints: prints.mapValues(\.embedding),
-            speechSeconds: priority)
-            .filter { suggestion in
-                guard let voiceName = names[suggestion.voiceLabel].flatMap({ $0 }),
-                      let intoName = names[suggestion.intoLabel].flatMap({ $0 })
-                else { return true }
-                return voiceName.caseInsensitiveCompare(intoName) == .orderedSame
-            }
+            speechSeconds: priority,
+            canMerge: { voiceLabel, intoLabel in
+                let voiceName = names[voiceLabel].flatMap { $0 }
+                let intoName = names[intoLabel].flatMap { $0 }
+                if voiceName != nil && intoName == nil { return false }
+                if let voiceName, let intoName {
+                    return voiceName.caseInsensitiveCompare(intoName) == .orderedSame
+                }
+                return true
+            })
         return .mergeSuggestions(suggestions.map {
             MeetingVoiceMergeSuggestion(
                 speakerLabel: $0.voiceLabel, intoLabel: $0.intoLabel,
                 distance: $0.distance, runnerUpDistance: $0.runnerUpDistance)
         })
+    }
+
+    private static func normalizedName(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty
+        else { return nil }
+        return trimmed
     }
 
     /// Same rows the voiceprint is extracted from: remote channel only.
