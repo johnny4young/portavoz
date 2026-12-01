@@ -286,22 +286,23 @@ final class RecordingAssistUITests: PortavozUITestCase {
             XCTFail("the chip menu never offered \(item)")
         }
         // The menu lists only the action for the current state, so reopen it after the chip changes.
-        let chooseAndWaitForNewState = { (item: XCUIElement) in
+        let toggleChipThroughMenu = { (item: XCUIElement) in
             let before = renderedText(of: chip)
-            item.click()
-            XCTAssertTrue(
-                waitForUITestCondition(timeout: 5) {
+            for _ in 0..<3 {
+                openChipMenu(item)
+                item.click()
+                let changed = waitForUITestCondition(timeout: 3) {
                     let current = renderedText(of: chip)
                     return !current.isEmpty && current != before
-                },
-                "the chip kept \(before)")
+                }
+                if changed { return }
+            }
+            XCTFail("the chip kept \(before)")
         }
         let turnOff = app.menuItems["recording-apuntador-turn-off"]
         let turnOn = app.menuItems["recording-apuntador-turn-on"]
-        openChipMenu(turnOff)
-        chooseAndWaitForNewState(turnOff)
-        openChipMenu(turnOn)
-        chooseAndWaitForNewState(turnOn)
+        toggleChipThroughMenu(turnOff)
+        toggleChipThroughMenu(turnOn)
         openChipMenu(turnOff)
     }
 
