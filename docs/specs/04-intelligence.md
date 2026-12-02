@@ -2597,7 +2597,7 @@ hang, so no detail decomposition or health cache is selected.
 
 ## Naming
 
-See spec 03 (SpeakerNamer + NamingExcerpt + never-trust-verify filter).
+See spec 03 (`SpeakerNamer` / `MLXSpeakerNamer` / `OpenAICompatibleSpeakerNamer` via `SpeakerNamePromptCodec`, `NamingExcerpt`, `SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion`, and the never-trust-verify filter).
 
 ## Known limits
 

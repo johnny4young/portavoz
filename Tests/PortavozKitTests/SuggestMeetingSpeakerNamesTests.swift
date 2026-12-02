@@ -166,6 +166,63 @@ final class SuggestMeetingSpeakerNamesTests: XCTestCase {
         XCTAssertTrue(verified.isEmpty,
             "a name a named speaker already carries is taken, accents aside")
     }
+
+    func testOneOnOneCalendarShortcutSuggestsWithoutCallingProposer() async throws {
+        let meeting = Meeting(title: "1:1", startedAt: Date(timeIntervalSince1970: 1_760_000_000))
+        let me = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
+        let s1 = Speaker(meetingID: meeting.id, label: "S1")
+        let detail = MeetingLibraryDetail(
+            meeting: meeting,
+            speakers: [me, s1],
+            segments: [
+                TranscriptSegment(
+                    meetingID: meeting.id,
+                    speakerID: s1.id,
+                    channel: .system,
+                    text: "Sounds good, let's share screen.",
+                    startTime: 0,
+                    endTime: 4,
+                    isFinal: true)
+            ],
+            summary: nil,
+            summaryVersion: nil)
+        let proposer = SpeakerNameProposer(proposals: [], error: SpeakerNameTestError.generation)
+        let useCase = SuggestMeetingSpeakerNames(
+            library: QueryMeetingLibrary(reader: SpeakerNameLibraryReader(detail: detail)),
+            candidates: SpeakerNameCandidates(names: ["Johnny Young", "Reinaldo"]),
+            proposer: proposer)
+
+        let suggestions = try await useCase.execute(
+            .init(meetingID: meeting.id, ownerName: "Johnny Young"))
+
+        XCTAssertEqual(suggestions, [
+            MeetingNameSuggestion(
+                label: "S1",
+                name: "Reinaldo",
+                evidence: .calendarCandidate("Reinaldo"))
+        ])
+        let calls = await proposer.calls
+        XCTAssertTrue(calls.isEmpty, "deterministic 1:1 match must not invoke any LLM")
+    }
+
+    func testOneOnOneShortcutDeclinesWhenMultipleCandidatesOrSpeakersRemain() {
+        XCTAssertNil(
+            SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion(
+                unnamedLabels: ["S1"],
+                attendeeCandidates: ["Ana", "Carlos"],
+                ownerName: "Johnny"))
+        XCTAssertNil(
+            SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion(
+                unnamedLabels: ["S1", "S2"],
+                attendeeCandidates: ["Ana"],
+                ownerName: "Johnny"))
+        XCTAssertNil(
+            SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion(
+                unnamedLabels: ["S1"],
+                attendeeCandidates: ["Ana"],
+                ownerName: "Johnny",
+                takenNames: ["Ana"]))
+    }
 }
 
 private struct SpeakerNameFixture {

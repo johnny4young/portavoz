@@ -113,6 +113,19 @@ public enum OllamaService {
         OllamaCompanionAnswerer(model: model, gateway: gateway)
     }
 
+    /// A local speaker-name proposer pinned to loopback Ollama (no cloud egress).
+    public static func speakerNamer(
+        model: String,
+        gateway: any DataEgressGateway
+    ) -> OpenAICompatibleSpeakerNamer {
+        OpenAICompatibleSpeakerNamer(
+            endpoint: openAIEndpoint,
+            model: model,
+            apiKey: "ollama",
+            gateway: gateway,
+            consentSource: .summaryEngineSettings)
+    }
+
     /// Stable identity used by both the summary material cache and durable
     /// operation fingerprints. It mirrors the provider's endpoint-host/model
     /// identity instead of inventing a second Ollama-specific key.
