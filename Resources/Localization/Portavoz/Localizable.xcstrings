@@ -4656,6 +4656,17 @@
         }
       }
     },
+    "Could not save name.": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo guardar el nombre."
+          }
+        }
+      }
+    },
     "Could not save the Linear API key in Keychain.": {
       "extractionState": "manual",
       "localizations": {
@@ -9779,6 +9790,17 @@
         }
       }
     },
+    "Name %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrar a %@"
+          }
+        }
+      }
+    },
     "Named by voice": {
       "localizations": {
         "es": {
@@ -14006,6 +14028,17 @@
         }
       }
     },
+    "Rename this unnamed speaker without leaving Today": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombra a esta persona sin salir de Hoy"
+          }
+        }
+      }
+    },
     "Rename…": {
       "localizations": {
         "es": {
@@ -15926,6 +15959,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hablante corregido"
+          }
+        }
+      }
+    },
+    "Speaker name": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de la persona"
           }
         }
       }

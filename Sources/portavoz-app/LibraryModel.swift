@@ -36,6 +36,30 @@ protocol LibraryModelClient: AnyObject {
     func pendingLibraryAutomations() async -> Int
     /// Suggestions waiting in Radar's review queue; nil when they cannot be read.
     func librarySuggestionsToReview() async -> Int?
+    func librarySpeakerRenameContext(
+        meetingID: MeetingID,
+        speakerID: SpeakerID
+    ) async -> TodaySpeakerRenameContext
+    func renameLibrarySpeaker(
+        meetingID: MeetingID,
+        speakerID: SpeakerID,
+        name: String
+    ) async throws
+}
+
+extension LibraryModelClient {
+    func librarySpeakerRenameContext(
+        meetingID: MeetingID,
+        speakerID: SpeakerID
+    ) async -> TodaySpeakerRenameContext {
+        .empty
+    }
+
+    func renameLibrarySpeaker(
+        meetingID: MeetingID,
+        speakerID: SpeakerID,
+        name: String
+    ) async throws {}
 }
 
 /// Per-window presentation owner for the Library. Views render one value-state
@@ -236,6 +260,34 @@ final class LibraryModel {
         await handleMutationAction(action)
         await handleAgendaAction(action)
         return await handleNavigationAction(action)
+    }
+
+    func loadSpeakerRenameContext(
+        for target: TodaySpeakerRenameTarget
+    ) async -> TodaySpeakerRenameContext {
+        await client.librarySpeakerRenameContext(
+            meetingID: target.meetingID,
+            speakerID: target.speakerID)
+    }
+
+    func renameSpeaker(
+        _ target: TodaySpeakerRenameTarget,
+        to name: String
+    ) async -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        state.lastActionError = nil
+        do {
+            try await client.renameLibrarySpeaker(
+                meetingID: target.meetingID,
+                speakerID: target.speakerID,
+                name: trimmed)
+            await loadTodayWork()
+            return true
+        } catch {
+            state.lastActionError = error.localizedDescription
+            return false
+        }
     }
 }
 

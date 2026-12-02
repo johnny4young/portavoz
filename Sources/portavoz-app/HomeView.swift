@@ -288,7 +288,9 @@ struct HomeView: View {
             suggestionsToReview: state.suggestionsToReview,
             onToggle: { perform(.setActionItem($0, done: $1)) },
             onOpen: onOpenMeeting,
-            onOpenRadar: { route = .commitments(nil) })
+            onOpenRadar: { route = .commitments(nil) },
+            onLoadRenameContext: { await model.loadSpeakerRenameContext(for: $0) },
+            onRenameSpeaker: { await model.renameSpeaker($0, to: $1) })
     }
 
     private func pickUp(_ rows: [TodayPickUp.Row], page: TodayPageCast) -> some View {

@@ -419,4 +419,37 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertTrue(app.control(withIdentifier: "ask-question-field").waitForExistenceFast(timeout: 10))
         XCTAssertTrue(app.buttons["library-ask-button"].isSelected)
     }
+
+    @MainActor
+    func testUnnamedSpeakerInTodayCanBeRenamedInline() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true, seedBrief: true)
+        app.launchArguments += ["-seed-unnamed-todo", "-seed-wide-window", "-AppleInterfaceStyle", "Light"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        let todo = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-'"))
+            .firstMatch
+        XCTAssertTrue(todo.waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 10) { todo.label.contains("S1 said it") },
+            "expected unnamed speaker label before rename: \(todo.label)")
+
+        let renameButton = app.buttons
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'home-speaker-rename-'"))
+            .firstMatch
+        XCTAssertTrue(renameButton.waitForExistenceFast(timeout: 10))
+        renameButton.click()
+
+        let candidate = app.buttons["home-speaker-rename-candidate-0"]
+        XCTAssertTrue(candidate.waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-home-inline-speaker-rename")
+        candidate.click()
+
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 10) { todo.label.contains("Elena said it") },
+            "renaming inline must update Today immediately: \(todo.label)")
+        XCTAssertFalse(renameButton.exists, "rename pill disappears once speaker is named")
+    }
 }

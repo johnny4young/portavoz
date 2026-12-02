@@ -181,6 +181,64 @@ extension AppServices: LibraryModelClient {
     func pendingLibraryAutomations() async -> Int {
         (try? await loadSkillOfferReview())?.offers.count ?? 0
     }
+
+    func librarySpeakerRenameContext(
+        meetingID: MeetingID,
+        speakerID: SpeakerID
+    ) async -> TodaySpeakerRenameContext {
+        let detail = try? await QueryMeetingLibrary.local(store: store).detail(meetingID)
+        let speakers = detail?.speakers ?? []
+        let segments = detail?.segments ?? []
+        let spoken = segments
+            .filter { $0.speakerID == speakerID }
+            .map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let rawQuote = spoken.first(where: { $0.count >= 12 }) ?? spoken.first
+        let quote = rawQuote.map { $0.count > 160 ? String($0.prefix(157)) + "…" : $0 }
+
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-use-temp-store"),
+           arguments.contains("-seed-unnamed-todo") {
+            return TodaySpeakerRenameContext(
+                quote: quote,
+                candidates: ["Elena", "Carlos"])
+        }
+
+        let meetingDate = detail?.meeting.startedAt
+        let calendarNames: [String]
+        if let meetingDate, !usesTemporaryMeetingStore, CalendarAttendeeSource.hasAccess {
+            calendarNames = await CalendarAttendeeSource().attendees(around: meetingDate)
+        } else {
+            calendarNames = []
+        }
+        let rememberedNames: [String] = usesTemporaryMeetingStore
+            ? []
+            : ((try? voiceGallery.voices().map(\.name)) ?? [])
+        let candidates = TodaySpeakerRenameCandidates.prioritized(
+            calendar: calendarNames,
+            remembered: rememberedNames,
+            takenNames: speakers.compactMap(\.displayName),
+            ownerName: RecordingController.companionOwnerName())
+        return TodaySpeakerRenameContext(quote: quote, candidates: candidates)
+    }
+
+    func renameLibrarySpeaker(
+        meetingID: MeetingID,
+        speakerID: SpeakerID,
+        name: String
+    ) async throws {
+        guard let detail = try await QueryMeetingLibrary.local(store: store).detail(meetingID),
+              var speaker = detail.speakers.first(where: { $0.id == speakerID })
+        else { return }
+        let oldName = speaker.displayName ?? speaker.label
+        speaker.displayName = name
+        try await store.save([speaker])
+        if oldName != name {
+            _ = try? await ApplySpeakerRenameToSummary(store: store)
+                .execute(meetingID: meetingID, from: oldName, to: name)
+        }
+        requestSearchReconciliation()
+    }
 }
 
 private func makeApplicationLibraryStream(
