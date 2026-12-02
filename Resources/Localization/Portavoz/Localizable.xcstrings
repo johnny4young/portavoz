@@ -1050,6 +1050,16 @@
         }
       }
     },
+    "A summary is using this model. Try again when it finishes.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un resumen está usando este modelo. Inténtalo de nuevo cuando termine."
+          }
+        }
+      }
+    },
     "A token is stored in this device’s Keychain. It is used only after you confirm a Gist or issue.": {
       "localizations": {
         "es": {
@@ -2457,13 +2467,13 @@
         }
       }
     },
-    "Balanced": {
+    "Balanced (16 GB+)": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Equilibrado"
+            "value": "Equilibrado (16 GB+)"
           }
         }
       }
@@ -2474,6 +2484,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La memoria equilibrada mantiene los modelos listos para tareas consecutivas."
+          }
+        }
+      }
+    },
+    "Becomes active after download · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se activa al terminar la descarga · %@"
           }
         }
       }
@@ -3614,13 +3634,13 @@
         }
       }
     },
-    "Compact": {
+    "Compact (8 GB+)": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compacto"
+            "value": "Compacto (8 GB+)"
           }
         }
       }
@@ -5961,22 +5981,22 @@
         }
       }
     },
+    "Download failed: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La descarga falló: %@"
+          }
+        }
+      }
+    },
     "Download languages": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Descargar idiomas"
-          }
-        }
-      }
-    },
-    "Download model (3 GB)": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Descargar modelo (3 GB)"
           }
         }
       }
@@ -5997,17 +6017,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descargado · "
-          }
-        }
-      }
-    },
-    "Downloading (%@, one time only)… %d%%": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Descargando (%@, una sola vez)… %d%%"
           }
         }
       }
@@ -6042,16 +6051,6 @@
         }
       }
     },
-    "Downloading embedded model (2.3 GB, one time only)… %d%%": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Descargando el modelo integrado (2.3 GB, solo una vez)… %d%%"
-          }
-        }
-      }
-    },
     "Downloading in background… %d%%": {
       "localizations": {
         "es": {
@@ -6068,6 +6067,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descargando modelo de transcripción… %d%%"
+          }
+        }
+      }
+    },
+    "Downloading · %@ of %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando · %@ de %@"
           }
         }
       }
@@ -8211,13 +8220,13 @@
         }
       }
     },
-    "Large (24 GB)": {
+    "Large (24 GB+)": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grande (24 GB)"
+            "value": "Grande (24 GB+)"
           }
         }
       }
@@ -9934,6 +9943,16 @@
         }
       }
     },
+    "Needs more memory than this Mac has · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Necesita más memoria de la que tiene esta Mac · %@"
+          }
+        }
+      }
+    },
     "Needs review after an app update": {
       "localizations": {
         "es": {
@@ -10640,6 +10659,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aún no hay suficiente conversación — intenta de nuevo en un minuto."
+          }
+        }
+      }
+    },
+    "Not enough free disk space to finish this download.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay suficiente espacio libre para terminar esta descarga."
           }
         }
       }
@@ -11768,6 +11797,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "En pausa junto con todas las acciones"
+          }
+        }
+      }
+    },
+    "Paused · %@ of %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa · %@ de %@"
           }
         }
       }
@@ -12989,16 +13028,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salir"
-          }
-        }
-      }
-    },
-    "Qwen3.5 4B · downloaded · 3 GB": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qwen3.5 4B · descargado · 3 GB"
           }
         }
       }
@@ -14244,6 +14273,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resultados"
+          }
+        }
+      }
+    },
+    "Resume": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reanudar"
           }
         }
       }
@@ -16897,16 +16936,6 @@
         }
       }
     },
-    "The Built-in summary model has not been downloaded. Open Intelligence Settings and download it once (about 3 GB).": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "El modelo integrado de resúmenes no se ha descargado. Abre Ajustes de Inteligencia y descárgalo una vez (unos 3 GB)."
-          }
-        }
-      }
-    },
     "The Gist preview could not be verified. Review a fresh proposal.": {
       "localizations": {
         "es": {
@@ -17093,6 +17122,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se canceló el brief. No se ejecutó nada."
+          }
+        }
+      }
+    },
+    "The built-in model could not be loaded safely. Try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cargar el modelo integrado de forma segura. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "The built-in model is unavailable right now. Try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo integrado no está disponible en este momento. Inténtalo de nuevo."
           }
         }
       }
@@ -19808,12 +19857,12 @@
         }
       }
     },
-    "Your Mac can run the built-in model after one verified 3 GB download, entirely on-device.": {
+    "Your Mac can run the built-in model after one verified %@ download, entirely on-device.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu Mac puede ejecutar el modelo integrado después de una descarga verificada de 3 GB, completamente en el dispositivo."
+            "value": "Tu Mac puede usar el modelo integrado tras una única descarga verificada de %@, todo en el dispositivo."
           }
         }
       }

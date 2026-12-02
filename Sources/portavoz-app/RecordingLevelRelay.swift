@@ -9,6 +9,11 @@ struct RecordingLevelSnapshot: Equatable, Sendable {
     var systemAudioIsMissing = false
     var systemAudioIsClipping = false
     var callEnd: CallEndDetector.State = .listening
+
+    /// A muted microphone is silent by choice: it is never low and never speaking.
+    func microphonePresentation(muted: Bool) -> (isLow: Bool, isSpeaking: Bool) {
+        (isLow: microphoneIsLow && !muted, isSpeaking: microphoneIsSpeaking && !muted)
+    }
 }
 
 /// Constant-space detector for a hard-limited incoming channel. It measures

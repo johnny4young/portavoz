@@ -1,6 +1,7 @@
 import ApplicationKit
 import DiarizationKit
 import Foundation
+import os
 import IntelligenceKit
 import PortavozCore
 import StorageKit
@@ -460,6 +461,63 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty)
         XCTAssertTrue(cancellations.isEmpty)
         XCTAssertTrue(actions.isEmpty)
+    }
+
+    func testSummaryGenerationFailureRecordsItsCategoryAndReportsIt() async throws {
+        let (runs, reported) = await runFailingSummary(SummaryGenerationError.truncated)
+        XCTAssertEqual(runs.map(\.outcome), [.failed])
+        XCTAssertEqual(runs.first?.metricsJSON, #"{"failureCategory":"truncated"}"#)
+        XCTAssertEqual(reported, [SummaryGenerationFailureEvent(
+            providerID: ThrowingSummaryProvider.providerID,
+            modelID: "throwing-model",
+            detail: .standard,
+            durationMilliseconds: 0,
+            category: .truncated)])
+    }
+
+    func testCancelledCategoryRecordsACancelledRun() async throws {
+        let (runs, reported) = await runFailingSummary(URLError(.cancelled))
+        XCTAssertEqual(runs.map(\.outcome), [.cancelled])
+        XCTAssertEqual(runs.first?.metricsJSON, #"{"failureCategory":"cancelled"}"#)
+        XCTAssertEqual(reported.map(\.category), [.cancelled])
+    }
+
+    private func runFailingSummary(
+        _ error: any Error & Sendable
+    ) async -> ([GenerationRun], [SummaryGenerationFailureEvent]) {
+        let fixture = Fixture(now: now)
+        let segment = fixture.segment(
+            channel: .system, text: "Current", language: "en", start: 0)
+        let summaryRequest = SummaryRequest(
+            meetingID: fixture.meeting.id,
+            segments: [segment],
+            speakers: [],
+            recipe: .general,
+            targetLanguage: "en")
+        let fingerprint = SummaryOperationFingerprint.compute(
+            request: summaryRequest,
+            providerID: ThrowingSummaryProvider.providerID,
+            transcriptRevision: fixture.meeting.transcriptRevision)
+        let job = fixture.job(kind: .summary, fingerprint: fingerprint)
+        let store = WorkflowStoreFake(
+            jobs: [job],
+            details: [fixture.meeting.id: fixture.detail(segments: [segment])])
+        let capabilities = WorkflowCapabilitiesFake(provider: PostCaptureSummaryProviderSelection(
+            provider: ThrowingSummaryProvider(error: error),
+            providerID: ThrowingSummaryProvider.providerID,
+            modelID: "throwing-model",
+            modelRevision: nil))
+        let reported = OSAllocatedUnfairLock<[SummaryGenerationFailureEvent]>(initialState: [])
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow },
+            onSummaryFailure: { event in reported.withLock { $0.append(event) } })
+
+        _ = await workflow.execute(.init(owner: "test-owner"))
+
+        return (await store.generationRuns(), reported.withLock { $0 })
     }
 
     func testCancellationSuspendsOwnedJobInsteadOfWaitingForLeaseExpiry() async throws {
@@ -973,6 +1031,15 @@ private actor RecordingSummaryProvider: SummaryProvider {
     }
 
     func requests() -> [SummaryRequest] { recorded }
+}
+
+private struct ThrowingSummaryProvider: SummaryProvider {
+    static let providerID = "throwing-summary"
+    let error: any Error & Sendable
+
+    func summarize(_ request: SummaryRequest) throws -> SummaryDraft {
+        throw error
+    }
 }
 
 private actor CancelledSummaryProvider: SummaryProvider {

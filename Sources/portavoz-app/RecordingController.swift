@@ -780,7 +780,8 @@ extension RecordingController {
             },
             companionTerminalRuns: companionTerminalRuns,
             capture: pending.capture,
-            voiceprint: pending.voiceprint))
+            voiceprint: pending.voiceprint,
+            vocabularyCorrections: LearnedVocabularyStore.load()))
         applyStopRecordingResult(result, services: services)
     }
 
@@ -901,15 +902,15 @@ extension RecordingController {
 
 // Callback health is a cohesive presentation concern and stays outside the
 // already-large capture/persistence controller body.
-private extension RecordingController {
+extension RecordingController {
     func applyRecordingLevels(_ snapshot: RecordingLevelSnapshot) {
         if let level = snapshot.microphoneLevel {
             micLevel = level
         }
-        liveVoices.setYouSpeaking(snapshot.microphoneIsSpeaking && !micMuted)
-        let effectiveMicrophoneLow = snapshot.microphoneIsLow && !micMuted
-        if micLevelLow != effectiveMicrophoneLow {
-            micLevelLow = effectiveMicrophoneLow
+        let microphone = snapshot.microphonePresentation(muted: micMuted)
+        liveVoices.setYouSpeaking(microphone.isSpeaking)
+        if micLevelLow != microphone.isLow {
+            micLevelLow = microphone.isLow
         }
         hasSystemLevelSamples = snapshot.hasSystemSamples
         if systemAudioMissing != snapshot.systemAudioIsMissing {
@@ -926,7 +927,9 @@ private extension RecordingController {
             startLiveDiarizationIfReady()
         }
     }
+}
 
+private extension RecordingController {
     func receiveLiveTranscription(_ event: StartRecordingLiveTranscriptionEvent) {
         switch event {
         case .preparing:
@@ -1232,7 +1235,11 @@ extension RecordingController {
     /// Mute/unmute your mic for Portavoz only. Takes effect on the next buffer.
     func setMicMuted(_ value: Bool) {
         micMuted = value
-        if value { liveVoices.setYouSpeaking(false) }
+        if value {
+            // Silence is chosen now; don't wait for the next level snapshot.
+            liveVoices.setYouSpeaking(false)
+            micLevelLow = false
+        }
         guard let session else { return }
         session.setMicrophoneMuted(value)
     }

@@ -92,6 +92,99 @@ final class ActiveCallNudgeTests: XCTestCase {
         XCTAssertTrue(signals.allSatisfy(\.isNativeCallApp))
     }
 
+    func testCatalogIsTheSingleSourceForIDsNamesAndKinds() {
+        XCTAssertEqual(MeetingAppDetector.bundleIDs, Set(MeetingAppDetector.catalog.keys))
+        XCTAssertTrue(MeetingAppDetector.nativeCallBundleIDs.isSubset(of: MeetingAppDetector.bundleIDs))
+        for (bundleID, entry) in MeetingAppDetector.catalog {
+            XCTAssertFalse(entry.name.trimmingCharacters(in: .whitespaces).isEmpty, bundleID)
+            XCTAssertEqual(MeetingAppDetector.catalogBundleID(for: bundleID.uppercased()), bundleID)
+            XCTAssertEqual(
+                MeetingAppDetector.nativeCallBundleIDs.contains(bundleID), entry.kind != .browser)
+        }
+        for retired in ["com.skype.skype", "co.around.Around", "com.amazon.Amazon-Chime"] {
+            XCTAssertNil(MeetingAppDetector.catalogBundleID(for: retired), retired)
+        }
+        XCTAssertEqual(MeetingAppDetector.kind(of: "com.tdesktop.Telegram"), .messagingFirst)
+        XCTAssertEqual(
+            MeetingAppDetector.canonicalBundleID(for: "com.tdesktop.Telegram.helper"),
+            "com.tdesktop.Telegram")
+    }
+
+    func testTapSelectionLeavesMessagingAppsOutUntilTheyUseTheMicrophone() {
+        let apps = [
+            MeetingAppDetector.App(pid: 10, name: "zoom.us", bundleID: "us.zoom.xos"),
+            MeetingAppDetector.App(pid: 20, name: "WhatsApp", bundleID: "net.whatsapp.WhatsApp"),
+            MeetingAppDetector.App(pid: 30, name: "Loom", bundleID: "com.loom.desktop"),
+            MeetingAppDetector.App(pid: 40, name: "Google Chrome", bundleID: "com.google.Chrome"),
+            MeetingAppDetector.App(pid: 50, name: "Telegram", bundleID: "COM.TDESKTOP.TELEGRAM")
+        ]
+        let idle = [
+            // A notification sound, a Loom playback and a browser tab: output only.
+            ActiveAudioProcess(
+                pid: 21, bundleID: "net.whatsapp.WhatsApp.helper",
+                isRunningInput: false, isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 31, bundleID: "com.loom.desktop_helper",
+                isRunningInput: false, isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 41, bundleID: "com.google.Chrome.helper.renderer",
+                isRunningInput: false, isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 99, bundleID: "com.spotify.client",
+                isRunningInput: false, isRunningOutput: true)
+        ]
+
+        let quiet = MeetingAppDetector.tapSelection(running: apps, audioProcesses: idle)
+        XCTAssertEqual(quiet.processIDs, [10, 40, 41])
+        XCTAssertEqual(quiet.appNames, ["zoom.us", "Google Chrome"])
+
+        let calls = idle + [
+            ActiveAudioProcess(
+                pid: 22, bundleID: "net.whatsapp.WhatsApp-helper",
+                isRunningInput: true, isRunningOutput: false),
+            ActiveAudioProcess(
+                pid: 50, bundleID: "com.tdesktop.Telegram",
+                isRunningInput: true, isRunningOutput: true)
+        ]
+        let inCall = MeetingAppDetector.tapSelection(running: apps, audioProcesses: calls)
+        XCTAssertEqual(inCall.processIDs, [10, 20, 21, 40, 41, 50])
+        XCTAssertEqual(inCall.appNames, ["zoom.us", "WhatsApp", "Google Chrome", "Telegram"])
+        XCTAssertTrue(quiet.excludedProcessIDs.isEmpty, "a per-app tap already leaves chat apps out")
+    }
+
+    func testGlobalFallbackStillExcludesChatAppsThatAreNotInACall() {
+        let apps = [
+            MeetingAppDetector.App(pid: 20, name: "WhatsApp", bundleID: "net.whatsapp.WhatsApp"),
+            MeetingAppDetector.App(pid: 30, name: "Signal", bundleID: "org.whispersystems.signal-desktop")
+        ]
+        let snapshot = [
+            ActiveAudioProcess(
+                pid: 31, bundleID: "org.whispersystems.signal-desktop-helper",
+                isRunningInput: false, isRunningOutput: false),
+            ActiveAudioProcess(
+                pid: 21, bundleID: "net.whatsapp.WhatsApp.helper",
+                isRunningInput: false, isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 99, bundleID: "com.spotify.client",
+                isRunningInput: false, isRunningOutput: true)
+        ]
+
+        let selection = MeetingAppDetector.tapSelection(running: apps, audioProcesses: snapshot)
+        XCTAssertTrue(selection.processIDs.isEmpty)
+        XCTAssertTrue(selection.appNames.isEmpty)
+        XCTAssertEqual(selection.excludedProcessIDs, [20, 21, 30, 31])
+    }
+
+    func testMessagingAppsStillRaiseTheActiveCallNudge() {
+        let signals = MeetingAppDetector.activeCallSignals(
+            from: [ActiveAudioProcess(
+                pid: 22, bundleID: "net.whatsapp.WhatsApp",
+                isRunningInput: true, isRunningOutput: true)],
+            runningNames: [:])
+        XCTAssertEqual(signals.map(\.appName), ["WhatsApp"])
+        XCTAssertTrue(signals.allSatisfy(\.isNativeCallApp))
+    }
+
     func testPreferencesDefaultEnabledAndHonorOptOut() {
         let suiteName = "ActiveCallNudgeTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
@@ -163,6 +256,54 @@ final class ActiveCallNudgeTests: XCTestCase {
         XCTAssertNil(
             ActiveCallCalendarMatcher.matchingEvent(in: [past, later, tooFar, endedNow], at: now),
             "rejects events more than 5 min away and meetings that already ended")
+    }
+
+    func testCalendarMatcherNamesTheNextMeetingNearABackToBackBoundary() {
+        let handoff = Date(timeIntervalSince1970: 1_790_000_000)
+        let first = UpcomingEvent(
+            id: "first",
+            title: "Design Review",
+            startDate: handoff.addingTimeInterval(-30 * 60),
+            attendees: ["Ana"],
+            endDate: handoff)
+        let second = UpcomingEvent(
+            id: "second",
+            title: "Customer Call",
+            startDate: handoff,
+            attendees: ["Luis"],
+            endDate: handoff.addingTimeInterval(30 * 60))
+        let grace = CalendarEventMatchPolicy.activeCallNudge.handoffGrace
+
+        XCTAssertEqual(
+            ActiveCallCalendarMatcher.matchingEvent(
+                in: [first, second], at: handoff.addingTimeInterval(-3 * 60))?.title,
+            "Customer Call")
+        XCTAssertEqual(
+            ActiveCallCalendarMatcher.matchingEvent(
+                in: [second, first], at: handoff.addingTimeInterval(-grace - 60))?.title,
+            "Design Review")
+    }
+
+    func testCalendarMatcherSkipsAMeetingTheUserDeclined() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let declined = UpcomingEvent(
+            id: "declined",
+            title: "Optional All-Hands",
+            startDate: now.addingTimeInterval(-5 * 60),
+            attendees: [],
+            endDate: now.addingTimeInterval(55 * 60),
+            isDeclinedByUser: true)
+        let accepted = UpcomingEvent(
+            id: "accepted",
+            title: "Customer Call",
+            startDate: now.addingTimeInterval(-20 * 60),
+            attendees: [],
+            endDate: now.addingTimeInterval(40 * 60))
+
+        XCTAssertEqual(
+            ActiveCallCalendarMatcher.matchingEvent(in: [declined, accepted], at: now)?.title,
+            "Customer Call")
+        XCTAssertNil(ActiveCallCalendarMatcher.matchingEvent(in: [declined], at: now))
     }
 
     func testLiveNoteMarkerParsesTaggedNotesCleanly() {

@@ -96,7 +96,16 @@ final class AudioRouteTransitionGateTests: XCTestCase {
     func testPerAppTapNeverSilentlyWidensToGlobalWhenTargetProcessesDisappear() throws {
         XCTAssertEqual(
             try ProcessTapSource.resolveTapScope(requestedProcessIDs: [], resolvedObjects: []),
-            .global)
+            .global(excluding: []))
+        XCTAssertEqual(
+            try ProcessTapSource.resolveTapScope(
+                requestedProcessIDs: [], resolvedObjects: [], excludedObjects: [9, 12]),
+            .global(excluding: [9, 12]),
+            "a global fallback keeps filtered chat apps out")
+        XCTAssertEqual(
+            try ProcessTapSource.resolveTapScope(
+                requestedProcessIDs: [101], resolvedObjects: [7], excludedObjects: [9]),
+            .processes([7]))
         XCTAssertEqual(
             try ProcessTapSource.resolveTapScope(requestedProcessIDs: [101], resolvedObjects: [7]),
             .processes([7]))

@@ -436,6 +436,9 @@ def app_features(filename: str) -> set[str]:
         return {"dictation"}
     if "semanticsearchpreparation" in lowered:
         return {"settings-intelligence"}
+    if "mlxmodel" in lowered:
+        # The embedded-model picker and its download owner live in Intelligence.
+        return {"settings-intelligence"}
     if any(token in lowered for token in ("ask", "commandpalette")):
         return {"ask", "library"}
     if any(token in lowered for token in (

@@ -134,7 +134,7 @@ extension AppServices {
             TranscriptSegment(
                 id: citedSegmentID,
                 meetingID: meetingID, speakerID: remoteID, channel: .system,
-                text: "El rollout del modelo queda para el viernes.",
+                text: seedDemoCitedSegmentText,
                 startTime: 3, endTime: 6, isFinal: true),
             TranscriptSegment(
                 id: companionQuestionID,

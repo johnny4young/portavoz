@@ -1953,7 +1953,7 @@ Passive active-call detection complements calendar reminders without requiring
 calendar, microphone, or screen-recording permission: `AudioProcessCatalog.activeAudioProcesses`
 inspects Core Audio's process-object list for `kAudioProcessPropertyIsRunningInput`
 on known meeting apps and browsers (`MeetingAppDetector.activeCallSignals`, merging
-dot-delimited helper processes and prioritizing native call apps over browsers),
+helper processes into their app and prioritizing native call apps over browsers),
 and `PortavozCore.ActiveCallDetector` confirms sustained microphone activity
 (`4 s`) before `ActiveCallNudgeController` presents a non-activating floating
 banner (`ActiveCallBannerView`) offering one-click recording. Output-only media
@@ -1966,6 +1966,55 @@ banner is visible, and returns once both clear. Settings › General
 `AppServices` owns both floating prompts (`startFloatingRecordPrompts`, skipped
 with temporary storage), so they keep running with the library window closed,
 and `presentRecording(for:)` reopens that window for a Record click.
+
+`MeetingAppDetector.catalog` is the one table of recognized apps: bundle ID,
+fallback display name and kind. Meeting-first apps (Zoom, Teams, Slack, Discord,
+Webex, FaceTime, Tuple, RingCentral, Dialpad, GoTo, 8x8 Work) and browsers are
+tapped whenever they run. Messaging-first apps (WhatsApp, Signal, both Telegram
+clients, Loom, Lark/Feishu, Gather) still raise the nudge, but the per-app
+system tap includes them only when one of their processes is running microphone
+input in the Core Audio snapshot taken at Start, that is, when they are already
+in a call. Their notification sounds,
+voice notes and playback therefore never reach "Them". `MeetingAppDetector.tapSelection`
+is the pure rule: it maps helper processes to their app with
+`AudioProcessCatalog.canonicalBundleID`, which accepts the exact ID, a
+dot-delimited child, or a `-helper`/`_helper` suffix ending the ID or followed by
+`.`, `-` or `_`, never a lookalike prefix. It then adds the output-producing
+helpers of each tapped app. When nothing qualifies, the recording falls back to
+the global tap, built with `ProcessTapSource(globalExcludingProcessIDs:)` so the
+chat apps left out, and every Core Audio process of theirs known at Start (idle
+helpers included), stay excluded. Running-app lookups compare bundle IDs
+case-insensitively. A messaging call that starts after Start is not added to
+that recording's tap (GAPS, "Chat calls that start mid-recording are not
+tapped"), and a chat helper spawned after Start is not in the global exclusion.
+
+`PortavozCore.CalendarEventMatchPolicy` is the one calendar matcher for the
+nudge's title (`ActiveCallCalendarMatcher`) and for speaker-name candidates
+(`CalendarAttendeeSource.attendees(around:)`, which feeds Suggest names, its 1:1
+shortcut and Today's rename popover). Each caller passes a named window:
+
+| Preset | Lead | Trail | Handoff |
+|---|---|---|---|
+| `activeCallNudge` | 5 min | 0 | 5 min |
+| `attendeeLookup` | 15 min | 10 min | 5 min |
+
+All-day events, events of 23 h or more, events whose end is at or before their
+start, and events the user declined (the current user's attendee status is
+declined) never match. A missing end counts as one hour. The upcoming-events
+feed keeps its own rule: it lists events whose end is still ahead and stores a
+zero-length end as no end, so the nudge treats such an event as one hour long,
+while attendee lookup, which reads EventKit directly, skips it.
+The most recently started ongoing event wins, unless it ends and the next event
+starts within the handoff window: then the next one wins (10:57 between a
+10:30–11:00 and an 11:00–11:30 meeting names the 11:00 one). With nothing
+ongoing, the nearer of the soonest event within the lead and the latest event
+ended within the trail wins, the upcoming one on a tie. Identical starts prefer
+the later end, then the smaller provider identifier. The result is every event
+sharing the winner's exact start and end, ordered by identifier, so one meeting
+synced into two calendars contributes both attendee lists. The attendee
+lookup's wider lead and trail cover waiting rooms and overruns; its handoff
+stays at five minutes so a recording late in one meeting does not take the next
+meeting's names.
 
 `AppServices` also owns one process-scoped `SpotlightIndexer` actor
 (D85/D326/D329). Launch and every searchable mutation call
@@ -3913,7 +3962,7 @@ exercises this same production path in the durable-resume XCUITest (D63).
   through ApplicationKit; SwiftUI does not render the canonical document, read
   the publishing credential, or construct the publisher/network gateway.
 
-**SettingsView (⌘,)**: Language (use system language or force English/Spanish, saved in `@AppStorage("app-language")`, applies `\.locale` live to `ContentView` and `SettingsView`) · Audio & Intelligence language policies (`transcriptionLanguage` in Audio & transcription: "Auto-detect" / "English" / "Español" for recognition only; `summaryLanguage` in Intelligence: "Meeting language" / "English" / "Español" for generated output only) · capability-aware Summary engine selection whose localized recommendation action is prominent and whose unavailable Apple state names Ollama/MLX recovery · proactive Whisper Turbo/Compact rows with select/download/retry/delete, background preparation progress that says download occurs only when needed, stable `settings-whisper-*` accessibility identifiers, and full catalog-integrity verification before any model is shown as downloaded (D71/D113). Whisper artifacts live under user Application Support rather than either app bundle, so Dev reinstall and normal application updates preserve them · Audio (always-on call-safe raw capture status, preferred mic with visible fallback, capture mode auto/app/system and disclosure of scope; no VPIO/AEC recording toggle, D125) · Recordings (configurable folder with migration and progress) · Titles (template with help popover of tokens, insertable chips, `Reset` button, and live preview) · Vocabulary (list editor: Enter adds, − removes) · My voice (enroll 12 s / delete — destroys file+key) · Apuntador activation/status (the bundled detector is enabled with or without Apple Intelligence; without it, cards show the question only unless a provider answers) · External model BYOK (endpoint/model in defaults, key through the async application secret boundary into this-device-only Keychain, answer-provider opt-in disabled until everything and the Apuntador classifier are available; a remote `http://` endpoint shows an inline HTTPS notice, `settings-byok-endpoint-insecure`; deleting key turns it off — spec 04) · GitHub (same injected secret boundary) · explicit local redacted support export in Data & privacy (`settings-export-diagnostics`, D76) · whole-library Markdown backup with the native `NSOpenPanel`, visible progress, localized complete/partial/fatal status, bounded bookmark access plus a private publication/failure journal, and no Store or IntegrationsKit coordination in SwiftUI (`settings-export-all-button`, `settings-backup-progress`, `settings-backup-status`, D99/D180–D189). A one-shot app route lets any feature open an existing or new Settings window at an exact category (D72). `AppServices` is the sole app constructor of PlatformKit security and permission adapters; onboarding renders permission state and invokes app adapters rather than importing AVFoundation or EventKit.
+**SettingsView (⌘,)**: Language (use system language or force English/Spanish, saved in `@AppStorage("app-language")`, applies `\.locale` live to `ContentView` and `SettingsView`) · Audio & Intelligence language policies (`transcriptionLanguage` in Audio & transcription: "Auto-detect" / "English" / "Español" for recognition only; `summaryLanguage` in Intelligence: "Meeting language" / "English" / "Español" for generated output only) · capability-aware Summary engine selection whose localized recommendation action is prominent and whose unavailable Apple state names Ollama/MLX recovery · embedded MLX profile rows (`settings-mlx-select-*` with the selected trait, `-download-`, `-pause-`, `-resume-`, `-cancel-`, `-delete-`) rendered from the app-scoped `MLXModelLibrary`: titles name their memory tier ("Compact (8 GB+)" … "Maximum (32 GB+)"), a not-downloaded choice stays pending while summaries keep the active model, and disposable automation keeps both selection keys in the volatile argument domain; `-enable-mlx-download-fixture` (temporary store only) installs Compact and parks any other download at a quarter so XCUITest exercises pause/resume/cancel without network · proactive Whisper Turbo/Compact rows with select/download/retry/delete, background preparation progress that says download occurs only when needed, stable `settings-whisper-*` accessibility identifiers, and full catalog-integrity verification before any model is shown as downloaded (D71/D113). Whisper artifacts live under user Application Support rather than either app bundle, so Dev reinstall and normal application updates preserve them · Audio (always-on call-safe raw capture status, preferred mic with visible fallback, capture mode auto/app/system and disclosure of scope; no VPIO/AEC recording toggle, D125) · Recordings (configurable folder with migration and progress) · Titles (template with help popover of tokens, insertable chips, `Reset` button, and live preview) · Vocabulary (list editor: Enter adds, − removes; below it, "Learned from corrections" lists each learned `wrong → right` rule as verbatim text with a − button, `settings-learned-correction-<wrong>` / `settings-learned-correction-remove-<wrong>`, observed through `LearnedVocabularyLibrary` so remember and remove show at once; spec 02) · My voice (enroll 12 s / delete — destroys file+key) · Apuntador activation/status (the bundled detector is enabled with or without Apple Intelligence; without it, cards show the question only unless a provider answers) · External model BYOK (endpoint/model in defaults, key through the async application secret boundary into this-device-only Keychain, answer-provider opt-in disabled until everything and the Apuntador classifier are available; a remote `http://` endpoint shows an inline HTTPS notice, `settings-byok-endpoint-insecure`; deleting key turns it off — spec 04) · GitHub (same injected secret boundary) · explicit local redacted support export in Data & privacy (`settings-export-diagnostics`, D76) · whole-library Markdown backup with the native `NSOpenPanel`, visible progress, localized complete/partial/fatal status, bounded bookmark access plus a private publication/failure journal, and no Store or IntegrationsKit coordination in SwiftUI (`settings-export-all-button`, `settings-backup-progress`, `settings-backup-status`, D99/D180–D189). A one-shot app route lets any feature open an existing or new Settings window at an exact category (D72). `AppServices` is the sole app constructor of PlatformKit security and permission adapters; onboarding renders permission state and invokes app adapters rather than importing AVFoundation or EventKit.
 
 ## Portable settings contract
 

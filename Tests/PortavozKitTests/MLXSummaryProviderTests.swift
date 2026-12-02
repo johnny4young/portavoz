@@ -175,7 +175,7 @@ final class MLXSummaryProviderTests: XCTestCase {
         do {
             _ = try await MLXSummaryProvider(modelDirectory: directory, runtime: runtime).summarize(request)
             XCTFail("expected unfinished reasoning failure")
-        } catch is IntelligenceError {
+        } catch SummaryGenerationError.reasoningUnfinished {
             let callCount = await runtime.callCount()
             XCTAssertEqual(callCount, 1)
         } catch {
@@ -323,8 +323,7 @@ final class MLXSummaryProviderTests: XCTestCase {
                 runtime: runtime)
                 .summarize(request)
             XCTFail("expected non-convergence error")
-        } catch let IntelligenceError.providerFailed(message) {
-            XCTAssertTrue(message.contains("too long"), "unexpected message: \(message)")
+        } catch SummaryGenerationError.contextOverflow {
         } catch {
             XCTFail("unexpected error: \(error)")
         }
@@ -530,6 +529,7 @@ private actor MLXSequenceRuntimeSpy: MLXSummaryRuntimeClient {
     private var responses: [String]
     private var calls = 0
     private var users: [String] = []
+    private var tunings: [MLXGenerationTuning] = []
     private let cancelAfterFirstCall: Bool
 
     init(responses: [String], cancelAfterFirstCall: Bool = false) {
@@ -537,10 +537,16 @@ private actor MLXSequenceRuntimeSpy: MLXSummaryRuntimeClient {
         self.cancelAfterFirstCall = cancelAfterFirstCall
     }
 
-    func respond(system: String, user: String, directory: URL) async throws -> String {
+    func respond(
+        system: String,
+        user: String,
+        directory: URL,
+        tuning: MLXGenerationTuning
+    ) async throws -> String {
         try Task.checkCancellation()
         calls += 1
         users.append(user)
+        tunings.append(tuning)
         if cancelAfterFirstCall, calls > 1 {
             throw CancellationError()
         }
@@ -555,6 +561,10 @@ private actor MLXSequenceRuntimeSpy: MLXSummaryRuntimeClient {
     func capturedUsers() -> [String] {
         users
     }
+
+    func capturedTunings() -> [MLXGenerationTuning] {
+        tunings
+    }
 }
 
 private actor MLXRuntimeClientSpy: MLXSummaryRuntimeClient {
@@ -562,6 +572,7 @@ private actor MLXRuntimeClientSpy: MLXSummaryRuntimeClient {
         let system: String
         let user: String
         let directory: URL
+        let tuning: MLXGenerationTuning
     }
 
     private let response: String
@@ -574,12 +585,14 @@ private actor MLXRuntimeClientSpy: MLXSummaryRuntimeClient {
     func respond(
         system: String,
         user: String,
-        directory: URL
+        directory: URL,
+        tuning: MLXGenerationTuning
     ) -> String {
         call = Call(
             system: system,
             user: user,
-            directory: directory)
+            directory: directory,
+            tuning: tuning)
         return response
     }
 

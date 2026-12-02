@@ -3,10 +3,10 @@ import SwiftUI
 
 /// Displays user-confirmed `wrong → right` vocabulary corrections inside Settings › Vocabulary.
 struct LearnedVocabularyRows: View {
-    @AppStorage(LearnedVocabularyStore.defaultsKey) private var rawCorrections = ""
+    private let library = LearnedVocabularyLibrary.shared
 
     private var corrections: [VocabularyCorrection] {
-        VocabularyCorrectionEngine.decode(rawCorrections)
+        library.corrections
     }
 
     var body: some View {
@@ -17,11 +17,11 @@ struct LearnedVocabularyRows: View {
                     .foregroundStyle(.ink3)
                 ForEach(corrections) { correction in
                     HStack {
-                        Text("\(correction.wrong) → \(correction.right)")
+                        Text(verbatim: "\(correction.wrong) → \(correction.right)")
                             .font(.callout)
                         Spacer()
                         Button {
-                            LearnedVocabularyStore.remove(id: correction.id)
+                            library.remove(id: correction.id)
                         } label: {
                             Image(systemName: "minus.circle.fill")
                                 .foregroundStyle(.ink3)

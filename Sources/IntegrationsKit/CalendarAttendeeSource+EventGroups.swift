@@ -7,33 +7,37 @@ extension CalendarAttendeeSource {
     /// Keeping events apart lets naming tell a genuine 1:1 from overlapping
     /// bookings; an event with no named attendee (a focus block) is left out.
     public func attendeesByEvent(
-        around date: Date, window: TimeInterval = 30 * 60
+        around date: Date,
+        window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup
     ) async -> [[String]] {
         guard await Self.requestAccess() else { return [] }
         let store = EKEventStore()
+        // Reach back a full default duration so an event without an end that
+        // started earlier still reaches the policy as ongoing; a minute past
+        // the lead keeps an event starting exactly at its edge.
         let predicate = store.predicateForEvents(
-            withStart: date.addingTimeInterval(-window),
-            end: date.addingTimeInterval(window),
+            withStart: date.addingTimeInterval(
+                -max(window.trailGrace, CalendarEventMatchPolicy.defaultEventDuration)),
+            end: date.addingTimeInterval(window.leadGrace + 60),
             calendars: nil)
-        let candidates: [CalendarEventMatchPolicy.Candidate<EKEvent>] =
-            store.events(matching: predicate).compactMap { event in
-                guard let start = event.startDate, let end = event.endDate else { return nil }
-                return CalendarEventMatchPolicy.Candidate(
+        let candidates = store.events(matching: predicate).compactMap { event in
+            event.startDate.map { start in
+                CalendarEventMatchPolicy.Candidate(
+                    identifier: event.eventIdentifier ?? event.calendarItemIdentifier,
                     startDate: start,
-                    endDate: end,
+                    endDate: event.endDate,
                     isAllDay: event.isAllDay,
+                    isDeclinedByUser: Self.isDeclinedByUser(event),
                     value: event)
             }
+        }
         let matchedEvents = CalendarEventMatchPolicy.matchingValues(
-            in: candidates,
-            at: date,
-            leadGrace: min(window, CalendarEventMatchPolicy.defaultLeadGraceSeconds),
-            trailGrace: min(window, CalendarEventMatchPolicy.defaultTrailGraceSeconds))
+            in: candidates, at: date, window: window)
         return CalendarAttendeeGroups.distinct(matchedEvents.map { event in
             CalendarAttendeeGroups.Event(
                 externalID: event.calendarItemExternalIdentifier,
                 start: event.startDate,
-                end: event.endDate,
+                end: event.endDate ?? event.startDate,
                 names: Self.attendeeNames(of: event))
         })
     }

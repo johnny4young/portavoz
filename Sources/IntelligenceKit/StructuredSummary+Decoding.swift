@@ -8,7 +8,59 @@ private enum ItemCodingKeys: String, CodingKey {
     case text, owner, deadline, evidence
 }
 
-private struct IgnoredJSONValue: Decodable {}
+/// Consumes any JSON value. Unkeyed containers advance only on a successful
+/// decode, so skipping a malformed element needs a decode that cannot fail.
+private struct SkippedJSONValue: Decodable {
+    private struct AnyKey: CodingKey {
+        let stringValue: String
+        let intValue: Int?
+        init(stringValue: String) { self.stringValue = stringValue; intValue = nil }
+        init(intValue: Int) { stringValue = String(intValue); self.intValue = intValue }
+    }
+
+    init(from decoder: Decoder) throws {
+        if var array = try? decoder.unkeyedContainer() {
+            while !array.isAtEnd { _ = try array.decode(SkippedJSONValue.self) }
+        } else if let object = try? decoder.container(keyedBy: AnyKey.self) {
+            for key in object.allKeys { _ = try object.decode(SkippedJSONValue.self, forKey: key) }
+        }
+        // Scalars and null need no consumption beyond the element decode itself.
+    }
+}
+
+/// Object-shaped bullet (`{"text": …, "evidence": […], "owner": null}`);
+/// every field is optional so extra keys or nulls never fail the bullet.
+private struct ObjectBullet: Decodable {
+    private enum CodingKeys: String, CodingKey { case text, bullet, description }
+    let text: String?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = [CodingKeys.text, .bullet, .description].lazy
+            .compactMap { try? container.decodeIfPresent(String.self, forKey: $0) }
+            .first
+    }
+}
+
+/// Decodes each element independently, skipping only the malformed ones.
+private func decodeEachElement<T>(
+    of container: inout any UnkeyedDecodingContainer,
+    _ element: (inout any UnkeyedDecodingContainer) throws -> T?
+) -> [T] {
+    var result: [T] = []
+    while !container.isAtEnd {
+        let index = container.currentIndex
+        if let value = try? element(&container) {
+            result.append(value)
+        }
+        if container.currentIndex == index {
+            guard (try? container.decode(SkippedJSONValue.self)) != nil,
+                  container.currentIndex > index
+            else { break }
+        }
+    }
+    return result
+}
 
 extension StructuredSummary.Section {
     public init(from decoder: Decoder) throws {
@@ -44,18 +96,22 @@ extension StructuredSummary {
         guard var array = try? container.nestedUnkeyedContainer(forKey: key) else {
             return []
         }
-        var result: [String] = []
-        while !array.isAtEnd {
-            if let value = try? array.decode(String.self) {
-                result.append(value)
-            } else if let obj = try? array.decode([String: String].self),
-                      let text = obj["text"] ?? obj["bullet"] ?? obj["description"] {
-                result.append(text)
-            } else {
-                _ = try? array.decode(IgnoredJSONValue.self)
-            }
+        return decodeEachElement(of: &array) { array in
+            if let value = try? array.decode(String.self) { return value }
+            return try array.decode(ObjectBullet.self).text
         }
-        return result
+    }
+
+    /// Decodes action items one by one so a single malformed entry (missing or
+    /// null `text`) drops only itself, never every commitment.
+    static func decodeActionItems<K: CodingKey>(
+        from container: KeyedDecodingContainer<K>,
+        forKey key: K
+    ) -> [Item] {
+        guard var array = try? container.nestedUnkeyedContainer(forKey: key) else {
+            return []
+        }
+        return decodeEachElement(of: &array) { try $0.decode(Item.self) }
     }
 
     /// Decodes `bulletEvidence` without failing the whole summary when a local
@@ -80,20 +136,13 @@ extension StructuredSummary {
         guard var outer = try? container.nestedUnkeyedContainer(forKey: key) else {
             return nil
         }
-        var rows: [[String]] = []
-        while !outer.isAtEnd {
-            if (try? outer.decodeNil()) == true {
-                rows.append([])
-            } else if let list = try? outer.decode([String].self) {
-                rows.append(list)
-            } else if let single = try? outer.decode(String.self) {
-                rows.append([single])
-            } else {
-                _ = try? outer.decode(IgnoredJSONValue.self)
-                rows.append([])
-            }
+        return decodeEachElement(of: &outer) { outer in
+            if (try? outer.decodeNil()) == true { return [] }
+            if let list = try? outer.decode([String].self) { return list }
+            if let single = try? outer.decode(String.self) { return [single] }
+            _ = try outer.decode(SkippedJSONValue.self)
+            return []
         }
-        return rows
     }
 
     /// Decodes an optional evidence tag list tolerating either `[String]` or

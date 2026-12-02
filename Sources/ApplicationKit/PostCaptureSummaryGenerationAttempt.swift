@@ -43,6 +43,7 @@ public struct PostCaptureSummaryGenerationAttempt: Sendable {
     public func finish(
         outcome: GenerationRunOutcome,
         draft: SummaryDraft?,
+        failureCategory: SummaryGenerationFailureCategory? = nil,
         at finishedAt: Date = Date(),
         id: GenerationRunID = GenerationRunID()
     ) -> GenerationRun {
@@ -70,7 +71,24 @@ public struct PostCaptureSummaryGenerationAttempt: Sendable {
                 Self.json(Metrics(
                     actionItemCount: $0.actionItems.count,
                     outputUTF8Bytes: $0.markdown.utf8.count))
+            } ?? failureCategory.map {
+                Self.json(FailureMetrics(failureCategory: $0.rawValue))
             })
+    }
+
+    /// The same content-free event manual regeneration reports.
+    public func failureEvent(
+        detail: SummaryDetail,
+        category: SummaryGenerationFailureCategory,
+        at finishedAt: Date
+    ) -> SummaryGenerationFailureEvent {
+        SummaryGenerationFailureEvent(
+            providerID: providerID,
+            modelID: modelID,
+            detail: detail,
+            startedAt: startedAt,
+            finishedAt: finishedAt,
+            category: category)
     }
 
     private static func json<Value: Encodable>(_ value: Value) -> String {
@@ -95,5 +113,9 @@ public struct PostCaptureSummaryGenerationAttempt: Sendable {
     private struct Metrics: Encodable {
         let actionItemCount: Int
         let outputUTF8Bytes: Int
+    }
+
+    private struct FailureMetrics: Encodable {
+        let failureCategory: String
     }
 }

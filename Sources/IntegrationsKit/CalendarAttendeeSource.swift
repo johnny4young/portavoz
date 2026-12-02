@@ -109,7 +109,12 @@ public struct CalendarAttendeeSource: Sendable {
             endDate: event.endDate,
             platform: MeetingPlatform.detect(
                 in: [event.url?.absoluteString, event.location, event.notes]),
-            recurrence: event.recurrenceRules?.first.flatMap(recurrence))
+            recurrence: event.recurrenceRules?.first.flatMap(recurrence),
+            isDeclinedByUser: isDeclinedByUser(event))
+    }
+
+    static func isDeclinedByUser(_ event: EKEvent) -> Bool {
+        event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
     }
 
     /// Only a plain every-period rule; "every 2 weeks" is not "weekly".
@@ -124,12 +129,13 @@ public struct CalendarAttendeeSource: Sendable {
         }
     }
 
-    /// Names of attendees (and organizers) of the calendar event(s) genuinely
-    /// active around `date` (strictly in-progress first, then within the brief
-    /// early-join/wrap-up grace window; all-day and adjacent back-to-back events
-    /// are excluded), deduplicated, current user excluded when marked.
+    /// Names of attendees (and organizers) of the one calendar slot
+    /// `CalendarEventMatchPolicy` matches at `date` under `window`
+    /// (back-to-back neighbours and all-day entries never contribute),
+    /// deduplicated, current user excluded when marked.
     public func attendees(
-        around date: Date, window: TimeInterval = 30 * 60
+        around date: Date,
+        window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup
     ) async -> [String] {
         var seen = Set<String>()
         return await attendeesByEvent(around: date, window: window)
