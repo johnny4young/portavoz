@@ -19,6 +19,9 @@ public struct UpcomingEvent:
     public let endDate: Date?
     public let platform: MeetingPlatform?
     public let recurrence: EventRecurrence?
+    /// The user declined this occurrence. Read live from the calendar and
+    /// never stored with a brief.
+    public let isDeclinedByUser: Bool
 
     public init(
         id: String,
@@ -27,7 +30,8 @@ public struct UpcomingEvent:
         attendees: [String],
         endDate: Date? = nil,
         platform: MeetingPlatform? = nil,
-        recurrence: EventRecurrence? = nil
+        recurrence: EventRecurrence? = nil,
+        isDeclinedByUser: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -36,6 +40,7 @@ public struct UpcomingEvent:
         self.endDate = endDate.flatMap { $0 > startDate ? $0 : nil }
         self.platform = platform
         self.recurrence = recurrence
+        self.isDeclinedByUser = isDeclinedByUser
     }
 
     private enum CodingKeys: String, CodingKey {

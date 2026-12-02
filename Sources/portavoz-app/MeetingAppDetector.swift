@@ -93,10 +93,13 @@ enum MeetingAppDetector {
         }
     }
 
-    /// Processes and names a per-app system tap should capture.
+    /// Processes and names a per-app system tap should capture. When nothing
+    /// qualifies, `excludedProcessIDs` lists the chat apps left out, so the
+    /// global fallback tap can still leave them out.
     struct TapSelection: Equatable {
         let processIDs: [pid_t]
         let appNames: [String]
+        let excludedProcessIDs: [pid_t]
     }
 
     /// Chooses what the per-app tap captures from one Core Audio snapshot.
@@ -114,11 +117,17 @@ enum MeetingAppDetector {
                 inCall.insert(canonical)
             }
         }
-        let tapped = apps.filter { app in
+        var tapped: [App] = []
+        var skipped: [App] = []
+        for app in apps {
             guard let canonical = catalogBundleID(for: app.bundleID),
                   let kind = kind(of: canonical)
-            else { return false }
-            return kind != .messagingFirst || inCall.contains(canonical)
+            else { continue }
+            if kind != .messagingFirst || inCall.contains(canonical) {
+                tapped.append(app)
+            } else {
+                skipped.append(app)
+            }
         }
         let tappedIDs = Set(tapped.compactMap { catalogBundleID(for: $0.bundleID) })
         let helperPIDs = audioProcesses.compactMap { process -> pid_t? in
@@ -128,9 +137,30 @@ enum MeetingAppDetector {
             else { return nil }
             return process.pid
         }
+        let processIDs = Array(Set(tapped.map(\.pid) + helperPIDs)).sorted()
+        guard processIDs.isEmpty else {
+            return TapSelection(
+                processIDs: processIDs, appNames: tapped.map(\.name), excludedProcessIDs: [])
+        }
+        let skippedIDs = Set(skipped.compactMap { catalogBundleID(for: $0.bundleID) })
+        let skippedHelpers = audioProcesses.compactMap { process -> pid_t? in
+            guard let canonical = canonicalBundleID(for: process.bundleID),
+                  skippedIDs.contains(canonical)
+            else { return nil }
+            return process.pid
+        }
         return TapSelection(
-            processIDs: Array(Set(tapped.map(\.pid) + helperPIDs)).sorted(),
-            appNames: tapped.map(\.name))
+            processIDs: [],
+            appNames: [],
+            excludedProcessIDs: Array(Set(skipped.map(\.pid) + skippedHelpers)).sorted())
+    }
+
+    /// The system tap for a selection: per-app when anything qualifies,
+    /// otherwise global without the chat apps that were left out.
+    static func tapSource(for selection: TapSelection) -> ProcessTapSource {
+        selection.processIDs.isEmpty
+            ? ProcessTapSource(globalExcludingProcessIDs: selection.excludedProcessIDs)
+            : ProcessTapSource(processIDs: selection.processIDs)
     }
 
     /// Passive Core Audio snapshot of meeting apps and browsers currently

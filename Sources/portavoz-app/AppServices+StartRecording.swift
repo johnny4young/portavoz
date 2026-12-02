@@ -607,14 +607,17 @@ private final class AppStartRecordingRuntime: StartRecordingRuntime {
         let meetingApps = MeetingAppDetector.running()
         let selfPID = ProcessInfo.processInfo.processIdentifier
         let allowedBundleIDs = Set(meetingApps.map(\.bundleID))
+        // Idle processes too: a silent chat helper must still be excluded from
+        // a global fallback tap before it plays a notification.
         let audioProcesses = await Task.detached {
             AudioProcessCatalog.activeAudioProcesses(
                 excluding: selfPID,
-                matchingBundleIDs: allowedBundleIDs)
+                matchingBundleIDs: allowedBundleIDs,
+                includingIdle: true)
         }.value
         let selection = MeetingAppDetector.tapSelection(
             running: meetingApps, audioProcesses: audioProcesses)
-        return (ProcessTapSource(processIDs: selection.processIDs), selection.appNames)
+        return (MeetingAppDetector.tapSource(for: selection), selection.appNames)
     }
 }
 

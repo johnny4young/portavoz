@@ -1973,15 +1973,20 @@ Webex, FaceTime, Tuple, RingCentral, Dialpad, GoTo, 8x8 Work) and browsers are
 tapped whenever they run. Messaging-first apps (WhatsApp, Signal, both Telegram
 clients, Loom, Lark/Feishu, Gather) still raise the nudge, but the per-app
 system tap includes them only when one of their processes is running microphone
-input in the Core Audio snapshot taken at Start. Their notification sounds,
+input in the Core Audio snapshot taken at Start, that is, when they are already
+in a call. Their notification sounds,
 voice notes and playback therefore never reach "Them". `MeetingAppDetector.tapSelection`
 is the pure rule: it maps helper processes to their app with
 `AudioProcessCatalog.canonicalBundleID`, which accepts the exact ID, a
 dot-delimited child, or a `-helper`/`_helper` suffix ending the ID or followed by
 `.`, `-` or `_`, never a lookalike prefix. It then adds the output-producing
-helpers of each tapped app. Running-app lookups compare bundle IDs
+helpers of each tapped app. When nothing qualifies, the recording falls back to
+the global tap, built with `ProcessTapSource(globalExcludingProcessIDs:)` so the
+chat apps left out, and every Core Audio process of theirs known at Start (idle
+helpers included), stay excluded. Running-app lookups compare bundle IDs
 case-insensitively. A messaging call that starts after Start is not added to
-that recording's tap.
+that recording's tap (GAPS, "Chat calls that start mid-recording are not
+tapped"), and a chat helper spawned after Start is not in the global exclusion.
 
 `PortavozCore.CalendarEventMatchPolicy` is the one calendar matcher for the
 nudge's title (`ActiveCallCalendarMatcher`) and for speaker-name candidates
@@ -1993,8 +1998,12 @@ shortcut and Today's rename popover). Each caller passes a named window:
 | `activeCallNudge` | 5 min | 0 | 5 min |
 | `attendeeLookup` | 15 min | 10 min | 5 min |
 
-All-day events and events of 23 h or more never match. A missing end, or one at
-or before the start, counts as one hour, the same as the upcoming-events feed.
+All-day events, events of 23 h or more, events whose end is at or before their
+start, and events the user declined (the current user's attendee status is
+declined) never match. A missing end counts as one hour. The upcoming-events
+feed keeps its own rule: it lists events whose end is still ahead and stores a
+zero-length end as no end, so the nudge treats such an event as one hour long,
+while attendee lookup, which reads EventKit directly, skips it.
 The most recently started ongoing event wins, unless it ends and the next event
 starts within the handoff window: then the next one wins (10:57 between a
 10:30–11:00 and an 11:00–11:30 meeting names the 11:00 one). With nothing

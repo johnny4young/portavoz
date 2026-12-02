@@ -28,10 +28,13 @@ public enum AudioProcessCatalog {
     /// Active Core Audio processes matching `allowedBundleIDs` (including
     /// helper processes), excluding `excludedPID` (Portavoz). Restricting to
     /// explicit apps keeps a per-meeting-app tap from widening into music or
-    /// notifications from unrelated apps. Empty on any Core Audio error.
+    /// notifications from unrelated apps. `includingIdle` also returns matching
+    /// processes that are registered with Core Audio but silent right now.
+    /// Empty on any Core Audio error.
     public static func activeAudioProcesses(
         excluding excludedPID: pid_t,
-        matchingBundleIDs allowedBundleIDs: Set<String>
+        matchingBundleIDs allowedBundleIDs: Set<String>,
+        includingIdle: Bool = false
     ) -> [ActiveAudioProcess] {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyProcessObjectList,
@@ -50,7 +53,7 @@ public enum AudioProcessCatalog {
         return objects.compactMap { object -> ActiveAudioProcess? in
             let runningInput = isRunningProperty(object, selector: kAudioProcessPropertyIsRunningInput)
             let runningOutput = isRunningProperty(object, selector: kAudioProcessPropertyIsRunningOutput)
-            guard runningInput || runningOutput else { return nil }
+            guard includingIdle || runningInput || runningOutput else { return nil }
             guard let candidateBundleID = processBundleID(object),
                 bundleID(candidateBundleID, belongsToAnyOf: allowedBundleIDs)
             else { return nil }

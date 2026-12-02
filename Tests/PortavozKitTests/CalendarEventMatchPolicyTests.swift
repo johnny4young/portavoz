@@ -11,6 +11,7 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
         from startMinutes: Double,
         to endMinutes: Double?,
         isAllDay: Bool = false,
+        declined: Bool = false,
         identifier: String? = nil
     ) -> Policy.Candidate<String> {
         Policy.Candidate(
@@ -18,6 +19,7 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
             startDate: base.addingTimeInterval(startMinutes * 60),
             endDate: endMinutes.map { base.addingTimeInterval($0 * 60) },
             isAllDay: isAllDay,
+            isDeclinedByUser: declined,
             value: value)
     }
 
@@ -99,19 +101,35 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
         XCTAssertEqual(match([personal, work], atMinute: 5, Policy.attendeeLookup), ["Ana", "Ana, Luis"])
     }
 
-    func testZeroDurationAndMissingEndsUseTheDefaultDuration() {
+    func testMissingEndUsesTheDefaultDurationAndZeroLengthNeverMatches() {
         let defaultMinutes = Policy.defaultEventDuration / 60
+        let open = event("Open", from: -10, to: nil)
+        XCTAssertEqual(open.endDate.timeIntervalSince(open.startDate), Policy.defaultEventDuration)
+        for window in [Policy.activeCallNudge, Policy.attendeeLookup] {
+            XCTAssertEqual(match([open], atMinute: 0, window), ["Open"])
+        }
+        XCTAssertTrue(match([open], atMinute: defaultMinutes - 10, Policy.activeCallNudge).isEmpty)
+
         let zero = event("Zero", from: -10, to: -10)
         let inverted = event("Inverted", from: -10, to: -20)
-        let open = event("Open", from: -10, to: nil)
-        for candidate in [zero, inverted, open] {
-            XCTAssertEqual(match([candidate], atMinute: 0, Policy.attendeeLookup), [candidate.value])
-            XCTAssertEqual(match([candidate], atMinute: 0, Policy.activeCallNudge), [candidate.value])
-            XCTAssertEqual(
-                candidate.endDate.timeIntervalSince(candidate.startDate), Policy.defaultEventDuration)
-            XCTAssertTrue(
-                match([candidate], atMinute: defaultMinutes - 10, Policy.activeCallNudge).isEmpty)
+        let soonZero = event("SoonZero", from: 2, to: 2)
+        for window in [Policy.activeCallNudge, Policy.attendeeLookup] {
+            XCTAssertTrue(match([zero, inverted, soonZero], atMinute: 0, window).isEmpty)
         }
+    }
+
+    func testDeclinedMeetingsNeverMatchOrBlockTheNextOne() {
+        let declined = event("Declined", from: -10, to: 50, declined: true)
+        let accepted = event("Accepted", from: -30, to: 30)
+        for window in [Policy.activeCallNudge, Policy.attendeeLookup] {
+            XCTAssertEqual(match([declined, accepted], atMinute: 0, window), ["Accepted"])
+            XCTAssertTrue(match([declined], atMinute: 0, window).isEmpty)
+        }
+        // A declined meeting right after does not steal the back-to-back handoff.
+        let declinedNext = event("DeclinedNext", from: 0, to: 30, declined: true)
+        XCTAssertEqual(
+            match([event("A", from: -30, to: 0), declinedNext], atMinute: -2, Policy.attendeeLookup),
+            ["A"])
     }
 
     func testAdHocCallDoesNotInheritPastDistantOrAllDayEvents() {

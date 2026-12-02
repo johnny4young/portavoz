@@ -149,6 +149,30 @@ final class ActiveCallNudgeTests: XCTestCase {
         let inCall = MeetingAppDetector.tapSelection(running: apps, audioProcesses: calls)
         XCTAssertEqual(inCall.processIDs, [10, 20, 21, 40, 41, 50])
         XCTAssertEqual(inCall.appNames, ["zoom.us", "WhatsApp", "Google Chrome", "Telegram"])
+        XCTAssertTrue(quiet.excludedProcessIDs.isEmpty, "a per-app tap already leaves chat apps out")
+    }
+
+    func testGlobalFallbackStillExcludesChatAppsThatAreNotInACall() {
+        let apps = [
+            MeetingAppDetector.App(pid: 20, name: "WhatsApp", bundleID: "net.whatsapp.WhatsApp"),
+            MeetingAppDetector.App(pid: 30, name: "Signal", bundleID: "org.whispersystems.signal-desktop")
+        ]
+        let snapshot = [
+            ActiveAudioProcess(
+                pid: 31, bundleID: "org.whispersystems.signal-desktop-helper",
+                isRunningInput: false, isRunningOutput: false),
+            ActiveAudioProcess(
+                pid: 21, bundleID: "net.whatsapp.WhatsApp.helper",
+                isRunningInput: false, isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 99, bundleID: "com.spotify.client",
+                isRunningInput: false, isRunningOutput: true)
+        ]
+
+        let selection = MeetingAppDetector.tapSelection(running: apps, audioProcesses: snapshot)
+        XCTAssertTrue(selection.processIDs.isEmpty)
+        XCTAssertTrue(selection.appNames.isEmpty)
+        XCTAssertEqual(selection.excludedProcessIDs, [20, 21, 30, 31])
     }
 
     func testMessagingAppsStillRaiseTheActiveCallNudge() {
@@ -258,6 +282,28 @@ final class ActiveCallNudgeTests: XCTestCase {
             ActiveCallCalendarMatcher.matchingEvent(
                 in: [second, first], at: handoff.addingTimeInterval(-grace - 60))?.title,
             "Design Review")
+    }
+
+    func testCalendarMatcherSkipsAMeetingTheUserDeclined() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        let declined = UpcomingEvent(
+            id: "declined",
+            title: "Optional All-Hands",
+            startDate: now.addingTimeInterval(-5 * 60),
+            attendees: [],
+            endDate: now.addingTimeInterval(55 * 60),
+            isDeclinedByUser: true)
+        let accepted = UpcomingEvent(
+            id: "accepted",
+            title: "Customer Call",
+            startDate: now.addingTimeInterval(-20 * 60),
+            attendees: [],
+            endDate: now.addingTimeInterval(40 * 60))
+
+        XCTAssertEqual(
+            ActiveCallCalendarMatcher.matchingEvent(in: [declined, accepted], at: now)?.title,
+            "Customer Call")
+        XCTAssertNil(ActiveCallCalendarMatcher.matchingEvent(in: [declined], at: now))
     }
 
     func testLiveNoteMarkerParsesTaggedNotesCleanly() {

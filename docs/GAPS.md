@@ -226,6 +226,16 @@ Unmarked producers retain `CaptionCoalescer.trimOverlap` and its literal-repeat
 trade-off. Apple range previews keep their own authority; this contract does not
 silently change another engine, add speech admission or promise awaitable cleanup.
 
+### Chat calls that start mid-recording are not tapped
+
+The per-app system tap decides once, at Start, which messaging-first apps
+(WhatsApp, Signal, Telegram, Loom, Lark/Feishu, Gather) are in a call. A chat
+call answered after Start is therefore missing from "Them" for that recording,
+and a chat helper process spawned after Start is not in a global fallback tap's
+exclusion list. Re-evaluating the tap when a messaging app starts using the
+microphone mid-recording needs a generation-fenced tap rebuild on the existing
+rebuild queue and field evidence that the rebuild gap stays aligned.
+
 ### Upstream FluidAudio 0.18.5 awaits matched field evidence
 
 D692 pinned upstream FluidAudio 0.18.5 and retired the fork without the evidence

@@ -33,17 +33,10 @@ public enum CalendarEventMatchPolicy {
     public static let attendeeLookup = Window(
         leadGrace: 15 * 60, trailGrace: 10 * 60, handoffGrace: 5 * 60)
 
-    /// Duration assumed for an event without an end, or with one at or before its start.
+    /// Duration assumed for an event the calendar gives no end.
     public static let defaultEventDuration: TimeInterval = 60 * 60
     /// Events spanning at least 23 hours are treated as all-day entries.
     public static let allDayDurationFloor: TimeInterval = 23 * 3_600
-
-    /// The end a matcher uses: the calendar's end when it follows the start,
-    /// otherwise `defaultEventDuration` after the start.
-    public static func effectiveEndDate(start: Date, end: Date?) -> Date {
-        if let end, end > start { return end }
-        return start.addingTimeInterval(defaultEventDuration)
-    }
 
     public struct Candidate<Value> {
         /// Stable provider identity, used only to order identical slots deterministically.
@@ -51,19 +44,26 @@ public enum CalendarEventMatchPolicy {
         public let startDate: Date
         public let endDate: Date
         public let isAllDay: Bool
+        /// The user declined the invitation, so the meeting is not theirs to record.
+        public let isDeclinedByUser: Bool
         public let value: Value
 
+        /// A missing end counts as `defaultEventDuration`; an end at or before
+        /// the start makes the event unmatchable.
         public init(
             identifier: String,
             startDate: Date,
             endDate: Date?,
             isAllDay: Bool = false,
+            isDeclinedByUser: Bool = false,
             value: Value
         ) {
             self.identifier = identifier
             self.startDate = startDate
-            self.endDate = CalendarEventMatchPolicy.effectiveEndDate(start: startDate, end: endDate)
+            self.endDate = endDate
+                ?? startDate.addingTimeInterval(CalendarEventMatchPolicy.defaultEventDuration)
             self.isAllDay = isAllDay
+            self.isDeclinedByUser = isDeclinedByUser
             self.value = value
         }
     }
@@ -82,6 +82,8 @@ public enum CalendarEventMatchPolicy {
     ) -> [Value] {
         let timed = candidates.filter { event in
             !event.isAllDay
+                && !event.isDeclinedByUser
+                && event.endDate > event.startDate
                 && event.endDate.timeIntervalSince(event.startDate) < allDayDurationFloor
         }
         let upcoming = timed
@@ -149,6 +151,7 @@ extension CalendarEventMatchPolicy.Candidate where Value == UpcomingEvent {
             identifier: event.id,
             startDate: event.startDate,
             endDate: event.endDate,
+            isDeclinedByUser: event.isDeclinedByUser,
             value: event)
     }
 }

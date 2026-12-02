@@ -59,17 +59,12 @@ public struct CalendarAttendeeSource: Sendable {
         let now = Date()
         let endOfTomorrow = Calendar.current.startOfDay(for: now)
             .addingTimeInterval(48 * 3600)
-        // A zero-length event counts as `defaultEventDuration` long, as in the
-        // matcher, so reach back that far for one still underway.
         let predicate = store.predicateForEvents(
-            withStart: now.addingTimeInterval(-CalendarEventMatchPolicy.defaultEventDuration),
+            withStart: now.addingTimeInterval(-15 * 60),
             end: endOfTomorrow,
             calendars: nil)
         return store.events(matching: predicate)
-            .filter { event in
-                guard !event.isAllDay, let start = event.startDate else { return false }
-                return CalendarEventMatchPolicy.effectiveEndDate(start: start, end: event.endDate) > now
-            }
+            .filter { !$0.isAllDay && $0.endDate > now }
             .sorted { $0.startDate < $1.startDate }
             .compactMap(Self.upcoming(from:))
     }
@@ -114,7 +109,12 @@ public struct CalendarAttendeeSource: Sendable {
             endDate: event.endDate,
             platform: MeetingPlatform.detect(
                 in: [event.url?.absoluteString, event.location, event.notes]),
-            recurrence: event.recurrenceRules?.first.flatMap(recurrence))
+            recurrence: event.recurrenceRules?.first.flatMap(recurrence),
+            isDeclinedByUser: isDeclinedByUser(event))
+    }
+
+    private static func isDeclinedByUser(_ event: EKEvent) -> Bool {
+        event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
     }
 
     /// Only a plain every-period rule; "every 2 weeks" is not "weekly".
@@ -139,9 +139,9 @@ public struct CalendarAttendeeSource: Sendable {
     ) async -> [String] {
         guard await Self.requestAccess() else { return [] }
         let store = EKEventStore()
-        // Reach back a full default duration so an event without a real end
-        // that started earlier still reaches the policy as ongoing; a minute
-        // past the lead keeps an event starting exactly at its edge.
+        // Reach back a full default duration so an event without an end that
+        // started earlier still reaches the policy as ongoing; a minute past
+        // the lead keeps an event starting exactly at its edge.
         let predicate = store.predicateForEvents(
             withStart: date.addingTimeInterval(
                 -max(window.trailGrace, CalendarEventMatchPolicy.defaultEventDuration)),
@@ -154,6 +154,7 @@ public struct CalendarAttendeeSource: Sendable {
                     startDate: start,
                     endDate: event.endDate,
                     isAllDay: event.isAllDay,
+                    isDeclinedByUser: Self.isDeclinedByUser(event),
                     value: event)
             }
         }
