@@ -25,12 +25,12 @@ extension AppServices {
         let proposer = AppMeetingSpeakerNameProposer(
             engine: summaryEngine,
             ollamaModel: ollamaModel,
-            mlxDirectory: { [weak self] in
+            probe: .live(mlxDirectory: { [weak self] in
                 await self?.installedMLXSummaryModel()?.directory
-            },
+            }),
             mlxNamer: { [weak self] directory in
                 guard let self else {
-                    throw AppSpeakerNamingError.setupRequired(SummarySetupIssue.mlxModelNotDownloaded.message)
+                    throw SpeakerNamingSetupError.setupRequired(.mlxModelNotDownloaded)
                 }
                 return self.makeMLXSpeakerNamer(modelDirectory: directory)
             },
@@ -48,26 +48,16 @@ extension AppServices {
     }
 }
 
-private enum AppSpeakerNamingError: LocalizedError {
-    case setupRequired(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .setupRequired(let message): message
-        }
-    }
-}
-
 private struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
-    func names(around date: Date) async -> [String] {
-        await CalendarAttendeeSource().attendees(around: date)
+    func candidates(around date: Date) async -> MeetingNameCandidates {
+        MeetingNameCandidates(events: await CalendarAttendeeSource().attendeesByEvent(around: date))
     }
 }
 
 private struct AppMeetingSpeakerNameProposer: MeetingSpeakerNameProposing {
     let engine: SummaryEngine
     let ollamaModel: String?
-    let mlxDirectory: @Sendable () async -> URL?
+    let probe: SpeakerNamingEngineProbe
     let mlxNamer: @MainActor @Sendable (_ directory: URL) throws -> MLXSpeakerNamer
     let gateway: any DataEgressGateway
     let meetingID: MeetingID
@@ -78,27 +68,19 @@ private struct AppMeetingSpeakerNameProposer: MeetingSpeakerNameProposing {
         attendeeCandidates: [String]
     ) async throws -> [MeetingNameProposal] {
         let suggestions: [NameSuggestion]
-        switch engine {
+        switch try await SpeakerNamingRouter.route(engine: engine, ollamaModel: ollamaModel, probe: probe) {
         case .appleOnDevice:
             suggestions = try await SpeakerNamer().suggestNames(
                 segments: segments,
                 speakers: speakers,
                 attendeeCandidates: attendeeCandidates)
-        case .mlx:
-            guard let directory = await mlxDirectory() else {
-                throw AppSpeakerNamingError.setupRequired(
-                    SummarySetupIssue.mlxModelNotDownloaded.message)
-            }
+        case .mlx(let directory):
             let namer = try await mlxNamer(directory)
             suggestions = try await namer.suggestNames(
                 segments: segments,
                 speakers: speakers,
                 attendeeCandidates: attendeeCandidates)
-        case .ollama:
-            guard let model = ollamaModel, !model.isEmpty else {
-                throw AppSpeakerNamingError.setupRequired(
-                    SummarySetupIssue.ollamaModelNotSelected.message)
-            }
+        case .ollama(let model):
             suggestions = try await OllamaService.speakerNamer(
                 model: model,
                 gateway: gateway

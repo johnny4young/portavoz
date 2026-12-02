@@ -224,6 +224,27 @@ Field request: remember a participant's voice across meetings to autosuggest the
   constantly; and names already carried by named cast members are taken. In
   the app, a voiceprint match additionally suppresses any text suggestion for
   the same label: biometric cross-meeting evidence outranks a model guess.
+- **Engine routing:** the app proposer follows the selected summary engine —
+  Apple Foundation Models (`SpeakerNamer`), embedded MLX (`MLXSpeakerNamer`) or
+  local Ollama (`OpenAICompatibleSpeakerNamer`, same 300 s cold-load timeout as
+  summaries) — through `SpeakerNamingRouter`. MLX runs only when its model is
+  installed and Ollama only when the server lists the chosen model; otherwise
+  the request falls back to Apple's on-device model (logged, content-free), so
+  Suggest names keeps working as it did before routing. A setup error appears
+  only when Apple Intelligence is unavailable too; a configured Ollama model
+  with no fallback still makes its own attempt. MLX and Ollama share
+  `SpeakerNamePromptCodec`: a JSON entry missing `label` or `name` is skipped,
+  never the whole batch.
+- **1:1 calendar shortcut:** candidates arrive grouped per matched calendar
+  event (`MeetingNameCandidates`, from `CalendarAttendeeSource.attendeesByEvent`;
+  events with no named attendee are dropped, and one invite seen in two
+  calendars — same external identifier, or same start, end and attendees —
+  counts once). `attendees(around:)` is the flattened, deduplicated result. When exactly one remote speaker
+  is unnamed and exactly ONE event matched, and that event names exactly one
+  eligible attendee (not the owner, not taken, case/diacritic-deduplicated),
+  the workflow returns it as a calendar-candidate suggestion without invoking a
+  model. Overlapping bookings never take the shortcut: their merged attendees
+  go to the model and the normal verification.
 - **Defense in depth:** `NameSuggestionFilter` also verifies the concrete
   Foundation Models output before the app adapter maps it into the application
   contract. The model has fabricated names with fabricated evidence, so neither
@@ -239,6 +260,20 @@ Field request: remember a participant's voice across meetings to autosuggest the
   localized transcript or calendar-candidate tooltip; one click applies, and
   nothing is applied automatically. Accepted calendar candidates use
   `PersonAliasSource.calendarSuggestion`, not transcript provenance.
+- **Naming from a stale surface:** `RenameMeetingSpeaker` (ApplicationKit) is
+  the rename path for surfaces that show a snapshot, today Today's to-do rows.
+  It types a missing meeting or speaker, refuses a blank name or the owner's
+  name, then writes with compare-and-swap (`MeetingStore.renameSpeaker`). In
+  that one write transaction the stored label and name must still match what
+  the row showed, so a name set in the meeting detail is never overwritten
+  (`alreadyNamed`), and no other live speaker in the meeting may carry the
+  name (`nameInUse`); names compare case/diacritic-folded through
+  `PersonAliasNormalizer`. Naming a speaker what it is already called
+  succeeds without a write. Only after the write
+  does it carry the name into the current summary, reporting `updated`,
+  `unchanged` or `failed` instead of swallowing the rewrite. Meeting detail
+  keeps its own rename actions for now (manual, suggestion and voice paths,
+  clearing a name, and the remember-person/voice offers that follow them).
 
 ## Canonical people (Band 5A / D86)
 

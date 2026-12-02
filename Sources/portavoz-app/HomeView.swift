@@ -290,7 +290,8 @@ struct HomeView: View {
             onOpen: onOpenMeeting,
             onOpenRadar: { route = .commitments(nil) },
             onLoadRenameContext: { await model.loadSpeakerRenameContext(for: $0) },
-            onRenameSpeaker: { await model.renameSpeaker($0, to: $1) })
+            onRenameSpeaker: { await model.renameSpeaker($0, to: $1) },
+            renameStatus: state.speakerRenames)
     }
 
     private func pickUp(_ rows: [TodayPickUp.Row], page: TodayPageCast) -> some View {

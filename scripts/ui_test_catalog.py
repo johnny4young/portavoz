@@ -349,6 +349,7 @@ DEPENDENCY_FEATURES: dict[str, frozenset[str]] = {
 MEETING_DETAIL_EXTRA_JOURNEYS = (
     test_id("AudioImportUITests", "testSingleMeetingBundleReachesDetailWithoutChangingTheOriginal"),
     test_id("CommitmentRadarUITests", "testReviewThenConfirmedWorkKeepTheirFiltersAndOpenExactSources"),
+    test_id("HomeUITests", "testUnnamedSpeakerInTodayCanBeRenamedInline"),
     test_id("LibraryUITests", "testActiveRecordingRemainsReachableAfterBrowsingTheLibrary"),
     test_id("LibraryUITests", "testAskConfirmedMemoryLoadsPersonCommitmentsBlockersAndBothCitations"),
     test_id("LibraryUITests", "testLaunchRecoversInterruptedStagingAudio"),

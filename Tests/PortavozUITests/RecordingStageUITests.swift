@@ -175,12 +175,31 @@ final class RecordingStageUITests: PortavozUITestCase {
         XCTAssertTrue(app.buttons["recording-hud-stop"].exists)
         XCTAssertTrue(app.buttons["recording-hud-expand"].exists)
 
+        // The clock and speaker row drags the panel; its buttons keep their clicks.
+        let handle = app.control(withIdentifier: "recording-hud-drag-handle")
+        XCTAssertTrue(handle.exists, "the clock row is the panel's drag handle")
+        let parked = hud.frame
+        let grip = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        grip.click(forDuration: 0.2, thenDragTo: grip.withOffset(CGVector(dx: -160, dy: 120)))
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { abs(hud.frame.minX - parked.minX) > 80 },
+            "dragging the clock row must move the panel: \(parked) -> \(hud.frame)")
+        let moved = hud.frame
+
         let note = app.buttons["recording-hud-note"]
         XCTAssertTrue(note.exists)
         note.click()
         let field = hud.descendants(matching: .any)["recording-note-field"]
         XCTAssertTrue(field.waitForExistenceFast(timeout: 3), "the pencil opens the note field in the panel")
         attachElementScreenshot(of: hud, named: "pr-recording-hud-note")
+        app.buttons["recording-hud-expand"].click()
+        XCTAssertTrue(hud.waitForDisappearance(timeout: 5))
+
+        // Reopened, the panel comes back where it was left, not top-right.
+        app.recordingMoreItem("recording-hud").click()
+        XCTAssertTrue(hud.waitForExistenceFast(timeout: 5))
+        XCTAssertEqual(hud.frame.minX, moved.minX, accuracy: 2, "the panel remembers its spot")
+        XCTAssertEqual(hud.frame.minY, moved.minY, accuracy: 2, "the panel remembers its spot")
         app.buttons["recording-hud-expand"].click()
         XCTAssertTrue(hud.waitForDisappearance(timeout: 5))
     }

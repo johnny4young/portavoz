@@ -1540,6 +1540,16 @@
         }
       }
     },
+    "Another speaker in this meeting is already named %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra persona de esta reunión ya se llama %@."
+          }
+        }
+      }
+    },
     "Answer Apuntador knowledge questions with this provider": {
       "localizations": {
         "es": {
@@ -4676,13 +4686,12 @@
         }
       }
     },
-    "Could not save name.": {
-      "extractionState": "manual",
+    "Could not save name: %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo guardar el nombre."
+            "value": "No se pudo guardar el nombre: %@"
           }
         }
       }
@@ -6462,6 +6471,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ingresa un repositorio de GitHub como owner/name."
+          }
+        }
+      }
+    },
+    "Enter a name.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escribe un nombre."
           }
         }
       }
@@ -9746,6 +9765,16 @@
         }
       }
     },
+    "Move panel": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover el panel"
+          }
+        }
+      }
+    },
     "Move to Recently deleted": {
       "localizations": {
         "es": {
@@ -9823,6 +9852,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nombrar a %@"
+          }
+        }
+      }
+    },
+    "Name saved, but the summary still shows the old label.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El nombre se guardó, pero el resumen aún muestra la etiqueta anterior."
           }
         }
       }
@@ -14108,17 +14147,6 @@
         }
       }
     },
-    "Rename this unnamed speaker without leaving Today": {
-      "extractionState": "manual",
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nombra a esta persona sin salir de Hoy"
-          }
-        }
-      }
-    },
     "Rename…": {
       "localizations": {
         "es": {
@@ -16294,6 +16322,16 @@
         }
       }
     },
+    "Still saving the previous name.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía se está guardando el nombre anterior."
+          }
+        }
+      }
+    },
     "Stop": {
       "localizations": {
         "es": {
@@ -16884,6 +16922,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ese nombre coincide con más de un tema. Elige uno de la lista."
+          }
+        }
+      }
+    },
+    "That’s your name. Choose who this speaker is.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ese es tu nombre. Elige quién es esta persona."
           }
         }
       }
@@ -18169,6 +18217,16 @@
         }
       }
     },
+    "This meeting was deleted. Nothing was renamed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta reunión se eliminó. No se cambió ningún nombre."
+          }
+        }
+      }
+    },
     "This meeting's text was stored in encrypted fields in your private iCloud database.": {
       "localizations": {
         "es": {
@@ -18235,6 +18293,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esta línea ya tiene una corrección de división, combinación o supresión. La edición de texto y hablante no está disponible."
+          }
+        }
+      }
+    },
+    "This speaker changed since Today loaded. Open the meeting to rename it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta persona cambió desde que se cargó Hoy. Abre la reunión para renombrarla."
+          }
+        }
+      }
+    },
+    "This speaker is already named %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta persona ya se llama %@."
           }
         }
       }

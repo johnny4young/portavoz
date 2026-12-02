@@ -107,6 +107,7 @@ struct ReminderBannerView: View {
                     .font(.caption)
                     .foregroundStyle(.ink3)
             }
+            .overlay { FloatingPanelDragHandle(identifier: "meeting-reminder-drag-handle") }
             Spacer(minLength: 8)
             Button(action: onRecord) {
                 Label("Record this meeting", systemImage: PVSymbol.record)

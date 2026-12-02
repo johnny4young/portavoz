@@ -118,12 +118,14 @@ public enum OllamaService {
         model: String,
         gateway: any DataEgressGateway
     ) -> OpenAICompatibleSpeakerNamer {
+        // Same cold-load allowance as summaries: the first call loads the model.
         OpenAICompatibleSpeakerNamer(
             endpoint: openAIEndpoint,
             model: model,
             apiKey: "ollama",
             gateway: gateway,
-            consentSource: .summaryEngineSettings)
+            consentSource: .summaryEngineSettings,
+            requestTimeout: defaultRequestTimeout)
     }
 
     /// Stable identity used by both the summary material cache and durable

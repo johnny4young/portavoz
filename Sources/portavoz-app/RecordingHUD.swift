@@ -10,12 +10,20 @@ import SwiftUI
 @MainActor
 final class RecordingHUDController {
     private var panel: NSPanel?
+    private var observers: [NSObjectProtocol] = []
+    private let memory = RecordingHUDFrameMemory()
+    /// Where the panel is pinned: the user's last drop, else top-right.
+    private var anchor: RecordingHUDAnchor?
 
     var isVisible: Bool { panel != nil }
 
     static let width: CGFloat = 400
     private static let baseHeight: CGFloat = 88
     private static let maxHeight: CGFloat = 340
+
+    isolated deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
 
     func show(content: some View) {
         guard panel == nil else { return }
@@ -26,7 +34,8 @@ final class RecordingHUDController {
             defer: false)
         panel.level = UITestWindowPlacement.floatingPanelLevel()
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isMovableByWindowBackground = true
+        // Only the handle moves it, so every move is a drop the anchor records.
+        panel.isMovableByWindowBackground = false
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
@@ -35,42 +44,70 @@ final class RecordingHUDController {
         let hosting = NSHostingView(rootView: AnyView(content))
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
-        // Top-right corner of the main screen, under the menu bar.
-        if let screen = NSScreen.main {
-            let frame = screen.visibleFrame
-            panel.setFrameOrigin(
-                NSPoint(x: frame.maxX - Self.width - 16, y: frame.maxY - Self.baseHeight - 16))
-        }
-        panel.orderFrontRegardless()
         self.panel = panel
+        if let main = NSScreen.main?.visibleFrame {
+            anchor = memory.anchor ?? RecordingHUDPlacement.defaultAnchor(size: panel.frame.size, in: main)
+        }
+        place(height: panel.frame.height)
+        panel.orderFrontRegardless()
+        observe(panel)
     }
 
-    /// Resizes the HUD to fit its content, growing toward whichever side has
-    /// room: parked in the lower half of the screen it grows UPWARD (bottom
-    /// edge fixed); up near the menu bar it grows downward (top edge fixed).
-    /// Either way the newest caption stays visible and the panel is clamped
-    /// inside the visible frame. Clamped in height so a long caption can't run
-    /// off-screen.
+    /// Remembers only the user's drops; display changes re-place the panel
+    /// from the remembered anchor without overwriting it.
+    private func observe(_ panel: NSPanel) {
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: .floatingPanelDragEnded, object: panel, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rememberDrop() }
+        })
+        observers.append(center.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.panel else { return }
+                self.place(height: panel.frame.height)
+            }
+        })
+    }
+
+    private func rememberDrop() {
+        guard let panel, let main = NSScreen.main?.visibleFrame else { return }
+        let visible = RecordingHUDPlacement.screen(
+            for: panel.frame, among: NSScreen.screens.map(\.visibleFrame)) ?? main
+        let dropped = RecordingHUDPlacement.clamped(panel.frame, into: visible)
+        let anchor = RecordingHUDAnchor(dropped: dropped, in: visible)
+        self.anchor = anchor
+        memory.anchor = anchor
+        place(height: panel.frame.height)
+    }
+
+    /// Lays the panel out at `height` from its anchor, clamped on-screen.
+    private func place(height: CGFloat) {
+        guard let panel, let main = NSScreen.main?.visibleFrame else { return }
+        let frame = RecordingHUDPlacement.frame(
+            anchor: anchor,
+            size: NSSize(width: panel.frame.width, height: height),
+            screens: NSScreen.screens.map(\.visibleFrame),
+            main: main)
+        if frame != panel.frame { panel.setFrame(frame, display: true, animate: false) }
+    }
+
+    /// Resizes the HUD to fit its content, growing away from the anchored
+    /// edge: dropped in the lower half it grows UPWARD, otherwise downward, so
+    /// the newest caption stays visible. Clamped in height so a long caption
+    /// can't run off-screen.
     func setContentHeight(_ height: CGFloat) {
         guard let panel else { return }
         let clamped = max(Self.baseHeight, min(Self.maxHeight, height))
         guard abs(clamped - panel.frame.height) > 0.5 else { return }
-        var frame = panel.frame
-        let visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? frame
-        // AppKit's y grows upward, so a smaller midY means the lower half.
-        if frame.midY < visible.midY {
-            frame.size.height = clamped  // grow up: bottom (origin.y) stays put
-        } else {
-            let top = frame.maxY
-            frame.size.height = clamped
-            frame.origin.y = top - clamped  // grow down: top stays put
-        }
-        if frame.maxY > visible.maxY { frame.origin.y = visible.maxY - frame.height }
-        if frame.minY < visible.minY { frame.origin.y = visible.minY }
-        panel.setFrame(frame, display: true, animate: false)
+        place(height: clamped)
     }
 
     func close() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
         panel?.orderOut(nil)
         panel = nil
     }
@@ -106,19 +143,23 @@ struct RecordingHUDView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
-                    Color.clear
-                        .frame(width: 8, height: 8)
-                        .overlay {
-                            TimelineView(.periodic(from: controller.startedAt, by: 1)) { context in
-                                RecordingLiveDot(
-                                    elapsed: Int(context.date.timeIntervalSince(controller.startedAt)), diameter: 8)
+                    HStack(spacing: 8) {
+                        Color.clear
+                            .frame(width: 8, height: 8)
+                            .overlay {
+                                TimelineView(.periodic(from: controller.startedAt, by: 1)) { context in
+                                    RecordingLiveDot(
+                                        elapsed: Int(context.date.timeIntervalSince(controller.startedAt)), diameter: 8)
+                                }
                             }
-                        }
-                    ElapsedClockText(
-                        startedAt: controller.startedAt, style: .clock(size: 19), identifier: "recording-hud-clock")
+                        ElapsedClockText(
+                            startedAt: controller.startedAt, style: .clock(size: 19), identifier: "recording-hud-clock")
+                    }
+                    RecordingHUDSpeaker(controller: controller)
+                    Spacer(minLength: 0)
                 }
-                RecordingHUDSpeaker(controller: controller)
-                Spacer(minLength: 0)
+                // The clock and speaker row moves the panel; its buttons stay clickable.
+                .overlay { FloatingPanelDragHandle(identifier: "recording-hud-drag-handle") }
                 hudButton(
                     systemImage: "pencil", label: L10n.text("Add a note…"), identifier: "recording-hud-note",
                     fill: showsNote ? PVDesign.line2 : PVDesign.line

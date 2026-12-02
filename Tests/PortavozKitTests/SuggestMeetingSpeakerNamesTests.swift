@@ -205,6 +205,68 @@ final class SuggestMeetingSpeakerNamesTests: XCTestCase {
         XCTAssertTrue(calls.isEmpty, "deterministic 1:1 match must not invoke any LLM")
     }
 
+    func testOverlappingCalendarEventsNeverTakeTheOneOnOneShortcut() async throws {
+        let detail = Self.oneOnOneDetail()
+        let proposer = SpeakerNameProposer(proposals: [])
+        // Merged, the second booking adds no eligible name, so a flattened
+        // list would still read as a 1:1 with Reinaldo.
+        let useCase = SuggestMeetingSpeakerNames(
+            library: QueryMeetingLibrary(reader: SpeakerNameLibraryReader(detail: detail)),
+            candidates: SpeakerNameCandidates(events: [["Johnny Young", "Reinaldo"], ["Johnny Young"]]),
+            proposer: proposer)
+
+        let suggestions = try await useCase.execute(
+            .init(meetingID: detail.meeting.id, ownerName: "Johnny Young"))
+
+        XCTAssertTrue(suggestions.isEmpty)
+        let calls = await proposer.calls
+        XCTAssertEqual(calls.count, 1, "a double booking can't say which invitee joined; the model decides")
+        XCTAssertEqual(calls.first?.attendees, ["Johnny Young", "Reinaldo"])
+    }
+
+    func testOneOnOneShortcutWithoutOwnerNameAndDuplicateAttendees() async throws {
+        let detail = Self.oneOnOneDetail()
+        let proposer = SpeakerNameProposer(proposals: [], error: SpeakerNameTestError.generation)
+        let useCase = SuggestMeetingSpeakerNames(
+            library: QueryMeetingLibrary(reader: SpeakerNameLibraryReader(detail: detail)),
+            candidates: SpeakerNameCandidates(events: [["Reinaldo", "reinaldo ", " Reinaldo"]]),
+            proposer: proposer)
+
+        let suggestions = try await useCase.execute(.init(meetingID: detail.meeting.id, ownerName: nil))
+
+        XCTAssertEqual(suggestions, [
+            MeetingNameSuggestion(label: "S1", name: "Reinaldo", evidence: .calendarCandidate("Reinaldo"))
+        ])
+        XCTAssertNil(
+            SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion(
+                unnamedLabels: ["S1"],
+                attendeeCandidates: ["Johnny Young", "Reinaldo"],
+                ownerName: nil),
+            "without an owner name the owner's own invite entry keeps the event ambiguous")
+    }
+
+    private static func oneOnOneDetail() -> MeetingLibraryDetail {
+        let meeting = Meeting(title: "1:1", startedAt: Date(timeIntervalSince1970: 1_760_000_000))
+        let me = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
+        let s1 = Speaker(meetingID: meeting.id, label: "S1")
+        let detail = MeetingLibraryDetail(
+            meeting: meeting,
+            speakers: [me, s1],
+            segments: [
+                TranscriptSegment(
+                    meetingID: meeting.id,
+                    speakerID: s1.id,
+                    channel: .system,
+                    text: "Sounds good, let's share screen.",
+                    startTime: 0,
+                    endTime: 4,
+                    isFinal: true)
+            ],
+            summary: nil,
+            summaryVersion: nil)
+        return detail
+    }
+
     func testOneOnOneShortcutDeclinesWhenMultipleCandidatesOrSpeakersRemain() {
         XCTAssertNil(
             SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion(
@@ -283,16 +345,21 @@ private actor SpeakerNameLibraryReader: MeetingLibraryQueryReading {
 }
 
 private actor SpeakerNameCandidates: MeetingNameCandidateProviding {
-    let names: [String]
+    let events: [[String]]
     private(set) var requestedDates: [Date] = []
 
+    /// One matched calendar event carrying `names`.
     init(names: [String]) {
-        self.names = names
+        self.events = [names]
     }
 
-    func names(around date: Date) async -> [String] {
+    init(events: [[String]]) {
+        self.events = events
+    }
+
+    func candidates(around date: Date) async -> MeetingNameCandidates {
         requestedDates.append(date)
-        return names
+        return MeetingNameCandidates(events: events)
     }
 }
 

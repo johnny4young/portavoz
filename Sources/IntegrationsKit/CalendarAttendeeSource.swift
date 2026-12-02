@@ -113,7 +113,7 @@ public struct CalendarAttendeeSource: Sendable {
             isDeclinedByUser: isDeclinedByUser(event))
     }
 
-    private static func isDeclinedByUser(_ event: EKEvent) -> Bool {
+    static func isDeclinedByUser(_ event: EKEvent) -> Bool {
         event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
     }
 
@@ -137,44 +137,9 @@ public struct CalendarAttendeeSource: Sendable {
         around date: Date,
         window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup
     ) async -> [String] {
-        guard await Self.requestAccess() else { return [] }
-        let store = EKEventStore()
-        // Reach back a full default duration so an event without an end that
-        // started earlier still reaches the policy as ongoing; a minute past
-        // the lead keeps an event starting exactly at its edge.
-        let predicate = store.predicateForEvents(
-            withStart: date.addingTimeInterval(
-                -max(window.trailGrace, CalendarEventMatchPolicy.defaultEventDuration)),
-            end: date.addingTimeInterval(window.leadGrace + 60),
-            calendars: nil)
-        let candidates = store.events(matching: predicate).compactMap { event in
-            event.startDate.map { start in
-                CalendarEventMatchPolicy.Candidate(
-                    identifier: event.eventIdentifier ?? event.calendarItemIdentifier,
-                    startDate: start,
-                    endDate: event.endDate,
-                    isAllDay: event.isAllDay,
-                    isDeclinedByUser: Self.isDeclinedByUser(event),
-                    value: event)
-            }
-        }
-        let matchedEvents = CalendarEventMatchPolicy.matchingValues(
-            in: candidates, at: date, window: window)
-
-        var names: [String] = []
         var seen = Set<String>()
-        for event in matchedEvents {
-            for participant in event.attendees ?? [] {
-                guard
-                    !participant.isCurrentUser,
-                    participant.participantType == .person,
-                    let name = participant.name,
-                    !name.contains("@"),  // raw addresses aren't names
-                    seen.insert(name.lowercased()).inserted
-                else { continue }
-                names.append(name)
-            }
-        }
-        return names
+        return await attendeesByEvent(around: date, window: window)
+            .flatMap(\.self)
+            .filter { seen.insert($0.lowercased()).inserted }
     }
 }

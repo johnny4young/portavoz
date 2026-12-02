@@ -40,11 +40,13 @@ protocol LibraryModelClient: AnyObject {
         meetingID: MeetingID,
         speakerID: SpeakerID
     ) async -> TodaySpeakerRenameContext
+    /// Names a speaker Today showed as `expectedLabel`; refuses a stale row.
     func renameLibrarySpeaker(
         meetingID: MeetingID,
         speakerID: SpeakerID,
+        expectedLabel: String,
         name: String
-    ) async throws
+    ) async throws -> RenameMeetingSpeakerResult
 }
 
 extension LibraryModelClient {
@@ -58,8 +60,11 @@ extension LibraryModelClient {
     func renameLibrarySpeaker(
         meetingID: MeetingID,
         speakerID: SpeakerID,
+        expectedLabel: String,
         name: String
-    ) async throws {}
+    ) async throws -> RenameMeetingSpeakerResult {
+        throw RenameMeetingSpeakerError.meetingNotFound
+    }
 }
 
 /// Per-window presentation owner for the Library. Views render one value-state
@@ -138,6 +143,8 @@ final class LibraryModel {
         fileprivate(set) var briefPreview: BriefPreview?
         /// Who spoke today and the day axis; nil until the first read.
         fileprivate(set) var todayVoices: TodayVoices?
+        /// Today renames saving or refused, by target id, so a reopened popover shows them.
+        fileprivate(set) var speakerRenames: [String: TodaySpeakerRenameStatus] = [:]
         /// Bumped when today's meetings, their finished strips or today's
         /// agenda change; a recording's live strip is left out, so captions
         /// never trigger a read.
@@ -241,6 +248,7 @@ final class LibraryModel {
     private var meetingSignatures: [MeetingSignature] = []
     private var openItemSignatures: [OpenItemSignature] = []
     private var todaySignature: TodaySignature?
+    private var speakerRenameTasks: [String: (name: String?, task: Task<TodaySpeakerRenameOutcome, Never>)] = [:]
 
     init(
         client: any LibraryModelClient,
@@ -270,23 +278,49 @@ final class LibraryModel {
             speakerID: target.speakerID)
     }
 
+    /// Owned by the model, not the popover: closing it never cancels the
+    /// save, and a refusal stays visible in the Library and on reopen.
     func renameSpeaker(
         _ target: TodaySpeakerRenameTarget,
         to name: String
-    ) async -> Bool {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
+    ) async -> TodaySpeakerRenameOutcome {
+        let key = PersonAliasNormalizer.normalize(name)
+        if let running = speakerRenameTasks[target.id] {
+            // A repeat click joins; a different name never silently replaces the save.
+            guard running.name == key else { return .failed(TodaySpeakerRenameMessages.busy) }
+            return await running.task.value
+        }
+        state.speakerRenames[target.id] = .saving
+        let task = Task { await self.performSpeakerRename(target, name: name) }
+        speakerRenameTasks[target.id] = (key, task)
+        return await task.value
+    }
+
+    private func performSpeakerRename(
+        _ target: TodaySpeakerRenameTarget,
+        name: String
+    ) async -> TodaySpeakerRenameOutcome {
+        defer { speakerRenameTasks[target.id] = nil }
         state.lastActionError = nil
         do {
-            try await client.renameLibrarySpeaker(
+            let result = try await client.renameLibrarySpeaker(
                 meetingID: target.meetingID,
                 speakerID: target.speakerID,
-                name: trimmed)
+                expectedLabel: target.label,
+                name: name)
+            state.speakerRenames[target.id] = nil
+            if result.summary == .failed {
+                state.lastActionError = TodaySpeakerRenameMessages.summaryNotUpdated
+            }
             await loadTodayWork()
-            return true
+            return .saved
         } catch {
-            state.lastActionError = error.localizedDescription
-            return false
+            let message = TodaySpeakerRenameMessages.describe(error)
+            state.speakerRenames[target.id] = .failed(message)
+            state.lastActionError = message
+            // A stale row (named or deleted elsewhere) refreshes to the truth.
+            await loadTodayWork()
+            return .failed(message)
         }
     }
 }

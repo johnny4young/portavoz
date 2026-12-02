@@ -457,6 +457,88 @@ final class LibraryModelTests: XCTestCase {
         _ = await model.send(.dismissBrief)
         XCTAssertNil(model.state.brief)
     }
+
+    func testTodayRenameOutlivesItsPopoverAndKeepsTheRefusalVisible() async {
+        let fixture = LibraryModelFixture()
+        let client = LibraryModelClientFake(fixture: fixture)
+        let gate = AsyncStream.makeStream(of: Void.self)
+        client.renameGate = gate.stream
+        client.renameOutcome = .failure(.alreadyNamed("Ana"))
+        let model = LibraryModel(client: client, searchDelay: .zero)
+        let target = fixture.renameTarget
+
+        let popover = Task { await model.renameSpeaker(target, to: "Elena") }
+        await waitUntil { model.state.speakerRenames[target.id] == .saving }
+        popover.cancel()
+        gate.continuation.yield()
+
+        await waitUntil { model.state.speakerRenames[target.id] != .saving }
+        let message = TodaySpeakerRenameMessages.describe(RenameMeetingSpeakerError.alreadyNamed("Ana"))
+        XCTAssertTrue(message.contains("Ana"), message)
+        XCTAssertEqual(model.state.speakerRenames[target.id], .failed(message))
+        XCTAssertEqual(model.state.lastActionError, message, "a closed popover must not lose the refusal")
+        XCTAssertEqual(client.renameRequests, ["S1->Elena"])
+    }
+
+    func testTodayRenameSurfacesASummaryThatKeptTheOldLabel() async {
+        let fixture = LibraryModelFixture()
+        let client = LibraryModelClientFake(fixture: fixture)
+        client.renameOutcome = .success(.failed)
+        let model = LibraryModel(client: client, searchDelay: .zero)
+        let target = fixture.renameTarget
+
+        let outcome = await model.renameSpeaker(target, to: "Elena")
+
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertNil(model.state.speakerRenames[target.id])
+        XCTAssertEqual(model.state.lastActionError, TodaySpeakerRenameMessages.summaryNotUpdated)
+    }
+
+    func testTodayRenameJoinsASaveAlreadyRunningForTheSameRow() async {
+        let fixture = LibraryModelFixture()
+        let client = LibraryModelClientFake(fixture: fixture)
+        let gate = AsyncStream.makeStream(of: Void.self)
+        client.renameGate = gate.stream
+        let model = LibraryModel(client: client, searchDelay: .zero)
+        let target = fixture.renameTarget
+
+        let first = Task { await model.renameSpeaker(target, to: "Elena") }
+        await waitUntil { model.state.speakerRenames[target.id] == .saving }
+        let second = Task { await model.renameSpeaker(target, to: "Elena") }
+        await Task.yield()
+        gate.continuation.yield()
+        let outcomes = await [first.value, second.value]
+
+        XCTAssertEqual(outcomes, [.saved, .saved])
+        XCTAssertEqual(client.renameRequests.count, 1, "a double click saves once")
+    }
+
+    func testTodayRenameRefusesADifferentNameWhileASaveIsRunning() async {
+        let fixture = LibraryModelFixture()
+        let client = LibraryModelClientFake(fixture: fixture)
+        let gate = AsyncStream.makeStream(of: Void.self)
+        client.renameGate = gate.stream
+        let model = LibraryModel(client: client, searchDelay: .zero)
+        let target = fixture.renameTarget
+
+        let first = Task { await model.renameSpeaker(target, to: "Elena") }
+        await waitUntil { model.state.speakerRenames[target.id] == .saving }
+        let second = await model.renameSpeaker(target, to: "Bruno")
+        gate.continuation.yield()
+        let firstOutcome = await first.value
+
+        XCTAssertEqual(second, .failed(TodaySpeakerRenameMessages.busy), "Bruno is refused, not silently dropped")
+        XCTAssertEqual(firstOutcome, .saved)
+        XCTAssertEqual(client.renameRequests, ["S1->Elena"])
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition(), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertTrue(condition(), "condition never held")
+    }
 }
 
 private struct LibraryModelFixture {
@@ -468,6 +550,11 @@ private struct LibraryModelFixture {
     let deleted: LibraryTrashItem
     let hit: LibrarySearchHit
     let marta = SpeakerID()
+
+    var renameTarget: TodaySpeakerRenameTarget {
+        TodaySpeakerRenameTarget(
+            meetingID: meeting.id, meetingTitle: meeting.title, speakerID: marta, label: "S1")
+    }
 
     init() {
         let meeting = Meeting(
@@ -606,6 +693,9 @@ private final class LibraryModelClientFake: LibraryModelClient {
     var calls: [LibraryModelCall] = []
     var queries: [String] = []
     let importedID: MeetingID
+    var renameOutcome: Result<SpeakerRenameSummaryOutcome, RenameMeetingSpeakerError> = .success(.unchanged)
+    var renameGate: AsyncStream<Void>?
+    var renameRequests: [String] = []
 
     init(fixture: LibraryModelFixture) {
         updates = fixture.updates()
@@ -719,6 +809,22 @@ private final class LibraryModelClientFake: LibraryModelClient {
 
     func librarySuggestionsToReview() -> Int? {
         suggestionsToReview
+    }
+
+    func renameLibrarySpeaker(
+        meetingID: MeetingID,
+        speakerID: SpeakerID,
+        expectedLabel: String,
+        name: String
+    ) async throws -> RenameMeetingSpeakerResult {
+        renameRequests.append("\(expectedLabel)->\(name)")
+        if let renameGate {
+            for await _ in renameGate { break }
+        }
+        let summary = try renameOutcome.get()
+        return RenameMeetingSpeakerResult(
+            speaker: Speaker(id: speakerID, meetingID: meetingID, label: expectedLabel, displayName: name),
+            summary: summary)
     }
 
     private func fail(_ failure: LibraryModelFailure) throws {

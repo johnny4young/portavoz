@@ -424,6 +424,8 @@ final class HomeUITests: PortavozUITestCase {
     func testUnnamedSpeakerInTodayCanBeRenamedInline() throws {
         let app = try XCUIApplication.portavoz(seedDemo: true, seedBrief: true)
         app.launchArguments += ["-seed-unnamed-todo", "-seed-wide-window", "-AppleInterfaceStyle", "Light"]
+        // The owner, a duplicate and a name already taken in the meeting must drop out.
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] = #"{"companionUserName":"Morgan Lee"}"#
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -442,14 +444,44 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertTrue(renameButton.waitForExistenceFast(timeout: 10))
         renameButton.click()
 
-        let candidate = app.buttons["home-speaker-rename-candidate-0"]
-        XCTAssertTrue(candidate.waitForExistenceFast(timeout: 5))
+        let first = app.buttons["home-speaker-rename-candidate-0"]
+        XCTAssertTrue(first.waitForExistenceFast(timeout: 5))
+        XCTAssertEqual(first.label, "Elena", "calendar names lead the candidates")
+        XCTAssertEqual(app.buttons["home-speaker-rename-candidate-1"].label, "Bruno", "then remembered voices")
+        XCTAssertFalse(
+            app.buttons["home-speaker-rename-candidate-2"].exists,
+            "the owner, a case-folded duplicate and a taken name are never offered")
         attachScreenshot(of: app, named: "pr-home-inline-speaker-rename")
-        candidate.click()
 
+        // Free text is validated like the candidates: a name in use is refused in place.
+        let field = app.control(withIdentifier: "home-speaker-rename-field")
+        let save = app.buttons["home-speaker-rename-save"]
+        XCTAssertTrue(field.waitForExistenceFast(timeout: 5))
+        field.click()
+        typeText("Carlos", in: app)
+        XCTAssertTrue(save.waitForHittable(timeout: 5))
+        save.click()
+        let refusal = app.control(withIdentifier: "home-speaker-rename-error")
+        XCTAssertTrue(refusal.waitForExistenceFast(timeout: 5), "a taken name must be refused inside the popover")
+        XCTAssertTrue(renderedText(of: refusal).contains("Carlos"), renderedText(of: refusal))
+        attachScreenshot(of: app, named: "pr-home-inline-speaker-rename-refused")
+
+        field.click()
+        typeKey("a", modifierFlags: .command, in: app)
+        typeText("Paula", in: app)
+        save.click()
         XCTAssertTrue(
-            waitForUITestCondition(timeout: 10) { todo.label.contains("Elena said it") },
+            waitForUITestCondition(timeout: 10) { todo.label.contains("Paula said it") },
             "renaming inline must update Today immediately: \(todo.label)")
         XCTAssertFalse(renameButton.exists, "rename pill disappears once speaker is named")
+
+        // The summary that named S1 now names Paula.
+        todo.click()
+        XCTAssertTrue(app.revealMeetingDetailSection(.summary))
+        let standfirst = app.control(withIdentifier: "detail-standfirst")
+        XCTAssertTrue(standfirst.waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 10) { renderedText(of: standfirst).contains("Paula") },
+            "the rename must reach the summary: \(renderedText(of: standfirst))")
     }
 }

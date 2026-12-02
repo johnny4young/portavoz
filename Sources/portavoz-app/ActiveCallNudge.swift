@@ -191,6 +191,7 @@ struct ActiveCallBannerView: View {
                     .foregroundStyle(.ink3)
                     .lineLimit(1)
             }
+            .overlay { FloatingPanelDragHandle(identifier: "active-call-drag-handle") }
             Spacer(minLength: 6)
             if let onRecordHUD {
                 Button(action: onRecordHUD) {
