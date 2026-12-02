@@ -18,8 +18,7 @@ extension AppServices {
             preferences: AppRefineMeetingPreferences(
                 snapshot: RefineMeetingPreferencesSnapshot(
                     transcriptLanguage: MeetingLanguagePreferences.transcript(),
-                    vocabulary: VocabularyPrompt.parse(
-                        UserDefaults.standard.string(forKey: "customVocabulary") ?? ""))),
+                    vocabulary: LearnedVocabularyStore.mergedVocabulary())),
             processor: AppRefineMeetingProcessor(services: self),
             store: store,
             reader: store,
@@ -155,7 +154,8 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
         guard let services, let whisper = whisperRuntime?.engine else {
             throw AppRefineMeetingError.transcriberUnavailable
         }
-        return try await services.workloadTelemetry.measure(
+        let corrections = LearnedVocabularyStore.load()
+        let result = try await services.workloadTelemetry.measure(
             ResourceWorkloadDescriptor(
                 workloadClass: .userInitiated,
                 kind: .qualityTranscription,
@@ -167,6 +167,7 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
                 channel: channel,
                 speechDetector: speechDetector)
         }
+        return result.applying(corrections)
     }
 
     func diarize(fileURL: URL) async throws -> [SpeakerTurn] {

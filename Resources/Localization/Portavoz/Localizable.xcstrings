@@ -8303,6 +8303,23 @@
         }
       }
     },
+    "Learned from corrections": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learned from corrections"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprendido de correcciones"
+          }
+        }
+      }
+    },
     "Lease recovery": {
       "localizations": {
         "es": {
@@ -13648,6 +13665,23 @@
         }
       }
     },
+    "Remember “%@” → “%@” for future meetings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember “%@” → “%@” for future meetings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordar «%@» → «%@» para futuras reuniones"
+          }
+        }
+      }
+    },
     "Remembered voices": {
       "localizations": {
         "es": {
@@ -13904,6 +13938,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quitar tarjeta"
+          }
+        }
+      }
+    },
+    "Remove learned correction \"%@\"": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove learned correction \"%@\""
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar corrección aprendida «%@»"
           }
         }
       }

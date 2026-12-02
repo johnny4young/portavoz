@@ -62,7 +62,7 @@ extension AppServices: AudioImportQueueClient {
             transcriptLanguage: MeetingLanguagePreferences.transcript(),
             summaryLanguage: MeetingLanguagePreferences.summary(),
             summaryFallbackLanguage: LanguageCode(localeLanguage) ?? .english,
-            vocabulary: VocabularyPrompt.parse(UserDefaults.standard.string(forKey: "customVocabulary") ?? ""))
+            vocabulary: LearnedVocabularyStore.mergedVocabulary())
     }
 }
 
@@ -120,7 +120,8 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
             language: languageHint,
             vocabulary: vocabulary,
             meetingID: meetingID)
-        return try await services.workloadTelemetry.measure(
+        let corrections = LearnedVocabularyStore.load()
+        let result = try await services.workloadTelemetry.measure(
             ResourceWorkloadDescriptor(
                 workloadClass: .userInitiated,
                 kind: .qualityTranscription,
@@ -132,6 +133,7 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
                 channel: .system,
                 speechDetector: speechDetector)
         }
+        return result.applying(corrections)
     }
 
     func diarize(audio: ImportedMeetingAudio) async throws -> [SpeakerTurn] {

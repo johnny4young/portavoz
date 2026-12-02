@@ -30,4 +30,16 @@ public struct FileTranscription: Sendable {
     public var speedFactor: Double {
         processingTime > 0 ? audioDuration / processingTime : 0
     }
+
+    /// Applies opt-in learned vocabulary corrections (`wrong → right`) to
+    /// both full text and segment texts without altering timestamps or metadata.
+    public func applying(_ corrections: [VocabularyCorrection]) -> FileTranscription {
+        guard !corrections.isEmpty else { return self }
+        return FileTranscription(
+            text: VocabularyCorrectionEngine.apply(corrections, to: text),
+            segments: VocabularyCorrectionEngine.apply(corrections, to: segments),
+            audioDuration: audioDuration,
+            processingTime: processingTime,
+            detectedSpeechSeconds: detectedSpeechSeconds)
+    }
 }

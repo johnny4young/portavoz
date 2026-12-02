@@ -540,6 +540,7 @@ extension SettingsView {
                     }
                 }
             }
+            LearnedVocabularyRows()
             Text(
                 // One-line UI help text.
                 // swiftlint:disable:next line_length

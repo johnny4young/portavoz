@@ -177,6 +177,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "meeting-correction": (
         test_id("MeetingDetailUITests", "testExplicitApuntadorRefreshUsesCorrectedTranscript"),
+        test_id("LearnedVocabularyUITests", "testTranscriptCorrectionCanRememberLearnedVocabulary"),
         test_id("MeetingDetailUITests", "testTranscriptCorrectionKeepsOriginalEvidenceAndDurableUndo"),
         test_id("MeetingDetailUITests", "testTranscriptStructuralCorrectionsSplitMergeHideAndRestoreEvidence"),
     ),

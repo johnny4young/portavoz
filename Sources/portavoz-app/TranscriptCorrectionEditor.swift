@@ -9,10 +9,12 @@ struct TranscriptCorrectionEditor: View {
     let save: (String, SpeakerID?) async -> String?
     let undo: () async -> String?
     let restructure: (TranscriptStructuralCorrectionOperation) async -> String?
+    let onRememberCorrection: ((VocabularyCorrection) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @State private var text: String
     @State private var speakerID: SpeakerID?
+    @State private var rememberCorrection = false
     @State private var isSaving = false
     @State private var operationError: String?
     @FocusState private var textEditorFocused: Bool
@@ -23,7 +25,8 @@ struct TranscriptCorrectionEditor: View {
         speakers: [Speaker],
         save: @escaping (String, SpeakerID?) async -> String?,
         undo: @escaping () async -> String?,
-        restructure: @escaping (TranscriptStructuralCorrectionOperation) async -> String?
+        restructure: @escaping (TranscriptStructuralCorrectionOperation) async -> String?,
+        onRememberCorrection: ((VocabularyCorrection) -> Void)? = nil
     ) {
         self.context = context
         self.structuralContext = structuralContext
@@ -31,6 +34,7 @@ struct TranscriptCorrectionEditor: View {
         self.save = save
         self.undo = undo
         self.restructure = restructure
+        self.onRememberCorrection = onRememberCorrection
         _text = State(initialValue: context.current.text)
         _speakerID = State(initialValue: context.current.speakerID)
     }
@@ -48,6 +52,19 @@ struct TranscriptCorrectionEditor: View {
                     .accessibilityIdentifier("transcript-correction-mode-guidance")
             }
             textEditor
+            if let candidate = learnedCandidate, onRememberCorrection != nil {
+                Toggle(
+                    L10n.format(
+                        "Remember “%@” → “%@” for future meetings",
+                        candidate.wrong,
+                        candidate.right),
+                    isOn: $rememberCorrection
+                )
+                .toggleStyle(.checkbox)
+                .font(.callout)
+                .disabled(isSaving)
+                .accessibilityIdentifier("transcript-correction-remember-vocab")
+            }
             speakerPicker
             if let structuralContext {
                 TranscriptStructuralCorrectionControls(
@@ -69,6 +86,9 @@ struct TranscriptCorrectionEditor: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("transcript-correction-editor")
         .onAppear { textEditorFocused = true }
+        .onChange(of: learnedCandidate) { _, _ in
+            rememberCorrection = false
+        }
     }
 
     private var header: some View {
@@ -165,7 +185,14 @@ struct TranscriptCorrectionEditor: View {
                 .disabled(isSaving)
                 .accessibilityIdentifier("transcript-correction-cancel")
             Button("Save correction") {
-                perform { await save(submittedText, speakerID) }
+                let candidateToRemember = rememberCorrection ? learnedCandidate : nil
+                perform {
+                    let error = await save(submittedText, speakerID)
+                    if error == nil, let candidateToRemember {
+                        onRememberCorrection?(candidateToRemember)
+                    }
+                    return error
+                }
             }
             .keyboardShortcut(.defaultAction)
             .buttonStyle(.pvPrimary)
@@ -187,6 +214,13 @@ struct TranscriptCorrectionEditor: View {
                 dismiss()
             }
         }
+    }
+
+    private var learnedCandidate: VocabularyCorrection? {
+        guard !context.hasStructuralCorrection else { return nil }
+        return VocabularyCorrectionEngine.extractCandidate(
+            original: context.current.text,
+            corrected: submittedText)
     }
 
     private var canSave: Bool {
