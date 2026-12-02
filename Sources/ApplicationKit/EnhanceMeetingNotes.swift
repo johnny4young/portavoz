@@ -87,6 +87,7 @@ public struct EnhanceMeetingNotes: ApplicationUseCase {
     private let providers: any SummaryRegenerationProviderResolver
     private let makeGenerationRunID: @Sendable () -> GenerationRunID
     private let now: @Sendable () -> Date
+    private let onFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
 
     public init(
         store: any EnhancedNotesStore,
@@ -95,13 +96,15 @@ public struct EnhanceMeetingNotes: ApplicationUseCase {
         makeGenerationRunID: @escaping @Sendable () -> GenerationRunID = {
             GenerationRunID()
         },
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        onFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
     ) {
         self.store = store
         self.preferences = preferences
         self.providers = providers
         self.makeGenerationRunID = makeGenerationRunID
         self.now = now
+        self.onFailure = onFailure
     }
 
     public func execute(
@@ -178,13 +181,23 @@ public struct EnhanceMeetingNotes: ApplicationUseCase {
                 return .completed(persisted: false)
             }
         } catch {
+            let finishedAt = now()
+            let category = SummaryGenerationFailureCategory.classify(error)
+            onFailure?(SummaryGenerationFailureEvent(
+                providerID: provider.providerID,
+                modelID: provider.modelID,
+                detail: request.detail,
+                startedAt: startedAt,
+                finishedAt: finishedAt,
+                category: category))
             let run = generationRun(
                 request: request,
                 provider: provider,
                 fingerprint: fingerprint,
-                timing: RunTiming(startedAt: startedAt, finishedAt: now()),
-                outcome: error is CancellationError ? .cancelled : .failed,
-                outputUTF8Bytes: nil)
+                timing: RunTiming(startedAt: startedAt, finishedAt: finishedAt),
+                outcome: category == .cancelled ? .cancelled : .failed,
+                outputUTF8Bytes: nil,
+                failureCategory: category)
             // Provenance persistence is intentionally best effort.
             try? await store.saveEnhancementRun(run)
             return .generationFailed(provider.failurePresentation)
@@ -202,7 +215,8 @@ public struct EnhanceMeetingNotes: ApplicationUseCase {
         fingerprint: String,
         timing: RunTiming,
         outcome: GenerationRunOutcome,
-        outputUTF8Bytes: Int?
+        outputUTF8Bytes: Int?,
+        failureCategory: SummaryGenerationFailureCategory? = nil
     ) -> GenerationRun {
         GenerationRun(
             id: makeGenerationRunID(),
@@ -224,6 +238,8 @@ public struct EnhanceMeetingNotes: ApplicationUseCase {
             outcome: outcome,
             metricsJSON: outputUTF8Bytes.map {
                 Self.json(["outputUTF8Bytes": String($0)])
+            } ?? failureCategory.map {
+                Self.json(["failureCategory": $0.rawValue])
             })
     }
 

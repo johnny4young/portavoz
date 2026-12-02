@@ -115,6 +115,9 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 2, 2026
 
 - **📅 The right meeting for back-to-back calls, and chat apps stay out** — joining your next meeting a few minutes early now picks up its title and attendee names instead of the one wrapping up, recordings started in a waiting room or during an overrun still get their meeting's names, meetings you declined are never suggested, and WhatsApp, Signal, Telegram, Loom and other chat apps are recorded only when they are already in a call as you start recording, so their notifications and voice notes stay out.
+- **🎯 Learned spellings now fix live recordings, safely** — words you teach Portavoz from transcript edits now also correct a normal recording's transcript when you stop, prefer the language you taught them, and are never learned from everyday words or accent-only edits like "esta → está"; teaching the opposite fix replaces the old one instead of swapping words back and forth.
+- **⏸️ Pausable model downloads that keep summaries working** — pause, resume or cancel a built-in model download from Settings › Intelligence, keep summarizing with the model you already have while a bigger one downloads (it switches over once verified), and see clearly which models fit your Mac's memory before you start.
+- **🧾 Local summaries never quietly lose sections or to-dos** — when a built-in or Ollama model runs out of room, Portavoz now reports it instead of saving a summary missing its last sections or action items, one odd to-do no longer erases the rest, short to-dos like "Deploy — S1" stay, and Spanish vault exports list **Pendientes**.
 
 ## December 1, 2026
 

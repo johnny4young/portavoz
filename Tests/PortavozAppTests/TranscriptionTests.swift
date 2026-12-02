@@ -156,9 +156,13 @@ final class ModelCatalogTests: XCTestCase {
         XCTAssertEqual(
             ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 36).id,
             ModelCatalog.mlxQwen35ThirtyFiveB.id)
-        XCTAssertEqual(
-            ModelCatalog.mlxSummaryProfile(id: "unknown-id").id,
-            ModelCatalog.mlxQwen35.id)
+        XCTAssertNil(ModelCatalog.mlxSummaryProfile(id: "unknown-id"))
+        XCTAssertNil(ModelCatalog.mlxSummaryProfile(id: nil))
+        for profile in profiles {
+            XCTAssertEqual(ModelCatalog.mlxSummaryProfile(id: profile.id), profile)
+            // Every tier names the memory it is recommended for.
+            XCTAssertTrue(profile.titleKey.hasSuffix("(\(profile.minimumRAMGB) GB+)"), profile.titleKey)
+        }
     }
 
     func testWhisperDescriptorsAreWellFormed() {

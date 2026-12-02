@@ -6,6 +6,10 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
     @MainActor
     func testTranscriptCorrectionCanRememberLearnedVocabulary() throws {
         let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchArguments.append("-seed-misheard-term")
+        // Volatile launch values: the learned rule never reaches the host's saved defaults.
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
+            #"{"learnedVocabularyCorrections":"","customVocabulary":""}"#
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
@@ -29,7 +33,7 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
         XCTAssertTrue(textEditor.waitForExistenceFast(timeout: 5))
         textEditor.click()
         typeKey("a", modifierFlags: .command, in: app, modalAnchor: "transcript-correction-text")
-        let correction = "El rollout del modelo queda para el martes."
+        let correction = "El rollout de Portavoz queda para el viernes."
         typeText(correction, in: app, modalAnchor: "transcript-correction-text")
         XCTAssertTrue(textEditor.waitForValue(correction, timeout: 5))
 
@@ -46,13 +50,13 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.openSettingsCategory(
                 "settings-category-audio",
-                revealing: "settings-learned-correction-viernes"),
+                revealing: "settings-learned-correction-porta voz"),
             "saved learned correction must appear under Settings > Audio > Vocabulary")
-        let removeButton = app.buttons["settings-learned-correction-remove-viernes"]
+        let removeButton = app.buttons["settings-learned-correction-remove-porta voz"]
         XCTAssertTrue(removeButton.waitForExistenceFast(timeout: 5))
         removeButton.click()
         XCTAssertTrue(
-            app.control(withIdentifier: "settings-learned-correction-viernes")
+            app.control(withIdentifier: "settings-learned-correction-porta voz")
                 .waitForDisappearance(timeout: 5),
             "removing a learned correction must take effect immediately")
     }

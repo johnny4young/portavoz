@@ -31,15 +31,32 @@ public struct FileTranscription: Sendable {
         processingTime > 0 ? audioDuration / processingTime : 0
     }
 
-    /// Applies opt-in learned vocabulary corrections (`wrong → right`) to
-    /// both full text and segment texts without altering timestamps or metadata.
-    public func applying(_ corrections: [VocabularyCorrection]) -> FileTranscription {
-        guard !corrections.isEmpty else { return self }
+    /// Applies opt-in learned vocabulary corrections to the segments on the
+    /// concurrent executor, never on a main-actor caller. `text` stays the
+    /// engine's raw output: every caller of this method reads `segments`.
+    @concurrent
+    public func applyingLearnedCorrections(
+        _ corrections: [VocabularyCorrection]
+    ) async -> FileTranscription {
+        let matcher = VocabularyCorrectionMatcher(corrections)
+        guard !matcher.isEmpty else { return self }
         return FileTranscription(
-            text: VocabularyCorrectionEngine.apply(corrections, to: text),
-            segments: VocabularyCorrectionEngine.apply(corrections, to: segments),
+            text: text,
+            segments: matcher.applyDetectingLanguage(to: segments),
             audioDuration: audioDuration,
             processingTime: processingTime,
             detectedSpeechSeconds: detectedSpeechSeconds)
+    }
+}
+
+extension VocabularyCorrectionMatcher {
+    /// Untagged segments fall back to the transcript's homogeneous language,
+    /// detected only when a rule is language-scoped.
+    public func applyDetectingLanguage(to segments: [TranscriptSegment]) -> [TranscriptSegment] {
+        guard !isEmpty else { return segments }
+        let fallback = hasLanguageScopedRules
+            ? SpokenLanguageDetector.homogeneousLanguage(in: segments)
+            : nil
+        return apply(to: segments, fallbackLanguage: fallback)
     }
 }

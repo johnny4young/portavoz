@@ -112,35 +112,34 @@ final class SummaryRegenerationUseCaseTests: XCTestCase {
         XCTAssertEqual(failedRuns.first?.metricsJSON, #"{"failureCategory":"unknown"}"#)
     }
 
-    func testFailureCategoryClassifierMapsContentFreeCategories() {
-        XCTAssertEqual(
-            SummaryGenerationFailureCategory.classify(CancellationError()),
-            .cancelled)
-        XCTAssertEqual(
-            SummaryGenerationFailureCategory.classify(MLXSummaryRuntimeError.notPrepared),
-            .notPrepared)
+    func testFailureCategoryClassifierMapsTypedErrors() {
+        let cases: [(any Error, SummaryGenerationFailureCategory)] = [
+            (CancellationError(), .cancelled),
+            (URLError(.cancelled), .cancelled),
+            (URLError(.timedOut), .timeout),
+            (URLError(.cannotConnectToHost), .providerUnavailable),
+            (MLXSummaryRuntimeError.notPrepared, .notPrepared),
+            (IntelligenceError.modelUnavailable("off"), .modelUnavailable),
+            (SummaryGenerationError.repetitionLoop, .repetitionLoop),
+            (SummaryGenerationError.truncated, .truncated),
+            (SummaryGenerationError.reasoningUnfinished, .reasoningUnfinished),
+            (SummaryGenerationError.contextOverflow, .contextOverflow),
+            (SummaryGenerationError.invalidJSONShape(
+                characterCount: 900, unterminated: true, decoderReason: "dataCorrupted"), .unterminated),
+            (SummaryGenerationError.invalidJSONShape(
+                characterCount: 900, unterminated: false, decoderReason: "typeMismatch"), .invalidJSONShape)
+        ]
+        for (error, expected) in cases {
+            XCTAssertEqual(SummaryGenerationFailureCategory.classify(error), expected, "\(error)")
+        }
+    }
+
+    func testFreeTextMentioningContextIsNotClassifiedAsOverflow() {
+        // A provider message can quote a model heading such as "Context"; only types classify.
         XCTAssertEqual(
             SummaryGenerationFailureCategory.classify(
-                IntelligenceError.providerFailed("repetition loop detected during generation")),
-            .repetitionLoop)
-        XCTAssertEqual(
-            SummaryGenerationFailureCategory.classify(
-                IntelligenceError.providerFailed("the model's reasoning never finished")),
-            .reasoningUnfinished)
-        XCTAssertEqual(
-            SummaryGenerationFailureCategory.classify(
-                IntelligenceError.providerFailed("the transcript is still too long for the model's context")),
-            .contextOverflow)
-        XCTAssertEqual(
-            SummaryGenerationFailureCategory.classify(
-                IntelligenceError.providerFailed(
-                    "model did not return the expected JSON shape (900 characters, unterminated, decoder: dataCorrupted)")),
-            .unterminated)
-        XCTAssertEqual(
-            SummaryGenerationFailureCategory.classify(
-                IntelligenceError.providerFailed(
-                    "model did not return the expected JSON shape (900 characters, decoder: typeMismatch)")),
-            .jsonDecode)
+                IntelligenceError.providerFailed("section Context and repetition loop")),
+            .providerFailed)
     }
 
     func testAppleReuseReturnsExactLanguageHitWithoutModelCall() async {

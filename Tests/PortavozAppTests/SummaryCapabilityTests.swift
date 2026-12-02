@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import IntelligenceKit
+import ModelStoreKit
 import PortavozCore
 @testable import portavoz_app
 import XCTest
@@ -37,7 +38,7 @@ final class SummaryCapabilityTests: XCTestCase {
         let resolver = AppSummaryRegenerationProviderResolver(
             defaultEngine: .ollama,
             ollamaModel: nil,
-            mlxModelDirectory: { nil },
+            mlxModel: { nil },
             mlxProvider: { _, _ in SummaryCapabilityProviderStub() },
             foundationModelsCapability: .available,
             gateway: TestDataEgressGateway())
@@ -54,7 +55,7 @@ final class SummaryCapabilityTests: XCTestCase {
         let resolver = AppSummaryRegenerationProviderResolver(
             defaultEngine: .mlx,
             ollamaModel: nil,
-            mlxModelDirectory: { nil },
+            mlxModel: { nil },
             mlxProvider: { _, _ in SummaryCapabilityProviderStub() },
             foundationModelsCapability: .available,
             gateway: TestDataEgressGateway())
@@ -72,7 +73,7 @@ final class SummaryCapabilityTests: XCTestCase {
         let resolver = AppSummaryRegenerationProviderResolver(
             defaultEngine: .mlx,
             ollamaModel: nil,
-            mlxModelDirectory: { directory },
+            mlxModel: { AppMLXSummaryModel(descriptor: ModelCatalog.mlxQwen35, directory: directory) },
             mlxProvider: { _, _ in SummaryCapabilityProviderStub() },
             foundationModelsCapability: .unavailable("unused"),
             gateway: TestDataEgressGateway())
@@ -86,7 +87,7 @@ final class SummaryCapabilityTests: XCTestCase {
         let resolver = AppSummaryRegenerationProviderResolver(
             defaultEngine: .appleOnDevice,
             ollamaModel: "unused",
-            mlxModelDirectory: { nil },
+            mlxModel: { nil },
             mlxProvider: { _, _ in SummaryCapabilityProviderStub() },
             foundationModelsCapability: .unavailable("Apple Intelligence is turned off"),
             gateway: TestDataEgressGateway())
@@ -105,7 +106,7 @@ final class SummaryCapabilityTests: XCTestCase {
         let resolver = AppSummaryRegenerationProviderResolver(
             defaultEngine: .ollama,
             ollamaModel: "qwen-local",
-            mlxModelDirectory: { nil },
+            mlxModel: { nil },
             mlxProvider: { _, _ in SummaryCapabilityProviderStub() },
             foundationModelsCapability: .unavailable("Apple Intelligence is turned off"),
             gateway: gateway)
@@ -131,7 +132,7 @@ final class SummaryCapabilityTests: XCTestCase {
         let resolver = AppSummaryRegenerationProviderResolver(
             defaultEngine: .mlx,
             ollamaModel: "unused",
-            mlxModelDirectory: { directory },
+            mlxModel: { AppMLXSummaryModel(descriptor: ModelCatalog.mlxQwen35, directory: directory) },
             mlxProvider: { _, _ in SummaryCapabilityProviderStub() },
             foundationModelsCapability: .unavailable("Apple Intelligence is turned off"),
             gateway: TestDataEgressGateway())

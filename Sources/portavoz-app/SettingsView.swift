@@ -629,7 +629,11 @@ extension SettingsView {
                         providerRecommendation.localizedHeadline,
                         systemImage: PVSymbol.generate)
                         .font(.callout.weight(.medium))
-                    ForEach(providerRecommendation.localizedReasons, id: \.self) { reason in
+                    ForEach(
+                        providerRecommendation.localizedReasons(
+                            builtInProfile: services.recommendedMLXProfile),
+                        id: \.self
+                    ) { reason in
                         Text("• \(reason)").font(.caption).foregroundStyle(.ink3)
                     }
                     if providerRecommendation.selection != nil {
@@ -688,7 +692,7 @@ extension SettingsView {
                 }
             }
             if summaryEngine == "mlx" {
-                MLXModelRow(services: services)
+                MLXModelRow(library: services.mlxModels)
             }
             Text(
                 // One-line UI help text.
@@ -763,6 +767,9 @@ extension SettingsView {
     private func applyRecommendation(_ recommendation: LocalSummaryProviderRecommendation) {
         guard let selection = recommendation.selection else { return }
         summaryEngine = selection.engine.rawValue
+        if selection.engine == .mlx {
+            services.mlxModels.applyRecommendation()
+        }
         if let model = selection.ollamaModel {
             ollamaModel = model
         }

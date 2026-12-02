@@ -167,7 +167,7 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
                 channel: channel,
                 speechDetector: speechDetector)
         }
-        return result.applying(corrections)
+        return await result.applyingLearnedCorrections(corrections)
     }
 
     func diarize(fileURL: URL) async throws -> [SpeakerTurn] {

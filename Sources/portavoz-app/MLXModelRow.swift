@@ -1,188 +1,217 @@
 import ModelStoreKit
 import SwiftUI
 
-/// Multi-profile embedded MLX model picker for Settings › Intelligence.
-/// Mirrors `WhisperModelRow`: select a RAM tier, verify integrity, download
-/// or remove individual checkpoints, and clean up any retired local checkpoint.
+/// Embedded MLX profile picker for Settings › Intelligence. Selection and
+/// downloads live in `MLXModelLibrary`, so reopening Settings rejoins a
+/// running download instead of waiting for it.
 struct MLXModelRow: View {
-    let services: AppServices
-    @AppStorage(AppServices.selectedMLXModelIDKey)
-    private var selectedModelID = ModelCatalog.mlxQwen35.id
-    @State private var checking = true
-    @State private var activeDownloadID: String?
-    @State private var downloadStatus: String?
-    @State private var errorMessage: String?
+    let library: MLXModelLibrary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if checking {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Verifying model integrity…")
-                        .font(.caption)
-                        .foregroundStyle(.ink3)
-                }
-                .accessibilityIdentifier("settings-mlx-verifying")
-            } else {
-                ForEach(ModelCatalog.mlxSummaryProfiles) { profile in
-                    profileRow(profile)
-                }
-                ForEach(services.mlxRetiredInstalled) { legacy in
-                    retiredRow(legacy)
-                }
+            ForEach(ModelCatalog.mlxSummaryProfiles) { profile in
+                MLXProfileRow(library: library, profile: profile)
+                    .task { await library.refresh(profile.descriptor) }
             }
-            if let errorMessage {
+            ForEach(library.retiredInstalled) { legacy in
+                retiredRow(legacy)
+            }
+            if let errorMessage = library.errorMessage {
                 Text(errorMessage)
                     .font(.caption)
                     .cautionText()
                     .lineLimit(2)
+                    .accessibilityIdentifier("settings-mlx-error")
             }
         }
         .task {
-            await services.refreshMLXVariants()
-            checking = false
-        }
-    }
-
-    private func profileRow(_ profile: MLXSummaryProfile) -> some View {
-        let active = selectedModelID == profile.id
-        let downloaded = services.mlxInstalledIDs.contains(profile.id)
-        let isDownloading = activeDownloadID == profile.id
-        let isRecommended = services.recommendedMLXProfile.id == profile.id
-        let belowRAM = services.modelMemoryPreferences.capacity.isBelowCatalogRAM(profile.minimumRAMGB)
-
-        return HStack(alignment: .center, spacing: 10) {
-            Button {
-                selectedModelID = profile.id
-                services.selectMLXProfile(profile)
-                errorMessage = nil
-            } label: {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: active ? "largecircle.fill.circle" : "circle")
-                        .foregroundStyle(
-                            active ? AnyShapeStyle(PVDesign.accent) : AnyShapeStyle(.ink3))
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text("\(L10n.text(profile.titleKey)) — \(profile.modelLabel)")
-                                .font(.callout)
-                            if isRecommended {
-                                Text("Recommended")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(PVDesign.green)
-                                    .accessibilityIdentifier("settings-mlx-recommended-\(profile.accessibilitySuffix)")
-                            }
-                        }
-                        profileStatus(profile, downloaded: downloaded, isDownloading: isDownloading)
-                        Text(L10n.format("Recommended memory: %d GB or more.", profile.minimumRAMGB))
-                            .font(.caption)
-                            .foregroundStyle(.ink3)
-                        if belowRAM {
-                            Text("This Mac has less memory than recommended; performance may be slower.")
-                                .font(.caption)
-                                .foregroundStyle(.ink3)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            await library.reconcileActiveIfNeeded()
+            for legacy in ModelCatalog.retiredMLXSummaryModels {
+                await library.refresh(legacy)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("settings-mlx-select-\(profile.accessibilitySuffix)")
-
-            trailingAction(profile, downloaded: downloaded, isDownloading: isDownloading)
-        }
-    }
-
-    @ViewBuilder
-    private func profileStatus(
-        _ profile: MLXSummaryProfile,
-        downloaded: Bool,
-        isDownloading: Bool
-    ) -> some View {
-        if isDownloading {
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.small)
-                Text(downloadStatus ?? "").font(.caption).foregroundStyle(.ink3)
-            }
-        } else {
-            HStack(spacing: 0) {
-                Text(L10n.text(downloaded ? "Downloaded · " : "Not downloaded · "))
-                Text(ByteCountFormatter.string(
-                    fromByteCount: Int64(profile.totalSizeBytes),
-                    countStyle: .file))
-            }
-            .font(.caption)
-            .foregroundStyle(.ink3)
-        }
-    }
-
-    @ViewBuilder
-    private func trailingAction(
-        _ profile: MLXSummaryProfile,
-        downloaded: Bool,
-        isDownloading: Bool
-    ) -> some View {
-        if downloaded {
-            Button("Delete", role: .destructive) {
-                delete(profile.descriptor)
-            }
-            .controlSize(.small)
-            .disabled(activeDownloadID != nil)
-            .accessibilityIdentifier("settings-mlx-delete-\(profile.accessibilitySuffix)")
-        } else if !isDownloading {
-            Button("Download now") {
-                download(profile.descriptor)
-            }
-            .controlSize(.small)
-            .disabled(activeDownloadID != nil)
-            .accessibilityIdentifier("settings-mlx-download-\(profile.accessibilitySuffix)")
         }
     }
 
     private func retiredRow(_ legacy: ModelDescriptor) -> some View {
-        let size = ByteCountFormatter.string(
-            fromByteCount: Int64(legacy.totalSizeBytes),
-            countStyle: .file)
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             PVStatusIcon(.quiet("archivebox"))
-            Text(L10n.format("Unused older model (%@)", size))
+            Text(L10n.format(
+                "Unused older model (%@)",
+                MLXModelLibrary.bytesText(Int64(legacy.totalSizeBytes))))
                 .font(.caption)
                 .foregroundStyle(.ink3)
             Spacer()
             Button("Delete", role: .destructive) {
-                delete(legacy)
+                Task { await library.delete(legacy) }
             }
             .controlSize(.small)
-            .disabled(activeDownloadID != nil)
+            .disabled(library.isBusy(legacy.id))
             .accessibilityIdentifier("settings-mlx-delete-retired-\(legacy.id)")
         }
     }
+}
 
-    private func download(_ descriptor: ModelDescriptor) {
-        activeDownloadID = descriptor.id
-        errorMessage = nil
-        Task { @MainActor in
-            defer {
-                activeDownloadID = nil
-                downloadStatus = nil
-            }
-            do {
-                try await services.downloadMLXModel(descriptor) { status in
-                    downloadStatus = status
+private struct MLXProfileRow: View {
+    let library: MLXModelLibrary
+    let profile: MLXSummaryProfile
+
+    private var suffix: String { profile.accessibilitySuffix }
+    private var installed: Bool { library.installedIDs.contains(profile.id) }
+    private var checked: Bool { library.checkedIDs.contains(profile.id) }
+    private var selected: Bool { library.displayedProfile.id == profile.id }
+    private var sizeText: String { MLXModelLibrary.bytesText(Int64(profile.totalSizeBytes)) }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Button {
+                    library.select(profile)
+                } label: {
+                    HStack(spacing: 8) {
+                        radio(selected)
+                        Text(verbatim: "\(L10n.text(profile.titleKey)) — \(profile.modelLabel)")
+                            .font(.callout)
+                        if library.recommendedProfile.id == profile.id {
+                            Text("Recommended")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(PVDesign.green)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-            } catch {
-                errorMessage = error.localizedDescription
+                .buttonStyle(.plain)
+                .disabled(!installed && !library.fitsMemory(profile))
+                .accessibilityIdentifier("settings-mlx-select-\(suffix)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+
+                // Outside the button so each status keeps its own identifier.
+                HStack(spacing: 8) {
+                    radio(false).hidden()
+                    status
+                }
+            }
+
+            trailingActions
+        }
+    }
+
+    private func radio(_ on: Bool) -> some View {
+        Image(systemName: on ? "largecircle.fill.circle" : "circle")
+            .foregroundStyle(on ? AnyShapeStyle(PVDesign.accent) : AnyShapeStyle(.ink3))
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        switch library.state(for: profile.id) {
+        case .downloading(let done, let total):
+            VStack(alignment: .leading, spacing: 3) {
+                ProgressView(value: library.state(for: profile.id).fraction)
+                    .frame(width: 180)
+                caption(L10n.format(
+                    "Downloading · %@ of %@",
+                    MLXModelLibrary.bytesText(done),
+                    MLXModelLibrary.bytesText(total)))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("settings-mlx-progress-\(suffix)")
+        case .paused(let kept, let total):
+            caption(L10n.format(
+                "Paused · %@ of %@",
+                MLXModelLibrary.bytesText(kept),
+                MLXModelLibrary.bytesText(total)))
+                .accessibilityIdentifier("settings-mlx-paused-\(suffix)")
+        case .failed(let message):
+            Text(message)
+                .font(.caption)
+                .cautionText()
+                .lineLimit(2)
+                .accessibilityIdentifier("settings-mlx-failed-\(suffix)")
+        case .idle:
+            idleStatus
+        }
+    }
+
+    @ViewBuilder
+    private var idleStatus: some View {
+        if !checked {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                caption(L10n.text("Verifying model integrity…"))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("settings-mlx-verifying-\(suffix)")
+        } else if installed {
+            caption(L10n.text("Downloaded · ") + sizeText)
+        } else if !library.fitsMemory(profile) {
+            caption(L10n.format("Needs more memory than this Mac has · %@", sizeText))
+                .accessibilityIdentifier("settings-mlx-memory-\(suffix)")
+        } else if library.targetID == profile.id {
+            caption(L10n.format("Becomes active after download · %@", sizeText))
+                .accessibilityIdentifier("settings-mlx-pending-\(suffix)")
+        } else {
+            caption(L10n.text("Not downloaded · ") + sizeText)
+        }
+    }
+
+    @ViewBuilder
+    private var trailingActions: some View {
+        switch library.state(for: profile.id) {
+        case .downloading:
+            HStack(spacing: 6) {
+                Button("Pause") { library.pause(profile) }
+                    .accessibilityIdentifier("settings-mlx-pause-\(suffix)")
+                cancelButton
+            }
+            .controlSize(.small)
+        case .paused:
+            HStack(spacing: 6) {
+                Button("Resume") { library.startDownload(profile) }
+                    .disabled(!library.canStartDownload(profile))
+                    .accessibilityIdentifier("settings-mlx-resume-\(suffix)")
+                cancelButton
+            }
+            .controlSize(.small)
+        case .failed where !installed:
+            HStack(spacing: 6) {
+                downloadButton
+                cancelButton
+            }
+            .controlSize(.small)
+        case .idle, .failed:
+            if installed {
+                Button("Delete", role: .destructive) {
+                    Task { await library.delete(profile.descriptor) }
+                }
+                .controlSize(.small)
+                .disabled(library.isBusy(profile.id))
+                .accessibilityIdentifier("settings-mlx-delete-\(suffix)")
+            } else if checked {
+                downloadButton.controlSize(.small)
             }
         }
     }
 
-    private func delete(_ descriptor: ModelDescriptor) {
-        errorMessage = nil
-        Task { @MainActor in
-            do {
-                try await services.deleteMLXModel(descriptor)
-            } catch {
-                errorMessage = error.localizedDescription
-            }
+    private var downloadButton: some View {
+        Button {
+            library.startDownload(profile)
+        } label: {
+            Text(L10n.text(
+                library.state(for: profile.id) == .idle ? "Download now" : "Try again"))
         }
+        .disabled(!library.canStartDownload(profile))
+        .accessibilityIdentifier("settings-mlx-download-\(suffix)")
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel") { library.cancel(profile) }
+            .accessibilityIdentifier("settings-mlx-cancel-\(suffix)")
+    }
+
+    private func caption(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.caption)
+            .foregroundStyle(.ink3)
     }
 }

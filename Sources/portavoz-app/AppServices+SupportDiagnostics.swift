@@ -47,10 +47,9 @@ extension AppServices {
 
     private func supportModelReadiness() async -> [SupportModelReadiness] {
         async let variants = whisperVariants()
-        async let mlxInstallation = modelLifecycle.installation(
-            for: selectedMLXDescriptor)
+        async let mlxModel = installedMLXSummaryModel()
         let resolvedVariants = await variants
-        let mlxIsInstalled = await mlxInstallation != nil
+        let mlxIsInstalled = await mlxModel != nil
         return [
             SupportModelReadiness(
                 capability: "live-transcription-runtime",
