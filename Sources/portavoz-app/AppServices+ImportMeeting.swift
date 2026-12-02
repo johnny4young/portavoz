@@ -38,11 +38,16 @@ extension AppServices: AudioImportQueueClient {
         let fixture = audioImportUITestFixture
         let summaries: any ImportMeetingSummaryProviderResolver = fixture
             ?? AppImportMeetingSummaryProviderResolver(resolver: summaryProviderResolver)
-        return ProcessAudioImports(store: store, files: audioImportFiles, makeProcessor: { [weak self] in
-            if let fixture { return fixture }
-            return await AppImportMeetingProcessor(services: self)
-        }, summaries: summaries, now: { Date().addingTimeInterval(fixture?.clockOffset ?? 0) },
-        onSummaryFailure: Self.logSummaryFailure)
+        return ProcessAudioImports(
+            store: store,
+            files: audioImportFiles,
+            makeProcessor: { [weak self] in
+                if let fixture { return fixture }
+                return await AppImportMeetingProcessor(services: self)
+            },
+            summaries: summaries,
+            now: { Date().addingTimeInterval(fixture?.clockOffset ?? 0) },
+            onSummaryFailure: Self.logSummaryFailure)
     }
 
     func nextAudioImportWake() async throws -> Date? {

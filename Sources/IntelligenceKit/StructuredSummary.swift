@@ -201,19 +201,7 @@ extension StructuredSummary {
         var admitted = sanitizedForRendering().replacingPromptLeaks(
             ownerName: SummaryPromptLeakFilter.ownerName(in: request.speakers),
             transcript: transcriptCorpus)
-        let groundedActions = SummaryActionAdmission.admittedItems(
-            admitted.actionItems,
-            sections: admitted.sections,
-            recipe: request.recipe)
-            .compactMap {
-                Self.groundedAction($0, speakers: request.speakers, transcriptCorpus: transcriptCorpus)
-            }
-            .filter { grounded in
-                !SummaryActionAdmission.isSingleWord(grounded.item.text)
-                    || grounded.ownerSpeakerID != nil
-                    || grounded.ownerHint != nil
-                    || grounded.deadlineText != nil
-            }
+        let groundedActions = admitted.groundedActions(for: request, transcriptCorpus: transcriptCorpus)
         admitted.actionItems = groundedActions.map(\.item)
         admitted.overview = SummaryOverviewAdmission.overview(
             admitted.overview,
@@ -417,6 +405,24 @@ extension StructuredSummary {
             .stringByReplacingMatches(in: text, range: fullRange, withTemplate: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return (stripped, rescued)
+    }
+
+    /// Admitted, owner-grounded action items. A lone word survives only once
+    /// grounding leaves it an owner or a real deadline.
+    private func groundedActions(
+        for request: SummaryRequest,
+        transcriptCorpus: String
+    ) -> [GroundedAction] {
+        SummaryActionAdmission.admittedItems(actionItems, sections: sections, recipe: request.recipe)
+            .compactMap {
+                Self.groundedAction($0, speakers: request.speakers, transcriptCorpus: transcriptCorpus)
+            }
+            .filter { grounded in
+                !SummaryActionAdmission.isSingleWord(grounded.item.text)
+                    || grounded.ownerSpeakerID != nil
+                    || grounded.ownerHint != nil
+                    || grounded.deadlineText != nil
+            }
     }
 
     /// Generated owner strings are untrusted. Exact labels take precedence;

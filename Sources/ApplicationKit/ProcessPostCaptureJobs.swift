@@ -427,27 +427,33 @@ private extension ProcessPostCaptureJobs {
                         at: now())),
                 at: now())
         } catch {
-            let finishedAt = now()
-            // A publish failure after generation is storage, not a summary failure.
-            let category = draft == nil ? SummaryGenerationFailureCategory.classify(error) : nil
-            let outcome: GenerationRunOutcome = error.isCancelledPostCaptureAttempt
-                || category == .cancelled
-                ? .cancelled
-                : .failed
-            if let category {
-                onSummaryFailure?(attempt.failureEvent(
-                    detail: request.detail,
-                    category: category,
-                    at: finishedAt))
-            }
-            try? await store.savePostCaptureGenerationRun(attempt.finish(
-                outcome: outcome,
-                draft: draft,
-                failureCategory: category,
-                at: finishedAt))
+            await recordSummaryFailure(error, draft: draft, attempt: attempt, detail: request.detail)
             throw error
         }
         await actions.runPostMeetingAction(for: job.meetingID)
+    }
+
+    private func recordSummaryFailure(
+        _ error: any Error,
+        draft: SummaryDraft?,
+        attempt: PostCaptureSummaryGenerationAttempt,
+        detail: SummaryDetail
+    ) async {
+        let finishedAt = now()
+        // A publish failure after generation is storage, not a summary failure.
+        let category = draft == nil ? SummaryGenerationFailureCategory.classify(error) : nil
+        let outcome: GenerationRunOutcome = error.isCancelledPostCaptureAttempt
+            || category == .cancelled
+            ? .cancelled
+            : .failed
+        if let category {
+            onSummaryFailure?(attempt.failureEvent(detail: detail, category: category, at: finishedAt))
+        }
+        try? await store.savePostCaptureGenerationRun(attempt.finish(
+            outcome: outcome,
+            draft: draft,
+            failureCategory: category,
+            at: finishedAt))
     }
 
     private func summaryFollowUp(

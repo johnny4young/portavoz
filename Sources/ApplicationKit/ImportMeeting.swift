@@ -266,6 +266,24 @@ public struct ImportMeeting: ApplicationUseCase {
                 in: attribution.segments))
     }
 
+    private func summaryRequest(
+        meetingID: MeetingID,
+        content: ImportedMeetingContent,
+        preferences: ImportMeetingPreferencesSnapshot
+    ) -> SummaryRequest {
+        let language = preferences.summaryLanguage.resolve(
+            spokenLanguage: content.spokenLanguage,
+            fallbackLanguage: preferences.summaryFallbackLanguage.identifier)
+        return SummaryRequest(
+            meetingID: meetingID,
+            segments: content.segments,
+            speakers: content.speakers,
+            recipe: .general,
+            targetLanguage: language.identifier,
+            glossary: preferences.vocabulary,
+            meetingDate: now())
+    }
+
     private func saveSummaryIfPossible(
         meetingID: MeetingID,
         sourceTranscriptRevision: Int,
@@ -274,17 +292,7 @@ public struct ImportMeeting: ApplicationUseCase {
         progress: ImportMeetingProgressHandler
     ) async {
         await progress(.generatingSummary)
-        let language = preferences.summaryLanguage.resolve(
-            spokenLanguage: content.spokenLanguage,
-            fallbackLanguage: preferences.summaryFallbackLanguage.identifier)
-        let request = SummaryRequest(
-            meetingID: meetingID,
-            segments: content.segments,
-            speakers: content.speakers,
-            recipe: .general,
-            targetLanguage: language.identifier,
-            glossary: preferences.vocabulary,
-            meetingDate: now())
+        let request = summaryRequest(meetingID: meetingID, content: content, preferences: preferences)
         guard case .available(let provider) =
             await summaryProviders.resolveImportMeetingSummaryProvider()
         else { return }
