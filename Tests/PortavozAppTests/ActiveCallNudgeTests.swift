@@ -51,8 +51,45 @@ final class ActiveCallNudgeTests: XCTestCase {
         XCTAssertEqual(
             MeetingAppDetector.canonicalBundleID(for: "com.brave.Browser.helper"),
             "com.brave.Browser")
+        XCTAssertEqual(
+            MeetingAppDetector.canonicalBundleID(for: "app.tuple.app-helper"),
+            "app.tuple.app")
+        XCTAssertEqual(
+            MeetingAppDetector.canonicalBundleID(for: "com.loom.desktop_helper.renderer"),
+            "com.loom.desktop")
         XCTAssertNil(
             MeetingAppDetector.canonicalBundleID(for: "com.brave.BrowserEvil"))
+        XCTAssertNil(
+            MeetingAppDetector.canonicalBundleID(for: "app.tuple.app-helperspoof"))
+    }
+
+    func testDetectsExpandedNativeCallAppsWithFallbackNames() {
+        let processes = [
+            ActiveAudioProcess(
+                pid: 401,
+                bundleID: "net.whatsapp.WhatsApp",
+                isRunningInput: true,
+                isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 402,
+                bundleID: "org.whispersystems.signal-desktop-helper",
+                isRunningInput: true,
+                isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 403,
+                bundleID: "app.tuple.app.helper",
+                isRunningInput: true,
+                isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 404,
+                bundleID: "com.ringcentral.glip_helper",
+                isRunningInput: true,
+                isRunningOutput: false),
+        ]
+
+        let signals = MeetingAppDetector.activeCallSignals(from: processes, runningNames: [:])
+        XCTAssertEqual(signals.map(\.appName), ["RingCentral", "Signal", "Tuple", "WhatsApp"])
+        XCTAssertTrue(signals.allSatisfy(\.isNativeCallApp))
     }
 
     func testPreferencesDefaultEnabledAndHonorOptOut() {

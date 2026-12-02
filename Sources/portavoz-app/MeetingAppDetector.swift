@@ -23,7 +23,21 @@ enum MeetingAppDetector {
         "com.tinyspeck.slackmacgap",  // Slack huddles
         "com.hnc.Discord",  // Discord
         "com.cisco.webexmeetingsapp", "Cisco-Systems.Spark",  // Webex
-        "com.apple.FaceTime"  // FaceTime
+        "com.apple.FaceTime",  // FaceTime
+        "net.whatsapp.WhatsApp",  // WhatsApp
+        "org.whispersystems.signal-desktop",  // Signal
+        "ru.keepcoder.Telegram",  // Telegram
+        "app.tuple.app",  // Tuple
+        "com.ringcentral.glip", "com.ringcentral.rcapp",  // RingCentral
+        "com.dialpad.Dialpad",  // Dialpad
+        "com.logmein.goto",  // GoTo
+        "com.8x8.uc",  // 8x8 Work
+        "com.loom.desktop",  // Loom
+        "com.electron.lark", "com.bytedance.feishu",  // Lark / Feishu
+        "com.amazon.Amazon-Chime",  // Amazon Chime
+        "com.gather.GatherV2",  // Gather
+        "com.skype.skype",  // Skype
+        "co.around.Around"  // Around
     ]
 
     /// Browsers that host web meetings (Google Meet, Whereby, Teams Web…).
@@ -46,6 +60,22 @@ enum MeetingAppDetector {
         "com.cisco.webexmeetingsapp": "Webex",
         "Cisco-Systems.Spark": "Webex",
         "com.apple.FaceTime": "FaceTime",
+        "net.whatsapp.WhatsApp": "WhatsApp",
+        "org.whispersystems.signal-desktop": "Signal",
+        "ru.keepcoder.Telegram": "Telegram",
+        "app.tuple.app": "Tuple",
+        "com.ringcentral.glip": "RingCentral",
+        "com.ringcentral.rcapp": "RingCentral",
+        "com.dialpad.Dialpad": "Dialpad",
+        "com.logmein.goto": "GoTo",
+        "com.8x8.uc": "8x8 Work",
+        "com.loom.desktop": "Loom",
+        "com.electron.lark": "Lark",
+        "com.bytedance.feishu": "Feishu",
+        "com.amazon.Amazon-Chime": "Amazon Chime",
+        "com.gather.GatherV2": "Gather",
+        "com.skype.skype": "Skype",
+        "co.around.Around": "Around",
         "com.google.Chrome": "Google Chrome",
         "com.apple.Safari": "Safari",
         "company.thebrowser.Browser": "Arc",
@@ -119,10 +149,6 @@ enum MeetingAppDetector {
     }
 
     static func canonicalBundleID(for processBundleID: String) -> String? {
-        let lowered = processBundleID.lowercased()
-        return bundleIDs.first { candidate in
-            let root = candidate.lowercased()
-            return lowered == root || lowered.hasPrefix(root + ".")
-        }
+        AudioProcessCatalog.canonicalBundleID(for: processBundleID, in: bundleIDs)
     }
 }

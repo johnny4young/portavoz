@@ -559,4 +559,38 @@ final class StreamingAudioFileReaderTests: XCTestCase {
         XCTAssertEqual(extracted[1_000], 0.6, accuracy: 0.01)
         XCTAssertEqual(extracted[10 * 16_000 + 1_000], 0.4, accuracy: 0.01)
     }
+
+    func testMutedUserWithNoMicrophoneSegmentsPreservesRemoteSpeakerAttribution() {
+        let meetingID = MeetingID()
+        let segments = [
+            TranscriptSegment(
+                meetingID: meetingID,
+                channel: .system,
+                text: "Let's review the release checklist.",
+                startTime: 0,
+                endTime: 6,
+                isFinal: true),
+            TranscriptSegment(
+                meetingID: meetingID,
+                channel: .system,
+                text: "I will verify the migration today.",
+                startTime: 7,
+                endTime: 14,
+                isFinal: true),
+        ]
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 6.5),
+            SpeakerTurn(voiceLabel: "S2", startTime: 6.8, endTime: 14.5),
+        ]
+
+        let attribution = SpeakerAttributor.attribute(
+            segments: segments,
+            turns: turns,
+            meetingID: meetingID)
+
+        XCTAssertEqual(attribution.speakers.map(\.label), ["S1", "S2"])
+        XCTAssertTrue(attribution.speakers.allSatisfy { !$0.isMe })
+        let byID = Dictionary(uniqueKeysWithValues: attribution.speakers.map { ($0.id, $0.label) })
+        XCTAssertEqual(attribution.segments.map { $0.speakerID.flatMap { byID[$0] } }, ["S1", "S2"])
+    }
 }
