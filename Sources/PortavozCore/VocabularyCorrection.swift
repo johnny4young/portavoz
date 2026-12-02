@@ -62,7 +62,7 @@ public enum VocabularyCorrectionEngine {
         let candidate = VocabularyCorrection(
             wrong: origMid.joined(separator: " "),
             right: corrMid.joined(separator: " "))
-        return isValid(candidate) ? candidate : nil
+        return isLearnable(candidate) ? candidate : nil
     }
 
     /// Applies saved corrections in one pass. Prefer a prepared
@@ -98,7 +98,7 @@ public enum VocabularyCorrectionEngine {
         limit: Int = maxStoredCorrections
     ) -> [VocabularyCorrection] {
         let current = sanitized(existing)
-        guard isValid(correction) else { return current }
+        guard isLearnable(correction) else { return current }
         return Array(inserting(correction, into: current).suffix(max(limit, 0)))
     }
 
@@ -143,7 +143,7 @@ public enum VocabularyCorrectionEngine {
     static func sanitized(_ corrections: [VocabularyCorrection]) -> [VocabularyCorrection] {
         let valid = corrections
             .map { VocabularyCorrection(wrong: $0.wrong, right: $0.right, language: $0.language) }
-            .filter(isValid)
+            .filter(isStructurallyValid)
         // A stored list already satisfies the insertion rules; replaying it
         // costs a quadratic pass on every load, so only repair lists that need it.
         let wrongKeys = Set(valid.map { $0.wrong.lowercased() })
@@ -164,19 +164,25 @@ public enum VocabularyCorrectionEngine {
         // Every caller passes initializer-normalized rules, so lowercasing is the key.
         let wrongKey = correction.wrong.lowercased()
         let rightKey = correction.right.lowercased()
+        var inserted = correction
         var result: [VocabularyCorrection] = []
         for rule in rules {
             let ruleWrong = rule.wrong.lowercased()
+            if ruleWrong == wrongKey, rule.right == correction.right,
+               rule.language != correction.language {
+                // The same fix taught in another language applies everywhere.
+                inserted = correction.scoped(to: nil)
+            }
             if ruleWrong == wrongKey || ruleWrong == rightKey { continue }
             if rule.right.lowercased() == wrongKey {
                 let collapsed = VocabularyCorrection(
                     wrong: rule.wrong, right: correction.right, language: rule.language)
-                if isValid(collapsed) { result.append(collapsed) }
+                if isStructurallyValid(collapsed) { result.append(collapsed) }
                 continue
             }
             result.append(rule)
         }
-        result.append(correction)
+        result.append(inserted)
         return result
     }
 

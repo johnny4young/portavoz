@@ -48,11 +48,27 @@ final class VocabularyCorrectionTests: XCTestCase {
             ("Llamó a mark ayer.", "Llamó a Mark ayer."),
             ("Probamos portavoz ayer.", "Probamos Portavoz ayer."),
             ("Vimos el sol hoy.", "Vimos el sal hoy."),
+            ("Publico hoy el informe.", "Público hoy el informe."),
+            ("Sol de la mañana.", "Sal de la mañana."),
+            ("Esta semana cerramos.", "Está semana cerramos."),
+            ("Abrimos visual ayer.", "Abrimos Visual Studio ayer."),
         ]
         for (original, corrected) in rejected {
             XCTAssertNil(
                 VocabularyCorrectionEngine.extractCandidate(original: original, corrected: corrected),
                 "\(original) → \(corrected) must not be learned")
+        }
+    }
+
+    func testShortAcronymFixesAreLearned() {
+        for (original, corrected, wrong, right) in [
+            ("Llamamos al api ayer.", "Llamamos al API ayer.", "api", "API"),
+            ("Subimos todo a aws hoy.", "Subimos todo a AWS hoy.", "aws", "AWS"),
+            ("La app de ios falla.", "La app de iOS falla.", "ios", "iOS"),
+        ] {
+            XCTAssertEqual(
+                VocabularyCorrectionEngine.extractCandidate(original: original, corrected: corrected),
+                VocabularyCorrection(wrong: wrong, right: right))
         }
     }
 
@@ -82,9 +98,9 @@ final class VocabularyCorrectionTests: XCTestCase {
     func testApplyUsesUnicodeWordBoundariesWithoutCorruptingSubstringsOrCascading() {
         let corrections = [
             VocabularyCorrection(wrong: "para kit", right: "Parakeet"),
-            VocabularyCorrection(wrong: "Kit", right: "SDK"),
+            VocabularyCorrection(wrong: "kit", right: "SDK"),
             VocabularyCorrection(wrong: "portaboz", right: "Portavoz"),
-            VocabularyCorrection(wrong: "Niño", right: "Nino"),
+            VocabularyCorrection(wrong: "niño", right: "Nino"),
         ]
 
         // Longest phrase ("para kit") wins over single word ("kit"), and
@@ -96,7 +112,7 @@ final class VocabularyCorrectionTests: XCTestCase {
         // A replacement is never re-scanned by another rule in the same pass.
         let layered = [
             VocabularyCorrection(wrong: "para kit", right: "Parakeet SDK"),
-            VocabularyCorrection(wrong: "Parakeet", right: "Parakeet v3"),
+            VocabularyCorrection(wrong: "SDK", right: "kit Pro"),
         ]
         XCTAssertEqual(
             VocabularyCorrectionEngine.apply(layered, to: "Usamos para kit."),
@@ -175,6 +191,44 @@ final class VocabularyCorrectionTests: XCTestCase {
         ])
     }
 
+    func testRulesThatReExpandTheirOwnOutputAreDropped() {
+        let legacy = #"[{"wrong":"visual","right":"Visual Studio"},{"wrong":"qvtl","right":"QVTL"}]"#
+        let rules = VocabularyCorrectionEngine.decode(legacy)
+        XCTAssertEqual(rules, [VocabularyCorrection(wrong: "qvtl", right: "QVTL")])
+        XCTAssertEqual(
+            VocabularyCorrectionEngine.apply(
+                [VocabularyCorrection(wrong: "visual", right: "Visual Studio")],
+                to: "Abrimos Visual Studio."),
+            "Abrimos Visual Studio.")
+    }
+
+    func testRulesSavedBeforeStricterLearningStillLoad() {
+        let legacy = #"[{"wrong":"kit","right":"SDK"},{"wrong":"esta","right":"está"}]"#
+        let rules = VocabularyCorrectionEngine.decode(legacy)
+        XCTAssertEqual(rules, [
+            VocabularyCorrection(wrong: "kit", right: "SDK"),
+            VocabularyCorrection(wrong: "esta", right: "está"),
+        ])
+        let added = VocabularyCorrectionEngine.adding(
+            VocabularyCorrection(wrong: "porta voz", right: "Portavoz"), to: rules)
+        XCTAssertEqual(added.count, 3, "adding a new rule must not drop grandfathered ones")
+        XCTAssertNil(VocabularyCorrectionEngine.extractCandidate(
+            original: "Creo que esta bien.", corrected: "Creo que está bien."))
+    }
+
+    func testTheSameFixTaughtInAnotherLanguageAppliesEverywhere() {
+        let spanish = VocabularyCorrection(wrong: "porta voz", right: "Portavoz", language: "es")
+        let english = VocabularyCorrection(wrong: "porta voz", right: "Portavoz", language: "en")
+        let merged = VocabularyCorrectionEngine.adding(
+            english, to: VocabularyCorrectionEngine.adding(spanish, to: []))
+        XCTAssertEqual(merged, [VocabularyCorrection(wrong: "porta voz", right: "Portavoz")])
+        XCTAssertNil(merged.first?.language)
+
+        let respelled = VocabularyCorrectionEngine.adding(
+            VocabularyCorrection(wrong: "porta voz", right: "PortaVoz", language: "en"), to: [spanish])
+        XCTAssertEqual(respelled.first?.language, "en", "a different fix replaces, keeping its own language")
+    }
+
     func testAddingEvictsTheOldestRuleAtTheCap() {
         let cap = VocabularyCorrectionEngine.maxStoredCorrections
         var rules: [VocabularyCorrection] = []
@@ -246,7 +300,7 @@ final class VocabularyCorrectionTests: XCTestCase {
             .apply(to: segments, fallbackLanguage: nil)
         XCTAssertEqual(
             prepared.map(\.text),
-            texts.map { VocabularyCorrectionEngine.apply(corrections, to: $0) })
+            ["Parakeet y SDK", "nada que cambiar", "C#", "", "SDK-SDK toolkit"])
         XCTAssertEqual(prepared.map(\.id), segments.map(\.id))
     }
 

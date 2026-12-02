@@ -2,7 +2,9 @@ import Foundation
 
 /// What may be learned, and how an edited line is split into comparable words.
 extension VocabularyCorrectionEngine {
-    static func isValid(_ correction: VocabularyCorrection) -> Bool {
+    /// Load-time check: rules saved by earlier versions stay unless they
+    /// cannot work at all. The stricter learning rules apply to new candidates.
+    static func isStructurallyValid(_ correction: VocabularyCorrection) -> Bool {
         let wrong = correction.wrong
         let right = correction.right
         guard wrong != right,
@@ -11,19 +13,33 @@ extension VocabularyCorrectionEngine {
               wrong.contains(where: isWordCharacter),
               right.contains(where: isWordCharacter)
         else { return false }
+        // `visual → Visual Studio` would re-expand its own output on every pass.
+        return wrong.lowercased() == right.lowercased() || !containsWord(wrong, in: right)
+    }
+
+    /// A new candidate must look like a mishearing, not an everyday word.
+    static func isLearnable(_ correction: VocabularyCorrection) -> Bool {
+        guard isStructurallyValid(correction) else { return false }
+        let wrong = correction.wrong
+        let right = correction.right
         let wrongWords = wrong.split(separator: " ").map(String.init)
         guard wrongWords.count <= maxPhraseWords,
               right.split(separator: " ").count <= maxPhraseWords,
               !wrongWords.allSatisfy(isStopword)
         else { return false }
-        guard isPlainLowercase(wrong) else { return true }
+        // Only digits, symbols and inner capitals set a token apart; a capital
+        // first letter may just start the sentence.
+        guard !isDistinctive(wrong) else { return true }
 
-        if wrongWords.count == 1, wrong.count < minimumPlainWordLength { return false }
         let sameLetters = wrong.lowercased() == right.lowercased()
-        // Accent-only edits of a lowercase word change its meaning, not its spelling.
+        // Accent-only edits of an ordinary word change its meaning, not its spelling.
         if !sameLetters, fold(wrong) == fold(right) { return false }
         // Capitalizing ordinary words (mark → Mark) would rewrite every common use.
-        if sameLetters, hasOnlyWordInitialCapitals(right) { return false }
+        if sameLetters, !hasInnerCapitals(right) { return false }
+        // Short plain words are too often real words, unless the fix is an acronym.
+        if wrongWords.count == 1, wrong.count < minimumPlainWordLength, !hasInnerCapitals(right) {
+            return false
+        }
         return true
     }
 
@@ -47,14 +63,36 @@ extension VocabularyCorrectionEngine {
         character.isLetter || character.isNumber
     }
 
-    private static func isPlainLowercase(_ phrase: String) -> Bool {
-        phrase.allSatisfy { $0 == " " || ($0.isLetter && $0.isLowercase) }
+    private static func isDistinctive(_ phrase: String) -> Bool {
+        phrase.split(separator: " ").contains { word in
+            word.contains { !$0.isLetter } || word.dropFirst().contains(where: \.isUppercase)
+        }
     }
 
-    private static func hasOnlyWordInitialCapitals(_ phrase: String) -> Bool {
-        phrase.split(separator: " ").allSatisfy { word in
-            !word.dropFirst().contains(where: \.isUppercase)
+    /// Capitals after a word's first letter: `API`, `iOS`, `QVTL`.
+    private static func hasInnerCapitals(_ phrase: String) -> Bool {
+        phrase.split(separator: " ").contains { word in
+            word.dropFirst().contains(where: \.isUppercase)
         }
+    }
+
+    private static func containsWord(_ phrase: String, in text: String) -> Bool {
+        var searchRange = text.startIndex..<text.endIndex
+        while let found = text.range(of: phrase, options: .caseInsensitive, range: searchRange) {
+            let before = found.lowerBound == text.startIndex
+                ? nil : text[text.index(before: found.lowerBound)]
+            let after = found.upperBound == text.endIndex ? nil : text[found.upperBound]
+            if !(before.map(isBoundaryBlocking) ?? false),
+               !(after.map(isBoundaryBlocking) ?? false) {
+                return true
+            }
+            searchRange = text.index(after: found.lowerBound)..<text.endIndex
+        }
+        return false
+    }
+
+    private static func isBoundaryBlocking(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber || character == "_"
     }
 
     private static func fold(_ text: String) -> String {

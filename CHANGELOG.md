@@ -114,7 +114,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 2, 2026
 
-- **🎯 Learned spellings now fix live recordings, safely** — words you teach Portavoz from transcript edits now also correct a normal recording's transcript when you stop, apply only to meetings in the language you taught them, and are never learned from everyday words or accent-only edits like "esta → está"; teaching the opposite fix replaces the old one instead of swapping words back and forth.
+- **🎯 Learned spellings now fix live recordings, safely** — words you teach Portavoz from transcript edits now also correct a normal recording's transcript when you stop, prefer the language you taught them, and are never learned from everyday words or accent-only edits like "esta → está"; teaching the opposite fix replaces the old one instead of swapping words back and forth.
 
 ## December 1, 2026
 
