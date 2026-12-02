@@ -109,7 +109,12 @@ public struct CalendarAttendeeSource: Sendable {
             endDate: event.endDate,
             platform: MeetingPlatform.detect(
                 in: [event.url?.absoluteString, event.location, event.notes]),
-            recurrence: event.recurrenceRules?.first.flatMap(recurrence))
+            recurrence: event.recurrenceRules?.first.flatMap(recurrence),
+            isDeclinedByUser: isDeclinedByUser(event))
+    }
+
+    private static func isDeclinedByUser(_ event: EKEvent) -> Bool {
+        event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
     }
 
     /// Only a plain every-period rule; "every 2 weeks" is not "weekly".
@@ -124,33 +129,37 @@ public struct CalendarAttendeeSource: Sendable {
         }
     }
 
-    /// Names of attendees (and organizers) of the calendar event(s) genuinely
-    /// active around `date` (strictly in-progress first, then within the brief
-    /// early-join/wrap-up grace window; all-day and adjacent back-to-back events
-    /// are excluded), deduplicated, current user excluded when marked.
+    /// Names of attendees (and organizers) of the one calendar slot
+    /// `CalendarEventMatchPolicy` matches at `date` under `window`
+    /// (back-to-back neighbours and all-day entries never contribute),
+    /// deduplicated, current user excluded when marked.
     public func attendees(
-        around date: Date, window: TimeInterval = 30 * 60
+        around date: Date,
+        window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup
     ) async -> [String] {
         guard await Self.requestAccess() else { return [] }
         let store = EKEventStore()
+        // Reach back a full default duration so an event without an end that
+        // started earlier still reaches the policy as ongoing; a minute past
+        // the lead keeps an event starting exactly at its edge.
         let predicate = store.predicateForEvents(
-            withStart: date.addingTimeInterval(-window),
-            end: date.addingTimeInterval(window),
+            withStart: date.addingTimeInterval(
+                -max(window.trailGrace, CalendarEventMatchPolicy.defaultEventDuration)),
+            end: date.addingTimeInterval(window.leadGrace + 60),
             calendars: nil)
-        let rawEvents = store.events(matching: predicate)
-        let candidates: [CalendarEventMatchPolicy.Candidate<EKEvent>] = rawEvents.compactMap { event in
-            guard let start = event.startDate, let end = event.endDate else { return nil }
-            return CalendarEventMatchPolicy.Candidate(
-                startDate: start,
-                endDate: end,
-                isAllDay: event.isAllDay,
-                value: event)
+        let candidates = store.events(matching: predicate).compactMap { event in
+            event.startDate.map { start in
+                CalendarEventMatchPolicy.Candidate(
+                    identifier: event.eventIdentifier ?? event.calendarItemIdentifier,
+                    startDate: start,
+                    endDate: event.endDate,
+                    isAllDay: event.isAllDay,
+                    isDeclinedByUser: Self.isDeclinedByUser(event),
+                    value: event)
+            }
         }
         let matchedEvents = CalendarEventMatchPolicy.matchingValues(
-            in: candidates,
-            at: date,
-            leadGrace: min(window, CalendarEventMatchPolicy.defaultLeadGraceSeconds),
-            trailGrace: min(window, CalendarEventMatchPolicy.defaultTrailGraceSeconds))
+            in: candidates, at: date, window: window)
 
         var names: [String] = []
         var seen = Set<String>()

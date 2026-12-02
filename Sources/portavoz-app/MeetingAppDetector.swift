@@ -16,89 +16,151 @@ enum MeetingAppDetector {
         let bundleID: String
     }
 
-    /// Dedicated native call apps (preferred over browsers when both are active).
-    static let nativeCallBundleIDs: Set<String> = [
-        "us.zoom.xos",  // Zoom
-        "com.microsoft.teams", "com.microsoft.teams2",  // Teams (classic + new)
-        "com.tinyspeck.slackmacgap",  // Slack huddles
-        "com.hnc.Discord",  // Discord
-        "com.cisco.webexmeetingsapp", "Cisco-Systems.Spark",  // Webex
-        "com.apple.FaceTime",  // FaceTime
-        "net.whatsapp.WhatsApp",  // WhatsApp
-        "org.whispersystems.signal-desktop",  // Signal
-        "ru.keepcoder.Telegram",  // Telegram
-        "app.tuple.app",  // Tuple
-        "com.ringcentral.glip", "com.ringcentral.rcapp",  // RingCentral
-        "com.dialpad.Dialpad",  // Dialpad
-        "com.logmein.goto",  // GoTo
-        "com.8x8.uc",  // 8x8 Work
-        "com.loom.desktop",  // Loom
-        "com.electron.lark", "com.bytedance.feishu",  // Lark / Feishu
-        "com.amazon.Amazon-Chime",  // Amazon Chime
-        "com.gather.GatherV2",  // Gather
-        "com.skype.skype",  // Skype
-        "co.around.Around"  // Around
+    /// How an app's audio relates to a call, which decides when it is tapped.
+    enum Kind: Equatable {
+        /// A dedicated call or meeting app: its audio is the call while it runs.
+        case meetingFirst
+        /// A chat or media app whose sounds (notifications, voice notes,
+        /// playback) are not a call: tapped only while it uses the microphone.
+        case messagingFirst
+        /// A browser hosting web meetings (Google Meet, Whereby, Teams Web…).
+        case browser
+    }
+
+    /// Every recognized app: bundle id → display name used when the running
+    /// app reports none, and its kind. The single source for every set below.
+    static let catalog: [String: (name: String, kind: Kind)] = [
+        "us.zoom.xos": ("Zoom", .meetingFirst),
+        "com.microsoft.teams": ("Microsoft Teams", .meetingFirst),
+        "com.microsoft.teams2": ("Microsoft Teams", .meetingFirst),
+        "com.tinyspeck.slackmacgap": ("Slack", .meetingFirst),
+        "com.hnc.Discord": ("Discord", .meetingFirst),
+        "com.cisco.webexmeetingsapp": ("Webex", .meetingFirst),
+        "Cisco-Systems.Spark": ("Webex", .meetingFirst),
+        "com.apple.FaceTime": ("FaceTime", .meetingFirst),
+        "app.tuple.app": ("Tuple", .meetingFirst),
+        "com.ringcentral.glip": ("RingCentral", .meetingFirst),
+        "com.ringcentral.rcapp": ("RingCentral", .meetingFirst),
+        "com.dialpad.Dialpad": ("Dialpad", .meetingFirst),
+        "com.logmein.goto": ("GoTo", .meetingFirst),
+        "com.8x8.uc": ("8x8 Work", .meetingFirst),
+        "net.whatsapp.WhatsApp": ("WhatsApp", .messagingFirst),
+        "org.whispersystems.signal-desktop": ("Signal", .messagingFirst),
+        "ru.keepcoder.Telegram": ("Telegram", .messagingFirst),
+        "com.tdesktop.Telegram": ("Telegram", .messagingFirst),
+        "com.loom.desktop": ("Loom", .messagingFirst),
+        "com.electron.lark": ("Lark", .messagingFirst),
+        "com.bytedance.feishu": ("Feishu", .messagingFirst),
+        "com.gather.GatherV2": ("Gather", .messagingFirst),
+        "com.google.Chrome": ("Google Chrome", .browser),
+        "com.apple.Safari": ("Safari", .browser),
+        "company.thebrowser.Browser": ("Arc", .browser),
+        "com.microsoft.edgemac": ("Microsoft Edge", .browser),
+        "com.brave.Browser": ("Brave", .browser),
+        "org.mozilla.firefox": ("Firefox", .browser)
     ]
 
-    /// Browsers that host web meetings (Google Meet, Whereby, Teams Web…).
-    static let browserBundleIDs: Set<String> = [
-        "com.google.Chrome", "com.apple.Safari", "company.thebrowser.Browser",
-        "com.microsoft.edgemac", "com.brave.Browser", "org.mozilla.firefox"
-    ]
+    /// Bundle ids of every recognized app, in their canonical casing.
+    static let bundleIDs = Set(catalog.keys)
 
-    /// Bundle ids of native meeting apps and the browsers that host web
-    /// meetings (Google Meet, Whereby, …). Tapping a browser captures all of
-    /// its audio, which for a meeting is dominated by the call.
-    static let bundleIDs: Set<String> = nativeCallBundleIDs.union(browserBundleIDs)
+    /// Dedicated (non-browser) call apps, preferred over browsers when both are active.
+    static let nativeCallBundleIDs = Set(catalog.filter { $0.value.kind != .browser }.keys)
 
-    private static let fallbackNamesByBundleID: [String: String] = [
-        "us.zoom.xos": "Zoom",
-        "com.microsoft.teams": "Microsoft Teams",
-        "com.microsoft.teams2": "Microsoft Teams",
-        "com.tinyspeck.slackmacgap": "Slack",
-        "com.hnc.Discord": "Discord",
-        "com.cisco.webexmeetingsapp": "Webex",
-        "Cisco-Systems.Spark": "Webex",
-        "com.apple.FaceTime": "FaceTime",
-        "net.whatsapp.WhatsApp": "WhatsApp",
-        "org.whispersystems.signal-desktop": "Signal",
-        "ru.keepcoder.Telegram": "Telegram",
-        "app.tuple.app": "Tuple",
-        "com.ringcentral.glip": "RingCentral",
-        "com.ringcentral.rcapp": "RingCentral",
-        "com.dialpad.Dialpad": "Dialpad",
-        "com.logmein.goto": "GoTo",
-        "com.8x8.uc": "8x8 Work",
-        "com.loom.desktop": "Loom",
-        "com.electron.lark": "Lark",
-        "com.bytedance.feishu": "Feishu",
-        "com.amazon.Amazon-Chime": "Amazon Chime",
-        "com.gather.GatherV2": "Gather",
-        "com.skype.skype": "Skype",
-        "co.around.Around": "Around",
-        "com.google.Chrome": "Google Chrome",
-        "com.apple.Safari": "Safari",
-        "company.thebrowser.Browser": "Arc",
-        "com.microsoft.edgemac": "Microsoft Edge",
-        "com.brave.Browser": "Brave",
-        "org.mozilla.firefox": "Firefox"
-    ]
+    private static let entriesByLowercasedID = Dictionary(
+        uniqueKeysWithValues: catalog.map { ($0.key.lowercased(), (id: $0.key, entry: $0.value)) })
+
+    /// The catalog bundle id for `bundleID`, compared case-insensitively.
+    static func catalogBundleID(for bundleID: String) -> String? {
+        entriesByLowercasedID[bundleID.lowercased()]?.id
+    }
+
+    static func kind(of bundleID: String) -> Kind? {
+        entriesByLowercasedID[bundleID.lowercased()]?.entry.kind
+    }
 
     /// The running meeting apps, most-recently-active first so the frontmost
     /// call app is preferred.
     static func running() -> [App] {
-        NSWorkspace.shared.runningApplications
-            .filter { app in
-                guard let id = app.bundleIdentifier else { return false }
-                return bundleIDs.contains(id) && app.processIdentifier > 0
+        NSWorkspace.shared.runningApplications.compactMap { app in
+            guard let bundleID = app.bundleIdentifier,
+                  catalogBundleID(for: bundleID) != nil,
+                  app.processIdentifier > 0
+            else { return nil }
+            return App(
+                pid: app.processIdentifier,
+                name: app.localizedName ?? "app",
+                bundleID: bundleID)
+        }
+    }
+
+    /// Processes and names a per-app system tap should capture. When nothing
+    /// qualifies, `excludedProcessIDs` lists the chat apps left out, so the
+    /// global fallback tap can still leave them out.
+    struct TapSelection: Equatable {
+        let processIDs: [pid_t]
+        let appNames: [String]
+        let excludedProcessIDs: [pid_t]
+    }
+
+    /// Chooses what the per-app tap captures from one Core Audio snapshot.
+    /// Meeting-first apps and browsers are tapped while they run; a
+    /// messaging-first app only while any of its processes uses the
+    /// microphone, so its notifications and voice notes stay out of "Them".
+    /// Output-producing helpers of each tapped app join it.
+    static func tapSelection(
+        running apps: [App],
+        audioProcesses: [ActiveAudioProcess]
+    ) -> TapSelection {
+        var inCall = Set<String>()
+        for process in audioProcesses where process.isRunningInput {
+            if let canonical = canonicalBundleID(for: process.bundleID) {
+                inCall.insert(canonical)
             }
-            .compactMap { app in
-                guard let bundleID = app.bundleIdentifier else { return nil }
-                return App(
-                    pid: app.processIdentifier,
-                    name: app.localizedName ?? "app",
-                    bundleID: bundleID)
+        }
+        var tapped: [App] = []
+        var skipped: [App] = []
+        for app in apps {
+            guard let canonical = catalogBundleID(for: app.bundleID),
+                  let kind = kind(of: canonical)
+            else { continue }
+            if kind != .messagingFirst || inCall.contains(canonical) {
+                tapped.append(app)
+            } else {
+                skipped.append(app)
             }
+        }
+        let tappedIDs = Set(tapped.compactMap { catalogBundleID(for: $0.bundleID) })
+        let helperPIDs = audioProcesses.compactMap { process -> pid_t? in
+            guard process.isRunningOutput,
+                  let canonical = canonicalBundleID(for: process.bundleID),
+                  tappedIDs.contains(canonical)
+            else { return nil }
+            return process.pid
+        }
+        let processIDs = Array(Set(tapped.map(\.pid) + helperPIDs)).sorted()
+        guard processIDs.isEmpty else {
+            return TapSelection(
+                processIDs: processIDs, appNames: tapped.map(\.name), excludedProcessIDs: [])
+        }
+        let skippedIDs = Set(skipped.compactMap { catalogBundleID(for: $0.bundleID) })
+        let skippedHelpers = audioProcesses.compactMap { process -> pid_t? in
+            guard let canonical = canonicalBundleID(for: process.bundleID),
+                  skippedIDs.contains(canonical)
+            else { return nil }
+            return process.pid
+        }
+        return TapSelection(
+            processIDs: [],
+            appNames: [],
+            excludedProcessIDs: Array(Set(skipped.map(\.pid) + skippedHelpers)).sorted())
+    }
+
+    /// The system tap for a selection: per-app when anything qualifies,
+    /// otherwise global without the chat apps that were left out.
+    static func tapSource(for selection: TapSelection) -> ProcessTapSource {
+        selection.processIDs.isEmpty
+            ? ProcessTapSource(globalExcludingProcessIDs: selection.excludedProcessIDs)
+            : ProcessTapSource(processIDs: selection.processIDs)
     }
 
     /// Passive Core Audio snapshot of meeting apps and browsers currently
@@ -121,7 +183,7 @@ enum MeetingAppDetector {
         for process in processes {
             guard let canonical = canonicalBundleID(for: process.bundleID) else { continue }
             let appName = runningNames[canonical.lowercased()]
-                ?? fallbackNamesByBundleID[canonical]
+                ?? catalog[canonical]?.name
                 ?? canonical
             let isNative = nativeCallBundleIDs.contains(canonical)
             if let existing = byCanonical[canonical] {

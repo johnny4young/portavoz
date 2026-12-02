@@ -224,3 +224,34 @@ private final class RecordingLevelDeliveryProbe {
         await events.waitUntil { snapshots.count >= expected }
     }
 }
+
+@MainActor
+final class RecordingMicrophoneMuteTests: XCTestCase {
+    private let lowAndSpeaking = RecordingLevelSnapshot(
+        microphoneLevel: 0.01, microphoneIsLow: true, microphoneIsSpeaking: true)
+
+    func testMutedMicrophoneNeverShowsTheLowWarningOrSpeaks() async {
+        let controller = RecordingController()
+        controller.setMicMuted(true)
+        controller.applyRecordingLevels(lowAndSpeaking)
+
+        XCTAssertFalse(controller.micLevelLow)
+        XCTAssertFalse(controller.liveVoices.youSpeaking)
+
+        controller.setMicMuted(false)
+        controller.applyRecordingLevels(lowAndSpeaking)
+        XCTAssertTrue(controller.micLevelLow)
+        XCTAssertTrue(controller.liveVoices.youSpeaking)
+    }
+
+    func testMutingClearsALowWarningWithoutWaitingForTheNextSnapshot() async {
+        let controller = RecordingController()
+        controller.applyRecordingLevels(lowAndSpeaking)
+        XCTAssertTrue(controller.micLevelLow)
+
+        controller.setMicMuted(true)
+
+        XCTAssertFalse(controller.micLevelLow)
+        XCTAssertFalse(controller.liveVoices.youSpeaking)
+    }
+}

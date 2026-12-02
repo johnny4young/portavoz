@@ -26,11 +26,15 @@ public struct ActiveAudioProcess: Equatable, Sendable {
 /// producers, helpers included, without reading any samples or prompting TCC.
 public enum AudioProcessCatalog {
     /// Active Core Audio processes matching `allowedBundleIDs` (including
-    /// dot-delimited helper processes), excluding `excludedPID` (Portavoz).
+    /// helper processes), excluding `excludedPID` (Portavoz). Restricting to
+    /// explicit apps keeps a per-meeting-app tap from widening into music or
+    /// notifications from unrelated apps. `includingIdle` also returns matching
+    /// processes that are registered with Core Audio but silent right now.
     /// Empty on any Core Audio error.
     public static func activeAudioProcesses(
         excluding excludedPID: pid_t,
-        matchingBundleIDs allowedBundleIDs: Set<String>
+        matchingBundleIDs allowedBundleIDs: Set<String>,
+        includingIdle: Bool = false
     ) -> [ActiveAudioProcess] {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyProcessObjectList,
@@ -49,7 +53,7 @@ public enum AudioProcessCatalog {
         return objects.compactMap { object -> ActiveAudioProcess? in
             let runningInput = isRunningProperty(object, selector: kAudioProcessPropertyIsRunningInput)
             let runningOutput = isRunningProperty(object, selector: kAudioProcessPropertyIsRunningOutput)
-            guard runningInput || runningOutput else { return nil }
+            guard includingIdle || runningInput || runningOutput else { return nil }
             guard let candidateBundleID = processBundleID(object),
                 bundleID(candidateBundleID, belongsToAnyOf: allowedBundleIDs)
             else { return nil }
@@ -61,21 +65,6 @@ public enum AudioProcessCatalog {
                 isRunningInput: runningInput,
                 isRunningOutput: runningOutput)
         }
-    }
-
-    /// PIDs currently producing output audio whose bundle ID belongs to one
-    /// of the explicitly allowed apps, excluding `excludedPID` (Portavoz).
-    /// Helper processes are included by bundle-ID prefix (for example,
-    /// `com.brave.Browser.helper` belongs to `com.brave.Browser`). This keeps
-    /// a per-meeting-app tap from silently widening into music/notifications
-    /// from unrelated apps. Empty on any Core Audio error.
-    public static func outputProducingPIDs(
-        excluding excludedPID: pid_t,
-        matchingBundleIDs allowedBundleIDs: Set<String>
-    ) -> [pid_t] {
-        activeAudioProcesses(excluding: excludedPID, matchingBundleIDs: allowedBundleIDs)
-            .filter(\.isRunningOutput)
-            .map(\.pid)
     }
 
     /// Resolves `candidate` to its matching parent bundle ID in `allowed`.

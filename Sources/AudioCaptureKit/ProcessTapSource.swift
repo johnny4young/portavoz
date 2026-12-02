@@ -28,6 +28,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     public let channel: AudioChannel = .system
 
     private let processIDs: [pid_t]
+    private let excludedProcessIDs: [pid_t]
     private let ioQueue = DispatchQueue(label: "app.portavoz.tap-io")
     private let rebuildQueue = DispatchQueue(label: "app.portavoz.tap-rebuild")
     private let clock = HostClock()
@@ -70,6 +71,14 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     ///   every process (global tap) — prefer per-app taps in product code.
     public init(processIDs: [pid_t] = []) {
         self.processIDs = processIDs
+        excludedProcessIDs = []
+    }
+
+    /// A global tap that leaves out `excludedProcessIDs` (for example chat
+    /// apps that are not in a call). PIDs that have exited are skipped.
+    public init(globalExcludingProcessIDs excludedProcessIDs: [pid_t]) {
+        processIDs = []
+        self.excludedProcessIDs = excludedProcessIDs
     }
 
     public func start() async throws -> AsyncThrowingStream<AudioChunk, Error> {
@@ -129,9 +138,12 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
         // fail closed instead of silently widening into a global Mac tap.
         let objects = processIDs.compactMap(Self.processObject(for:))
         let description: CATapDescription
-        switch try Self.resolveTapScope(requestedProcessIDs: processIDs, resolvedObjects: objects) {
-        case .global:
-            description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+        switch try Self.resolveTapScope(
+            requestedProcessIDs: processIDs,
+            resolvedObjects: objects,
+            excludedObjects: excludedProcessIDs.compactMap(Self.processObject(for:))) {
+        case .global(let excluded):
+            description = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
         case .processes(let resolved):
             description = CATapDescription(stereoMixdownOfProcesses: resolved)
         }
@@ -256,16 +268,17 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     }
 
     enum TapScope: Equatable {
-        case global
+        case global(excluding: [AudioObjectID])
         case processes([AudioObjectID])
     }
 
     static func resolveTapScope(
         requestedProcessIDs: [pid_t],
-        resolvedObjects: [AudioObjectID]
+        resolvedObjects: [AudioObjectID],
+        excludedObjects: [AudioObjectID] = []
     ) throws -> TapScope {
         if requestedProcessIDs.isEmpty {
-            return .global
+            return .global(excluding: excludedObjects)
         }
         guard !resolvedObjects.isEmpty else {
             throw AudioCaptureError.targetProcessesUnavailable
