@@ -183,10 +183,9 @@ final class AppServices {
     @ObservationIgnored var whisperPreparation: WhisperPreparation?
     @ObservationIgnored var whisperBackgroundPreparation: Task<Void, Never>?
     @ObservationIgnored var whisperProgressObservers: [UUID: WhisperPreparationObserver] = [:]
-    var mlxDownloaded = false
-    var mlxInstalledIDs: Set<String> = []
-    var mlxRetiredInstalled: [ModelDescriptor] = []
-    static let selectedMLXModelIDKey = "selectedMLXModelID"
+    /// Picker, selection and pausable downloads outlive any Settings window.
+    @ObservationIgnored lazy var mlxModels = makeMLXModelLibrary()
+    @ObservationIgnored let enablesMLXDownloadUITestFixture: Bool
     /// IntelligenceKit owns container mechanics; composition owns the one
     /// process runtime and every residency transition around it.
     @ObservationIgnored let mlxSummaryRuntime = MLXSummaryRuntime()
@@ -304,6 +303,8 @@ final class AppServices {
         usesTemporaryMeetingStore = usesTemporaryStore
         liveAssistUITestFixture = LiveAssistUITestFixture(
             arguments: arguments, usesTemporaryStore: usesTemporaryStore)
+        enablesMLXDownloadUITestFixture = usesTemporaryStore
+            && arguments.contains(MLXModelLibraryClient.uiTestFixtureArgument)
         let resourceCaptureState = AppResourceCaptureState()
         self.resourceCaptureState = resourceCaptureState
         appleSpeechPreparationClient = AppleSpeechUITestFixture.make(

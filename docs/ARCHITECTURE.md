@@ -1022,6 +1022,7 @@ owners. Adopted read surfaces do not observe a global invalidation counter.
 | Spotlight reconciliation | `SpotlightIndexer` | application process |
 | Post-capture processing | `PostCaptureProcessingSupervisor` | application process |
 | Whisper preparation | shared readiness owner | application process |
+| Embedded MLX models (active/pending choice, pausable downloads) | `MLXModelLibrary` | application process |
 
 ### Background work projection
 

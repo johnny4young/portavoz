@@ -249,7 +249,8 @@ extension AppServices {
         ProcessPostCaptureJobs(
             store: store,
             capabilities: AppPostCaptureProcessingCapabilities(services: self),
-            translation: TranscriptTranslationWorker(store: store, translator: meetingTranslator))
+            translation: TranscriptTranslationWorker(store: store, translator: meetingTranslator),
+            onSummaryFailure: Self.logSummaryFailure)
     }
 
     /// Disposable launches never reach Apple's translator.
@@ -286,13 +287,11 @@ extension AppServices {
                 modelID: model,
                 modelRevision: nil)
         case .mlx:
-            let descriptor = selectedMLXDescriptor
-            guard let installation = await modelLifecycle.installation(
-                for: descriptor)
-            else { return nil }
+            guard let model = await installedMLXSummaryModel() else { return nil }
+            let descriptor = model.descriptor
             return PostCaptureSummaryProviderSelection(
                 provider: makeMLXSummaryProvider(
-                    modelDirectory: installation.directory,
+                    modelDirectory: model.directory,
                     modelID: descriptor.id,
                     priority: .background,
                     workloadClass: .postCapture),

@@ -1,4 +1,6 @@
 import ApplicationKit
+import Foundation
+import ModelStoreKit
 
 extension LocalSummaryProviderRecommendation {
     var localizedHeadline: String {
@@ -14,7 +16,8 @@ extension LocalSummaryProviderRecommendation {
         }
     }
 
-    var localizedReasons: [String] {
+    /// The built-in reason names the download the recommended profile needs.
+    func localizedReasons(builtInProfile: MLXSummaryProfile) -> [String] {
         reasons.map { reason in
             switch reason {
             case .appleOnDeviceAvailable:
@@ -27,8 +30,11 @@ extension LocalSummaryProviderRecommendation {
             case .ollamaHasNoEligibleModel:
                 L10n.text("Ollama is running, but it has no chat-capable model.")
             case .builtInEligible:
-                L10n.text(
-                    "Your Mac can run the built-in model after one verified 3 GB download, entirely on-device.")
+                L10n.format(
+                    "Your Mac can run the built-in model after one verified %@ download, entirely on-device.",
+                    ByteCountFormatter.string(
+                        fromByteCount: Int64(builtInProfile.totalSizeBytes),
+                        countStyle: .file))
             case .noCompatibleLocalProvider:
                 // One localization key; splitting it would create false catalog fragments.
                 L10n.text(

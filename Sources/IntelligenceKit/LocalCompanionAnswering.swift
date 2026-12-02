@@ -74,7 +74,7 @@ public struct OllamaCompanionAnswerer: LocalCompanionAnswering {
 /// Embedded MLX adapter for Apuntador answers using the single process-owned
 /// runtime client supplied by application composition.
 public struct MLXCompanionAnswerer: LocalCompanionAnswering {
-    public let providerID = MLXSummaryProvider.providerID
+    public var providerID: String { MLXSummaryProvider.providerID(modelID: modelID) }
     public let modelID: String
     public let sourceLabel = "MLX"
 
@@ -85,7 +85,7 @@ public struct MLXCompanionAnswerer: LocalCompanionAnswering {
 
     public init(
         modelDirectory: URL,
-        modelID: String = MLXSummaryProvider.providerID,
+        modelID: String = MLXSummaryProvider.defaultModelID,
         priority: IntelligenceScheduler.Priority = .interactive,
         runtime: any MLXSummaryRuntimeClient
     ) {

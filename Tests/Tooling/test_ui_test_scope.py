@@ -798,6 +798,16 @@ class UITestScopeTests(unittest.TestCase):
             self.assertEqual(selection.tests, expected, path)
             self.assertEqual(selection.locales, ("en",), path)
 
+    def test_mlx_model_picker_sources_select_the_intelligence_journeys(self):
+        expected = FEATURE_TESTS["settings-intelligence"]
+        for path in (
+            "Sources/portavoz-app/MLXModelRow.swift",
+            "Sources/portavoz-app/MLXModelLibrary.swift",
+            "Sources/portavoz-app/AppServices+MLXModelLibrary.swift",
+        ):
+            selection = select_paths([path])
+            self.assertEqual(selection.tests, expected, path)
+
     def test_decision_relationship_sources_select_exact_ask_journeys(self):
         selection = select_paths([
             "Sources/ApplicationKit/LoadDecisionRelationships.swift",

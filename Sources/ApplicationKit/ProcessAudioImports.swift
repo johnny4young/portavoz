@@ -28,14 +28,17 @@ public struct ProcessAudioImports: ApplicationUseCase {
     let now: @Sendable () -> Date
     let leaseDuration: TimeInterval
     let heartbeatInterval: Duration
+    let onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
 
     public init(
         store: MeetingStore, files: any AudioImportFiles,
         makeProcessor: @escaping @Sendable () async -> any ImportMeetingProcessor,
         summaries: any ImportMeetingSummaryProviderResolver,
         leaseDuration: TimeInterval = 120, heartbeatInterval: Duration = .seconds(30),
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
     ) {
+        self.onSummaryFailure = onSummaryFailure
         self.store = store
         self.files = files
         self.makeProcessor = makeProcessor
@@ -117,7 +120,8 @@ public struct ProcessAudioImports: ApplicationUseCase {
         let useCase = ImportMeeting(
             audioFiles: OwnedImportAudio(copy: copy), preferences: OwnedImportPreferences(value: input.preferences),
             processor: processor, store: OwnedImportStore(store: store, job: job, owner: owner, copy: copy, now: now),
-            summaryProviders: summaries, makeMeetingID: { job.meetingID }, now: now)
+            summaryProviders: summaries, makeMeetingID: { job.meetingID }, now: now,
+            onSummaryFailure: onSummaryFailure)
         _ = try await useCase.execute(ImportMeetingRequest(
             sourceURL: copy.fileURL, title: input.title, recordedAt: input.sourceModifiedAt
         ) { phase in

@@ -29,7 +29,7 @@ struct AppLocalSummaryProviderProbe: LocalSummaryProviderProbing {
         // Automation must not inherit the host's models, RAM or disk pressure.
         if usesTemporaryStore {
             return LocalSummaryProviderProfile(
-                memoryGB: 16, freeDiskGB: 100,
+                memoryGB: AppModelMemoryCapacity.disposableAutomation.wholeGiB, freeDiskGB: 100,
                 appleOnDeviceAvailable: appleOnDeviceAvailable, ollama: .unavailable)
         }
         return LocalSummaryProviderProfile(
