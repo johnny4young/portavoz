@@ -286,17 +286,19 @@ extension AppServices {
                 modelID: model,
                 modelRevision: nil)
         case .mlx:
+            let descriptor = selectedMLXDescriptor
             guard let installation = await modelLifecycle.installation(
-                for: ModelCatalog.mlxQwen35)
+                for: descriptor)
             else { return nil }
             return PostCaptureSummaryProviderSelection(
                 provider: makeMLXSummaryProvider(
                     modelDirectory: installation.directory,
+                    modelID: descriptor.id,
                     priority: .background,
                     workloadClass: .postCapture),
-                providerID: MLXSummaryProvider.providerID,
-                modelID: ModelCatalog.mlxQwen35.id,
-                modelRevision: ModelCatalog.mlxQwen35.revision)
+                providerID: MLXSummaryProvider.providerID(modelID: descriptor.id),
+                modelID: descriptor.id,
+                modelRevision: descriptor.revision)
         case .appleOnDevice:
             break
         }

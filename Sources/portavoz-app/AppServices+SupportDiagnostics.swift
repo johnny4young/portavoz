@@ -48,7 +48,7 @@ extension AppServices {
     private func supportModelReadiness() async -> [SupportModelReadiness] {
         async let variants = whisperVariants()
         async let mlxInstallation = modelLifecycle.installation(
-            for: ModelCatalog.mlxQwen35)
+            for: selectedMLXDescriptor)
         let resolvedVariants = await variants
         let mlxIsInstalled = await mlxInstallation != nil
         return [

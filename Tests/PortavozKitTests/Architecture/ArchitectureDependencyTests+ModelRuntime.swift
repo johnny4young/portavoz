@@ -579,7 +579,9 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(importAdapter.contains("AppSummaryRegenerationProviderResolver("),
                        "Import must not duplicate the shared provider factory")
         XCTAssertTrue(postCapture.contains("provider: makeMLXSummaryProvider("))
-        XCTAssertTrue(services.contains("await releaseMLXRuntime()"))
+        XCTAssertTrue(
+            services.contains("await releaseMLXRuntime()")
+                || adapter.contains("await releaseMLXRuntime()"))
 
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")

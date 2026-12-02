@@ -2447,6 +2447,17 @@
         }
       }
     },
+    "Balanced": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equilibrado"
+          }
+        }
+      }
+    },
     "Balanced memory keeps models ready for back-to-back work.": {
       "localizations": {
         "es": {
@@ -3593,6 +3604,17 @@
         }
       }
     },
+    "Compact": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compacto"
+          }
+        }
+      }
+    },
     "Compact — less disk": {
       "localizations": {
         "es": {
@@ -4701,22 +4723,22 @@
         }
       }
     },
-    "Could not separate these voices: %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron separar estas voces: %@"
-          }
-        }
-      }
-    },
     "Could not search meetings.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "No se pudieron buscar reuniones."
+          }
+        }
+      }
+    },
+    "Could not separate these voices: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron separar estas voces: %@"
           }
         }
       }
@@ -5955,6 +5977,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descargado · "
+          }
+        }
+      }
+    },
+    "Downloading (%@, one time only)… %d%%": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando (%@, una sola vez)… %d%%"
           }
         }
       }
@@ -8148,6 +8181,17 @@
         }
       }
     },
+    "Large (24 GB)": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grande (24 GB)"
+          }
+        }
+      }
+    },
     "Last 90 days of suggestions you reviewed.": {
       "localizations": {
         "es": {
@@ -9083,6 +9127,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Coincide con “%@” de tus voces recordadas"
+          }
+        }
+      }
+    },
+    "Maximum (32 GB+)": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máximo (32 GB+)"
           }
         }
       }
@@ -13096,6 +13151,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "¿Reconocer a %@ en próximas reuniones?"
+          }
+        }
+      }
+    },
+    "Recommended": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recomendado"
           }
         }
       }
@@ -17378,6 +17444,17 @@
         }
       }
     },
+    "The selected built-in summary model has not been downloaded. Open Intelligence Settings and download it once.": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El modelo integrado seleccionado no está descargado. Abre Ajustes de Inteligencia y descárgalo una vez."
+          }
+        }
+      }
+    },
     "The selected transcript line is no longer available.": {
       "localizations": {
         "es": {
@@ -18722,6 +18799,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hablante desconocido"
+          }
+        }
+      }
+    },
+    "Unused older model (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modelo anterior sin usar (%@)"
           }
         }
       }

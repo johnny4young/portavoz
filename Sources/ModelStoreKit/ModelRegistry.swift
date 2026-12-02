@@ -107,7 +107,8 @@ public enum ModelCatalog {
         [
             parakeetTdtV3, nemotronLatin1120, speakerDiarization, sileroVAD,
             whisperLargeV3Turbo, whisperLargeV3_626MB, whisperTokenizer,
-            mlxQwen3, mlxQwen35, mlxQwen35Point8BChallenger, mlxQwen35TwoBChallenger
+            mlxQwen3, mlxQwen35, mlxQwen35NineB, mlxGemma4TwentySixB, mlxQwen35ThirtyFiveB,
+            mlxQwen35Point8BChallenger, mlxQwen35TwoBChallenger
         ]
     }
 

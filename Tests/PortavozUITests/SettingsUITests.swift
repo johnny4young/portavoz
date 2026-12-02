@@ -562,6 +562,32 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertEqual(app.buttons["settings-category-audio"].label, "Audio & transcription")
     }
 
+    @MainActor
+    func testIntelligencePaneShowsFourMLXProfilesAndAllowsSelection() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
+            #"{"summaryEngine":"mlx"}"#
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory(
+            "settings-category-intelligence",
+            revealing: "settings-mlx-select-compact",
+            in: app)
+
+        for suffix in ["compact", "balanced", "pro-24", "pro-max"] {
+            XCTAssertTrue(
+                app.buttons["settings-mlx-select-\(suffix)"].waitForExistenceFast(timeout: 5),
+                "expected MLX profile selector \(suffix)")
+            XCTAssertTrue(
+                app.buttons["settings-mlx-download-\(suffix)"].waitForExistenceFast(timeout: 5),
+                "expected download action for uninstalled MLX profile \(suffix)")
+        }
+
+        app.buttons["settings-mlx-select-pro-max"].click()
+        attachScreenshot(of: app, named: "pr-settings-mlx-tiers")
+    }
+
     /// Settings lives in its own macOS window, so a category can exist while
     /// another app owns the foreground or its activation frame is still moving.
     @MainActor

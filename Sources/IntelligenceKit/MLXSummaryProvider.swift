@@ -16,29 +16,37 @@ import PortavozCore
 /// IntelligenceScheduler: that lane exists for ANE contention; MLX runs on
 /// the GPU.
 public struct MLXSummaryProvider: SummaryProvider {
-    public static let providerID = "mlx/qwen3.5-4b-mlx-4bit"
+    public static let defaultModelID = "qwen3.5-4b-mlx-4bit"
+    public static let providerID = "mlx/\(defaultModelID)"
+    public static func providerID(modelID: String) -> String { "mlx/\(modelID)" }
     /// Character budget (~60 min of evidence-tagged speech) for single-pass
-    /// local Qwen3.5-4B summaries; longer meetings map-reduce hierarchically
-    /// before JSON synthesis.
+    /// local MLX summaries; longer meetings map-reduce hierarchically before
+    /// JSON synthesis.
     public static let defaultContextCharacterBudget = 64_000
     private static let maximumCondensePasses = 3
 
     private let modelDirectory: URL
+    public let modelID: String
+    public var providerID: String { Self.providerID(modelID: modelID) }
     private let priority: IntelligenceScheduler.Priority
     private let runtime: any MLXSummaryRuntimeClient
     public let contextCharacterBudget: Int
 
     /// - Parameter modelDirectory: a ModelStore-VERIFIED directory (D7) —
     ///   this type never downloads anything by itself.
+    /// - Parameter modelID: catalog identifier of the selected MLX checkpoint
+    ///   so summary fingerprints distinguish models.
     /// - Parameter priority: Interactive for user-awaited generation and
     ///   background for durable post-capture work.
     public init(
         modelDirectory: URL,
+        modelID: String = MLXSummaryProvider.defaultModelID,
         priority: IntelligenceScheduler.Priority = .interactive,
         contextCharacterBudget: Int = MLXSummaryProvider.defaultContextCharacterBudget,
         runtime: any MLXSummaryRuntimeClient
     ) {
         self.modelDirectory = modelDirectory
+        self.modelID = modelID
         self.priority = priority
         self.contextCharacterBudget = max(1_000, contextCharacterBudget)
         self.runtime = runtime
@@ -66,7 +74,7 @@ public struct MLXSummaryProvider: SummaryProvider {
             targetLanguage: request.targetLanguage)
         var draft = structured.draft(for: request)
         draft.fingerprint = SummaryFingerprint.compute(
-            request: request, providerID: Self.providerID)
+            request: request, providerID: providerID)
         return draft
     }
 
