@@ -114,6 +114,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 1, 2026
 
+- **📅 Cleaner calendar matching for back-to-back calls** — active-call titles and speaker name suggestions now match only the calendar event genuinely in progress (with a tight 5-minute early-join window), excluding all-day entries and preventing adjacent meetings from bleeding attendees into the wrong call.
 - **📞 Broader call-app detection & cleaner mute handling** — Portavoz now recognizes native calls and helper processes across WhatsApp, Signal, Telegram, Tuple, RingCentral, Dialpad, GoTo, 8x8 Work, Loom, Lark/Feishu, Amazon Chime, Gather, Skype, and Around, and keeps microphone warnings quiet while you are muted.
 - **✏️ Name S1/S2 speakers right from Today** — open to-dos tied to an unnamed speaker now offer a one-click **Name S1** popover right on Today with their transcript quote and one-tap calendar/remembered-voice suggestions, updating every matching to-do and summary immediately without leaving the screen.
 - **🪪 Suggest names works with every local engine & instant 1:1 calendar matches** — **Suggest names** now runs on your chosen engine (Built-in MLX, Ollama, or Apple Intelligence) instead of requiring Apple Intelligence, and in 1:1 meetings with a single unnamed speaker and calendar attendee it suggests the match instantly without even calling a model.

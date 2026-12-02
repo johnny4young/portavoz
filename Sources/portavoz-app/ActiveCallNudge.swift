@@ -13,31 +13,26 @@ enum ActiveCallNudgePreferences {
 
 enum ActiveCallCalendarMatcher {
     /// Matches a non-all-day calendar event that is actively underway or
-    /// starting within `toleranceMinutes` (default 10 min), preferring an
-    /// in-progress event over an upcoming one.
+    /// starting within `toleranceMinutes` (default 5 min), preferring an
+    /// in-progress event and never linking to an already-ended meeting.
     static func matchingEvent(
         in events: [UpcomingEvent],
         at now: Date,
-        toleranceMinutes: Double = 10
+        toleranceMinutes: Double = 5
     ) -> UpcomingEvent? {
-        let lead = toleranceMinutes * 60
         let defaultDuration: TimeInterval = 60 * 60
-        let allDayThreshold: TimeInterval = 23 * 3_600
-        let eligible = events.compactMap { event -> (event: UpcomingEvent, inProgress: Bool)? in
-            let effectiveEnd = event.endDate ?? event.startDate.addingTimeInterval(defaultDuration)
-            guard effectiveEnd.timeIntervalSince(event.startDate) < allDayThreshold else { return nil }
-            let windowStart = event.startDate.addingTimeInterval(-lead)
-            guard now >= windowStart && now <= effectiveEnd else { return nil }
-            return (event, now >= event.startDate)
+        let candidates = events.map { event in
+            CalendarEventMatchPolicy.Candidate(
+                startDate: event.startDate,
+                endDate: event.endDate ?? event.startDate.addingTimeInterval(defaultDuration),
+                value: event)
         }
-        if let ongoing = eligible.filter(\.inProgress).min(by: {
-            abs($0.event.startDate.timeIntervalSince(now)) < abs($1.event.startDate.timeIntervalSince(now))
-        }) {
-            return ongoing.event
-        }
-        return eligible.min(by: {
-            abs($0.event.startDate.timeIntervalSince(now)) < abs($1.event.startDate.timeIntervalSince(now))
-        })?.event
+        return CalendarEventMatchPolicy.matchingValues(
+            in: candidates,
+            at: now,
+            leadGrace: max(0, toleranceMinutes * 60),
+            trailGrace: 0
+        ).first
     }
 }
 
