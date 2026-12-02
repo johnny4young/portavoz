@@ -56,8 +56,9 @@ final class RecordingHUDController {
     /// from the remembered anchor without overwriting it.
     private func observe(_ panel: NSPanel) {
         let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: .floatingPanelDragEnded, object: panel, queue: .main) {
-            [weak self] _ in
+        observers.append(center.addObserver(
+            forName: .floatingPanelDragEnded, object: panel, queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated { self?.rememberDrop() }
         })
         observers.append(center.addObserver(
