@@ -39,7 +39,7 @@ final class AppPostCaptureProcessingCapabilities:
                 hints: hints,
                 channel: channel)
         }
-        return result.applying(corrections)
+        return await result.applyingLearnedCorrections(corrections)
     }
 
     func currentPostCaptureVoiceprint() async -> Voiceprint? {

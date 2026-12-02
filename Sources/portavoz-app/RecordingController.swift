@@ -780,7 +780,8 @@ extension RecordingController {
             },
             companionTerminalRuns: companionTerminalRuns,
             capture: pending.capture,
-            voiceprint: pending.voiceprint))
+            voiceprint: pending.voiceprint,
+            vocabularyCorrections: LearnedVocabularyStore.load()))
         applyStopRecordingResult(result, services: services)
     }
 
