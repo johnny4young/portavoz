@@ -78,15 +78,40 @@ public enum AudioProcessCatalog {
             .map(\.pid)
     }
 
-    /// Pure matcher kept internal for deterministic tests. A helper's bundle
-    /// ID must be the exact app ID or a dot-delimited child — a merely similar
-    /// prefix (`com.example.MeetingEvil`) is not accepted.
-    static func bundleID(_ candidate: String, belongsToAnyOf allowed: Set<String>) -> Bool {
+    /// Resolves `candidate` to its matching parent bundle ID in `allowed`.
+    /// Accepts an exact match, a dot-delimited child (`.helper`), or a
+    /// delimited `-helper` / `_helper` suffix — never a lookalike prefix
+    /// (`com.example.MeetingEvil` or `com.example.Meeting-helperspy`).
+    public static func canonicalBundleID(
+        for candidate: String,
+        in allowed: Set<String>
+    ) -> String? {
         let value = candidate.lowercased()
-        return allowed.contains { bundleID in
+        return allowed.first { bundleID in
             let root = bundleID.lowercased()
-            return value == root || value.hasPrefix(root + ".")
+            if value == root || value.hasPrefix(root + ".") {
+                return true
+            }
+            return hasHelperSuffix(value, root: root)
         }
+    }
+
+    /// Pure matcher kept internal for deterministic tests.
+    static func bundleID(_ candidate: String, belongsToAnyOf allowed: Set<String>) -> Bool {
+        canonicalBundleID(for: candidate, in: allowed) != nil
+    }
+
+    private static func hasHelperSuffix(_ value: String, root: String) -> Bool {
+        for separator in ["-helper", "_helper"] {
+            let prefix = root + separator
+            guard value.hasPrefix(prefix) else { continue }
+            if value.count == prefix.count { return true }
+            let next = value[value.index(value.startIndex, offsetBy: prefix.count)]
+            if next == "." || next == "-" || next == "_" {
+                return true
+            }
+        }
+        return false
     }
 
     private static func isRunningProperty(
