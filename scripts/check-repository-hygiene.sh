@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-node --test scripts/ci_time_*.test.mjs scripts/repository_hygiene.test.mjs scripts/dictation_ratchet.test.mjs
+node --test scripts/ci_time_*.test.mjs scripts/repository_hygiene.test.mjs scripts/mlx_metallib.test.mjs scripts/dictation_ratchet.test.mjs
 
 failures=0
 
@@ -123,6 +123,7 @@ for probe in "${ignore_probes[@]}"; do
 done
 
 bash -n scripts/make-app.sh
+bash -n scripts/build-mlx-metallib.sh
 bash -n scripts/make-release.sh
 bash -n scripts/make-production-sync-qualification-app.sh
 bash -n scripts/verify-cloudkit-capabilities.sh

@@ -8,6 +8,9 @@
 #   scripts/make-app.sh --release                    # release build
 #   scripts/make-app.sh --version 0.1.0 --build 123  # stamp Info.plist
 #   open dist/Portavoz.app
+#
+# PORTAVOZ_SCRATCH sets the SwiftPM scratch path (default .build, relative to
+# the repository) and PORTAVOZ_SWIFT_JOBS caps the build's parallel jobs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -63,8 +66,25 @@ while [[ $# -gt 0 ]]; do
 done
 
 echo "Building portavoz-app ($CONFIG, version $VERSION build $BUILD)…"
-swift build --product portavoz-app -c "$CONFIG"
-BIN_DIR="$(swift build --show-bin-path -c "$CONFIG")"
+# Each Xcode picks its own default build system; Xcode 27's Swift Build
+# compiles mlx-swift's Metal sources and misses the separately installed Metal
+# Toolchain. The native one never compiles Metal: build-mlx-metallib.sh does.
+SWIFT_BUILD_FLAGS=(-c "$CONFIG")
+# Captured first: `grep -q` closing the pipe early would fail it under pipefail.
+SWIFT_BUILD_HELP="$(swift build --help 2>/dev/null || true)"
+if grep -qw native <<< "$SWIFT_BUILD_HELP"; then
+  SWIFT_BUILD_FLAGS+=(--build-system native)
+else
+  echo "warning: this Swift toolchain has no native build system; using its default." >&2
+fi
+if [[ -n "${PORTAVOZ_SCRATCH:-}" ]]; then
+  SWIFT_BUILD_FLAGS+=(--scratch-path "$PORTAVOZ_SCRATCH")
+fi
+if [[ -n "${PORTAVOZ_SWIFT_JOBS:-}" ]]; then
+  SWIFT_BUILD_FLAGS+=(--jobs "$PORTAVOZ_SWIFT_JOBS")
+fi
+swift build --product portavoz-app "${SWIFT_BUILD_FLAGS[@]}"
+BIN_DIR="$(swift build --show-bin-path "${SWIFT_BUILD_FLAGS[@]}")"
 BIN="$BIN_DIR/portavoz-app"
 
 # Ad-hoc by default; export PORTAVOZ_SIGN_IDENTITY="Developer ID Application: …"
@@ -134,10 +154,13 @@ cp -R "$QUESTION_BUNDLE" "$APP/Contents/Resources/"
 # MLX Metal kernels (D32): SwiftPM cannot compile Metal shaders, so the
 # compiled metallib comes from a cached one-time xcodebuild pass. Without
 # the bundle inside Resources the embedded summarizer cannot initialize
-# Metal at runtime. If the cache cannot be built (no Metal Toolchain) the
-# app still ships — only the Built-in engine is unavailable.
-if scripts/build-mlx-metallib.sh; then
-  cp -R .build/mlx/mlx-swift_Cmlx.bundle "$APP/Contents/Resources/"
+# Metal at runtime. A release refuses to ship without a valid metallib; a debug
+# build continues with only the Built-in engine unavailable.
+if MLX_BUNDLE="$(scripts/build-mlx-metallib.sh)"; then
+  cp -R "$MLX_BUNDLE" "$APP/Contents/Resources/"
+elif [[ "$CONFIG" == release ]]; then
+  echo "error: a release needs a valid MLX metallib; fix the error above and rebuild." >&2
+  exit 69
 else
   echo "warning: shipping without the MLX metallib — Built-in engine disabled." >&2
 fi

@@ -24231,3 +24231,34 @@ required, and `#1192`, `#1202` and `#1168` change decoding at window seams. The
 owner runs that comparison on real recordings; GAPS tracks it, and no fork-era
 WER, latency or DER figure counts as 0.18.5 qualification until then.
 
+
+## D693 — `make-app.sh` pins SwiftPM's native build system and validates the MLX metallib
+
+**Context:** each Xcode picks its own default SwiftPM build system. Xcode 27's
+Swift Build compiles `mlx-swift`'s Cmlx Metal sources through
+`XcodeDefault.xctoolchain/usr/bin/metal`, which the separately installed Metal
+Toolchain does not provide, so `make install` failed although the bundle never
+uses a SwiftPM-built metallib (D32). The metallib cache was keyed only by the
+`mlx-swift` version string and never inspected: a cache from an older checkout
+without the `gated_delta` kernels shipped, and Qwen3.5 summaries crashed with
+"Unable to load function gated_delta_fused_chunk_float_…".
+
+**Decision:** (1) `make-app.sh` passes `--build-system native` to both of its
+`swift build` calls whenever the toolchain still lists it; `PORTAVOZ_SCRATCH`
+and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path (which also holds the
+metallib cache) and the job count. (2) `scripts/build-mlx-metallib.sh` seeds the
+generated workspace with `Package.resolved` for its xcodebuild pass, rejects a
+compiled checkout at any other revision, keys the cache by version, revision
+and a hash of the Metal shaders and headers xcodebuild compiled, and checks on
+every build and reuse that `default.metallib` holds `REQUIRED_KERNELS`
+(`gated_delta_fused_chunk`, `seq_gated_delta`, `sdpa_vector`,
+`steel_attention`, `rms`); a cache that fails is rebuilt, a build that fails
+caches nothing. (3) `make-app.sh --release` stops with exit 69 without a valid
+metallib; a debug build keeps the warning and ships with the Built-in engine
+disabled.
+
+**Consequences:** Swift 6.4 marks the native build system deprecated. When a
+toolchain drops it, `make-app.sh` warns and uses the default, which must then
+build the Cmlx Metal sources itself. Release hosts need the Metal Toolchain. A
+new model architecture adds its precompiled kernel families to
+`REQUIRED_KERNELS`. `scripts/mlx_metallib.test.mjs` runs in repository hygiene.
