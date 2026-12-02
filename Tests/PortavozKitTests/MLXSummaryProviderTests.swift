@@ -490,6 +490,40 @@ final class MLXSummaryProviderTests: XCTestCase {
         XCTAssertEqual(draft.actionItems.first?.ownerSpeakerID, speaker.id)
         XCTAssertFalse(draft.actionItemEvidence.isEmpty, "nested action evidence should flatten cleanly")
     }
+
+    func testMLXSpeakerNamerParsesStructuredSuggestionsAndFiltersFabrications() async throws {
+        let directory = URL(fileURLWithPath: "/verified/qwen", isDirectory: true)
+        let runtime = MLXRuntimeClientSpy(response: """
+            <think>Checking speaker labels</think>
+            ```json
+            {
+              "suggestions": [
+                {"label": "S1", "name": "Reinaldo", "evidence": "Hola Reinaldo"},
+                {"label": "S2", "name": "GhostName", "evidence": "invented"}
+              ]
+            }
+            ```
+            """)
+        let meetingID = MeetingID()
+        let me = Speaker(meetingID: meetingID, label: "Me", isMe: true)
+        let s1 = Speaker(meetingID: meetingID, label: "S1")
+        let s2 = Speaker(meetingID: meetingID, label: "S2")
+        let segments = [
+            TranscriptSegment(
+                meetingID: meetingID, speakerID: me.id, channel: .microphone,
+                text: "Hola Reinaldo, comparto pantalla para revisarlo.",
+                startTime: 0, endTime: 5, isFinal: true)
+        ]
+
+        let namer = MLXSpeakerNamer(modelDirectory: directory, runtime: runtime)
+        let results = try await namer.suggestNames(
+            segments: segments,
+            speakers: [me, s1, s2],
+            attendeeCandidates: ["Reinaldo"])
+
+        XCTAssertEqual(results.map(\.label), ["S1"])
+        XCTAssertEqual(results.map(\.name), ["Reinaldo"])
+    }
 }
 
 private actor MLXSequenceRuntimeSpy: MLXSummaryRuntimeClient {

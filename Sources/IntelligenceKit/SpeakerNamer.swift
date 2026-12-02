@@ -96,6 +96,182 @@ public enum NamingExcerpt {
     }
 }
 
+/// Engine-agnostic prompt builder and JSON parser for speaker-name proposals,
+/// shared by embedded MLX and local Ollama providers.
+public enum SpeakerNamePromptCodec {
+    private struct Envelope: Decodable {
+        let suggestions: [Entry]
+    }
+
+    private struct Entry: Decodable {
+        let label: String
+        let name: String
+        let evidence: String?
+    }
+
+    public static func prompt(
+        segments: [TranscriptSegment],
+        speakers: [Speaker],
+        attendeeCandidates: [String] = [],
+        budget: Int = 4_000
+    ) -> (system: String, user: String) {
+        let excerpt = NamingExcerpt.build(
+            segments: segments,
+            speakers: speakers,
+            attendeeCandidates: attendeeCandidates,
+            budget: budget)
+        let schemaNote = """
+            Respond with ONLY a JSON object shaped exactly like:
+            {"suggestions": [{"label": "S1", "name": "Real Name", "evidence": "short quote or attendee"}]}
+            Return {"suggestions": []} when no speaker label is clearly supported.
+            No markdown fences, no commentary.
+            """
+        var user = "Transcript:\n\n\(excerpt)\n\n"
+        if !attendeeCandidates.isEmpty {
+            user +=
+                "Calendar attendees (possible names, not identity proof): "
+                + attendeeCandidates.prefix(12).joined(separator: ", ") + "\n\n"
+        }
+        user += "Suggest only labels supported by the transcript or calendar candidates."
+        return (
+            system: PromptFactory.namingInstructions() + "\n" + schemaNote,
+            user: user
+        )
+    }
+
+    public static func parseProposals(_ raw: String) throws -> [NameSuggestion] {
+        guard let visible = ReasoningEnvelope.visibleText(raw) else {
+            throw IntelligenceError.providerFailed(
+                "the model's reasoning never finished while suggesting speaker names")
+        }
+        let stripped = visible
+            .replacingOccurrences(of: "```json", with: "")
+            .replacingOccurrences(of: "```", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !stripped.isEmpty else { return [] }
+
+        var candidates = [stripped]
+        if let first = stripped.firstIndex(of: "{"), let last = stripped.lastIndex(of: "}"),
+           first < last {
+            candidates.append(String(stripped[first...last]))
+        }
+        for candidate in candidates {
+            let unescaped = candidate.replacingOccurrences(of: "\\'", with: "'")
+            let repaired = OpenAICompatibleSummaryProvider.repairJSONStructure(unescaped)
+            for text in [candidate, unescaped, repaired] {
+                guard let data = text.data(using: .utf8) else { continue }
+                if let envelope = try? JSONDecoder().decode(Envelope.self, from: data) {
+                    return envelope.suggestions.map {
+                        NameSuggestion(label: $0.label, name: $0.name, evidence: $0.evidence ?? "")
+                    }
+                }
+                if let entries = try? JSONDecoder().decode([Entry].self, from: data) {
+                    return entries.map {
+                        NameSuggestion(label: $0.label, name: $0.name, evidence: $0.evidence ?? "")
+                    }
+                }
+            }
+        }
+        throw IntelligenceError.providerFailed(
+            "speaker name suggestions did not return valid JSON")
+    }
+}
+
+/// Suggests speaker names using the active embedded MLX model via the shared
+/// MLX runtime client, reusing `NameSuggestionFilter` for verification.
+public struct MLXSpeakerNamer: Sendable {
+    private let modelDirectory: URL
+    private let priority: IntelligenceScheduler.Priority
+    private let runtime: any MLXSummaryRuntimeClient
+
+    public init(
+        modelDirectory: URL,
+        priority: IntelligenceScheduler.Priority = .interactive,
+        runtime: any MLXSummaryRuntimeClient
+    ) {
+        self.modelDirectory = modelDirectory
+        self.priority = priority
+        self.runtime = runtime
+    }
+
+    public func suggestNames(
+        segments: [TranscriptSegment],
+        speakers: [Speaker],
+        attendeeCandidates: [String] = []
+    ) async throws -> [NameSuggestion] {
+        let unnamed = Set(
+            speakers.filter { !$0.isMe && $0.displayName == nil }.map(\.label))
+        guard !unnamed.isEmpty else { return [] }
+
+        let prompt = SpeakerNamePromptCodec.prompt(
+            segments: segments,
+            speakers: speakers,
+            attendeeCandidates: attendeeCandidates)
+        let raw = try await IntelligenceScheduler.mlx.run(priority) {
+            try await runtime.respond(
+                system: prompt.system,
+                user: prompt.user,
+                directory: modelDirectory)
+        }
+        let parsed = try SpeakerNamePromptCodec.parseProposals(raw)
+        let transcript = TranscriptFormatter.format(segments: segments, speakers: speakers)
+        return NameSuggestionFilter.validSuggestions(
+            parsed,
+            transcript: transcript,
+            unnamedLabels: unnamed,
+            attendeeCandidates: attendeeCandidates)
+    }
+}
+
+/// Suggests speaker names using an OpenAI-compatible local endpoint (Ollama).
+public struct OpenAICompatibleSpeakerNamer: Sendable {
+    private let client: OpenAICompatibleSummaryClient
+
+    public init(
+        endpoint: URL,
+        model: String,
+        apiKey: String,
+        gateway: any DataEgressGateway,
+        consentSource: DataEgressConsentSource = .summaryEngineSettings,
+        requestTimeout: TimeInterval = 60
+    ) {
+        client = OpenAICompatibleSummaryClient(
+            endpoint: endpoint,
+            model: model,
+            apiKey: apiKey,
+            gateway: gateway,
+            consentSource: consentSource,
+            requestTimeout: requestTimeout)
+    }
+
+    public func suggestNames(
+        segments: [TranscriptSegment],
+        speakers: [Speaker],
+        attendeeCandidates: [String] = [],
+        meetingID: MeetingID
+    ) async throws -> [NameSuggestion] {
+        let unnamed = Set(
+            speakers.filter { !$0.isMe && $0.displayName == nil }.map(\.label))
+        guard !unnamed.isEmpty else { return [] }
+
+        let prompt = SpeakerNamePromptCodec.prompt(
+            segments: segments,
+            speakers: speakers,
+            attendeeCandidates: attendeeCandidates)
+        let raw = try await client.completeSummary(
+            system: prompt.system,
+            user: prompt.user,
+            meetingID: meetingID)
+        let parsed = try SpeakerNamePromptCodec.parseProposals(raw)
+        let transcript = TranscriptFormatter.format(segments: segments, speakers: speakers)
+        return NameSuggestionFilter.validSuggestions(
+            parsed,
+            transcript: transcript,
+            unnamedLabels: unnamed,
+            attendeeCandidates: attendeeCandidates)
+    }
+}
+
 #if canImport(FoundationModels)
 import FoundationModels
 

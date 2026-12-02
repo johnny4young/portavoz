@@ -107,6 +107,14 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         guard !unnamedLabels.isEmpty else { return [] }
 
         let attendeeCandidates = await candidates.names(around: detail.meeting.startedAt)
+        let takenNames = detail.speakers.compactMap(\.displayName)
+        if let oneOnOne = Self.deterministicOneOnOneSuggestion(
+            unnamedLabels: unnamedLabels,
+            attendeeCandidates: attendeeCandidates,
+            ownerName: request.ownerName,
+            takenNames: takenNames) {
+            return [oneOnOne]
+        }
         let proposals = try await proposer.proposeNames(
             segments: detail.segments,
             speakers: detail.speakers,
@@ -117,7 +125,42 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             unnamedLabels: unnamedLabels,
             attendeeCandidates: attendeeCandidates,
             ownerName: request.ownerName,
-            takenNames: detail.speakers.compactMap(\.displayName))
+            takenNames: takenNames)
+    }
+
+    /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is
+    /// unnamed and the overlapping calendar event names exactly one eligible
+    /// non-owner, non-taken attendee, return it as a reviewable suggestion
+    /// without invoking any LLM.
+    public static func deterministicOneOnOneSuggestion(
+        unnamedLabels: Set<String>,
+        attendeeCandidates: [String],
+        ownerName: String? = nil,
+        takenNames: [String] = []
+    ) -> MeetingNameSuggestion? {
+        guard unnamedLabels.count == 1, let onlyLabel = unnamedLabels.first else {
+            return nil
+        }
+        let taken = Set(takenNames.compactMap {
+            PersonAliasNormalizer.displayName($0).map(nameKey)
+        })
+        var seenKeys: Set<String> = []
+        var eligible: [String] = []
+        for raw in attendeeCandidates {
+            guard let name = PersonAliasNormalizer.displayName(raw) else { continue }
+            let key = nameKey(name)
+            guard !taken.contains(key),
+                  !isOwnerAddressed(name, owner: ownerName),
+                  seenKeys.insert(key).inserted
+            else { continue }
+            eligible.append(name)
+        }
+        guard eligible.count == 1 else { return nil }
+        let onlyAttendee = eligible[0]
+        return MeetingNameSuggestion(
+            label: onlyLabel,
+            name: onlyAttendee,
+            evidence: .calendarCandidate(onlyAttendee))
     }
 
     static func verified(
