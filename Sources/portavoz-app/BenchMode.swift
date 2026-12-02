@@ -420,7 +420,7 @@ extension BenchMode {
         services: AppServices
     ) async throws -> RegenerateSummaryRequest {
         guard await services.modelLifecycle.installation(
-            for: ModelCatalog.mlxQwen35,
+            for: services.selectedMLXDescriptor,
             forceVerification: true) != nil
         else {
             throw BenchSummaryResourceError.modelsNotReady

@@ -29,7 +29,7 @@ struct AppLocalSummaryProviderProbe: LocalSummaryProviderProbing {
         // Automation must not inherit the host's models, RAM or disk pressure.
         if usesTemporaryStore {
             return LocalSummaryProviderProfile(
-                memoryGB: 16, freeDiskGB: 100,
+                memoryGB: AppModelMemoryCapacity.disposableAutomation.wholeGiB, freeDiskGB: 100,
                 appleOnDeviceAvailable: appleOnDeviceAvailable, ollama: .unavailable)
         }
         return LocalSummaryProviderProfile(
@@ -38,10 +38,8 @@ struct AppLocalSummaryProviderProbe: LocalSummaryProviderProbing {
     }
 
     private static func probeFreeDiskGB() -> Int {
-        let free = try? URL(fileURLWithPath: NSHomeDirectory())
-            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            .volumeAvailableCapacityForImportantUsage
-        return Int((free ?? 0) / 1_000_000_000)
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        return Int((AppVolumeCapacity.availableBytes(at: home) ?? 0) / 1_000_000_000)
     }
 
     private static func probeOllama() async -> LocalOllamaAvailability {

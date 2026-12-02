@@ -137,6 +137,10 @@ public actor ModelStore {
         }
     }
 
+    /// Room the shared store keeps free beyond a download; a pre-check with the
+    /// same margin refuses what the install itself would refuse.
+    public static let freeSpaceMarginBytes: Int64 = 64 << 20
+
     private let backing: Result<LocalModelStore, Error>
     /// The same store with no network, so adopting a legacy install can only place files.
     private let adopter: LocalModelStore?

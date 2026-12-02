@@ -15,6 +15,15 @@ public struct MLXSummaryProfile: Identifiable, Equatable, Sendable {
     public var minimumRAMGB: Int { descriptor.minimumRAMGB }
     public var totalSizeBytes: Int { descriptor.totalSizeBytes }
 
+    /// Weights above two thirds of physical memory leave too little for
+    /// macOS, capture and the KV cache. Unknown memory (0) never blocks.
+    public static let maximumWeightsShareOfMemory = 2.0 / 3.0
+
+    public func fitsMemory(physicalMemoryBytes: UInt64) -> Bool {
+        guard physicalMemoryBytes > 0 else { return true }
+        return Double(totalSizeBytes) <= Double(physicalMemoryBytes) * Self.maximumWeightsShareOfMemory
+    }
+
     public init(
         descriptor: ModelDescriptor,
         accessibilitySuffix: String,
@@ -39,17 +48,17 @@ extension ModelCatalog {
         MLXSummaryProfile(
             descriptor: mlxQwen35,
             accessibilitySuffix: "compact",
-            titleKey: "Compact",
+            titleKey: "Compact (8 GB+)",
             modelLabel: "Qwen3.5 4B"),
         MLXSummaryProfile(
             descriptor: mlxQwen35NineB,
             accessibilitySuffix: "balanced",
-            titleKey: "Balanced",
+            titleKey: "Balanced (16 GB+)",
             modelLabel: "Qwen3.5 9B"),
         MLXSummaryProfile(
             descriptor: mlxGemma4TwentySixB,
             accessibilitySuffix: "pro-24",
-            titleKey: "Large (24 GB)",
+            titleKey: "Large (24 GB+)",
             modelLabel: "Gemma 4 26B MoE"),
         MLXSummaryProfile(
             descriptor: mlxQwen35ThirtyFiveB,
@@ -64,13 +73,11 @@ extension ModelCatalog {
         mlxQwen3
     ]
 
-    /// Resolves a stored profile ID back to its descriptor, falling back to
-    /// Compact (`Qwen3.5 4B`) so upgrades and unknown keys never break.
-    public static func mlxSummaryProfile(id: String?) -> MLXSummaryProfile {
-        guard let id, !id.isEmpty,
-              let match = mlxSummaryProfiles.first(where: { $0.id == id })
-        else { return mlxSummaryProfiles[0] }
-        return match
+    /// Resolves a stored profile ID; unknown or retired IDs resolve to nil so
+    /// callers render their own effective fallback instead of a fixed tier.
+    public static func mlxSummaryProfile(id: String?) -> MLXSummaryProfile? {
+        guard let id, !id.isEmpty else { return nil }
+        return mlxSummaryProfiles.first(where: { $0.id == id })
     }
 
     /// Best-fit embedded MLX profile for a Mac's unified memory capacity.
