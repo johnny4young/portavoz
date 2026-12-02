@@ -6470,16 +6470,17 @@ not the vendor download-capable loader. Missing artifacts fail locally; an optio
 CTC head outside the curated graph is rejected before loading. Synchronous CoreML
 loading explicitly runs off the caller's actor. Models and compute units are unchanged.
 
-The Swift package requires the reviewed FluidAudio fork revision
-`dbed9acbaaefcdeb0d17fd3a94e92a0319488069`, based on upstream
-`4ce08d26c9eb7f129e104fbe54da430ed8f5d4f1`. On top it resets the final re-decode after
-token-empty windows and reuses one reset `AudioConverter` while the formats match;
-resampling uses the SDK's default medium mastering quality.
+The Swift package requires the reviewed upstream FluidAudio release `0.18.5`
+(`84f3724aa6fd7b53cb90360270acdf0276665fb4`), which carries both upstreamed fixes
+(fresh final re-decode after token-empty windows and `AudioConverter` reuse)
+plus TDT top-K output backing and RNNT decoder tensor reuse; resampling uses the
+SDK's default medium mastering quality.
 Swift 6.2 dependency traits retain ASR/VAD and Diarizer while excluding unused
 TTS resources and NeMo linkage; the macOS 26/iOS 26 deployment floors and
 curated model artifacts are unchanged.
 The decision ledger owns every immutable dependency admission; `docs/GAPS.md`
-tracks temporary-fork maintenance and unqualified upstream behavior. No floating
+tracks unqualified upstream behavior (including any future embedding-model switch
+that could affect `voice-gallery.enc`). No floating
 branch or unrelated package refresh can admit another SDK. Vendor types enter
 production only through the reviewed transcription and diarization adapters:
 `ParakeetEngine`, `ParakeetSegmentMapper`,

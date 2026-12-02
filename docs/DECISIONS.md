@@ -24202,3 +24202,26 @@ the cast, health, search and summaries follow the existing correction lineage
 time. Lines under a structural correction keep their speaker. "Me" is never
 merged in either direction.
 
+## D692 — Retire the temporary FluidAudio fork and pin upstream `0.18.5`
+
+Both changes the temporary fork carried over upstream `main` in D642 have now
+shipped in upstream `FluidInference/FluidAudio` release `0.18.5`
+(`84f3724aa6fd7b53cb90360270acdf0276665fb4`):
+
+- `#1164` (`af67bf1c51`): re-decode the final streaming window fresh after
+  token-empty opening windows.
+- `#1165` (`3ecbf6b3a0`): reuse `AudioConverter`'s `AVAudioConverter` across
+  matching-format calls.
+
+Upstream `0.18.5` also brings TDT joint top-K output backing (`#1168`), RNNT
+decoder tensor reuse (`#1174`), fresh first-emitting window decode (`#1192`),
+and streaming seam word-end fixes (`#1202`), while preserving the exact
+`SlidingWindowTokenUpdate` contract and `traits: ["Diarizer"]` exclusion of
+unused TTS resources and NeMo linkage.
+
+Curated speech and diarization model artifacts (including the 256-dim WeSpeaker
+embeddings stored in `voice-gallery.enc`), the 0.45 clustering threshold, and
+the macOS 26/iOS 26 deployment floors stay unchanged. Any future evaluation of
+alternative speaker embeddings (such as CAM++ `_v2`) must remain opt-in or ship
+an explicit gallery migration so remembered voices are never silently invalidated.
+
