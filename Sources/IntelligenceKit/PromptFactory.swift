@@ -103,8 +103,9 @@ public enum PromptFactory {
                 + "in the same order; keep its bullets empty when nothing applies.")
         lines.append(languageDirective(targetLanguage: targetLanguage, glossary: glossary))
         lines.append(
-            "Speakers are labeled in the transcript (\"Me\" is the user running this app; "
-                + "always refer to them as \"Me\" or their name, never \"the device owner\"). "
+            "Speakers are labeled in the transcript. Refer to each speaker only by their exact "
+                + "label (such as \"Me\" or \"S1\") or a name stated in the material; never "
+                + "describe or explain a label. "
                 + "Attribute decisions and commitments to those labels. "
                 + "For an action owner, use only an exact speaker label present in the material; "
                 + "never promote a person's name merely mentioned inside speech into an owner. "

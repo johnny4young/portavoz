@@ -207,69 +207,6 @@ public enum SummaryRegenerationResult: Equatable, Sendable {
     case generationFailed(SummaryRegenerationFailurePresentation)
 }
 
-/// Content-free diagnostic category recorded on failed or cancelled summary
-/// runs so support logs and run history identify why generation failed without
-/// ever storing transcript or model output text.
-public enum SummaryGenerationFailureCategory: String, Equatable, Sendable {
-    case cancelled
-    case notPrepared = "not_prepared"
-    case modelUnavailable = "model_unavailable"
-    case repetitionLoop = "repetition_loop"
-    case reasoningUnfinished = "reasoning_unfinished"
-    case contextOverflow = "context_overflow"
-    case unterminated
-    case jsonDecode = "json_decode"
-    case providerFailed = "provider_failed"
-    case unknown
-
-    public static func classify(_ error: any Error) -> SummaryGenerationFailureCategory {
-        if error is CancellationError { return .cancelled }
-        if error is MLXSummaryRuntimeError { return .notPrepared }
-        if let intelligenceError = error as? IntelligenceError {
-            switch intelligenceError {
-            case .modelUnavailable:
-                return .modelUnavailable
-            case .providerFailed(let reason):
-                let lower = reason.lowercased()
-                if lower.contains("repetition loop") { return .repetitionLoop }
-                if lower.contains("reasoning never finished") { return .reasoningUnfinished }
-                if lower.contains("too long for the model") || lower.contains("context") {
-                    return .contextOverflow
-                }
-                if lower.contains("unterminated") { return .unterminated }
-                if lower.contains("expected json shape") || lower.contains("decoder:") {
-                    return .jsonDecode
-                }
-                return .providerFailed
-            }
-        }
-        return .unknown
-    }
-}
-
-/// Content-free failure observation emitted to the app's structured logger.
-public struct SummaryGenerationFailureEvent: Equatable, Sendable {
-    public let providerID: String
-    public let modelID: String
-    public let detail: SummaryDetail
-    public let durationMilliseconds: Int
-    public let category: SummaryGenerationFailureCategory
-
-    public init(
-        providerID: String,
-        modelID: String,
-        detail: SummaryDetail,
-        durationMilliseconds: Int,
-        category: SummaryGenerationFailureCategory
-    ) {
-        self.providerID = providerID
-        self.modelID = modelID
-        self.detail = detail
-        self.durationMilliseconds = durationMilliseconds
-        self.category = category
-    }
-}
-
 /// Rebuilds one summary while preserving provider overrides, notes, glossary,
 /// Apple fingerprint reuse, translation pivot, and released failure behavior.
 public struct RegenerateSummary: ApplicationUseCase {
@@ -453,16 +390,16 @@ public struct RegenerateSummary: ApplicationUseCase {
     ) async {
         let finishedAt = now()
         let category = SummaryGenerationFailureCategory.classify(error)
-        let durationMs = max(0, Int((finishedAt.timeIntervalSince(attempt.startedAt) * 1_000).rounded()))
         onFailure?(SummaryGenerationFailureEvent(
             providerID: attempt.providerID,
             modelID: attempt.modelID,
             detail: attempt.request.detail,
-            durationMilliseconds: durationMs,
+            startedAt: attempt.startedAt,
+            finishedAt: finishedAt,
             category: category))
         let run = generationRun(
             attempt: attempt,
-            outcome: error is CancellationError ? .cancelled : .failed,
+            outcome: category == .cancelled ? .cancelled : .failed,
             draft: nil,
             failureCategory: category,
             finishedAt: finishedAt)

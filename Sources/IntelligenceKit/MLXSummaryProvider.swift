@@ -61,33 +61,44 @@ public struct MLXSummaryProvider: SummaryProvider {
             perNoteLimit: OpenAICompatibleSummaryProvider.localPerNoteLimit,
             budget: notesBudget)
         let materialBudget = max(500, contextCharacterBudget - effectiveNotes.count)
-        let material = try await preparedMaterial(for: request, budget: materialBudget)
+        let tuning = MLXGenerationTuning.structuredSummary(detail: request.detail)
+        let material = try await preparedMaterial(for: request, budget: materialBudget, tuning: tuning)
         let prompt = OpenAICompatibleSummaryProvider.prompt(
             for: request,
             materialText: material,
             notesBudget: notesBudget,
             perNoteLimit: OpenAICompatibleSummaryProvider.localPerNoteLimit)
-        let content = try await respond(system: prompt.system, user: prompt.user)
+        let content = try await respond(system: prompt.system, user: prompt.user, tuning: tuning)
         let structured = try await parseOrRepairStructured(
             content: content,
             system: prompt.system,
-            targetLanguage: request.targetLanguage)
+            targetLanguage: request.targetLanguage,
+            tuning: tuning)
         var draft = structured.draft(for: request)
         draft.fingerprint = SummaryFingerprint.compute(
             request: request, providerID: providerID)
         return draft
     }
 
-    private func respond(system: String, user: String) async throws -> String {
+    private func respond(
+        system: String,
+        user: String,
+        tuning: MLXGenerationTuning
+    ) async throws -> String {
         try await IntelligenceScheduler.mlx.run(priority) {
             try await runtime.respond(
                 system: system,
                 user: user,
-                directory: modelDirectory)
+                directory: modelDirectory,
+                tuning: tuning)
         }
     }
 
-    private func preparedMaterial(for request: SummaryRequest, budget: Int) async throws -> String {
+    private func preparedMaterial(
+        for request: SummaryRequest,
+        budget: Int,
+        tuning: MLXGenerationTuning
+    ) async throws -> String {
         let transcript = TranscriptFormatter.formatWithEvidence(
             segments: request.segments, speakers: request.speakers).text
         guard transcript.count > budget else { return transcript }
@@ -106,13 +117,13 @@ public struct MLXSummaryProvider: SummaryProvider {
                 let raw = try await respond(
                     system: mapSystem,
                     user: PromptFactory.notesPrompt(
-                        chunk: chunk, index: index, total: chunks.count))
+                        chunk: chunk, index: index, total: chunks.count),
+                    tuning: tuning)
                 guard let visible = ReasoningEnvelope.visibleText(raw)?
                     .trimmingCharacters(in: .whitespacesAndNewlines),
                     !visible.isEmpty
                 else {
-                    throw IntelligenceError.providerFailed(
-                        "the model's reasoning never finished while condensing a transcript excerpt")
+                    throw SummaryGenerationError.reasoningUnfinished
                 }
                 notes.append(visible)
             }
@@ -121,8 +132,7 @@ public struct MLXSummaryProvider: SummaryProvider {
             current = combined
         }
         guard current.count <= budget else {
-            throw IntelligenceError.providerFailed(
-                "the transcript is still too long for the model's context after condensing")
+            throw SummaryGenerationError.contextOverflow
         }
         return current
     }
@@ -130,7 +140,8 @@ public struct MLXSummaryProvider: SummaryProvider {
     private func parseOrRepairStructured(
         content: String,
         system: String,
-        targetLanguage: String
+        targetLanguage: String,
+        tuning: MLXGenerationTuning
     ) async throws -> StructuredSummary {
         do {
             return try OpenAICompatibleSummaryProvider.parseStructured(content)
@@ -159,7 +170,7 @@ public struct MLXSummaryProvider: SummaryProvider {
 
                 Remember: write the entire JSON content in \(languageName).
                 """
-            let repaired = try await respond(system: system, user: repairPrompt)
+            let repaired = try await respond(system: system, user: repairPrompt, tuning: tuning)
             return try OpenAICompatibleSummaryProvider.parseStructured(repaired)
         }
     }
@@ -171,15 +182,27 @@ public protocol MLXSummaryRuntimeClient: Sendable {
     func respond(
         system: String,
         user: String,
-        directory: URL
+        directory: URL,
+        tuning: MLXGenerationTuning
     ) async throws -> String
+}
+
+extension MLXSummaryRuntimeClient {
+    /// Free-text features (Ask, Apuntador, speaker names) keep the general profile.
+    public func respond(
+        system: String,
+        user: String,
+        directory: URL
+    ) async throws -> String {
+        try await respond(system: system, user: user, directory: directory, tuning: .general)
+    }
 }
 
 public enum MLXSummaryRuntimeError: Error, Equatable, Sendable {
     case notPrepared
 }
 
-/// Pure, streaming repetition-loop detector shared across all MLX models.
+/// Pure, streaming repetition-loop detector shared by every local generator.
 /// Detects when generation collapses into repeating any trailing phrase of
 /// `minPeriod...maxPeriod` UTF-8 bytes `requiredRepetitions` consecutive times
 /// so a stalled model aborts in seconds instead of burning the token budget.
@@ -213,11 +236,38 @@ public struct MLXRepetitionLoopDetector: Sendable, Equatable {
 
         for period in minPeriod...upperPeriod {
             guard hasConsecutiveRepeat(period: period, tailCount: count) else { continue }
-            // Ignore pure whitespace padding.
-            let unitStart = count - period
-            if tail[unitStart..<count].contains(where: { $0 > 0x20 }) {
+            if Self.carriesProse(tail[(count - period)..<count]) {
                 return true
             }
+        }
+        return false
+    }
+
+    /// Whole-response check for transports that do not stream.
+    public static func containsLoop(in text: String, chunkLength: Int = 64) -> Bool {
+        var detector = MLXRepetitionLoopDetector()
+        var chunk = ""
+        for character in text {
+            chunk.append(character)
+            guard chunk.utf8.count >= chunkLength else { continue }
+            if detector.appendAndDetectLoop(chunk) { return true }
+            chunk = ""
+        }
+        return detector.appendAndDetectLoop(chunk)
+    }
+
+    /// Consecutive evidence lists (`[["E12"]], `, `[], `) are valid JSON rhythm,
+    /// so a repeated unit counts only with a letter outside an `E#` tag. The
+    /// unit is a rotation of the phrase, so the tag lookahead wraps around.
+    static func carriesProse(_ unit: ArraySlice<UInt8>) -> Bool {
+        let bytes = Array(unit)
+        for (index, byte) in bytes.enumerated() {
+            let folded = byte | 0x20
+            let isLetter = byte >= 0x80 || (folded >= UInt8(ascii: "a") && folded <= UInt8(ascii: "z"))
+            guard isLetter else { continue }
+            let next = bytes[(index + 1) % bytes.count]
+            if byte == UInt8(ascii: "E"), next >= UInt8(ascii: "0"), next <= UInt8(ascii: "9") { continue }
+            return true
         }
         return false
     }
@@ -234,34 +284,52 @@ public struct MLXRepetitionLoopDetector: Sendable, Equatable {
     }
 }
 
-/// Model-agnostic structured-summary sampling profile shared across every
-/// embedded MLX model (small dense and large MoE alike).
+/// Per-call sampling profile. Structured summaries get their own sampling,
+/// cap, loop abort and truncation check; every other MLX feature keeps the
+/// greedy profile it has always used.
 public struct MLXGenerationTuning: Sendable, Equatable {
     public let maxTokens: Int
     public let temperature: Float
     public let topP: Float
     public let topK: Int
-    public let repetitionPenalty: Float
+    public let repetitionPenalty: Float?
     public let repetitionContextSize: Int
-    public let presencePenalty: Float
+    public let presencePenalty: Float?
+    /// Aborts on repetition loops and fails when the token cap cuts the answer.
+    public let requiresCompleteOutput: Bool
 
-    public static let structuredSummary = MLXGenerationTuning(
-        maxTokens: 6_144,
-        temperature: 0.2,
-        topP: 0.85,
-        topK: 20,
-        repetitionPenalty: 1.05,
-        repetitionContextSize: 64,
-        presencePenalty: 0.2)
+    public static let general = MLXGenerationTuning(
+        maxTokens: 16_384,
+        temperature: 0,
+        topP: 1,
+        topK: 0,
+        repetitionPenalty: nil,
+        repetitionContextSize: 20,
+        presencePenalty: nil,
+        requiresCompleteOutput: false)
+
+    /// Model-agnostic profile shared by every embedded model, small dense and large MoE alike.
+    public static func structuredSummary(detail: SummaryDetail) -> MLXGenerationTuning {
+        MLXGenerationTuning(
+            maxTokens: detail.maximumResponseTokens,
+            temperature: 0.2,
+            topP: 0.85,
+            topK: 20,
+            repetitionPenalty: 1.05,
+            repetitionContextSize: 64,
+            presencePenalty: 0.2,
+            requiresCompleteOutput: true)
+    }
 
     public init(
         maxTokens: Int,
         temperature: Float,
         topP: Float,
         topK: Int,
-        repetitionPenalty: Float,
+        repetitionPenalty: Float?,
         repetitionContextSize: Int,
-        presencePenalty: Float
+        presencePenalty: Float?,
+        requiresCompleteOutput: Bool
     ) {
         self.maxTokens = maxTokens
         self.temperature = temperature
@@ -270,6 +338,39 @@ public struct MLXGenerationTuning: Sendable, Equatable {
         self.repetitionPenalty = repetitionPenalty
         self.repetitionContextSize = repetitionContextSize
         self.presencePenalty = presencePenalty
+        self.requiresCompleteOutput = requiresCompleteOutput
+    }
+}
+
+/// Accumulates one generation's chunks and decides its outcome; pure so the
+/// loop and truncation policy is testable without Metal.
+struct MLXGenerationTranscript {
+    let tuning: MLXGenerationTuning
+    private(set) var text = ""
+    private var loopDetector = MLXRepetitionLoopDetector()
+    private var detectedLoop = false
+    private var reachedTokenLimit = false
+
+    init(tuning: MLXGenerationTuning) {
+        self.tuning = tuning
+    }
+
+    /// Returns false once generation should stop.
+    mutating func append(_ chunk: String) -> Bool {
+        text += chunk
+        guard tuning.requiresCompleteOutput, loopDetector.appendAndDetectLoop(chunk) else { return true }
+        detectedLoop = true
+        return false
+    }
+
+    mutating func finish(reachedTokenLimit: Bool) {
+        self.reachedTokenLimit = reachedTokenLimit
+    }
+
+    func result() throws -> String {
+        if detectedLoop { throw SummaryGenerationError.repetitionLoop }
+        if reachedTokenLimit, tuning.requiresCompleteOutput { throw SummaryGenerationError.truncated }
+        return text
     }
 }
 
@@ -279,9 +380,12 @@ public struct MLXGenerationTuning: Sendable, Equatable {
 public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     public init() {}
 
-    public static let maximumResponseTokens = MLXGenerationTuning.structuredSummary.maxTokens
-
-    public func respond(system: String, user: String, directory: URL) async throws -> String {
+    public func respond(
+        system: String,
+        user: String,
+        directory: URL,
+        tuning: MLXGenerationTuning
+    ) async throws -> String {
         throw MLXSummaryRuntimeError.notPrepared
     }
 
@@ -292,7 +396,8 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     public func respondPrepared(
         system: String,
         user: String,
-        directory expectedDirectory: URL
+        directory expectedDirectory: URL,
+        tuning: MLXGenerationTuning
     ) async throws -> String {
         throw MLXSummaryRuntimeError.notPrepared
     }
@@ -307,8 +412,6 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
 /// release without pretending to be application residency evidence.
 public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     public init() {}
-
-    public static let maximumResponseTokens = MLXGenerationTuning.structuredSummary.maxTokens
 
     /// Long enough that "regenerate in the other language" reuses the hot
     /// container, short enough that the RAM comes back promptly.
@@ -326,7 +429,8 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     public func respond(
         system: String,
         user: String,
-        directory newDirectory: URL
+        directory newDirectory: URL,
+        tuning: MLXGenerationTuning
     ) async throws -> String {
         standaloneIdleTask?.cancel()
         standaloneIdleTask = nil
@@ -337,7 +441,8 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
         return try await respondPrepared(
             system: system,
             user: user,
-            directory: newDirectory)
+            directory: newDirectory,
+            tuning: tuning)
     }
 
     /// Loads or reuses the exact verified directory without beginning
@@ -360,7 +465,8 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     public func respondPrepared(
         system: String,
         user: String,
-        directory expectedDirectory: URL
+        directory expectedDirectory: URL,
+        tuning: MLXGenerationTuning
     ) async throws -> String {
         guard let container, directory == expectedDirectory else {
             throw MLXSummaryRuntimeError.notPrepared
@@ -375,7 +481,6 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
                 input: UserInput(
                     chat: [.system(system), .user(user)],
                     additionalContext: ["enable_thinking": false]))
-            let tuning = MLXGenerationTuning.structuredSummary
             var parameters = GenerateParameters(
                 maxTokens: tuning.maxTokens,
                 temperature: tuning.temperature,
@@ -386,36 +491,58 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
                 presencePenalty: tuning.presencePenalty)
             // Balanced chunking, the library default, returned more invalid JSON.
             parameters.prefill.chunking = .remainder
-            let stream = try MLXLMCommon.generate(
+            let (stream, task) = try Self.generation(
                 input: input,
                 parameters: parameters,
                 context: context)
-            var text = ""
-            var loopDetector = MLXRepetitionLoopDetector()
-            var detectedLoop = false
-            for await item in stream {
+            var transcript = MLXGenerationTranscript(tuning: tuning)
+            generation: for await item in stream {
                 switch item {
                 case .chunk(let chunk):
-                    text += chunk
-                    if loopDetector.appendAndDetectLoop(chunk) {
-                        detectedLoop = true
-                        break
-                    }
-                case .reasoning, .info, .toolCall:
-                    continue
+                    guard transcript.append(chunk) else { break generation }
+                case .info(let info):
+                    transcript.finish(reachedTokenLimit: info.stopReason == .length)
                 default:
+                    // Reasoning, tool calls and steering never reach the answer.
                     continue
                 }
-                if detectedLoop { break }
             }
+            // Breaking out leaves the token loop running briefly; waiting keeps
+            // GPU work from outliving this call and overlapping the next one.
+            task?.cancel()
+            await task?.value
             // The stream ends early on cancellation; a partial JSON or answer
             // must surface as cancellation, never parse as a finished result.
             try Task.checkCancellation()
-            if detectedLoop {
-                throw IntelligenceError.providerFailed("repetition loop detected during generation")
-            }
-            return text
+            return try transcript.result()
         }
+    }
+
+    /// Text models get the awaitable task; other model families fall back to
+    /// the library's dispatching `generate`, whose task is not exposed.
+    private static func generation(
+        input: LMInput,
+        parameters: GenerateParameters,
+        context: ModelContext
+    ) throws -> (AsyncStream<Generation>, Task<Void, Never>?) {
+        if context.model is any BlockDiffusionLanguageModel {
+            return (try MLXLMCommon.generate(input: input, parameters: parameters, context: context), nil)
+        }
+        let reasoningPrimed = context.configuration.reasoningConfig.map { config in
+            ReasoningEventEmitter.promptEndsInsideReasoning(
+                promptTokens: input.text.tokens.flattened().asArray(Int.self),
+                config: config,
+                tokenizer: context.tokenizer)
+        } ?? false
+        let iterator = try TokenIterator(input: input, model: context.model, parameters: parameters)
+        let (stream, task) = generateTask(
+            promptTokenCount: input.text.tokens.size,
+            modelConfiguration: context.configuration,
+            tokenizer: context.tokenizer,
+            iterator: iterator,
+            toolCallPolicy: parameters.toolCallPolicy,
+            reasoningPrimedInside: reasoningPrimed)
+        return (stream, task)
     }
 
     /// Drops resident weights but never removes verified model files.

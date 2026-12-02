@@ -41,6 +41,40 @@ enum OpenAICompatibleChatCodec {
     private struct Choice: Decodable {
         let message: ChatCompletionMessage
     }
+    private struct FinishReasonResponse: Decodable {
+        let choices: [FinishReasonChoice]?
+        /// Ollama's native field; its OpenAI-compatible layer reports `finish_reason`.
+        let doneReason: String?
+    }
+    private struct FinishReasonChoice: Decodable {
+        let finishReason: String?
+    }
+
+    /// True for an error body saying the prompt exceeded the model's context
+    /// (OpenAI `context_length_exceeded`, or Ollama/llama.cpp wording). The
+    /// message is only matched, never surfaced, since it can echo the prompt.
+    static func exceedsContext(_ data: Data) -> Bool {
+        guard
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return false }
+        let error = object["error"] as? [String: Any]
+        let identifiers = ["code", "type"].compactMap { error?[$0] as? String }
+        if identifiers.contains("context_length_exceeded") { return true }
+        let message = ((error?["message"] as? String) ?? (object["error"] as? String) ?? "").lowercased()
+        return ["context length", "context window", "maximum context", "exceeds the context"]
+            .contains { message.contains($0) }
+    }
+
+    /// True when the server stopped at the output-token cap.
+    static func stoppedAtTokenLimit(_ data: Data) -> Bool {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let response = try? decoder.decode(FinishReasonResponse.self, from: data) else {
+            return false
+        }
+        let reasons = [response.choices?.first?.finishReason, response.doneReason]
+        return reasons.contains("length")
+    }
 
     static func parseContent(_ data: Data) throws -> String {
         let decoder = JSONDecoder()
@@ -159,7 +193,8 @@ public struct OpenAICompatibleSummaryClient: Sendable {
         system: String,
         user: String,
         meetingID: MeetingID,
-        maxTokens: Int? = nil
+        maxTokens: Int? = nil,
+        reportsSummaryFailures: Bool = false
     ) async throws -> String {
         let networkRequest = try OpenAICompatibleChatCodec.urlRequest(
             endpoint: endpoint,
@@ -180,6 +215,16 @@ public struct OpenAICompatibleSummaryClient: Sendable {
                 providerID: providerLabel,
                 modelID: model))
         let response = try await gateway.perform(networkRequest, metadata: metadata)
+        // Checked before parsing: a cap hit mid-reasoning has no answer to parse.
+        if reportsSummaryFailures {
+            if OpenAICompatibleChatCodec.stoppedAtTokenLimit(response.data) {
+                throw SummaryGenerationError.truncated
+            }
+            if !(200..<300).contains(response.statusCode),
+               OpenAICompatibleChatCodec.exceedsContext(response.data) {
+                throw SummaryGenerationError.contextOverflow
+            }
+        }
         return try OpenAICompatibleChatCodec.responseContent(
             data: response.data,
             statusCode: response.statusCode)

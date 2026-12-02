@@ -74,7 +74,7 @@ public struct StructuredSummary: Codable, Sendable, Equatable {
         overview = try container.decode(String.self, forKey: .overview)
         sections = try container.decode([Section].self, forKey: .sections)
         // Small local models sometimes fold commitments into a section and drop this key.
-        actionItems = (try? container.decodeIfPresent([Item].self, forKey: .actionItems)) ?? []
+        actionItems = Self.decodeActionItems(from: container, forKey: .actionItems)
         overviewEvidence = Self.decodeFlatStringList(from: container, forKey: .overviewEvidence)
     }
 }
@@ -197,15 +197,11 @@ extension StructuredSummary {
         for request: SummaryRequest,
         includeEvidence: Bool = true
     ) -> SummaryDraft {
-        var admitted = sanitizedForRendering()
         let transcriptCorpus = request.segments.map(\.text).joined(separator: " ")
-        let groundedActions = SummaryActionAdmission.admittedItems(
-            admitted.actionItems,
-            sections: admitted.sections,
-            recipe: request.recipe)
-            .compactMap {
-                Self.groundedAction($0, speakers: request.speakers, transcriptCorpus: transcriptCorpus)
-            }
+        var admitted = sanitizedForRendering().replacingPromptLeaks(
+            ownerName: SummaryPromptLeakFilter.ownerName(in: request.speakers),
+            transcript: transcriptCorpus)
+        let groundedActions = admitted.groundedActions(for: request, transcriptCorpus: transcriptCorpus)
         admitted.actionItems = groundedActions.map(\.item)
         admitted.overview = SummaryOverviewAdmission.overview(
             admitted.overview,
@@ -294,11 +290,6 @@ extension StructuredSummary {
         let deadlineText: String?
     }
 
-    private static let genericOwnerPlaceholders: Set<String> = [
-        "team", "everyone", "all", "someone", "tbd", "n/a", "none", "unknown",
-        "equipo", "todos", "alguien", "nadie", "sin asignar", "unassigned"
-    ]
-
     /// Collapses embedded newlines inside bullets, strips leaked inline
     /// `[E#]` / `[T#]` tags from prose (rescuing exact `E#` tags when the
     /// structured evidence field was absent), drops bare tag-only bullets,
@@ -323,12 +314,12 @@ extension StructuredSummary {
                     .filter { !$0.isEmpty }
                     .joined(separator: " ")
                 guard !singleLine.isEmpty else { continue }
-                // Models occasionally emit a bare evidence tag ("E11" or "[E11]")
-                // as its own bullet; fold it onto the preceding bullet instead of rendering it.
-                if let bareTag = Self.bareEvidenceTag(in: singleLine) {
+                // Models occasionally emit bare evidence tags ("E11", "[E11, E12]")
+                // as their own bullet; fold them onto the preceding bullet instead of rendering them.
+                if let bareTags = Self.bareEvidenceTags(in: singleLine) {
                     if !cleanEvidence.isEmpty {
-                        if !cleanEvidence[cleanEvidence.count - 1].contains(bareTag) {
-                            cleanEvidence[cleanEvidence.count - 1].append(bareTag)
+                        for tag in bareTags where !cleanEvidence[cleanEvidence.count - 1].contains(tag) {
+                            cleanEvidence[cleanEvidence.count - 1].append(tag)
                         }
                         rescuedAnyEvidence = true
                     }
@@ -368,17 +359,20 @@ extension StructuredSummary {
     private static let inlineEvidencePattern =
         #"\s*\[(?:\s*[ET]\d+(?:\s*[-–]\s*[ET]?\d+)?\s*(?:,\s*)?)+\]"#
     private static let exactEvidenceTagPattern = #"\bE\d+\b"#
-    private static let bareEvidenceTagPattern = #"^\[?(E\d+)\]?$"#
+    private static let bareEvidenceTagsPattern = #"^\[?\s*E\d+(?:\s*,\s*E\d+)*\s*\]?$"#
 
-    private static func bareEvidenceTag(in text: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: bareEvidenceTagPattern),
-              let match = regex.firstMatch(
-                in: text,
-                range: NSRange(text.startIndex..., in: text)),
-              match.numberOfRanges > 1,
-              let range = Range(match.range(at: 1), in: text)
-        else { return nil }
-        return String(text[range])
+    private static func bareEvidenceTags(in text: String) -> [String]? {
+        guard text.range(of: bareEvidenceTagsPattern, options: .regularExpression) != nil else {
+            return nil
+        }
+        var tags: [String] = []
+        var remainder = text[...]
+        while let range = remainder.range(of: exactEvidenceTagPattern, options: .regularExpression) {
+            let tag = String(remainder[range])
+            if !tags.contains(tag) { tags.append(tag) }
+            remainder = remainder[range.upperBound...]
+        }
+        return tags
     }
 
     private static func strippingInlineEvidenceTags(from text: String) -> (String, [String]) {
@@ -405,13 +399,30 @@ extension StructuredSummary {
                 }
             }
         }
+        // The pattern consumes only the whitespace before each tag, so text
+        // elsewhere (" .NET", "a  b") keeps its spacing.
         let stripped = bracketRegex
             .stringByReplacingMatches(in: text, range: fullRange, withTemplate: "")
-            .replacingOccurrences(of: " .", with: ".")
-            .replacingOccurrences(of: " ,", with: ",")
-            .replacingOccurrences(of: "  ", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return (stripped, rescued)
+    }
+
+    /// Admitted, owner-grounded action items. A lone word survives only once
+    /// grounding leaves it an owner or a real deadline.
+    private func groundedActions(
+        for request: SummaryRequest,
+        transcriptCorpus: String
+    ) -> [GroundedAction] {
+        SummaryActionAdmission.admittedItems(actionItems, sections: sections, recipe: request.recipe)
+            .compactMap {
+                Self.groundedAction($0, speakers: request.speakers, transcriptCorpus: transcriptCorpus)
+            }
+            .filter { grounded in
+                !SummaryActionAdmission.isSingleWord(grounded.item.text)
+                    || grounded.ownerSpeakerID != nil
+                    || grounded.ownerHint != nil
+                    || grounded.deadlineText != nil
+            }
     }
 
     /// Generated owner strings are untrusted. Exact labels take precedence;
@@ -458,7 +469,7 @@ extension StructuredSummary {
         if speaker == nil,
            !rawOwner.isEmpty,
            rawOwner.count <= 40,
-           !genericOwnerPlaceholders.contains(rawOwner.lowercased()),
+           !SummaryActionAdmission.isPlaceholder(rawOwner),
            isMentionedInTranscript(rawOwner, corpus: transcriptCorpus) {
             ownerHint = rawOwner
         } else {
@@ -466,9 +477,11 @@ extension StructuredSummary {
         }
         let cleanedDeadline = item.deadline?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let deadlineText = (cleanedDeadline?.isEmpty == false && (cleanedDeadline?.count ?? 0) <= 60)
-            ? cleanedDeadline
-            : nil
+        let deadlineText = cleanedDeadline.flatMap { deadline in
+            deadline.isEmpty || deadline.count > 60 || SummaryActionAdmission.isPlaceholder(deadline)
+                ? nil
+                : deadline
+        }
         return GroundedAction(
             item: admitted,
             ownerSpeakerID: speaker?.id,

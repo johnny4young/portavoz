@@ -21,7 +21,8 @@ final class PromptFactoryTests: XCTestCase {
         XCTAssertTrue(instructions.contains("close mishearing that sounds like one of them"))
         XCTAssertTrue(instructions.contains("never replace ordinary words that already make sense"))
         XCTAssertTrue(instructions.contains("never invent"))
-        XCTAssertTrue(instructions.contains("never \"the device owner\""))
+        XCTAssertTrue(instructions.contains("never describe or explain a label"))
+        XCTAssertFalse(instructions.contains("device owner"))
         XCTAssertTrue(instructions.contains("Decisions"))
         XCTAssertTrue(instructions.contains("decision-bearing bullet"))
         XCTAssertTrue(instructions.contains("exactly one structured section entry"))
@@ -1364,7 +1365,9 @@ final class OllamaServiceTests: XCTestCase {
     }
 
     func testOllamaSummaryFailsInsteadOfSendingMaterialThatNeverFitsTheContext() async throws {
-        let gateway = MapReduceStubGateway(mapNote: String(repeating: "Notes that never shrink. ", count: 120))
+        // Distinct sentences, so the notes are not mistaken for a repetition loop.
+        let gateway = MapReduceStubGateway(
+            mapNote: (0..<120).map { "Note \($0) never shrinks." }.joined(separator: " "))
         let meeting = MeetingID()
         let longText = String(repeating: "Reviewed release milestones and owners. ", count: 40)
         let segments = (0..<3).map { index in
@@ -1381,7 +1384,7 @@ final class OllamaServiceTests: XCTestCase {
         do {
             _ = try await provider.summarize(request)
             XCTFail("over-budget material must fail instead of being truncated by the server")
-        } catch IntelligenceError.providerFailed {}
+        } catch SummaryGenerationError.contextOverflow {}
 
         let recorded = await gateway.recordedRequests
         XCTAssertFalse(
@@ -1772,7 +1775,7 @@ final class BilingualSummaryAdmissionAndProviderBudgetTests: XCTestCase {
         do {
             _ = try await provider.summarize(request)
             XCTFail("unfinished <think> in map output must fail instead of leaking reasoning into reduce")
-        } catch IntelligenceError.providerFailed {}
+        } catch SummaryGenerationError.reasoningUnfinished {}
     }
 
     func testRemoteCloudBYOKGetsLargeNotesBudgetWhileLocalEndpointsStayConservative() async throws {
