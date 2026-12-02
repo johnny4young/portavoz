@@ -907,8 +907,9 @@ private extension RecordingController {
             micLevel = level
         }
         liveVoices.setYouSpeaking(snapshot.microphoneIsSpeaking && !micMuted)
-        if micLevelLow != snapshot.microphoneIsLow {
-            micLevelLow = snapshot.microphoneIsLow
+        let effectiveMicrophoneLow = snapshot.microphoneIsLow && !micMuted
+        if micLevelLow != effectiveMicrophoneLow {
+            micLevelLow = effectiveMicrophoneLow
         }
         hasSystemLevelSamples = snapshot.hasSystemSamples
         if systemAudioMissing != snapshot.systemAudioIsMissing {

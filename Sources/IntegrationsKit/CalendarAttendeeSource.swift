@@ -124,9 +124,10 @@ public struct CalendarAttendeeSource: Sendable {
         }
     }
 
-    /// Names of attendees (and organizers) of events overlapping
-    /// `date ± window`, deduplicated, current user excluded when the
-    /// calendar marks them.
+    /// Names of attendees (and organizers) of the calendar event(s) genuinely
+    /// active around `date` (strictly in-progress first, then within the brief
+    /// early-join/wrap-up grace window; all-day and adjacent back-to-back events
+    /// are excluded), deduplicated, current user excluded when marked.
     public func attendees(
         around date: Date, window: TimeInterval = 30 * 60
     ) async -> [String] {
@@ -136,11 +137,24 @@ public struct CalendarAttendeeSource: Sendable {
             withStart: date.addingTimeInterval(-window),
             end: date.addingTimeInterval(window),
             calendars: nil)
-        let events = store.events(matching: predicate)
+        let rawEvents = store.events(matching: predicate)
+        let candidates: [CalendarEventMatchPolicy.Candidate<EKEvent>] = rawEvents.compactMap { event in
+            guard let start = event.startDate, let end = event.endDate else { return nil }
+            return CalendarEventMatchPolicy.Candidate(
+                startDate: start,
+                endDate: end,
+                isAllDay: event.isAllDay,
+                value: event)
+        }
+        let matchedEvents = CalendarEventMatchPolicy.matchingValues(
+            in: candidates,
+            at: date,
+            leadGrace: min(window, CalendarEventMatchPolicy.defaultLeadGraceSeconds),
+            trailGrace: min(window, CalendarEventMatchPolicy.defaultTrailGraceSeconds))
 
         var names: [String] = []
         var seen = Set<String>()
-        for event in events {
+        for event in matchedEvents {
             for participant in event.attendees ?? [] {
                 guard
                     !participant.isCurrentUser,

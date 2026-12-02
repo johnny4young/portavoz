@@ -51,8 +51,45 @@ final class ActiveCallNudgeTests: XCTestCase {
         XCTAssertEqual(
             MeetingAppDetector.canonicalBundleID(for: "com.brave.Browser.helper"),
             "com.brave.Browser")
+        XCTAssertEqual(
+            MeetingAppDetector.canonicalBundleID(for: "app.tuple.app-helper"),
+            "app.tuple.app")
+        XCTAssertEqual(
+            MeetingAppDetector.canonicalBundleID(for: "com.loom.desktop_helper.renderer"),
+            "com.loom.desktop")
         XCTAssertNil(
             MeetingAppDetector.canonicalBundleID(for: "com.brave.BrowserEvil"))
+        XCTAssertNil(
+            MeetingAppDetector.canonicalBundleID(for: "app.tuple.app-helperspoof"))
+    }
+
+    func testDetectsExpandedNativeCallAppsWithFallbackNames() {
+        let processes = [
+            ActiveAudioProcess(
+                pid: 401,
+                bundleID: "net.whatsapp.WhatsApp",
+                isRunningInput: true,
+                isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 402,
+                bundleID: "org.whispersystems.signal-desktop-helper",
+                isRunningInput: true,
+                isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 403,
+                bundleID: "app.tuple.app.helper",
+                isRunningInput: true,
+                isRunningOutput: true),
+            ActiveAudioProcess(
+                pid: 404,
+                bundleID: "com.ringcentral.glip_helper",
+                isRunningInput: true,
+                isRunningOutput: false),
+        ]
+
+        let signals = MeetingAppDetector.activeCallSignals(from: processes, runningNames: [:])
+        XCTAssertEqual(signals.map(\.appName), ["RingCentral", "Signal", "Tuple", "WhatsApp"])
+        XCTAssertTrue(signals.allSatisfy(\.isNativeCallApp))
     }
 
     func testPreferencesDefaultEnabledAndHonorOptOut() {
@@ -101,16 +138,31 @@ final class ActiveCallNudgeTests: XCTestCase {
         let imminent = UpcomingEvent(
             id: "imminent",
             title: "Design Sync",
-            startDate: now.addingTimeInterval(6 * 60),
+            startDate: now.addingTimeInterval(4 * 60),
             attendees: [],
-            endDate: now.addingTimeInterval(36 * 60))
+            endDate: now.addingTimeInterval(34 * 60))
+        let tooFar = UpcomingEvent(
+            id: "too-far",
+            title: "Later Sync",
+            startDate: now.addingTimeInterval(8 * 60),
+            attendees: [],
+            endDate: now.addingTimeInterval(38 * 60))
+        let endedNow = UpcomingEvent(
+            id: "ended-now",
+            title: "Finished Standup",
+            startDate: now.addingTimeInterval(-30 * 60),
+            attendees: [],
+            endDate: now)
         XCTAssertEqual(
             ActiveCallCalendarMatcher.matchingEvent(in: [ongoing, imminent], at: now)?.id,
             "ongoing",
             "prefers an event currently in progress over an upcoming one")
         XCTAssertEqual(
-            ActiveCallCalendarMatcher.matchingEvent(in: [past, later, imminent], at: now)?.id,
+            ActiveCallCalendarMatcher.matchingEvent(in: [past, later, tooFar, imminent], at: now)?.id,
             "imminent")
+        XCTAssertNil(
+            ActiveCallCalendarMatcher.matchingEvent(in: [past, later, tooFar, endedNow], at: now),
+            "rejects events more than 5 min away and meetings that already ended")
     }
 
     func testLiveNoteMarkerParsesTaggedNotesCleanly() {

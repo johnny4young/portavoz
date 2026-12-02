@@ -42,6 +42,25 @@ final class RecordingLevelBufferTests: XCTestCase {
         XCTAssertTrue(snapshot.systemAudioIsMissing)
     }
 
+    func testHardwareMutedZeroBuffersNeverTriggerLowMicrophoneWarning() throws {
+        var buffer = RecordingLevelBuffer()
+        let generation = try XCTUnwrap(buffer.submit(
+            sample(channel: .microphone, peak: 0.25)))
+        for _ in 1...40 {
+            _ = buffer.submit(sample(channel: .microphone, peak: 0.25))
+        }
+        // Sustained exact-zero buffers from a hardware mute or noise gate.
+        for _ in 1...400 {
+            _ = buffer.submit(sample(channel: .microphone, peak: 0))
+            _ = buffer.submit(sample(channel: .system, peak: 0.3, rms: 0.12))
+        }
+
+        let snapshot = try XCTUnwrap(buffer.drain(generation: generation))
+        XCTAssertFalse(snapshot.microphoneIsLow)
+        XCTAssertFalse(snapshot.microphoneIsSpeaking)
+        XCTAssertFalse(snapshot.systemAudioIsMissing)
+    }
+
     func testOneCeilingPeakDoesNotReportClipping() throws {
         var buffer = RecordingLevelBuffer()
         let generation = try XCTUnwrap(buffer.submit(

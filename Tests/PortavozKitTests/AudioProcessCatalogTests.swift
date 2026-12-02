@@ -11,6 +11,10 @@ final class AudioProcessCatalogTests: XCTestCase {
             "com.brave.Browser.helper.Renderer", belongsToAnyOf: allowed))
         XCTAssertTrue(AudioProcessCatalog.bundleID(
             "US.ZOOM.XOS.Audio", belongsToAnyOf: allowed))
+        XCTAssertTrue(AudioProcessCatalog.bundleID(
+            "com.brave.Browser-helper", belongsToAnyOf: allowed))
+        XCTAssertTrue(AudioProcessCatalog.bundleID(
+            "com.brave.Browser_helper.renderer", belongsToAnyOf: allowed))
     }
 
     func testRejectsUnrelatedAndLookalikeApps() {
@@ -19,6 +23,8 @@ final class AudioProcessCatalogTests: XCTestCase {
             "com.spotify.client", belongsToAnyOf: allowed))
         XCTAssertFalse(AudioProcessCatalog.bundleID(
             "com.brave.BrowserEvil", belongsToAnyOf: allowed))
+        XCTAssertFalse(AudioProcessCatalog.bundleID(
+            "com.brave.Browser-helperspy", belongsToAnyOf: allowed))
         XCTAssertFalse(AudioProcessCatalog.bundleID(
             "com.brave", belongsToAnyOf: allowed))
     }
