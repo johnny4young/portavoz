@@ -88,14 +88,12 @@ public enum CalendarEventMatchPolicy {
         }
         let upcoming = timed
             .filter { $0.startDate > now && $0.startDate.timeIntervalSince(now) <= window.leadGrace }
-            .sorted { precedes($0, $1, byStart: { $0 < $1 }) }
-            .first
+            .min { precedes($0, $1, byStart: { $0 < $1 }) }
 
         let winner: Candidate<Value>?
         if let current = timed
             .filter({ $0.startDate <= now && now < $0.endDate })
-            .sorted(by: { precedes($0, $1, byStart: { $0 > $1 }) })
-            .first {
+            .min(by: { precedes($0, $1, byStart: { $0 > $1 }) }) {
             if let upcoming,
                current.endDate.timeIntervalSince(now) <= window.handoffGrace,
                upcoming.startDate.timeIntervalSince(now) <= window.handoffGrace {
@@ -107,11 +105,10 @@ public enum CalendarEventMatchPolicy {
             let ended = window.trailGrace > 0
                 ? timed
                     .filter { $0.endDate <= now && now.timeIntervalSince($0.endDate) <= window.trailGrace }
-                    .sorted { lhs, rhs in
+                    .min { lhs, rhs in
                         if lhs.endDate != rhs.endDate { return lhs.endDate > rhs.endDate }
                         return precedes(lhs, rhs, byStart: { $0 > $1 })
                     }
-                    .first
                 : nil
             switch (upcoming, ended) {
             case let (next?, last?):
