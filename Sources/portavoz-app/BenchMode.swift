@@ -96,8 +96,9 @@ enum BenchMode {
 extension BenchMode {
     /// `portavoz-app --mlx-smoke [real] [model]` — loads a verified model
     /// embedded model and summarizes either a tiny synthetic Spanish meeting
-    /// (default) or, with `real`, the most recent library meeting that has a
-    /// transcript (read-only: nothing is saved back; DEBUG builds only).
+    /// (default) or, with `real`, a library meeting that has a transcript
+    /// (read-only: nothing is saved back; DEBUG builds only; options in
+    /// `MLXSmokeRealOptions`).
     /// Prints timing and, in DEBUG builds, the markdown. In-app on purpose:
     /// SwiftPM CLI builds cannot compile the Metal shaders (mlx-swift
     /// README), so the metallib only exists in
@@ -123,6 +124,15 @@ extension BenchMode {
             print("MLX smoke FAILED: choose exactly one model")
             exit(2)
         }
+        #if DEBUG
+        let realOptions: MLXSmokeRealOptions
+        do {
+            realOptions = try MLXSmokeRealOptions(arguments: Array(trailingArguments))
+        } catch {
+            print("MLX smoke FAILED: invalid real-meeting options (\(error))")
+            exit(2)
+        }
+        #endif
         // Unbuffered stdout: when piped to a file, progress lines must land
         // as they happen — a killed run would otherwise lose everything.
         setbuf(stdout, nil)
@@ -133,7 +143,9 @@ extension BenchMode {
                     .ensureAvailable(descriptor)
                 #if DEBUG
                 let request =
-                    useRealMeeting ? try await realMeetingRequest() : syntheticRequest()
+                    useRealMeeting
+                    ? try await realMeetingRequest(options: realOptions)
+                    : syntheticRequest()
                 #else
                 let request = syntheticRequest()
                 #endif
@@ -183,17 +195,22 @@ extension BenchMode {
     }
 
     #if DEBUG
-    /// Newest library meeting that has a transcript, as a summary request
-    /// shaped exactly like the app's regenerate path: Spanish target, the
-    /// user's vocabulary as glossary, and the meeting's notes woven in.
-    /// Reads the real database; never writes.
-    private static func realMeetingRequest() async throws -> SummaryRequest {
-        let store = try MeetingStore(databaseURL: MeetingStore.defaultDatabaseURL)
-        for meeting in try await store.meetings() {
+    /// Newest library meeting that has a transcript (or the requested one),
+    /// shaped like the post-capture path: Spanish target, the user's
+    /// vocabulary as glossary, the meeting's notes and the requested detail.
+    /// Reads the library or the given copy; never writes.
+    private static func realMeetingRequest(options: MLXSmokeRealOptions) async throws -> SummaryRequest {
+        let databaseURL = options.databaseURL ?? MeetingStore.defaultDatabaseURL
+        let wantedID = options.meetingID
+        let detailLevel = options.detail
+        let store = try MeetingStore(databaseURL: databaseURL)
+        for meeting in try await store.meetings() where wantedID == nil || meeting.id == wantedID {
             guard let detail = try await store.detail(meeting.id), !detail.segments.isEmpty
             else { continue }
             let minutes = Int((meeting.endedAt?.timeIntervalSince(meeting.startedAt) ?? 0) / 60)
-            print("meeting: \(meeting.title) · \(detail.segments.count) segments · \(minutes) min")
+            print(
+                "meeting: \(meeting.title) · \(detail.segments.count) segments"
+                    + " · \(minutes) min · \(detailLevel.rawValue)")
             let notes = (try? await store.contextItems(for: meeting.id)) ?? []
             return SummaryRequest(
                 meetingID: meeting.id, segments: detail.segments,
@@ -201,7 +218,9 @@ extension BenchMode {
                 targetLanguage: "es",
                 glossary: VocabularyPrompt.parse(
                     UserDefaults.standard.string(forKey: "customVocabulary") ?? ""),
-                contextItems: notes)
+                contextItems: notes,
+                detail: detailLevel,
+                meetingDate: meeting.startedAt)
         }
         throw NSError(
             domain: "MLXSmoke", code: 1,

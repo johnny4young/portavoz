@@ -1,6 +1,7 @@
 import Foundation
 import IntelligenceKit
 import ModelStoreKit
+import PortavozCore
 import XCTest
 
 @testable import portavoz_app
@@ -23,6 +24,46 @@ final class LiveAssistValidationRunnerTests: XCTestCase {
                     error as? BenchMode.MLXSmokeSelectionError,
                     .conflictingModels)
             }
+    }
+
+    func testMLXSmokeRealOptionsReadDatabaseMeetingAndDetail() async throws {
+        let meetingID = MeetingID()
+        let detail = try XCTUnwrap(SummaryDetail.allCases.last { $0 != .standard })
+        let options = try BenchMode.MLXSmokeRealOptions(arguments: [
+            "real", "qwen35-4b", detail.rawValue,
+            "--database", "/tmp/copy.sqlite",
+            "--meeting", meetingID.rawValue.uuidString
+        ])
+        XCTAssertEqual(options.databaseURL, URL(fileURLWithPath: "/tmp/copy.sqlite"))
+        XCTAssertEqual(options.meetingID, meetingID)
+        XCTAssertEqual(options.detail, detail)
+
+        let defaults = try BenchMode.MLXSmokeRealOptions(arguments: ["real"])
+        XCTAssertNil(defaults.databaseURL)
+        XCTAssertNil(defaults.meetingID)
+        XCTAssertEqual(defaults.detail, .standard)
+    }
+
+    func testMLXSmokeRealOptionsFailInsteadOfFallingBackToTheNewestMeeting() async {
+        XCTAssertThrowsError(
+            try BenchMode.MLXSmokeRealOptions(arguments: ["real", "--meeting", "C2B3E23F"])
+        ) { error in
+            XCTAssertEqual(
+                error as? BenchMode.MLXSmokeRealOptions.ParseError, .invalidMeetingID("C2B3E23F"))
+        }
+        XCTAssertThrowsError(
+            try BenchMode.MLXSmokeRealOptions(arguments: ["real", "--database", "--meeting"])
+        ) { error in
+            XCTAssertEqual(
+                error as? BenchMode.MLXSmokeRealOptions.ParseError, .missingValue("--database"))
+        }
+        XCTAssertThrowsError(
+            try BenchMode.MLXSmokeRealOptions(
+                arguments: ["real"] + SummaryDetail.allCases.map(\.rawValue))
+        ) { error in
+            XCTAssertEqual(
+                error as? BenchMode.MLXSmokeRealOptions.ParseError, .conflictingDetails)
+        }
     }
 
     func testConfigurationIsStrictAndKeepsInstalledModelOptInExplicit() async throws {
