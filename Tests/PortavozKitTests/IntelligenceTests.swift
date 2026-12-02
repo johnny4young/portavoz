@@ -1264,6 +1264,31 @@ final class OllamaServiceTests: XCTestCase {
         XCTAssertTrue(OllamaService.parseModels(Data("not json".utf8)).isEmpty)
     }
 
+    func testSpeakerNamerAllowsTheSameColdLoadAsSummaries() {
+        let namer = OllamaService.speakerNamer(model: "llama3.2", gateway: TestDataEgressGateway())
+        XCTAssertEqual(namer.requestTimeout, OllamaService.defaultRequestTimeout)
+    }
+
+    func testSpeakerNameParsingSkipsIncompleteEntriesInsteadOfDroppingAll() throws {
+        let envelope = """
+            {"suggestions": [
+              {"label": "S1", "name": null, "evidence": "unclear"},
+              {"label": "S2", "name": "Reinaldo", "evidence": "Hola Reinaldo"},
+              {"name": "Orphan"}
+            ]}
+            """
+        XCTAssertEqual(
+            try SpeakerNamePromptCodec.parseProposals(envelope),
+            [NameSuggestion(label: "S2", name: "Reinaldo", evidence: "Hola Reinaldo")])
+
+        let bareArray = """
+            [{"label": "S1", "name": "Ana"}, {"label": null, "name": "Ghost"}, {"label": "S3"}]
+            """
+        XCTAssertEqual(
+            try SpeakerNamePromptCodec.parseProposals(bareArray),
+            [NameSuggestion(label: "S1", name: "Ana", evidence: "")])
+    }
+
     /// Real end-to-end against a running Ollama (`PORTAVOZ_OLLAMA_TESTS=1`,
     /// `ollama serve`, at least one non-OCR model). Verifies a 100% local
     /// summary comes back through the OpenAI-compatible path.

@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import IntegrationsKit
+import OSLog
 import PortavozCore
 import StorageKit
 
@@ -196,24 +197,21 @@ extension AppServices: LibraryModelClient {
         let rawQuote = spoken.first(where: { $0.count >= 12 }) ?? spoken.first
         let quote = rawQuote.map { $0.count > 160 ? String($0.prefix(157)) + "…" : $0 }
 
-        let arguments = ProcessInfo.processInfo.arguments
-        if arguments.contains("-use-temp-store"),
-           arguments.contains("-seed-unnamed-todo") {
-            return TodaySpeakerRenameContext(
-                quote: quote,
-                candidates: ["Elena", "Carlos"])
-        }
-
-        let meetingDate = detail?.meeting.startedAt
         let calendarNames: [String]
-        if let meetingDate, !usesTemporaryMeetingStore, CalendarAttendeeSource.hasAccess {
-            calendarNames = await CalendarAttendeeSource().attendees(around: meetingDate)
+        let rememberedNames: [String]
+        if let fixture = TodaySpeakerRenameFixture.sources() {
+            (calendarNames, rememberedNames) = (fixture.calendar, fixture.remembered)
         } else {
-            calendarNames = []
+            let meetingDate = detail?.meeting.startedAt
+            if let meetingDate, !usesTemporaryMeetingStore, CalendarAttendeeSource.hasAccess {
+                calendarNames = await CalendarAttendeeSource().attendees(around: meetingDate)
+            } else {
+                calendarNames = []
+            }
+            rememberedNames = usesTemporaryMeetingStore
+                ? []
+                : ((try? voiceGallery.voices().map(\.name)) ?? [])
         }
-        let rememberedNames: [String] = usesTemporaryMeetingStore
-            ? []
-            : ((try? voiceGallery.voices().map(\.name)) ?? [])
         let candidates = TodaySpeakerRenameCandidates.prioritized(
             calendar: calendarNames,
             remembered: rememberedNames,
@@ -225,19 +223,23 @@ extension AppServices: LibraryModelClient {
     func renameLibrarySpeaker(
         meetingID: MeetingID,
         speakerID: SpeakerID,
+        expectedLabel: String,
         name: String
-    ) async throws {
-        guard let detail = try await QueryMeetingLibrary.local(store: store).detail(meetingID),
-              var speaker = detail.speakers.first(where: { $0.id == speakerID })
-        else { return }
-        let oldName = speaker.displayName ?? speaker.label
-        speaker.displayName = name
-        try await store.save([speaker])
-        if oldName != name {
-            _ = try? await ApplySpeakerRenameToSummary(store: store)
-                .execute(meetingID: meetingID, from: oldName, to: name)
+    ) async throws -> RenameMeetingSpeakerResult {
+        // Today only offers unnamed speakers, so the row showed a bare label.
+        let result = try await RenameMeetingSpeaker.local(store: store).execute(.init(
+            meetingID: meetingID,
+            speakerID: speakerID,
+            expectedLabel: expectedLabel,
+            expectedDisplayName: nil,
+            newName: name,
+            ownerName: RecordingController.companionOwnerName()))
+        if result.summary == .failed {
+            Logger(subsystem: "app.portavoz.mac", category: "speaker-rename")
+                .error("Speaker renamed; carrying the name into the summary failed")
         }
         requestSearchReconciliation()
+        return result
     }
 }
 

@@ -38,10 +38,26 @@ public struct MeetingNameProposal: Equatable, Sendable {
     }
 }
 
+/// Attendee names of the calendar events matched around a meeting, one list
+/// per event, so policy can tell a single 1:1 from overlapping bookings.
+public struct MeetingNameCandidates: Equatable, Sendable {
+    public let events: [[String]]
+
+    public init(events: [[String]]) {
+        self.events = events
+    }
+
+    /// Every attendee once across all matched events, first occurrence first.
+    public var names: [String] {
+        var seen: Set<String> = []
+        return events.joined().filter { seen.insert($0.lowercased()).inserted }
+    }
+}
+
 /// Supplies possible participant names around a meeting without exposing the
 /// concrete calendar framework or its authorization state.
 public protocol MeetingNameCandidateProviding: Sendable {
-    func names(around date: Date) async -> [String]
+    func candidates(around date: Date) async -> MeetingNameCandidates
 }
 
 /// Produces untrusted name proposals. The application workflow verifies every
@@ -106,11 +122,15 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         }.map(\.label))
         guard !unnamedLabels.isEmpty else { return [] }
 
-        let attendeeCandidates = await candidates.names(around: detail.meeting.startedAt)
+        let matched = await candidates.candidates(around: detail.meeting.startedAt)
+        let attendeeCandidates = matched.names
         let takenNames = detail.speakers.compactMap(\.displayName)
-        if let oneOnOne = Self.deterministicOneOnOneSuggestion(
+        // Overlapping bookings can't say which invitee joined, so only a
+        // single matched event may skip the model.
+        if matched.events.count == 1,
+           let oneOnOne = Self.deterministicOneOnOneSuggestion(
             unnamedLabels: unnamedLabels,
-            attendeeCandidates: attendeeCandidates,
+            attendeeCandidates: matched.events[0],
             ownerName: request.ownerName,
             takenNames: takenNames) {
             return [oneOnOne]
@@ -129,7 +149,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
     }
 
     /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is
-    /// unnamed and the overlapping calendar event names exactly one eligible
+    /// unnamed and the one matched calendar event names exactly one eligible
     /// non-owner, non-taken attendee, return it as a reviewable suggestion
     /// without invoking any LLM.
     public static func deterministicOneOnOneSuggestion(

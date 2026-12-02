@@ -15,7 +15,8 @@ struct HomeYoursToDo: View {
     let onOpen: (MeetingID, TimeInterval?) -> Void
     let onOpenRadar: () -> Void
     var onLoadRenameContext: ((TodaySpeakerRenameTarget) async -> TodaySpeakerRenameContext)?
-    var onRenameSpeaker: ((TodaySpeakerRenameTarget, String) async -> Bool)?
+    var onRenameSpeaker: ((TodaySpeakerRenameTarget, String) async -> TodaySpeakerRenameOutcome)?
+    var renameStatus: [String: TodaySpeakerRenameStatus] = [:]
 
     @State private var renamingRowID: UUID?
 
@@ -109,7 +110,6 @@ struct HomeYoursToDo: View {
             }
             .buttonStyle(.pvSecondary)
             .controlSize(.small)
-            .help("Rename this unnamed speaker without leaving Today")
             .accessibilityIdentifier("home-speaker-rename-\(open.id.uuidString)")
             .popover(
                 isPresented: Binding(
@@ -119,6 +119,7 @@ struct HomeYoursToDo: View {
             ) {
                 TodaySpeakerRenamePopover(
                     target: target,
+                    status: renameStatus[target.id],
                     onLoadContext: {
                         await onLoadRenameContext?(target) ?? .empty
                     },

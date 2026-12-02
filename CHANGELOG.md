@@ -112,6 +112,12 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 2, 2026
+
+- **🪟 Drag the mini panel anywhere** — grab the clock row of the floating recording panel (or the call and meeting banners) to move it; the mini panel remembers its spot for your next recording and stays on-screen when you change displays.
+- **🪪 Suggest names works even when your local engine isn't ready** — if the Ollama or Built-in model you picked isn't running or downloaded yet, Suggest names falls back to Apple Intelligence on your Mac instead of stopping at a setup error, and overlapping calendar events no longer make it guess the wrong person.
+- **✏️ Safer naming from Today** — naming a speaker from Today never overwrites a name you already set in the meeting, refuses a name that's taken in that meeting or is your own, and tells you what went wrong instead of closing as if it saved.
+
 ## December 1, 2026
 
 - **📝 Remember misheard words from your transcript edits** — fixing a misheard word or short phrase in a transcript now offers an opt-in **Remember for future meetings** checkbox that automatically corrects that exact spelling on future transcripts and feeds your glossary, with one-click removal in Settings › Audio › Vocabulary.

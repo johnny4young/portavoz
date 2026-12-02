@@ -13,18 +13,22 @@ extension AppServices {
 
     /// `-seed-unnamed-todo`: leaves the demo meeting's remote speaker unnamed (`S1`)
     /// so Today's inline speaker-rename popover is directly exercisable in UI tests.
+    /// A second, named speaker makes "Carlos" a taken name, and the summary
+    /// overview names `S1` so a rename visibly reaches it.
     private func seedUnnamedTodoIfRequested(meetingID: MeetingID) async {
-        guard ProcessInfo.processInfo.arguments.contains("-seed-unnamed-todo") else { return }
+        guard TodaySpeakerRenameFixture.isRequested else { return }
         guard let detail = try? await QueryMeetingLibrary.local(store: store).detail(meetingID) else { return }
         var speakers = detail.speakers
-        var changed = false
         for index in speakers.indices where !speakers[index].isMe {
             speakers[index].displayName = nil
-            changed = true
         }
-        if changed {
-            try? await store.save(speakers)
-        }
+        speakers.append(Speaker(
+            meetingID: meetingID,
+            label: "S\(speakers.count + 1)",
+            displayName: TodaySpeakerRenameFixture.takenName))
+        try? await store.save(speakers)
+        _ = try? await ApplySpeakerRenameToSummary(store: store)
+            .execute(meetingID: meetingID, from: "El equipo", to: "S1")
     }
 
     /// `-seed-pick-up`: listening to the demo meeting stopped at 3:20.
@@ -92,5 +96,23 @@ extension AppServices {
                 text: "Turn \(index + 1) of \(title).",
                 startTime: Double(index) * turn, endTime: (Double(index) + 0.9) * turn, isFinal: true)
         })
+    }
+}
+
+/// Deterministic name sources for Today's rename popover under
+/// `-seed-unnamed-todo`; they still go through the real prioritization.
+enum TodaySpeakerRenameFixture {
+    static let takenName = "Carlos"
+
+    static var isRequested: Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.contains("-use-temp-store") && arguments.contains("-seed-unnamed-todo")
+    }
+
+    /// The UI test sets the owner to "Morgan Lee"; a duplicate, the owner and
+    /// a taken name must all drop out, leaving Elena then Bruno.
+    static func sources() -> (calendar: [String], remembered: [String])? {
+        guard isRequested else { return nil }
+        return (calendar: ["Morgan Lee", "Elena", takenName], remembered: ["elena", "Bruno"])
     }
 }

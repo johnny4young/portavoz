@@ -103,10 +103,17 @@ public enum SpeakerNamePromptCodec {
         let suggestions: [Entry]
     }
 
+    /// Optional so one `{"name": null}` entry is skipped instead of failing
+    /// the whole decode and dropping the valid suggestions beside it.
     private struct Entry: Decodable {
-        let label: String
-        let name: String
+        let label: String?
+        let name: String?
         let evidence: String?
+
+        var suggestion: NameSuggestion? {
+            guard let label, let name else { return nil }
+            return NameSuggestion(label: label, name: name, evidence: evidence ?? "")
+        }
     }
 
     public static func prompt(
@@ -161,14 +168,10 @@ public enum SpeakerNamePromptCodec {
             for text in [candidate, unescaped, repaired] {
                 guard let data = text.data(using: .utf8) else { continue }
                 if let envelope = try? JSONDecoder().decode(Envelope.self, from: data) {
-                    return envelope.suggestions.map {
-                        NameSuggestion(label: $0.label, name: $0.name, evidence: $0.evidence ?? "")
-                    }
+                    return envelope.suggestions.compactMap(\.suggestion)
                 }
                 if let entries = try? JSONDecoder().decode([Entry].self, from: data) {
-                    return entries.map {
-                        NameSuggestion(label: $0.label, name: $0.name, evidence: $0.evidence ?? "")
-                    }
+                    return entries.compactMap(\.suggestion)
                 }
             }
         }
@@ -226,6 +229,7 @@ public struct MLXSpeakerNamer: Sendable {
 /// Suggests speaker names using an OpenAI-compatible local endpoint (Ollama).
 public struct OpenAICompatibleSpeakerNamer: Sendable {
     private let client: OpenAICompatibleSummaryClient
+    public var requestTimeout: TimeInterval { client.requestTimeout }
 
     public init(
         endpoint: URL,
@@ -233,7 +237,7 @@ public struct OpenAICompatibleSpeakerNamer: Sendable {
         apiKey: String,
         gateway: any DataEgressGateway,
         consentSource: DataEgressConsentSource = .summaryEngineSettings,
-        requestTimeout: TimeInterval = 60
+        requestTimeout: TimeInterval = OpenAICompatibleSummaryClient.defaultRequestTimeout
     ) {
         client = OpenAICompatibleSummaryClient(
             endpoint: endpoint,

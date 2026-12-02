@@ -905,7 +905,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(workflow.contains("struct MeetingNameProposal"))
         XCTAssertTrue(workflow.contains("PersonNameEvidenceMatcher.contains"))
         XCTAssertFalse(workflow.contains("proposal.evidence"))
-        XCTAssertTrue(adapter.contains("CalendarAttendeeSource().attendees("))
+        XCTAssertTrue(adapter.contains("CalendarAttendeeSource().attendeesByEvent("))
         XCTAssertTrue(adapter.contains("SpeakerNamer().suggestNames("))
         XCTAssertTrue(adapter.contains("MeetingNameProposal(label:"))
         XCTAssertTrue(model.contains("case loadNameSuggestions"))

@@ -10,12 +10,18 @@ import SwiftUI
 @MainActor
 final class RecordingHUDController {
     private var panel: NSPanel?
+    private var observers: [NSObjectProtocol] = []
+    private let memory = RecordingHUDFrameMemory()
 
     var isVisible: Bool { panel != nil }
 
     static let width: CGFloat = 400
     private static let baseHeight: CGFloat = 88
     private static let maxHeight: CGFloat = 340
+
+    isolated deinit {
+        observers.forEach(NotificationCenter.default.removeObserver)
+    }
 
     func show(content: some View) {
         guard panel == nil else { return }
@@ -35,14 +41,46 @@ final class RecordingHUDController {
         let hosting = NSHostingView(rootView: AnyView(content))
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
-        // Top-right corner of the main screen, under the menu bar.
-        if let screen = NSScreen.main {
-            let frame = screen.visibleFrame
-            panel.setFrameOrigin(
-                NSPoint(x: frame.maxX - Self.width - 16, y: frame.maxY - Self.baseHeight - 16))
+        // Where the user last left it; top-right of the main screen the first time.
+        if let main = NSScreen.main?.visibleFrame {
+            panel.setFrameOrigin(RecordingHUDPlacement.restoredOrigin(
+                saved: memory.frame,
+                size: panel.frame.size,
+                screens: NSScreen.screens.map(\.visibleFrame),
+                main: main))
         }
         panel.orderFrontRegardless()
         self.panel = panel
+        observe(panel)
+    }
+
+    /// Remembers every move (drags and growth alike: restore re-anchors to the
+    /// growth edge) and pulls the panel back on-screen when displays change.
+    private func observe(_ panel: NSPanel) {
+        let center = NotificationCenter.default
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+            observers.append(center.addObserver(forName: name, object: panel, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.rememberFrame() }
+            })
+        }
+        observers.append(center.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keepOnScreen() }
+        })
+    }
+
+    private func rememberFrame() {
+        guard let panel else { return }
+        memory.frame = panel.frame
+    }
+
+    private func keepOnScreen() {
+        guard let panel, let main = NSScreen.main?.visibleFrame else { return }
+        let visible = RecordingHUDPlacement.screen(
+            for: panel.frame, among: NSScreen.screens.map(\.visibleFrame)) ?? main
+        let clamped = RecordingHUDPlacement.clamped(panel.frame, into: visible)
+        if clamped != panel.frame { panel.setFrame(clamped, display: true, animate: false) }
     }
 
     /// Resizes the HUD to fit its content, growing toward whichever side has
@@ -71,6 +109,8 @@ final class RecordingHUDController {
     }
 
     func close() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
         panel?.orderOut(nil)
         panel = nil
     }
@@ -106,19 +146,23 @@ struct RecordingHUDView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
-                    Color.clear
-                        .frame(width: 8, height: 8)
-                        .overlay {
-                            TimelineView(.periodic(from: controller.startedAt, by: 1)) { context in
-                                RecordingLiveDot(
-                                    elapsed: Int(context.date.timeIntervalSince(controller.startedAt)), diameter: 8)
+                    HStack(spacing: 8) {
+                        Color.clear
+                            .frame(width: 8, height: 8)
+                            .overlay {
+                                TimelineView(.periodic(from: controller.startedAt, by: 1)) { context in
+                                    RecordingLiveDot(
+                                        elapsed: Int(context.date.timeIntervalSince(controller.startedAt)), diameter: 8)
+                                }
                             }
-                        }
-                    ElapsedClockText(
-                        startedAt: controller.startedAt, style: .clock(size: 19), identifier: "recording-hud-clock")
+                        ElapsedClockText(
+                            startedAt: controller.startedAt, style: .clock(size: 19), identifier: "recording-hud-clock")
+                    }
+                    RecordingHUDSpeaker(controller: controller)
+                    Spacer(minLength: 0)
                 }
-                RecordingHUDSpeaker(controller: controller)
-                Spacer(minLength: 0)
+                // The clock and speaker row moves the panel; its buttons stay clickable.
+                .overlay { FloatingPanelDragHandle(identifier: "recording-hud-drag-handle") }
                 hudButton(
                     systemImage: "pencil", label: L10n.text("Add a note…"), identifier: "recording-hud-note",
                     fill: showsNote ? PVDesign.line2 : PVDesign.line
