@@ -3,10 +3,15 @@ import Foundation
 import IntegrationsKit
 import IntelligenceKit
 import ModelStoreKit
+import OSLog
 import PlatformKit
 import PortavozCore
 import StorageKit
 import TranscriptionKit
+
+private let summaryFailureLogger = Logger(
+    subsystem: "app.portavoz.mac",
+    category: "summary-generation")
 
 extension AppServices {
     /// ApplicationKit commands composed from the real local adapters.
@@ -44,7 +49,22 @@ extension AppServices {
         RegenerateSummary(
             store: store,
             preferences: AppSummaryRegenerationPreferences(),
-            providers: summaryProviderResolver)
+            providers: summaryProviderResolver,
+            onFailure: { event in
+                let provider = event.providerID
+                let model = event.modelID
+                let detail = event.detail.rawValue
+                let category = event.category.rawValue
+                let durationMs = event.durationMilliseconds
+                summaryFailureLogger.error(
+                    """
+                    summary failed provider=\(provider, privacy: .public) \
+                    model=\(model, privacy: .public) \
+                    detail=\(detail, privacy: .public) \
+                    category=\(category, privacy: .public) \
+                    durationMs=\(durationMs, privacy: .public)
+                    """)
+            })
     }
 
     var enhanceMeetingNotes: EnhanceMeetingNotes {

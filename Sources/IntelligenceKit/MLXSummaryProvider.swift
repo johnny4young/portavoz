@@ -171,13 +171,107 @@ public enum MLXSummaryRuntimeError: Error, Equatable, Sendable {
     case notPrepared
 }
 
+/// Pure, streaming repetition-loop detector shared across all MLX models.
+/// Detects when generation collapses into repeating any trailing phrase of
+/// `minPeriod...maxPeriod` UTF-8 bytes `requiredRepetitions` consecutive times
+/// so a stalled model aborts in seconds instead of burning the token budget.
+public struct MLXRepetitionLoopDetector: Sendable, Equatable {
+    private let minPeriod: Int
+    private let maxPeriod: Int
+    private let requiredRepetitions: Int
+    private var tail: [UInt8] = []
+    private let maxTailBytes: Int
+
+    public init(
+        minPeriod: Int = 16,
+        maxPeriod: Int = 240,
+        requiredRepetitions: Int = 4
+    ) {
+        self.minPeriod = max(8, minPeriod)
+        self.maxPeriod = max(self.minPeriod, maxPeriod)
+        self.requiredRepetitions = max(3, requiredRepetitions)
+        self.maxTailBytes = self.maxPeriod * self.requiredRepetitions + 64
+    }
+
+    public mutating func appendAndDetectLoop(_ chunk: String) -> Bool {
+        guard !chunk.isEmpty else { return false }
+        tail.append(contentsOf: chunk.utf8)
+        if tail.count > maxTailBytes {
+            tail.removeFirst(tail.count - maxTailBytes)
+        }
+        let count = tail.count
+        let upperPeriod = min(maxPeriod, count / requiredRepetitions)
+        guard upperPeriod >= minPeriod else { return false }
+
+        for period in minPeriod...upperPeriod {
+            guard hasConsecutiveRepeat(period: period, tailCount: count) else { continue }
+            // Ignore pure whitespace padding.
+            let unitStart = count - period
+            if tail[unitStart..<count].contains(where: { $0 > 0x20 }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func hasConsecutiveRepeat(period: Int, tailCount: Int) -> Bool {
+        let baseStart = tailCount - period
+        for rep in 1..<requiredRepetitions {
+            let compareStart = tailCount - (rep + 1) * period
+            for offset in 0..<period where tail[compareStart + offset] != tail[baseStart + offset] {
+                return false
+            }
+        }
+        return true
+    }
+}
+
+/// Model-agnostic structured-summary sampling profile shared across every
+/// embedded MLX model (small dense and large MoE alike).
+public struct MLXGenerationTuning: Sendable, Equatable {
+    public let maxTokens: Int
+    public let temperature: Float
+    public let topP: Float
+    public let topK: Int
+    public let repetitionPenalty: Float
+    public let repetitionContextSize: Int
+    public let presencePenalty: Float
+
+    public static let structuredSummary = MLXGenerationTuning(
+        maxTokens: 6_144,
+        temperature: 0.2,
+        topP: 0.85,
+        topK: 20,
+        repetitionPenalty: 1.05,
+        repetitionContextSize: 64,
+        presencePenalty: 0.2)
+
+    public init(
+        maxTokens: Int,
+        temperature: Float,
+        topP: Float,
+        topK: Int,
+        repetitionPenalty: Float,
+        repetitionContextSize: Int,
+        presencePenalty: Float
+    ) {
+        self.maxTokens = maxTokens
+        self.temperature = temperature
+        self.topP = topP
+        self.topK = topK
+        self.repetitionPenalty = repetitionPenalty
+        self.repetitionContextSize = repetitionContextSize
+        self.presencePenalty = presencePenalty
+    }
+}
+
 #if !EmbeddedMLX
 /// Same surface without MLX, for lanes that never generate: nothing loads,
 /// and every generation reports `notPrepared`.
 public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     public init() {}
 
-    public static let maximumResponseTokens = 16_384
+    public static let maximumResponseTokens = MLXGenerationTuning.structuredSummary.maxTokens
 
     public func respond(system: String, user: String, directory: URL) async throws -> String {
         throw MLXSummaryRuntimeError.notPrepared
@@ -206,7 +300,7 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
 public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     public init() {}
 
-    public static let maximumResponseTokens = 16_384
+    public static let maximumResponseTokens = MLXGenerationTuning.structuredSummary.maxTokens
 
     /// Long enough that "regenerate in the other language" reuses the hot
     /// container, short enough that the RAM comes back promptly.
@@ -273,24 +367,45 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
                 input: UserInput(
                     chat: [.system(system), .user(user)],
                     additionalContext: ["enable_thinking": false]))
-            // The token cap is pure runaway protection (a rambling model would
-            // hold the GPU indefinitely): a refined 56-min meeting produced
-            // a legitimate 34k-character Spanish summary, so the cap leaves
-            // real generations room and still bounds the worst case.
-            var parameters = GenerateParameters(maxTokens: Self.maximumResponseTokens, temperature: 0)
-            // Balanced chunking, the library default, returned more invalid JSON (D614).
+            let tuning = MLXGenerationTuning.structuredSummary
+            var parameters = GenerateParameters(
+                maxTokens: tuning.maxTokens,
+                temperature: tuning.temperature,
+                topP: tuning.topP,
+                topK: tuning.topK,
+                repetitionPenalty: tuning.repetitionPenalty,
+                repetitionContextSize: tuning.repetitionContextSize,
+                presencePenalty: tuning.presencePenalty)
+            // Balanced chunking, the library default, returned more invalid JSON.
             parameters.prefill.chunking = .remainder
             let stream = try MLXLMCommon.generate(
                 input: input,
                 parameters: parameters,
                 context: context)
             var text = ""
+            var loopDetector = MLXRepetitionLoopDetector()
+            var detectedLoop = false
             for await item in stream {
-                if case .chunk(let chunk) = item { text += chunk }
+                switch item {
+                case .chunk(let chunk):
+                    text += chunk
+                    if loopDetector.appendAndDetectLoop(chunk) {
+                        detectedLoop = true
+                        break
+                    }
+                case .reasoning, .info, .toolCall:
+                    continue
+                default:
+                    continue
+                }
+                if detectedLoop { break }
             }
             // The stream ends early on cancellation; a partial JSON or answer
             // must surface as cancellation, never parse as a finished result.
             try Task.checkCancellation()
+            if detectedLoop {
+                throw IntelligenceError.providerFailed("repetition loop detected during generation")
+            }
             return text
         }
     }

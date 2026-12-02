@@ -110,8 +110,11 @@ public enum MarkdownVaultExporter {
             "# \(neutralizeMarkers(meeting.title))"
         ]
         if let summary {
+            let summaryBody = summary.actionItems.isEmpty
+                ? summary.markdown
+                : MeetingExporter.removingActionItemsBlock(from: summary.markdown)
             let trimmedMarkdown = neutralizeMarkers(
-                summary.markdown.trimmingCharacters(in: .whitespacesAndNewlines))
+                summaryBody.trimmingCharacters(in: .whitespacesAndNewlines))
             if !trimmedMarkdown.isEmpty {
                 blocks.append(trimmedMarkdown)
             }
