@@ -43,13 +43,14 @@ public enum VocabularyCorrectionEngine {
 
         var prefix = 0
         let minCount = min(origTokens.count, corrTokens.count)
-        while prefix < minCount, origTokens[prefix] == corrTokens[prefix] {
+        while prefix < minCount, origTokens[prefix].text == corrTokens[prefix].text {
             prefix += 1
         }
 
         var suffix = 0
         while suffix < minCount - prefix,
-              origTokens[origTokens.count - 1 - suffix] == corrTokens[corrTokens.count - 1 - suffix] {
+              origTokens[origTokens.count - 1 - suffix].text
+                == corrTokens[corrTokens.count - 1 - suffix].text {
             suffix += 1
         }
 
@@ -60,9 +61,12 @@ public enum VocabularyCorrectionEngine {
         else { return nil }
 
         let candidate = VocabularyCorrection(
-            wrong: origMid.joined(separator: " "),
-            right: corrMid.joined(separator: " "))
-        return isLearnable(candidate) ? candidate : nil
+            wrong: origMid.map(\.text).joined(separator: " "),
+            right: corrMid.map(\.text).joined(separator: " "))
+        // A capital is only ambiguous at a sentence start; mid-sentence it marks a name.
+        let isProperNoun = !origMid[0].startsSentence
+            && origMid[0].text.first?.isUppercase == true
+        return isLearnable(candidate, isProperNoun: isProperNoun) ? candidate : nil
     }
 
     /// Applies saved corrections in one pass. Prefer a prepared
@@ -89,7 +93,8 @@ public enum VocabularyCorrectionEngine {
         return result
     }
 
-    /// Adds `correction` so the newest decision wins: a rule for the same
+    /// Adds a candidate already vetted by `extractCandidate`; only structural
+    /// checks run here. The newest decision wins: a rule for the same
     /// misheard form or for the new preferred form is dropped, and `X → wrong`
     /// collapses to `X → right`, so no rule's output feeds another rule.
     public static func adding(
@@ -98,7 +103,7 @@ public enum VocabularyCorrectionEngine {
         limit: Int = maxStoredCorrections
     ) -> [VocabularyCorrection] {
         let current = sanitized(existing)
-        guard isLearnable(correction) else { return current }
+        guard isStructurallyValid(correction) else { return current }
         return Array(inserting(correction, into: current).suffix(max(limit, 0)))
     }
 

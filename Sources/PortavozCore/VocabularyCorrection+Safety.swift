@@ -18,15 +18,17 @@ extension VocabularyCorrectionEngine {
     }
 
     /// A new candidate must look like a mishearing, not an everyday word.
-    static func isLearnable(_ correction: VocabularyCorrection) -> Bool {
+    /// `isProperNoun` marks a misheard side capitalized mid-sentence, i.e. a name.
+    static func isLearnable(_ correction: VocabularyCorrection, isProperNoun: Bool) -> Bool {
         guard isStructurallyValid(correction) else { return false }
         let wrong = correction.wrong
         let right = correction.right
         let wrongWords = wrong.split(separator: " ").map(String.init)
         guard wrongWords.count <= maxPhraseWords,
-              right.split(separator: " ").count <= maxPhraseWords,
-              !wrongWords.allSatisfy(isStopword)
+              right.split(separator: " ").count <= maxPhraseWords
         else { return false }
+        guard !isProperNoun else { return true }
+        guard !wrongWords.allSatisfy(isStopword) else { return false }
         // Only digits, symbols and inner capitals set a token apart; a capital
         // first letter may just start the sentence.
         guard !isDistinctive(wrong) else { return true }
@@ -43,16 +45,41 @@ extension VocabularyCorrectionEngine {
         return true
     }
 
-    static func tokenize(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isWhitespace).compactMap { raw in
-            var token = Substring(raw)
+    struct Token {
+        let text: String
+        /// First word of the text, after a line break or sentence end, or opened by an inverted mark.
+        let startsSentence: Bool
+    }
+
+    static func tokenize(_ text: String) -> [Token] {
+        var tokens: [Token] = []
+        var atSentenceStart = true
+        var rest = Substring(text)
+        while let start = rest.firstIndex(where: { !$0.isWhitespace }) {
+            if rest[..<start].contains(where: \.isNewline) { atSentenceStart = true }
+            let end = rest[start...].firstIndex(where: \.isWhitespace) ?? rest.endIndex
+            let raw = rest[start..<end]
+            rest = rest[end...]
+
+            var token = raw
             if token.hasPrefix("..") { token = token.drop(while: { $0 == "." }) }
-            token = token.drop(while: leadingPunctuation.contains)
+            let leading = token.prefix(while: leadingPunctuation.contains)
+            token = token.dropFirst(leading.count)
+            var trailing = Substring()
             while let last = token.last, trailingPunctuation.contains(last) {
                 token = token.dropLast()
+                trailing = raw[token.endIndex...]
             }
-            return token.contains(where: isWordCharacter) ? String(token) : nil
+            let opensSentence = leading.contains { $0 == "\u{BF}" || $0 == "\u{A1}" }
+            if token.contains(where: isWordCharacter) {
+                tokens.append(Token(
+                    text: String(token),
+                    startsSentence: atSentenceStart || opensSentence))
+                atSentenceStart = false
+            }
+            if trailing.contains(where: sentenceTerminators.contains) { atSentenceStart = true }
         }
+        return tokens
     }
 
     static func isStopword(_ word: String) -> Bool {
@@ -98,6 +125,8 @@ extension VocabularyCorrectionEngine {
     private static func fold(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
+
+    private static let sentenceTerminators: Set<Character> = [".", "?", "!", "…"]
 
     // Sentence punctuation only: `.NET`, `C#`, `C++` and `@handle` keep their symbols.
     private static let leadingPunctuation: Set<Character> = [

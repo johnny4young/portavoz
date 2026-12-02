@@ -60,6 +60,29 @@ final class VocabularyCorrectionTests: XCTestCase {
         }
     }
 
+    func testCapitalizedNamesMidSentenceAreLearnedButSentenceStartsStayStrict() {
+        XCTAssertEqual(
+            VocabularyCorrectionEngine.extractCandidate(
+                original: "Nos vemos con Jose mañana.", corrected: "Nos vemos con José mañana."),
+            VocabularyCorrection(wrong: "Jose", right: "José"))
+        XCTAssertEqual(
+            VocabularyCorrectionEngine.extractCandidate(
+                original: "Hablé con Ana ayer.", corrected: "Hablé con Anna ayer."),
+            VocabularyCorrection(wrong: "Ana", right: "Anna"))
+
+        for (original, corrected) in [
+            ("Jose dijo que sí.", "José dijo que sí."),
+            ("Llegamos tarde. Jose dijo que sí.", "Llegamos tarde. José dijo que sí."),
+            ("¿Jose viene hoy?", "¿José viene hoy?"),
+            ("Bien\nJose dijo que sí.", "Bien\nJosé dijo que sí."),
+            ("Publico hoy.", "Público hoy."),
+        ] {
+            XCTAssertNil(
+                VocabularyCorrectionEngine.extractCandidate(original: original, corrected: corrected),
+                "a sentence-initial capital is ambiguous: \(original)")
+        }
+    }
+
     func testShortAcronymFixesAreLearned() {
         for (original, corrected, wrong, right) in [
             ("Llamamos al api ayer.", "Llamamos al API ayer.", "api", "API"),
