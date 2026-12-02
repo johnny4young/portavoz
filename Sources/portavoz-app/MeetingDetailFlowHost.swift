@@ -288,6 +288,9 @@ struct MeetingDetailFlowHost<Content: View>: View {
                         target.accepted,
                         target.baseTranscriptRevision,
                         $0)
+                },
+                onRememberCorrection: { correction in
+                    LearnedVocabularyStore.remember(correction)
                 })
         } else if let target = flow.transcriptCorrectionTarget,
                   let structuralContext = target.structuralContext {

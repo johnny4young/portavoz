@@ -276,8 +276,7 @@ private struct AppMeetingAudioFiles: MeetingAudioFiles {
 
 private struct AppSummaryRegenerationPreferences: SummaryRegenerationPreferences {
     func glossary() -> [String] {
-        VocabularyPrompt.parse(
-            UserDefaults.standard.string(forKey: "customVocabulary") ?? "")
+        LearnedVocabularyStore.mergedVocabulary()
     }
 }
 

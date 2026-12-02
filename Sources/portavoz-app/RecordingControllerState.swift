@@ -30,7 +30,7 @@ enum RecordingPhase: Equatable {
 extension RecordingController {
     /// User-defined terms shared by live assistance and transcription hints.
     var vocabulary: [String] {
-        VocabularyPrompt.parse(UserDefaults.standard.string(forKey: "customVocabulary") ?? "")
+        LearnedVocabularyStore.mergedVocabulary()
     }
 
     /// Whether `start` would admit a new recording now.

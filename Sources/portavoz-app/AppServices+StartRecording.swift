@@ -473,8 +473,7 @@ private struct AppStartRecordingPreferences: StartRecordingPreferences {
                 ?? TitleTemplate.defaultTemplate,
             titleLocaleIdentifier: Locale.current.identifier,
             transcriptLanguage: MeetingLanguagePreferences.transcript(),
-            vocabulary: VocabularyPrompt.parse(
-                defaults.string(forKey: "customVocabulary") ?? ""),
+            vocabulary: LearnedVocabularyStore.mergedVocabulary(defaults: defaults),
             preferredInputDeviceID: preferredInput,
             captureMode: mode)
     }

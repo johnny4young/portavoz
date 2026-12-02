@@ -3227,6 +3227,12 @@
     },
     {
       "path": "Sources/portavoz-app/TranscriptCorrectionEditor.swift",
+      "category": "control",
+      "source": "Toggle(",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/TranscriptCorrectionEditor.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"transcript-correction-cancel\")",
       "occurrences": 1
@@ -3265,6 +3271,12 @@
       "path": "Sources/portavoz-app/TranscriptCorrectionEditor.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"transcript-correction-progress\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/TranscriptCorrectionEditor.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"transcript-correction-remember-vocab\")",
       "occurrences": 1
     },
     {
@@ -3319,6 +3331,12 @@
       "path": "Sources/portavoz-app/TranscriptCorrectionEditor.swift",
       "category": "state",
       "source": "@State private var operationError: String?",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/TranscriptCorrectionEditor.swift",
+      "category": "state",
+      "source": "@State private var rememberCorrection = false",
       "occurrences": 1
     },
     {

@@ -32,12 +32,14 @@ final class AppPostCaptureProcessingCapabilities:
         let runtime = try await services.acquireLiveSpeechRuntime(
             workloadClass: .postCapture)
         defer { _ = services.finishLiveSpeechRuntime(runtime) }
-        return try await services.transcriptionScheduler.batch {
+        let corrections = LearnedVocabularyStore.load()
+        let result = try await services.transcriptionScheduler.batch {
             try await runtime.engine.transcribeFile(
                 at: url,
                 hints: hints,
                 channel: channel)
         }
+        return result.applying(corrections)
     }
 
     func currentPostCaptureVoiceprint() async -> Voiceprint? {
@@ -99,8 +101,7 @@ final class AppPostCaptureProcessingCapabilities:
         PostCaptureSummaryPreferences(
             outputLanguage: MeetingLanguagePreferences.resolvedSummaryLanguage(
                 spokenLanguage: spokenLanguage).identifier,
-            vocabulary: VocabularyPrompt.parse(
-                UserDefaults.standard.string(forKey: "customVocabulary") ?? ""),
+            vocabulary: LearnedVocabularyStore.mergedVocabulary(),
             detail: SummaryDetailPreference.current())
     }
 

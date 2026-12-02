@@ -10,9 +10,10 @@ extension AppServices {
     /// Dismissed suggestions ("don't suggest again") count as known — a
     /// misheard form the user already corrected must never come back.
     func mineVocabularySuggestions() async -> [String] {
+        let learned = LearnedVocabularyStore.load()
         let existing =
-            VocabularyPrompt.parse(
-                UserDefaults.standard.string(forKey: "customVocabulary") ?? "")
+            LearnedVocabularyStore.mergedVocabulary()
+            + learned.map(\.wrong)
             + VocabularyPrompt.parse(
                 UserDefaults.standard.string(forKey: "vocabularyRejectedSuggestions") ?? "")
         let recent = ((try? await store.meetings()) ?? []).prefix(12)
