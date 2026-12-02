@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import ModelStoreKit
+import Observation
 import Synchronization
 import XCTest
 
@@ -548,6 +549,28 @@ extension MLXModelLibraryTests {
         try await eventually { fake.removed == [self.maximum.id] && !library.isBusy(self.maximum.id) }
         XCTAssertEqual(library.state(for: maximum.id), .idle)
         XCTAssertNil(library.targetID)
+    }
+
+    func testFinishingADiscardRedrawsTheRowSoDownloadReenables() async throws {
+        let fake = FakeMLXModelStore(installed: [compact.id])
+        let (library, _) = makeLibrary(fake, memoryGiB: 36, active: compact.id)
+        library.startDownload(profile(maximum))
+        try await eventually { fake.installs == [self.maximum.id] }
+        library.pause(profile(maximum))
+        try await eventually { !library.isBusy(self.maximum.id) }
+        library.cancel(profile(maximum))
+        XCTAssertFalse(library.canStartDownload(profile(maximum)))
+
+        let redrawn = Mutex(false)
+        withObservationTracking {
+            _ = library.canStartDownload(profile(maximum))
+        } onChange: {
+            redrawn.withLock { $0 = true }
+        }
+        try await eventually { !library.isBusy(self.maximum.id) }
+
+        XCTAssertTrue(redrawn.withLock { $0 }, "a finished run must invalidate views reading it")
+        XCTAssertTrue(library.canStartDownload(profile(maximum)))
     }
 
     func testAFailedResumeStaysPausedSoCancelCanStillDiscardKeptFiles() async throws {

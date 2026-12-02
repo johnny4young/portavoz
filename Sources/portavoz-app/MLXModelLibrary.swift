@@ -125,7 +125,7 @@ final class MLXModelLibrary {
     private(set) var errorMessage: String?
     let capacity: AppModelMemoryCapacity
 
-    private enum Intent { case download, pause, cancel }
+    private enum Intent: Equatable { case download, pause, cancel }
 
     private struct DownloadRun {
         let generation: UUID
@@ -138,7 +138,14 @@ final class MLXModelLibrary {
 
     @ObservationIgnored private let client: MLXModelLibraryClient
     @ObservationIgnored private let selection: MLXModelSelectionStore
-    @ObservationIgnored private var runs: [String: DownloadRun] = [:]
+    @ObservationIgnored private var runs: [String: DownloadRun] = [:] {
+        didSet {
+            let intents = runs.mapValues(\.intent)
+            if intents != runIntents { runIntents = intents }
+        }
+    }
+    /// Observed mirror of `runs`, so a run that ends re-enables its row's actions.
+    private var runIntents: [String: Intent] = [:]
     @ObservationIgnored private var checks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var evidenceEpochs: [String: Int] = [:]
     @ObservationIgnored private var selectionEpoch = 0
@@ -184,7 +191,7 @@ final class MLXModelLibrary {
 
     var activeIsInstalled: Bool { activeID.map(installedIDs.contains) ?? false }
 
-    var isDownloadInFlight: Bool { runs.values.contains { $0.intent == .download } }
+    var isDownloadInFlight: Bool { runIntents.values.contains(.download) }
 
     func state(for id: String) -> MLXDownloadState { downloads[id] ?? .idle }
 
@@ -194,7 +201,7 @@ final class MLXModelLibrary {
 
     /// False while this model's previous run is still unwinding, so a new
     /// install can never race the cleanup of a cancelled one.
-    func isBusy(_ id: String) -> Bool { runs[id] != nil || deletingIDs.contains(id) }
+    func isBusy(_ id: String) -> Bool { runIntents[id] != nil || deletingIDs.contains(id) }
 
     func canStartDownload(_ profile: MLXSummaryProfile) -> Bool {
         fitsMemory(profile)
