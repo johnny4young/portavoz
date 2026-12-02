@@ -243,6 +243,8 @@ final class RAGTextAnsweringTests: XCTestCase {
         XCTAssertTrue(request.system.contains("QUOTED SPEECH"))
         XCTAssertTrue(request.user.contains("The rollout is Friday."))
         XCTAssertTrue(request.user.contains("Question: When?"))
+        // Summary sampling, loop abort and truncation failure stay out of Ask.
+        XCTAssertEqual(request.tuning, .general)
     }
 
     func testMLXFollowUpsShareTheFencedPromptOneLinePerSuggestion() async throws {
@@ -417,6 +419,7 @@ private actor MLXRAGRuntimeSpy: MLXSummaryRuntimeClient {
         let system: String
         let user: String
         let directory: URL
+        let tuning: MLXGenerationTuning
     }
 
     let response: String
@@ -429,12 +432,14 @@ private actor MLXRAGRuntimeSpy: MLXSummaryRuntimeClient {
     func respond(
         system: String,
         user: String,
-        directory: URL
+        directory: URL,
+        tuning: MLXGenerationTuning
     ) async throws -> String {
         captured = Request(
             system: system,
             user: user,
-            directory: directory)
+            directory: directory,
+            tuning: tuning)
         return response
     }
 

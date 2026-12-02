@@ -29,4 +29,8 @@ public enum SummaryDetail: String, CaseIterable, Codable, Sendable {
     /// than their chunk so recursive condensing still converges.
     var noteBullets: Int { self == .detailed ? 14 : 10 }
     var noteTokens: Int { self == .detailed ? 350 : 250 }
+
+    /// MLX output-token cap. Never below the released cap: a long meeting's
+    /// legitimate summary must fit, and loop and length checks stop runaways.
+    public var maximumResponseTokens: Int { 16_384 }
 }

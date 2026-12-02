@@ -32,20 +32,11 @@ extension AppServices {
         priority: IntelligenceScheduler.Priority = .interactive,
         workloadClass: ResourceWorkloadClass = .userInitiated
     ) -> MLXSummaryProvider {
-        let resolvedModelID = modelID ?? selectedMLXDescriptor.id
-        let client = AppMLXSummaryRuntimeClient { [weak self] system, user, directory in
-            guard let self else { throw MLXRuntimeError.servicesUnavailable }
-            return try await self.respondWithMLXRuntime(
-                system: system,
-                user: user,
-                directory: directory,
-                workloadClass: workloadClass)
-        }
-        return MLXSummaryProvider(
+        MLXSummaryProvider(
             modelDirectory: modelDirectory,
-            modelID: resolvedModelID,
+            modelID: modelID ?? selectedMLXDescriptor.id,
             priority: priority,
-            runtime: client)
+            runtime: mlxRuntimeClient(workloadClass: workloadClass))
     }
 
     /// Reuses the exact process-owned MLX runtime and residency policy for
@@ -56,18 +47,10 @@ extension AppServices {
         priority: IntelligenceScheduler.Priority = .interactive,
         workloadClass: ResourceWorkloadClass = .userInitiated
     ) -> MLXRAGAnswerer {
-        let client = AppMLXSummaryRuntimeClient { [weak self] system, user, directory in
-            guard let self else { throw MLXRuntimeError.servicesUnavailable }
-            return try await self.respondWithMLXRuntime(
-                system: system,
-                user: user,
-                directory: directory,
-                workloadClass: workloadClass)
-        }
-        return MLXRAGAnswerer(
+        MLXRAGAnswerer(
             modelDirectory: modelDirectory,
             priority: priority,
-            runtime: client)
+            runtime: mlxRuntimeClient(workloadClass: workloadClass))
     }
 
     /// Reuses the single process-owned MLX runtime for Apuntador live answers.
@@ -76,19 +59,11 @@ extension AppServices {
         priority: IntelligenceScheduler.Priority = .interactive,
         workloadClass: ResourceWorkloadClass = .liveInteractive
     ) -> MLXCompanionAnswerer {
-        let client = AppMLXSummaryRuntimeClient { [weak self] system, user, directory in
-            guard let self else { throw MLXRuntimeError.servicesUnavailable }
-            return try await self.respondWithMLXRuntime(
-                system: system,
-                user: user,
-                directory: directory,
-                workloadClass: workloadClass)
-        }
-        return MLXCompanionAnswerer(
+        MLXCompanionAnswerer(
             modelDirectory: modelDirectory,
             modelID: selectedMLXDescriptor.id,
             priority: priority,
-            runtime: client)
+            runtime: mlxRuntimeClient(workloadClass: workloadClass))
     }
 
     /// Reuses the single process-owned MLX runtime for speaker-name suggestions.
@@ -97,18 +72,24 @@ extension AppServices {
         priority: IntelligenceScheduler.Priority = .interactive,
         workloadClass: ResourceWorkloadClass = .userInitiated
     ) -> MLXSpeakerNamer {
-        let client = AppMLXSummaryRuntimeClient { [weak self] system, user, directory in
+        MLXSpeakerNamer(
+            modelDirectory: modelDirectory,
+            priority: priority,
+            runtime: mlxRuntimeClient(workloadClass: workloadClass))
+    }
+
+    /// The one client every MLX feature receives; generation tuning travels
+    /// with each call so summary sampling never leaks into other features.
+    private func mlxRuntimeClient(workloadClass: ResourceWorkloadClass) -> AppMLXSummaryRuntimeClient {
+        AppMLXSummaryRuntimeClient { [weak self] system, user, directory, tuning in
             guard let self else { throw MLXRuntimeError.servicesUnavailable }
             return try await self.respondWithMLXRuntime(
                 system: system,
                 user: user,
                 directory: directory,
+                tuning: tuning,
                 workloadClass: workloadClass)
         }
-        return MLXSpeakerNamer(
-            modelDirectory: modelDirectory,
-            priority: priority,
-            runtime: client)
     }
 
     /// Acquires the exact runtime, generates while its active-use token is
@@ -117,6 +98,7 @@ extension AppServices {
         system: String,
         user: String,
         directory: URL,
+        tuning: MLXGenerationTuning,
         workloadClass: ResourceWorkloadClass
     ) async throws -> String {
         let lease = try await acquireMLXRuntime(
@@ -127,7 +109,8 @@ extension AppServices {
             let response = try await mlxSummaryRuntime.respondPrepared(
                 system: system,
                 user: user,
-                directory: directory)
+                directory: directory,
+                tuning: tuning)
             finishMLXRuntime(lease)
             scheduleMLXRelease()
             return response
@@ -324,14 +307,16 @@ private struct AppMLXSummaryRuntimeClient: MLXSummaryRuntimeClient {
     let operation: @Sendable (
         _ system: String,
         _ user: String,
-        _ directory: URL
+        _ directory: URL,
+        _ tuning: MLXGenerationTuning
     ) async throws -> String
 
     init(
         operation: @escaping @Sendable (
             _ system: String,
             _ user: String,
-            _ directory: URL
+            _ directory: URL,
+            _ tuning: MLXGenerationTuning
         ) async throws -> String
     ) {
         self.operation = operation
@@ -340,8 +325,9 @@ private struct AppMLXSummaryRuntimeClient: MLXSummaryRuntimeClient {
     func respond(
         system: String,
         user: String,
-        directory: URL
+        directory: URL,
+        tuning: MLXGenerationTuning
     ) async throws -> String {
-        try await operation(system, user, directory)
+        try await operation(system, user, directory, tuning)
     }
 }

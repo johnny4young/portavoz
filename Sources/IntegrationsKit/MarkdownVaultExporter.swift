@@ -119,7 +119,7 @@ public enum MarkdownVaultExporter {
                 blocks.append(trimmedMarkdown)
             }
             if !summary.actionItems.isEmpty {
-                var itemLines = ["## Action Items"]
+                var itemLines = ["## \(SummaryActionItemsHeading.text(for: summary.language))"]
                 for item in summary.actionItems {
                     let check = item.isDone ? "x" : " "
                     let owner = item.ownerSpeakerID.flatMap { speakerLookup[$0] } ?? item.ownerHint
@@ -128,7 +128,10 @@ public enum MarkdownVaultExporter {
                         suffix += " — *\(neutralizeMarkers(owner))*"
                     }
                     if let deadline = item.deadlineText, !deadline.isEmpty {
-                        suffix += " (due: \(neutralizeMarkers(deadline)))"
+                        // Spanish notes match MeetingExporter's label-free deadline.
+                        let label = SummaryActionItemsHeading.text(for: summary.language)
+                            == SummaryActionItemsHeading.spanish ? "" : "due: "
+                        suffix += " (\(label)\(neutralizeMarkers(deadline)))"
                     }
                     itemLines.append("- [\(check)] \(neutralizeMarkers(item.text))\(suffix)")
                 }

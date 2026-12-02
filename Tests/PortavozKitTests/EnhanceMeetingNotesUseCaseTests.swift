@@ -168,7 +168,7 @@ final class EnhanceMeetingNotesUseCaseTests: XCTestCase {
         XCTAssertTrue(notes.isEmpty)
         XCTAssertEqual(standalone.map(\.outcome), [.failed])
         XCTAssertEqual(standalone.map(\.kind), [.enhancedNotes])
-        XCTAssertEqual(standalone.map(\.metricsJSON), [nil])
+        XCTAssertEqual(standalone.map(\.metricsJSON), [#"{"failureCategory":"unknown"}"#])
     }
 
     func testCancellationRecordsCancelledRunNotFailure() async {

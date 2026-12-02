@@ -49,28 +49,35 @@ extension AppServices {
             store: store,
             preferences: AppSummaryRegenerationPreferences(),
             providers: summaryProviderResolver,
-            onFailure: { event in
-                let provider = event.providerID
-                let model = event.modelID
-                let detail = event.detail.rawValue
-                let category = event.category.rawValue
-                let durationMs = event.durationMilliseconds
-                summaryFailureLogger.error(
-                    """
-                    summary failed provider=\(provider, privacy: .public) \
-                    model=\(model, privacy: .public) \
-                    detail=\(detail, privacy: .public) \
-                    category=\(category, privacy: .public) \
-                    durationMs=\(durationMs, privacy: .public)
-                    """)
-            })
+            onFailure: Self.logSummaryFailure)
+    }
+
+    /// One content-free log line for every summary path; a cancellation is
+    /// expected flow, so it never logs at error level.
+    nonisolated static func logSummaryFailure(_ event: SummaryGenerationFailureEvent) {
+        let provider = event.providerID
+        let model = event.modelID
+        let detail = event.detail.rawValue
+        let category = event.category.rawValue
+        let durationMs = event.durationMilliseconds
+        let level: OSLogType = event.category == .cancelled ? .info : .error
+        summaryFailureLogger.log(
+            level: level,
+            """
+            summary failed provider=\(provider, privacy: .public) \
+            model=\(model, privacy: .public) \
+            detail=\(detail, privacy: .public) \
+            category=\(category, privacy: .public) \
+            durationMs=\(durationMs, privacy: .public)
+            """)
     }
 
     var enhanceMeetingNotes: EnhanceMeetingNotes {
         EnhanceMeetingNotes(
             store: store,
             preferences: AppSummaryRegenerationPreferences(),
-            providers: summaryProviderResolver)
+            providers: summaryProviderResolver,
+            onFailure: Self.logSummaryFailure)
     }
 
     /// Resolves the opt-in Companion client from app preferences plus the
