@@ -402,6 +402,82 @@ final class MLXSummaryProviderTests: XCTestCase {
             notesCharacterCount: TranscriptFormatter.onDeviceNotesBudget)
         XCTAssertGreaterThan(reduceBudgetAtFullNotes, TranscriptFormatter.onDeviceRetryFloor)
     }
+
+    func testRepetitionLoopDetectorCatchesRepeatedPhraseWithoutFalsePositive() {
+        var detector = MLXRepetitionLoopDetector()
+        let normalJSON = """
+            {"overview": "Team aligned on shipping release.", "sections": [{"heading": "Decisions", "bullets": ["Ship Friday"]}]}
+            """
+        XCTAssertFalse(detector.appendAndDetectLoop(normalJSON))
+        XCTAssertFalse(detector.appendAndDetectLoop(String(repeating: " ", count: 200)))
+
+        let repeatedPhrase = "We will review the ticket tomorrow. "
+        var triggered = false
+        for _ in 0..<5 {
+            if detector.appendAndDetectLoop(repeatedPhrase) {
+                triggered = true
+                break
+            }
+        }
+        XCTAssertTrue(triggered)
+    }
+
+    func testStructuredDecoderToleratesFlatBulletEvidenceBracketGlitchesAndInlineTags() async throws {
+        let directory = URL(fileURLWithPath: "/verified/qwen", isDirectory: true)
+        // Mirrors the exact local-LLM glitches observed in Phase 0:
+        // flat bulletEvidence, missing ] before }, extra trailing }, nested action evidence,
+        // inline [E#] tags inside prose, bare tag-only bullets, and generic filler actions.
+        let messyJSON = """
+            {
+              "overview": "Shipped the fix for login [E1].",
+              "sections": [
+                {
+                  "heading": "Decisions",
+                  "bullets": ["Keep the single login flow [E1].", "E2"],
+                  "bulletEvidence": ["E1"],
+                },
+                {
+                  "heading": "Risks",
+                  "bullets": [{"text": "Cache expiry needs monitoring"}],
+                  "bulletEvidence": [["E2"}
+              ],
+              "actionItems": [
+                {"text": "TBD", "owner": null, "deadline": null, "evidence": null},
+                {"text": "No action items were discussed", "owner": "", "deadline": "", "evidence": []},
+                {"text": "Sin pendientes", "owner": "", "deadline": "", "evidence": []},
+                {"text": "Deploy admin UI [E2]", "owner": "S1", "deadline": "Friday", "evidence": [["E2"]]}
+              ]
+            }}
+            """
+        let runtime = MLXRuntimeClientSpy(response: messyJSON)
+        let meetingID = MeetingID()
+        let speaker = Speaker(id: SpeakerID(), meetingID: meetingID, label: "S1")
+        let seg1 = TranscriptSegment(
+            meetingID: meetingID, speakerID: speaker.id, channel: .system,
+            text: "We shipped the fix for login and keep the single login flow.",
+            startTime: 0, endTime: 10, isFinal: true)
+        let seg2 = TranscriptSegment(
+            meetingID: meetingID, speakerID: speaker.id, channel: .system,
+            text: "Cache expiry needs monitoring and S1 will deploy admin UI on Friday.",
+            startTime: 10, endTime: 20, isFinal: true)
+        let request = SummaryRequest(
+            meetingID: meetingID,
+            segments: [seg1, seg2],
+            speakers: [speaker],
+            recipe: .general,
+            targetLanguage: "en")
+
+        let draft = try await MLXSummaryProvider(modelDirectory: directory, runtime: runtime)
+            .summarize(request)
+
+        XCTAssertFalse(draft.markdown.contains("[E1]"), "inline E-tags must be stripped from rendered prose")
+        XCTAssertFalse(draft.markdown.contains("[E2]"), "inline E-tags must be stripped from rendered prose")
+        XCTAssertFalse(draft.markdown.contains("- E2"), "bare evidence tag bullets must be dropped")
+        XCTAssertTrue(draft.markdown.contains("Cache expiry needs monitoring"))
+        XCTAssertEqual(draft.actionItems.map(\.text), ["Deploy admin UI"])
+        XCTAssertEqual(draft.actionItems.first?.ownerSpeakerID, speaker.id)
+        XCTAssertFalse(draft.actionItemEvidence.isEmpty, "nested action evidence should flatten cleanly")
+    }
 }
 
 private actor MLXSequenceRuntimeSpy: MLXSummaryRuntimeClient {

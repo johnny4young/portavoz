@@ -21,7 +21,7 @@ final class PromptFactoryTests: XCTestCase {
         XCTAssertTrue(instructions.contains("close mishearing that sounds like one of them"))
         XCTAssertTrue(instructions.contains("never replace ordinary words that already make sense"))
         XCTAssertTrue(instructions.contains("never invent"))
-        XCTAssertTrue(instructions.contains("\"Me\" is the device owner"))
+        XCTAssertTrue(instructions.contains("never \"the device owner\""))
         XCTAssertTrue(instructions.contains("Decisions"))
         XCTAssertTrue(instructions.contains("decision-bearing bullet"))
         XCTAssertTrue(instructions.contains("exactly one structured section entry"))

@@ -207,6 +207,69 @@ public enum SummaryRegenerationResult: Equatable, Sendable {
     case generationFailed(SummaryRegenerationFailurePresentation)
 }
 
+/// Content-free diagnostic category recorded on failed or cancelled summary
+/// runs so support logs and run history identify why generation failed without
+/// ever storing transcript or model output text.
+public enum SummaryGenerationFailureCategory: String, Equatable, Sendable {
+    case cancelled
+    case notPrepared = "not_prepared"
+    case modelUnavailable = "model_unavailable"
+    case repetitionLoop = "repetition_loop"
+    case reasoningUnfinished = "reasoning_unfinished"
+    case contextOverflow = "context_overflow"
+    case unterminated
+    case jsonDecode = "json_decode"
+    case providerFailed = "provider_failed"
+    case unknown
+
+    public static func classify(_ error: any Error) -> SummaryGenerationFailureCategory {
+        if error is CancellationError { return .cancelled }
+        if error is MLXSummaryRuntimeError { return .notPrepared }
+        if let intelligenceError = error as? IntelligenceError {
+            switch intelligenceError {
+            case .modelUnavailable:
+                return .modelUnavailable
+            case .providerFailed(let reason):
+                let lower = reason.lowercased()
+                if lower.contains("repetition loop") { return .repetitionLoop }
+                if lower.contains("reasoning never finished") { return .reasoningUnfinished }
+                if lower.contains("too long for the model") || lower.contains("context") {
+                    return .contextOverflow
+                }
+                if lower.contains("unterminated") { return .unterminated }
+                if lower.contains("expected json shape") || lower.contains("decoder:") {
+                    return .jsonDecode
+                }
+                return .providerFailed
+            }
+        }
+        return .unknown
+    }
+}
+
+/// Content-free failure observation emitted to the app's structured logger.
+public struct SummaryGenerationFailureEvent: Equatable, Sendable {
+    public let providerID: String
+    public let modelID: String
+    public let detail: SummaryDetail
+    public let durationMilliseconds: Int
+    public let category: SummaryGenerationFailureCategory
+
+    public init(
+        providerID: String,
+        modelID: String,
+        detail: SummaryDetail,
+        durationMilliseconds: Int,
+        category: SummaryGenerationFailureCategory
+    ) {
+        self.providerID = providerID
+        self.modelID = modelID
+        self.detail = detail
+        self.durationMilliseconds = durationMilliseconds
+        self.category = category
+    }
+}
+
 /// Rebuilds one summary while preserving provider overrides, notes, glossary,
 /// Apple fingerprint reuse, translation pivot, and released failure behavior.
 public struct RegenerateSummary: ApplicationUseCase {
@@ -215,6 +278,7 @@ public struct RegenerateSummary: ApplicationUseCase {
     private let providers: any SummaryRegenerationProviderResolver
     private let makeGenerationRunID: @Sendable () -> GenerationRunID
     private let now: @Sendable () -> Date
+    private let onFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
 
     public init(
         store: any SummaryRegenerationStore,
@@ -223,13 +287,15 @@ public struct RegenerateSummary: ApplicationUseCase {
         makeGenerationRunID: @escaping @Sendable () -> GenerationRunID = {
             GenerationRunID()
         },
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        onFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
     ) {
         self.store = store
         self.preferences = preferences
         self.providers = providers
         self.makeGenerationRunID = makeGenerationRunID
         self.now = now
+        self.onFailure = onFailure
     }
 
     public func execute(_ request: RegenerateSummaryRequest) async -> SummaryRegenerationResult {
@@ -385,10 +451,21 @@ public struct RegenerateSummary: ApplicationUseCase {
         attempt: GenerationAttempt,
         error: any Error
     ) async {
+        let finishedAt = now()
+        let category = SummaryGenerationFailureCategory.classify(error)
+        let durationMs = max(0, Int((finishedAt.timeIntervalSince(attempt.startedAt) * 1_000).rounded()))
+        onFailure?(SummaryGenerationFailureEvent(
+            providerID: attempt.providerID,
+            modelID: attempt.modelID,
+            detail: attempt.request.detail,
+            durationMilliseconds: durationMs,
+            category: category))
         let run = generationRun(
             attempt: attempt,
             outcome: error is CancellationError ? .cancelled : .failed,
-            draft: nil)
+            draft: nil,
+            failureCategory: category,
+            finishedAt: finishedAt)
         // Provenance persistence is intentionally best effort because the
         // released generation-failure presentation must remain unchanged.
         try? await store.saveRegenerationRun(run)
@@ -397,7 +474,9 @@ public struct RegenerateSummary: ApplicationUseCase {
     private func generationRun(
         attempt: GenerationAttempt,
         outcome: GenerationRunOutcome,
-        draft: SummaryDraft?
+        draft: SummaryDraft?,
+        failureCategory: SummaryGenerationFailureCategory? = nil,
+        finishedAt: Date? = nil
     ) -> GenerationRun {
         var config: [String: Any] = [
             "operation": attempt.operation.rawValue,
@@ -411,6 +490,19 @@ public struct RegenerateSummary: ApplicationUseCase {
         if attempt.request.detail != .standard {
             config["detail"] = attempt.request.detail.rawValue
         }
+        let metricsJSON: String?
+        if let draft {
+            metricsJSON = Self.json([
+                "actionItemCount": draft.actionItems.count,
+                "outputUTF8Bytes": draft.markdown.utf8.count
+            ])
+        } else if let failureCategory {
+            metricsJSON = Self.json([
+                "failureCategory": failureCategory.rawValue
+            ])
+        } else {
+            metricsJSON = nil
+        }
         return GenerationRun(
             id: makeGenerationRunID(),
             meetingID: attempt.request.meetingID,
@@ -422,14 +514,9 @@ public struct RegenerateSummary: ApplicationUseCase {
             configJSON: Self.json(config),
             outputLanguage: attempt.request.targetLanguage,
             startedAt: attempt.startedAt,
-            finishedAt: now(),
+            finishedAt: finishedAt ?? now(),
             outcome: outcome,
-            metricsJSON: draft.map {
-                Self.json([
-                    "actionItemCount": $0.actionItems.count,
-                    "outputUTF8Bytes": $0.markdown.utf8.count
-                ])
-            })
+            metricsJSON: metricsJSON)
     }
 
     private static func json(_ value: [String: Any]) -> String {

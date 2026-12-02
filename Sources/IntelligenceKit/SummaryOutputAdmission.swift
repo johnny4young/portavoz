@@ -266,6 +266,38 @@ enum SummaryEvidenceAdmission {
 /// copies are not actionable work and are rejected before markdown, task rows,
 /// or evidence receive durable identities.
 enum SummaryActionAdmission {
+    private static let genericFillerPhrases: Set<String> = [
+        "none",
+        "n a",
+        "na",
+        "tbd",
+        "no action items",
+        "no action item",
+        "no action items identified",
+        "no action items were discussed",
+        "no action items were identified",
+        "no action items mentioned",
+        "no pending actions",
+        "nothing to report",
+        "no commitments",
+        "continue discussion",
+        "continue the discussion",
+        "follow up later",
+        "stay aligned",
+        "keep aligned",
+        "ninguno",
+        "ninguna",
+        "sin pendientes",
+        "no hay pendientes",
+        "no se identificaron pendientes",
+        "no hubo pendientes",
+        "sin acciones",
+        "sin tareas",
+        "seguir revisando",
+        "continuar la discusion",
+        "dar seguimiento"
+    ]
+
     static func admittedItems(
         _ items: [StructuredSummary.Item],
         sections: [StructuredSummary.Section],
@@ -279,11 +311,18 @@ enum SummaryActionAdmission {
             guard TranscriptContentPolicy.hasLexicalContent(trimmed), !normalized.isEmpty else {
                 return false
             }
+            guard !isGenericOrTrivial(normalized) else { return false }
             guard seen.insert(normalized).inserted else { return false }
             let statement = SummaryEvidenceAdmission.normalizedStatementText(trimmed)
             return !decisionCopies.contains(normalized)
                 && !decisionCopies.contains(statement)
         }
+    }
+
+    private static func isGenericOrTrivial(_ normalized: String) -> Bool {
+        if genericFillerPhrases.contains(normalized) { return true }
+        let words = normalized.split(separator: " ")
+        return words.count < 2
     }
 
     private static func normalizedDecisionBullets(

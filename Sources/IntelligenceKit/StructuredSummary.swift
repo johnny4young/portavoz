@@ -74,8 +74,8 @@ public struct StructuredSummary: Codable, Sendable, Equatable {
         overview = try container.decode(String.self, forKey: .overview)
         sections = try container.decode([Section].self, forKey: .sections)
         // Small local models sometimes fold commitments into a section and drop this key.
-        actionItems = try container.decodeIfPresent([Item].self, forKey: .actionItems) ?? []
-        overviewEvidence = try container.decodeIfPresent([String].self, forKey: .overviewEvidence)
+        actionItems = (try? container.decodeIfPresent([Item].self, forKey: .actionItems)) ?? []
+        overviewEvidence = Self.decodeFlatStringList(from: container, forKey: .overviewEvidence)
     }
 }
 
@@ -299,16 +299,23 @@ extension StructuredSummary {
         "equipo", "todos", "alguien", "nadie", "sin asignar", "unassigned"
     ]
 
-    /// Collapses embedded newlines inside bullets and drops blank bullets along
-    /// with their paired `bulletEvidence` entries so rendered Markdown line
-    /// counts always match `SummaryMarkdownOutline` ordinals 1-to-1.
+    /// Collapses embedded newlines inside bullets, strips leaked inline
+    /// `[E#]` / `[T#]` tags from prose (rescuing exact `E#` tags when the
+    /// structured evidence field was absent), drops bare tag-only bullets,
+    /// and keeps `bulletEvidence` aligned 1-to-1 with `bullets`.
     private func sanitizedForRendering() -> StructuredSummary {
         var copy = self
+        let (cleanOverview, overviewInlineTags) = Self.strippingInlineEvidenceTags(from: overview)
+        copy.overview = cleanOverview
+        if copy.overviewEvidence?.isEmpty != false, !overviewInlineTags.isEmpty {
+            copy.overviewEvidence = overviewInlineTags
+        }
         copy.sections = sections.map { section in
             let pairedEvidence = section.bulletEvidence
             let hasAlignedEvidence = pairedEvidence?.count == section.bullets.count
             var cleanBullets: [String] = []
             var cleanEvidence: [[String]] = []
+            var rescuedAnyEvidence = false
             for (index, rawBullet) in section.bullets.enumerated() {
                 let singleLine = rawBullet
                     .components(separatedBy: .newlines)
@@ -316,17 +323,95 @@ extension StructuredSummary {
                     .filter { !$0.isEmpty }
                     .joined(separator: " ")
                 guard !singleLine.isEmpty else { continue }
-                cleanBullets.append(singleLine)
-                if hasAlignedEvidence, let tags = pairedEvidence?[index] {
-                    cleanEvidence.append(tags)
+                // Models occasionally emit a bare evidence tag ("E11" or "[E11]")
+                // as its own bullet; fold it onto the preceding bullet instead of rendering it.
+                if let bareTag = Self.bareEvidenceTag(in: singleLine) {
+                    if !cleanEvidence.isEmpty {
+                        if !cleanEvidence[cleanEvidence.count - 1].contains(bareTag) {
+                            cleanEvidence[cleanEvidence.count - 1].append(bareTag)
+                        }
+                        rescuedAnyEvidence = true
+                    }
+                    continue
+                }
+                let (strippedBullet, inlineTags) = Self.strippingInlineEvidenceTags(from: singleLine)
+                guard !strippedBullet.isEmpty else { continue }
+                cleanBullets.append(strippedBullet)
+                let structuredTags = hasAlignedEvidence ? (pairedEvidence?[index] ?? []) : []
+                if !structuredTags.isEmpty {
+                    cleanEvidence.append(structuredTags)
+                } else if !inlineTags.isEmpty {
+                    cleanEvidence.append(inlineTags)
+                    rescuedAnyEvidence = true
+                } else {
+                    cleanEvidence.append([])
                 }
             }
+            let keepEvidence = hasAlignedEvidence || rescuedAnyEvidence
             return Section(
                 heading: section.heading.trimmingCharacters(in: .whitespacesAndNewlines),
                 bullets: cleanBullets,
-                bulletEvidence: hasAlignedEvidence ? cleanEvidence : nil)
+                bulletEvidence: keepEvidence ? cleanEvidence : nil)
+        }
+        copy.actionItems = actionItems.map { item in
+            var updated = item
+            let (strippedText, inlineTags) = Self.strippingInlineEvidenceTags(from: item.text)
+            updated.text = strippedText
+            if updated.evidence?.isEmpty != false, !inlineTags.isEmpty {
+                updated.evidence = inlineTags
+            }
+            return updated
         }
         return copy
+    }
+
+    private static let inlineEvidencePattern =
+        #"\s*\[(?:\s*[ET]\d+(?:\s*[-–]\s*[ET]?\d+)?\s*(?:,\s*)?)+\]"#
+    private static let exactEvidenceTagPattern = #"\bE\d+\b"#
+    private static let bareEvidenceTagPattern = #"^\[?(E\d+)\]?$"#
+
+    private static func bareEvidenceTag(in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: bareEvidenceTagPattern),
+              let match = regex.firstMatch(
+                in: text,
+                range: NSRange(text.startIndex..., in: text)),
+              match.numberOfRanges > 1,
+              let range = Range(match.range(at: 1), in: text)
+        else { return nil }
+        return String(text[range])
+    }
+
+    private static func strippingInlineEvidenceTags(from text: String) -> (String, [String]) {
+        guard let bracketRegex = try? NSRegularExpression(pattern: inlineEvidencePattern) else {
+            return (text, [])
+        }
+        let fullRange = NSRange(text.startIndex..., in: text)
+        let matches = bracketRegex.matches(in: text, range: fullRange)
+        guard !matches.isEmpty else { return (text, []) }
+        var rescued: [String] = []
+        if let tagRegex = try? NSRegularExpression(pattern: exactEvidenceTagPattern) {
+            for match in matches {
+                guard let swiftRange = Range(match.range, in: text) else { continue }
+                let segment = String(text[swiftRange])
+                // Only rescue exact single tags (skip ranges like E92-E93).
+                if segment.contains("-") || segment.contains("–") { continue }
+                let tagMatches = tagRegex.matches(
+                    in: segment,
+                    range: NSRange(segment.startIndex..., in: segment))
+                for tagMatch in tagMatches {
+                    guard let r = Range(tagMatch.range, in: segment) else { continue }
+                    let tag = String(segment[r])
+                    if !rescued.contains(tag) { rescued.append(tag) }
+                }
+            }
+        }
+        let stripped = bracketRegex
+            .stringByReplacingMatches(in: text, range: fullRange, withTemplate: "")
+            .replacingOccurrences(of: " .", with: ".")
+            .replacingOccurrences(of: " ,", with: ",")
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (stripped, rescued)
     }
 
     /// Generated owner strings are untrusted. Exact labels take precedence;

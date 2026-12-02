@@ -176,4 +176,44 @@ final class MarkdownVaultExporterTests: XCTestCase {
         }
         XCTAssertEqual(try String(contentsOf: outsideFile, encoding: .utf8), "secret")
     }
+
+    func testExportStripsCanonicalActionItemsHeadingFromSummaryBeforeAppendingLiveItems() {
+        let meeting = Meeting(title: "Dedup Check", startedAt: Date(timeIntervalSince1970: 1_760_000_000))
+        let speaker = Speaker(id: SpeakerID(), meetingID: meeting.id, label: "S1", displayName: "Ana")
+        let item = ActionItem(
+            text: "Ship vault dedup",
+            ownerSpeakerID: speaker.id,
+            deadlineText: "Monday",
+            isDone: true)
+        let englishSummary = SummaryDraft(
+            meetingID: meeting.id,
+            recipeID: Recipe.general.id,
+            language: "en",
+            markdown: "Overview.\n\n## Decisions\n- Keep one list.\n\n## Action Items\n- [ ] Ship vault dedup — S1",
+            actionItems: [item])
+        let englishBlock = MarkdownVaultExporter.renderManagedBlock(
+            meeting: meeting,
+            speakers: [speaker],
+            transcriptLines: [],
+            summary: englishSummary)
+        XCTAssertEqual(
+            englishBlock.components(separatedBy: "## Action Items").count - 1,
+            1,
+            "vault export must not emit duplicate Action Items headings")
+        XCTAssertTrue(englishBlock.contains("- [x] Ship vault dedup — *Ana* (due: Monday)"))
+
+        let spanishSummary = SummaryDraft(
+            meetingID: meeting.id,
+            recipeID: Recipe.general.id,
+            language: "es",
+            markdown: "Resumen.\n\n## Pendientes\n- [ ] Ship vault dedup — S1",
+            actionItems: [item])
+        let spanishBlock = MarkdownVaultExporter.renderManagedBlock(
+            meeting: meeting,
+            speakers: [speaker],
+            transcriptLines: [],
+            summary: spanishSummary)
+        XCTAssertFalse(spanishBlock.contains("## Pendientes"))
+        XCTAssertEqual(spanishBlock.components(separatedBy: "## Action Items").count - 1, 1)
+    }
 }
