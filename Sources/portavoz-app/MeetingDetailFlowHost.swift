@@ -290,7 +290,8 @@ struct MeetingDetailFlowHost<Content: View>: View {
                         $0)
                 },
                 onRememberCorrection: { correction in
-                    LearnedVocabularyStore.remember(correction)
+                    LearnedVocabularyLibrary.shared.remember(correction.scoped(
+                        to: editorContext.current.language ?? values.detail.meeting.language))
                 })
         } else if let target = flow.transcriptCorrectionTarget,
                   let structuralContext = target.structuralContext {

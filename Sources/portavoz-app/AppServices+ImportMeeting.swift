@@ -133,7 +133,7 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
                 channel: .system,
                 speechDetector: speechDetector)
         }
-        return result.applying(corrections)
+        return await result.applyingLearnedCorrections(corrections)
     }
 
     func diarize(audio: ImportedMeetingAudio) async throws -> [SpeakerTurn] {

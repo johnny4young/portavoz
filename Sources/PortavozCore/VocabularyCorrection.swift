@@ -5,12 +5,20 @@ import Foundation
 public struct VocabularyCorrection: Codable, Equatable, Hashable, Identifiable, Sendable {
     public let wrong: String
     public let right: String
+    /// Primary language subtag the rule was learned in. `nil` (including every
+    /// rule saved before languages were recorded) applies to any transcript.
+    public let language: String?
 
-    public var id: String { wrong.lowercased() }
+    public var id: String { VocabularyCorrectionEngine.key(wrong) }
 
-    public init(wrong: String, right: String) {
-        self.wrong = wrong.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.right = right.trimmingCharacters(in: .whitespacesAndNewlines)
+    public init(wrong: String, right: String, language: String? = nil) {
+        self.wrong = VocabularyCorrectionEngine.normalizedPhrase(wrong)
+        self.right = VocabularyCorrectionEngine.normalizedPhrase(right)
+        self.language = LanguageCode(language)?.identifier
+    }
+
+    public func scoped(to language: String?) -> VocabularyCorrection {
+        VocabularyCorrection(wrong: wrong, right: right, language: language)
     }
 }
 
@@ -18,15 +26,10 @@ public struct VocabularyCorrection: Codable, Equatable, Hashable, Identifiable, 
 /// opt-in learned vocabulary corrections (`wrong → right`).
 public enum VocabularyCorrectionEngine {
     public static let maxStoredCorrections = 200
-    private static let maxPhraseWords = 3
-    private static let maxPhraseLength = 48
-
-    private static let stopwords: Set<String> = [
-        "a", "an", "and", "are", "as", "at", "be", "by", "de", "del", "el", "en",
-        "es", "for", "from", "in", "is", "it", "la", "las", "lo", "los", "of",
-        "on", "or", "para", "por", "que", "se", "si", "su", "the", "to", "un",
-        "una", "y"
-    ]
+    static let maxPhraseWords = 3
+    static let maxPhraseLength = 48
+    /// Shorter all-lowercase words are too likely to be ordinary vocabulary.
+    static let minimumPlainWordLength = 4
 
     /// Extracts a single safe `wrong → right` candidate when a transcript edit
     /// replaced one word or short phrase (1–3 words) without rewriting the line.
@@ -56,65 +59,20 @@ public enum VocabularyCorrectionEngine {
               (1...maxPhraseWords).contains(corrMid.count)
         else { return nil }
 
-        let wrong = origMid.joined(separator: " ")
-        let right = corrMid.joined(separator: " ")
-        guard isValidPair(wrong: wrong, right: right) else { return nil }
-        return VocabularyCorrection(wrong: wrong, right: right)
+        let candidate = VocabularyCorrection(
+            wrong: origMid.joined(separator: " "),
+            right: corrMid.joined(separator: " "))
+        return isValid(candidate) ? candidate : nil
     }
 
-    /// Applies saved corrections in one single pass using Unicode word boundaries
-    /// (longest phrases first), so replacements never corrupt substrings or cascade.
+    /// Applies saved corrections in one pass. Prefer a prepared
+    /// `VocabularyCorrectionMatcher` when correcting more than one text.
     public static func apply(
         _ corrections: [VocabularyCorrection],
-        to text: String
+        to text: String,
+        language: String? = nil
     ) -> String {
-        guard !text.isEmpty else { return text }
-        let usable = sanitized(corrections)
-            .sorted { lhs, rhs in
-                lhs.wrong.count != rhs.wrong.count
-                    ? lhs.wrong.count > rhs.wrong.count
-                    : lhs.wrong.lowercased() < rhs.wrong.lowercased()
-            }
-        guard !usable.isEmpty else { return text }
-
-        let lookup = Dictionary(
-            usable.map { ($0.wrong.lowercased(), $0.right) },
-            uniquingKeysWith: { first, _ in first })
-        let alternation = usable
-            .map { NSRegularExpression.escapedPattern(for: $0.wrong) }
-            .joined(separator: "|")
-        let pattern = #"(?<![\p{L}\p{N}_])(?:"# + alternation + #")(?![\p{L}\p{N}_])"#
-        guard let regex = try? NSRegularExpression(
-            pattern: pattern,
-            options: [.caseInsensitive, .useUnicodeWordBoundaries]
-        ) else { return text }
-
-        let nsText = text as NSString
-        let matches = regex.matches(in: text, range: NSRange(location: 0, length: nsText.length))
-        guard !matches.isEmpty else { return text }
-
-        let mutable = NSMutableString(string: text)
-        for match in matches.reversed() {
-            let matched = nsText.substring(with: match.range)
-            if let replacement = lookup[matched.lowercased()], replacement != matched {
-                mutable.replaceCharacters(in: match.range, with: replacement)
-            }
-        }
-        return mutable as String
-    }
-
-    public static func apply(
-        _ corrections: [VocabularyCorrection],
-        to segments: [TranscriptSegment]
-    ) -> [TranscriptSegment] {
-        guard !corrections.isEmpty else { return segments }
-        return segments.map { segment in
-            let updatedText = apply(corrections, to: segment.text)
-            guard updatedText != segment.text else { return segment }
-            var copy = segment
-            copy.text = updatedText
-            return copy
-        }
+        VocabularyCorrectionMatcher(corrections).apply(to: text, language: language)
     }
 
     public static func mergedVocabulary(
@@ -131,28 +89,25 @@ public enum VocabularyCorrectionEngine {
         return result
     }
 
+    /// Adds `correction` so the newest decision wins: a rule for the same
+    /// misheard form or for the new preferred form is dropped, and `X → wrong`
+    /// collapses to `X → right`, so no rule's output feeds another rule.
     public static func adding(
         _ correction: VocabularyCorrection,
         to existing: [VocabularyCorrection],
         limit: Int = maxStoredCorrections
     ) -> [VocabularyCorrection] {
-        guard isValidPair(wrong: correction.wrong, right: correction.right) else {
-            return sanitized(existing)
-        }
-        var updated = sanitized(existing).filter { $0.id != correction.id }
-        updated.append(correction)
-        if updated.count > limit {
-            updated = Array(updated.suffix(limit))
-        }
-        return updated
+        let current = sanitized(existing)
+        guard isValid(correction) else { return current }
+        return Array(inserting(correction, into: current).suffix(max(limit, 0)))
     }
 
     public static func removing(
         id: String,
         from existing: [VocabularyCorrection]
     ) -> [VocabularyCorrection] {
-        let key = id.lowercased()
-        return sanitized(existing).filter { $0.id != key }
+        let target = key(id)
+        return sanitized(existing).filter { $0.id != target }
     }
 
     public static func encode(_ corrections: [VocabularyCorrection]) -> String {
@@ -164,47 +119,72 @@ public enum VocabularyCorrectionEngine {
         return string
     }
 
+    /// Unreadable entries are skipped individually, so one damaged rule
+    /// never discards the rest of the list.
     public static func decode(_ raw: String) -> [VocabularyCorrection] {
         guard !raw.isEmpty,
               let data = raw.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([VocabularyCorrection].self, from: data)
+              let decoded = try? JSONDecoder().decode([LossyCorrection].self, from: data)
         else { return [] }
-        return sanitized(decoded)
+        return sanitized(decoded.compactMap(\.value))
     }
 
-    private static func sanitized(_ corrections: [VocabularyCorrection]) -> [VocabularyCorrection] {
-        var seen = Set<String>()
-        var kept: [VocabularyCorrection] = []
-        for item in corrections.reversed() {
-            let normalized = VocabularyCorrection(wrong: item.wrong, right: item.right)
-            guard isValidPair(wrong: normalized.wrong, right: normalized.right),
-                  seen.insert(normalized.id).inserted
-            else { continue }
-            kept.append(normalized)
+    static func key(_ phrase: String) -> String {
+        normalizedPhrase(phrase).lowercased()
+    }
+
+    static func normalizedPhrase(_ phrase: String) -> String {
+        phrase
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+            .precomposedStringWithCanonicalMapping
+    }
+
+    static func sanitized(_ corrections: [VocabularyCorrection]) -> [VocabularyCorrection] {
+        let valid = corrections
+            .map { VocabularyCorrection(wrong: $0.wrong, right: $0.right, language: $0.language) }
+            .filter(isValid)
+        // A stored list already satisfies the insertion rules; replaying it
+        // costs a quadratic pass on every load, so only repair lists that need it.
+        let wrongKeys = Set(valid.map { $0.wrong.lowercased() })
+        let consistent = wrongKeys.count == valid.count && valid.allSatisfy { rule in
+            let right = rule.right.lowercased()
+            return right == rule.wrong.lowercased() || !wrongKeys.contains(right)
         }
-        return Array(kept.reversed().suffix(maxStoredCorrections))
+        let kept = consistent
+            ? valid
+            : valid.reduce(into: []) { rules, rule in rules = inserting(rule, into: rules) }
+        return Array(kept.suffix(maxStoredCorrections))
     }
 
-    private static func isValidPair(wrong: String, right: String) -> Bool {
-        guard wrong != right,
-              wrong.count >= 2, right.count >= 2,
-              wrong.count <= maxPhraseLength, right.count <= maxPhraseLength,
-              wrong.contains(where: { $0.isLetter || $0.isNumber }),
-              right.contains(where: { $0.isLetter || $0.isNumber })
-        else { return false }
-        let wrongLower = wrong.lowercased()
-        if stopwords.contains(wrongLower) { return false }
-        return true
+    private static func inserting(
+        _ correction: VocabularyCorrection,
+        into rules: [VocabularyCorrection]
+    ) -> [VocabularyCorrection] {
+        // Every caller passes initializer-normalized rules, so lowercasing is the key.
+        let wrongKey = correction.wrong.lowercased()
+        let rightKey = correction.right.lowercased()
+        var result: [VocabularyCorrection] = []
+        for rule in rules {
+            let ruleWrong = rule.wrong.lowercased()
+            if ruleWrong == wrongKey || ruleWrong == rightKey { continue }
+            if rule.right.lowercased() == wrongKey {
+                let collapsed = VocabularyCorrection(
+                    wrong: rule.wrong, right: correction.right, language: rule.language)
+                if isValid(collapsed) { result.append(collapsed) }
+                continue
+            }
+            result.append(rule)
+        }
+        result.append(correction)
+        return result
     }
 
-    private static func tokenize(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isWhitespace).compactMap { raw in
-            let trimmed = String(raw
-                .drop(while: { !$0.isLetter && !$0.isNumber })
-                .reversed()
-                .drop(while: { !$0.isLetter && !$0.isNumber })
-                .reversed())
-            return trimmed.isEmpty ? nil : trimmed
+    private struct LossyCorrection: Decodable {
+        let value: VocabularyCorrection?
+
+        init(from decoder: any Decoder) throws {
+            value = try? VocabularyCorrection(from: decoder)
         }
     }
 }
