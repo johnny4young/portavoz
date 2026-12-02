@@ -52,11 +52,7 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
             perNoteLimit: perNoteLimit,
             budget: notesBudget)
         let materialBudget = contextCharacterBudget.map { max(500, $0 - effectiveNotes.count) }
-        let maxTokens = responseTokenCap(for: request.detail)
-        let material = try await preparedMaterial(
-            for: request,
-            budget: materialBudget,
-            maxTokens: maxTokens)
+        let material = try await preparedMaterial(for: request, budget: materialBudget)
         let prompt = Self.prompt(
             for: request,
             materialText: material,
@@ -65,18 +61,11 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
         let content = try await completeSummary(
             system: prompt.system,
             user: prompt.user,
-            meetingID: request.meetingID,
-            maxTokens: maxTokens)
+            meetingID: request.meetingID)
         var draft = try Self.parseStructured(content).draft(for: request)
         draft.fingerprint = SummaryFingerprint.compute(
             request: request, providerID: "\(client.providerLabel)/\(client.model)")
         return draft
-    }
-
-    /// Loopback servers (Ollama) get the same cap as MLX; remote BYOK APIs do
-    /// not, because some reject `max_tokens` in favor of newer fields.
-    private func responseTokenCap(for detail: SummaryDetail) -> Int? {
-        client.isLocalDeviceEndpoint ? detail.maximumResponseTokens : nil
     }
 
     /// A cut-off answer must fail loudly, and local models also get the
@@ -84,26 +73,20 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
     private func completeSummary(
         system: String,
         user: String,
-        meetingID: MeetingID,
-        maxTokens: Int?
+        meetingID: MeetingID
     ) async throws -> String {
         let content = try await client.completeSummary(
             system: system,
             user: user,
             meetingID: meetingID,
-            maxTokens: maxTokens,
-            rejectsTruncatedOutput: true)
+            reportsSummaryFailures: true)
         if client.isLocalDeviceEndpoint, MLXRepetitionLoopDetector.containsLoop(in: content) {
             throw SummaryGenerationError.repetitionLoop
         }
         return content
     }
 
-    private func preparedMaterial(
-        for request: SummaryRequest,
-        budget: Int?,
-        maxTokens: Int?
-    ) async throws -> String {
+    private func preparedMaterial(for request: SummaryRequest, budget: Int?) async throws -> String {
         let transcript = TranscriptFormatter.formatWithEvidence(
             segments: request.segments, speakers: request.speakers).text
         guard let budget, transcript.count > budget else {
@@ -124,8 +107,7 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
                     system: mapSystem,
                     user: PromptFactory.notesPrompt(
                         chunk: chunk, index: index, total: chunks.count),
-                    meetingID: request.meetingID,
-                    maxTokens: maxTokens)
+                    meetingID: request.meetingID)
                 // Never fall back to raw unfinished reasoning blocks (`<think>...`),
                 // which would inject chain-of-thought into the reduce pass.
                 guard let visible = ReasoningEnvelope.visibleText(raw)?

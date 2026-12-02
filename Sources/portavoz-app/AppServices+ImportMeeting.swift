@@ -41,7 +41,8 @@ extension AppServices: AudioImportQueueClient {
         return ProcessAudioImports(store: store, files: audioImportFiles, makeProcessor: { [weak self] in
             if let fixture { return fixture }
             return await AppImportMeetingProcessor(services: self)
-        }, summaries: summaries, now: { Date().addingTimeInterval(fixture?.clockOffset ?? 0) })
+        }, summaries: summaries, now: { Date().addingTimeInterval(fixture?.clockOffset ?? 0) },
+        onSummaryFailure: Self.logSummaryFailure)
     }
 
     func nextAudioImportWake() async throws -> Date? {

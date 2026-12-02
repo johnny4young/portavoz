@@ -30,8 +30,7 @@ public enum SummaryDetail: String, CaseIterable, Codable, Sendable {
     var noteBullets: Int { self == .detailed ? 14 : 10 }
     var noteTokens: Int { self == .detailed ? 350 : 250 }
 
-    /// Output-token cap for local generators (MLX, Ollama). Standard stays a
-    /// runaway guard; a long detailed meeting measured ~34k Spanish characters
-    /// (~10k tokens), so detailed gets twice the room.
-    public var maximumResponseTokens: Int { self == .detailed ? 12_288 : 6_144 }
+    /// MLX output-token cap. Never below the released cap: a long meeting's
+    /// legitimate summary must fit, and loop and length checks stop runaways.
+    public var maximumResponseTokens: Int { 16_384 }
 }

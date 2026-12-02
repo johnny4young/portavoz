@@ -114,7 +114,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 2, 2026
 
-- **🧾 Local summaries never quietly lose sections or to-dos** — when a built-in or Ollama model runs out of room, Portavoz now reports it instead of saving a summary missing its last sections or action items; detailed summaries get twice the room, one odd to-do no longer erases the rest, short to-dos like "Deploy — S1" stay, and Spanish vault exports list **Pendientes**.
+- **🧾 Local summaries never quietly lose sections or to-dos** — when a built-in or Ollama model runs out of room, Portavoz now reports it instead of saving a summary missing its last sections or action items, one odd to-do no longer erases the rest, short to-dos like "Deploy — S1" stay, and Spanish vault exports list **Pendientes**.
 
 ## December 1, 2026
 

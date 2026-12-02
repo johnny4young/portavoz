@@ -311,7 +311,7 @@ enum SummaryActionAdmission {
             guard TranscriptContentPolicy.hasLexicalContent(trimmed), !normalized.isEmpty else {
                 return false
             }
-            guard !isGenericOrTrivial(normalized, item: item) else { return false }
+            guard !genericFillerPhrases.contains(normalized) else { return false }
             guard seen.insert(normalized).inserted else { return false }
             let statement = SummaryEvidenceAdmission.normalizedStatementText(trimmed)
             return !decisionCopies.contains(normalized)
@@ -319,14 +319,23 @@ enum SummaryActionAdmission {
         }
     }
 
-    /// A lone verb ("Deploy", "Facturar") is real work once someone owns it or
-    /// a deadline anchors it; without either it is too vague to track.
-    private static func isGenericOrTrivial(_ normalized: String, item: StructuredSummary.Item) -> Bool {
-        if genericFillerPhrases.contains(normalized) { return true }
-        guard normalized.split(separator: " ").count < 2 else { return false }
-        let hasOwner = !item.owner.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let hasDeadline = item.deadline?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-        return !hasOwner && !hasDeadline
+    /// Owner and deadline values that name nobody and no date. Shared so an
+    /// owner hint and a deadline are rejected by the same rule.
+    static let placeholderValues: Set<String> = [
+        "team", "everyone", "all", "someone", "tbd", "tba", "n/a", "na", "none", "unknown",
+        "unassigned", "not specified", "no deadline",
+        "equipo", "todos", "alguien", "nadie", "sin asignar", "ninguno", "ninguna",
+        "sin fecha", "por definir", "no especificado", "pendiente"
+    ]
+
+    static func isPlaceholder(_ value: String) -> Bool {
+        placeholderValues.contains(value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    /// A lone word ("Deploy", "Facturar") is real work only once a grounded
+    /// owner or a real deadline anchors it; decided after grounding.
+    static func isSingleWord(_ text: String) -> Bool {
+        SummaryEvidenceAdmission.normalizedComparableText(text).split(separator: " ").count < 2
     }
 
     private static func normalizedDecisionBullets(

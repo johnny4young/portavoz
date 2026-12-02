@@ -50,6 +50,21 @@ enum OpenAICompatibleChatCodec {
         let finishReason: String?
     }
 
+    /// True for an error body saying the prompt exceeded the model's context
+    /// (OpenAI `context_length_exceeded`, or Ollama/llama.cpp wording). The
+    /// message is only matched, never surfaced, since it can echo the prompt.
+    static func exceedsContext(_ data: Data) -> Bool {
+        guard
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return false }
+        let error = object["error"] as? [String: Any]
+        let identifiers = ["code", "type"].compactMap { error?[$0] as? String }
+        if identifiers.contains("context_length_exceeded") { return true }
+        let message = ((error?["message"] as? String) ?? (object["error"] as? String) ?? "").lowercased()
+        return ["context length", "context window", "maximum context", "exceeds the context"]
+            .contains { message.contains($0) }
+    }
+
     /// True when the server stopped at the output-token cap.
     static func stoppedAtTokenLimit(_ data: Data) -> Bool {
         let decoder = JSONDecoder()
@@ -179,7 +194,7 @@ public struct OpenAICompatibleSummaryClient: Sendable {
         user: String,
         meetingID: MeetingID,
         maxTokens: Int? = nil,
-        rejectsTruncatedOutput: Bool = false
+        reportsSummaryFailures: Bool = false
     ) async throws -> String {
         let networkRequest = try OpenAICompatibleChatCodec.urlRequest(
             endpoint: endpoint,
@@ -200,13 +215,19 @@ public struct OpenAICompatibleSummaryClient: Sendable {
                 providerID: providerLabel,
                 modelID: model))
         let response = try await gateway.perform(networkRequest, metadata: metadata)
-        let content = try OpenAICompatibleChatCodec.responseContent(
+        // Checked before parsing: a cap hit mid-reasoning has no answer to parse.
+        if reportsSummaryFailures {
+            if OpenAICompatibleChatCodec.stoppedAtTokenLimit(response.data) {
+                throw SummaryGenerationError.truncated
+            }
+            if !(200..<300).contains(response.statusCode),
+               OpenAICompatibleChatCodec.exceedsContext(response.data) {
+                throw SummaryGenerationError.contextOverflow
+            }
+        }
+        return try OpenAICompatibleChatCodec.responseContent(
             data: response.data,
             statusCode: response.statusCode)
-        if rejectsTruncatedOutput, OpenAICompatibleChatCodec.stoppedAtTokenLimit(response.data) {
-            throw SummaryGenerationError.truncated
-        }
-        return content
     }
 }
 

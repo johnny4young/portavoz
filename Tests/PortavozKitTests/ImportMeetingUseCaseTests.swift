@@ -6,6 +6,7 @@ import IntelligenceKit
 import PortavozCore
 import TranscriptionKit
 import XCTest
+import os
 
 @testable import StorageKit
 
@@ -156,9 +157,28 @@ final class ImportMeetingUseCaseTests: XCTestCase {
         XCTAssertNil(state.savedSummary)
         XCTAssertEqual(state.standaloneRuns.count, 1)
         XCTAssertEqual(state.standaloneRuns.first?.outcome, .failed)
-        XCTAssertNil(state.standaloneRuns.first?.metricsJSON)
+        XCTAssertEqual(state.standaloneRuns.first?.metricsJSON, #"{"failureCategory":"unknown"}"#)
         XCTAssertTrue(state.discardedAudio.isEmpty)
         XCTAssertEqual(state.releaseCount, 1)
+    }
+
+    func testSummaryFailureCategoryIsRecordedAndReported() async throws {
+        let fixture = ImportFixture()
+        let dependencies = ImportDependencies(
+            transcription: fixture.spanishTranscription,
+            failures: [.summaryTruncation])
+        let reported = OSAllocatedUnfairLock<[SummaryGenerationFailureEvent]>(initialState: [])
+
+        _ = try await fixture.useCase(dependencies: dependencies) { event in
+            reported.withLock { $0.append(event) }
+        }(fixture.request(dependencies: dependencies))
+
+        let state = await dependencies.state()
+        XCTAssertNotNil(state.installed)
+        XCTAssertEqual(state.standaloneRuns.map(\.outcome), [.failed])
+        XCTAssertEqual(state.standaloneRuns.first?.metricsJSON, #"{"failureCategory":"truncated"}"#)
+        XCTAssertEqual(reported.withLock { $0.map(\.category) }, [.truncated])
+        XCTAssertEqual(reported.withLock { $0.first?.durationMilliseconds }, 0)
     }
 
     func testSummaryPersistenceFailureDoesNotFailCommittedMeeting() async throws {
@@ -636,7 +656,10 @@ private struct ImportFixture: Sendable {
         }
     }
 
-    func useCase(dependencies: ImportDependencies) -> ImportMeeting {
+    func useCase(
+        dependencies: ImportDependencies,
+        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
+    ) -> ImportMeeting {
         ImportMeeting(
             audioFiles: dependencies,
             preferences: dependencies,
@@ -645,7 +668,8 @@ private struct ImportFixture: Sendable {
             summaryProviders: dependencies,
             makeMeetingID: { meetingID },
             makeGenerationRunID: { generationRunID },
-            now: { now })
+            now: { now },
+            onSummaryFailure: onSummaryFailure)
     }
 }
 
@@ -662,6 +686,7 @@ private enum ImportFailure: Hashable, Sendable {
     case summaryUnavailable
     case summaryGeneration
     case summaryCancellation
+    case summaryTruncation
     case summaryPersistence
     case audioDiscard
 }
@@ -823,6 +848,7 @@ private actor ImportDependencies:
         summaryRequest = request
         if failures.contains(.summaryCancellation) { throw CancellationError() }
         if failures.contains(.summaryGeneration) { throw ImportDependencyError() }
+        if failures.contains(.summaryTruncation) { throw SummaryGenerationError.truncated }
         return SummaryDraft(
             meetingID: request.meetingID,
             recipeID: request.recipe.id,

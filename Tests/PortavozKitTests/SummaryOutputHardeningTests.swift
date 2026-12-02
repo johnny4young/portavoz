@@ -127,7 +127,7 @@ final class SummaryOutputHardeningTests: XCTestCase {
         XCTAssertEqual(calls, 1)
     }
 
-    func testDetailedSummariesGetALargerTokenCapThanStandard() async throws {
+    func testEverySummaryDetailKeepsAtLeastTheGeneralTokenCap() async throws {
         let runtime = TuningRecordingRuntime(response: json())
         let provider = MLXSummaryProvider(
             modelDirectory: URL(fileURLWithPath: "/verified/qwen", isDirectory: true),
@@ -142,11 +142,17 @@ final class SummaryOutputHardeningTests: XCTestCase {
             SummaryDetail.detailed.maximumResponseTokens,
             SummaryDetail.standard.maximumResponseTokens
         ])
-        XCTAssertGreaterThan(tunings[0].maxTokens, tunings[1].maxTokens)
         XCTAssertTrue(tunings.allSatisfy(\.requiresCompleteOutput))
+        // A long meeting's legitimate summary must never get less room than free text.
+        for detail in SummaryDetail.allCases {
+            XCTAssertGreaterThanOrEqual(
+                detail.maximumResponseTokens,
+                MLXGenerationTuning.general.maxTokens,
+                "\(detail)")
+        }
     }
 
-    func testOllamaLengthStopFailsAndSendsTheDetailTokenCap() async {
+    func testOllamaLengthStopFailsWithoutSendingATokenCap() async {
         let gateway = ChatCompletionGateway(content: json(), finishReason: "length")
         let provider = OllamaService.summaryProvider(model: "qwen3:8b", gateway: gateway)
         do {
@@ -156,7 +162,64 @@ final class SummaryOutputHardeningTests: XCTestCase {
             XCTAssertEqual(error as? SummaryGenerationError, .truncated)
         }
         let maxTokens = await gateway.maxTokens()
-        XCTAssertEqual(maxTokens, [SummaryDetail.standard.maximumResponseTokens])
+        XCTAssertEqual(maxTokens, [nil])
+    }
+
+    func testLengthStopDuringReasoningIsTruncationNotAParseFailure() async {
+        let providers: [any SummaryProvider] = [
+            OllamaService.summaryProvider(
+                model: "qwen3:8b",
+                gateway: ChatCompletionGateway(content: nil, finishReason: "length", reasoning: "Thinking")),
+            OpenAICompatibleSummaryProvider(
+                endpoint: URL(string: "https://api.example.com/v1")!,
+                model: "gpt-test",
+                apiKey: "key",
+                gateway: ChatCompletionGateway(content: "<think>Still weighing", finishReason: "length"))
+        ]
+        for provider in providers {
+            do {
+                _ = try await provider.summarize(request(text: "We agreed to ship."))
+                XCTFail("a cap hit mid-reasoning must surface as truncation")
+            } catch {
+                XCTAssertEqual(error as? SummaryGenerationError, .truncated, "\(error)")
+            }
+        }
+    }
+
+    func testProviderContextLengthErrorsMapToContextOverflow() async {
+        let bodies = [
+            #"{"error": {"message": "too long", "type": "invalid_request_error", "code": "context_length_exceeded"}}"#,
+            #"{"error": {"message": "the input length exceeds the context length"}}"#
+        ]
+        for body in bodies {
+            let provider = OpenAICompatibleSummaryProvider(
+                endpoint: URL(string: "https://api.example.com/v1")!,
+                model: "gpt-test",
+                apiKey: "key",
+                gateway: ChatCompletionGateway(errorBody: body, statusCode: 400))
+            do {
+                _ = try await provider.summarize(request(text: "We agreed to ship."))
+                XCTFail("a context-length error must be typed")
+            } catch {
+                XCTAssertEqual(error as? SummaryGenerationError, .contextOverflow, body)
+            }
+        }
+    }
+
+    func testUnrelatedProviderErrorStaysAProviderFailure() async {
+        let provider = OpenAICompatibleSummaryProvider(
+            endpoint: URL(string: "https://api.example.com/v1")!,
+            model: "gpt-test",
+            apiKey: "key",
+            gateway: ChatCompletionGateway(
+                errorBody: #"{"error": {"message": "bad key", "code": "invalid_api_key"}}"#,
+                statusCode: 401))
+        do {
+            _ = try await provider.summarize(request(text: "We agreed to ship."))
+            XCTFail("an auth error must fail")
+        } catch {
+            XCTAssertNil(error as? SummaryGenerationError)
+        }
     }
 
     func testRemoteBYOKSummaryAddsNoTokenCapButStillDetectsLengthStop() async {
@@ -255,6 +318,23 @@ final class SummaryOutputHardeningTests: XCTestCase {
         XCTAssertEqual(draft.actionItems.map(\.text), ["Deploy", "Facturar"])
     }
 
+    func testSingleWordActionItemsNeedAGroundedOwnerOrARealDeadline() {
+        let summary = StructuredSummary(
+            overview: "Overview.",
+            sections: [],
+            actionItems: [
+                .init(text: "Seguimiento", owner: "TBD"),
+                .init(text: "Revisar", deadline: "sin fecha"),
+                .init(text: "Llamar", owner: "Ramiro"),
+                .init(text: "Cotizar", deadline: "N/A"),
+                .init(text: "Enviar resumen", owner: "TBD")
+            ])
+        let draft = summary.draft(for: request(text: "Hablamos del seguimiento y de cotizar."))
+        XCTAssertEqual(draft.actionItems.map(\.text), ["Enviar resumen"])
+        XCTAssertNil(draft.actionItems.first?.ownerHint)
+        XCTAssertNil(draft.actionItems.first?.deadlineText)
+    }
+
     func testTagStrippingKeepsSpacingOutsideTheTag() {
         let summary = StructuredSummary(
             overview: "Migrate to .NET 8 [E3].",
@@ -283,6 +363,18 @@ final class SummaryOutputHardeningTests: XCTestCase {
         let unnamedDraft = leaky.draft(for: request(text: "I will send the deck.", speakers: [unnamed]))
         XCTAssertTrue(unnamedDraft.markdown.hasPrefix("Me will send the deck."))
         XCTAssertFalse(unnamedDraft.markdown.localizedCaseInsensitiveContains("propietario"))
+    }
+
+    func testOwnerPhraseSpokenInTheMeetingIsKept() {
+        let summary = StructuredSummary(
+            overview: "The device owner must approve enrollment. 'Me' (the device owner) agreed.",
+            sections: [],
+            actionItems: [])
+        let me = Speaker(meetingID: meetingID, label: "Me", displayName: "Johnny", isMe: true)
+        let draft = summary.draft(for: request(
+            text: "Per policy the device owner must approve enrollment.",
+            speakers: [me]))
+        XCTAssertTrue(draft.markdown.hasPrefix("The device owner must approve enrollment. Johnny agreed."))
     }
 
     func testMLXCompanionReportsTheSelectedModel() {
@@ -346,13 +438,27 @@ private actor TuningRecordingRuntime: MLXSummaryRuntimeClient {
 }
 
 private actor ChatCompletionGateway: DataEgressGateway {
-    private let content: String
+    private let content: String?
     private let finishReason: String
+    private let reasoning: String?
+    private let errorBody: String?
+    private let statusCode: Int
     private var recordedMaxTokens: [Int?] = []
 
-    init(content: String, finishReason: String) {
+    init(content: String?, finishReason: String, reasoning: String? = nil) {
         self.content = content
         self.finishReason = finishReason
+        self.reasoning = reasoning
+        self.errorBody = nil
+        self.statusCode = 200
+    }
+
+    init(errorBody: String, statusCode: Int) {
+        self.content = nil
+        self.finishReason = "stop"
+        self.reasoning = nil
+        self.errorBody = errorBody
+        self.statusCode = statusCode
     }
 
     func perform(
@@ -361,12 +467,17 @@ private actor ChatCompletionGateway: DataEgressGateway {
     ) async throws -> DataEgressResponse {
         let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         recordedMaxTokens.append(body?["max_tokens"] as? Int)
+        if let errorBody {
+            return DataEgressResponse(data: Data(errorBody.utf8), statusCode: statusCode)
+        }
+        var message: [String: Any] = ["content": content ?? NSNull()]
+        if let reasoning { message["reasoning"] = reasoning }
         let payload: [String: Any] = [
-            "choices": [["message": ["content": content], "finish_reason": finishReason]]
+            "choices": [["message": message, "finish_reason": finishReason]]
         ]
         return DataEgressResponse(
             data: try JSONSerialization.data(withJSONObject: payload),
-            statusCode: 200)
+            statusCode: statusCode)
     }
 
     func maxTokens() -> [Int?] { recordedMaxTokens }

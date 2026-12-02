@@ -142,6 +142,7 @@ public struct ImportMeeting: ApplicationUseCase {
     private let makeMeetingID: @Sendable () -> MeetingID
     private let makeGenerationRunID: @Sendable () -> GenerationRunID
     private let now: @Sendable () -> Date
+    private let onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
 
     public init(
         audioFiles: any ImportMeetingAudioFiles,
@@ -153,8 +154,10 @@ public struct ImportMeeting: ApplicationUseCase {
         makeGenerationRunID: @escaping @Sendable () -> GenerationRunID = {
             GenerationRunID()
         },
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
     ) {
+        self.onSummaryFailure = onSummaryFailure
         self.audioFiles = audioFiles
         self.preferences = preferences
         self.processor = processor
@@ -306,13 +309,25 @@ public struct ImportMeeting: ApplicationUseCase {
                     draft: draft,
                     at: now()))
         } catch {
-            let outcome: GenerationRunOutcome = (error is CancellationError || Task.isCancelled)
-                ? .cancelled
-                : .failed
+            let finishedAt = now()
+            // A save failure after generation is storage, not a summary failure.
+            let category = generatedDraft == nil ? SummaryGenerationFailureCategory.classify(error) : nil
+            let cancelled = category == .cancelled || error is CancellationError || Task.isCancelled
+            let outcome: GenerationRunOutcome = cancelled ? .cancelled : .failed
+            if let category {
+                onSummaryFailure?(SummaryGenerationFailureEvent(
+                    providerID: attempt.providerID,
+                    modelID: attempt.modelID,
+                    detail: request.detail,
+                    startedAt: attempt.startedAt,
+                    finishedAt: finishedAt,
+                    category: category))
+            }
             let run = attempt.finish(
                 outcome: outcome,
                 draft: generatedDraft,
-                at: now())
+                failureCategory: category,
+                at: finishedAt)
             // Provenance remains best effort; detach cancellation writes so GRDB
             // does not abort persisting `.cancelled` under a cancelled parent task.
             if outcome == .cancelled {
@@ -369,6 +384,7 @@ private struct ImportedSummaryGenerationAttempt: Sendable {
     func finish(
         outcome: GenerationRunOutcome,
         draft: SummaryDraft?,
+        failureCategory: SummaryGenerationFailureCategory? = nil,
         at finishedAt: Date
     ) -> GenerationRun {
         GenerationRun(
@@ -392,6 +408,8 @@ private struct ImportedSummaryGenerationAttempt: Sendable {
                 Self.json(Metrics(
                     actionItemCount: $0.actionItems.count,
                     outputUTF8Bytes: $0.markdown.utf8.count))
+            } ?? failureCategory.map {
+                Self.json(FailureMetrics(failureCategory: $0.rawValue))
             })
     }
 
@@ -402,6 +420,10 @@ private struct ImportedSummaryGenerationAttempt: Sendable {
               let json = String(data: data, encoding: .utf8)
         else { return "{}" }
         return json
+    }
+
+    private struct FailureMetrics: Encodable {
+        let failureCategory: String
     }
 
     private struct Configuration: Encodable {

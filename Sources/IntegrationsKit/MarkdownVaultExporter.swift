@@ -128,7 +128,10 @@ public enum MarkdownVaultExporter {
                         suffix += " — *\(neutralizeMarkers(owner))*"
                     }
                     if let deadline = item.deadlineText, !deadline.isEmpty {
-                        suffix += " (due: \(neutralizeMarkers(deadline)))"
+                        // Spanish notes match MeetingExporter's label-free deadline.
+                        let label = SummaryActionItemsHeading.text(for: summary.language)
+                            == SummaryActionItemsHeading.spanish ? "" : "due: "
+                        suffix += " (\(label)\(neutralizeMarkers(deadline)))"
                     }
                     itemLines.append("- [\(check)] \(neutralizeMarkers(item.text))\(suffix)")
                 }

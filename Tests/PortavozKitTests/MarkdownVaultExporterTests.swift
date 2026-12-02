@@ -215,5 +215,7 @@ final class MarkdownVaultExporterTests: XCTestCase {
             summary: spanishSummary)
         XCTAssertFalse(spanishBlock.contains("## Action Items"))
         XCTAssertEqual(spanishBlock.components(separatedBy: "## Pendientes").count - 1, 1)
+        XCTAssertTrue(spanishBlock.contains("- [x] Ship vault dedup — *Ana* (Monday)"))
+        XCTAssertFalse(spanishBlock.contains("due:"))
     }
 }

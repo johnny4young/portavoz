@@ -9,17 +9,23 @@ enum SummaryPromptLeakFilter {
         "el propietario del dispositivo", "la propietaria del dispositivo"
     ]
 
-    private static let leakPatterns: [String] = {
+    private static let appositionPattern: String = {
         let phrases = ownerPhrases.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
-        return [
-            #"["'“‘]?\bMe\b["'”’]?\s*\(\s*(?:"# + phrases + #")\s*\)"#,
-            #"\b(?:"# + phrases + #")\b"#
-        ]
+        return #"["'“‘]?\bMe\b["'”’]?\s*\(\s*(?:"# + phrases + #")\s*\)"#
     }()
 
-    static func cleaned(_ text: String, ownerName: String) -> String {
+    /// The apposition form is always prompt wording; a bare phrase is rewritten
+    /// only when nobody said it, so real speech about a device owner survives.
+    static func cleaned(_ text: String, ownerName: String, transcript: String) -> String {
         let template = NSRegularExpression.escapedTemplate(for: ownerName)
-        return leakPatterns.reduce(text) { current, pattern in
+        let spokenText = transcript.lowercased()
+        let unspoken = ownerPhrases.filter { !spokenText.contains($0) }
+        var patterns = [appositionPattern]
+        if !unspoken.isEmpty {
+            let phrases = unspoken.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|")
+            patterns.append(#"\b(?:"# + phrases + #")\b"#)
+        }
+        return patterns.reduce(text) { current, pattern in
             current.replacingOccurrences(
                 of: pattern,
                 with: template,
@@ -36,20 +42,21 @@ enum SummaryPromptLeakFilter {
 }
 
 extension StructuredSummary {
-    func replacingPromptLeaks(ownerName: String) -> StructuredSummary {
+    func replacingPromptLeaks(ownerName: String, transcript: String) -> StructuredSummary {
+        let clean = { (text: String) in
+            SummaryPromptLeakFilter.cleaned(text, ownerName: ownerName, transcript: transcript)
+        }
         var copy = self
-        copy.overview = SummaryPromptLeakFilter.cleaned(overview, ownerName: ownerName)
+        copy.overview = clean(overview)
         copy.sections = sections.map { section in
             var updated = section
-            updated.heading = SummaryPromptLeakFilter.cleaned(section.heading, ownerName: ownerName)
-            updated.bullets = section.bullets.map {
-                SummaryPromptLeakFilter.cleaned($0, ownerName: ownerName)
-            }
+            updated.heading = clean(section.heading)
+            updated.bullets = section.bullets.map(clean)
             return updated
         }
         copy.actionItems = actionItems.map { item in
             var updated = item
-            updated.text = SummaryPromptLeakFilter.cleaned(item.text, ownerName: ownerName)
+            updated.text = clean(item.text)
             return updated
         }
         return copy

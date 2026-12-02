@@ -431,6 +431,7 @@ private extension ProcessPostCaptureJobs {
             // A publish failure after generation is storage, not a summary failure.
             let category = draft == nil ? SummaryGenerationFailureCategory.classify(error) : nil
             let outcome: GenerationRunOutcome = error.isCancelledPostCaptureAttempt
+                || category == .cancelled
                 ? .cancelled
                 : .failed
             if let category {

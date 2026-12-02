@@ -197,15 +197,22 @@ extension StructuredSummary {
         for request: SummaryRequest,
         includeEvidence: Bool = true
     ) -> SummaryDraft {
-        var admitted = sanitizedForRendering()
-            .replacingPromptLeaks(ownerName: SummaryPromptLeakFilter.ownerName(in: request.speakers))
         let transcriptCorpus = request.segments.map(\.text).joined(separator: " ")
+        var admitted = sanitizedForRendering().replacingPromptLeaks(
+            ownerName: SummaryPromptLeakFilter.ownerName(in: request.speakers),
+            transcript: transcriptCorpus)
         let groundedActions = SummaryActionAdmission.admittedItems(
             admitted.actionItems,
             sections: admitted.sections,
             recipe: request.recipe)
             .compactMap {
                 Self.groundedAction($0, speakers: request.speakers, transcriptCorpus: transcriptCorpus)
+            }
+            .filter { grounded in
+                !SummaryActionAdmission.isSingleWord(grounded.item.text)
+                    || grounded.ownerSpeakerID != nil
+                    || grounded.ownerHint != nil
+                    || grounded.deadlineText != nil
             }
         admitted.actionItems = groundedActions.map(\.item)
         admitted.overview = SummaryOverviewAdmission.overview(
@@ -294,11 +301,6 @@ extension StructuredSummary {
         let ownerHint: String?
         let deadlineText: String?
     }
-
-    private static let genericOwnerPlaceholders: Set<String> = [
-        "team", "everyone", "all", "someone", "tbd", "n/a", "none", "unknown",
-        "equipo", "todos", "alguien", "nadie", "sin asignar", "unassigned"
-    ]
 
     /// Collapses embedded newlines inside bullets, strips leaked inline
     /// `[E#]` / `[T#]` tags from prose (rescuing exact `E#` tags when the
@@ -461,7 +463,7 @@ extension StructuredSummary {
         if speaker == nil,
            !rawOwner.isEmpty,
            rawOwner.count <= 40,
-           !genericOwnerPlaceholders.contains(rawOwner.lowercased()),
+           !SummaryActionAdmission.isPlaceholder(rawOwner),
            isMentionedInTranscript(rawOwner, corpus: transcriptCorpus) {
             ownerHint = rawOwner
         } else {
@@ -469,9 +471,11 @@ extension StructuredSummary {
         }
         let cleanedDeadline = item.deadline?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let deadlineText = (cleanedDeadline?.isEmpty == false && (cleanedDeadline?.count ?? 0) <= 60)
-            ? cleanedDeadline
-            : nil
+        let deadlineText = cleanedDeadline.flatMap { deadline in
+            deadline.isEmpty || deadline.count > 60 || SummaryActionAdmission.isPlaceholder(deadline)
+                ? nil
+                : deadline
+        }
         return GroundedAction(
             item: admitted,
             ownerSpeakerID: speaker?.id,
