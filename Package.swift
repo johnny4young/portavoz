@@ -36,11 +36,11 @@ let package = Package(
         // caption behavior, so an upgrade needs matched ASR, diarization and
         // resource evidence. A minor bump is categorically riskier still —
         // FluidAudio renames public types across minors (0.12 → 0.15 did).
-        // Upstream main plus two fixes proposed upstream.
-        // Evaluation candidate: no new models, unused TTS/NeMo are not linked.
+        // Upstream tagged release carrying both D642 fixes (#1164, #1165).
+        // Unused TTS/NeMo are excluded via Swift 6.2 traits.
         .package(
-            url: "https://github.com/johnny4young/FluidAudio.git",
-            revision: "dbed9acbaaefcdeb0d17fd3a94e92a0319488069",
+            url: "https://github.com/FluidInference/FluidAudio.git",
+            exact: "0.18.5",
             traits: ["Diarizer"]),
         // Dictation ownership (MIT), shared with Secreteo: 2.0 only releases a claim 1.x left behind.
         .package(

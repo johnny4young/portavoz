@@ -2,12 +2,12 @@
 
 Status: implemented; current reviewed fork retains the public AMI calibration; real-meeting field limits remain explicit. Decisions: D5 (structural Me), D17 (threshold), D21 (voiceprint + verified names), D46 (degradable external-audio attribution), D47 (reviewable refine attribution), D48 (application-owned initial Stop request), D49 (recording-scoped Start runtime), D65 (accepted Refine transcript provenance), D86 (explicit canonical people), D103 (terminal diarization and local-voice workflows), D104 (application-owned durable attribution policy), D105 (application-owned participant voice memory), D106 (application-owned app enrollment), D107 (application-owned verified name suggestions), D133 (stable split lineage), D148 (content-free resource measurement), D164 (process-owned model residency with fresh sessions), D303 (session-clock-anchored live windows), D357 (fail-closed encrypted identity recovery), D516 (reviewed exact speech-engine pin), D539 (evidence-backed FluidAudio 0.15.8 upgrade), D559 (latest reviewed speech-engine fork).
 
-The shared FluidAudio dependency is fixed to the reviewed fork
-`dbed9acbaaefcdeb0d17fd3a94e92a0319488069` on upstream
-`4ce08d26c9eb7f129e104fbe54da430ed8f5d4f1` (D559, D642). This selects newer diarization
-implementation as well as ASR; curated model hashes, the 0.45 clustering threshold
-and per-operation speaker/session ownership are unchanged. The upstream sync left the online
-`DiarizerManager` unchanged; a recording that is not 16 kHz mono now resamples at the
+The shared FluidAudio dependency is pinned to the reviewed upstream release
+`0.18.5` (`84f3724aa6fd7b53cb90360270acdf0276665fb4`, D692), retiring the
+temporary D642 fork. Curated model hashes (WeSpeaker 256-dim embeddings), the
+0.45 clustering threshold, `voice-gallery.enc` compatibility, and per-operation
+speaker/session ownership are unchanged. Upstream `0.18.5` left the online
+`DiarizerManager` contract unchanged; a recording that is not 16 kHz mono resamples at the
 SDK's default medium mastering quality before diarization. D539's 7.6% public AMI
 DER at the 0.25-second collar and batch/live two-speaker checks are historical
 0.15.8 evidence, not transferable qualification. The reviewed stock/fork comparison
