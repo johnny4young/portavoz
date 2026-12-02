@@ -150,17 +150,19 @@ this composer and corrected text remains intentionally unmaterialized.
 
 ## Engine dependency boundary
 
-FluidAudio is fixed to the reviewed fork at
-`dbed9acbaaefcdeb0d17fd3a94e92a0319488069`, based on upstream
-`4ce08d26c9eb7f129e104fbe54da430ed8f5d4f1` (D559, D642). The Swift 6.2 manifest enables
+FluidAudio is pinned to the reviewed upstream release `0.18.5`
+(`84f3724aa6fd7b53cb90360270acdf0276665fb4`, D692), retiring the temporary D642
+fork now that both upstream PRs (#1164 and #1165) shipped in a tagged release.
+The Swift 6.2 manifest enables
 only Diarizer; ASR/VAD remain available, while unused TTS resources and NeMo
 linkage are excluded. D516's explicit-review policy remains; D539 records the
-historical 0.15.8 admission, not this fork's qualification. Resolving another
-dependency cannot move this full SHA. Production imports remain in the existing
+historical 0.15.8 admission, not this release's qualification. Resolving another
+dependency cannot move this exact version pin. Production imports remain in the existing
 six transcription/diarization adapters, including `SileroVoiceActivityDetector`.
-App composition consumes Portavoz contracts. The fork re-decodes the final live window
-from a fresh state when the opening windows emitted no tokens, so a short utterance keeps
-its start, and capture audio that is not 16 kHz mono resamples at the SDK's default medium
+App composition consumes Portavoz contracts. Upstream `0.18.5` re-decodes the final live window
+from a fresh state when the opening windows emitted no tokens, reuses `AudioConverter`
+across matching-format calls, backs TDT joint top-K outputs and RNNT decoder tensors,
+and resamples non-16 kHz mono capture audio at the SDK's default medium
 mastering quality. Model artifacts, window settings, batch serialization and deployment
 floors are unchanged.
 An empty job validates terminal lineage without publishing a channel-scoped
