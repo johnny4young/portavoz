@@ -513,6 +513,25 @@ final class LibraryModelTests: XCTestCase {
         XCTAssertEqual(client.renameRequests.count, 1, "a double click saves once")
     }
 
+    func testTodayRenameRefusesADifferentNameWhileASaveIsRunning() async {
+        let fixture = LibraryModelFixture()
+        let client = LibraryModelClientFake(fixture: fixture)
+        let gate = AsyncStream.makeStream(of: Void.self)
+        client.renameGate = gate.stream
+        let model = LibraryModel(client: client, searchDelay: .zero)
+        let target = fixture.renameTarget
+
+        let first = Task { await model.renameSpeaker(target, to: "Elena") }
+        await waitUntil { model.state.speakerRenames[target.id] == .saving }
+        let second = await model.renameSpeaker(target, to: "Bruno")
+        gate.continuation.yield()
+        let firstOutcome = await first.value
+
+        XCTAssertEqual(second, .failed(TodaySpeakerRenameMessages.busy), "Bruno is refused, not silently dropped")
+        XCTAssertEqual(firstOutcome, .saved)
+        XCTAssertEqual(client.renameRequests, ["S1->Elena"])
+    }
+
     private func waitUntil(_ condition: () -> Bool) async {
         let deadline = ContinuousClock.now + .seconds(5)
         while !condition(), ContinuousClock.now < deadline {

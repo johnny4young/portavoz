@@ -1,10 +1,14 @@
 import AppKit
 import SwiftUI
 
+extension Notification.Name {
+    /// Posted with the panel as object when the user releases a handle drag.
+    static let floatingPanelDragEnded = Notification.Name("FloatingPanelDragEnded")
+}
+
 /// Drag region for the borderless floating panels. Their `NSHostingView`
 /// takes every mouse-down, so `isMovableByWindowBackground` never moves them;
-/// this AppKit view hands the click straight to `performDrag(with:)`, which
-/// works in a non-activating panel even before it is key.
+/// this AppKit view moves the window itself, so the drop is known exactly.
 struct FloatingPanelDragHandle: NSViewRepresentable {
     let identifier: String
 
@@ -19,13 +23,31 @@ struct FloatingPanelDragHandle: NSViewRepresentable {
 }
 
 final class FloatingPanelDragHandleView: NSView {
+    private var dragStart: (mouse: NSPoint, origin: NSPoint)?
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     /// Transparent views default to background dragging; keep one explicit path.
     override var mouseDownCanMoveWindow: Bool { false }
 
     override func mouseDown(with event: NSEvent) {
-        window?.performDrag(with: event)
+        guard let window else { return }
+        dragStart = (NSEvent.mouseLocation, window.frame.origin)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let window, let dragStart else { return }
+        let mouse = NSEvent.mouseLocation
+        window.setFrameOrigin(NSPoint(
+            x: dragStart.origin.x + mouse.x - dragStart.mouse.x,
+            y: dragStart.origin.y + mouse.y - dragStart.mouse.y))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let window, let dragStart else { return }
+        self.dragStart = nil
+        guard window.frame.origin != dragStart.origin else { return }
+        NotificationCenter.default.post(name: .floatingPanelDragEnded, object: window)
     }
 
     override func resetCursorRects() {
@@ -37,29 +59,63 @@ final class FloatingPanelDragHandleView: NSView {
     override func accessibilityRole() -> NSAccessibility.Role? { .handle }
 }
 
-/// Where the recording mini panel sits. The frame is remembered across
-/// recordings and launches, restored against the edge the panel grows from,
-/// and kept inside a screen's visible area when displays change.
+/// Where the user dropped the recording mini panel: the edge it grows from
+/// and that edge's position, so a reopened panel keeps it whatever its height.
+struct RecordingHUDAnchor: Codable, Equatable, Sendable {
+    enum Edge: String, Codable, Sendable { case top, bottom }
+
+    var x: CGFloat
+    var edge: Edge
+    /// `maxY` for a top anchor, `minY` for a bottom anchor.
+    var y: CGFloat
+
+    init(x: CGFloat, edge: Edge, y: CGFloat) {
+        self.x = x
+        self.edge = edge
+        self.y = y
+    }
+
+    /// In the lower half the panel grows up (bottom fixed); otherwise down.
+    init(dropped frame: NSRect, in visible: NSRect) {
+        let edge: Edge = frame.midY < visible.midY ? .bottom : .top
+        self.init(x: frame.minX, edge: edge, y: edge == .top ? frame.maxY : frame.minY)
+    }
+
+    func frame(size: NSSize) -> NSRect {
+        NSRect(x: x, y: edge == .top ? y - size.height : y, width: size.width, height: size.height)
+    }
+}
+
+/// Where the recording mini panel sits. The drop is remembered across
+/// recordings and launches; every shown frame is clamped into a screen's
+/// visible area, but a clamped frame is never remembered.
 enum RecordingHUDPlacement {
-    static let defaultsKey = "recordingHUDFrame"
+    static let defaultsKey = "recordingHUDAnchor"
     static let margin: CGFloat = 16
 
     /// Top-right of the visible frame, under the menu bar.
-    static func defaultOrigin(size: NSSize, in visible: NSRect) -> NSPoint {
-        NSPoint(x: visible.maxX - size.width - margin, y: visible.maxY - size.height - margin)
+    static func defaultAnchor(size: NSSize, in visible: NSRect) -> RecordingHUDAnchor {
+        RecordingHUDAnchor(x: visible.maxX - size.width - margin, edge: .top, y: visible.maxY - margin)
     }
 
-    /// The origin for a panel of `size` restored from `saved`. In the lower
-    /// half the bottom edge stays put (the panel grows up); otherwise the top
-    /// does, matching how the panel resizes while recording.
-    static func restoredOrigin(saved: NSRect?, size: NSSize, screens: [NSRect], main: NSRect) -> NSPoint {
-        guard let saved, saved.width > 0, saved.height > 0 else {
-            return defaultOrigin(size: size, in: main)
-        }
-        let visible = screen(for: saved, among: screens) ?? main
-        let y = saved.midY < visible.midY ? saved.minY : saved.maxY - size.height
-        let frame = NSRect(origin: NSPoint(x: saved.minX, y: y), size: size)
-        return clamped(frame, into: visible).origin
+    /// The frame for a panel of `size` at `anchor` (top-right when nil), on
+    /// the screen the anchor overlaps most, or the main screen when it is gone.
+    static func frame(
+        anchor: RecordingHUDAnchor?, size: NSSize, screens: [NSRect], main: NSRect
+    ) -> NSRect {
+        let anchor = anchor ?? defaultAnchor(size: size, in: main)
+        let frame = anchor.frame(size: size)
+        return clamped(frame, into: screen(for: frame, among: screens) ?? main)
+    }
+
+    /// `frame` resized to `height`, keeping `edge` fixed, then kept on-screen.
+    static func resized(
+        _ frame: NSRect, to height: CGFloat, keeping edge: RecordingHUDAnchor.Edge, in visible: NSRect
+    ) -> NSRect {
+        var result = frame
+        result.size.height = height
+        if edge == .top { result.origin.y = frame.maxY - height }
+        return clamped(result, into: visible)
     }
 
     /// The visible frame the rect overlaps most; nil when it is on no screen.
@@ -80,11 +136,11 @@ enum RecordingHUDPlacement {
     }
 }
 
-/// The remembered HUD frame. A disposable UI-test launch keeps it for the
+/// The remembered HUD drop. A disposable UI-test launch keeps it for the
 /// process only, so automation never writes the user's real defaults.
 @MainActor
 struct RecordingHUDFrameMemory {
-    private static var processFrame: NSRect?
+    private static var processAnchor: RecordingHUDAnchor?
     private let defaults: UserDefaults?
 
     init(
@@ -94,17 +150,19 @@ struct RecordingHUDFrameMemory {
         self.defaults = arguments.contains("-use-temp-store") ? nil : defaults
     }
 
-    var frame: NSRect? {
+    var anchor: RecordingHUDAnchor? {
         get {
-            guard let defaults else { return Self.processFrame }
-            return defaults.string(forKey: RecordingHUDPlacement.defaultsKey).map(NSRectFromString)
+            guard let defaults else { return Self.processAnchor }
+            return defaults.data(forKey: RecordingHUDPlacement.defaultsKey)
+                .flatMap { try? JSONDecoder().decode(RecordingHUDAnchor.self, from: $0) }
         }
         nonmutating set {
             guard let defaults else {
-                Self.processFrame = newValue
+                Self.processAnchor = newValue
                 return
             }
-            defaults.set(newValue.map(NSStringFromRect), forKey: RecordingHUDPlacement.defaultsKey)
+            defaults.set(
+                newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: RecordingHUDPlacement.defaultsKey)
         }
     }
 }

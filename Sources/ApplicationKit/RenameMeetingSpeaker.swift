@@ -90,7 +90,8 @@ public struct RenameMeetingSpeakerResult: Sendable {
 
 /// Names one meeting speaker from a surface that showed a possibly stale
 /// snapshot: validates the name like suggestions are, writes it with
-/// compare-and-swap, then carries it into the current summary.
+/// compare-and-swap (naming a speaker what it is already called succeeds),
+/// then carries it into the current summary.
 public struct RenameMeetingSpeaker: ApplicationUseCase {
     private let library: QueryMeetingLibrary
     private let speakers: any MeetingSpeakerRenaming
@@ -122,13 +123,8 @@ public struct RenameMeetingSpeaker: ApplicationUseCase {
         guard detail.speakers.contains(where: { $0.id == request.speakerID }) else {
             throw RenameMeetingSpeakerError.speakerNotFound
         }
-        let key = PersonAliasNormalizer.normalize(name)
-        if let clash = detail.speakers.first(where: {
-            $0.id != request.speakerID && $0.displayName.flatMap(PersonAliasNormalizer.normalize) == key
-        }), let clashName = clash.displayName {
-            throw RenameMeetingSpeakerError.nameInUse(clashName)
-        }
-        if request.ownerName.flatMap(PersonAliasNormalizer.normalize) == key {
+        // The owner's name is caller input; the name-in-use check runs in the write.
+        if request.ownerName.flatMap(PersonAliasNormalizer.normalize) == PersonAliasNormalizer.normalize(name) {
             throw RenameMeetingSpeakerError.ownerName
         }
 
@@ -143,6 +139,8 @@ public struct RenameMeetingSpeaker: ApplicationUseCase {
             renamed = speaker
         case .notFound:
             throw RenameMeetingSpeakerError.speakerNotFound
+        case .nameInUse(let clashName):
+            throw RenameMeetingSpeakerError.nameInUse(clashName)
         case .changed(let current):
             if let currentName = current.displayName.flatMap(PersonAliasNormalizer.displayName) {
                 throw RenameMeetingSpeakerError.alreadyNamed(currentName)

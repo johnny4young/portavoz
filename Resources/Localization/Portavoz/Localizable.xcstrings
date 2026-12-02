@@ -16283,6 +16283,16 @@
         }
       }
     },
+    "Still saving the previous name.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía se está guardando el nombre anterior."
+          }
+        }
+      }
+    },
     "Stop": {
       "localizations": {
         "es": {

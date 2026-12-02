@@ -131,41 +131,9 @@ public struct CalendarAttendeeSource: Sendable {
     public func attendees(
         around date: Date, window: TimeInterval = 30 * 60
     ) async -> [String] {
-        guard await Self.requestAccess() else { return [] }
-        let store = EKEventStore()
-        let predicate = store.predicateForEvents(
-            withStart: date.addingTimeInterval(-window),
-            end: date.addingTimeInterval(window),
-            calendars: nil)
-        let rawEvents = store.events(matching: predicate)
-        let candidates: [CalendarEventMatchPolicy.Candidate<EKEvent>] = rawEvents.compactMap { event in
-            guard let start = event.startDate, let end = event.endDate else { return nil }
-            return CalendarEventMatchPolicy.Candidate(
-                startDate: start,
-                endDate: end,
-                isAllDay: event.isAllDay,
-                value: event)
-        }
-        let matchedEvents = CalendarEventMatchPolicy.matchingValues(
-            in: candidates,
-            at: date,
-            leadGrace: min(window, CalendarEventMatchPolicy.defaultLeadGraceSeconds),
-            trailGrace: min(window, CalendarEventMatchPolicy.defaultTrailGraceSeconds))
-
-        var names: [String] = []
         var seen = Set<String>()
-        for event in matchedEvents {
-            for participant in event.attendees ?? [] {
-                guard
-                    !participant.isCurrentUser,
-                    participant.participantType == .person,
-                    let name = participant.name,
-                    !name.contains("@"),  // raw addresses aren't names
-                    seen.insert(name.lowercased()).inserted
-                else { continue }
-                names.append(name)
-            }
-        }
-        return names
+        return await attendeesByEvent(around: date, window: window)
+            .flatMap(\.self)
+            .filter { seen.insert($0.lowercased()).inserted }
     }
 }

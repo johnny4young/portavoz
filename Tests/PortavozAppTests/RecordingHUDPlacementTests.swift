@@ -9,36 +9,49 @@ final class RecordingHUDPlacementTests: XCTestCase {
     private let size = NSSize(width: 400, height: 88)
 
     func testFirstShowParksTopRightUnderTheMenuBar() {
-        let origin = RecordingHUDPlacement.restoredOrigin(saved: nil, size: size, screens: [main], main: main)
+        let frame = RecordingHUDPlacement.frame(anchor: nil, size: size, screens: [main], main: main)
         let margin = RecordingHUDPlacement.margin
-        XCTAssertEqual(origin, NSPoint(x: main.maxX - size.width - margin, y: main.maxY - size.height - margin))
+        XCTAssertEqual(frame.origin, NSPoint(x: main.maxX - size.width - margin, y: main.maxY - size.height - margin))
     }
 
-    func testRestoreKeepsTheEdgeThePanelGrowsFrom() {
-        // Upper half, grown downward to 200 pt: the top edge is what the user placed.
-        let upper = NSRect(x: 300, y: 500, width: 400, height: 200)
-        let top = RecordingHUDPlacement.restoredOrigin(saved: upper, size: size, screens: [main], main: main)
-        XCTAssertEqual(top.y + size.height, upper.maxY)
-        XCTAssertEqual(top.x, upper.minX)
+    func testAPanelDroppedInTheUpperHalfReopensAtTheSameTopEdgeAfterGrowingDown() {
+        // Dropped at y 432–520 (midY above the 437.5 middle), then grown down to 340 pt.
+        let anchor = RecordingHUDAnchor(dropped: NSRect(x: 300, y: 432, width: 400, height: 88), in: main)
+        let grown = RecordingHUDPlacement.frame(
+            anchor: anchor, size: NSSize(width: 400, height: 340), screens: [main], main: main)
+        XCTAssertEqual(grown.maxY, 520, "growth keeps the top edge")
 
-        // Lower half, grown upward: the bottom edge stays.
-        let lower = NSRect(x: 120, y: 40, width: 400, height: 260)
-        let bottom = RecordingHUDPlacement.restoredOrigin(saved: lower, size: size, screens: [main], main: main)
-        XCTAssertEqual(bottom, NSPoint(x: lower.minX, y: lower.minY))
+        let reopened = RecordingHUDPlacement.frame(anchor: anchor, size: size, screens: [main], main: main)
+        XCTAssertEqual(reopened, NSRect(x: 300, y: 432, width: 400, height: 88))
+    }
+
+    func testAPanelDroppedInTheLowerHalfKeepsItsBottomEdge() {
+        let anchor = RecordingHUDAnchor(dropped: NSRect(x: 120, y: 40, width: 400, height: 88), in: main)
+        XCTAssertEqual(anchor.edge, .bottom)
+        let grown = RecordingHUDPlacement.frame(
+            anchor: anchor, size: NSSize(width: 400, height: 260), screens: [main], main: main)
+        XCTAssertEqual(grown.minY, 40)
+        XCTAssertEqual(RecordingHUDPlacement.frame(anchor: anchor, size: size, screens: [main], main: main).minY, 40)
     }
 
     func testRestoreFollowsTheScreenItWasLeftOn() {
-        let saved = NSRect(x: 2_000, y: 600, width: 400, height: 88)
-        let origin = RecordingHUDPlacement.restoredOrigin(
-            saved: saved, size: size, screens: [main, external], main: main)
-        XCTAssertEqual(origin, saved.origin)
+        let anchor = RecordingHUDAnchor(dropped: NSRect(x: 2_000, y: 600, width: 400, height: 88), in: external)
+        let frame = RecordingHUDPlacement.frame(anchor: anchor, size: size, screens: [main, external], main: main)
+        XCTAssertEqual(frame.origin, NSPoint(x: 2_000, y: 600))
     }
 
-    func testADisconnectedOrPartlyOffScreenSpotIsPulledBackInside() {
-        let gone = NSRect(x: 4_000, y: 600, width: 400, height: 88)
-        let orphan = RecordingHUDPlacement.restoredOrigin(saved: gone, size: size, screens: [main], main: main)
-        XCTAssertTrue(main.contains(NSRect(origin: orphan, size: size)), "\(orphan)")
+    func testADisconnectedDisplayClampsTheShownFrameButTheAnchorBringsItBack() {
+        let anchor = RecordingHUDAnchor(dropped: NSRect(x: 2_000, y: 600, width: 400, height: 88), in: external)
 
+        let unplugged = RecordingHUDPlacement.frame(anchor: anchor, size: size, screens: [main], main: main)
+        XCTAssertTrue(main.contains(unplugged), "\(unplugged)")
+
+        let pluggedBack = RecordingHUDPlacement.frame(
+            anchor: anchor, size: size, screens: [main, external], main: main)
+        XCTAssertEqual(pluggedBack.origin, NSPoint(x: 2_000, y: 600), "the clamp never replaced the anchor")
+    }
+
+    func testAPartlyOffScreenFrameIsPulledBackInside() {
         let straddling = NSRect(x: 1_300, y: 820, width: 400, height: 88)
         let clamped = RecordingHUDPlacement.clamped(straddling, into: main)
         XCTAssertTrue(main.contains(clamped), "\(clamped)")
@@ -57,14 +70,13 @@ final class RecordingHUDPlacementTests: XCTestCase {
         let suite = "RecordingHUDPlacementTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let frame = NSRect(x: 10, y: 20, width: 400, height: 88)
+        let anchor = RecordingHUDAnchor(x: 10, edge: .bottom, y: 20)
 
-        RecordingHUDFrameMemory(arguments: ["-use-temp-store"], defaults: defaults).frame = frame
-        XCTAssertNil(defaults.string(forKey: RecordingHUDPlacement.defaultsKey))
-        XCTAssertEqual(RecordingHUDFrameMemory(arguments: ["-use-temp-store"], defaults: defaults).frame, frame)
+        RecordingHUDFrameMemory(arguments: ["-use-temp-store"], defaults: defaults).anchor = anchor
+        XCTAssertNil(defaults.object(forKey: RecordingHUDPlacement.defaultsKey))
+        XCTAssertEqual(RecordingHUDFrameMemory(arguments: ["-use-temp-store"], defaults: defaults).anchor, anchor)
 
-        let real = RecordingHUDFrameMemory(arguments: [], defaults: defaults)
-        real.frame = frame
-        XCTAssertEqual(RecordingHUDFrameMemory(arguments: [], defaults: defaults).frame, frame)
+        RecordingHUDFrameMemory(arguments: [], defaults: defaults).anchor = anchor
+        XCTAssertEqual(RecordingHUDFrameMemory(arguments: [], defaults: defaults).anchor, anchor)
     }
 }

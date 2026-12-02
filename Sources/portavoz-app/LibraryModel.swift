@@ -248,7 +248,7 @@ final class LibraryModel {
     private var meetingSignatures: [MeetingSignature] = []
     private var openItemSignatures: [OpenItemSignature] = []
     private var todaySignature: TodaySignature?
-    private var speakerRenameTasks: [String: Task<TodaySpeakerRenameOutcome, Never>] = [:]
+    private var speakerRenameTasks: [String: (name: String?, task: Task<TodaySpeakerRenameOutcome, Never>)] = [:]
 
     init(
         client: any LibraryModelClient,
@@ -284,10 +284,15 @@ final class LibraryModel {
         _ target: TodaySpeakerRenameTarget,
         to name: String
     ) async -> TodaySpeakerRenameOutcome {
-        if let running = speakerRenameTasks[target.id] { return await running.value }
+        let key = PersonAliasNormalizer.normalize(name)
+        if let running = speakerRenameTasks[target.id] {
+            // A repeat click joins; a different name never silently replaces the save.
+            guard running.name == key else { return .failed(TodaySpeakerRenameMessages.busy) }
+            return await running.task.value
+        }
         state.speakerRenames[target.id] = .saving
         let task = Task { await self.performSpeakerRename(target, name: name) }
-        speakerRenameTasks[target.id] = task
+        speakerRenameTasks[target.id] = (key, task)
         return await task.value
     }
 

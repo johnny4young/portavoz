@@ -593,3 +593,33 @@ final class ExporterActionItemsDedupTests: XCTestCase {
         }
     }
 }
+
+final class CalendarAttendeeGroupsTests: XCTestCase {
+    private let start = Date(timeIntervalSince1970: 1_790_000_000)
+    private var end: Date { start.addingTimeInterval(30 * 60) }
+
+    func testOneInviteInTwoCalendarsIsOneMeeting() {
+        let groups = CalendarAttendeeGroups.distinct([
+            .init(externalID: "invite-1", start: start, end: end, names: ["Elena"]),
+            .init(externalID: "invite-1", start: start, end: end.addingTimeInterval(60), names: ["Elena", "Bruno"]),
+        ])
+        XCTAssertEqual(groups, [["Elena", "Bruno"]])
+    }
+
+    func testSameSlotAndSamePeopleWithoutAnIDIsOneMeeting() {
+        let groups = CalendarAttendeeGroups.distinct([
+            .init(externalID: nil, start: start, end: end, names: ["Elena"]),
+            .init(externalID: "", start: start, end: end, names: ["elena"]),
+        ])
+        XCTAssertEqual(groups, [["Elena"]])
+    }
+
+    func testOverlappingBookingsStayApartAndEmptyEventsDrop() {
+        let groups = CalendarAttendeeGroups.distinct([
+            .init(externalID: "a", start: start, end: end, names: ["Elena"]),
+            .init(externalID: "b", start: start, end: end, names: ["Bruno"]),
+            .init(externalID: "focus", start: start, end: end, names: []),
+        ])
+        XCTAssertEqual(groups, [["Elena"], ["Bruno"]])
+    }
+}

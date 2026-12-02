@@ -12,6 +12,8 @@ final class RecordingHUDController {
     private var panel: NSPanel?
     private var observers: [NSObjectProtocol] = []
     private let memory = RecordingHUDFrameMemory()
+    /// Where the panel is pinned: the user's last drop, else top-right.
+    private var anchor: RecordingHUDAnchor?
 
     var isVisible: Bool { panel != nil }
 
@@ -41,71 +43,64 @@ final class RecordingHUDController {
         let hosting = NSHostingView(rootView: AnyView(content))
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
-        // Where the user last left it; top-right of the main screen the first time.
-        if let main = NSScreen.main?.visibleFrame {
-            panel.setFrameOrigin(RecordingHUDPlacement.restoredOrigin(
-                saved: memory.frame,
-                size: panel.frame.size,
-                screens: NSScreen.screens.map(\.visibleFrame),
-                main: main))
-        }
-        panel.orderFrontRegardless()
         self.panel = panel
+        if let main = NSScreen.main?.visibleFrame {
+            anchor = memory.anchor ?? RecordingHUDPlacement.defaultAnchor(size: panel.frame.size, in: main)
+        }
+        place(height: panel.frame.height)
+        panel.orderFrontRegardless()
         observe(panel)
     }
 
-    /// Remembers every move (drags and growth alike: restore re-anchors to the
-    /// growth edge) and pulls the panel back on-screen when displays change.
+    /// Remembers only the user's drops; display changes re-place the panel
+    /// from the remembered anchor without overwriting it.
     private func observe(_ panel: NSPanel) {
         let center = NotificationCenter.default
-        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
-            observers.append(center.addObserver(forName: name, object: panel, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.rememberFrame() }
-            })
-        }
+        observers.append(center.addObserver(forName: .floatingPanelDragEnded, object: panel, queue: .main) {
+            [weak self] _ in
+            MainActor.assumeIsolated { self?.rememberDrop() }
+        })
         observers.append(center.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.keepOnScreen() }
+            MainActor.assumeIsolated {
+                guard let self, let panel = self.panel else { return }
+                self.place(height: panel.frame.height)
+            }
         })
     }
 
-    private func rememberFrame() {
-        guard let panel else { return }
-        memory.frame = panel.frame
-    }
-
-    private func keepOnScreen() {
+    private func rememberDrop() {
         guard let panel, let main = NSScreen.main?.visibleFrame else { return }
         let visible = RecordingHUDPlacement.screen(
             for: panel.frame, among: NSScreen.screens.map(\.visibleFrame)) ?? main
-        let clamped = RecordingHUDPlacement.clamped(panel.frame, into: visible)
-        if clamped != panel.frame { panel.setFrame(clamped, display: true, animate: false) }
+        let dropped = RecordingHUDPlacement.clamped(panel.frame, into: visible)
+        let anchor = RecordingHUDAnchor(dropped: dropped, in: visible)
+        self.anchor = anchor
+        memory.anchor = anchor
+        place(height: panel.frame.height)
     }
 
-    /// Resizes the HUD to fit its content, growing toward whichever side has
-    /// room: parked in the lower half of the screen it grows UPWARD (bottom
-    /// edge fixed); up near the menu bar it grows downward (top edge fixed).
-    /// Either way the newest caption stays visible and the panel is clamped
-    /// inside the visible frame. Clamped in height so a long caption can't run
-    /// off-screen.
+    /// Lays the panel out at `height` from its anchor, clamped on-screen.
+    private func place(height: CGFloat) {
+        guard let panel, let main = NSScreen.main?.visibleFrame else { return }
+        let frame = RecordingHUDPlacement.frame(
+            anchor: anchor,
+            size: NSSize(width: panel.frame.width, height: height),
+            screens: NSScreen.screens.map(\.visibleFrame),
+            main: main)
+        if frame != panel.frame { panel.setFrame(frame, display: true, animate: false) }
+    }
+
+    /// Resizes the HUD to fit its content, growing away from the anchored
+    /// edge: dropped in the lower half it grows UPWARD, otherwise downward, so
+    /// the newest caption stays visible. Clamped in height so a long caption
+    /// can't run off-screen.
     func setContentHeight(_ height: CGFloat) {
         guard let panel else { return }
         let clamped = max(Self.baseHeight, min(Self.maxHeight, height))
         guard abs(clamped - panel.frame.height) > 0.5 else { return }
-        var frame = panel.frame
-        let visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? frame
-        // AppKit's y grows upward, so a smaller midY means the lower half.
-        if frame.midY < visible.midY {
-            frame.size.height = clamped  // grow up: bottom (origin.y) stays put
-        } else {
-            let top = frame.maxY
-            frame.size.height = clamped
-            frame.origin.y = top - clamped  // grow down: top stays put
-        }
-        if frame.maxY > visible.maxY { frame.origin.y = visible.maxY - frame.height }
-        if frame.minY < visible.minY { frame.origin.y = visible.minY }
-        panel.setFrame(frame, display: true, animate: false)
+        place(height: clamped)
     }
 
     func close() {

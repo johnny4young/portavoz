@@ -9,12 +9,15 @@ public enum SpeakerRenameWrite: Sendable {
     case notFound
     /// Someone renamed or relabeled the speaker since the caller read it.
     case changed(Speaker)
+    /// Another live speaker in the meeting already carries the new name.
+    case nameInUse(String)
 }
 
 extension MeetingStore {
     /// Sets a live speaker's display name only while its stored label and name
     /// still match what the caller showed, so a stale row never overwrites a
-    /// rename made elsewhere. Blank names compare as unnamed.
+    /// rename made elsewhere, and no other speaker in the meeting has the name.
+    /// Blank names compare as unnamed; a speaker already so named is a no-op.
     public func renameSpeaker(
         _ speakerID: SpeakerID,
         in meetingID: MeetingID,
@@ -33,9 +36,24 @@ extension MeetingStore {
                 record.deletedAt == nil
             else { return .notFound }
             let stored = record.displayName.flatMap(PersonAliasNormalizer.displayName)
+            let newKey = newName.flatMap(PersonAliasNormalizer.normalize)
+            if record.label == expectedLabel, let newKey,
+               stored.flatMap(PersonAliasNormalizer.normalize) == newKey {
+                return .renamed(try record.speaker)
+            }
             guard record.label == expectedLabel,
                   stored == expectedDisplayName.flatMap(PersonAliasNormalizer.displayName)
             else { return .changed(try record.speaker) }
+            if let newKey, let clash = try SpeakerRecord
+                .filter(Column("meetingID") == meetingKey)
+                .filter(Column("deletedAt") == nil)
+                .fetchAll(db)
+                .first(where: {
+                    $0.id != record.id && $0.displayName.flatMap(PersonAliasNormalizer.normalize) == newKey
+                }),
+                let clashName = clash.displayName.flatMap(PersonAliasNormalizer.displayName) {
+                return .nameInUse(clashName)
+            }
             record.displayName = newName
             record.updatedAt = Date()
             try record.update(db)

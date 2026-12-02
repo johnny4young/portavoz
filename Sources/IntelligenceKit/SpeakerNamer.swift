@@ -229,7 +229,7 @@ public struct MLXSpeakerNamer: Sendable {
 /// Suggests speaker names using an OpenAI-compatible local endpoint (Ollama).
 public struct OpenAICompatibleSpeakerNamer: Sendable {
     private let client: OpenAICompatibleSummaryClient
-    public var requestTimeout: TimeInterval { client.requestTimeout }
+    var requestTimeout: TimeInterval { client.requestTimeout }
 
     public init(
         endpoint: URL,

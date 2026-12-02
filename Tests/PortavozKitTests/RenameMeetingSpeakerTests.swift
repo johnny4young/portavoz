@@ -40,6 +40,30 @@ final class RenameMeetingSpeakerTests: XCTestCase {
         XCTAssertEqual(detail?.summary?.markdown, "S1 opened the budget review.", "the summary is untouched")
     }
 
+    func testNamingASpeakerWhatItIsAlreadyCalledSucceeds() async throws {
+        let fixture = try await makeFixture(summary: nil)
+        var renamedInDetail = fixture.unnamed
+        renamedInDetail.displayName = "Elena"
+        try await fixture.store.save([renamedInDetail])
+
+        let result = try await RenameMeetingSpeaker.local(store: fixture.store)
+            .execute(request(fixture.unnamed, name: " elena "))
+
+        XCTAssertEqual(result.speaker.displayName, "Elena")
+    }
+
+    func testTheWriteItselfRefusesANameAnotherSpeakerHas() async throws {
+        let fixture = try await makeFixture(summary: nil)
+
+        let write = try await fixture.store.renameSpeaker(
+            fixture.unnamed.id, in: meetingID,
+            expectedLabel: fixture.unnamed.label, expectedDisplayName: nil, to: "CARLOS")
+
+        guard case .nameInUse("Carlos") = write else { return XCTFail("\(write)") }
+        let detail = try await QueryMeetingLibrary.local(store: fixture.store).detail(meetingID)
+        XCTAssertNil(detail?.speakers.first { $0.id == fixture.unnamed.id }?.displayName)
+    }
+
     func testMissingMeetingOrSpeakerIsAnErrorNotASilentSuccess() async throws {
         let fixture = try await makeFixture(summary: nil)
         let useCase = RenameMeetingSpeaker.local(store: fixture.store)

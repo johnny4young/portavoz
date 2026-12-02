@@ -59,6 +59,10 @@ enum TodaySpeakerRenameMessages {
         }
     }
 
+    static var busy: String {
+        L10n.text("Still saving the previous name.")
+    }
+
     static var summaryNotUpdated: String {
         L10n.text("Name saved, but the summary still shows the old label.")
     }
