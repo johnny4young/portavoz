@@ -22,12 +22,11 @@ extension AppServices {
                             : "My name is Ana"))
             ]
         }
-        let descriptor = selectedMLXDescriptor
         let proposer = AppMeetingSpeakerNameProposer(
             engine: summaryEngine,
             ollamaModel: ollamaModel,
-            mlxDirectory: { [modelLifecycle] in
-                await modelLifecycle.installation(for: descriptor)?.directory
+            mlxDirectory: { [weak self] in
+                await self?.installedMLXSummaryModel()?.directory
             },
             mlxNamer: { [weak self] directory in
                 guard let self else {

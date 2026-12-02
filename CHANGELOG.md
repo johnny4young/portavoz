@@ -114,7 +114,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 2, 2026
 
-- **⏸️ Pausable model downloads that keep summaries working** — pause, resume or cancel a built-in model download from Settings › Intelligence, keep summarizing with the model you already have while a bigger one downloads (it switches over once verified), and see clearly which models fit your Mac's memory and disk before you start.
+- **⏸️ Pausable model downloads that keep summaries working** — pause, resume or cancel a built-in model download from Settings › Intelligence, keep summarizing with the model you already have while a bigger one downloads (it switches over once verified), and see clearly which models fit your Mac's memory before you start.
 
 ## December 1, 2026
 

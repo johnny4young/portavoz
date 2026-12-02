@@ -56,13 +56,13 @@ struct MLXDownloadProgressTracker: Sendable, Equatable {
 /// tests and the XCUITest fixture inject deterministic fakes.
 @MainActor
 struct MLXModelLibraryClient {
-    var verify: @Sendable (ModelDescriptor) async -> Bool
+    /// `fresh` drops cached evidence so the store rechecks its fingerprints.
+    var verify: @Sendable (ModelDescriptor, _ fresh: Bool) async -> Bool
     var install: @Sendable (
         ModelDescriptor,
         _ progress: @escaping @Sendable (MLXDownloadProgress) -> Void
     ) async throws -> Void
     var remove: @Sendable (ModelDescriptor) async throws -> Void
-    var availableDiskBytes: @Sendable () -> Int64?
     /// Frees the resident runtime only when it holds this model's directory.
     var releaseRuntime: @MainActor (ModelDescriptor) async throws -> Void
 }
@@ -131,6 +131,8 @@ final class MLXModelLibrary {
         let generation: UUID
         var intent: Intent
         var keptBytes: Int64
+        /// A resume that fails stays paused, so its kept files stay discardable.
+        var resumed = false
         var task: Task<Void, Never>?
     }
 
@@ -170,8 +172,15 @@ final class MLXModelLibrary {
         targetProfile ?? activeProfile ?? recommendedProfile
     }
 
-    /// Summaries keep the model in use while a pending choice downloads.
-    var summaryProfile: MLXSummaryProfile { activeProfile ?? displayedProfile }
+    /// Summaries keep the model in use while a pending choice downloads, and
+    /// prefer any model known installed over one only chosen or recommended.
+    var summaryProfile: MLXSummaryProfile {
+        activeProfile ?? bestInstalledProfile ?? displayedProfile
+    }
+
+    private var bestInstalledProfile: MLXSummaryProfile? {
+        ModelCatalog.mlxSummaryProfiles.last { installedIDs.contains($0.id) && fitsMemory($0) }
+    }
 
     var activeIsInstalled: Bool { activeID.map(installedIDs.contains) ?? false }
 
@@ -211,11 +220,33 @@ final class MLXModelLibrary {
         await task.value
     }
 
-    /// One owned check per model, shared by launch and every Settings row. A
-    /// downloading model is never awaited here; its row shows the download.
+    /// Bounded so a slow first verification never stalls a summary; on timeout
+    /// `summaryProfile` still prefers a model already known installed.
+    func awaitLaunchCheck(timeout: Duration) async {
+        guard !reconciled else { return }
+        let (signal, done) = AsyncStream<Void>.makeStream()
+        Task {
+            await self.reconcileActiveIfNeeded()
+            done.finish()
+        }
+        let deadline = Task {
+            try? await Task.sleep(for: timeout)
+            done.finish()
+        }
+        for await _ in signal {}
+        deadline.cancel()
+    }
+
+    /// Rechecks one model each time Settings shows it, so files removed outside
+    /// the app stop reading as installed. A downloading model is never awaited.
     func refresh(_ descriptor: ModelDescriptor) async {
-        guard runs[descriptor.id] == nil else { return }
-        await check(descriptor)
+        let id = descriptor.id
+        guard runs[id] == nil else { return }
+        let installed = await check(descriptor, fresh: true)
+        guard !installed, activeID == id, !isBusy(id) else { return }
+        selectionEpoch += 1
+        activate(nil)
+        await reconcile(keepingMissingChoiceAsTarget: false)
     }
 
     // MARK: - Selection
@@ -237,6 +268,14 @@ final class MLXModelLibrary {
         select(recommendedProfile)
     }
 
+    /// Automation pins its model so evidence never depends on this Mac's
+    /// recommendation or on launch-check timing.
+    func pin(_ profile: MLXSummaryProfile) {
+        selectionEpoch += 1
+        setTarget(nil)
+        activate(profile.id)
+    }
+
     // MARK: - Downloads
 
     func startDownload(_ profile: MLXSummaryProfile) {
@@ -244,21 +283,18 @@ final class MLXModelLibrary {
         guard canStartDownload(profile) else { return }
         errorMessage = nil
         let total = Int64(profile.totalSizeBytes)
+        let paused = if case .paused = state(for: id) { true } else { false }
         let kept: Int64 = if case .paused(let bytes, _) = state(for: id) { bytes } else { 0 }
-        let needed = max(0, total - kept) + ModelStore.freeSpaceMarginBytes
-        if let available = client.availableDiskBytes(), available < needed {
-            downloads[id] = .failed(message: L10n.format(
-                "Not enough free disk space: this model needs %@ and %@ is free.",
-                Self.bytesText(needed),
-                Self.bytesText(available)))
-            return
-        }
         selectionEpoch += 1
         if activeID != id { setTarget(id) }
         evidenceEpochs[id, default: 0] += 1
         downloads[id] = .downloading(completedBytes: kept, totalBytes: total)
         let generation = UUID()
-        runs[id] = DownloadRun(generation: generation, intent: .download, keptBytes: kept)
+        runs[id] = DownloadRun(
+            generation: generation,
+            intent: .download,
+            keptBytes: kept,
+            resumed: paused)
         runs[id]?.task = Task {
             await self.download(profile, keptBytes: kept, generation: generation)
         }
@@ -276,17 +312,22 @@ final class MLXModelLibrary {
     }
 
     /// Stops the transfer, discards kept files and drops the pending choice.
+    /// Kept files live in the shared store, so another app's partial download
+    /// of the same model is discarded too and only costs it bandwidth.
     func cancel(_ profile: MLXSummaryProfile) {
         let id = profile.id
         selectionEpoch += 1
         if targetID == id { setTarget(nil) }
-        let wasPaused = if case .paused = state(for: id) { true } else { false }
+        let mayHaveKeptFiles = switch state(for: id) {
+        case .paused, .failed: true
+        case .idle, .downloading: false
+        }
         downloads[id] = nil
         if var run = runs[id] {
             run.intent = .cancel
             runs[id] = run
             run.task?.cancel()
-        } else if wasPaused {
+        } else if mayHaveKeptFiles, !installedIDs.contains(id) {
             let generation = UUID()
             runs[id] = DownloadRun(generation: generation, intent: .cancel, keptBytes: 0)
             runs[id]?.task = Task {
@@ -343,12 +384,16 @@ final class MLXModelLibrary {
         }
         var found: MLXSummaryProfile?
         for candidate in candidates where runs[candidate.id] == nil {
-            if await check(candidate.descriptor) {
+            if await check(candidate.descriptor, fresh: false) {
                 found = candidate
                 break
             }
         }
-        guard epoch == selectionEpoch else { return }
+        // A choice made meanwhile wins, but summaries still need a model.
+        guard epoch == selectionEpoch else {
+            if let found, !hasUsableActive { activate(found.id) }
+            return
+        }
         // An older release stored a choice it never downloaded; keep it pending.
         if keepingMissingChoiceAsTarget, let stored, found?.id != stored.id,
            targetID == nil, fitsMemory(stored) {
@@ -357,10 +402,9 @@ final class MLXModelLibrary {
         activate(found?.id)
     }
 
-    @discardableResult
-    private func check(_ descriptor: ModelDescriptor) async -> Bool {
+    private func check(_ descriptor: ModelDescriptor, fresh: Bool) async -> Bool {
         let id = descriptor.id
-        if checkedIDs.contains(id) { return isInstalled(id) }
+        if !fresh, checkedIDs.contains(id) { return isInstalled(id) }
         if let running = checks[id] {
             await running.value
             return isInstalled(id)
@@ -368,7 +412,7 @@ final class MLXModelLibrary {
         let epoch = evidenceEpochs[id, default: 0]
         let verify = client.verify
         let task = Task {
-            let installed = await verify(descriptor)
+            let installed = await verify(descriptor, fresh)
             self.finishCheck(descriptor, installed: installed, epoch: epoch)
         }
         checks[id] = task
@@ -490,6 +534,10 @@ final class MLXModelLibrary {
         case .download where error is CancellationError, .pause:
             runs[id] = nil
             downloads[id] = .paused(keptBytes: keptBytes, totalBytes: total)
+        case .download where run.resumed:
+            runs[id] = nil
+            downloads[id] = .paused(keptBytes: keptBytes, totalBytes: total)
+            errorMessage = Self.failureMessage(error)
         case .download:
             runs[id] = nil
             downloads[id] = .failed(message: Self.failureMessage(error))
@@ -556,20 +604,4 @@ private final class MLXDownloadProgressRecorder: Sendable {
     }
 
     var snapshot: MLXDownloadProgressTracker { tracker.withLock { $0 } }
-}
-
-/// Free space on the volume that holds the user's models. The important-usage
-/// figure can read 0 outside APFS, so the larger of the two counts.
-enum AppVolumeCapacity {
-    static func availableBytes(
-        at url: URL = URL(fileURLWithPath: NSHomeDirectory())
-    ) -> Int64? {
-        let keys: Set<URLResourceKey> = [
-            .volumeAvailableCapacityForImportantUsageKey,
-            .volumeAvailableCapacityKey
-        ]
-        guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
-        let important = values.volumeAvailableCapacityForImportantUsage ?? 0
-        return max(important, Int64(values.volumeAvailableCapacity ?? 0))
-    }
 }

@@ -27,22 +27,17 @@ extension AppServices {
     /// One resolver literal shared by every generation use case, so a new
     /// consumer inherits FM/Ollama/MLX/BYOK routing without duplication.
     var summaryProviderResolver: AppSummaryRegenerationProviderResolver {
-        let descriptor = selectedMLXDescriptor
-        return AppSummaryRegenerationProviderResolver(
+        AppSummaryRegenerationProviderResolver(
             defaultEngine: summaryEngine,
             ollamaModel: ollamaModel,
-            mlxModelID: descriptor.id,
-            mlxModelRevision: descriptor.revision,
-            mlxModelDirectory: { [modelLifecycle] in
-                await modelLifecycle.installation(for: descriptor)?.directory
-            },
-            mlxProvider: { [weak self] directory, priority in
+            mlxModel: { [weak self] in await self?.installedMLXSummaryModel() },
+            mlxProvider: { [weak self] model, priority in
                 guard let self else {
                     return AppUnavailableSummaryProvider()
                 }
                 return self.makeMLXSummaryProvider(
-                    modelDirectory: directory,
-                    modelID: descriptor.id,
+                    modelDirectory: model.directory,
+                    modelID: model.descriptor.id,
                     priority: priority)
             },
             foundationModelsCapability: foundationModelsCapability,
@@ -103,8 +98,7 @@ extension AppServices {
                 model: ollamaModel,
                 gateway: dataEgressGateway)
         case .mlx:
-            guard let directory = await modelLifecycle.installation(
-                for: selectedMLXDescriptor)?.directory
+            guard let directory = await installedMLXSummaryModel()?.directory
             else { return nil }
             return makeMLXCompanionAnswerer(
                 modelDirectory: directory,
@@ -199,13 +193,10 @@ extension AppServices {
                 }
             }
         case .mlx:
-            let mlxDescriptor = selectedMLXDescriptor
-            guard let directory = await modelLifecycle.installation(
-                for: mlxDescriptor)?.directory
-            else { return nil }
+            guard let model = await installedMLXSummaryModel() else { return nil }
             let provider = makeMLXSummaryProvider(
-                modelDirectory: directory,
-                modelID: mlxDescriptor.id,
+                modelDirectory: model.directory,
+                modelID: model.descriptor.id,
                 priority: .background,
                 workloadClass: .liveInteractive)
             return try await withLiveSummaryRefinementTimeout(.seconds(12)) {
@@ -283,11 +274,9 @@ private struct AppSummaryRegenerationPreferences: SummaryRegenerationPreferences
 struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolver {
     let defaultEngine: SummaryEngine
     let ollamaModel: String?
-    var mlxModelID: String = ModelCatalog.mlxQwen35.id
-    var mlxModelRevision: String = ModelCatalog.mlxQwen35.revision
-    let mlxModelDirectory: @Sendable () async -> URL?
+    let mlxModel: @Sendable () async -> AppMLXSummaryModel?
     let mlxProvider: @MainActor @Sendable (
-        _ directory: URL,
+        _ model: AppMLXSummaryModel,
         _ priority: IntelligenceScheduler.Priority
     ) -> any SummaryProvider
     let foundationModelsCapability: FoundationModelsCapability
@@ -311,17 +300,15 @@ struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolv
                     modelID: ollamaModel,
                     modelRevision: nil))
         case .mlx:
-            guard let mlxModelDirectory = await mlxModelDirectory() else {
+            guard let model = await mlxModel() else {
                 return .unavailable(.mlxModelNotDownloaded)
             }
             return .available(
                 AppDirectSummaryRegenerationProvider(
-                    provider: await mlxProvider(
-                        mlxModelDirectory,
-                        .interactive),
-                    providerID: MLXSummaryProvider.providerID(modelID: mlxModelID),
-                    modelID: mlxModelID,
-                    modelRevision: mlxModelRevision))
+                    provider: await mlxProvider(model, .interactive),
+                    providerID: MLXSummaryProvider.providerID(modelID: model.descriptor.id),
+                    modelID: model.descriptor.id,
+                    modelRevision: model.descriptor.revision))
         case .appleOnDevice:
             break
         }
@@ -350,10 +337,10 @@ struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolv
                 model: ollamaModel,
                 gateway: gateway))
         case .mlx:
-            guard let directory = await mlxModelDirectory() else {
+            guard let model = await mlxModel() else {
                 return .unavailable(.mlxModelNotDownloaded)
             }
-            return .available(await mlxProvider(directory, .interactive))
+            return .available(await mlxProvider(model.directory, .interactive))
         case .appleOnDevice:
             break
         }

@@ -173,6 +173,12 @@ private struct MLXProfileRow: View {
                 cancelButton
             }
             .controlSize(.small)
+        case .failed where !installed:
+            HStack(spacing: 6) {
+                downloadButton
+                cancelButton
+            }
+            .controlSize(.small)
         case .idle, .failed:
             if installed {
                 Button("Delete", role: .destructive) {
@@ -182,17 +188,20 @@ private struct MLXProfileRow: View {
                 .disabled(library.isBusy(profile.id))
                 .accessibilityIdentifier("settings-mlx-delete-\(suffix)")
             } else if checked {
-                Button {
-                    library.startDownload(profile)
-                } label: {
-                    Text(L10n.text(
-                        library.state(for: profile.id) == .idle ? "Download now" : "Try again"))
-                }
-                .controlSize(.small)
-                .disabled(!library.canStartDownload(profile))
-                .accessibilityIdentifier("settings-mlx-download-\(suffix)")
+                downloadButton.controlSize(.small)
             }
         }
+    }
+
+    private var downloadButton: some View {
+        Button {
+            library.startDownload(profile)
+        } label: {
+            Text(L10n.text(
+                library.state(for: profile.id) == .idle ? "Download now" : "Try again"))
+        }
+        .disabled(!library.canStartDownload(profile))
+        .accessibilityIdentifier("settings-mlx-download-\(suffix)")
     }
 
     private var cancelButton: some View {

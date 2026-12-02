@@ -38,8 +38,10 @@ struct AppLocalSummaryProviderProbe: LocalSummaryProviderProbing {
     }
 
     private static func probeFreeDiskGB() -> Int {
-        let home = URL(fileURLWithPath: NSHomeDirectory())
-        return Int((AppVolumeCapacity.availableBytes(at: home) ?? 0) / 1_000_000_000)
+        let free = try? URL(fileURLWithPath: NSHomeDirectory())
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            .volumeAvailableCapacityForImportantUsage
+        return Int((free ?? 0) / 1_000_000_000)
     }
 
     private static func probeOllama() async -> LocalOllamaAvailability {

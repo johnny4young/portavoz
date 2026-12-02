@@ -254,27 +254,6 @@ final class MLXModelLibraryTests: XCTestCase {
         XCTAssertEqual(library.activeID, compact.id)
     }
 
-    func testInsufficientDiskFailsBeforeStartingAnInstall() async {
-        let fake = FakeMLXModelStore(installed: [compact.id])
-        let needed = Int64(maximum.totalSizeBytes) + ModelStore.freeSpaceMarginBytes
-        fake.availableDisk = needed - 1
-        let (library, _) = makeLibrary(fake, memoryGiB: 36, active: compact.id)
-
-        library.startDownload(profile(maximum))
-
-        guard case .failed(let message) = library.state(for: maximum.id) else {
-            return XCTFail("expected a disk failure")
-        }
-        XCTAssertTrue(message.contains(MLXModelLibrary.bytesText(needed)))
-        XCTAssertTrue(fake.installs.isEmpty)
-        XCTAssertNil(library.targetID)
-
-        fake.availableDisk = needed
-        library.startDownload(profile(maximum))
-        XCTAssertTrue(library.state(for: maximum.id).isDownloading)
-        library.cancel(profile(maximum))
-    }
-
     func testProgressTrackerKeepsOnlyFilesThatFinished() async {
         var tracker = MLXDownloadProgressTracker(keptBytes: 40, totalBytes: 1000)
         XCTAssertEqual(tracker.keptBytes, 40)
@@ -448,10 +427,12 @@ final class MLXModelLibraryTests: XCTestCase {
     private func makeLibrary(
         _ fake: FakeMLXModelStore,
         memoryGiB: UInt64,
-        active: String? = nil
+        active: String? = nil,
+        target: String? = nil
     ) -> (MLXModelLibrary, UserDefaults) {
         let defaults = makeDefaults()
         if let active { defaults.set(active, forKey: MLXModelSelectionStore.activeKey) }
+        if let target { defaults.set(target, forKey: MLXModelSelectionStore.targetKey) }
         let library = MLXModelLibrary(
             client: fake.client,
             selection: MLXModelSelectionStore(defaults: defaults, temporary: false),
@@ -474,6 +455,129 @@ final class MLXModelLibraryTests: XCTestCase {
     }
 }
 
+// MARK: - Launch races, recheck and failure recovery
+
+extension MLXModelLibraryTests {
+    func testLaunchCheckStillActivatesTheInstalledModelWhenADownloadStartsMidway() async throws {
+        let fake = FakeMLXModelStore(installed: [compact.id])
+        fake.holdsVerification = true
+        let (library, _) = makeLibrary(fake, memoryGiB: 36, active: balanced.id)
+        let launch = Task { await library.reconcileActiveIfNeeded() }
+        try await eventually { fake.verified == [self.balanced.id] }
+
+        library.startDownload(profile(maximum))
+        fake.holdsVerification = false
+        await launch.value
+
+        XCTAssertEqual(library.activeID, compact.id)
+        XCTAssertEqual(library.targetID, maximum.id)
+        XCTAssertEqual(library.summaryProfile.id, compact.id)
+        library.cancel(profile(maximum))
+    }
+
+    func testSummariesWaitForTheLaunchCheckInsteadOfUsingAPendingChoice() async throws {
+        let fake = FakeMLXModelStore(installed: [compact.id])
+        fake.holdsVerification = true
+        let (library, _) = makeLibrary(fake, memoryGiB: 36, target: large.id)
+        let summary = Task { () -> String in
+            await library.awaitLaunchCheck(timeout: .seconds(5))
+            return library.summaryProfile.id
+        }
+        try await eventually { !fake.verified.isEmpty }
+        fake.holdsVerification = false
+
+        let resolved = await summary.value
+        XCTAssertEqual(resolved, compact.id)
+        XCTAssertEqual(library.targetID, large.id)
+    }
+
+    func testWaitingForTheLaunchCheckIsBounded() async {
+        let fake = FakeMLXModelStore(installed: [compact.id])
+        fake.holdsVerification = true
+        let (library, _) = makeLibrary(fake, memoryGiB: 36, active: compact.id)
+        let start = ContinuousClock.now
+
+        await library.awaitLaunchCheck(timeout: .milliseconds(50))
+
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(3))
+        fake.holdsVerification = false
+        await library.reconcileActiveIfNeeded()
+        XCTAssertEqual(library.summaryProfile.id, compact.id)
+    }
+
+    func testAutomationPinSurvivesTheLaunchCheck() async throws {
+        let fake = FakeMLXModelStore(installed: [compact.id, balanced.id])
+        fake.holdsVerification = true
+        let (library, _) = makeLibrary(fake, memoryGiB: 16)
+        let launch = Task { await library.reconcileActiveIfNeeded() }
+        try await eventually { !fake.verified.isEmpty }
+
+        library.pin(profile(compact))
+        fake.holdsVerification = false
+        await launch.value
+
+        XCTAssertEqual(library.summaryProfile.id, compact.id)
+    }
+
+    func testSettingsRefreshNoticesAModelRemovedOutsideTheApp() async {
+        let fake = FakeMLXModelStore(installed: [compact.id, balanced.id])
+        let (library, _) = makeLibrary(fake, memoryGiB: 36, active: balanced.id)
+        await library.reconcileActiveIfNeeded()
+        XCTAssertTrue(library.activeIsInstalled)
+
+        fake.uninstall(balanced.id)
+        await library.refresh(balanced)
+
+        XCTAssertFalse(library.installedIDs.contains(balanced.id))
+        XCTAssertEqual(library.activeID, compact.id)
+        XCTAssertTrue(library.activeIsInstalled)
+    }
+
+    func testOutOfSpaceReadsInPlainWordsAndCancelDiscardsKeptFiles() async throws {
+        let fake = FakeMLXModelStore(installed: [compact.id])
+        fake.failure = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+        let (library, _) = makeLibrary(fake, memoryGiB: 36, active: compact.id)
+        library.startDownload(profile(maximum))
+
+        try await eventually {
+            library.state(for: self.maximum.id)
+                == .failed(message: L10n.text("Not enough free disk space to finish this download."))
+        }
+
+        library.cancel(profile(maximum))
+        try await eventually { fake.removed == [self.maximum.id] && !library.isBusy(self.maximum.id) }
+        XCTAssertEqual(library.state(for: maximum.id), .idle)
+        XCTAssertNil(library.targetID)
+    }
+
+    func testAFailedResumeStaysPausedSoCancelCanStillDiscardKeptFiles() async throws {
+        let fake = FakeMLXModelStore(installed: [compact.id])
+        let total = Int64(maximum.totalSizeBytes)
+        let kept = total / 2
+        fake.script = [
+            MLXDownloadProgress(completedBytes: 0, totalBytes: total, currentPath: "a"),
+            MLXDownloadProgress(completedBytes: kept, totalBytes: total, currentPath: "b")
+        ]
+        let (library, _) = makeLibrary(fake, memoryGiB: 36, active: compact.id)
+        library.startDownload(profile(maximum))
+        try await eventually {
+            library.state(for: self.maximum.id) == .downloading(completedBytes: kept, totalBytes: total)
+        }
+        library.pause(profile(maximum))
+        try await eventually { !library.isBusy(self.maximum.id) }
+
+        fake.script = []
+        fake.failure = URLError(.notConnectedToInternet)
+        library.startDownload(profile(maximum))
+        try await eventually { !library.isBusy(self.maximum.id) && library.errorMessage != nil }
+
+        XCTAssertEqual(library.state(for: maximum.id), .paused(keptBytes: kept, totalBytes: total))
+        XCTAssertEqual(library.targetID, maximum.id)
+        library.cancel(profile(maximum))
+        try await eventually { fake.removed == [self.maximum.id] && !library.isBusy(self.maximum.id) }
+    }
+}
+
 /// Deterministic store: installs report a scripted progress and then wait
 /// until the test finishes them or the caller cancels.
 private final class FakeMLXModelStore: Sendable {
@@ -487,7 +591,7 @@ private final class FakeMLXModelStore: Sendable {
         var script: [MLXDownloadProgress] = []
         var failure: (any Error)?
         var releaseError: (any Error)?
-        var availableDisk: Int64?
+        var holdsVerification = false
     }
 
     private let state: Mutex<State>
@@ -512,22 +616,24 @@ private final class FakeMLXModelStore: Sendable {
         get { state.withLock { $0.releaseError } }
         set { state.withLock { $0.releaseError = newValue } }
     }
-    var availableDisk: Int64? {
-        get { state.withLock { $0.availableDisk } }
-        set { state.withLock { $0.availableDisk = newValue } }
+    var holdsVerification: Bool {
+        get { state.withLock { $0.holdsVerification } }
+        set { state.withLock { $0.holdsVerification = newValue } }
     }
 
     func isInstalled(_ id: String) -> Bool { state.withLock { $0.installed.contains(id) } }
+    func uninstall(_ id: String) { state.withLock { _ = $0.installed.remove(id) } }
     func finish(_ id: String) { state.withLock { _ = $0.finished.insert(id) } }
 
     @MainActor
     var client: MLXModelLibraryClient {
         MLXModelLibraryClient(
-            verify: { descriptor in
-                self.state.withLock { state in
-                    state.verified.append(descriptor.id)
-                    return state.installed.contains(descriptor.id)
+            verify: { descriptor, _ in
+                self.state.withLock { $0.verified.append(descriptor.id) }
+                while self.holdsVerification {
+                    try? await Task.sleep(for: .milliseconds(2))
                 }
+                return self.isInstalled(descriptor.id)
             },
             install: { descriptor, progress in
                 let (script, failure) = self.state.withLock { state in
@@ -548,7 +654,6 @@ private final class FakeMLXModelStore: Sendable {
                     state.installed.remove(descriptor.id)
                 }
             },
-            availableDiskBytes: { self.availableDisk },
             releaseRuntime: { descriptor in
                 if let error = self.releaseError { throw error }
                 self.state.withLock { $0.released.append(descriptor.id) }

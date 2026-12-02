@@ -10634,16 +10634,6 @@
         }
       }
     },
-    "Not enough free disk space: this model needs %@ and %@ is free.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No hay suficiente espacio libre: este modelo necesita %@ y hay %@ libres."
-          }
-        }
-      }
-    },
     "Not measured yet": {
       "localizations": {
         "es": {

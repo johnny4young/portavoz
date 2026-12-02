@@ -15,6 +15,19 @@ extension AppServices {
 
     var mlxDownloaded: Bool { mlxModels.activeIsInstalled }
 
+    /// The verified model summaries run on. Waits for the launch check so a
+    /// pending or recommended model is never mistaken for the one in use.
+    func installedMLXSummaryModel() async -> AppMLXSummaryModel? {
+        await mlxModels.awaitLaunchCheck(timeout: Self.mlxLaunchCheckTimeout)
+        let descriptor = selectedMLXDescriptor
+        guard let installation = await modelLifecycle.installation(for: descriptor) else {
+            return nil
+        }
+        return AppMLXSummaryModel(descriptor: descriptor, directory: installation.directory)
+    }
+
+    static let mlxLaunchCheckTimeout: Duration = .seconds(30)
+
     @discardableResult
     func refreshMLXReadiness() async -> Bool {
         await mlxModels.reconcileActiveIfNeeded()
@@ -49,8 +62,9 @@ extension AppServices {
     private func makeMLXModelLibraryClient() -> MLXModelLibraryClient {
         let lifecycle = modelLifecycle
         return MLXModelLibraryClient(
-            verify: { descriptor in
-                await lifecycle.installation(for: descriptor) != nil
+            verify: { descriptor, fresh in
+                if fresh { await lifecycle.invalidate(descriptor) }
+                return await lifecycle.installation(for: descriptor) != nil
             },
             install: { descriptor, progress in
                 _ = try await lifecycle.install(descriptor) { update in
@@ -63,12 +77,16 @@ extension AppServices {
             remove: { descriptor in
                 try await lifecycle.remove(descriptor)
             },
-            availableDiskBytes: { AppVolumeCapacity.availableBytes() },
             releaseRuntime: { [weak self] descriptor in
                 guard let self else { throw MLXRuntimeError.servicesUnavailable }
                 try await self.releaseMLXRuntime(ifHolding: descriptor)
             })
     }
+}
+
+struct AppMLXSummaryModel: Sendable {
+    let descriptor: ModelDescriptor
+    let directory: URL
 }
 
 extension AppServices.MLXRuntimeError: LocalizedError {
@@ -92,7 +110,7 @@ extension MLXModelLibraryClient {
     static func uiTestFixture() -> MLXModelLibraryClient {
         let state = UITestFixtureState(installed: [ModelCatalog.mlxQwen35.id])
         return MLXModelLibraryClient(
-            verify: { descriptor in state.contains(descriptor.id) },
+            verify: { descriptor, _ in state.contains(descriptor.id) },
             install: { descriptor, progress in
                 let total = Int64(descriptor.totalSizeBytes)
                 progress(MLXDownloadProgress(
@@ -102,7 +120,6 @@ extension MLXModelLibraryClient {
                 try await Task.sleep(for: .seconds(86_400))
             },
             remove: { descriptor in state.remove(descriptor.id) },
-            availableDiskBytes: { Int64.max },
             releaseRuntime: { _ in })
     }
 }
