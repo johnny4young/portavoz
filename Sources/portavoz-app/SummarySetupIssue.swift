@@ -20,7 +20,7 @@ enum SummarySetupIssue: Equatable {
                 "Ollama is selected, but no chat model is configured. Open Intelligence Settings, detect your local models, and choose one.")
         case .mlxModelNotDownloaded:
             return L10n.text(
-                "The Built-in summary model has not been downloaded. Open Intelligence Settings and download it once (about 3 GB).")
+                "The selected built-in summary model has not been downloaded. Open Intelligence Settings and download it once.")
         case .localEngineFailed:
             return L10n.text(
                 "The local model couldn’t finish this summary. Try again with a shorter detail level, or check its model in Intelligence Settings.")

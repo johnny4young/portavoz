@@ -123,6 +123,44 @@ final class ModelCatalogTests: XCTestCase {
         }
     }
 
+    func testMLXSummaryProfilesArePinnedApacheAndRecommendedByRAM() {
+        let profiles = ModelCatalog.mlxSummaryProfiles
+        XCTAssertEqual(profiles.count, 4)
+        XCTAssertEqual(profiles.map(\.minimumRAMGB), [8, 16, 24, 32])
+        XCTAssertEqual(Set(profiles.map(\.id)).count, profiles.count)
+
+        for profile in profiles {
+            let model = profile.descriptor
+            XCTAssertEqual(model.license, "Apache-2.0")
+            XCTAssertTrue(model.tasks.contains(.summarization))
+            XCTAssertTrue(model.resolveBase.absoluteString.contains(model.revision))
+            XCTAssertFalse(model.artifacts.isEmpty)
+            for artifact in model.artifacts {
+                XCTAssertEqual(artifact.sha256.count, 64)
+                XCTAssertTrue(artifact.sha256.allSatisfy {
+                    $0.isHexDigit && (!$0.isLetter || $0.isLowercase)
+                })
+                XCTAssertGreaterThan(artifact.sizeBytes, 0)
+            }
+        }
+
+        XCTAssertEqual(
+            ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 8).id,
+            ModelCatalog.mlxQwen35.id)
+        XCTAssertEqual(
+            ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 16).id,
+            ModelCatalog.mlxQwen35NineB.id)
+        XCTAssertEqual(
+            ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 24).id,
+            ModelCatalog.mlxGemma4TwentySixB.id)
+        XCTAssertEqual(
+            ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 36).id,
+            ModelCatalog.mlxQwen35ThirtyFiveB.id)
+        XCTAssertEqual(
+            ModelCatalog.mlxSummaryProfile(id: "unknown-id").id,
+            ModelCatalog.mlxQwen35.id)
+    }
+
     func testWhisperDescriptorsAreWellFormed() {
         let model = ModelCatalog.whisperLargeV3Turbo
         XCTAssertEqual(model.artifacts.count, 24)

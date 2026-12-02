@@ -114,6 +114,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 1, 2026
 
+- **🧠 Choose your built-in MLX model by RAM** — Settings › Intelligence now lets you pick between four verified Apache-2.0 local models (**Compact · Qwen3.5 4B** for 8 GB+, **Balanced · Qwen3.5 9B** for 16 GB+, **Large · Gemma 4 26B MoE** for 24 GB+, and **Maximum · Qwen3.5 35B MoE** for 32 GB+), highlights the best fit for your Mac, and lets you remove older unused models directly.
 - **🛡️ More reliable local summaries & clean vault exports** — built-in local models now guard against repetition loops, tolerate minor JSON evidence glitches instead of failing the summary, strip raw `[E#]` tags and filler to-dos cleanly, and Markdown vault exports no longer duplicate the Action Items list.
 - **🔤 Your vocabulary fixes misheard names in summaries** — names and terms you add in Settings › Vocabulary are now treated as the preferred spelling, so a summary writes "Portavoz" or "Parakeet" even when the transcript heard "Porta voz" or "Para kit".
 - **🗣️ One person, one voice** — voices are numbered S1, S2… in the order they first speak, and when someone's short replies were split into a second voice, the Voices table offers "Same voice as S1 — merge"; one tap folds every line back, and "Separate" on the other voice undoes it any time.

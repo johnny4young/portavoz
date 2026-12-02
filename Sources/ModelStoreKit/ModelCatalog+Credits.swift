@@ -34,6 +34,9 @@ extension ModelCatalog {
             "pyannote speaker-diarization-community-1 and WeSpeaker", by: "pyannote.audio and WeSpeaker"),
         sileroVAD.credit("Silero VAD v6.2.1", by: "Silero team"),
         mlxQwen3.credit("Qwen3 4B Instruct 2507", by: "Qwen team, Alibaba Cloud"),
-        mlxQwen35.credit("Qwen3.5 4B", by: "Qwen team, Alibaba Cloud")
+        mlxQwen35.credit("Qwen3.5 4B", by: "Qwen team, Alibaba Cloud"),
+        mlxQwen35NineB.credit("Qwen3.5 9B", by: "Qwen team, Alibaba Cloud"),
+        mlxGemma4TwentySixB.credit("Gemma 4 26B-A4B", by: "Google"),
+        mlxQwen35ThirtyFiveB.credit("Qwen3.5 35B-A3B", by: "Qwen team, Alibaba Cloud")
     ]
 }

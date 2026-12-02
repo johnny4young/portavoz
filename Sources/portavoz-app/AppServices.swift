@@ -183,7 +183,10 @@ final class AppServices {
     @ObservationIgnored var whisperPreparation: WhisperPreparation?
     @ObservationIgnored var whisperBackgroundPreparation: Task<Void, Never>?
     @ObservationIgnored var whisperProgressObservers: [UUID: WhisperPreparationObserver] = [:]
-    private(set) var mlxDownloaded = false
+    var mlxDownloaded = false
+    var mlxInstalledIDs: Set<String> = []
+    var mlxRetiredInstalled: [ModelDescriptor] = []
+    static let selectedMLXModelIDKey = "selectedMLXModelID"
     /// IntelligenceKit owns container mechanics; composition owns the one
     /// process runtime and every residency transition around it.
     @ObservationIgnored let mlxSummaryRuntime = MLXSummaryRuntime()
@@ -554,43 +557,9 @@ final class AppServices {
         return await companionBYOKClient() != nil
     }
 
-    // MARK: - Embedded MLX model (D25 last mile)
-
-    @discardableResult
-    func refreshMLXReadiness(forceVerification: Bool = false) async -> Bool {
-        let installation = await modelLifecycle.installation(
-            for: ModelCatalog.mlxQwen35,
-            forceVerification: forceVerification)
-        guard !Task.isCancelled else { return mlxDownloaded }
-        mlxDownloaded = installation != nil
-        return mlxDownloaded
-    }
-
-    /// Verified download (D7) with progress, same UX as the Whisper variants.
-    func downloadMLX(progress: @escaping @MainActor (String) -> Void) async throws {
-        _ = try await modelLifecycle.install(ModelCatalog.mlxQwen35) { update in
-            guard update.totalBytes > 0 else { return }
-            let percent = Int(update.fraction * 100)
-            Task { @MainActor in
-                progress(L10n.format("Downloading embedded model (2.3 GB, one time only)… %d%%", percent))
-            }
-        }
-        mlxDownloaded = true
-    }
 }
 
 extension AppServices {
-    func deleteMLXModel() async throws {
-        guard mlxRuntimeLoad == nil else {
-            throw MLXRuntimeError.modelInUse
-        }
-        if mlxRuntimeDirectoryKey != nil,
-           !(await releaseMLXRuntime()) {
-            throw MLXRuntimeError.modelInUse
-        }
-        try await modelLifecycle.remove(ModelCatalog.mlxQwen35)
-        mlxDownloaded = false
-    }
 
     static func makeModelStore(usesTemporaryStore: Bool) -> ModelStore {
         let identifier = Bundle.main.bundleIdentifier ?? "app.portavoz.mac.unbundled"

@@ -211,6 +211,7 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
     ),
     "settings-intelligence": (
         test_id("SettingsUITests", "testIntelligencePaneExplicitlyPreparesSemanticSearch"),
+        test_id("SettingsUITests", "testIntelligencePaneShowsFourMLXProfilesAndAllowsSelection"),
         test_id("SettingsUITests", "testAppleSpeechInspectionFailureOffersExplicitRetry"),
         test_id("SettingsUITests", "testAppleSpeechNeedsExplicitAssetsForEachLiveWorkflow"),
     ),

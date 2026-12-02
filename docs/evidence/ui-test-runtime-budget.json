@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 164
+    "expectedCaseCount": 165
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -138,6 +138,7 @@
     "SettingsUITests/testLocalDataLedgerShowsExactCountsAndHonestNetworkPolicy()": 20.0,
     "SettingsUITests/testSyncPaneKeepsOptInAndExistingLibrarySeparate()": 20.0,
     "SettingsUITests/testUnreadableVoiceStorageStaysVisibleAndOffersExplicitRecovery()": 20.0,
+    "SettingsUITests/testIntelligencePaneShowsFourMLXProfilesAndAllowsSelection()": 20.0,
     "SettingsUITests/testVoicePaneOffersTheMirrorOptIn()": 20.0,
     "SettingsUITests/testIntegrationsFlagsAPlainHTTPRemoteBYOKEndpoint()": 20.0,
     "SkillsSettingsUITests/testAutomaticBriefCancellationFailureRequiresVerifiedReload()": 20.0,

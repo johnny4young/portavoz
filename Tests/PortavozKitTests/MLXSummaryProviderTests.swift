@@ -40,6 +40,18 @@ final class MLXSummaryProviderTests: XCTestCase {
             SummaryFingerprint.compute(
                 request: request,
                 providerID: MLXSummaryProvider.providerID))
+
+        let customDraft = try await MLXSummaryProvider(
+            modelDirectory: directory,
+            modelID: "qwen3.5-35b-a3b-4bit",
+            runtime: runtime)
+            .summarize(request)
+        XCTAssertEqual(
+            customDraft.fingerprint,
+            SummaryFingerprint.compute(
+                request: request,
+                providerID: MLXSummaryProvider.providerID(modelID: "qwen3.5-35b-a3b-4bit")))
+        XCTAssertNotEqual(draft.fingerprint, customDraft.fingerprint)
     }
 
     func testOnDeviceNotesAndMaterialBudgetsStayBoundedWithinContextWindow() {
