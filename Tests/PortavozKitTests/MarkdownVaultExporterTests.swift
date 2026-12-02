@@ -213,7 +213,7 @@ final class MarkdownVaultExporterTests: XCTestCase {
             speakers: [speaker],
             transcriptLines: [],
             summary: spanishSummary)
-        XCTAssertFalse(spanishBlock.contains("## Pendientes"))
-        XCTAssertEqual(spanishBlock.components(separatedBy: "## Action Items").count - 1, 1)
+        XCTAssertFalse(spanishBlock.contains("## Action Items"))
+        XCTAssertEqual(spanishBlock.components(separatedBy: "## Pendientes").count - 1, 1)
     }
 }

@@ -119,7 +119,7 @@ public enum MarkdownVaultExporter {
                 blocks.append(trimmedMarkdown)
             }
             if !summary.actionItems.isEmpty {
-                var itemLines = ["## Action Items"]
+                var itemLines = ["## \(SummaryActionItemsHeading.text(for: summary.language))"]
                 for item in summary.actionItems {
                     let check = item.isDone ? "x" : " "
                     let owner = item.ownerSpeakerID.flatMap { speakerLookup[$0] } ?? item.ownerHint

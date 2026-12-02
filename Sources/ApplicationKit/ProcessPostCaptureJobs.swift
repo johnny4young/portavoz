@@ -20,6 +20,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
     private let leaseDuration: TimeInterval
     private let heartbeatInterval: Duration
     private let now: @Sendable () -> Date
+    private let onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
 
     public init(
         store: any PostCaptureProcessingStore,
@@ -29,7 +30,8 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         translation: TranscriptTranslationWorker? = nil,
         leaseDuration: TimeInterval = 120,
         heartbeatInterval: Duration = .seconds(30),
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
     ) {
         self.store = store
         self.audio = audio
@@ -39,6 +41,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         self.leaseDuration = leaseDuration
         self.heartbeatInterval = heartbeatInterval
         self.now = now
+        self.onSummaryFailure = onSummaryFailure
     }
 
     /// Composition roots may implement the three narrow ports with one
@@ -49,7 +52,8 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         translation: TranscriptTranslationWorker? = nil,
         leaseDuration: TimeInterval = 120,
         heartbeatInterval: Duration = .seconds(30),
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
     ) where Capabilities: PostCaptureAudioProcessing,
         Capabilities: PostCaptureSummaryConfiguration,
         Capabilities: PostCaptureCompletionActions {
@@ -61,7 +65,8 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
             translation: translation,
             leaseDuration: leaseDuration,
             heartbeatInterval: heartbeatInterval,
-            now: now)
+            now: now,
+            onSummaryFailure: onSummaryFailure)
     }
 
     public func execute(
@@ -422,11 +427,23 @@ private extension ProcessPostCaptureJobs {
                         at: now())),
                 at: now())
         } catch {
+            let finishedAt = now()
+            // A publish failure after generation is storage, not a summary failure.
+            let category = draft == nil ? SummaryGenerationFailureCategory.classify(error) : nil
             let outcome: GenerationRunOutcome = error.isCancelledPostCaptureAttempt
                 ? .cancelled
                 : .failed
-            try? await store.savePostCaptureGenerationRun(
-                attempt.finish(outcome: outcome, draft: draft, at: now()))
+            if let category {
+                onSummaryFailure?(attempt.failureEvent(
+                    detail: request.detail,
+                    category: category,
+                    at: finishedAt))
+            }
+            try? await store.savePostCaptureGenerationRun(attempt.finish(
+                outcome: outcome,
+                draft: draft,
+                failureCategory: category,
+                at: finishedAt))
             throw error
         }
         await actions.runPostMeetingAction(for: job.meetingID)

@@ -311,7 +311,7 @@ enum SummaryActionAdmission {
             guard TranscriptContentPolicy.hasLexicalContent(trimmed), !normalized.isEmpty else {
                 return false
             }
-            guard !isGenericOrTrivial(normalized) else { return false }
+            guard !isGenericOrTrivial(normalized, item: item) else { return false }
             guard seen.insert(normalized).inserted else { return false }
             let statement = SummaryEvidenceAdmission.normalizedStatementText(trimmed)
             return !decisionCopies.contains(normalized)
@@ -319,10 +319,14 @@ enum SummaryActionAdmission {
         }
     }
 
-    private static func isGenericOrTrivial(_ normalized: String) -> Bool {
+    /// A lone verb ("Deploy", "Facturar") is real work once someone owns it or
+    /// a deadline anchors it; without either it is too vague to track.
+    private static func isGenericOrTrivial(_ normalized: String, item: StructuredSummary.Item) -> Bool {
         if genericFillerPhrases.contains(normalized) { return true }
-        let words = normalized.split(separator: " ")
-        return words.count < 2
+        guard normalized.split(separator: " ").count < 2 else { return false }
+        let hasOwner = !item.owner.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasDeadline = item.deadline?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        return !hasOwner && !hasDeadline
     }
 
     private static func normalizedDecisionBullets(

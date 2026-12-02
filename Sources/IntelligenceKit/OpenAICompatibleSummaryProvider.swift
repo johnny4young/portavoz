@@ -52,23 +52,58 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
             perNoteLimit: perNoteLimit,
             budget: notesBudget)
         let materialBudget = contextCharacterBudget.map { max(500, $0 - effectiveNotes.count) }
-        let material = try await preparedMaterial(for: request, budget: materialBudget)
+        let maxTokens = responseTokenCap(for: request.detail)
+        let material = try await preparedMaterial(
+            for: request,
+            budget: materialBudget,
+            maxTokens: maxTokens)
         let prompt = Self.prompt(
             for: request,
             materialText: material,
             notesBudget: notesBudget,
             perNoteLimit: perNoteLimit)
-        let content = try await client.completeSummary(
+        let content = try await completeSummary(
             system: prompt.system,
             user: prompt.user,
-            meetingID: request.meetingID)
+            meetingID: request.meetingID,
+            maxTokens: maxTokens)
         var draft = try Self.parseStructured(content).draft(for: request)
         draft.fingerprint = SummaryFingerprint.compute(
             request: request, providerID: "\(client.providerLabel)/\(client.model)")
         return draft
     }
 
-    private func preparedMaterial(for request: SummaryRequest, budget: Int?) async throws -> String {
+    /// Loopback servers (Ollama) get the same cap as MLX; remote BYOK APIs do
+    /// not, because some reject `max_tokens` in favor of newer fields.
+    private func responseTokenCap(for detail: SummaryDetail) -> Int? {
+        client.isLocalDeviceEndpoint ? detail.maximumResponseTokens : nil
+    }
+
+    /// A cut-off answer must fail loudly, and local models also get the
+    /// repetition-loop check MLX applies while streaming.
+    private func completeSummary(
+        system: String,
+        user: String,
+        meetingID: MeetingID,
+        maxTokens: Int?
+    ) async throws -> String {
+        let content = try await client.completeSummary(
+            system: system,
+            user: user,
+            meetingID: meetingID,
+            maxTokens: maxTokens,
+            rejectsTruncatedOutput: true)
+        if client.isLocalDeviceEndpoint, MLXRepetitionLoopDetector.containsLoop(in: content) {
+            throw SummaryGenerationError.repetitionLoop
+        }
+        return content
+    }
+
+    private func preparedMaterial(
+        for request: SummaryRequest,
+        budget: Int?,
+        maxTokens: Int?
+    ) async throws -> String {
         let transcript = TranscriptFormatter.formatWithEvidence(
             segments: request.segments, speakers: request.speakers).text
         guard let budget, transcript.count > budget else {
@@ -85,19 +120,19 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
             notes.reserveCapacity(chunks.count)
             for (index, chunk) in chunks.enumerated() {
                 try Task.checkCancellation()
-                let raw = try await client.completeSummary(
+                let raw = try await completeSummary(
                     system: mapSystem,
                     user: PromptFactory.notesPrompt(
                         chunk: chunk, index: index, total: chunks.count),
-                    meetingID: request.meetingID)
+                    meetingID: request.meetingID,
+                    maxTokens: maxTokens)
                 // Never fall back to raw unfinished reasoning blocks (`<think>...`),
                 // which would inject chain-of-thought into the reduce pass.
                 guard let visible = ReasoningEnvelope.visibleText(raw)?
                     .trimmingCharacters(in: .whitespacesAndNewlines),
                     !visible.isEmpty
                 else {
-                    throw IntelligenceError.providerFailed(
-                        "the model's reasoning never finished while condensing a transcript excerpt")
+                    throw SummaryGenerationError.reasoningUnfinished
                 }
                 notes.append(visible)
             }
@@ -107,8 +142,7 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
         }
         // Sending it anyway would let the server truncate silently and summarize a fragment.
         guard current.count <= budget else {
-            throw IntelligenceError.providerFailed(
-                "the transcript is still too long for the model's context after condensing")
+            throw SummaryGenerationError.contextOverflow
         }
         return current
     }
@@ -169,8 +203,7 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
         // Reasoning drafts can hold their own braces, so the prose fallback
         // below would decode the draft instead of the answer.
         guard let answer = ReasoningEnvelope.visibleText(content) else {
-            throw IntelligenceError.providerFailed(
-                "the model's reasoning never finished, so it returned no summary")
+            throw SummaryGenerationError.reasoningUnfinished
         }
         // Models love fencing JSON in ```json blocks despite instructions.
         let stripped = answer
@@ -204,16 +237,18 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
         }
         // Keep errors content-free so raw summary text never leaks into logs or alerts.
         let decoderReason = firstDecodeError.map(Self.contentFreeReason) ?? "none"
-        let ending = stripped.hasSuffix("}") ? "" : ", unterminated"
-        throw IntelligenceError.providerFailed(
-            "model did not return the expected JSON shape "
-                + "(\(stripped.count) characters\(ending), decoder: \(decoderReason))")
+        throw SummaryGenerationError.invalidJSONShape(
+            characterCount: stripped.count,
+            unterminated: !stripped.hasSuffix("}"),
+            decoderReason: decoderReason)
     }
 
     /// Deterministic JSON bracket/comma repair for common local-LLM syntax
     /// glitches (trailing commas, missing `]` before `}` in nested arrays,
     /// or extra trailing `}` after the root object closes). Only tried after
-    /// strict decoding fails.
+    /// strict decoding fails. A cut-off tail is never closed: only a final
+    /// missing root `}` after a complete value is supplied, so a truncated
+    /// answer cannot decode as a shorter, complete-looking summary.
     static func repairJSONStructure(_ input: String) -> String {
         guard let start = input.firstIndex(of: "{") else { return input }
         let slice = input[start...]
@@ -238,13 +273,17 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
                 return output
             }
         }
-        if !inString, !stack.isEmpty {
-            trimTrailingComma(in: &output)
-            while let closer = stack.popLast() {
-                output.append(closer)
-            }
+        if !inString, stack == ["}"], endsWithCompleteValue(output) {
+            output.append("}")
         }
         return output
+    }
+
+    private static func endsWithCompleteValue(_ buffer: String) -> Bool {
+        let trimmed = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = trimmed.last else { return false }
+        return "\"]}".contains(last) || last.isNumber
+            || ["true", "false", "null"].contains { trimmed.hasSuffix($0) }
     }
 
     private static func advanceStringState(

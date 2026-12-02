@@ -29,4 +29,9 @@ public enum SummaryDetail: String, CaseIterable, Codable, Sendable {
     /// than their chunk so recursive condensing still converges.
     var noteBullets: Int { self == .detailed ? 14 : 10 }
     var noteTokens: Int { self == .detailed ? 350 : 250 }
+
+    /// Output-token cap for local generators (MLX, Ollama). Standard stays a
+    /// runaway guard; a long detailed meeting measured ~34k Spanish characters
+    /// (~10k tokens), so detailed gets twice the room.
+    public var maximumResponseTokens: Int { self == .detailed ? 12_288 : 6_144 }
 }

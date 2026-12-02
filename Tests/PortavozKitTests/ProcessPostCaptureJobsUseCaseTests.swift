@@ -1,6 +1,7 @@
 import ApplicationKit
 import DiarizationKit
 import Foundation
+import os
 import IntelligenceKit
 import PortavozCore
 import StorageKit
@@ -460,6 +461,50 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty)
         XCTAssertTrue(cancellations.isEmpty)
         XCTAssertTrue(actions.isEmpty)
+    }
+
+    func testSummaryGenerationFailureRecordsItsCategoryAndReportsIt() async throws {
+        let fixture = Fixture(now: now)
+        let segment = fixture.segment(
+            channel: .system, text: "Current", language: "en", start: 0)
+        let summaryRequest = SummaryRequest(
+            meetingID: fixture.meeting.id,
+            segments: [segment],
+            speakers: [],
+            recipe: .general,
+            targetLanguage: "en")
+        let fingerprint = SummaryOperationFingerprint.compute(
+            request: summaryRequest,
+            providerID: TruncatedSummaryProvider.providerID,
+            transcriptRevision: fixture.meeting.transcriptRevision)
+        let job = fixture.job(kind: .summary, fingerprint: fingerprint)
+        let store = WorkflowStoreFake(
+            jobs: [job],
+            details: [fixture.meeting.id: fixture.detail(segments: [segment])])
+        let capabilities = WorkflowCapabilitiesFake(provider: PostCaptureSummaryProviderSelection(
+            provider: TruncatedSummaryProvider(),
+            providerID: TruncatedSummaryProvider.providerID,
+            modelID: "truncating-model",
+            modelRevision: nil))
+        let reported = OSAllocatedUnfairLock<[SummaryGenerationFailureEvent]>(initialState: [])
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow },
+            onSummaryFailure: { event in reported.withLock { $0.append(event) } })
+
+        _ = await workflow.execute(.init(owner: "test-owner"))
+
+        let runs = await store.generationRuns()
+        XCTAssertEqual(runs.map(\.outcome), [.failed])
+        XCTAssertEqual(runs.first?.metricsJSON, #"{"failureCategory":"truncated"}"#)
+        XCTAssertEqual(reported.withLock { $0 }, [SummaryGenerationFailureEvent(
+            providerID: TruncatedSummaryProvider.providerID,
+            modelID: "truncating-model",
+            detail: .standard,
+            durationMilliseconds: 0,
+            category: .truncated)])
     }
 
     func testCancellationSuspendsOwnedJobInsteadOfWaitingForLeaseExpiry() async throws {
@@ -973,6 +1018,14 @@ private actor RecordingSummaryProvider: SummaryProvider {
     }
 
     func requests() -> [SummaryRequest] { recorded }
+}
+
+private struct TruncatedSummaryProvider: SummaryProvider {
+    static let providerID = "truncated-summary"
+
+    func summarize(_ request: SummaryRequest) throws -> SummaryDraft {
+        throw SummaryGenerationError.truncated
+    }
 }
 
 private actor CancelledSummaryProvider: SummaryProvider {

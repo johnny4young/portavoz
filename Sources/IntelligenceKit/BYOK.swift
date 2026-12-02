@@ -41,6 +41,25 @@ enum OpenAICompatibleChatCodec {
     private struct Choice: Decodable {
         let message: ChatCompletionMessage
     }
+    private struct FinishReasonResponse: Decodable {
+        let choices: [FinishReasonChoice]?
+        /// Ollama's native field; its OpenAI-compatible layer reports `finish_reason`.
+        let doneReason: String?
+    }
+    private struct FinishReasonChoice: Decodable {
+        let finishReason: String?
+    }
+
+    /// True when the server stopped at the output-token cap.
+    static func stoppedAtTokenLimit(_ data: Data) -> Bool {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let response = try? decoder.decode(FinishReasonResponse.self, from: data) else {
+            return false
+        }
+        let reasons = [response.choices?.first?.finishReason, response.doneReason]
+        return reasons.contains("length")
+    }
 
     static func parseContent(_ data: Data) throws -> String {
         let decoder = JSONDecoder()
@@ -159,7 +178,8 @@ public struct OpenAICompatibleSummaryClient: Sendable {
         system: String,
         user: String,
         meetingID: MeetingID,
-        maxTokens: Int? = nil
+        maxTokens: Int? = nil,
+        rejectsTruncatedOutput: Bool = false
     ) async throws -> String {
         let networkRequest = try OpenAICompatibleChatCodec.urlRequest(
             endpoint: endpoint,
@@ -180,9 +200,13 @@ public struct OpenAICompatibleSummaryClient: Sendable {
                 providerID: providerLabel,
                 modelID: model))
         let response = try await gateway.perform(networkRequest, metadata: metadata)
-        return try OpenAICompatibleChatCodec.responseContent(
+        let content = try OpenAICompatibleChatCodec.responseContent(
             data: response.data,
             statusCode: response.statusCode)
+        if rejectsTruncatedOutput, OpenAICompatibleChatCodec.stoppedAtTokenLimit(response.data) {
+            throw SummaryGenerationError.truncated
+        }
+        return content
     }
 }
 
