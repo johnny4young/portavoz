@@ -669,7 +669,7 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(services.contains("model.safetensors"))
         XCTAssertFalse(whisper.contains("modelArtifactsAreComplete"))
         XCTAssertFalse(whisper.contains("attributesOfItem"))
-        XCTAssertTrue(summary.contains("await mlxModelDirectory()"))
+        XCTAssertTrue(summary.contains("guard let model = await mlxModel() else"))
         // Nothing else retires a consumer's claims after a re-pin.
         XCTAssertTrue(try Self.contents(of: "Sources/portavoz-app/AppLaunchModel.swift")
             .contains("modelStore.collectUnused(keeping: ModelCatalog.all)"))

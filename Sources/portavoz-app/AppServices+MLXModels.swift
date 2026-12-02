@@ -23,101 +23,6 @@ extension AppServices {
         case servicesUnavailable
     }
 
-    // MARK: - Embedded MLX model catalog
-
-    var selectedMLXProfile: MLXSummaryProfile {
-        ModelCatalog.mlxSummaryProfile(
-            id: UserDefaults.standard.string(forKey: Self.selectedMLXModelIDKey))
-    }
-
-    var selectedMLXDescriptor: ModelDescriptor {
-        selectedMLXProfile.descriptor
-    }
-
-    func selectMLXProfile(_ profile: MLXSummaryProfile) {
-        UserDefaults.standard.set(profile.id, forKey: Self.selectedMLXModelIDKey)
-        mlxDownloaded = mlxInstalledIDs.contains(profile.id)
-    }
-
-    var recommendedMLXProfile: MLXSummaryProfile {
-        let memoryGB = Int(ProcessInfo.processInfo.physicalMemory / (1024 * 1024 * 1024))
-        return ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: memoryGB)
-    }
-
-    @discardableResult
-    func refreshMLXReadiness(forceVerification: Bool = false) async -> Bool {
-        let installed = await refreshMLXVariants(forceVerification: forceVerification)
-        return installed.contains(selectedMLXDescriptor.id)
-    }
-
-    @discardableResult
-    func refreshMLXVariants(forceVerification: Bool = false) async -> Set<String> {
-        var installed: Set<String> = []
-        for profile in ModelCatalog.mlxSummaryProfiles {
-            let entry = await modelLifecycle.installation(
-                for: profile.descriptor,
-                forceVerification: forceVerification)
-            if entry != nil {
-                installed.insert(profile.id)
-            }
-        }
-        var retired: [ModelDescriptor] = []
-        for legacy in ModelCatalog.retiredMLXSummaryModels {
-            let entry = await modelLifecycle.installation(
-                for: legacy,
-                forceVerification: forceVerification)
-            if entry != nil {
-                retired.append(legacy)
-            }
-        }
-        guard !Task.isCancelled else { return mlxInstalledIDs }
-        mlxInstalledIDs = installed
-        mlxRetiredInstalled = retired
-        mlxDownloaded = installed.contains(selectedMLXDescriptor.id)
-        return installed
-    }
-
-    /// Verified download (D7) with progress for the selected MLX model.
-    func downloadMLX(progress: @escaping @MainActor (String) -> Void) async throws {
-        try await downloadMLXModel(selectedMLXDescriptor, progress: progress)
-    }
-
-    func downloadMLXModel(
-        _ descriptor: ModelDescriptor,
-        progress: @escaping @MainActor (String) -> Void
-    ) async throws {
-        let sizeLabel = ByteCountFormatter.string(
-            fromByteCount: Int64(descriptor.totalSizeBytes),
-            countStyle: .file)
-        _ = try await modelLifecycle.install(descriptor) { update in
-            guard update.totalBytes > 0 else { return }
-            let percent = Int(update.fraction * 100)
-            Task { @MainActor in
-                progress(L10n.format("Downloading (%@, one time only)… %d%%", sizeLabel, percent))
-            }
-        }
-        mlxInstalledIDs.insert(descriptor.id)
-        mlxDownloaded = mlxInstalledIDs.contains(selectedMLXDescriptor.id)
-    }
-
-    func deleteMLXModel() async throws {
-        try await deleteMLXModel(selectedMLXDescriptor)
-    }
-
-    func deleteMLXModel(_ descriptor: ModelDescriptor) async throws {
-        guard mlxRuntimeLoad == nil else {
-            throw MLXRuntimeError.modelInUse
-        }
-        if mlxRuntimeDirectoryKey != nil,
-           !(await releaseMLXRuntime()) {
-            throw MLXRuntimeError.modelInUse
-        }
-        try await modelLifecycle.remove(descriptor)
-        mlxInstalledIDs.remove(descriptor.id)
-        mlxRetiredInstalled.removeAll { $0.id == descriptor.id }
-        mlxDownloaded = mlxInstalledIDs.contains(selectedMLXDescriptor.id)
-    }
-
     /// Creates a cheap provider over the single process-owned MLX runtime.
     /// The client crosses back through this composition root for every
     /// generation, so ad hoc provider structs cannot create hidden caches.
@@ -393,7 +298,7 @@ extension AppServices {
             residency: residency)
     }
 
-    nonisolated private static func mlxDirectoryKey(_ directory: URL) -> String {
+    nonisolated static func mlxDirectoryKey(_ directory: URL) -> String {
         directory.standardizedFileURL.resolvingSymlinksInPath().path
     }
 }

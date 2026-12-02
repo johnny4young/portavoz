@@ -290,7 +290,11 @@ struct OnboardingView: View {
                     providerRecommendation.localizedHeadline,
                     systemImage: PVSymbol.generate)
                     .font(.callout.weight(.medium))
-                ForEach(providerRecommendation.localizedReasons, id: \.self) { reason in
+                ForEach(
+                    providerRecommendation.localizedReasons(
+                        builtInProfile: services.recommendedMLXProfile),
+                    id: \.self
+                ) { reason in
                     Text("• \(reason)").font(.caption).foregroundStyle(.ink3)
                 }
                 Text("You can change the summary engine anytime in Settings.")

@@ -419,12 +419,15 @@ extension BenchMode {
     private static func makeSummaryBenchmarkRequest(
         services: AppServices
     ) async throws -> RegenerateSummaryRequest {
-        guard await services.modelLifecycle.installation(
-            for: ModelCatalog.mlxQwen35,
-            forceVerification: true) != nil
+        // Resource evidence is always measured on Compact, whatever this Mac recommends.
+        guard let compact = ModelCatalog.mlxSummaryProfile(id: ModelCatalog.mlxQwen35.id),
+              await services.modelLifecycle.installation(
+                for: compact.descriptor,
+                forceVerification: true) != nil
         else {
             throw BenchSummaryResourceError.modelsNotReady
         }
+        services.mlxModels.pin(compact)
         let fixture = makeIntelligenceBenchmarkFixture()
         try await services.store.saveImportedMeeting(
             fixture.meeting,

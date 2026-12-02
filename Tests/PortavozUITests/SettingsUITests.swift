@@ -583,9 +583,70 @@ final class SettingsUITests: PortavozUITestCase {
                 app.buttons["settings-mlx-download-\(suffix)"].waitForExistenceFast(timeout: 5),
                 "expected download action for uninstalled MLX profile \(suffix)")
         }
+        // Automation pins a 16 GB Mac: Balanced is the default with nothing
+        // downloaded, and weights too large for that memory cannot download.
+        XCTAssertTrue(app.buttons["settings-mlx-select-balanced"].waitForSelection(timeout: 5))
+        XCTAssertTrue(app.buttons["settings-mlx-download-balanced"].isEnabled)
+        for suffix in ["pro-24", "pro-max"] {
+            XCTAssertFalse(app.buttons["settings-mlx-download-\(suffix)"].isEnabled, suffix)
+            XCTAssertTrue(
+                app.control(withIdentifier: "settings-mlx-memory-\(suffix)").waitForExistenceFast(timeout: 5),
+                suffix)
+        }
 
-        app.buttons["settings-mlx-select-pro-max"].click()
+        app.buttons["settings-mlx-select-compact"].click()
+        XCTAssertTrue(app.buttons["settings-mlx-select-compact"].waitForSelection(timeout: 5))
+        XCTAssertFalse(app.buttons["settings-mlx-select-balanced"].isSelected)
+        XCTAssertTrue(app.control(withIdentifier: "settings-mlx-pending-compact").waitForExistenceFast(timeout: 5))
         attachScreenshot(of: app, named: "pr-settings-mlx-tiers")
+    }
+
+    @MainActor
+    func testMLXDownloadPausesResumesAndCancelsWhileTheInstalledModelStaysActive() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchArguments.append("-enable-mlx-download-fixture")
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
+            #"{"summaryEngine":"mlx"}"#
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory(
+            "settings-category-intelligence",
+            revealing: "settings-mlx-select-compact",
+            in: app)
+        let compact = app.buttons["settings-mlx-select-compact"]
+        let balanced = app.buttons["settings-mlx-select-balanced"]
+        XCTAssertTrue(compact.waitForSelection(timeout: 5), "the installed model stays active")
+        XCTAssertTrue(app.buttons["settings-mlx-delete-compact"].waitForExistenceFast(timeout: 5))
+
+        balanced.click()
+        XCTAssertTrue(balanced.waitForSelection(timeout: 5))
+        XCTAssertTrue(app.control(withIdentifier: "settings-mlx-pending-balanced").waitForExistenceFast(timeout: 5))
+
+        app.buttons["settings-mlx-download-balanced"].click()
+        let pause = app.buttons["settings-mlx-pause-balanced"]
+        XCTAssertTrue(pause.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.buttons["settings-mlx-cancel-balanced"].exists)
+        XCTAssertTrue(app.control(withIdentifier: "settings-mlx-progress-balanced").waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.buttons["settings-mlx-delete-compact"].isEnabled,
+                      "other models stay deletable during a download")
+        XCTAssertFalse(app.buttons["settings-mlx-download-compact"].exists)
+
+        pause.click()
+        let resume = app.buttons["settings-mlx-resume-balanced"]
+        XCTAssertTrue(resume.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.control(withIdentifier: "settings-mlx-paused-balanced").waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-mlx-paused")
+
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { resume.isEnabled })
+        resume.click()
+        XCTAssertTrue(pause.waitForExistenceFast(timeout: 5))
+
+        app.buttons["settings-mlx-cancel-balanced"].click()
+        let download = app.buttons["settings-mlx-download-balanced"]
+        XCTAssertTrue(download.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(compact.waitForSelection(timeout: 5), "cancel returns to the active model")
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { download.isEnabled })
     }
 
     /// Settings lives in its own macOS window, so a category can exist while
