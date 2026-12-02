@@ -14,6 +14,10 @@ struct HomeYoursToDo: View {
     let onToggle: (UUID, Bool) -> Void
     let onOpen: (MeetingID, TimeInterval?) -> Void
     let onOpenRadar: () -> Void
+    var onLoadRenameContext: ((TodaySpeakerRenameTarget) async -> TodaySpeakerRenameContext)?
+    var onRenameSpeaker: ((TodaySpeakerRenameTarget, String) async -> Bool)?
+
+    @State private var renamingRowID: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -78,8 +82,65 @@ struct HomeYoursToDo: View {
             .buttonStyle(.plain)
             .help("Open the meeting this to-do came from")
             .accessibilityIdentifier("home-todo-\(open.id.uuidString)")
+
+            renameButton(for: open, source: source)
         }
         .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private func renameButton(
+        for open: LibraryOpenItem,
+        source: OpenItemSource?
+    ) -> some View {
+        if let unnamed = Self.unnamedSpeaker(in: source),
+           let speakerID = unnamed.speakerID,
+           let onRenameSpeaker {
+            let target = TodaySpeakerRenameTarget(
+                meetingID: open.meetingID,
+                meetingTitle: open.meetingTitle,
+                speakerID: speakerID,
+                label: unnamed.label)
+            Button {
+                renamingRowID = open.id
+            } label: {
+                Text(L10n.format("Name %@", unnamed.label))
+                    .font(.caption.weight(.medium))
+            }
+            .buttonStyle(.pvSecondary)
+            .controlSize(.small)
+            .help("Rename this unnamed speaker without leaving Today")
+            .accessibilityIdentifier("home-speaker-rename-\(open.id.uuidString)")
+            .popover(
+                isPresented: Binding(
+                    get: { renamingRowID == open.id },
+                    set: { if !$0, renamingRowID == open.id { renamingRowID = nil } }),
+                arrowEdge: .trailing
+            ) {
+                TodaySpeakerRenamePopover(
+                    target: target,
+                    onLoadContext: {
+                        await onLoadRenameContext?(target) ?? .empty
+                    },
+                    onSave: { newName in
+                        await onRenameSpeaker(target, newName)
+                    },
+                    onDismiss: { renamingRowID = nil })
+            }
+        }
+    }
+
+    /// Returns the first unnamed remote voice (e.g. `S1`) attached to a to-do,
+    /// preferring who said it and falling back to its owner.
+    nonisolated static func unnamedSpeaker(in source: OpenItemSource?) -> OpenItemSource.Voice? {
+        for voice in [source?.saidBy, source?.owner].compactMap({ $0 }) {
+            guard !voice.isMe, voice.speakerID != nil else { continue }
+            let trimmed = voice.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if trimmed.isEmpty {
+                return voice
+            }
+        }
+        return nil
     }
 
     /// "● You said it · Sprint Demo · 02:18"; the title alone when nobody is known.

@@ -1,3 +1,4 @@
+import ApplicationKit
 import Foundation
 import PortavozCore
 
@@ -7,6 +8,23 @@ extension AppServices {
         await seedPreviousBriefOccurrenceIfRequested()
         await seedTodayVoicesIfRequested()
         await seedPickUpPositionIfRequested(meetingID: demoMeetingID)
+        await seedUnnamedTodoIfRequested(meetingID: demoMeetingID)
+    }
+
+    /// `-seed-unnamed-todo`: leaves the demo meeting's remote speaker unnamed (`S1`)
+    /// so Today's inline speaker-rename popover is directly exercisable in UI tests.
+    private func seedUnnamedTodoIfRequested(meetingID: MeetingID) async {
+        guard ProcessInfo.processInfo.arguments.contains("-seed-unnamed-todo") else { return }
+        guard let detail = try? await QueryMeetingLibrary.local(store: store).detail(meetingID) else { return }
+        var speakers = detail.speakers
+        var changed = false
+        for index in speakers.indices where !speakers[index].isMe {
+            speakers[index].displayName = nil
+            changed = true
+        }
+        if changed {
+            try? await store.save(speakers)
+        }
     }
 
     /// `-seed-pick-up`: listening to the demo meeting stopped at 3:20.
