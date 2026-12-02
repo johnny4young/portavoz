@@ -34,7 +34,8 @@ final class RecordingHUDController {
             defer: false)
         panel.level = UITestWindowPlacement.floatingPanelLevel()
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isMovableByWindowBackground = true
+        // Only the handle moves it, so every move is a drop the anchor records.
+        panel.isMovableByWindowBackground = false
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true

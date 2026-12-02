@@ -180,7 +180,7 @@ final class RecordingStageUITests: PortavozUITestCase {
         XCTAssertTrue(handle.exists, "the clock row is the panel's drag handle")
         let parked = hud.frame
         let grip = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-        grip.press(forDuration: 0.2, thenDragTo: grip.withOffset(CGVector(dx: -160, dy: 120)))
+        grip.click(forDuration: 0.2, thenDragTo: grip.withOffset(CGVector(dx: -160, dy: 120)))
         XCTAssertTrue(
             waitForUITestCondition(timeout: 5) { abs(hud.frame.minX - parked.minX) > 80 },
             "dragging the clock row must move the panel: \(parked) -> \(hud.frame)")
