@@ -12,26 +12,18 @@ enum ActiveCallNudgePreferences {
 }
 
 enum ActiveCallCalendarMatcher {
-    /// Matches a non-all-day calendar event that is actively underway or
-    /// starting within `toleranceMinutes` (default 5 min), preferring an
-    /// in-progress event and never linking to an already-ended meeting.
+    /// The calendar event the nudge names: underway or starting within the
+    /// nudge window, handed to the next meeting near a back-to-back boundary,
+    /// never one that already ended.
     static func matchingEvent(
         in events: [UpcomingEvent],
         at now: Date,
-        toleranceMinutes: Double = 5
+        window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.activeCallNudge
     ) -> UpcomingEvent? {
-        let defaultDuration: TimeInterval = 60 * 60
-        let candidates = events.map { event in
-            CalendarEventMatchPolicy.Candidate(
-                startDate: event.startDate,
-                endDate: event.endDate ?? event.startDate.addingTimeInterval(defaultDuration),
-                value: event)
-        }
-        return CalendarEventMatchPolicy.matchingValues(
-            in: candidates,
+        CalendarEventMatchPolicy.matchingValues(
+            in: events.map { CalendarEventMatchPolicy.Candidate($0) },
             at: now,
-            leadGrace: max(0, toleranceMinutes * 60),
-            trailGrace: 0
+            window: window
         ).first
     }
 }

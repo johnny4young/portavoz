@@ -1,80 +1,154 @@
 import Foundation
 
-/// Pure calendar-event window matcher shared across active-call nudges and
-/// attendee lookup. Prevents back-to-back or adjacent meetings from leaking
-/// titles or participants into the wrong call.
+/// Pure calendar-event window matcher shared by the active-call nudge and
+/// attendee lookup, so back-to-back or adjacent meetings never leak titles or
+/// participants into the wrong call.
 public enum CalendarEventMatchPolicy {
-    /// Early-join grace before scheduled start (joining a few minutes early).
-    public static let defaultLeadGraceSeconds: TimeInterval = 5 * 60
-    /// Late-end grace after scheduled end when recording starts right at wrap-up.
-    public static let defaultTrailGraceSeconds: TimeInterval = 2 * 60
+    /// Grace windows around the instant being matched (a nudge or a recording start).
+    public struct Window: Sendable, Equatable {
+        /// How long before its start an upcoming event already matches (early join).
+        public let leadGrace: TimeInterval
+        /// How long after its end a finished event still matches (overrun).
+        public let trailGrace: TimeInterval
+        /// When the ongoing event ends and the next one starts within this
+        /// window, the next one wins: the user is joining it early.
+        public let handoffGrace: TimeInterval
+
+        public init(leadGrace: TimeInterval, trailGrace: TimeInterval, handoffGrace: TimeInterval) {
+            self.leadGrace = max(0, leadGrace)
+            self.trailGrace = max(0, trailGrace)
+            self.handoffGrace = max(0, handoffGrace)
+        }
+    }
+
+    /// The "Record call?" nudge names a meeting joined a few minutes early,
+    /// never one that already ended.
+    public static let activeCallNudge = Window(
+        leadGrace: 5 * 60, trailGrace: 0, handoffGrace: 5 * 60)
+
+    /// Speaker-name candidates: waiting rooms open well before the start and
+    /// calls overrun their slot, so a recording started 15 min early or 10 min
+    /// late still gets its meeting's attendees. The handoff stays at the nudge's
+    /// 5 min so a recording late in one meeting is not handed to the next.
+    public static let attendeeLookup = Window(
+        leadGrace: 15 * 60, trailGrace: 10 * 60, handoffGrace: 5 * 60)
+
+    /// Duration assumed for an event without an end, or with one at or before its start.
+    public static let defaultEventDuration: TimeInterval = 60 * 60
     /// Events spanning at least 23 hours are treated as all-day entries.
     public static let allDayDurationFloor: TimeInterval = 23 * 3_600
 
+    /// The end a matcher uses: the calendar's end when it follows the start,
+    /// otherwise `defaultEventDuration` after the start.
+    public static func effectiveEndDate(start: Date, end: Date?) -> Date {
+        if let end, end > start { return end }
+        return start.addingTimeInterval(defaultEventDuration)
+    }
+
     public struct Candidate<Value> {
+        /// Stable provider identity, used only to order identical slots deterministically.
+        public let identifier: String
         public let startDate: Date
         public let endDate: Date
         public let isAllDay: Bool
         public let value: Value
 
         public init(
+            identifier: String,
             startDate: Date,
-            endDate: Date,
+            endDate: Date?,
             isAllDay: Bool = false,
             value: Value
         ) {
+            self.identifier = identifier
             self.startDate = startDate
-            self.endDate = endDate
+            self.endDate = CalendarEventMatchPolicy.effectiveEndDate(start: startDate, end: endDate)
             self.isAllDay = isAllDay
             self.value = value
         }
     }
 
-    /// Selects the non-all-day candidate(s) genuinely active at `now`:
-    /// 1. Strictly overlapping events (`startDate <= now < endDate`), closest start first.
-    /// 2. Otherwise, the soonest upcoming event starting within `leadGrace`.
-    /// 3. Otherwise, the most recently ended event within `trailGrace`.
+    /// Values of the single calendar slot that best matches `now`, or empty:
+    /// 1. The most recently started ongoing event, unless it ends and the next
+    ///    event starts within `handoffGrace`, in which case the next one wins.
+    /// 2. Otherwise the nearer of the soonest event starting within `leadGrace`
+    ///    and the latest event that ended within `trailGrace` (upcoming on a tie).
+    /// Every candidate sharing the winner's exact start and end is returned,
+    /// ordered by identifier: the same meeting synced into two calendars.
     public static func matchingValues<Value>(
         in candidates: [Candidate<Value>],
         at now: Date,
-        leadGrace: TimeInterval = defaultLeadGraceSeconds,
-        trailGrace: TimeInterval = defaultTrailGraceSeconds
+        window: Window
     ) -> [Value] {
-        let valid = candidates.filter { event in
+        let timed = candidates.filter { event in
             !event.isAllDay
-                && event.endDate > event.startDate
                 && event.endDate.timeIntervalSince(event.startDate) < allDayDurationFloor
         }
+        let upcoming = timed
+            .filter { $0.startDate > now && $0.startDate.timeIntervalSince(now) <= window.leadGrace }
+            .sorted { precedes($0, $1, byStart: { $0 < $1 }) }
+            .first
 
-        let ongoing = valid
-            .filter { $0.startDate <= now && now < $0.endDate }
-            .sorted {
-                abs($0.startDate.timeIntervalSince(now)) < abs($1.startDate.timeIntervalSince(now))
+        let winner: Candidate<Value>?
+        if let current = timed
+            .filter({ $0.startDate <= now && now < $0.endDate })
+            .sorted(by: { precedes($0, $1, byStart: { $0 > $1 }) })
+            .first {
+            if let upcoming,
+               current.endDate.timeIntervalSince(now) <= window.handoffGrace,
+               upcoming.startDate.timeIntervalSince(now) <= window.handoffGrace {
+                winner = upcoming
+            } else {
+                winner = current
             }
-        if !ongoing.isEmpty {
-            return ongoing.map(\.value)
+        } else {
+            let ended = window.trailGrace > 0
+                ? timed
+                    .filter { $0.endDate <= now && now.timeIntervalSince($0.endDate) <= window.trailGrace }
+                    .sorted { lhs, rhs in
+                        if lhs.endDate != rhs.endDate { return lhs.endDate > rhs.endDate }
+                        return precedes(lhs, rhs, byStart: { $0 > $1 })
+                    }
+                    .first
+                : nil
+            switch (upcoming, ended) {
+            case let (next?, last?):
+                winner = next.startDate.timeIntervalSince(now) <= now.timeIntervalSince(last.endDate)
+                    ? next : last
+            case let (next?, nil): winner = next
+            case let (nil, last?): winner = last
+            case (nil, nil): winner = nil
+            }
         }
 
-        let boundedLead = max(0, leadGrace)
-        if boundedLead > 0 {
-            let upcoming = valid
-                .filter { $0.startDate > now && $0.startDate.timeIntervalSince(now) <= boundedLead }
-                .sorted { $0.startDate < $1.startDate }
-            if let soonestStart = upcoming.first?.startDate {
-                return upcoming.filter { $0.startDate == soonestStart }.map(\.value)
-            }
-        }
+        guard let winner else { return [] }
+        return timed
+            .filter { $0.startDate == winner.startDate && $0.endDate == winner.endDate }
+            .sorted { $0.identifier < $1.identifier }
+            .map(\.value)
+    }
 
-        let boundedTrail = max(0, trailGrace)
-        if boundedTrail > 0 {
-            let justEnded = valid
-                .filter { $0.endDate <= now && now.timeIntervalSince($0.endDate) <= boundedTrail }
-                .sorted { $0.endDate > $1.endDate }
-            if let latestEnd = justEnded.first?.endDate {
-                return justEnded.filter { $0.endDate == latestEnd }.map(\.value)
-            }
-        }
+    /// Start order supplied by the caller; identical starts prefer the later
+    /// end, then the smaller identifier, so the result never depends on input order.
+    private static func precedes<Value>(
+        _ lhs: Candidate<Value>,
+        _ rhs: Candidate<Value>,
+        byStart startOrder: (Date, Date) -> Bool
+    ) -> Bool {
+        if lhs.startDate != rhs.startDate { return startOrder(lhs.startDate, rhs.startDate) }
+        if lhs.endDate != rhs.endDate { return lhs.endDate > rhs.endDate }
+        return lhs.identifier < rhs.identifier
+    }
+}
 
-        return []
+extension CalendarEventMatchPolicy.Candidate where Value == UpcomingEvent {
+    /// Projects an already-normalized calendar occurrence; all-day entries are
+    /// excluded at the source and by `allDayDurationFloor`.
+    public init(_ event: UpcomingEvent) {
+        self.init(
+            identifier: event.id,
+            startDate: event.startDate,
+            endDate: event.endDate,
+            value: event)
     }
 }

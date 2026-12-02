@@ -603,18 +603,18 @@ private final class AppStartRecordingRuntime: StartRecordingRuntime {
         case .system: useAppTap = false
         case .automatic: useAppTap = AudioDeviceCatalog.defaultOutputIsBluetooth()
         }
-        let meetingApps = useAppTap ? MeetingAppDetector.running() : []
+        guard useAppTap else { return (ProcessTapSource(processIDs: []), []) }
+        let meetingApps = MeetingAppDetector.running()
         let selfPID = ProcessInfo.processInfo.processIdentifier
         let allowedBundleIDs = Set(meetingApps.map(\.bundleID))
-        let helperPIDs = useAppTap
-            ? await Task.detached {
-                AudioProcessCatalog.outputProducingPIDs(
-                    excluding: selfPID,
-                    matchingBundleIDs: allowedBundleIDs)
-            }.value
-            : []
-        let processIDs = Array(Set(meetingApps.map(\.pid) + helperPIDs))
-        return (ProcessTapSource(processIDs: processIDs), meetingApps.map(\.name))
+        let audioProcesses = await Task.detached {
+            AudioProcessCatalog.activeAudioProcesses(
+                excluding: selfPID,
+                matchingBundleIDs: allowedBundleIDs)
+        }.value
+        let selection = MeetingAppDetector.tapSelection(
+            running: meetingApps, audioProcesses: audioProcesses)
+        return (ProcessTapSource(processIDs: selection.processIDs), selection.appNames)
     }
 }
 

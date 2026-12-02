@@ -112,11 +112,15 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 2, 2026
+
+- **📅 The right meeting for back-to-back calls, and chat apps stay out** — joining your next meeting a few minutes early now picks up its title and attendee names instead of the one wrapping up, recordings started in a waiting room or during an overrun still get their meeting's names, and WhatsApp, Signal, Telegram, Loom and other chat apps are only recorded while you are actually on a call in them.
+
 ## December 1, 2026
 
 - **📝 Remember misheard words from your transcript edits** — fixing a misheard word or short phrase in a transcript now offers an opt-in **Remember for future meetings** checkbox that automatically corrects that exact spelling on future transcripts and feeds your glossary, with one-click removal in Settings › Audio › Vocabulary.
 - **📅 Cleaner calendar matching for back-to-back calls** — active-call titles and speaker name suggestions now match only the calendar event genuinely in progress (with a tight 5-minute early-join window), excluding all-day entries and preventing adjacent meetings from bleeding attendees into the wrong call.
-- **📞 Broader call-app detection & cleaner mute handling** — Portavoz now recognizes native calls and helper processes across WhatsApp, Signal, Telegram, Tuple, RingCentral, Dialpad, GoTo, 8x8 Work, Loom, Lark/Feishu, Amazon Chime, Gather, Skype, and Around, and keeps microphone warnings quiet while you are muted.
+- **📞 Broader call-app detection & cleaner mute handling** — Portavoz now recognizes native calls and helper processes across WhatsApp, Signal, Telegram, Tuple, RingCentral, Dialpad, GoTo, 8x8 Work, Loom, Lark/Feishu, and Gather, and keeps microphone warnings quiet while you are muted.
 - **✏️ Name S1/S2 speakers right from Today** — open to-dos tied to an unnamed speaker now offer a one-click **Name S1** popover right on Today with their transcript quote and one-tap calendar/remembered-voice suggestions, updating every matching to-do and summary immediately without leaving the screen.
 - **🪪 Suggest names works with every local engine & instant 1:1 calendar matches** — **Suggest names** now runs on your chosen engine (Built-in MLX, Ollama, or Apple Intelligence) instead of requiring Apple Intelligence, and in 1:1 meetings with a single unnamed speaker and calendar attendee it suggests the match instantly without even calling a model.
 - **🧠 Choose your built-in MLX model by RAM** — Settings › Intelligence now lets you pick between four verified Apache-2.0 local models (**Compact · Qwen3.5 4B** for 8 GB+, **Balanced · Qwen3.5 9B** for 16 GB+, **Large · Gemma 4 26B MoE** for 24 GB+, and **Maximum · Qwen3.5 35B MoE** for 32 GB+), highlights the best fit for your Mac, and lets you remove older unused models directly.

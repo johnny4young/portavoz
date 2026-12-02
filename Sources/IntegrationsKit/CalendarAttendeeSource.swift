@@ -59,12 +59,17 @@ public struct CalendarAttendeeSource: Sendable {
         let now = Date()
         let endOfTomorrow = Calendar.current.startOfDay(for: now)
             .addingTimeInterval(48 * 3600)
+        // A zero-length event counts as `defaultEventDuration` long, as in the
+        // matcher, so reach back that far for one still underway.
         let predicate = store.predicateForEvents(
-            withStart: now.addingTimeInterval(-15 * 60),
+            withStart: now.addingTimeInterval(-CalendarEventMatchPolicy.defaultEventDuration),
             end: endOfTomorrow,
             calendars: nil)
         return store.events(matching: predicate)
-            .filter { !$0.isAllDay && $0.endDate > now }
+            .filter { event in
+                guard !event.isAllDay, let start = event.startDate else { return false }
+                return CalendarEventMatchPolicy.effectiveEndDate(start: start, end: event.endDate) > now
+            }
             .sorted { $0.startDate < $1.startDate }
             .compactMap(Self.upcoming(from:))
     }
@@ -124,33 +129,36 @@ public struct CalendarAttendeeSource: Sendable {
         }
     }
 
-    /// Names of attendees (and organizers) of the calendar event(s) genuinely
-    /// active around `date` (strictly in-progress first, then within the brief
-    /// early-join/wrap-up grace window; all-day and adjacent back-to-back events
-    /// are excluded), deduplicated, current user excluded when marked.
+    /// Names of attendees (and organizers) of the one calendar slot
+    /// `CalendarEventMatchPolicy` matches at `date` under `window`
+    /// (back-to-back neighbours and all-day entries never contribute),
+    /// deduplicated, current user excluded when marked.
     public func attendees(
-        around date: Date, window: TimeInterval = 30 * 60
+        around date: Date,
+        window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup
     ) async -> [String] {
         guard await Self.requestAccess() else { return [] }
         let store = EKEventStore()
+        // Reach back a full default duration so an event without a real end
+        // that started earlier still reaches the policy as ongoing; a minute
+        // past the lead keeps an event starting exactly at its edge.
         let predicate = store.predicateForEvents(
-            withStart: date.addingTimeInterval(-window),
-            end: date.addingTimeInterval(window),
+            withStart: date.addingTimeInterval(
+                -max(window.trailGrace, CalendarEventMatchPolicy.defaultEventDuration)),
+            end: date.addingTimeInterval(window.leadGrace + 60),
             calendars: nil)
-        let rawEvents = store.events(matching: predicate)
-        let candidates: [CalendarEventMatchPolicy.Candidate<EKEvent>] = rawEvents.compactMap { event in
-            guard let start = event.startDate, let end = event.endDate else { return nil }
-            return CalendarEventMatchPolicy.Candidate(
-                startDate: start,
-                endDate: end,
-                isAllDay: event.isAllDay,
-                value: event)
+        let candidates = store.events(matching: predicate).compactMap { event in
+            event.startDate.map { start in
+                CalendarEventMatchPolicy.Candidate(
+                    identifier: event.eventIdentifier ?? event.calendarItemIdentifier,
+                    startDate: start,
+                    endDate: event.endDate,
+                    isAllDay: event.isAllDay,
+                    value: event)
+            }
         }
         let matchedEvents = CalendarEventMatchPolicy.matchingValues(
-            in: candidates,
-            at: date,
-            leadGrace: min(window, CalendarEventMatchPolicy.defaultLeadGraceSeconds),
-            trailGrace: min(window, CalendarEventMatchPolicy.defaultTrailGraceSeconds))
+            in: candidates, at: date, window: window)
 
         var names: [String] = []
         var seen = Set<String>()

@@ -1953,7 +1953,7 @@ Passive active-call detection complements calendar reminders without requiring
 calendar, microphone, or screen-recording permission: `AudioProcessCatalog.activeAudioProcesses`
 inspects Core Audio's process-object list for `kAudioProcessPropertyIsRunningInput`
 on known meeting apps and browsers (`MeetingAppDetector.activeCallSignals`, merging
-dot-delimited helper processes and prioritizing native call apps over browsers),
+helper processes into their app and prioritizing native call apps over browsers),
 and `PortavozCore.ActiveCallDetector` confirms sustained microphone activity
 (`4 s`) before `ActiveCallNudgeController` presents a non-activating floating
 banner (`ActiveCallBannerView`) offering one-click recording. Output-only media
@@ -1966,6 +1966,46 @@ banner is visible, and returns once both clear. Settings › General
 `AppServices` owns both floating prompts (`startFloatingRecordPrompts`, skipped
 with temporary storage), so they keep running with the library window closed,
 and `presentRecording(for:)` reopens that window for a Record click.
+
+`MeetingAppDetector.catalog` is the one table of recognized apps: bundle ID,
+fallback display name and kind. Meeting-first apps (Zoom, Teams, Slack, Discord,
+Webex, FaceTime, Tuple, RingCentral, Dialpad, GoTo, 8x8 Work) and browsers are
+tapped whenever they run. Messaging-first apps (WhatsApp, Signal, both Telegram
+clients, Loom, Lark/Feishu, Gather) still raise the nudge, but the per-app
+system tap includes them only when one of their processes is running microphone
+input in the Core Audio snapshot taken at Start. Their notification sounds,
+voice notes and playback therefore never reach "Them". `MeetingAppDetector.tapSelection`
+is the pure rule: it maps helper processes to their app with
+`AudioProcessCatalog.canonicalBundleID`, which accepts the exact ID, a
+dot-delimited child, or a `-helper`/`_helper` suffix ending the ID or followed by
+`.`, `-` or `_`, never a lookalike prefix. It then adds the output-producing
+helpers of each tapped app. Running-app lookups compare bundle IDs
+case-insensitively. A messaging call that starts after Start is not added to
+that recording's tap.
+
+`PortavozCore.CalendarEventMatchPolicy` is the one calendar matcher for the
+nudge's title (`ActiveCallCalendarMatcher`) and for speaker-name candidates
+(`CalendarAttendeeSource.attendees(around:)`, which feeds Suggest names, its 1:1
+shortcut and Today's rename popover). Each caller passes a named window:
+
+| Preset | Lead | Trail | Handoff |
+|---|---|---|---|
+| `activeCallNudge` | 5 min | 0 | 5 min |
+| `attendeeLookup` | 15 min | 10 min | 5 min |
+
+All-day events and events of 23 h or more never match. A missing end, or one at
+or before the start, counts as one hour, the same as the upcoming-events feed.
+The most recently started ongoing event wins, unless it ends and the next event
+starts within the handoff window: then the next one wins (10:57 between a
+10:30–11:00 and an 11:00–11:30 meeting names the 11:00 one). With nothing
+ongoing, the nearer of the soonest event within the lead and the latest event
+ended within the trail wins, the upcoming one on a tie. Identical starts prefer
+the later end, then the smaller provider identifier. The result is every event
+sharing the winner's exact start and end, ordered by identifier, so one meeting
+synced into two calendars contributes both attendee lists. The attendee
+lookup's wider lead and trail cover waiting rooms and overruns; its handoff
+stays at five minutes so a recording late in one meeting does not take the next
+meeting's names.
 
 `AppServices` also owns one process-scoped `SpotlightIndexer` actor
 (D85/D326/D329). Launch and every searchable mutation call

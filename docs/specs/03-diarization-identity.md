@@ -227,7 +227,10 @@ Field request: remember a participant's voice across meetings to autosuggest the
   contract. The model has fabricated names with fabricated evidence, so neither
   layer trusts substring matches or prose evidence alone.
 - `CalendarAttendeeSource` (IntegrationsKit) owns EventKit candidates and the
-  explicit TCC request. The route-owned `MeetingDetailModel` owns loading and
+  explicit TCC request. It takes names only from the one calendar slot that
+  `CalendarEventMatchPolicy.attendeeLookup` matches at the recording start
+  (15 min early, 10 min overrun, 5 min back-to-back handoff; spec 06), so an
+  adjacent meeting never contributes candidates. The route-owned `MeetingDetailModel` owns loading and
   suggestion state, removes a chip only after the rename persists, and keeps a
   failed confirmation visible. SwiftUI renders "S1 → ¿Ana?" chips with a
   localized transcript or calendar-candidate tooltip; one click applies, and
