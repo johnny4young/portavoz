@@ -6479,8 +6479,9 @@ Swift 6.2 dependency traits retain ASR/VAD and Diarizer while excluding unused
 TTS resources and NeMo linkage; the macOS 26/iOS 26 deployment floors and
 curated model artifacts are unchanged.
 The decision ledger owns every immutable dependency admission; `docs/GAPS.md`
-tracks unqualified upstream behavior (including any future embedding-model switch
-that could affect `voice-gallery.enc`). No floating
+tracks unqualified upstream behavior (0.18.5's window-seam decoding changes still
+await matched live/batch and AMI evidence, and any future embedding-model switch
+could affect `voice-gallery.enc`). No floating
 branch or unrelated package refresh can admit another SDK. Vendor types enter
 production only through the reviewed transcription and diarization adapters:
 `ParakeetEngine`, `ParakeetSegmentMapper`,

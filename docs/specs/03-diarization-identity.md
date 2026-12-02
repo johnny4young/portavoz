@@ -1,6 +1,6 @@
 # Spec 03 — Diarization and identity (DiarizationKit + naming)
 
-Status: implemented; current reviewed fork retains the public AMI calibration; real-meeting field limits remain explicit. Decisions: D5 (structural Me), D17 (threshold), D21 (voiceprint + verified names), D46 (degradable external-audio attribution), D47 (reviewable refine attribution), D48 (application-owned initial Stop request), D49 (recording-scoped Start runtime), D65 (accepted Refine transcript provenance), D86 (explicit canonical people), D103 (terminal diarization and local-voice workflows), D104 (application-owned durable attribution policy), D105 (application-owned participant voice memory), D106 (application-owned app enrollment), D107 (application-owned verified name suggestions), D133 (stable split lineage), D148 (content-free resource measurement), D164 (process-owned model residency with fresh sessions), D303 (session-clock-anchored live windows), D357 (fail-closed encrypted identity recovery), D516 (reviewed exact speech-engine pin), D539 (evidence-backed FluidAudio 0.15.8 upgrade), D559 (latest reviewed speech-engine fork).
+Status: implemented; the upstream FluidAudio 0.18.5 pin (D692) awaits matched diarization evidence; real-meeting field limits remain explicit. Decisions: D5 (structural Me), D17 (threshold), D21 (voiceprint + verified names), D46 (degradable external-audio attribution), D47 (reviewable refine attribution), D48 (application-owned initial Stop request), D49 (recording-scoped Start runtime), D65 (accepted Refine transcript provenance), D86 (explicit canonical people), D103 (terminal diarization and local-voice workflows), D104 (application-owned durable attribution policy), D105 (application-owned participant voice memory), D106 (application-owned app enrollment), D107 (application-owned verified name suggestions), D133 (stable split lineage), D148 (content-free resource measurement), D164 (process-owned model residency with fresh sessions), D303 (session-clock-anchored live windows), D357 (fail-closed encrypted identity recovery), D516 (reviewed exact speech-engine pin), D539 (evidence-backed FluidAudio 0.15.8 upgrade), D559 (explicit token authority, now upstream), D692 (upstream FluidAudio 0.18.5 pin, field evidence pending).
 
 The shared FluidAudio dependency is pinned to the reviewed upstream release
 `0.18.5` (`84f3724aa6fd7b53cb90360270acdf0276665fb4`, D692), retiring the
@@ -10,12 +10,14 @@ speaker/session ownership are unchanged. Upstream `0.18.5` left the online
 `DiarizerManager` contract unchanged; a recording that is not 16 kHz mono resamples at the
 SDK's default medium mastering quality before diarization. D539's 7.6% public AMI
 DER at the 0.25-second collar and batch/live two-speaker checks are historical
-0.15.8 evidence, not transferable qualification. The reviewed stock/fork comparison
-also retains 7.6% on that same public fixture and collar (miss 3.7%, false alarm
-1.3%, confusion 2.6%; two reference and hypothesis speakers). Both current live
-and batch two-speaker model paths pass without changing calibration. These local
-checks do not establish general field quality, process-resource parity or hosted
-qualification.
+0.15.8 evidence, not transferable qualification. The earlier stock/fork comparison
+retained 7.6% on that same public fixture and collar (miss 3.7%, false alarm
+1.3%, confusion 2.6%; two reference and hypothesis speakers), and the live and
+batch two-speaker model paths passed without changing calibration. That evidence
+belongs to the retired fork: the upstream 0.18.5 pin has not rerun AMI or the
+live/batch two-speaker checks yet (GAPS, "Upstream FluidAudio 0.18.5 awaits
+matched field evidence"). None of these local checks establish general field
+quality, process-resource parity or hosted qualification.
 
 External-audio import acquires the optional diarizer once after required
 transcription (D532). Preparation or inference failure produces honest
@@ -230,7 +232,8 @@ Field request: remember a participant's voice across meetings to autosuggest the
   explicit TCC request. It takes names only from the one calendar slot that
   `CalendarEventMatchPolicy.attendeeLookup` matches at the recording start
   (15 min early, 10 min overrun, 5 min back-to-back handoff; spec 06), so an
-  adjacent meeting never contributes candidates. The route-owned `MeetingDetailModel` owns loading and
+  adjacent meeting never contributes candidates. The route-owned
+  `MeetingDetailModel` owns loading and
   suggestion state, removes a chip only after the rename persists, and keeps a
   failed confirmation visible. SwiftUI renders "S1 → ¿Ana?" chips with a
   localized transcript or calendar-candidate tooltip; one click applies, and

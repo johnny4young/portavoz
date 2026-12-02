@@ -1,6 +1,6 @@
 # Spec 02 — Transcription (TranscriptionKit, ModelStoreKit)
 
-Status: implemented and verified. Decisions: D7 (routing by task), D15 (sha256 pinning), D16 (live captions), D25 (multiple engines), D35 (independent language policies), D46 (external-audio import boundary), D47 (revision-fenced refine boundary), D49 (Start runtime ownership), D65 (accepted Refine transcript provenance), D70 (audio-first start and durable first-pass recovery), D71 (app-scoped proactive Whisper preparation), D73 (role-specific speech-model readiness), D103 (terminal file analysis and persisted refine workflows), D104 (application-owned post-capture execution), D113 (verified model lifecycle), D121 (bounded live hot attachment), D122 (lexical transcript and generated-output admission), D128 (explicit per-turn live-translation lanes), D130 (unhinted automatic Refine), D131 (bounded cross-channel caption admission), D148 (content-free resource measurement), D160 (pinned quality-speech runtime), D162 (pinned live-speech runtime), D169 (signal-driven bounded live translation), D173 (observational clipping evidence), D174 (bounded live-caption presentation derivations), D229 (pure correction composition policy), D230 (durable correction history without product adoption), D231 (focused Meeting Detail text/speaker correction), D232 (explicit structural correction commands), D233 (correction-aware derived-artifact lineage and invalidation), D234 (correction-aware document projection and replica convergence), D320 (structured SpeechAnalyzer and First Listen lifetime), D355 (pinned non-serving Nemotron challenger), D433 (pinned non-serving compact MLX challengers and exact live-translation admission), D516 (reviewed exact speech-engine pin), D539 (evidence-backed FluidAudio 0.15.8 upgrade), D548 (verified non-serving Silero VAD capability), D559 (explicit producer token revisions on the latest reviewed fork).
+Status: implemented and verified. Decisions: D7 (routing by task), D15 (sha256 pinning), D16 (live captions), D25 (multiple engines), D35 (independent language policies), D46 (external-audio import boundary), D47 (revision-fenced refine boundary), D49 (Start runtime ownership), D65 (accepted Refine transcript provenance), D70 (audio-first start and durable first-pass recovery), D71 (app-scoped proactive Whisper preparation), D73 (role-specific speech-model readiness), D103 (terminal file analysis and persisted refine workflows), D104 (application-owned post-capture execution), D113 (verified model lifecycle), D121 (bounded live hot attachment), D122 (lexical transcript and generated-output admission), D128 (explicit per-turn live-translation lanes), D130 (unhinted automatic Refine), D131 (bounded cross-channel caption admission), D148 (content-free resource measurement), D160 (pinned quality-speech runtime), D162 (pinned live-speech runtime), D169 (signal-driven bounded live translation), D173 (observational clipping evidence), D174 (bounded live-caption presentation derivations), D229 (pure correction composition policy), D230 (durable correction history without product adoption), D231 (focused Meeting Detail text/speaker correction), D232 (explicit structural correction commands), D233 (correction-aware derived-artifact lineage and invalidation), D234 (correction-aware document projection and replica convergence), D320 (structured SpeechAnalyzer and First Listen lifetime), D355 (pinned non-serving Nemotron challenger), D433 (pinned non-serving compact MLX challengers and exact live-translation admission), D516 (reviewed exact speech-engine pin), D539 (evidence-backed FluidAudio 0.15.8 upgrade), D548 (verified non-serving Silero VAD capability), D559 (explicit producer token revisions, now upstream), D692 (upstream FluidAudio 0.18.5 pin, field evidence pending).
 
 Additional decisions: D235 (correction recovery and scale gates), D602 (offline speaker-echo measurement), D603 (speech-gated Whisper windows).
 
@@ -143,7 +143,7 @@ this composer and corrected text remains intentionally unmaterialized.
 
 | Role | Engine | Status |
 |---|---|---|
-| Live (`liveTranscription`) | Parakeet TDT 0.6B v3 int8 (FluidAudio) | Historical p95 0.53 s; reviewed-fork latency requalification required |
+| Live (`liveTranscription`) | Parakeet TDT 0.6B v3 int8 (FluidAudio) | Historical p95 0.53 s; upstream 0.18.5 latency and accuracy requalification pending (GAPS) |
 | Quality (`finalTranscription`) | Whisper large-v3-turbo (WhisperKit 1.1.1, exact pin) | ✅ 23–42x measured on WhisperKit 1.1.0 |
 | Research-only live challenger | Nemotron 3.5 ASR Latin 1120 ms (FluidAudio) | Adapter complete; Portavoz evidence not accepted |
 | Multiple per role with recommender | — | Planned (D25/M12) |
@@ -156,7 +156,12 @@ fork now that both upstream PRs (#1164 and #1165) shipped in a tagged release.
 The Swift 6.2 manifest enables
 only Diarizer; ASR/VAD remain available, while unused TTS resources and NeMo
 linkage are excluded. D516's explicit-review policy remains; D539 records the
-historical 0.15.8 admission, not this release's qualification. Resolving another
+historical 0.15.8 admission, not this release's qualification. Upstream 0.18.5
+also changes decoding at streaming window seams (fresh decode of the first
+emitting window, previous-word end at seams, TDT joint top-K); the matched
+live/batch Spanish/mixed and AMI comparison that the fork-exit rule required has
+not run against it yet (GAPS, "Upstream FluidAudio 0.18.5 awaits matched field
+evidence"). Resolving another
 dependency cannot move this exact version pin. Production imports remain in the existing
 six transcription/diarization adapters, including `SileroVoiceActivityDetector`.
 App composition consumes Portavoz contracts. Upstream `0.18.5` re-decodes the final live window
@@ -657,7 +662,7 @@ effort (D65).
    The development CLI returns a failing process status for invalid input or benchmark failure; automation also requires the JSON receipt for a completed score.
 4. **Accuracy lane (MODEL-001, Jul 2026)**: `TranscriptionAccuracy` (TranscriptionKit, pure, 5 tests) computes WER and CER with rolling-buffer Levenshtein over normalization that keeps Spanish accents — they are phonemic ("papa" vs "papá" is a real error), while case, punctuation, and whitespace are not. `bench-live --reference <txt> --output <json>` reports final-only WER/CER (`wer_source: final-only`). Short utterances may emit only volatile updates, so final-only WER can be 100% on them. The score does not certify user replacements or model quality without a representative corpus. Third-party accuracy tables are citations, never our measurements.
 5. **Nemotron challenger (MODEL-001/D355, Aug 2026)**: FluidAudio
-   introduced this capability before the current reviewed fork, which retains
+   introduced this capability before the current upstream 0.18.5 pin, which retains
    `StreamingNemotronMultilingualAsrManager` and tagged downloadable Nemotron
    3.5 ASR Streaming Multilingual 0.6B CoreML variants. The Latin-vocabulary
    ship serves English and Spanish, and the upstream benchmark documentation

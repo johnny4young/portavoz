@@ -24225,3 +24225,9 @@ the macOS 26/iOS 26 deployment floors stay unchanged. Any future evaluation of
 alternative speaker embeddings (such as CAM++ `_v2`) must remain opt-in or ship
 an explicit gallery migration so remembered voices are never silently invalidated.
 
+Evidence is pending. The fork retired without the matched live/batch Spanish
+and mixed ASR comparison and the AMI diarization calibration that its exit rule
+required, and `#1192`, `#1202` and `#1168` change decoding at window seams. The
+owner runs that comparison on real recordings; GAPS tracks it, and no fork-era
+WER, latency or DER figure counts as 0.18.5 qualification until then.
+
