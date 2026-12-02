@@ -101,16 +101,31 @@ final class ActiveCallNudgeTests: XCTestCase {
         let imminent = UpcomingEvent(
             id: "imminent",
             title: "Design Sync",
-            startDate: now.addingTimeInterval(6 * 60),
+            startDate: now.addingTimeInterval(4 * 60),
             attendees: [],
-            endDate: now.addingTimeInterval(36 * 60))
+            endDate: now.addingTimeInterval(34 * 60))
+        let tooFar = UpcomingEvent(
+            id: "too-far",
+            title: "Later Sync",
+            startDate: now.addingTimeInterval(8 * 60),
+            attendees: [],
+            endDate: now.addingTimeInterval(38 * 60))
+        let endedNow = UpcomingEvent(
+            id: "ended-now",
+            title: "Finished Standup",
+            startDate: now.addingTimeInterval(-30 * 60),
+            attendees: [],
+            endDate: now)
         XCTAssertEqual(
             ActiveCallCalendarMatcher.matchingEvent(in: [ongoing, imminent], at: now)?.id,
             "ongoing",
             "prefers an event currently in progress over an upcoming one")
         XCTAssertEqual(
-            ActiveCallCalendarMatcher.matchingEvent(in: [past, later, imminent], at: now)?.id,
+            ActiveCallCalendarMatcher.matchingEvent(in: [past, later, tooFar, imminent], at: now)?.id,
             "imminent")
+        XCTAssertNil(
+            ActiveCallCalendarMatcher.matchingEvent(in: [past, later, tooFar, endedNow], at: now),
+            "rejects events more than 5 min away and meetings that already ended")
     }
 
     func testLiveNoteMarkerParsesTaggedNotesCleanly() {
