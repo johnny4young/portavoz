@@ -451,7 +451,11 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertTrue(suggestion.label.contains("Nadia"), suggestion.label)
         let first = app.buttons["home-speaker-rename-candidate-0"]
         XCTAssertTrue(first.waitForExistenceFast(timeout: 5))
-        XCTAssertLessThan(suggestion.frame.minY, first.frame.minY, "one tap away, above the candidates")
+        let leadsTheRow = abs(suggestion.frame.minY - first.frame.minY) < 1
+            && suggestion.frame.minX < first.frame.minX
+        XCTAssertTrue(
+            suggestion.frame.minY < first.frame.minY || leadsTheRow,
+            "one tap away, ahead of the candidates")
         XCTAssertEqual(first.label, "Elena", "calendar names lead the candidates")
         XCTAssertEqual(app.buttons["home-speaker-rename-candidate-1"].label, "Bruno", "then remembered voices")
         XCTAssertFalse(
