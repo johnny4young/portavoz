@@ -38,9 +38,10 @@ function fixture(dir) {
   writeFileSync(join(bin, 'xcrun'), '#!/bin/sh\nexit "${XCRUN_STATUS:-0}"\n', {mode: 0o755});
   writeFileSync(join(bin, 'xcodebuild'), `#!/bin/sh
 if [ "$1" = -showComponent ]; then [ -n "$METAL_COMPONENT" ] && echo 'Status: installed'; exit 0; fi
+case " $* " in *" -onlyUsePackageVersionsFromResolvedFile "*) only=pinned ;; *) only=unpinned ;; esac
 while [ $# -gt 0 ]; do [ "$1" = -derivedDataPath ] && derived="$2"; shift; done
-pins=Portavoz.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-if cmp -s Package.resolved "$pins"; then echo seeded >> "$XCODEBUILD_LOG"; else echo unseeded >> "$XCODEBUILD_LOG"; fi
+if cmp -s Package.resolved "$WORKSPACE_PINS"; then echo "seeded $only" >> "$XCODEBUILD_LOG"; else echo "unseeded $only" >> "$XCODEBUILD_LOG"; fi
+[ -z "$XCODEBUILD_STATUS" ] || exit "$XCODEBUILD_STATUS"
 rm -rf "$derived/SourcePackages/checkouts/mlx-swift" && mkdir -p "$derived/SourcePackages/checkouts"
 cp -R "$FAKE_MLX" "$derived/SourcePackages/checkouts/mlx-swift"
 out="$derived/Build/Products/Debug/Portavoz.app/Contents/Resources/${bundle}/Contents/Resources"
@@ -51,12 +52,13 @@ mkdir -p "$out" && cp "$FAKE_METALLIB" "$out/default.metallib"
     {identity: 'mlx-swift', state: {revision, version: '0.33.0'}}], version: 3}, null, 2));
   pin();
   const log = join(dir, 'xcodebuild.log');
+  const workspacePins = join(repo, 'Portavoz.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved');
   const run = (env = {}) => spawnSync('/bin/bash', ['scripts/build-mlx-metallib.sh'], {cwd: repo, encoding: 'utf8',
-    env: {...process.env, PATH: `${bin}:${process.env.PATH}`, XCODEBUILD_LOG: log, FAKE_MLX: mlx,
+    env: {...process.env, PATH: `${bin}:${process.env.PATH}`, XCODEBUILD_LOG: log, FAKE_MLX: mlx, WORKSPACE_PINS: workspacePins, XCODEBUILD_STATUS: '',
       FAKE_METALLIB: join(dir, 'default.metallib'), PORTAVOZ_SCRATCH: '', ...env}});
   const builds = () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
   const cache = join(repo, '.build/mlx');
-  return {repo, mlx, dir, run, builds, pin, cache};
+  return {repo, mlx, dir, run, builds, pin, cache, workspacePins};
 }
 
 test('builds once, keys the cache by the compiled sources and reuses it', () => withDir('mlx-metallib-', dir => {
@@ -64,9 +66,8 @@ test('builds once, keys the cache by the compiled sources and reuses it', () => 
   const first = f.run();
   assert.equal(first.status, 0, first.stderr);
   assert.equal(first.stdout, `.build/mlx/${bundle}\n`);
-  assert.deepEqual(f.builds(), ['seeded'], 'xcodebuild must resolve the repository pins');
-  assert.equal(existsSync(join(f.repo, 'Portavoz.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved')), false,
-    'the seeded pins must not outlive the build');
+  assert.deepEqual(f.builds(), ['seeded pinned'], 'xcodebuild must resolve the repository pins');
+  assert.equal(existsSync(f.workspacePins), false, 'the seeded pins must not outlive the build');
   const revision = git(f.mlx, 'rev-parse', 'HEAD');
   const key = readFileSync(join(f.cache, 'key'), 'utf8');
   assert.match(key, new RegExp(`^mlx-swift 0\\.33\\.0 ${revision} metal-sources [0-9a-f]{64}\\n$`));
@@ -83,6 +84,21 @@ test('builds once, keys the cache by the compiled sources and reuses it', () => 
   assert.equal(moved.status, 0, moved.stderr);
   assert.equal(f.builds().length, 2, 'new Metal sources must rebuild the cache');
   assert.notEqual(readFileSync(join(f.cache, 'key'), 'utf8'), key);
+}));
+
+test('reuses a valid cache without the xcodebuild checkout, but not after its sources change', () => withDir('mlx-metallib-', dir => {
+  const f = fixture(dir);
+  assert.equal(f.run().status, 0);
+  writeFileSync(join(f.repo, '.build/xcode-mlx/SourcePackages/checkouts/mlx-swift/Source/Cmlx/mlx-generated/metal/gated_delta_update.h'),
+    '#pragma once\n// edited\n');
+  const edited = f.run();
+  assert.equal(edited.status, 0, edited.stderr);
+  assert.equal(f.builds().length, 2, 'an edited checkout at the pinned revision must rebuild');
+  rmSync(join(f.repo, '.build/xcode-mlx'), {recursive: true, force: true});
+  const reuse = f.run();
+  assert.equal(reuse.status, 0, reuse.stderr);
+  assert.equal(reuse.stdout, `.build/mlx/${bundle}\n`);
+  assert.equal(f.builds().length, 2, 'a missing xcodebuild checkout must not force a rebuild');
 }));
 
 test('rebuilds a cache whose metallib lacks the required kernels', () => withDir('mlx-metallib-', dir => {
@@ -119,7 +135,27 @@ test('a Metal Toolchain only xcodebuild can see still builds', () => withDir('ml
   const f = fixture(dir);
   const result = f.run({XCRUN_STATUS: '1', METAL_COMPONENT: '1'});
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(f.builds(), ['seeded']);
+  assert.deepEqual(f.builds(), ['seeded pinned']);
+}));
+
+for (const failing of [false, true]) test(`restores an existing workspace Package.resolved after ${failing ? 'a failed' : 'a'} build`, () => withDir('mlx-metallib-', dir => {
+  const f = fixture(dir);
+  mkdirSync(join(f.workspacePins, '..'), {recursive: true});
+  writeFileSync(f.workspacePins, 'previous pins\n');
+  const result = f.run(failing ? {XCODEBUILD_STATUS: '65'} : {});
+  assert.equal(result.status, failing ? 65 : 0, result.stderr);
+  assert.deepEqual(f.builds(), ['seeded pinned']);
+  assert.equal(readFileSync(f.workspacePins, 'utf8'), 'previous pins\n');
+  assert.equal(existsSync(f.cache), !failing);
+  if (failing) assert.equal(result.stdout, '');
+}));
+
+test('removes the seeded workspace pins after a failed build', () => withDir('mlx-metallib-', dir => {
+  const f = fixture(dir);
+  const result = f.run({XCODEBUILD_STATUS: '65'});
+  assert.equal(result.status, 65);
+  assert.equal(existsSync(f.workspacePins), false);
+  assert.equal(existsSync(f.cache), false);
 }));
 
 test('a missing Metal Toolchain fails before building', () => withDir('mlx-metallib-', dir => {
@@ -183,26 +219,35 @@ function block(start, end) {
   return makeApp.slice(from, makeApp.indexOf(end, from) + end.length);
 }
 
-for (const config of ['release', 'debug']) test(`make-app ${config} ${config === 'release' ? 'fails' : 'warns'} without a valid metallib`, () => withDir('make-app-mlx-', dir => {
+for (const config of ['release', 'debug']) test(`make-app ${config} ${config === 'release' ? 'fails before building' : 'warns'} without a valid metallib`, () => withDir('make-app-mlx-', dir => {
   mkdirSync(join(dir, 'scripts')); mkdirSync(join(dir, 'app/Contents/Resources'), {recursive: true});
   mkdirSync(join(dir, `cache/${bundle}`), {recursive: true});
-  writeFileSync(join(dir, 'scripts/build-mlx-metallib.sh'),
-    '#!/bin/sh\n[ -n "$METALLIB_OK" ] || { echo "error: lacks the MLX kernels" >&2; exit 1; }\necho cache/mlx-swift_Cmlx.bundle\n', {mode: 0o755});
-  const script = `set -euo pipefail\nCONFIG=${config}\nAPP=app\n${block('if MLX_BUNDLE=', '\nfi\n')}echo continued\n`;
-  const run = env => spawnSync('/bin/bash', ['-c', script], {cwd: dir, encoding: 'utf8', env: {...process.env, ...env}});
+  const calls = join(dir, 'calls');
+  writeFileSync(join(dir, 'scripts/build-mlx-metallib.sh'), '#!/bin/sh\necho call >> "$CALLS"\n'
+    + '[ -n "$METALLIB_OK" ] || { echo "error: lacks the MLX kernels" >&2; exit 1; }\necho cache/mlx-swift_Cmlx.bundle\n', {mode: 0o755});
+  const early = block('MLX_BUNDLE=""\nif [[ "$CONFIG" == release ]]', '\nfi\n');
+  const late = block('if [[ -z "$MLX_BUNDLE" ]]', 'cp -R "$MLX_BUNDLE" "$APP/Contents/Resources/"\nfi\n');
+  const script = `set -euo pipefail\nCONFIG=${config}\nAPP=app\n${early}echo built\n${late}echo continued\n`;
+  const run = env => {
+    rmSync(calls, {force: true});
+    const result = spawnSync('/bin/bash', ['-c', script], {cwd: dir, encoding: 'utf8', env: {...process.env, CALLS: calls, ...env}});
+    return {...result, calls: readFileSync(calls, 'utf8').trim().split('\n').length};
+  };
   const failed = run({});
+  assert.equal(failed.calls, 1);
   assert.equal(existsSync(join(dir, `app/Contents/Resources/${bundle}`)), false);
   if (config === 'release') {
     assert.equal(failed.status, 69, failed.stderr);
     assert.match(failed.stderr, /a release needs a valid MLX metallib/);
-    assert.doesNotMatch(failed.stdout, /continued/);
+    assert.equal(failed.stdout, '', 'a release must fail before building');
   } else {
     assert.equal(failed.status, 0, failed.stderr);
+    assert.equal(failed.stdout, 'built\ncontinued\n');
     assert.match(failed.stderr, /warning: shipping without the MLX metallib/);
-    assert.match(failed.stdout, /continued/);
   }
   const shipped = run({METALLIB_OK: '1'});
   assert.equal(shipped.status, 0, shipped.stderr);
+  assert.equal(shipped.calls, 1, 'the metallib step runs once');
   assert.equal(existsSync(join(dir, `app/Contents/Resources/${bundle}`)), true);
 }));
 
