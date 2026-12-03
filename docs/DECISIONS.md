@@ -24248,19 +24248,29 @@ component installed, which silently disabled the Built-in engine.
 `swift build` calls whenever the toolchain still lists it; `PORTAVOZ_SCRATCH`
 and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path (which also holds the
 metallib cache) and the job count. (2) `scripts/build-mlx-metallib.sh` seeds the
-generated workspace with `Package.resolved` for its xcodebuild pass, rejects a
-compiled checkout at any other revision, keys the cache by version, revision
-and a hash of the Metal shaders and headers xcodebuild compiled, and checks on
+generated workspace with `Package.resolved` for an xcodebuild pass run with
+`-onlyUsePackageVersionsFromResolvedFile`, rejects a compiled checkout at any
+other revision, keys the cache by version, revision and a hash of the Metal
+shaders and headers xcodebuild compiled, and checks on
 every build and reuse that `default.metallib` holds `REQUIRED_KERNELS`
 (`gated_delta_fused_chunk`, `seq_gated_delta`, `sdpa_vector`,
 `steel_attention`, `rms`); a cache that fails is rebuilt, a build that fails
-caches nothing. Its toolchain preflight also accepts
-`xcodebuild -showComponent metalToolchain` reporting the component installed.
-(3) `make-app.sh --release` stops with exit 69 without a valid metallib; a
-debug build keeps the warning and ships with the Built-in engine disabled.
+caches nothing. Reuse needs only the cache and the pins; a remaining
+xcodebuild checkout at the pinned revision must still match the hash. Its
+toolchain preflight also accepts `xcodebuild -showComponent metalToolchain`
+reporting the component installed.
+(3) `make-app.sh --release` resolves the metallib before `swift build` and
+stops with exit 69 without a valid one, so a host without the Metal Toolchain
+fails in seconds; a debug build keeps the warning and ships with the Built-in
+engine disabled.
 
 **Consequences:** Swift 6.4 marks the native build system deprecated. When a
 toolchain drops it, `make-app.sh` warns and uses the default, which must then
-build the Cmlx Metal sources itself. Release hosts need the Metal Toolchain. A
+build the Cmlx Metal sources itself. The shipped binary is built by the native
+build system, while CI's Swift and UI lanes build with the toolchain default, so
+a green CI qualifies the sources and behaviour but not the shipped build graph
+(product layout, resource bundles, embedded frameworks); that rests on the
+release build itself and on `scripts/verify-app-payload.sh` checking the
+distributed app. Release hosts need the Metal Toolchain. A
 new model architecture adds its precompiled kernel families to
 `REQUIRED_KERNELS`. `scripts/mlx_metallib.test.mjs` runs in repository hygiene.
