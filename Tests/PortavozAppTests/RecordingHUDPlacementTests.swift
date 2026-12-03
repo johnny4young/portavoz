@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 final class RecordingHUDPlacementTests: XCTestCase {
     private let main = NSRect(x: 0, y: 0, width: 1_440, height: 875)
@@ -67,9 +68,7 @@ final class RecordingHUDPlacementTests: XCTestCase {
 
     @MainActor
     func testUITestLaunchesNeverWriteTheUsersDefaults() async throws {
-        let suite = "RecordingHUDPlacementTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         let anchor = RecordingHUDAnchor(x: 10, edge: .bottom, y: 20)
 
         RecordingHUDFrameMemory(arguments: ["-use-temp-store"], defaults: defaults).anchor = anchor

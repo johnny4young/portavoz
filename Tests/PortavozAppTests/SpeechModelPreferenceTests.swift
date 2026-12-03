@@ -3,6 +3,7 @@ import ModelStoreKit
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 @MainActor
 final class SpeechModelPreferenceTests: XCTestCase {
@@ -15,7 +16,7 @@ final class SpeechModelPreferenceTests: XCTestCase {
     }
 
     func testExplicitRefineModelChoiceReachesTheProductionDescriptorResolver() async {
-        let defaults = UserDefaults(suiteName: "speech-model-preferences-\(UUID().uuidString)")!
+        let defaults = makeIsolatedDefaults().defaults
         for compact in [false, true, false] {
             defaults.setVolatileDomain(["whisperCompact": compact], forName: UserDefaults.argumentDomain)
             let selected = AppServices.preferredWhisperDescriptor(defaults: defaults)
@@ -25,7 +26,7 @@ final class SpeechModelPreferenceTests: XCTestCase {
     }
 
     func testLegacyMissingAndCorruptPreferenceAreNotRewrittenByResolution() async {
-        let defaults = UserDefaults(suiteName: "speech-model-preferences-\(UUID().uuidString)")!
+        let defaults = makeIsolatedDefaults().defaults
         defaults.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
         XCTAssertEqual(AppServices.preferredWhisperDescriptor(defaults: defaults).id, ModelCatalog.whisperLargeV3Turbo.id)
         XCTAssertNil(defaults.object(forKey: "whisperCompact"))

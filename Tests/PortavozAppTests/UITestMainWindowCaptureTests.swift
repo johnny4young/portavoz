@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 @MainActor
 final class UITestMainWindowCaptureTests: XCTestCase {
@@ -116,9 +117,7 @@ final class UITestMainWindowCaptureTests: XCTestCase {
     }
 
     func testOnlyAResetDisposableLaunchForgetsTheSidebar() async throws {
-        let suite = "portavoz-split-view-tests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         let key = "NSSplitView Subview Frames main-AppWindow-1, SidebarNavigationSplitView"
         defaults.set(["collapsed"], forKey: key)
         defaults.set("kept", forKey: "other")

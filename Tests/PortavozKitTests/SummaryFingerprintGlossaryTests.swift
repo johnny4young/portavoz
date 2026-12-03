@@ -54,4 +54,27 @@ final class SummaryFingerprintGlossaryTests: XCTestCase {
             "non-empty glossaries must invalidate pre-g2 cached summaries")
         XCTAssertNotEqual(currentGlossaryDigest, legacyEmptyDigest)
     }
+
+    /// A summary cached under an earlier prompt must not be reused or pivoted.
+    func testRetiredPromptVersionsNoLongerMatch() {
+        let meetingID = MeetingID()
+        let speaker = Speaker(meetingID: meetingID, label: "S1")
+        let request = SummaryRequest(
+            meetingID: meetingID,
+            segments: [
+                TranscriptSegment(
+                    meetingID: meetingID, speakerID: speaker.id, channel: .system,
+                    text: "S1 propone migrar", startTime: 0, endTime: 3, isFinal: true)
+            ],
+            speakers: [speaker], recipe: .general)
+        let current = SummaryFingerprint.compute(request: request, providerID: "fm")
+        XCTAssertFalse(SummaryFingerprint.retiredPromptVersions.isEmpty)
+        XCTAssertFalse(
+            SummaryFingerprint.retiredPromptVersions.contains(SummaryFingerprint.promptVersion))
+        for retired in SummaryFingerprint.retiredPromptVersions {
+            XCTAssertNotEqual(
+                SummaryFingerprint.compute(request: request, providerID: "fm", promptVersion: retired),
+                current, retired)
+        }
+    }
 }

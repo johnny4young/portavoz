@@ -3,8 +3,10 @@ import GRDB
 import Testing
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 @testable import StorageKit
 
+@Suite(.isolatedUserDefaults)
 @MainActor
 struct LegacyDictationModelTests {
     private final class Calls: @unchecked Sendable {
@@ -22,7 +24,7 @@ struct LegacyDictationModelTests {
     }
 
     private static func defaults() -> UserDefaults {
-        UserDefaults(suiteName: "legacy-dictation-\(UUID().uuidString)")!
+        IsolatedUserDefaults.forCurrentTest().defaults
     }
 
     private static func model(

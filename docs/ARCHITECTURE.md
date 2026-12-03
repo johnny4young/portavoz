@@ -4230,7 +4230,11 @@ and compares the attribution-independent claim body of every action against
 the recipe's explicitly typed decision section. A decision rendered as
 `S2: "Use X"` is therefore still the same statement as an action rendered as
 `"Use X" — S2`. Provider prompts require concrete future commitments or
-assigned next steps and allow an empty task set. An action owner is admitted
+assigned next steps and allow an empty task set. For built-in recipes with a
+decision section they admit only what participants agreed on, route unresolved
+proposals and debates to the open-questions section when the recipe has one
+(otherwise leave them out), and keep commitments as action items; custom
+structures get no such rule. An action owner is admitted
 only when it uniquely matches an existing speaker label or confirmed display
 name. A unique exact label takes precedence; display-name matches are admitted
 only when unique. Drafting carries the resolved `SpeakerID` beside the
@@ -5686,7 +5690,9 @@ SpeechAnalyzer adapters compile unconditionally; a Mac without Apple
 Intelligence resolves the Foundation Models capability as unavailable with the
 system's reason. No source carries an availability check below those floors.
 The app is
-built from SwiftPM and wrapped by `scripts/make-app.sh`; `project.yml` and the
+built from SwiftPM's native build system and wrapped by `scripts/make-app.sh`,
+which embeds the xcodebuild-compiled MLX metallib only after checking its
+kernels; `project.yml` and the
 package-free `project-ui-runner.yml` exist for XCUITest generation. Generated projects, result bundles, local screenshots,
 agent state, scratch plans, and local work-item files remain outside version control;
 `scripts/check-repository-hygiene.sh` rejects both tracked local state and

@@ -127,9 +127,7 @@ public enum PromptFactory {
         lines.append(
             "Attach exact source tags to every supported action item in its dedicated field, "
                 + "and record its exact spoken deadline when stated (leave deadline empty otherwise).")
-        let decisionSections = recipe.decisionSectionIndexes.compactMap { index in
-            recipe.sections.indices.contains(index) ? recipe.sections[index] : nil
-        }
+        let decisionSections = sectionNames(recipe.decisionSectionIndexes, of: recipe)
         if decisionSections.isEmpty {
             lines.append(
                 "Attach exact source tags to every supported bullet in each section, "
@@ -140,8 +138,31 @@ public enum PromptFactory {
                     + decisionSections.joined(separator: ", ")
                     + ". Attach exact source tags to every supported bullet across all sections, "
                     + "especially decisions, blockers, risks, and open questions.")
+            lines.append(decisionDefinition(recipe: recipe, decisionSections: decisionSections))
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// Models file proposals and debates as decisions unless told what agreement
+    /// means; unresolved ones are routed to the recipe's open-questions section.
+    private static func decisionDefinition(recipe: Recipe, decisionSections: [String]) -> String {
+        let openQuestionSections = sectionNames(recipe.openQuestionSectionIndexes, of: recipe)
+        var rule =
+            "A decision is only what the participants agreed on or settled; name who decided "
+            + "when the material says so. A proposal, suggestion, or debate is not a decision "
+            + "unless the material shows it was accepted, so never phrase a decision bullet as "
+            + "a proposal, suggestion, or debate; keep it out of "
+            + decisionSections.joined(separator: ", ")
+        if !openQuestionSections.isEmpty {
+            rule += ", and put it under " + openQuestionSections.joined(separator: ", ")
+                + " only while it stays unresolved"
+        }
+        return rule + ". A plan or commitment someone takes on is an action item, "
+            + "never a decision or an open question."
+    }
+
+    private static func sectionNames(_ indexes: [Int], of recipe: Recipe) -> [String] {
+        indexes.compactMap { recipe.sections.indices.contains($0) ? recipe.sections[$0] : nil }
     }
 
     /// Instructions for the map phase over one transcript chunk. Brevity

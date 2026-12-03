@@ -623,6 +623,11 @@ test file has no size ceiling of its own, which is how the architecture
 ratchets reached a single 13 519-line file before D503 split them by family.
 This is a per-file readability limit, not a bound on the combined class or proof
 of behavioral coverage.
+The script also fails any `suiteName:` argument, `setPersistentDomain(` or
+`removePersistentDomain(` call, `CFPreferencesSet*` write or `CFPreferences*Synchronize` call under `Tests/` outside
+`Tests/PortavozTestSupport/IsolatedUserDefaults.swift`, and fails when that helper
+no longer contains a suite. Each raw UUID-named suite left a `<suite>.plist` in
+`~/Library/Preferences`, even after `removePersistentDomain`.
 
 The UI lane publishes a compact classifier artifact per attempt containing only its
 runtime receipt, execution receipt, lane receipt and recorded step outcome. The Linux gate
@@ -721,7 +726,18 @@ word loss and replay protection as a joint unresolved contract (D518).
 `PortavozAppTests` holds the tests that need the app module, so `PortavozKitTests`
 never recompiles for an app change and a ratchet keeps it free of that import. Both
 import `Tests/PortavozTestSupport`, a target outside every product for the doubles and
-fixtures they share. The native build system joins both modules in one XCTest bundle,
+fixtures they share. Isolated defaults come from its `IsolatedUserDefaults`:
+XCTest cases call `makeIsolatedDefaults()`, which removes the suite at teardown, and
+Swift Testing suites carry `.isolatedUserDefaults` and call `forCurrentTest()`.
+Each suite name is an absolute path under
+`$TMPDIR/app.portavoz.tests.defaults/`, so cfprefsd writes its plist there and never
+in `~/Library/Preferences`, where it rewrites cached domains seconds after a test, or
+its process, ends, which no delete there can outrun; there an emptied domain also came
+back as an empty plist about 4 to 10 seconds later. Removal synchronizes and deletes
+the temporary plist without emptying the domain. An object that writes after teardown
+recreates its plist, so the first suite of each process deletes suite plists older
+than one hour.
+The native build system joins both modules in one XCTest bundle,
 while SwiftBuild produces one for each, and the pool resolves the bundle by module.
 
 | File | Coverage |
@@ -831,6 +847,7 @@ while SwiftBuild produces one for each, and the pool resolves the bundle by modu
 | CoreTypesTests | Types + **TitleTemplate** + canonical `LanguageCode`, canonical person/alias normalization, independent transcript/summary policies, and backward-compatible role-separated Apuntador evidence resolution |
 | ResourceGovernorPolicyTests / ResourceGovernorCaptureExclusionTests / ResourceModelResidencyTests / AppResourceGovernorReleaseTests / ResourceWorkloadTests / IntelligenceSchedulerTests / TranscriptionSchedulerTests / SpotlightIndexerTests | Pure categorical admission/deferral/checkpoint/recovery and idle-model-eviction matrix; generation-fenced model load/use/release lifecycle, active-use exclusion, stable governor projection, and uninterpreted measured footprints; deterministic macOS memory/thermal mapping, stable idle-family dispatch, and last-use reconciliation outside the ledger lock; protected-capture state mirroring plus unknown-host idle-peer eviction, busy-peer deferral, standard-host parity, and post-release readmission for the Whisper/MLX pair; closed and stable workload taxonomy; matched success, cancellation, and relay behavior; payload-free intelligence queue versus inference; separate live/batch transcription classes with deterministic FIFO, already-cancelled rejection, and immediate queued-caller removal; and maintenance-only index reconciliation |
 | SupportDiagnosticsTests / HostSupportDiagnosticsTests / LocalizationTests / EnglishSourceTests | Path/checksum/content-free support format v3 host resources, audio-channel health and transcript-count evidence plus one matched support-export workload; EN/ES String Catalogs, placeholders, `.lproj` export, public-source English hygiene (README/top-level tooling, scripts, `.github`, packaging, app source), and English explanatory prose throughout `docs/` |
+| IsolatedUserDefaultsTests / IsolatedUserDefaultsScopeTests | Suites persist only in their temporary folder, never in the user Preferences; the trait applied through `@Test` scopes every suite its test takes, and `forCurrentTest()` without it fails the test under both XCTest and Swift Testing; the per-process sweep deletes only suite plists past the stale age, against an injected date; explicit removal, XCTest teardown and the Swift Testing scope each delete the plist without emptying the domain; removing a suite that never persisted succeeds |
 | SemanticCorpusIndexingTests / SemanticCorpusIndexingCoordinatorTests / SemanticCorpusIndexingSupervisorTests / AppResourceGovernorReleaseTests / RAGTests / MCPServerTests / VoiceIdentityTests / IntegrationsTests | Validated bounded/complete corpus persistence; admission pause without embedding; one-batch checkpoint commit, explicit policy suspension, durable missing-row resume, and protected-capture mapping across starting/active/stopping; one concurrent Library/background-maintenance flight, bounded coalescing, complete-demand precedence, last-waiter cancellation before persistence; serialized signal bursts with one rerun and no polling; disabled temporary-store ownership; capture-first runtime exclusion; installed-assets-only background preparation with no download; term-level lexical RRF, multi-term evidence, duplicate suppression, complete segment context, long-question broad-OR fallback, production-width semantic top-k, scalar-oracle equivalence, stable ties, safe limits, malformed/non-finite-vector exclusion, hybrid RAG fusion, MCP protocol, encrypted voiceprint/gallery round trips, missing/corrupt-key and unreadable-ciphertext preservation until explicit reset, and offline exporters |
 | ExactPathScaleBenchmarkTests / ExactPathMatrixTests / ExactPathCrossHostTests / ExactPathBaselineTests | Test-only Accelerate/sqlite-vec exact comparison at canonical scales; separated non-comparable build lifecycles; alternating query order; content-free schema-1 observation shape; sqlite-vec exact scan beyond the 4,096 KNN window; three-observation schema-2 host receipts with externally recomputable timing/agreement state; exact scalar/aggregate validation; duplicate-key, copied-observation, mixed-host, wrong-tier, non-finite, missing-scale, instability, top-hit/top-k-set disagreement, and visible non-blocking lower-rank drift; three-profile plus two-OS coverage; source/toolchain comparability; versioned within-host query ratios with zero denominators blocked as `not-comparable`; malformed versus blocked CLI outcomes; aggregate-only stdout scorecards; and digest/source-bound, clean-checkout, ignored-destination, owner-only, atomic, non-overwriting retention whose fixed research authority cannot select a product engine |
 | ParakeetIntegrationTests / NemotronLatin1120IntegrationTests + gated | Real models — Parakeet requires the canonical Release-configured `PORTAVOZ_MODEL_TESTS=1` lane; the optional non-serving challenger requires `PORTAVOZ_NEMOTRON_MODEL_TESTS=1`; both require the relevant model to be installed and `PORTAVOZ_TEST_WAV` (conversation/enrollment gates retain their existing Parakeet variables). Parakeet's arbitrary-WAV assertion and canonical runner output are content-free (D380) |
