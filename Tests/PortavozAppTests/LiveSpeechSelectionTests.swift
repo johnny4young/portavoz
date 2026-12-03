@@ -3,13 +3,12 @@ import TranscriptionKit
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 @MainActor
 final class LiveSpeechSelectionTests: XCTestCase {
     func testAbsentCorruptOrRetiredPreferencesDefaultMeetingsToParakeet() async throws {
-        let suite = "live-speech-selection-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         XCTAssertEqual(LiveSpeechSelection.meeting(defaults: defaults), .parakeet)
         defaults.set("unknown-engine", forKey: LiveSpeechSelection.meetingKey)
         XCTAssertEqual(LiveSpeechSelection.meeting(defaults: defaults), .parakeet)
@@ -21,9 +20,7 @@ final class LiveSpeechSelectionTests: XCTestCase {
     }
 
     func testSelectedAppleWithAutomaticLanguageNeverStartsAModelLoad() async throws {
-        let suite = "live-speech-route-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         defaults.set(LiveSpeechSelection.appleSpeech.rawValue,
                      forKey: LiveSpeechSelection.meetingKey)
         defaults.set("auto", forKey: MeetingLanguagePreferences.transcriptKey)

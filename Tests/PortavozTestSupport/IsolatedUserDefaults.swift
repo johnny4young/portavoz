@@ -1,0 +1,104 @@
+import Foundation
+import Synchronization
+import Testing
+import XCTest
+
+/// A uniquely named `UserDefaults` suite owned by one test. The name is an absolute
+/// path in the temporary folder: cfprefsd rewrites cached domains in
+/// `~/Library/Preferences` after a test, or its process, ends, so no delete there holds.
+/// XCTest uses `makeIsolatedDefaults()`, Swift Testing `forCurrentTest()` under
+/// `.isolatedUserDefaults`; both delete the plist afterwards.
+/// Unchecked because `UserDefaults` is documented as thread-safe.
+struct IsolatedUserDefaults: @unchecked Sendable {
+    static let directory = FileManager.default.temporaryDirectory
+        .appending(path: "app.portavoz.tests.defaults", directoryHint: .isDirectory)
+    static let suitePrefix = "app.portavoz.tests.defaults."
+
+    let suiteName: String
+    let defaults: UserDefaults
+
+    fileprivate init() {
+        do {
+            try FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
+        } catch {
+            preconditionFailure("Cannot create \(Self.directory.path): \(error)")
+        }
+        suiteName = Self.directory.appending(path: Self.suitePrefix + UUID().uuidString).path
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            preconditionFailure("UserDefaults rejected the test suite \(suiteName)")
+        }
+        self.defaults = defaults
+    }
+
+    /// A separate instance over the same suite, as a relaunched process reads it.
+    func reopen() -> UserDefaults {
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            preconditionFailure("UserDefaults rejected the test suite \(suiteName)")
+        }
+        return defaults
+    }
+
+    /// Where cfprefsd persists an absolute suite name.
+    var plistFile: URL { URL(filePath: suiteName + ".plist") }
+
+    /// Deletes the plist without emptying the domain: cfprefsd writes an emptied
+    /// domain back as an empty plist seconds later, after any delete.
+    func remove() throws {
+        defaults.synchronize()
+        do {
+            try FileManager.default.removeItem(at: plistFile)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Nothing was ever persisted for this suite.
+        }
+    }
+
+    /// The suite for the running Swift Testing test, removed when it ends.
+    static func forCurrentTest(sourceLocation: SourceLocation = #_sourceLocation) -> IsolatedUserDefaults {
+        let suite = IsolatedUserDefaults()
+        if let registry = IsolatedUserDefaultsScope.current {
+            registry.suites.withLock { $0.append(suite) }
+        } else {
+            Issue.record("Add .isolatedUserDefaults to the suite so its defaults are removed", sourceLocation: sourceLocation)
+        }
+        return suite
+    }
+}
+
+extension XCTestCase {
+    /// A suite removed, with its plist, when this test tears down.
+    func makeIsolatedDefaults() -> IsolatedUserDefaults {
+        let suite = IsolatedUserDefaults()
+        addTeardownBlock { try suite.remove() }
+        return suite
+    }
+}
+
+/// Removes every suite a Swift Testing test took from `forCurrentTest()`.
+struct IsolatedUserDefaultsScope: SuiteTrait, TestTrait, TestScoping {
+    @TaskLocal fileprivate static var current: Registry?
+
+    fileprivate final class Registry: Sendable {
+        let suites = Mutex<[IsolatedUserDefaults]>([])
+    }
+
+    var isRecursive: Bool { true }
+
+    func provideScope(
+        for test: Test,
+        testCase: Test.Case?,
+        performing function: @Sendable () async throws -> Void
+    ) async throws {
+        guard testCase != nil else { return try await function() }
+        let registry = Registry()
+        defer {
+            for suite in registry.suites.withLock({ $0 }) {
+                do { try suite.remove() } catch { Issue.record(error) }
+            }
+        }
+        try await Self.$current.withValue(registry) { try await function() }
+    }
+}
+
+extension Trait where Self == IsolatedUserDefaultsScope {
+    static var isolatedUserDefaults: Self { Self() }
+}

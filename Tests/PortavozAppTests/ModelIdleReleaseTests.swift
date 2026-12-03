@@ -4,6 +4,7 @@ import TranscriptionKit
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 @MainActor
 final class ModelIdleReleaseTests: XCTestCase {
@@ -87,9 +88,7 @@ final class ModelIdleReleaseTests: XCTestCase {
     }
 
     func testProfileChangeRearmsExistingServiceDeadlinesWithoutChangingModelChoice() async throws {
-        let suite = "model-idle-release-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         defaults.set(false, forKey: "whisperCompact")
         defaults.set("ollama", forKey: "summaryEngine")
         let clock = ControlledModelIdleClock()
@@ -114,9 +113,8 @@ final class ModelIdleReleaseTests: XCTestCase {
     }
 
     func testActualProfileActionSurvivesServiceReconstructionWithoutChangingOtherChoices() async throws {
-        let suite = "model-profile-roundtrip-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let isolated = makeIsolatedDefaults()
+        let defaults = isolated.defaults
         defaults.set(false, forKey: "whisperCompact")
         defaults.set("ollama", forKey: "summaryEngine")
         for original: Any in ["unknown — inválido", -1, false, "balanced", "lightweight"] {
@@ -126,7 +124,7 @@ final class ModelIdleReleaseTests: XCTestCase {
                     throw ClockFailure.failed
                 }))
                 owner.setModelMemoryProfile(selected)
-                let independentDefaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+                let independentDefaults = isolated.reopen()
                 let rebuilt = try services(defaults: independentDefaults, scheduler: .init(sleep: { _ in
                     throw ClockFailure.failed
                 }))
@@ -207,9 +205,7 @@ final class ModelIdleReleaseTests: XCTestCase {
     }
 
     private func makeDefaults() -> UserDefaults {
-        let suite = "model-idle-release-\(UUID().uuidString)"
-        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        return UserDefaults(suiteName: suite)!
+        makeIsolatedDefaults().defaults
     }
 
     private func eventually(_ predicate: () async -> Bool) async throws {

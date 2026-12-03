@@ -1,0 +1,81 @@
+import Foundation
+import Synchronization
+import Testing
+import XCTest
+
+@testable import PortavozTestSupport
+
+final class IsolatedUserDefaultsTests: XCTestCase {
+    func testRemovalDeletesThePlistWithoutEmptyingTheDomain() throws {
+        let isolated = makeIsolatedDefaults()
+        let file = try persist(isolated)
+
+        try isolated.remove()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        // An emptied domain would make cfprefsd write the plist back seconds later.
+        XCTAssertTrue(isolated.reopen().bool(forKey: "probe"))
+    }
+
+    func testASuitePersistsInItsTemporaryFolderAndNeverInTheUserPreferences() throws {
+        let isolated = makeIsolatedDefaults()
+        let file = try persist(isolated)
+        let name = file.deletingPathExtension().lastPathComponent
+        let userPreferences = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
+            .appending(path: "Preferences/\(name).plist", directoryHint: .notDirectory)
+
+        XCTAssertEqual(file.deletingLastPathComponent().standardizedFileURL,
+                       IsolatedUserDefaults.directory.standardizedFileURL)
+        XCTAssertTrue(name.hasPrefix(IsolatedUserDefaults.suitePrefix))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: userPreferences.path))
+        XCTAssertEqual(isolated.defaults.persistentDomain(forName: isolated.suiteName)?["probe"] as? Bool, true)
+    }
+
+    func testRemovingASuiteThatNeverPersistedSucceeds() throws {
+        let isolated = makeIsolatedDefaults()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: isolated.plistFile.path))
+        XCTAssertNoThrow(try isolated.remove())
+        XCTAssertNoThrow(try isolated.remove())
+    }
+
+    func testTeardownRemovesTheSuiteAndItsPlist() throws {
+        let created = Created()
+        // Teardown blocks run last-in first-out, so this one checks after the helper's.
+        addTeardownBlock {
+            let file = try XCTUnwrap(created.file.withLock { $0 })
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        }
+        let isolated = makeIsolatedDefaults()
+        let file = try persist(isolated)
+        created.file.withLock { $0 = file }
+    }
+
+    private func persist(_ isolated: IsolatedUserDefaults) throws -> URL {
+        isolated.defaults.set(true, forKey: "probe")
+        isolated.defaults.synchronize()
+        let file = isolated.plistFile
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "cfprefsd wrote no plist to remove")
+        return file
+    }
+}
+
+private final class Created: Sendable {
+    let file = Mutex<URL?>(nil)
+}
+
+@Suite
+struct IsolatedUserDefaultsScopeTests {
+    @Test func theScopeRemovesEverySuiteItsTestTook() async throws {
+        let created = Created()
+        let test = try #require(Test.current)
+        try await IsolatedUserDefaultsScope().provideScope(for: test, testCase: Test.Case.current) {
+            let isolated = IsolatedUserDefaults.forCurrentTest()
+            isolated.defaults.set(true, forKey: "probe")
+            isolated.defaults.synchronize()
+            #expect(FileManager.default.fileExists(atPath: isolated.plistFile.path))
+            created.file.withLock { $0 = isolated.plistFile }
+        }
+        let file = try #require(created.file.withLock { $0 })
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+}

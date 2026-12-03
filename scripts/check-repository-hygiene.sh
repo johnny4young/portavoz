@@ -76,6 +76,24 @@ if [[ -n "$ambient_locale_reads" ]]; then
   failures=1
 fi
 
+# cfprefsd keeps an empty plist after `removePersistentDomain`, so tests take
+# suites only from the shared helper, whose removal also deletes that file.
+defaults_helper='Tests/PortavozTestSupport/IsolatedUserDefaults.swift'
+suite_argument='(^|[(,])[[:space:]]*suiteName[[:space:]]*:'
+if ! grep -Eq "$suite_argument" "$defaults_helper" 2>/dev/null; then
+  echo "No UserDefaults suite found in $defaults_helper; update this guard with the helper." >&2
+  failures=1
+fi
+raw_suites="$(
+  grep -rnE --include='*.swift' "$suite_argument" Tests 2>/dev/null \
+    | grep -v "^$defaults_helper:" || true
+)"
+if [[ -n "$raw_suites" ]]; then
+  echo "Tests must create UserDefaults suites through IsolatedUserDefaults, which deletes their plists:" >&2
+  echo "$raw_suites" >&2
+  failures=1
+fi
+
 # SwiftLint only covers `Sources`, so a test file has no size ceiling of its own.
 # The architecture ratchets grew to a single 13.5k-line class before they were
 # split by family; this keeps any test file from becoming that again.

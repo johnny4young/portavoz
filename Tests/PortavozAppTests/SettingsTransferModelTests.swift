@@ -3,11 +3,12 @@ import Foundation
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 @MainActor
 final class SettingsTransferModelTests: XCTestCase {
     func testReviewCancelAndApplyReachRealDefaultsOnlyAfterApproval() async throws {
-        let client = try SettingsTransferTestClient()
+        let client = try SettingsTransferTestClient(defaults: makeIsolatedDefaults().defaults)
         let before = try client.portableSettingsSnapshot()
         let model = SettingsTransferModel()
         await model.importFile(using: client)
@@ -26,7 +27,7 @@ final class SettingsTransferModelTests: XCTestCase {
     }
 
     func testCaptureAndConcurrentPreferencesRejectAtActualApply() async throws {
-        let client = try SettingsTransferTestClient()
+        let client = try SettingsTransferTestClient(defaults: makeIsolatedDefaults().defaults)
         let model = SettingsTransferModel()
         await model.importFile(using: client)
         client.captureActive = true
@@ -47,7 +48,7 @@ final class SettingsTransferModelTests: XCTestCase {
     }
 
     func testCanceledLateReadCannotReopenReviewAndDuplicateActionDoesNotReadAgain() async throws {
-        let client = try SettingsTransferTestClient()
+        let client = try SettingsTransferTestClient(defaults: makeIsolatedDefaults().defaults)
         client.pauseRead = true
         let model = SettingsTransferModel()
         let task = Task { await model.importFile(using: client) }
@@ -64,7 +65,7 @@ final class SettingsTransferModelTests: XCTestCase {
     }
 
     func testPreferenceChangeDuringHeldReadRequiresANewReview() async throws {
-        let client = try SettingsTransferTestClient()
+        let client = try SettingsTransferTestClient(defaults: makeIsolatedDefaults().defaults)
         client.pauseRead = true
         let model = SettingsTransferModel()
         let task = Task { await model.importFile(using: client) }
@@ -82,7 +83,7 @@ final class SettingsTransferModelTests: XCTestCase {
     }
 
     func testReadWritePanelAndPayloadFailuresHaveNoImplicitApply() async throws {
-        let client = try SettingsTransferTestClient()
+        let client = try SettingsTransferTestClient(defaults: makeIsolatedDefaults().defaults)
         let before = try client.portableSettingsSnapshot()
         let model = SettingsTransferModel()
         client.selection = nil
@@ -116,7 +117,7 @@ final class SettingsTransferModelTests: XCTestCase {
     }
 
     func testNoOpImportDoesNotPresentAnEmptyReview() async throws {
-        let client = try SettingsTransferTestClient()
+        let client = try SettingsTransferTestClient(defaults: makeIsolatedDefaults().defaults)
         client.input = try PortableSettingsTransfer.export([:])
         let model = SettingsTransferModel()
         await model.importFile(using: client)
@@ -143,7 +144,7 @@ final class SettingsTransferModelTests: XCTestCase {
 
 @MainActor
 private final class SettingsTransferTestClient: SettingsTransferClient {
-    let defaults = UserDefaults(suiteName: "settings-transfer-model-\(UUID().uuidString)")!
+    let defaults: UserDefaults
     var selection: URL? = URL(fileURLWithPath: "/unused-test-selection.json")
     var input: Data
     var written: [Data] = []
@@ -156,7 +157,8 @@ private final class SettingsTransferTestClient: SettingsTransferClient {
     private var readContinuation: CheckedContinuation<Void, Never>?
     private var startedContinuation: CheckedContinuation<Void, Never>?
 
-    init() throws {
+    init(defaults: UserDefaults) throws {
+        self.defaults = defaults
         defaults.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
         input = try PortableSettingsTransfer.export([.vocabulary: .text("Cóndor, Don’t, C++")])
     }

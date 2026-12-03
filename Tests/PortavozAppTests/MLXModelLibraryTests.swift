@@ -6,6 +6,7 @@ import Synchronization
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 @MainActor
 final class MLXModelLibraryTests: XCTestCase {
@@ -366,9 +367,8 @@ final class MLXModelLibraryTests: XCTestCase {
         // Every instance shares the process argument domain, including `.standard`.
         let original = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         defer { UserDefaults.standard.setVolatileDomain(original, forName: UserDefaults.argumentDomain) }
-        let suite = "mlx-model-library-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let isolated = makeIsolatedDefaults()
+        let defaults = isolated.defaults
         defaults.set(compact.id, forKey: MLXModelSelectionStore.activeKey)
         let store = MLXModelSelectionStore(defaults: defaults, temporary: true)
         XCTAssertNil(store.activeID, "automation must not inherit the host's choice")
@@ -380,7 +380,7 @@ final class MLXModelLibraryTests: XCTestCase {
         store.setTargetID(balanced.id)
         XCTAssertEqual(store.targetID, balanced.id)
 
-        let persisted = defaults.persistentDomain(forName: suite) ?? [:]
+        let persisted = defaults.persistentDomain(forName: isolated.suiteName) ?? [:]
         XCTAssertEqual(persisted[MLXModelSelectionStore.activeKey] as? String, compact.id)
         XCTAssertNil(persisted[MLXModelSelectionStore.targetKey])
     }
@@ -442,9 +442,7 @@ final class MLXModelLibraryTests: XCTestCase {
     }
 
     private func makeDefaults() -> UserDefaults {
-        let suite = "mlx-model-library-\(UUID().uuidString)"
-        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        return UserDefaults(suiteName: suite)!
+        makeIsolatedDefaults().defaults
     }
 
     private func eventually(_ predicate: @MainActor () -> Bool) async throws {
