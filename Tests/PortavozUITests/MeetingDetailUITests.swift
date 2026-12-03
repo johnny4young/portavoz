@@ -646,10 +646,8 @@ final class MeetingDetailUITests: PortavozUITestCase {
 
         let stored = app.control(withIdentifier: "detail-name-suggestion-S1")
         XCTAssertTrue(waitForUITestCondition(timeout: 10) { renderedText(of: stored).contains("Nadia") }, "stored, unasked")
-        XCTAssertTrue(
-            app.control(withIdentifier: "detail-header-section")
-                .waitForExistenceFast(timeout: 10),
-            "meeting identity and participants must stay inside the header section")
+        XCTAssertTrue(app.control(withIdentifier: "detail-header-section").waitForExistenceFast(timeout: 10),
+                      "meeting identity and participants must stay inside the header section")
         let suggestNames = app.control(withIdentifier: "detail-suggest-names")
         XCTAssertFalse(suggestNames.exists, "a shown suggestion replaces the manual button")
         attachScreenshot(of: app, named: "meeting-name-suggestions")
@@ -660,10 +658,8 @@ final class MeetingDetailUITests: PortavozUITestCase {
         XCTAssertFalse(
             app.control(withIdentifier: "cast-speaker-Me").label.isEmpty,
             "the local speaker remains distinct from remote naming candidates")
-        XCTAssertTrue(
-            app.control(withIdentifier: "detail-header-section")
-                .waitForStableFrame(timeout: 5),
-            "the detail header must finish its navigation transition")
+        XCTAssertTrue(app.control(withIdentifier: "detail-header-section").waitForStableFrame(timeout: 5),
+                      "the detail header must finish its navigation transition")
     }
 
     @MainActor
