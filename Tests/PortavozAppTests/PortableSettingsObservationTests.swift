@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 @MainActor
 final class PortableSettingsObservationTests: XCTestCase {
@@ -19,9 +20,7 @@ final class PortableSettingsObservationTests: XCTestCase {
     }
 
     private func verifyNotification(temporary: Bool) async throws {
-        let suite = "settings-observation-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         defaults.setVolatileDomain(["titleTemplate": "{date}"], forName: UserDefaults.argumentDomain)
         let observed = expectation(description: "observer receives the approved effective value")
         observed.assertForOverFulfill = false

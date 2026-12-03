@@ -5,15 +5,14 @@ import TranscriptionKit
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 /// Composition call sites of the live lease. The cancellation case runs in
 /// ordinary CI without weights; the shared-engine case is opt-in.
 @MainActor
 final class LiveEngineLeaseIntegrationTests: XCTestCase {
     func testCancelledLiveCallSiteNeverStartsSharedModelPreparation() async throws {
-        let suite = "cancelled-live-lease-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         let services = try AppServices(arguments: ["portavoz-app", "-use-temp-store"], defaults: defaults)
         let task = Task { @MainActor in
             try await services.acquireLiveTranscriptionRuntime()
@@ -49,9 +48,7 @@ final class LiveEngineLeaseIntegrationTests: XCTestCase {
         let directory = try await modelStore.directory(for: descriptor)
         let engine = try await ParakeetEngine.load(fromVerifiedDirectory: directory)
 
-        let suite = "live-engine-lease-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         let services = try AppServices(arguments: ["portavoz-app", "-use-temp-store"], defaults: defaults)
         let load = try XCTUnwrap(services.modelResidencyLedger.beginLoad(.liveSpeech))
         XCTAssertTrue(services.modelResidencyLedger.finishLoad(load, measuredFootprintBytes: nil))

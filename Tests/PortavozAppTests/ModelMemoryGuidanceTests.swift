@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 final class ModelMemoryGuidanceTests: XCTestCase {
     func testRealProviderProbeUsesBinaryMemoryWithoutOverflowOrRoundingUp() async {
@@ -32,9 +33,7 @@ final class ModelMemoryGuidanceTests: XCTestCase {
 
     @MainActor
     func testAdvisoryProfileNeverRewritesExplicitOrLegacySelections() async {
-        let suite = "model-memory-guidance-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         let gib = AppModelMemoryCapacity.gibibyte
         for bytes in [0, 8 * gib - 1, 8 * gib, 8 * gib + 1, 16 * gib, UInt64.max] {
             let preferences = AppModelMemoryPreferences(defaults: defaults, physicalMemoryBytes: bytes)
@@ -58,9 +57,7 @@ final class ModelMemoryGuidanceTests: XCTestCase {
 
     @MainActor
     func testServiceProviderProbeSharesTheProfileMemoryObservation() async throws {
-        let suite = "model-memory-guidance-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         let bytes = 8 * AppModelMemoryCapacity.gibibyte
         let services = try AppServices(
             arguments: ["portavoz-app", "-use-temp-store"],

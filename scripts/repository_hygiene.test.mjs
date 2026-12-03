@@ -12,12 +12,13 @@ function fixture(change, extraEnv = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'repository-hygiene-'));
   const run = (cmd, args, env = process.env) => spawnSync(cmd, args, {cwd: dir, env, encoding: 'utf8'});
   try {
-    for (const folder of ['scripts', 'bin', '.github/workflows', 'Tests/PortavozUITests']) mkdirSync(join(dir, folder), {recursive: true});
+    for (const folder of ['scripts', 'bin', '.github/workflows', 'Tests/PortavozUITests', 'Tests/PortavozTestSupport', 'Tests/PortavozAppTests']) mkdirSync(join(dir, folder), {recursive: true});
     writeFileSync(join(dir, 'scripts/check-repository-hygiene.sh'), hygiene);
     copyFileSync(new URL('.gitignore', root), join(dir, '.gitignore'));
     for (const match of hygiene.matchAll(/^bash -n (scripts\/\S+)$/gm)) writeFileSync(join(dir, match[1]), '#!/bin/bash\ntrue\n');
     writeFileSync(join(dir, '.github/workflows/fixture.yml'), `steps:\n  - uses: actions/checkout@${'a'.repeat(40)}\n`);
     writeFileSync(join(dir, 'Tests/PortavozUITests/Fixture.swift'), '// synthetic\n');
+    writeFileSync(join(dir, 'Tests/PortavozTestSupport/IsolatedUserDefaults.swift'), 'let d = UserDefaults(suiteName: name)\n');
     writeFileSync(join(dir, 'bin/node'), '#!/bin/sh\n[ "$1" = scripts/dictation_ratchet.mjs ] && echo ratchet-ran >&2 && exit "${RATCHET_STATUS:-0}"\nexit 0\n', {mode: 0o700});
     for (const name of ['python', 'python3']) writeFileSync(join(dir, 'bin', name), '#!/bin/sh\ntouch "$PYTHON_MARKER"\nexit 91\n', {mode: 0o700});
     assert.equal(run('git', ['init', '-q']).status, 0);
@@ -41,6 +42,24 @@ test('repository hygiene rejects tracked private artifacts without Python', () =
   });
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /Ephemeral\/generated files must not be tracked/);
+});
+for (const [name, source] of [
+  ['an inline suite', 'let d = UserDefaults(suiteName: "x-\\(UUID())")!\n'],
+  ['an init suite', 'let d: UserDefaults? = .init(suiteName: name)\n'],
+  ['a wrapped suite', 'let d = UserDefaults(\n    suiteName: name)\n'],
+  ['a persistent-domain write', 'defaults.setPersistentDomain([:], forName: "com.example")\n'],
+  ['a persistent-domain removal', 'defaults.removePersistentDomain(forName: "com.example")\n'],
+  ['a CFPreferences value write', 'CFPreferencesSetAppValue(key, value, app)\n'],
+  ['a CFPreferences synchronize', '_ = CFPreferencesAppSynchronize(app)\n'],
+]) test(`repository hygiene rejects ${name} outside the isolated-defaults helper`, () => {
+  const result = fixture(dir => writeFileSync(join(dir, 'Tests/PortavozAppTests/Leak.swift'), source));
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /through IsolatedUserDefaults[\s\S]*Tests\/PortavozAppTests\/Leak\.swift/);
+});
+test('repository hygiene fails when the isolated-defaults helper is gone', () => {
+  const result = fixture(dir => rmSync(join(dir, 'Tests/PortavozTestSupport/IsolatedUserDefaults.swift')));
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /No UserDefaults suite found in Tests\/PortavozTestSupport\/IsolatedUserDefaults\.swift/);
 });
 test('repository hygiene rejects mutable actions without Python', () => {
   const result = fixture(dir => writeFileSync(join(dir, '.github/workflows/fixture.yml'), 'steps:\n  - uses: actions/checkout@main\n'));
