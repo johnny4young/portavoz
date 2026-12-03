@@ -5661,7 +5661,7 @@ system's reason. No source carries an availability check below those floors.
 The app is
 built from SwiftPM's native build system and wrapped by `scripts/make-app.sh`,
 which embeds the xcodebuild-compiled MLX metallib only after checking its
-kernels (D693); `project.yml` and the
+kernels; `project.yml` and the
 package-free `project-ui-runner.yml` exist for XCUITest generation. Generated projects, result bundles, local screenshots,
 agent state, scratch plans, and local work-item files remain outside version control;
 `scripts/check-repository-hygiene.sh` rejects both tracked local state and
