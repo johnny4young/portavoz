@@ -113,26 +113,7 @@ extension BenchMode {
             exit(2)
         }
         #endif
-        // Options are checked before any model download; a malformed one fails
-        // instead of falling back to the newest meeting or the live library.
-        let realOptions: MLXSmokeRealOptions?
-        let positional: [String]
-        do {
-            positional = try MLXSmokeRealOptions.positionalTokens(in: Array(trailingArguments))
-            realOptions = try MLXSmokeRealOptions.parse(arguments: Array(trailingArguments))
-        } catch {
-            print("MLX smoke FAILED: \(error)")
-            exit(2)
-        }
-        // Optional exact token picks an evaluation-only model. Ambiguity
-        // fails before any model download; the serving default remains 4B.
-        let descriptor: ModelDescriptor
-        do {
-            descriptor = try mlxSmokeDescriptor(arguments: positional)
-        } catch {
-            print("MLX smoke FAILED: choose exactly one model")
-            exit(2)
-        }
+        let (descriptor, realOptions) = mlxSmokeChoices(Array(trailingArguments))
         // Unbuffered stdout: when piped to a file, progress lines must land
         // as they happen — a killed run would otherwise lose everything.
         setbuf(stdout, nil)
@@ -173,6 +154,29 @@ extension BenchMode {
                 print("MLX smoke FAILED: \(error)")
                 exit(1)
             }
+        }
+    }
+
+    /// Options are checked before any model download; a malformed one fails
+    /// instead of falling back to the newest meeting or the live library.
+    /// An optional exact token picks an evaluation-only model; the default stays 4B.
+    private static func mlxSmokeChoices(
+        _ arguments: [String]
+    ) -> (ModelDescriptor, MLXSmokeRealOptions?) {
+        let realOptions: MLXSmokeRealOptions?
+        let positional: [String]
+        do {
+            positional = try MLXSmokeRealOptions.positionalTokens(in: arguments)
+            realOptions = try MLXSmokeRealOptions.parse(arguments: arguments)
+        } catch {
+            print("MLX smoke FAILED: \(error)")
+            exit(2)
+        }
+        do {
+            return (try mlxSmokeDescriptor(arguments: positional), realOptions)
+        } catch {
+            print("MLX smoke FAILED: choose exactly one model")
+            exit(2)
         }
     }
 

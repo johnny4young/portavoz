@@ -53,7 +53,7 @@ final class LiveAssistValidationRunnerTests: XCTestCase {
         typealias Options = BenchMode.MLXSmokeRealOptions
         let database = ["--database", "/tmp/copy.sqlite"]
         let detail = try XCTUnwrap(SummaryDetail.allCases.first)
-        let cases: [([String], Options.ParseError)] = [
+        let cases: [([String], BenchMode.MLXSmokeRealOptionsError)] = [
             (["real", "--meeting", "C2B3E23F"] + database, .invalidMeetingID("C2B3E23F")),
             (["real", "--database", "--meeting"], .missingValue("--database")),
             (["real"] + SummaryDetail.allCases.map(\.rawValue) + database, .conflictingDetails),
@@ -65,7 +65,7 @@ final class LiveAssistValidationRunnerTests: XCTestCase {
         ]
         for (arguments, expected) in cases {
             XCTAssertThrowsError(try Options.parse(arguments: arguments), "\(arguments)") { error in
-                XCTAssertEqual(error as? Options.ParseError, expected)
+                XCTAssertEqual(error as? BenchMode.MLXSmokeRealOptionsError, expected)
             }
         }
         // A detail or model name inside an option value is never a choice.
