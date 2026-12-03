@@ -40,6 +40,10 @@ extension AppServices {
     }
 
     var meetingVoiceMemory: ManageMeetingVoiceMemory {
+        meetingVoiceMemory(for: .interactive)
+    }
+
+    func meetingVoiceMemory(for workload: SpeakerNamingWorkload) -> ManageMeetingVoiceMemory {
         if usesTemporaryMeetingStore, ProcessInfo.processInfo.arguments.contains(MeetingVoiceMatchFixture.argument) {
             return ManageMeetingVoiceMemory(
                 library: .local(store: store),
@@ -57,7 +61,7 @@ extension AppServices {
             memory: AppRememberedVoiceMemory(
                 gallery: voiceGallery,
                 disabled: ProcessInfo.processInfo.arguments.contains("-use-temp-store")),
-            extractor: AppMeetingVoiceprintExtractor(services: self))
+            extractor: AppMeetingVoiceprintExtractor(services: self, workload: workload))
     }
 }
 
@@ -85,9 +89,11 @@ private struct AppRememberedVoiceMemory: RememberedVoiceMemory {
 @MainActor
 private final class AppMeetingVoiceprintExtractor: MeetingVoiceprintExtracting {
     private weak var services: AppServices?
+    private let workload: SpeakerNamingWorkload
 
-    init(services: AppServices) {
+    init(services: AppServices, workload: SpeakerNamingWorkload) {
         self.services = services
+        self.workload = workload
     }
 
     func extractVoiceprints(
@@ -117,7 +123,8 @@ private final class AppMeetingVoiceprintExtractor: MeetingVoiceprintExtracting {
         }
         guard !ranges.isEmpty else { return [:] }
 
-        let runtime = try await services.acquireDiarizationRuntime()
+        try await services.waitForSpeakerNamingAdmission(workload, kind: .speakerDiarization)
+        let runtime = try await services.acquireDiarizationRuntime(workloadClass: workload.workloadClass)
         defer {
             _ = services.finishDiarizationRuntime(runtime)
             services.scheduleRecordingEnginesRelease()

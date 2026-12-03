@@ -56,7 +56,7 @@ extension AppServices {
         let temporary = usesTemporaryMeetingStore
         return NameSpeakersBeforeSummary(
             library: .local(store: store),
-            voices: AppPostCaptureVoiceMatching(memory: meetingVoiceMemory),
+            voices: AppPostCaptureVoiceMatching(memory: meetingVoiceMemory(for: .postCapture)),
             candidates: automaticNameCandidates,
             proposer: temporary ? nil : AppDeferredSpeakerNameProposer(services: self),
             proposals: store,
@@ -76,8 +76,12 @@ extension AppServices {
         return queued
     }
 
-    func makeMeetingSpeakerNameProposer(meetingID: MeetingID) -> any MeetingSpeakerNameProposing {
+    func makeMeetingSpeakerNameProposer(
+        meetingID: MeetingID,
+        workload: SpeakerNamingWorkload = .interactive
+    ) -> any MeetingSpeakerNameProposing {
         AppMeetingSpeakerNameProposer(
+            workload: workload,
             engine: summaryEngine,
             ollamaModel: ollamaModel,
             probe: .live(mlxDirectory: { [weak self] in
@@ -87,7 +91,10 @@ extension AppServices {
                 guard let self else {
                     throw SpeakerNamingSetupError.setupRequired(.mlxModelNotDownloaded)
                 }
-                return self.makeMLXSpeakerNamer(modelDirectory: directory)
+                return self.makeMLXSpeakerNamer(
+                    modelDirectory: directory,
+                    priority: workload.priority,
+                    workloadClass: workload.workloadClass)
             },
             gateway: dataEgressGateway,
             meetingID: meetingID)
@@ -125,7 +132,8 @@ struct AppSummaryRegeneration: SummaryRegenerationQueueing {
     }
 }
 
-/// Resolves the engine when the pass runs, so a model chosen after launch is used.
+/// Resolves the engine when the pass runs, so a model chosen after launch is
+/// used, at background priority once no capture is running.
 private struct AppDeferredSpeakerNameProposer: MeetingSpeakerNameProposing {
     weak var services: AppServices?
 
@@ -135,8 +143,10 @@ private struct AppDeferredSpeakerNameProposer: MeetingSpeakerNameProposing {
         attendeeCandidates: [String]
     ) async throws -> [MeetingNameProposal] {
         guard let meetingID = speakers.first?.meetingID ?? segments.first?.meetingID,
-              let proposer = await services?.makeMeetingSpeakerNameProposer(meetingID: meetingID)
+              let services
         else { return [] }
+        try await services.waitForSpeakerNamingAdmission(.postCapture, kind: .languageInference)
+        let proposer = await services.makeMeetingSpeakerNameProposer(meetingID: meetingID, workload: .postCapture)
         return try await proposer.proposeNames(
             segments: segments, speakers: speakers, attendeeCandidates: attendeeCandidates)
     }
@@ -154,6 +164,7 @@ private struct AppPostCaptureVoiceMatching: MeetingVoiceMatching {
 }
 
 private struct AppMeetingSpeakerNameProposer: MeetingSpeakerNameProposing {
+    let workload: SpeakerNamingWorkload
     let engine: SummaryEngine
     let ollamaModel: String?
     let probe: SpeakerNamingEngineProbe
@@ -169,7 +180,7 @@ private struct AppMeetingSpeakerNameProposer: MeetingSpeakerNameProposing {
         let suggestions: [NameSuggestion]
         switch try await SpeakerNamingRouter.route(engine: engine, ollamaModel: ollamaModel, probe: probe) {
         case .appleOnDevice:
-            suggestions = try await SpeakerNamer().suggestNames(
+            suggestions = try await SpeakerNamer(priority: workload.priority).suggestNames(
                 segments: segments,
                 speakers: speakers,
                 attendeeCandidates: attendeeCandidates)

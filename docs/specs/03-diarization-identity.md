@@ -299,6 +299,12 @@ Field request: remember a participant's voice across meetings to autosuggest the
      proposer runs through `SuggestMeetingSpeakerNames`; verified proposals are
      stored as `suggested` and never applied. When everyone is named, leftover
      suggestions are cleared.
+- The pass is batch work: the app composes its voice extraction and model
+  proposer as `SpeakerNamingWorkload.postCapture` (`.background` scheduler
+  priority, `postCapture` workload class), and each of those steps first waits
+  for the resource governor's admission, which holds post-capture work while a
+  capture runs. A step still waiting when its budget ends is skipped as timed
+  out. Suggest names and an opened meeting keep interactive priority.
 - Applied names go through `applyAutomaticSpeakerName` (spec 05): the rename
   and its Undo record commit together, a name the user set first is refused,
   and a name declined anywhere in the meeting is skipped, even for a speaker

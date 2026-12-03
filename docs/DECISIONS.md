@@ -24252,7 +24252,9 @@ as superseded and re-admitted against the named cast; the pass runs even
 without a summary engine, before the post-meeting action.
 
 When unnamed remote voices remain, the selected engine proposes names from the
-transcript within a time budget. Those proposals are stored per meeting and
+transcript within a time budget. The pass is post-capture batch work: it runs
+at background priority and waits for the resource governor, so it never
+competes with a live capture or with a person waiting on Suggest names. Those proposals are stored per meeting and
 shown as chips in Meeting Detail and as the first choice in Today's rename
 popover, but they are never applied without a tap. Every step is bounded and
 fails soft: a locked gallery, a missing calendar grant (automatic passes never
