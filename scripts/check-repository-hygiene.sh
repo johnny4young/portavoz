@@ -80,7 +80,7 @@ fi
 # where cfprefsd rewrites it after any cleanup; the helper keeps suites in TMPDIR.
 defaults_helper='Tests/PortavozTestSupport/IsolatedUserDefaults.swift'
 suite_argument='(^|[(,])[[:space:]]*suiteName[[:space:]]*:'
-preferences_write='setPersistentDomain[[:space:]]*\(|CFPreferencesSet[[:alnum:]]*|CFPreferences[[:alnum:]]*Synchronize'
+preferences_write='(set|remove)PersistentDomain[[:space:]]*\(|CFPreferencesSet[[:alnum:]]*|CFPreferences[[:alnum:]]*Synchronize'
 if ! grep -Eq "$suite_argument" "$defaults_helper" 2>/dev/null; then
   echo "No UserDefaults suite found in $defaults_helper; update this guard with the helper." >&2
   failures=1

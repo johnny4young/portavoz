@@ -623,8 +623,8 @@ test file has no size ceiling of its own, which is how the architecture
 ratchets reached a single 13 519-line file before D503 split them by family.
 This is a per-file readability limit, not a bound on the combined class or proof
 of behavioral coverage.
-The script also fails any `suiteName:` argument, `setPersistentDomain(` call,
-`CFPreferencesSet*` write or `CFPreferences*Synchronize` call under `Tests/` outside
+The script also fails any `suiteName:` argument, `setPersistentDomain(` or
+`removePersistentDomain(` call, `CFPreferencesSet*` write or `CFPreferences*Synchronize` call under `Tests/` outside
 `Tests/PortavozTestSupport/IsolatedUserDefaults.swift`, and fails when that helper
 no longer contains a suite. Each raw UUID-named suite left a `<suite>.plist` in
 `~/Library/Preferences`, even after `removePersistentDomain`.

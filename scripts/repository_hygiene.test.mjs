@@ -48,6 +48,7 @@ for (const [name, source] of [
   ['an init suite', 'let d: UserDefaults? = .init(suiteName: name)\n'],
   ['a wrapped suite', 'let d = UserDefaults(\n    suiteName: name)\n'],
   ['a persistent-domain write', 'defaults.setPersistentDomain([:], forName: "com.example")\n'],
+  ['a persistent-domain removal', 'defaults.removePersistentDomain(forName: "com.example")\n'],
   ['a CFPreferences value write', 'CFPreferencesSetAppValue(key, value, app)\n'],
   ['a CFPreferences synchronize', '_ = CFPreferencesAppSynchronize(app)\n'],
 ]) test(`repository hygiene rejects ${name} outside the isolated-defaults helper`, () => {
