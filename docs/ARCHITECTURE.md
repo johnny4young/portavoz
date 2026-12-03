@@ -1600,8 +1600,10 @@ a tombstoned root visible again.
 
 The current schema version is 68. Version 68 adds `speakerNameProposal`, one
 row per meeting speaker for names applied after capture or suggested,
-validated against the current cast when read, and `speakerNameDeclined`, the
-names undone or dismissed per meeting, which outlive re-diarized speaker IDs. Version 67 adds optional action-item metadata
+validated against the current cast when read; `speakerNameDeclined`, the
+names undone or dismissed per meeting, which outlive re-diarized speaker IDs;
+and `speakerNamingPass`, the transcript revision the last finished naming pass
+saw, so the summary job resumes a pass a quit interrupted. Version 67 adds optional action-item metadata
 (`ownerHint`, `deadlineText`, `suggestedDueDate`) and analytical section bullet
 evidence (`summarySectionEvidence`, `summarySectionEvidenceSegment`) without
 modifying existing rows or conflating analytical citations with typed decision

@@ -299,6 +299,13 @@ Field request: remember a participant's voice across meetings to autosuggest the
      proposer runs through `SuggestMeetingSpeakerNames`; verified proposals are
      stored as `suggested` and never applied. When everyone is named, leftover
      suggestions are cleared.
+- **Resume:** a pass that reaches its end records the transcript revision it
+  read (`speakerNamingPass`, spec 05); a cancelled pass records nothing. The
+  summary job calls `resumeSpeakerNamingIfPending` before it reads the cast,
+  so a quit or crash between diarization and the summary still names the
+  speakers first, and the rename supersedes that summary job as usual. Without
+  a summary engine there is no summary job to resume from; an opened `ready`
+  meeting then gets the no-model chips instead.
 - The pass is batch work: the app composes its voice extraction and model
   proposer as `SpeakerNamingWorkload.postCapture` (`.background` scheduler
   priority, `postCapture` workload class), and each of those steps first waits

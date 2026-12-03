@@ -338,6 +338,43 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertEqual(jobs.map(\.state), [.succeeded, .succeeded, .succeeded])
     }
 
+    func testAQuitBeforeNamingFinishedIsResumedBeforeTheSummary() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        let turns = [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)]
+        // The app quits after diarization publishes, before naming or the summary ran.
+        let quitting = WorkflowCapabilitiesFake(
+            provider: PostCaptureSummaryProviderSelection(
+                provider: CancelledSummaryProvider(), providerID: "durable-test",
+                modelID: "test-model", modelRevision: nil),
+            turns: turns)
+        _ = await ProcessPostCaptureJobs(
+            store: store, capabilities: quitting, heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow }
+        ).execute(.init(owner: "first-launch"))
+        let provider = RecordingSummaryProvider(providerID: "durable-test")
+        let relaunched = WorkflowCapabilitiesFake(
+            provider: PostCaptureSummaryProviderSelection(
+                provider: provider, providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+            turns: turns)
+        let naming = NameSpeakersBeforeSummary(
+            library: .local(store: store), voices: nil,
+            candidates: OneOnOneCalendarFake(), proposer: nil, proposals: store,
+            ownerName: { nil }, now: { processPostCaptureNow })
+
+        let result = await ProcessPostCaptureJobs(
+            store: store, capabilities: relaunched, naming: naming,
+            heartbeatInterval: .seconds(3_600), now: { processPostCaptureNow }
+        ).execute(.init(owner: "second-launch"))
+
+        XCTAssertTrue(result.issues.isEmpty)
+        let requests = await provider.requests()
+        XCTAssertEqual(requests.last?.speakers.compactMap(\.displayName), ["Ana"])
+        let revision = try await store.postCaptureDetail(fixture.meeting.id)?.meeting.transcriptRevision
+        let marked = try await store.speakerNamingPassRevision(for: fixture.meeting.id)
+        XCTAssertEqual(marked, revision)
+    }
+
     func testWithoutASummaryNamingStillRunsBeforeThePostMeetingAction() async throws {
         let fixture = Fixture(now: now)
         let store = try await realStoreAwaitingDiarization(fixture)
@@ -1220,6 +1257,8 @@ private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
         }
     }
 
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID, transcriptRevision: Int) async {}
+
     func observations() -> [Observation] { observed }
 }
 
@@ -1278,4 +1317,10 @@ private actor EventRecorder {
     }
 
     func snapshot() -> [PostCaptureProcessingEvent] { events }
+}
+
+private struct OneOnOneCalendarFake: MeetingNameCandidateProviding {
+    func candidates(around date: Date) async -> MeetingNameCandidates {
+        MeetingNameCandidates(events: [["Ana"]])
+    }
 }

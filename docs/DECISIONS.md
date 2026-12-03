@@ -24251,6 +24251,9 @@ changes the predicted summary fingerprint, so the enqueued summary is cancelled
 as superseded and re-admitted against the named cast; the pass runs even
 without a summary engine, before the post-meeting action.
 
+A finished pass records the transcript revision it saw; the summary job
+resumes a pass that a quit or crash interrupted before it reads the cast.
+
 When unnamed remote voices remain, the selected engine proposes names from the
 transcript within a time budget. The pass is post-capture batch work: it runs
 at background priority and waits for the resource governor, so it never

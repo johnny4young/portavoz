@@ -154,6 +154,20 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertTrue(again.applied.isEmpty)
     }
 
+    func testAFinishedPassIsNotRunAgainForTheSameTranscript() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil, nil])
+        let voices = VoiceMatchesFake()
+        let naming = fixture.naming(voices: voices)
+        _ = await naming.execute(fixture.meeting.id)
+        let revision = fixture.meeting.transcriptRevision
+
+        await naming.resumeSpeakerNamingIfPending(fixture.meeting.id, transcriptRevision: revision)
+        await naming.resumeSpeakerNamingIfPending(fixture.meeting.id, transcriptRevision: revision + 1)
+
+        let calls = await voices.calls
+        XCTAssertEqual(calls, 2, "only a transcript no pass has seen is named again")
+    }
+
     func testModelSuggestionsForWhoRemainsAreStoredButNeverApplied() async throws {
         let fixture = try await NamingFixture.make(
             remote: [nil, nil], lines: ["S1": "Hola, soy Carolina."])
