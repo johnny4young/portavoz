@@ -149,15 +149,16 @@ public enum PromptFactory {
         let openQuestionSections = sectionNames(recipe.openQuestionSectionIndexes, of: recipe)
         var rule =
             "A decision is only what the participants agreed on or settled; name who decided "
-            + "when the material says so. A proposal, suggestion, debate, or something a speaker "
-            + "wants or plans to do is not a decision unless the material shows it was accepted, "
-            + "so never phrase a decision bullet as a proposal, suggestion, or debate; "
-            + "keep it out of " + decisionSections.joined(separator: ", ")
+            + "when the material says so. A proposal, suggestion, or debate is not a decision "
+            + "unless the material shows it was accepted, so never phrase a decision bullet as "
+            + "a proposal, suggestion, or debate; keep it out of "
+            + decisionSections.joined(separator: ", ")
         if !openQuestionSections.isEmpty {
-            rule += " and, while it stays unresolved, put it under "
-                + openQuestionSections.joined(separator: ", ")
+            rule += ", and put it under " + openQuestionSections.joined(separator: ", ")
+                + " only while it stays unresolved"
         }
-        return rule + "."
+        return rule + ". A plan or commitment someone takes on is an action item, "
+            + "never a decision or an open question."
     }
 
     private static func sectionNames(_ indexes: [Int], of recipe: Recipe) -> [String] {

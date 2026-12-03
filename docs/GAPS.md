@@ -162,6 +162,17 @@ D595 translates row by row with Apple's installed languages. Translation quality
 of conversational meeting speech, the time a long meeting takes, and how often
 language detection leaves short mixed rows untranslated remain field validation.
 
+### Decision recall on long local summaries
+
+The agreed-only decision rule lives in the final summary pass. Map-phase notes
+for meetings longer than the local context still compress without it. On a
+three-hour meeting, the 4B model then kept fewer decisions: two per run, against
+three to five before the rule. The 35B model kept six to eight, against thirteen
+before, four of which were not decisions. A first try that also told the notes to
+mark proposals made the 4B file a proposal as a decision again. Whether notes
+can mark agreement and recover recall without bringing proposals back needs
+runs on more long meetings.
+
 ### Queued audio imports across a restart or remount
 
 Before copying, a queued import compares the source's `fileResourceIdentifier`

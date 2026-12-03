@@ -187,14 +187,17 @@ typed links with fresh claim IDs; Storage owns revision validation/stamping.
 index 0, Planning index 1, 1:1, Retrospective, Design / ADR and Weekly Sync
 index 2, and Client / Sales index 3. Standup, Interview, Discovery, Postmortem,
 and custom structures classify none; headings are never inferred across
-languages. For every classified recipe, `PromptFactory.summaryInstructions`
-defines a decision as only what the participants agreed on or settled (naming
-who decided when the material says so) and keeps proposals, suggestions,
-debates and stated wishes or plans out of the decision sections; while they
-stay unresolved they go under the section `Recipe.openQuestionSectionIndexes`
-names (General index 2, Design / ADR and Weekly Sync index 3), and other
-recipes simply leave them out. The rule names no keywords, so it reads the
-same for any output language. A provider result
+languages. For every built-in recipe with a decision section,
+`PromptFactory.summaryInstructions` defines a decision as only what the
+participants agreed on or settled (naming who decided when the material says
+so) and keeps proposals, suggestions and debates out of the decision sections.
+Only while they stay unresolved do they go under the section
+`Recipe.openQuestionSectionIndexes` names (General index 2, Design / ADR and
+Weekly Sync index 3); recipes without that section leave them out. A plan or
+commitment someone takes on stays an action item, never a decision or an open
+question. Custom structures get no rule, because their headings are never
+classified. The rule names no keywords, so it reads the same for any output
+language. Map-phase notes for long meetings are unchanged (see GAPS). A provider result
 must contain exactly the recipe's section count, and a classified section must
 contain exactly one evidence array per bullet. `StructuredSummary` then maps
 only exact request-local E-tags to the rendered nonempty section/bullet
