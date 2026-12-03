@@ -713,8 +713,11 @@ a packaging cause from a paraphrased alert.
 `dist/dsym/Portavoz-<version>-<build>.app.dSYM` is the only way to symbolicate
 crash reports from that build; rebuilding the same commit yields another UUID.
 Copy it off the machine right after publishing. The author keeps one folder per
-release in iCloud Drive, `Portavoz/Símbolos de crash (dSYM)/<version> — build
-<build>/`, holding the dSYM and an `info.txt` with the version, build, full
+release in iCloud Drive, under this path:
+
+`Portavoz/Símbolos de crash (dSYM)/<version> — build <build>/`
+
+Each folder holds the dSYM and an `info.txt` with the version, build, full
 commit and tag, the arm64 UUID (`dwarfdump --uuid <dSYM>`) and the release URL.
 When the release was built in a worktree, also copy the dSYM into the main
 checkout's ignored `dist/dsym/` before removing the worktree.
