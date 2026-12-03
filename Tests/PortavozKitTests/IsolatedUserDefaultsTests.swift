@@ -72,6 +72,14 @@ final class IsolatedUserDefaultsTests: XCTestCase {
                        ["\(prefix)fresh.plist", "unrelated.plist"])
     }
 
+    func testTakingASwiftTestingSuiteFromXCTestFailsTheTest() throws {
+        var taken: IsolatedUserDefaults?
+        XCTExpectFailure("forCurrentTest() needs the .isolatedUserDefaults trait") {
+            taken = IsolatedUserDefaults.forCurrentTest()
+        }
+        try XCTUnwrap(taken).remove()
+    }
+
     private func persist(_ isolated: IsolatedUserDefaults) throws -> URL {
         isolated.defaults.set(true, forKey: "probe")
         isolated.defaults.synchronize()
@@ -99,5 +107,17 @@ struct IsolatedUserDefaultsScopeTests {
         }
         let file = try #require(created.file.withLock { $0 })
         #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test(.isolatedUserDefaults) func theTraitScopesEverySuiteItsTestTakes() {
+        let isolated = IsolatedUserDefaults.forCurrentTest()
+        let registered = IsolatedUserDefaultsScope.current?.suites.withLock { $0.map(\.suiteName) }
+        #expect(registered == [isolated.suiteName])
+    }
+
+    @Test func takingASuiteWithoutTheTraitIsAnIssue() throws {
+        var taken: IsolatedUserDefaults?
+        withKnownIssue { taken = IsolatedUserDefaults.forCurrentTest() }
+        try #require(taken).remove()
     }
 }

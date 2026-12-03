@@ -77,13 +77,24 @@ struct IsolatedUserDefaults: @unchecked Sendable {
         return removed.sorted()
     }
 
-    /// The suite for the running Swift Testing test, removed when it ends.
-    static func forCurrentTest(sourceLocation: SourceLocation = #_sourceLocation) -> IsolatedUserDefaults {
+    /// The suite for the running Swift Testing test, removed when it ends. Without the
+    /// trait it fails the calling test in either framework; the stale sweep removes it later.
+    static func forCurrentTest(
+        sourceLocation: SourceLocation = #_sourceLocation,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> IsolatedUserDefaults {
         let suite = IsolatedUserDefaults()
         if let registry = IsolatedUserDefaultsScope.current {
             registry.suites.withLock { $0.append(suite) }
+            return suite
+        }
+        let message = "Add .isolatedUserDefaults to the suite so its defaults are removed"
+        if Test.current != nil {
+            Issue.record(Comment(rawValue: message), sourceLocation: sourceLocation)
         } else {
-            Issue.record("Add .isolatedUserDefaults to the suite so its defaults are removed", sourceLocation: sourceLocation)
+            // Swift Testing drops an issue recorded outside its own tests.
+            XCTFail(message, file: file, line: line)
         }
         return suite
     }
@@ -100,9 +111,9 @@ extension XCTestCase {
 
 /// Removes every suite a Swift Testing test took from `forCurrentTest()`.
 struct IsolatedUserDefaultsScope: SuiteTrait, TestTrait, TestScoping {
-    @TaskLocal fileprivate static var current: Registry?
+    @TaskLocal static var current: Registry?
 
-    fileprivate final class Registry: Sendable {
+    final class Registry: Sendable {
         let suites = Mutex<[IsolatedUserDefaults]>([])
     }
 
