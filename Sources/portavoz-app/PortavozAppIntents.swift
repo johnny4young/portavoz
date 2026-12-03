@@ -84,7 +84,7 @@ enum PortavozAppEntityCatalogLaunch {
         case unavailable
     }
 
-    static let waitLimit: Duration = .seconds(10)
+    nonisolated static let waitLimit: Duration = .seconds(10)
     private static var state = State.opening
     private static var waiters: [UUID: CheckedContinuation<(any PortavozAppEntityCatalog)?, Never>] = [:]
 
