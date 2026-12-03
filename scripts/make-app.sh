@@ -65,6 +65,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# A release must ship the MLX metallib (see below); resolving it first fails a
+# host without the Metal Toolchain in seconds instead of after the full build.
+MLX_BUNDLE=""
+if [[ "$CONFIG" == release ]] && ! MLX_BUNDLE="$(scripts/build-mlx-metallib.sh)"; then
+  echo "error: a release needs a valid MLX metallib; fix the error above and rebuild." >&2
+  exit 69
+fi
+
 echo "Building portavoz-app ($CONFIG, version $VERSION build $BUILD)…"
 # Each Xcode picks its own default build system; Xcode 27's Swift Build
 # compiles mlx-swift's Metal sources and misses the separately installed Metal
@@ -154,15 +162,14 @@ cp -R "$QUESTION_BUNDLE" "$APP/Contents/Resources/"
 # MLX Metal kernels (D32): SwiftPM cannot compile Metal shaders, so the
 # compiled metallib comes from a cached one-time xcodebuild pass. Without
 # the bundle inside Resources the embedded summarizer cannot initialize
-# Metal at runtime. A release refuses to ship without a valid metallib; a debug
-# build continues with only the Built-in engine unavailable.
-if MLX_BUNDLE="$(scripts/build-mlx-metallib.sh)"; then
-  cp -R "$MLX_BUNDLE" "$APP/Contents/Resources/"
-elif [[ "$CONFIG" == release ]]; then
-  echo "error: a release needs a valid MLX metallib; fix the error above and rebuild." >&2
-  exit 69
-else
+# Metal at runtime. A debug build continues without it, with only the Built-in
+# engine unavailable; a release resolved it before building.
+if [[ -z "$MLX_BUNDLE" ]] && ! MLX_BUNDLE="$(scripts/build-mlx-metallib.sh)"; then
   echo "warning: shipping without the MLX metallib — Built-in engine disabled." >&2
+  MLX_BUNDLE=""
+fi
+if [[ -n "$MLX_BUNDLE" ]]; then
+  cp -R "$MLX_BUNDLE" "$APP/Contents/Resources/"
 fi
 
 # Display serif (SIL OFL 1.1): both faces and the licence travel together;
