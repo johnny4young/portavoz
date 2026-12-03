@@ -43,6 +43,8 @@ public struct MLXSummaryProfile: Identifiable, Equatable, Sendable {
 
 // swiftlint:disable line_length
 extension ModelCatalog {
+    // A new architecture's precompiled Metal kernels belong in REQUIRED_KERNELS
+    // (scripts/build-mlx-metallib.sh), which fails a release that lacks them.
     /// Four user-selectable embedded MLX summary profiles covering 8 GB to 32+ GB Macs.
     public static let mlxSummaryProfiles: [MLXSummaryProfile] = [
         MLXSummaryProfile(
