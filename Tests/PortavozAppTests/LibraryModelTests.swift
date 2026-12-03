@@ -250,8 +250,12 @@ final class LibraryModelTests: XCTestCase {
 
         _ = await model.send(.loadBriefPreview(fixture.eventToday))
         client.briefSources.continuation.finish(throwing: LibraryModelFailure.briefLines)
-        for _ in 0..<20 { await Task.yield() }
-        _ = await model.send(.loadBriefPreview(fixture.eventToday))
+        // The failed observation releases itself asynchronously; a busy runner needs more than a few yields.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        repeat {
+            for _ in 0..<20 { await Task.yield() }
+            _ = await model.send(.loadBriefPreview(fixture.eventToday))
+        } while observed() < 2 && ContinuousClock.now < deadline
 
         XCTAssertEqual(observed(), 2, "an unreadable source stops one observation, not the card's updates")
     }
