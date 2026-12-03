@@ -2454,7 +2454,9 @@ one voice per name, so the name also stands for the remembered voice.
   carries a name, renames by compare-and-swap on the unnamed label, and
   upserts the `applied` row. A name never lands without its Undo.
 - `undoAutomaticSpeakerName` deletes the `applied` row, clears the name only
-  while the speaker still shows it, and declines the name, in one transaction.
+  while the speaker still shows it, declines the name and applies the caller's
+  rewrite to the current summary (a new snapshot on the original run), in one
+  transaction.
 - `replaceSpeakerNameSuggestions` replaces the meeting's `suggested` rows in
   one transaction, skipping a speaker with an `applied` row, a speaker no
   longer live, and any name declined in the meeting.

@@ -160,6 +160,22 @@ final class SpeakerNameProposalTests: XCTestCase {
         XCTAssertEqual(declined, ["Ana"])
     }
 
+    func testUndoCarriesTheLabelIntoTheSummaryInItsOwnTransaction() async throws {
+        let fixture = try await ProposalFixture.make(summary: "Ana opened the budget review.")
+        let s1 = fixture.speakers[0]
+        try await apply(proposal(s1, "Ana", .voice, .applied), in: fixture)
+
+        // A separate summary write that never lands must not be what Undo relies on.
+        let outcome = try await ResolveAutomaticSpeakerName(
+            library: .local(store: fixture.store), summaries: UnreachableRewriteStore(), proposals: fixture.store
+        ).execute(.init(meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
+
+        guard case .updated = outcome else { return XCTFail("\(outcome)") }
+        let undone = try await fixture.detail()
+        XCTAssertNil(undone.speakers.first { $0.id == s1.id }?.displayName)
+        XCTAssertEqual(undone.summary?.markdown, "S1 opened the budget review.")
+    }
+
     func testUndoReplacesTheNameNextToAnyWordButAKnownLongerName() async throws {
         let fixture = try await ProposalFixture.make(
             summary: "Según Ana, thanks Ana. Email Ana the deck. Ana PR #12. Ana Lucía agreed.")
@@ -300,5 +316,14 @@ private struct InviteesFake: MeetingNameCandidateProviding {
 
     func candidates(around date: Date) async -> MeetingNameCandidates {
         MeetingNameCandidates(events: names.isEmpty ? [] : [names])
+    }
+}
+
+private struct UnreachableRewriteStore: SummaryRewriteStore {
+    func rewriteCurrentSummary(
+        meetingID: MeetingID,
+        _ rewrite: @escaping @Sendable (SummaryDraft) -> SummaryDraft?
+    ) async throws -> Int? {
+        throw CancellationError()
     }
 }

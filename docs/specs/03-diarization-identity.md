@@ -325,8 +325,9 @@ Field request: remember a participant's voice across meetings to autosuggest the
   re-diarization minted later. The owner's name is refused before the write.
   A second run applies nothing new.
 - **`ResolveAutomaticSpeakerName`:** Keep removes the record. Undo clears the
-  name and declines it in one transaction, then carries the summary back from
-  name to label. An occurrence is left alone only inside a known longer name,
+  name, declines it and carries the summary text back from name to label in
+  one transaction, so a crash never leaves the name in the summary with its
+  Undo gone. An occurrence is left alone only inside a known longer name,
   another speaker's display name or a calendar invitee's full name in that
   meeting ("Ana María" keeps "María"); "Thanks María" or "Según María" is
   replaced. When the name is part of such a longer name and a summary

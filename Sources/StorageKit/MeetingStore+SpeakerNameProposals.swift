@@ -14,8 +14,9 @@ public enum AutomaticSpeakerNameWrite: Sendable {
 
 /// What one Undo of an automatic name found inside its transaction.
 public enum AutomaticSpeakerNameUndo: Sendable {
-    /// The label is back and the name is declined for the meeting.
-    case undone(SpeakerNameProposal)
+    /// The label is back and the name is declined for the meeting; the
+    /// summary version the same transaction wrote, if any.
+    case undone(SpeakerNameProposal, summaryVersion: Int?)
     /// Nothing named this speaker automatically, or it was already resolved.
     case nothingToUndo
     /// The speaker no longer shows the applied name; its stale Undo is gone.
@@ -76,12 +77,14 @@ extension MeetingStore {
         }
     }
 
-    /// Clears an automatic name while the speaker still shows it, and declines
-    /// that name for the meeting, in one transaction.
+    /// Clears an automatic name while the speaker still shows it, declines
+    /// that name for the meeting and applies `summaryRewrite` to the current
+    /// summary, in one transaction: a crash never splits the label from the summary.
     public func undoAutomaticSpeakerName(
         meetingID: MeetingID,
         speakerID: SpeakerID,
-        at timestamp: Date = Date()
+        at timestamp: Date = Date(),
+        summaryRewrite: (@Sendable (SummaryDraft, SpeakerNameProposal) -> SummaryDraft?)? = nil
     ) async throws -> AutomaticSpeakerNameUndo {
         try await database.write { db in
             guard let applied = try Self.proposal(meetingID: meetingID, speakerID: speakerID, db: db),
@@ -93,7 +96,10 @@ extension MeetingStore {
                 expectedDisplayName: applied.name, to: nil, db: db)
             guard case .renamed = write else { return .changed }
             try Self.decline(applied, at: timestamp, db: db)
-            return .undone(applied)
+            let version = try summaryRewrite.flatMap { rewrite in
+                try Self.rewriteCurrentSummary(meetingID: meetingID, in: db) { rewrite($0, applied) }
+            }
+            return .undone(applied, summaryVersion: version)
         }
     }
 

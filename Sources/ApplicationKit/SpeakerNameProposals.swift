@@ -11,7 +11,8 @@ public protocol SpeakerNameProposalStore: Sendable {
     func undoAutomaticSpeakerName(
         meetingID: MeetingID,
         speakerID: SpeakerID,
-        at timestamp: Date
+        at timestamp: Date,
+        summaryRewrite: (@Sendable (SummaryDraft, SpeakerNameProposal) -> SummaryDraft?)?
     ) async throws -> AutomaticSpeakerNameUndo
     func replaceSpeakerNameSuggestions(
         _ suggestions: [SpeakerNameProposal],
@@ -127,10 +128,10 @@ public enum ResolveAutomaticSpeakerNameError: Error, Equatable, LocalizedError, 
 }
 
 /// Keeps or undoes one name applied without a tap. Undo clears the name only
-/// while the speaker still carries it and declines it for the meeting in the
-/// same transaction, then carries the label back into the summary. A name
-/// that is part of a longer name in the meeting cannot be told apart in the
-/// text, so the summary is written again instead.
+/// while the speaker still carries it, declines it for the meeting and carries
+/// the label back into the summary text in one transaction. A name that is
+/// part of a longer name in the meeting cannot be told apart in the text, so
+/// the summary is written again instead.
 public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
     private let library: QueryMeetingLibrary
     private let summaries: any SummaryRewriteStore
@@ -185,28 +186,40 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
         guard let detail = try await library.detail(request.meetingID) else {
             throw ResolveAutomaticSpeakerNameError.meetingNotFound
         }
-        let applied: SpeakerNameProposal
-        switch try await proposals.undoAutomaticSpeakerName(
-            meetingID: request.meetingID, speakerID: request.speakerID, at: now()) {
-        case .undone(let proposal): applied = proposal
-        case .nothingToUndo: throw ResolveAutomaticSpeakerNameError.nothingToUndo
-        case .changed: throw ResolveAutomaticSpeakerNameError.speakerChanged
-        }
-        let longerNames = await longerNames(containing: applied, in: detail)
+        guard let pending = try await proposals.speakerNameProposals(for: request.meetingID).first(where: {
+            $0.speakerID == request.speakerID && $0.state == .applied
+        }) else { throw ResolveAutomaticSpeakerNameError.nothingToUndo }
+        let longerNames = await longerNames(containing: pending, in: detail)
         if detail.summary != nil, !longerNames.isEmpty, let regeneration {
+            _ = try await clear(request, summaryRewrite: nil)
             do {
-                if try await regeneration.requeueSummary(for: applied.meetingID) { return .regenerating }
+                if try await regeneration.requeueSummary(for: request.meetingID) { return .regenerating }
+                // Nothing can write it again: carry the label into the text instead.
+                let version = try await ApplySpeakerRenameToSummary(store: summaries).execute(
+                    meetingID: request.meetingID, from: pending.name, to: pending.speakerLabel,
+                    sparing: longerNames)
+                return version.map { .updated(version: $0) } ?? .unchanged
             } catch {
                 return .failed
             }
         }
-        do {
-            let version = try await ApplySpeakerRenameToSummary(store: summaries).execute(
-                meetingID: applied.meetingID, from: applied.name, to: applied.speakerLabel,
-                sparing: longerNames)
-            return version.map { .updated(version: $0) } ?? .unchanged
-        } catch {
-            return .failed
+        let version = try await clear(request) { draft, applied in
+            SummarySpeakerRename.renamed(draft, from: applied.name, to: applied.speakerLabel, sparing: longerNames)
+        }
+        return version.map { .updated(version: $0) } ?? .unchanged
+    }
+
+    /// The name, its decline and the summary text change in one transaction.
+    private func clear(
+        _ request: ResolveAutomaticSpeakerNameRequest,
+        summaryRewrite: (@Sendable (SummaryDraft, SpeakerNameProposal) -> SummaryDraft?)?
+    ) async throws -> Int? {
+        switch try await proposals.undoAutomaticSpeakerName(
+            meetingID: request.meetingID, speakerID: request.speakerID, at: now(),
+            summaryRewrite: summaryRewrite) {
+        case .undone(_, let version): version
+        case .nothingToUndo: throw ResolveAutomaticSpeakerNameError.nothingToUndo
+        case .changed: throw ResolveAutomaticSpeakerNameError.speakerChanged
         }
     }
 
