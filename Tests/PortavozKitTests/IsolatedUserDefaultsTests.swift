@@ -50,6 +50,28 @@ final class IsolatedUserDefaultsTests: XCTestCase {
         created.file.withLock { $0 = file }
     }
 
+    func testSweepDeletesOnlySuitePlistsOlderThanTheStaleAge() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "isolated-defaults-sweep-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        func write(_ name: String, age: TimeInterval) throws {
+            let file = folder.appending(path: name)
+            try Data().write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: now - age], ofItemAtPath: file.path)
+        }
+        let prefix = IsolatedUserDefaults.suitePrefix
+        let stale = IsolatedUserDefaults.staleAge + 1
+        try write("\(prefix)stale.plist", age: stale)
+        try write("\(prefix)fresh.plist", age: IsolatedUserDefaults.staleAge - 1)
+        try write("unrelated.plist", age: stale)
+
+        XCTAssertEqual(IsolatedUserDefaults.sweepStale(in: folder, now: now), ["\(prefix)stale.plist"])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(),
+                       ["\(prefix)fresh.plist", "unrelated.plist"])
+    }
+
     private func persist(_ isolated: IsolatedUserDefaults) throws -> URL {
         isolated.defaults.set(true, forKey: "probe")
         isolated.defaults.synchronize()

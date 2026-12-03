@@ -13,6 +13,11 @@ struct IsolatedUserDefaults: @unchecked Sendable {
     static let directory = FileManager.default.temporaryDirectory
         .appending(path: "app.portavoz.tests.defaults", directoryHint: .isDirectory)
     static let suitePrefix = "app.portavoz.tests.defaults."
+    /// No test runs this long, so an older suite plist outlived its test.
+    static let staleAge: TimeInterval = 60 * 60
+
+    // An object that writes after teardown recreates its plist, so each process sweeps once.
+    private static let sweptStaleSuites: Void = { sweepStale(in: directory, now: Date()) }()
 
     let suiteName: String
     let defaults: UserDefaults
@@ -23,6 +28,7 @@ struct IsolatedUserDefaults: @unchecked Sendable {
         } catch {
             preconditionFailure("Cannot create \(Self.directory.path): \(error)")
         }
+        _ = Self.sweptStaleSuites
         suiteName = Self.directory.appending(path: Self.suitePrefix + UUID().uuidString).path
         guard let defaults = UserDefaults(suiteName: suiteName) else {
             preconditionFailure("UserDefaults rejected the test suite \(suiteName)")
@@ -51,6 +57,24 @@ struct IsolatedUserDefaults: @unchecked Sendable {
         } catch let error as CocoaError where error.code == .fileNoSuchFile {
             // Nothing was ever persisted for this suite.
         }
+    }
+
+    /// Deletes suite plists last modified more than `maxAge` before `now`; best effort,
+    /// since a parallel process may sweep the same file first.
+    @discardableResult
+    static func sweepStale(in directory: URL, now: Date, maxAge: TimeInterval = staleAge) -> [String] {
+        let key = URLResourceKey.contentModificationDateKey
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [key])) ?? []
+        var removed: [String] = []
+        for file in files where file.lastPathComponent.hasPrefix(suitePrefix) {
+            guard let modified = try? file.resourceValues(forKeys: [key]).contentModificationDate,
+                  now.timeIntervalSince(modified) > maxAge,
+                  (try? FileManager.default.removeItem(at: file)) != nil
+            else { continue }
+            removed.append(file.lastPathComponent)
+        }
+        return removed.sorted()
     }
 
     /// The suite for the running Swift Testing test, removed when it ends.
