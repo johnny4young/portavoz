@@ -13,7 +13,7 @@ final class IsolatedUserDefaultsTests: XCTestCase {
         try isolated.remove()
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
-        // An emptied domain would make cfprefsd write the plist back seconds later.
+        // Emptying the domain made cfprefsd rewrite Preferences-named plists seconds later.
         XCTAssertTrue(isolated.reopen().bool(forKey: "probe"))
     }
 

@@ -30,7 +30,8 @@ struct IsolatedUserDefaults: @unchecked Sendable {
         self.defaults = defaults
     }
 
-    /// A separate instance over the same suite, as a relaunched process reads it.
+    /// A second in-process instance over the same suite. It shares the cached
+    /// domain rather than re-reading disk the way a relaunched process would.
     func reopen() -> UserDefaults {
         guard let defaults = UserDefaults(suiteName: suiteName) else {
             preconditionFailure("UserDefaults rejected the test suite \(suiteName)")
@@ -41,8 +42,8 @@ struct IsolatedUserDefaults: @unchecked Sendable {
     /// Where cfprefsd persists an absolute suite name.
     var plistFile: URL { URL(filePath: suiteName + ".plist") }
 
-    /// Deletes the plist without emptying the domain: cfprefsd writes an emptied
-    /// domain back as an empty plist seconds later, after any delete.
+    /// Deletes the plist without emptying the domain. For a Preferences-named suite,
+    /// cfprefsd wrote an emptied domain back as an empty plist seconds after any delete.
     func remove() throws {
         defaults.synchronize()
         do {

@@ -623,7 +623,7 @@ test file has no size ceiling of its own, which is how the architecture
 ratchets reached a single 13 519-line file before D503 split them by family.
 This is a per-file readability limit, not a bound on the combined class or proof
 of behavioral coverage.
-It also fails any `suiteName:` argument under `Tests/` outside
+The script also fails any `suiteName:` argument under `Tests/` outside
 `Tests/PortavozTestSupport/IsolatedUserDefaults.swift`, and fails when that helper
 no longer contains one. Each raw UUID-named suite left a `<suite>.plist` in
 `~/Library/Preferences`, even after `removePersistentDomain`.
@@ -731,9 +731,9 @@ Swift Testing suites carry `.isolatedUserDefaults` and call `forCurrentTest()`.
 Each suite name is an absolute path under
 `$TMPDIR/app.portavoz.tests.defaults/`, so cfprefsd writes its plist there and never
 in `~/Library/Preferences`; cfprefsd rewrites cached domains seconds after a test,
-or its process, ends, which no delete in Preferences can outrun. Removal synchronizes
-and deletes that plist without emptying the domain, because an emptied domain comes
-back as an empty plist about 4 to 10 seconds later.
+or its process, ends, which no delete in Preferences can outrun, and there an emptied
+domain came back as an empty plist about 4 to 10 seconds later. Removal synchronizes
+and deletes the temporary plist without emptying the domain.
 The native build system joins both modules in one XCTest bundle,
 while SwiftBuild produces one for each, and the pool resolves the bundle by module.
 
