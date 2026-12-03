@@ -1,3 +1,4 @@
+import ApplicationKit
 import PortavozCore
 import XCTest
 @testable import portavoz_app
@@ -14,6 +15,16 @@ final class SpeakerNamingWorkloadTests: XCTestCase {
             }
             XCTAssertTrue(workload.mayStart(kind, captureState: .inactive), "\(kind)")
         }
+    }
+
+    func testOnlyAStepTheGovernorHoldsCountsAsDeferred() {
+        let workload = SpeakerNamingWorkload.postCapture
+
+        for stage in [AutomaticSpeakerNamingReport.Stage.voice, .model] {
+            XCTAssertTrue(workload.isDeferred(stage, captureState: .active), "\(stage)")
+            XCTAssertFalse(workload.isDeferred(stage, captureState: .inactive), "\(stage)")
+        }
+        XCTAssertFalse(workload.isDeferred(.calendar, captureState: .active))
     }
 
     func testSuggestNamesKeepsInteractivePriority() {

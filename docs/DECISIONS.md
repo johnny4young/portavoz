@@ -24255,7 +24255,10 @@ Publishing a diarization writes a "naming pending" marker in the same
 transaction, and a finished pass deletes it. The summary job resumes a pass
 only while that marker exists, so a quit or crash before the summary still
 names the cast, while a meeting diarized before this feature, which has no
-marker, is never named by a retried summary and gets chips only.
+marker, is never named by a retried summary and gets chips only. A pass whose
+voice or model step the resource governor held back past its deadline (a
+back-to-back capture) keeps the marker, so the summary's resume tries again;
+after three such passes it settles and the rest stay chips.
 
 A summary written with names that changed meanwhile is replaced by the current
 cast's, which may revive a job an earlier cast already ran; that bypasses the

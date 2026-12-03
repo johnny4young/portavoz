@@ -1,9 +1,9 @@
 import Foundation
 import PortavozCore
-import StorageKit
 import XCTest
 
 @testable import ApplicationKit
+@testable import StorageKit
 
 final class NameSpeakersBeforeSummaryTests: XCTestCase {
     private static let now = Date(timeIntervalSince1970: 1_784_337_600)
@@ -167,6 +167,43 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertNil(s1Name, "an older meeting gets chips, never an automatic name")
     }
 
+    func testAPassTheGovernorHeldBackStaysOwedForAFewTries() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil])
+        try await fixture.owePass()
+        let held = VoiceMatchesFake([Self.clearMatch]) { try await Task.sleep(for: .seconds(5)) }
+        let naming = fixture.naming(
+            voices: held,
+            budget: .init(deterministic: .milliseconds(20), model: .seconds(1)),
+            isDeferred: { $0 == .voice })
+
+        for attempt in 1...NameSpeakersBeforeSummary.maxDeferredPasses {
+            let report = await naming.execute(fixture.meeting.id)
+            XCTAssertEqual(report.skips, [.deferred(.voice)])
+            let owed = try await fixture.store.pendingSpeakerNamingRevision(for: fixture.meeting.id)
+            if attempt < NameSpeakersBeforeSummary.maxDeferredPasses {
+                XCTAssertNotNil(owed, "a deferred pass is retried by the summary's resume")
+            } else {
+                XCTAssertNil(owed, "after the last try the pass settles and the rest stay chips")
+            }
+        }
+        let s1Name = try await fixture.name(of: "S1")
+        XCTAssertNil(s1Name)
+    }
+
+    func testAPassThatTimedOutOnItsOwnWorkIsNotRetried() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil])
+        try await fixture.owePass()
+        let slow = VoiceMatchesFake([Self.clearMatch]) { try await Task.sleep(for: .seconds(5)) }
+
+        let report = await fixture.naming(
+            voices: slow, budget: .init(deterministic: .milliseconds(20), model: .seconds(1))
+        ).execute(fixture.meeting.id)
+
+        XCTAssertEqual(report.skips, [.timedOut(.voice)])
+        let owed = try await fixture.store.pendingSpeakerNamingRevision(for: fixture.meeting.id)
+        XCTAssertNil(owed)
+    }
+
     func testModelSuggestionsForWhoRemainsAreStoredButNeverApplied() async throws {
         let fixture = try await NamingFixture.make(
             remote: [nil, nil], lines: ["S1": "Hola, soy Carolina."])
@@ -272,7 +309,8 @@ private struct NamingFixture {
         calendar: CalendarFake? = nil,
         proposer: ProposerFake? = nil,
         owner: String? = nil,
-        budget: NameSpeakersBeforeSummary.Budget = .standard
+        budget: NameSpeakersBeforeSummary.Budget = .standard,
+        isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false }
     ) -> NameSpeakersBeforeSummary {
         NameSpeakersBeforeSummary(
             library: .local(store: store),
@@ -284,7 +322,16 @@ private struct NamingFixture {
             budget: budget,
             clock: .continuous,
             now: { Date(timeIntervalSince1970: 1_784_337_600) },
+            isDeferred: isDeferred,
             onReport: { _ in })
+    }
+
+    /// The marker a diarization publication leaves for its naming pass.
+    func owePass() async throws {
+        try await store.database.write { [meeting] db in
+            try MeetingStore.markSpeakerNamingPending(
+                meeting.id, transcriptRevision: meeting.transcriptRevision, at: meeting.startedAt, in: db)
+        }
     }
 
     func speaker(_ label: String) async throws -> Speaker {

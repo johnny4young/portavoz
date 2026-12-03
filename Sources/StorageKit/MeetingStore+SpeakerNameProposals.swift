@@ -177,6 +177,21 @@ extension MeetingStore {
         }
     }
 
+    /// Counts a pass the resource governor held back for that diarization and
+    /// returns how many there were; nil when nothing is owed for it any more.
+    public func deferSpeakerNaming(meetingID: MeetingID, transcriptRevision: Int) async throws -> Int? {
+        try await database.write { db in
+            try Int.fetchOne(
+                db,
+                sql: """
+                    UPDATE speakerNamingPending SET deferrals = deferrals + 1
+                    WHERE meetingID = ? AND transcriptRevision = ?
+                    RETURNING deferrals
+                    """,
+                arguments: [meetingID.rawValue.uuidString, transcriptRevision])
+        }
+    }
+
     /// Owes a naming pass for the cast a diarization just published, inside
     /// that publication's transaction.
     static func markSpeakerNamingPending(
@@ -190,6 +205,7 @@ extension MeetingStore {
                 INSERT INTO speakerNamingPending (meetingID, transcriptRevision, createdAt) VALUES (?, ?, ?)
                 ON CONFLICT(meetingID) DO UPDATE SET
                     transcriptRevision = excluded.transcriptRevision,
+                    deferrals = 0,
                     createdAt = excluded.createdAt
                 """,
             arguments: [meetingID.rawValue.uuidString, transcriptRevision, timestamp])

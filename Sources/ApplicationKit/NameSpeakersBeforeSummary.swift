@@ -33,6 +33,9 @@ public struct AutomaticSpeakerNamingReport: Equatable, Sendable {
 
     public enum Skip: Equatable, Sendable {
         case timedOut(Stage)
+        /// The resource governor held the step back past its deadline, as
+        /// during a back-to-back capture; the pass stays owed.
+        case deferred(Stage)
         case failed(Stage)
         /// The rename refused the name (taken, the owner's, already named).
         case refused(Stage)
@@ -52,6 +55,10 @@ public struct AutomaticSpeakerNamingReport: Equatable, Sendable {
 /// automatic bar, then the calendar 1:1 rule. Verified model suggestions for
 /// whoever is still unnamed are only stored, never applied.
 public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerNaming {
+    /// Passes the governor may hold back for one diarization before the pass
+    /// settles with what it has: the rest stay chips.
+    public static let maxDeferredPasses = 3
+
     /// How long the pass waits on each step. A deadline cancels the wait, but
     /// work that ignores cancellation (a synchronous calendar read, one voice's
     /// extraction) still finishes before the pass moves on.
@@ -92,6 +99,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     private let budget: Budget
     private let clock: AskAnswerClock
     private let now: @Sendable () -> Date
+    private let isDeferred: @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool
     private let onReport: @Sendable (AutomaticSpeakerNamingReport) -> Void
 
     public init(
@@ -103,12 +111,13 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         ownerName: @escaping @Sendable () async -> String?,
         budget: Budget = .standard,
         now: @escaping @Sendable () -> Date = { Date() },
+        isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false },
         onReport: @escaping @Sendable (AutomaticSpeakerNamingReport) -> Void = { _ in }
     ) {
         self.init(
             library: library, voices: voices, candidates: candidates, proposer: proposer,
             proposals: proposals, ownerName: ownerName, budget: budget,
-            clock: .continuous, now: now, onReport: onReport)
+            clock: .continuous, now: now, isDeferred: isDeferred, onReport: onReport)
     }
 
     init(
@@ -121,6 +130,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         budget: Budget,
         clock: AskAnswerClock,
         now: @escaping @Sendable () -> Date,
+        isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false },
         onReport: @escaping @Sendable (AutomaticSpeakerNamingReport) -> Void
     ) {
         self.library = library
@@ -132,6 +142,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         self.budget = budget
         self.clock = clock
         self.now = now
+        self.isDeferred = isDeferred
         self.onReport = onReport
     }
 
@@ -145,7 +156,8 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     }
 
     /// A pass that reaches its end settles the marker its diarization left;
-    /// a cancelled or unreadable one leaves it for a later resume.
+    /// a cancelled or unreadable one leaves it for a later resume, and so does
+    /// a deferred one, up to `maxDeferredPasses`.
     public func execute(_ meetingID: MeetingID) async -> AutomaticSpeakerNamingReport {
         var report = AutomaticSpeakerNamingReport()
         let owed = try? await proposals.pendingSpeakerNamingRevision(for: meetingID)
@@ -193,7 +205,7 @@ private extension NameSpeakersBeforeSummary {
                 try await voices.voiceMatches(for: detail.meeting.id)
             }
         } catch {
-            report.skips.append(Self.skip(error, stage: .voice))
+            report.skips.append(await skip(error, stage: .voice))
             return
         }
         for match in matches where match.isAutoAssignable {
@@ -217,7 +229,7 @@ private extension NameSpeakersBeforeSummary {
                 await candidates.candidates(around: detail.meeting.startedAt)
             }
         } catch {
-            report.skips.append(Self.skip(error, stage: .calendar))
+            report.skips.append(await skip(error, stage: .calendar))
             return
         }
         guard matched.events.count == 1,
@@ -250,7 +262,7 @@ private extension NameSpeakersBeforeSummary {
                 try await suggester.execute(.init(meetingID: meetingID, ownerName: owner))
             }
         } catch {
-            report.skips.append(Self.skip(error, stage: .model))
+            report.skips.append(await skip(error, stage: .model))
             return
         }
         let byLabel = Dictionary(unnamed.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
@@ -303,6 +315,11 @@ private extension NameSpeakersBeforeSummary {
     func finish(_ meetingID: MeetingID, owed: Int?, report: inout AutomaticSpeakerNamingReport) async {
         guard let owed else { return }
         do {
+            if report.skips.contains(where: \.isDeferral),
+               let deferrals = try await proposals.deferSpeakerNaming(meetingID: meetingID, transcriptRevision: owed),
+               deferrals < Self.maxDeferredPasses {
+                return
+            }
             try await proposals.completeSpeakerNaming(meetingID: meetingID, transcriptRevision: owed)
         } catch {
             report.skips.append(.failed(.record))
@@ -348,14 +365,22 @@ private extension NameSpeakersBeforeSummary {
             operation: operation)
     }
 
-    static func skip(
+    func skip(
         _ error: any Error,
         stage: AutomaticSpeakerNamingReport.Stage
-    ) -> AutomaticSpeakerNamingReport.Skip {
-        error is AskTimeoutError ? .timedOut(stage) : .failed(stage)
+    ) async -> AutomaticSpeakerNamingReport.Skip {
+        guard error is AskTimeoutError else { return .failed(stage) }
+        return await isDeferred(stage) ? .deferred(stage) : .timedOut(stage)
     }
 
     static func unnamedRemote(_ speakers: [Speaker]) -> [Speaker] {
         speakers.filter { !$0.isMe && $0.displayName.flatMap(PersonAliasNormalizer.displayName) == nil }
+    }
+}
+
+private extension AutomaticSpeakerNamingReport.Skip {
+    var isDeferral: Bool {
+        if case .deferred = self { return true }
+        return false
     }
 }

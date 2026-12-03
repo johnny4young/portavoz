@@ -1,3 +1,4 @@
+import ApplicationKit
 import IntelligenceKit
 import PortavozCore
 
@@ -21,6 +22,16 @@ enum SpeakerNamingWorkload: Sendable {
             for: ResourceWorkloadDescriptor(workloadClass: workloadClass, kind: kind, operation: .execute),
             phase: .admission,
             captureState: captureState) == .proceed
+    }
+
+    /// True when a naming step that ran out of time was waiting on the
+    /// governor, not on its own work. The calendar step is never held.
+    func isDeferred(_ stage: AutomaticSpeakerNamingReport.Stage, captureState: ResourceCaptureState) -> Bool {
+        switch stage {
+        case .voice: !mayStart(.speakerDiarization, captureState: captureState)
+        case .model: !mayStart(.languageInference, captureState: captureState)
+        case .read, .calendar, .record: false
+        }
     }
 }
 

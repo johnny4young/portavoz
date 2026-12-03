@@ -322,8 +322,14 @@ Field request: remember a participant's voice across meetings to autosuggest the
   proposer as `SpeakerNamingWorkload.postCapture` (`.background` scheduler
   priority, `postCapture` workload class), and each of those steps first waits
   for the resource governor's admission, which holds post-capture work while a
-  capture runs. A step still waiting when its budget ends is skipped as timed
-  out. Suggest names and an opened meeting keep interactive priority.
+  capture runs. A step still waiting when its budget ends is skipped as
+  `deferred` when the governor is holding that step's workload kind (voice:
+  `speakerDiarization`, model: `languageInference`), otherwise as timed out.
+  A pass with a deferred step does not settle its marker: it counts a
+  deferral, and the summary job's resume runs it again. The third deferred
+  pass for one diarization (`NameSpeakersBeforeSummary.maxDeferredPasses`)
+  settles it with what it has, so the remaining voices stay chips. Suggest
+  names and an opened meeting keep interactive priority.
 - Applied names go through `applyAutomaticSpeakerName` (spec 05): the rename
   and its Undo record commit together, a name the user set first is refused,
   and a name declined anywhere in the meeting is skipped, even for a speaker

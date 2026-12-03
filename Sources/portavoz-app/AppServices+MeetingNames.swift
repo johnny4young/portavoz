@@ -54,6 +54,7 @@ extension AppServices {
     /// launches never reach a calendar or a model.
     var postCaptureSpeakerNaming: NameSpeakersBeforeSummary {
         let temporary = usesTemporaryMeetingStore
+        let captureState = resourceCaptureState
         return NameSpeakersBeforeSummary(
             library: .local(store: store),
             voices: AppPostCaptureVoiceMatching(memory: meetingVoiceMemory(for: .postCapture)),
@@ -61,6 +62,9 @@ extension AppServices {
             proposer: temporary ? nil : AppDeferredSpeakerNameProposer(services: self),
             proposals: store,
             ownerName: { @MainActor in RecordingController.companionOwnerName() },
+            isDeferred: { stage in
+                SpeakerNamingWorkload.postCapture.isDeferred(stage, captureState: captureState.current)
+            },
             onReport: SpeakerNamingLog.record)
     }
 

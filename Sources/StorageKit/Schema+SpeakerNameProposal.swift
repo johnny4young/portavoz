@@ -46,6 +46,8 @@ extension StorageSchema {
                     .references("meeting", onDelete: .cascade)
                 table.column("transcriptRevision", .integer).notNull()
                     .check(sql: "transcriptRevision >= 0")
+                table.column("deferrals", .integer).notNull().defaults(to: 0)
+                    .check(sql: "deferrals >= 0")
                 table.column("createdAt", .datetime).notNull()
             }
             try db.create(table: "summaryNameReadmission") { table in
