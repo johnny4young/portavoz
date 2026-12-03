@@ -6,6 +6,8 @@
 # path, passes signing, notarization and Gatekeeper and then ends the app at a
 # user's first recording. Both states fail here instead.
 set -euo pipefail
+unset CDPATH
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 APP="${1:-}"
 if [[ -z "$APP" || ! -d "$APP" ]]; then
@@ -27,6 +29,15 @@ CLASSIFIER="$APP/Contents/Resources/Portavoz_IntelligenceKit.bundle"
 if [[ ! -d "$CLASSIFIER/PortavozLiveQuestionClassifier.mlmodelc" \
       && ! -d "$CLASSIFIER/Contents/Resources/PortavozLiveQuestionClassifier.mlmodelc" ]]; then
   echo "The app is missing its staged Apuntador question classifier." >&2
+  exit 65
+fi
+
+MLX_BUNDLE="$APP/Contents/Resources/mlx-swift_Cmlx.bundle"
+METALLIB="$MLX_BUNDLE/Contents/Resources/default.metallib"
+if [[ ! -f "$METALLIB" ]]; then
+  METALLIB="$MLX_BUNDLE/default.metallib"
+fi
+if ! "$ROOT/scripts/build-mlx-metallib.sh" --verify "$METALLIB"; then
   exit 65
 fi
 

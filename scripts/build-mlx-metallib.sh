@@ -3,6 +3,7 @@
 # mlx-swift_Cmlx.bundle under $PORTAVOZ_SCRATCH/mlx (default .build) keyed by the compiled
 # sources, checks REQUIRED_KERNELS (D693) and prints its path. See usage() for more.
 set -euo pipefail
+unset CDPATH
 
 BUNDLE_NAME=mlx-swift_Cmlx.bundle
 
@@ -45,7 +46,7 @@ verify_metallib() {
 
 # Content hash of the Metal shaders and headers under Source/Cmlx.
 source_hash() {
-  local root="$1/Source/Cmlx" files
+  local root="$1/Source/Cmlx" files digests
   if [[ ! -d "$root" ]]; then
     echo "error: no mlx-swift sources at $1." >&2
     return 1
@@ -55,8 +56,8 @@ source_hash() {
     echo "error: no Metal sources under $root." >&2
     return 1
   fi
-  (cd "$root" && printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 shasum -a 256) \
-    | shasum -a 256 | cut -d ' ' -f 1
+  digests="$(cd "$root" && printf '%s\n' "$files" | tr '\n' '\0' | xargs -0 shasum -a 256)" || return 1
+  printf '%s\n' "$digests" | shasum -a 256 | cut -d ' ' -f 1
 }
 
 case "${1:-}" in

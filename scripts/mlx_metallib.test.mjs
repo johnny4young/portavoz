@@ -216,8 +216,25 @@ test('--source-hash follows Metal sources only and rejects a tree without them',
 function block(start, end) {
   const from = makeApp.indexOf(start);
   assert.ok(from >= 0, `make-app.sh no longer contains ${start}`);
-  return makeApp.slice(from, makeApp.indexOf(end, from) + end.length);
+  const to = makeApp.indexOf(end, from);
+  assert.ok(to >= 0, `make-app.sh no longer contains ${end} after ${start}`);
+  return makeApp.slice(from, to + end.length);
 }
+
+test('an exported CDPATH never pollutes stdout or breaks relative --source-hash', () => withDir('mlx-cdpath-', dir => {
+  const f = fixture(dir);
+  const built = f.run({CDPATH: '.', PORTAVOZ_SCRATCH: 'scratch'});
+  assert.equal(built.status, 0, built.stderr);
+  assert.equal(built.stdout, `scratch/mlx/${bundle}\n`);
+
+  const relHash = spawnSync('/bin/bash', [builder, '--source-hash', 'mlx-swift'], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: {...process.env, CDPATH: '.'},
+  });
+  assert.equal(relHash.status, 0, relHash.stderr);
+  assert.match(relHash.stdout, /^[0-9a-f]{64}\n$/);
+}));
 
 for (const config of ['release', 'debug']) test(`make-app ${config} ${config === 'release' ? 'fails before building' : 'warns'} without a valid metallib`, () => withDir('make-app-mlx-', dir => {
   mkdirSync(join(dir, 'scripts')); mkdirSync(join(dir, 'app/Contents/Resources'), {recursive: true});

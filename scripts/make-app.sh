@@ -12,6 +12,7 @@
 # PORTAVOZ_SCRATCH sets the SwiftPM scratch path (default .build, relative to
 # the repository) and PORTAVOZ_SWIFT_JOBS caps the build's parallel jobs.
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")/.."
 
 # macOS mktemp randomizes only trailing X's; a private folder keeps parallel
