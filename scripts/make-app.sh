@@ -14,13 +14,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PROFILE_PLIST=""
-ICON_PLIST="$(mktemp "${TMPDIR:-/tmp}/portavoz-icon.XXXXXX.plist")"
+# macOS mktemp randomizes only trailing X's; a private folder keeps parallel
+# runs apart while the files keep the .plist extension actool needs.
+MAKE_APP_TMP="$(mktemp -d "${TMPDIR:-/tmp}/portavoz-make-app.XXXXXX")"
+ICON_PLIST="$MAKE_APP_TMP/icon.plist"
+PROFILE_PLIST="$MAKE_APP_TMP/profile.plist"
 cleanup() {
-  rm -f "$ICON_PLIST"
-  if [[ -n "$PROFILE_PLIST" ]]; then
-    rm -f "$PROFILE_PLIST"
-  fi
+  rm -rf "$MAKE_APP_TMP"
 }
 trap cleanup EXIT
 
@@ -124,7 +124,6 @@ if [[ -n "$PROVISIONING_PROFILE" ]]; then
     exit 66
   fi
   cp "$PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
-  PROFILE_PLIST="$(mktemp "${TMPDIR:-/tmp}/portavoz-profile.XXXXXX.plist")"
   security cms -D -i "$PROVISIONING_PROFILE" > "$PROFILE_PLIST"
   python3 scripts/materialize-cloudkit-entitlements.py \
     packaging/portavoz.entitlements \
@@ -132,7 +131,6 @@ if [[ -n "$PROVISIONING_PROFILE" ]]; then
     dist/.portavoz-production.entitlements \
     app.portavoz.mac
   rm -f "$PROFILE_PLIST"
-  PROFILE_PLIST=""
   SIGN_ENTITLEMENTS=dist/.portavoz-production.entitlements
 elif [[ "$REQUIRE_CLOUDKIT_PROFILE" == "1" ]]; then
   echo "A public CloudKit build requires PORTAVOZ_PROVISIONING_PROFILE." >&2

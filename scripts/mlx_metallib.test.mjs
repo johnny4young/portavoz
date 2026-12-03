@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync, writeFileSync, mkdtempSync, mkdirSync, copyFileSync, rmSync, existsSync} from 'node:fs';
+import {readFileSync, writeFileSync, mkdtempSync, mkdirSync, copyFileSync, rmSync, existsSync, readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -276,4 +276,26 @@ case " $* " in *" --show-bin-path "*) echo /products ;; esac
   const legacy = run({PORTAVOZ_SCRATCH: '', PORTAVOZ_SWIFT_JOBS: '', HIDE_NATIVE: 'native'});
   assert.deepEqual(legacy.calls, ['build --product portavoz-app -c release', 'build --show-bin-path -c release']);
   assert.match(legacy.stderr, /no native build system/);
+}));
+
+test('no build script names a mktemp template with a suffix after its X\'s', () => {
+  // macOS mktemp randomizes only trailing X's, so `name.XXXXXX.plist` is one fixed path.
+  const scripts = new URL('scripts/', root);
+  for (const name of [...readdirSync(scripts).filter(n => n.endsWith('.sh')).map(n => `scripts/${n}`), 'Makefile']) {
+    const text = readFileSync(new URL(name, root), 'utf8');
+    for (const match of text.matchAll(/mktemp[^\n]*?X{3,}[^X\s"'`)]/g)) assert.fail(`${name}: ${match[0]}`);
+  }
+});
+
+test('make-app gives every run its own temp plists and removes them', () => withDir('make-app-tmp-', dir => {
+  const setup = block('MAKE_APP_TMP=', 'trap cleanup EXIT\n');
+  const script = `set -euo pipefail\n${setup}touch "$ICON_PLIST" "$PROFILE_PLIST"\necho "$ICON_PLIST $PROFILE_PLIST"\n`;
+  const runs = [0, 1].map(() => spawnSync('/bin/bash', ['-c', script], {encoding: 'utf8', env: {...process.env, TMPDIR: dir}}));
+  const paths = runs.map(r => { assert.equal(r.status, 0, r.stderr); return r.stdout.trim().split(' '); });
+  assert.notEqual(paths[0][0], paths[1][0]);
+  for (const [icon, profile] of paths) {
+    assert.match(icon, /\.plist$/); assert.match(profile, /\.plist$/);
+    assert.equal(existsSync(icon), false, 'cleanup must remove the temp folder');
+  }
+  assert.deepEqual(readdirSync(dir), []);
 }));
