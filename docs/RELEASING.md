@@ -2,7 +2,7 @@
 
 The end-to-end recipe for cutting a public release: a notarized DMG that
 updates existing users via **Sparkle** and new users via **Homebrew**. Written
-from the real flow (v0.1.0 → v1.1.0, eleven releases). Follow it top to bottom.
+from the real flow (v0.1.0 → v2.3.0, twenty releases). Follow it top to bottom.
 
 Distribution is direct-download only (no App Store) — decision D10/D20.
 
@@ -16,6 +16,81 @@ them passed or call the complete certification scorecard green. This milestone
 does not grant permission to merge, notarize, tag or publish. Public artifacts
 still require actual signing, capability and distribution verification; a local
 Dev signature or a code-ready summary is not a substitute.
+
+## Routine release, step by step
+
+Every public release since 1.0.0 followed this path: the pre-flight gates,
+`make-release.sh`, the artifact checks, then publishing on the author's OK. The
+candidate-automation, source-integration and physical qualification receipts
+described later were not produced for those releases; run them only when the
+author asks for the full scorecard. An agent can follow this section top to
+bottom; the numbered sections below hold the detail behind each step.
+
+1. **Agree the version.** Minor when the dated CHANGELOG entries since the last
+   tag (`git tag --list 'v*' | sort -V | tail -1`) add features, patch when they
+   only fix. The author confirms the version before anything is built.
+2. **Open the preparation PR**, titled `chore(release): prepare <version>`,
+   from a worktree on `origin/main`. It changes three files:
+   - `CHANGELOG.md`: a `## <version> — <Month D, YYYY>` section above the
+     previous release, a one-line bold tagline, then four to six grouped
+     bullets that merge the dated entries since the last tag (emoji + name +
+     what it gives you). The appcast embeds this section.
+   - `README.md`: the `**Current release: <version>.` status line.
+   - `site/index.html`: both spans of `release-kicker`, `Portavoz <version> ·
+     <tagline>` in Spanish and English.
+
+   Check it with `scripts/check-repository-hygiene.sh` (it fails while the
+   kicker names another version than the top release heading) and
+   `python3 scripts/release_notes.py --changelog CHANGELOG.md --version
+   <version> --output <scratch>/notes.html`. Merge it by squash when its CI is
+   green. **Its merge commit is the release commit.**
+3. **Prove the release commit.**
+   - The `CI` push run on that commit is green.
+   - Nightly UI: `gh workflow run ui-nightly.yml --ref main` (the workflow has
+     no inputs), then wait until
+     `gh run list --workflow ui-nightly.yml --branch main --limit 1 --json headSha,conclusion`
+     shows `success` for the release commit.
+   - Locally, from a checkout of that commit: `swiftlint --strict`,
+     `scripts/check-repository-hygiene.sh`, and the full suite. On an Xcode 27
+     host the default build system fails to compile `mlx-swift`'s Metal
+     sources, so run the suite as
+     `scripts/run-swift-tests.sh --build-system native --scratch-path <scratch> -Xswiftc -warnings-as-errors`.
+4. **Check the prerequisites** in §2: the Developer ID identity by SHA-1, the
+   `portavoz-notary` profile, `~/.local/bin/generate_appcast`, and the
+   provisioning profile, which the author keeps at
+   `~/Library/Application Support/Portavoz Release/Portavoz.provisionprofile`.
+5. **Build in a clean worktree at the release commit**, so the author's
+   checkout is never touched:
+
+   ```sh
+   git worktree add --detach .claude/worktrees/release-<version> <release-commit>
+   cd .claude/worktrees/release-<version>
+   export PORTAVOZ_RELEASE_VERSION=<version>
+   export PORTAVOZ_RELEASE_BUILD="$(date +%Y%m%d%H%M)"   # write it down
+   export PORTAVOZ_RELEASE_COMMIT="$(git rev-parse HEAD)"
+   export PORTAVOZ_VERSION="$PORTAVOZ_RELEASE_VERSION" PORTAVOZ_BUILD="$PORTAVOZ_RELEASE_BUILD"
+   export PORTAVOZ_SIGN_IDENTITY=8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17
+   export PORTAVOZ_NOTARY_PROFILE=portavoz-notary
+   export PORTAVOZ_PROVISIONING_PROFILE="$HOME/Library/Application Support/Portavoz Release/Portavoz.provisionprofile"
+   scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
+   ```
+
+   Run it in the background; it ends with `Release <version> ready in
+   dist/release/`. The artifacts and the dSYM land in that worktree's `dist/`.
+6. **Verify the artifacts** with the three commands in "Verify the artifacts
+   before publishing" (§3).
+7. **Stop and ask.** Show the author the DMG's size and sha256, the proposed
+   title (see "Title format") and the release notes, and wait for an explicit
+   OK. Publishing is outward-facing; a permission classifier may also refuse it,
+   in which case the author runs the §4 commands.
+8. **Publish** (§4) on that OK. Tag the release commit explicitly,
+   `git tag v<version> <release-commit>`, because `main` may have moved since.
+   The GitHub release notes are Markdown: `## Highlights` with the CHANGELOG
+   section's strongest bullets, `## Also in this release` with the rest, and
+   the closing line *"Portavoz runs 100% on your Mac. Update from within
+   Portavoz, or `brew upgrade --cask portavoz`."*
+9. **Verify it is live** (§5), then keep the dSYM (§6) and remove the release
+   worktree.
 
 ## 0. One-time machine setup (already done on the author's Mac)
 
@@ -71,6 +146,7 @@ scripts/check-repository-hygiene.sh
 - **CHANGELOG.md** has every user-visible change since the last release, newest first, and a `## <version> — <date>` section for this release, committed before the build, because the appcast embeds it.
 - Decide the **version** (SemVer): patch for fixes, minor for features. Last tag: `git tag --list 'v*' | sort -V | tail -1`.
 - The release host's selected Xcode must pass the same strict gates as CI. Xcode 27 needs the separately downloaded Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`) because `mlx-swift` compiles Metal kernels, and a fresh Xcode needs its license accepted before `swift` runs at all. `make-app.sh` builds with SwiftPM's native build system, so Xcode 27's default never compiles those kernels itself; `scripts/build-mlx-metallib.sh` compiles them once with xcodebuild and a release stops (exit 69) before building when that metallib is missing or lacks the kernels the catalog's models need (D693). CI's Swift and UI lanes build with the toolchain's default build system instead, so CI qualifies the sources, not the shipped build graph: the release build and the `verify-app-payload.sh` check of the distributed app below are what qualify the binary's layout, resource bundles and embedded frameworks.
+- On Xcode 27 the default SwiftPM build system still fails on `mlx-swift`'s Metal sources ("missing Metal Toolchain") even with the component installed, so local `swift build`, `swift test` and `scripts/run-swift-tests.sh` need `--build-system native` and, when another build system already used `.build`, a fresh `--scratch-path`. `make-app.sh` passes the flag itself (D693).
 - Stray SwiftPM artifacts (`*.d`, `*.dia`, `*.swiftdeps`) sometimes leak to the repo root from an Xcode/XCUITest build — they are **not** git-ignored, so delete them before releasing.
 
 ### Reliability identity and deterministic receipt (D147)
@@ -577,6 +653,12 @@ gh workflow run update-cask.yml -f tag=v<version>      # bumps johnny4young/home
 
 | Tag | Title |
 |---|---|
+| v2.3.0 | Portavoz 2.3.0 — sharper briefs, live signals, your tools |
+| v2.2.0 | Portavoz 2.2.0 — who said it, everywhere |
+| v2.1.0 | Portavoz 2.1.0 — voices first, on paper |
+| v2.0.0 | Portavoz 2.0.0 — all about your meetings |
+| v1.5.1 | Portavoz 1.5.1 — lighter on your Mac |
+| v1.5.0 | Portavoz 1.5.0 — download a model once |
 | v1.1.0 | Portavoz 1.1.0 — less noise, one place for everything |
 | v1.0.1 | Portavoz 1.0.1 — recording starts on every Mac |
 | v1.0.0 | Portavoz 1.0.0 — today's agenda, yesterday's answers |
@@ -588,6 +670,8 @@ gh workflow run update-cask.yml -f tag=v<version>      # bumps johnny4young/home
 | v0.3.0 | Portavoz 0.3.0 — your meetings, portable |
 | v0.2.0 | Portavoz 0.2.0 — lives on your Mac, not just in its window |
 | v0.1.0 | Portavoz 0.1.0 — knows who said what, locally |
+
+Every published title: `gh release list --limit 50`.
 
 ## 5. Verify it's live
 
@@ -623,6 +707,17 @@ Tahoe with no previous Portavoz app or Homebrew receipt. If it fails, preserve
 the exact output from
 `brew install --verbose --debug --cask johnny4young/tap/portavoz`; do not infer
 a packaging cause from a paraphrased alert.
+
+## 6. Keep the dSYM
+
+`dist/dsym/Portavoz-<version>-<build>.app.dSYM` is the only way to symbolicate
+crash reports from that build; rebuilding the same commit yields another UUID.
+Copy it off the machine right after publishing. The author keeps one folder per
+release in iCloud Drive, `Portavoz/Símbolos de crash (dSYM)/<version> — build
+<build>/`, holding the dSYM and an `info.txt` with the version, build, full
+commit and tag, the arm64 UUID (`dwarfdump --uuid <dSYM>`) and the release URL.
+When the release was built in a worktree, also copy the dSYM into the main
+checkout's ignored `dist/dsym/` before removing the worktree.
 
 ## Undo a bad release
 
