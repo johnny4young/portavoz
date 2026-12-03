@@ -2,6 +2,7 @@ import Foundation
 import StorageKit
 import XCTest
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 final class UITestDefaultsTests: XCTestCase {
     func testProductionStoreCannotBeRedirectedByAutomationEnvironment() {
@@ -132,12 +133,9 @@ final class UITestDefaultsTests: XCTestCase {
     }
 
     func testTemporaryStoreLaunchInstallsVolatileOverrides() throws {
-        let suiteName = "UITestDefaultsTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer {
-            defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain)
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let isolated = makeIsolatedDefaults()
+        let defaults = isolated.defaults
+        defer { defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain) }
 
         defaults.set(false, forKey: "globalDictationEnabled")
         UITestDefaults.installIfNeeded(
@@ -151,17 +149,14 @@ final class UITestDefaultsTests: XCTestCase {
         XCTAssertTrue(defaults.bool(forKey: "globalDictationEnabled"))
         XCTAssertEqual(defaults.integer(forKey: "dictationMouseButton"), 4)
         XCTAssertNil(
-            defaults.persistentDomain(forName: suiteName)?["dictationMouseButton"])
+            defaults.persistentDomain(forName: isolated.suiteName)?["dictationMouseButton"])
     }
 
     @MainActor
     func testRecordingControllerReadsInstalledVolatileOverride() async throws {
-        let suiteName = "UITestDefaultsTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer {
-            defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain)
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let isolated = makeIsolatedDefaults()
+        let defaults = isolated.defaults
+        defer { defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain) }
 
         defaults.set(false, forKey: "companionEnabled")
         UITestDefaults.installIfNeeded(
@@ -173,7 +168,7 @@ final class UITestDefaultsTests: XCTestCase {
 
         XCTAssertTrue(RecordingController(defaults: defaults).companionEnabled)
         XCTAssertFalse(
-            defaults.persistentDomain(forName: suiteName)?["companionEnabled"] as? Bool
+            defaults.persistentDomain(forName: isolated.suiteName)?["companionEnabled"] as? Bool
                 ?? true,
             "the UI override must remain volatile instead of rewriting the host preference")
     }
@@ -185,12 +180,8 @@ final class UITestDefaultsTests: XCTestCase {
         XCTAssertFalse(storagePolicy.usesTemporaryModelStore)
         XCTAssertFalse(storagePolicy.usesTemporarySensitiveStore)
 
-        let suiteName = "UITestDefaultsTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer {
-            defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain)
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = makeIsolatedDefaults().defaults
+        defer { defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain) }
 
         UITestDefaults.installIfNeeded(
             arguments: ["Portavoz"],

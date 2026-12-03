@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-node --test scripts/ci_time_*.test.mjs scripts/repository_hygiene.test.mjs scripts/dictation_ratchet.test.mjs
+node --test scripts/ci_time_*.test.mjs scripts/repository_hygiene.test.mjs scripts/mlx_metallib.test.mjs scripts/dictation_ratchet.test.mjs
 
 failures=0
 
@@ -76,6 +76,25 @@ if [[ -n "$ambient_locale_reads" ]]; then
   failures=1
 fi
 
+# A suite or direct preferences write from a test lands in ~/Library/Preferences,
+# where cfprefsd rewrites it after any cleanup; the helper keeps suites in TMPDIR.
+defaults_helper='Tests/PortavozTestSupport/IsolatedUserDefaults.swift'
+suite_argument='(^|[(,])[[:space:]]*suiteName[[:space:]]*:'
+preferences_write='(set|remove)PersistentDomain[[:space:]]*\(|CFPreferencesSet[[:alnum:]]*|CFPreferences[[:alnum:]]*Synchronize'
+if ! grep -Eq "$suite_argument" "$defaults_helper" 2>/dev/null; then
+  echo "No UserDefaults suite found in $defaults_helper; update this guard with the helper." >&2
+  failures=1
+fi
+raw_suites="$(
+  grep -rnE --include='*.swift' "$suite_argument|$preferences_write" Tests 2>/dev/null \
+    | grep -v "^$defaults_helper:" || true
+)"
+if [[ -n "$raw_suites" ]]; then
+  echo "Tests must create and write UserDefaults suites only through IsolatedUserDefaults:" >&2
+  echo "$raw_suites" >&2
+  failures=1
+fi
+
 # SwiftLint only covers `Sources`, so a test file has no size ceiling of its own.
 # The architecture ratchets grew to a single 13.5k-line class before they were
 # split by family; this keeps any test file from becoming that again.
@@ -123,6 +142,7 @@ for probe in "${ignore_probes[@]}"; do
 done
 
 bash -n scripts/make-app.sh
+bash -n scripts/build-mlx-metallib.sh
 bash -n scripts/make-release.sh
 bash -n scripts/make-production-sync-qualification-app.sh
 bash -n scripts/verify-cloudkit-capabilities.sh

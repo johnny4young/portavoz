@@ -4,6 +4,7 @@ import PortavozCore
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 final class ActiveCallNudgeTests: XCTestCase {
     func testMergesBrowserHelperProcessesAndPrioritizesNativeCallApps() {
@@ -186,9 +187,7 @@ final class ActiveCallNudgeTests: XCTestCase {
     }
 
     func testPreferencesDefaultEnabledAndHonorOptOut() {
-        let suiteName = "ActiveCallNudgeTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = makeIsolatedDefaults().defaults
 
         XCTAssertTrue(ActiveCallNudgePreferences.isEnabled(in: defaults))
         defaults.set(false, forKey: ActiveCallNudgePreferences.enabledKey)

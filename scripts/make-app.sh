@@ -8,16 +8,20 @@
 #   scripts/make-app.sh --release                    # release build
 #   scripts/make-app.sh --version 0.1.0 --build 123  # stamp Info.plist
 #   open dist/Portavoz.app
+#
+# PORTAVOZ_SCRATCH sets the SwiftPM scratch path (default .build, relative to
+# the repository) and PORTAVOZ_SWIFT_JOBS caps the build's parallel jobs.
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")/.."
 
-PROFILE_PLIST=""
-ICON_PLIST="$(mktemp "${TMPDIR:-/tmp}/portavoz-icon.XXXXXX.plist")"
+# macOS mktemp randomizes only trailing X's; a private folder keeps parallel
+# runs apart while the files keep the .plist extension actool needs.
+MAKE_APP_TMP="$(mktemp -d "${TMPDIR:-/tmp}/portavoz-make-app.XXXXXX")"
+ICON_PLIST="$MAKE_APP_TMP/icon.plist"
+PROFILE_PLIST="$MAKE_APP_TMP/profile.plist"
 cleanup() {
-  rm -f "$ICON_PLIST"
-  if [[ -n "$PROFILE_PLIST" ]]; then
-    rm -f "$PROFILE_PLIST"
-  fi
+  rm -rf "$MAKE_APP_TMP"
 }
 trap cleanup EXIT
 
@@ -62,9 +66,34 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# A release must ship the MLX metallib (see below); resolving it first fails a
+# host without the Metal Toolchain in seconds instead of after the full build.
+MLX_BUNDLE=""
+if [[ "$CONFIG" == release ]] && ! MLX_BUNDLE="$(scripts/build-mlx-metallib.sh)"; then
+  echo "error: a release needs a valid MLX metallib; fix the error above and rebuild." >&2
+  exit 69
+fi
+
 echo "Building portavoz-app ($CONFIG, version $VERSION build $BUILD)…"
-swift build --product portavoz-app -c "$CONFIG"
-BIN_DIR="$(swift build --show-bin-path -c "$CONFIG")"
+# Each Xcode picks its own default build system; Xcode 27's Swift Build
+# compiles mlx-swift's Metal sources and misses the separately installed Metal
+# Toolchain. The native one never compiles Metal: build-mlx-metallib.sh does.
+SWIFT_BUILD_FLAGS=(-c "$CONFIG")
+# Captured first: `grep -q` closing the pipe early would fail it under pipefail.
+SWIFT_BUILD_HELP="$(swift build --help 2>/dev/null || true)"
+if grep -qw native <<< "$SWIFT_BUILD_HELP"; then
+  SWIFT_BUILD_FLAGS+=(--build-system native)
+else
+  echo "warning: this Swift toolchain has no native build system; using its default." >&2
+fi
+if [[ -n "${PORTAVOZ_SCRATCH:-}" ]]; then
+  SWIFT_BUILD_FLAGS+=(--scratch-path "$PORTAVOZ_SCRATCH")
+fi
+if [[ -n "${PORTAVOZ_SWIFT_JOBS:-}" ]]; then
+  SWIFT_BUILD_FLAGS+=(--jobs "$PORTAVOZ_SWIFT_JOBS")
+fi
+swift build --product portavoz-app "${SWIFT_BUILD_FLAGS[@]}"
+BIN_DIR="$(swift build --show-bin-path "${SWIFT_BUILD_FLAGS[@]}")"
 BIN="$BIN_DIR/portavoz-app"
 
 # Ad-hoc by default; export PORTAVOZ_SIGN_IDENTITY="Developer ID Application: …"
@@ -96,7 +125,6 @@ if [[ -n "$PROVISIONING_PROFILE" ]]; then
     exit 66
   fi
   cp "$PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
-  PROFILE_PLIST="$(mktemp "${TMPDIR:-/tmp}/portavoz-profile.XXXXXX.plist")"
   security cms -D -i "$PROVISIONING_PROFILE" > "$PROFILE_PLIST"
   python3 scripts/materialize-cloudkit-entitlements.py \
     packaging/portavoz.entitlements \
@@ -104,7 +132,6 @@ if [[ -n "$PROVISIONING_PROFILE" ]]; then
     dist/.portavoz-production.entitlements \
     app.portavoz.mac
   rm -f "$PROFILE_PLIST"
-  PROFILE_PLIST=""
   SIGN_ENTITLEMENTS=dist/.portavoz-production.entitlements
 elif [[ "$REQUIRE_CLOUDKIT_PROFILE" == "1" ]]; then
   echo "A public CloudKit build requires PORTAVOZ_PROVISIONING_PROFILE." >&2
@@ -134,12 +161,14 @@ cp -R "$QUESTION_BUNDLE" "$APP/Contents/Resources/"
 # MLX Metal kernels (D32): SwiftPM cannot compile Metal shaders, so the
 # compiled metallib comes from a cached one-time xcodebuild pass. Without
 # the bundle inside Resources the embedded summarizer cannot initialize
-# Metal at runtime. If the cache cannot be built (no Metal Toolchain) the
-# app still ships — only the Built-in engine is unavailable.
-if scripts/build-mlx-metallib.sh; then
-  cp -R .build/mlx/mlx-swift_Cmlx.bundle "$APP/Contents/Resources/"
-else
+# Metal at runtime. A debug build continues without it, with only the Built-in
+# engine unavailable; a release resolved it before building.
+if [[ -z "$MLX_BUNDLE" ]] && ! MLX_BUNDLE="$(scripts/build-mlx-metallib.sh)"; then
   echo "warning: shipping without the MLX metallib — Built-in engine disabled." >&2
+  MLX_BUNDLE=""
+fi
+if [[ -n "$MLX_BUNDLE" ]]; then
+  cp -R "$MLX_BUNDLE" "$APP/Contents/Resources/"
 fi
 
 # Display serif (SIL OFL 1.1): both faces and the licence travel together;

@@ -3,6 +3,7 @@ import PortavozCore
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 @MainActor
 final class LiveCompanionWorkCoordinatorTests: XCTestCase {
@@ -58,9 +59,7 @@ final class LiveCompanionWorkCoordinatorTests: XCTestCase {
     }
 
     func testDisablingApuntadorCancelsTheRecordingScopedCoordinator() async {
-        let suite = "live-companion-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
 
         let generator = ControlledCompanionGenerator()
         let received = CompanionResultSink()

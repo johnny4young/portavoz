@@ -5,6 +5,7 @@ import TranscriptionKit
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 /// Opt-in real weights, no inference or audio. Deterministic scheduling tests
 /// do not substitute for this concrete engine/lease lifetime check.
@@ -21,9 +22,7 @@ final class ModelMemoryResidencyIntegrationTests: XCTestCase {
         let directory = try await store.directory(for: descriptor)
         var engine: ParakeetEngine? = try await ParakeetEngine.load(fromVerifiedDirectory: directory)
         weak let observedEngine = engine
-        let suite = "model-memory-real-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         let services = try AppServices(
             arguments: ["portavoz-app", "-use-temp-store"], defaults: defaults,
             modelIdleReleaseScheduler: AppModelIdleReleaseScheduler(sleep: { _ in }))

@@ -17,6 +17,16 @@ ROOT = Path(__file__).resolve().parents[2]
 MAKE_APP = (ROOT / "scripts/make-app.sh").read_text(encoding="utf-8")
 VERIFY = (ROOT / "scripts/verify-distribution.sh").read_text(encoding="utf-8")
 PAYLOAD = ROOT / "scripts/verify-app-payload.sh"
+VALID_METALLIB = b"MTLB\x00\x00\x00\x00" + b"".join(
+    f"\x00{kernel}\x00".encode("ascii")
+    for kernel in (
+        "gated_delta_fused_chunk_float_128_8",
+        "seq_gated_delta_float_128_1",
+        "sdpa_vector_float_64",
+        "steel_attention_float16_bq32",
+        "rmsfloat32",
+    )
+)
 
 
 def make_app(
@@ -29,6 +39,7 @@ def make_app(
     nested_layout: bool = False,
     cli_link: str | None = "../MacOS/portavoz-app",
     mcp_answers: bool = True,
+    mlx_metallib: bytes | None = VALID_METALLIB,
 ) -> Path:
     """A synthetic app whose binary reports what a real one would report.
 
@@ -41,6 +52,11 @@ def make_app(
     model_home = staged / "Contents/Resources" if nested_layout else staged
     (model_home / "PortavozLiveQuestionClassifier.mlmodelc").mkdir(parents=True)
     (staged / "Info.plist").write_text("", encoding="utf-8")
+    if mlx_metallib is not None:
+        mlx_bundle = app / "Contents/Resources/mlx-swift_Cmlx.bundle"
+        mlx_home = mlx_bundle / "Contents/Resources" if nested_layout else mlx_bundle
+        mlx_home.mkdir(parents=True, exist_ok=True)
+        (mlx_home / "default.metallib").write_bytes(mlx_metallib)
     binary = app / "Contents/MacOS/portavoz-app"
     binary.parent.mkdir(parents=True)
     reported = staged if resolved is None else Path(resolved)
@@ -198,6 +214,17 @@ class AppPayloadPermissionTests(unittest.TestCase):
             completed = self.run_payload_gate(app)
             self.assertEqual(completed.returncode, 65)
             self.assertIn("display font", completed.stderr)
+
+    def test_payload_gate_requires_a_valid_mlx_metallib(self):
+        for mlx_metallib, detail in [
+            (None, "MLX metallib"),
+            (b"MTLB\x00\x00\x00\x00\x00rmsfloat32\x00", "lacks the MLX kernels"),
+        ]:
+            with self.subTest(detail=detail), tempfile.TemporaryDirectory() as directory:
+                app = make_app(Path(directory), resolved=None, mlx_metallib=mlx_metallib)
+                completed = self.run_payload_gate(app)
+                self.assertEqual(completed.returncode, 65, completed.stderr)
+                self.assertIn(detail, completed.stderr)
 
     def test_packaging_stages_the_display_font_with_its_licence(self):
         self.assertIn('cp -R Resources/Fonts/Fraunces "$APP/Contents/Resources/"', MAKE_APP)

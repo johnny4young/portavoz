@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 @MainActor
 final class PortableSettingsTests: XCTestCase {
@@ -90,9 +91,8 @@ final class PortableSettingsTests: XCTestCase {
     }
 
     func testProductionWriteBranchPersistsOnlyReviewedKeysAndRemovesOnlyTheirOverrides() async throws {
-        let suite = "portable-settings-persistence-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let isolated = makeIsolatedDefaults()
+        let defaults = isolated.defaults
         defaults.set(true, forKey: "globalDictationEnabled")
         defaults.set("private-existing-model", forKey: "byokModel")
         defaults.setVolatileDomain([
@@ -103,7 +103,7 @@ final class PortableSettingsTests: XCTestCase {
         let file = try PortableSettingsTransfer.export([.titleTemplate: .text("{title}")])
         let review = try PortableSettingsTransfer.review(file, current: before)
         XCTAssertEqual(try store.apply(review, captureActive: false), 1)
-        XCTAssertEqual(defaults.persistentDomain(forName: suite)?["titleTemplate"] as? String, "{title}")
+        XCTAssertEqual(defaults.persistentDomain(forName: isolated.suiteName)?["titleTemplate"] as? String, "{title}")
         XCTAssertEqual(try store.snapshot()[.titleTemplate], .text("{title}"))
         XCTAssertTrue(defaults.bool(forKey: "globalDictationEnabled"), "existing consent is not revoked or imported")
         XCTAssertEqual(defaults.string(forKey: "byokModel"), "private-existing-model")
@@ -161,8 +161,7 @@ final class PortableSettingsTests: XCTestCase {
     }
 
     private func preferences() -> UserDefaults {
-        let suite = "portable-settings-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = makeIsolatedDefaults().defaults
         defaults.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
         return defaults
     }

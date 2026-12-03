@@ -4,6 +4,7 @@ import PortavozCore
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 final class MicrophoneSpeechGateTests: XCTestCase {
     func testSpeechNeedsAMomentToEnterAndAPauseLongerThanABreathToLeave() {
@@ -155,7 +156,7 @@ final class RecordingLiveVoicesModelTests: XCTestCase {
     }
 
     func testANewRecordingStartsWithoutLiveVoicesAndNoSourceWhileIdle() async {
-        let controller = RecordingController(defaults: UserDefaults(suiteName: UUID().uuidString)!)
+        let controller = RecordingController(defaults: makeIsolatedDefaults().defaults)
         XCTAssertNil(controller.liveVoiceSource(), "nothing is live before a recording starts")
         XCTAssertEqual(controller.liveVoices.stage, .empty)
     }

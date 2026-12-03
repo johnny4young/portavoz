@@ -2,15 +2,14 @@ import Foundation
 import XCTest
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 @testable import TranscriptionKit
 
 /// The real acquisition path and residency ledger, with an engine that never loads weights.
 @MainActor
 final class LiveSpeechRuntimeSharingTests: XCTestCase {
     private func servicesWithResidentEngine() throws -> AppServices {
-        let suite = "live-speech-runtime-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let defaults = makeIsolatedDefaults().defaults
         let services = try AppServices(arguments: ["portavoz-app", "-use-temp-store"], defaults: defaults)
         let ticket = try XCTUnwrap(services.modelResidencyLedger.beginLoad(.liveSpeech))
         XCTAssertTrue(services.modelResidencyLedger.finishLoad(ticket, measuredFootprintBytes: nil))
