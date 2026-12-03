@@ -396,17 +396,10 @@ private extension ProcessPostCaptureJobs {
 
 private extension ProcessPostCaptureJobs {
     private func processSummary(_ job: ProcessingJob, owner: String) async throws {
-        guard var detail = try await store.postCaptureDetail(job.meetingID) else {
+        // Names a quit or crash cost after diarization land before the summary reads the cast.
+        await naming?.resumeSpeakerNamingIfPending(job.meetingID)
+        guard let detail = try await store.postCaptureDetail(job.meetingID) else {
             throw PostCaptureProcessingError.meetingUnavailable
-        }
-        if let naming {
-            // Names a quit or crash cost after diarization land before the summary reads the cast.
-            await naming.resumeSpeakerNamingIfPending(
-                job.meetingID, transcriptRevision: detail.meeting.transcriptRevision)
-            guard let named = try await store.postCaptureDetail(job.meetingID) else {
-                throw PostCaptureProcessingError.meetingUnavailable
-            }
-            detail = named
         }
         guard !detail.segments.isEmpty else {
             throw PostCaptureProcessingError.emptyTranscript

@@ -39,12 +39,14 @@ extension StorageSchema {
                 table.column("declinedAt", .datetime).notNull()
                 table.primaryKey(["meetingID", "nameKey"])
             }
-            try db.create(table: "speakerNamingPass") { table in
+            // Written with the diarization it follows; meetings from before
+            // naming existed have none, so nothing resumes a pass for them.
+            try db.create(table: "speakerNamingPending") { table in
                 table.column("meetingID", .text).notNull().primaryKey()
                     .references("meeting", onDelete: .cascade)
                 table.column("transcriptRevision", .integer).notNull()
                     .check(sql: "transcriptRevision >= 0")
-                table.column("completedAt", .datetime).notNull()
+                table.column("createdAt", .datetime).notNull()
             }
             try db.create(table: "summaryNameReadmission") { table in
                 table.column("meetingID", .text).notNull().primaryKey()

@@ -24251,8 +24251,11 @@ changes the predicted summary fingerprint, so the enqueued summary is cancelled
 as superseded and re-admitted against the named cast; the pass runs even
 without a summary engine, before the post-meeting action.
 
-A finished pass records the transcript revision it saw; the summary job
-resumes a pass that a quit or crash interrupted before it reads the cast.
+Publishing a diarization writes a "naming pending" marker in the same
+transaction, and a finished pass deletes it. The summary job resumes a pass
+only while that marker exists, so a quit or crash before the summary still
+names the cast, while a meeting diarized before this feature, which has no
+marker, is never named by a retried summary and gets chips only.
 
 A summary written with names that changed meanwhile is replaced by the current
 cast's, which may revive a job an earlier cast already ran; that bypasses the

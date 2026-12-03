@@ -250,7 +250,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `meetingBriefLine` (v62) | sourceID FK cascade to `meetingBriefSource`, ordinal (≥ 0), speakerID, kind (`quote`, `commitment`, `question`), text (nonblank), segmentID (nullable), time (seconds, ≥ 0), status (`said`, `unresolved`, `open`, `closed`, checked against kind), dueAt (only when `open`); primary key source + ordinal; disposable cache |
 | `meetingPlaybackPosition` (v63) | meetingID (TEXT PK, FK cascade), positionSeconds (≥ 0), heardAt (nullable: first time playback reached the end), updatedAt; where listening stopped, see Playback position (D653) |
 | `speakerNameProposal` (v68) | meetingID FK cascade, speakerID FK cascade (indexed), primary key meeting + speaker; speakerLabel, name, source (`voice`, `calendar`, `transcript`), evidence (nullable), state (`applied`, `suggested`), createdAt; CHECK that `applied` comes only from `voice` or `calendar`. Names found after capture, see Speaker name proposals (D694) |
-| `speakerNamingPass` (v68) | meetingID primary key FK cascade; transcriptRevision (>= 0), completedAt. The transcript revision the last finished naming pass saw, so a pass lost to a quit is resumed |
+| `speakerNamingPending` (v68) | meetingID primary key FK cascade; transcriptRevision (>= 0), createdAt. Written in the transaction that publishes a diarization and deleted when its naming pass finishes, so a pass lost to a quit is resumed and a meeting without one is never named automatically |
 | `summaryNameReadmission` (v68) | meetingID primary key FK cascade; readmissions (>= 0), updatedAt. How many summaries a meeting got back because its speakers' names changed, capped by `MeetingStore.maxSummaryNameReadmissions` |
 | `speakerNameDeclined` (v68) | meetingID FK cascade, nameKey (folded name), primary key meeting + nameKey; name, source, declinedAt. Names undone or dismissed in a meeting, whichever speaker carried them |
 | `transcriptStructuralSearchRow` (v38) | resultID (TEXT PK), indexed meetingID/correctionID FK cascade, baseTranscriptRevision, checked split/merge kind, non-empty text, optional language, start/end time, updatedAt, optional embedding BLOB and embeddingFingerprint; disposable current structural retrieval units keyed by split-part UUID or merge-correction UUID (D334) |
@@ -2468,8 +2468,10 @@ one voice per name, so the name also stands for the remembered voice.
   longer live, and any name declined in the meeting.
 - `declineSpeakerNameProposal` deletes a dismissed suggestion and declines its
   name; `removeSpeakerNameProposal` deletes a row after Keep or a manual rename.
-- `recordSpeakerNamingPass` upserts a live meeting's finished-pass revision and
-  `speakerNamingPassRevision(for:)` reads it.
+- `completeDiarizationJob` upserts the `speakerNamingPending` marker with the
+  revision it publishes, in its own transaction; `completeSpeakerNaming`
+  deletes it only for that revision, so a newer diarization stays owed, and
+  `pendingSpeakerNamingRevision(for:)` reads it.
 `speakerNameProposals(for:)` returns nothing for a tombstoned meeting. Rows are
 not rewritten when the cast changes; ApplicationKit's
 `SpeakerNameProposalPolicy` discards stale ones when they are read. Proposals

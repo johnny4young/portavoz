@@ -406,9 +406,8 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertTrue(result.issues.isEmpty)
         let requests = await provider.requests()
         XCTAssertEqual(requests.last?.speakers.compactMap(\.displayName), ["Ana"])
-        let revision = try await store.postCaptureDetail(fixture.meeting.id)?.meeting.transcriptRevision
-        let marked = try await store.speakerNamingPassRevision(for: fixture.meeting.id)
-        XCTAssertEqual(marked, revision)
+        let owed = try await store.pendingSpeakerNamingRevision(for: fixture.meeting.id)
+        XCTAssertNil(owed, "the resumed pass settles what diarization owed")
     }
 
     func testWithoutASummaryNamingStillRunsBeforeThePostMeetingAction() async throws {
@@ -1296,7 +1295,7 @@ private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
         }
     }
 
-    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID, transcriptRevision: Int) async {}
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async {}
 
     func observations() -> [Observation] { observed }
 }

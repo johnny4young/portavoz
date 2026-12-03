@@ -157,32 +157,42 @@ extension MeetingStore {
         }
     }
 
-    /// The transcript revision the last finished naming pass saw, if any.
-    public func speakerNamingPassRevision(for meetingID: MeetingID) async throws -> Int? {
+    /// The transcript revision of the diarization whose naming pass has not
+    /// finished yet, or nil when no pass is owed.
+    public func pendingSpeakerNamingRevision(for meetingID: MeetingID) async throws -> Int? {
         try await database.read { db in
             try Int.fetchOne(
                 db,
-                sql: "SELECT transcriptRevision FROM speakerNamingPass WHERE meetingID = ?",
+                sql: "SELECT transcriptRevision FROM speakerNamingPending WHERE meetingID = ?",
                 arguments: [meetingID.rawValue.uuidString])
         }
     }
 
-    public func recordSpeakerNamingPass(
-        meetingID: MeetingID,
-        transcriptRevision: Int,
-        at timestamp: Date = Date()
-    ) async throws {
+    /// Settles the pass owed for that diarization; a newer one stays owed.
+    public func completeSpeakerNaming(meetingID: MeetingID, transcriptRevision: Int) async throws {
         try await database.write { db in
             try db.execute(
-                sql: """
-                    INSERT INTO speakerNamingPass (meetingID, transcriptRevision, completedAt)
-                    SELECT id, ?, ? FROM meeting WHERE id = ? AND deletedAt IS NULL
-                    ON CONFLICT(meetingID) DO UPDATE SET
-                        transcriptRevision = excluded.transcriptRevision,
-                        completedAt = excluded.completedAt
-                    """,
-                arguments: [transcriptRevision, timestamp, meetingID.rawValue.uuidString])
+                sql: "DELETE FROM speakerNamingPending WHERE meetingID = ? AND transcriptRevision = ?",
+                arguments: [meetingID.rawValue.uuidString, transcriptRevision])
         }
+    }
+
+    /// Owes a naming pass for the cast a diarization just published, inside
+    /// that publication's transaction.
+    static func markSpeakerNamingPending(
+        _ meetingID: MeetingID,
+        transcriptRevision: Int,
+        at timestamp: Date,
+        in db: Database
+    ) throws {
+        try db.execute(
+            sql: """
+                INSERT INTO speakerNamingPending (meetingID, transcriptRevision, createdAt) VALUES (?, ?, ?)
+                ON CONFLICT(meetingID) DO UPDATE SET
+                    transcriptRevision = excluded.transcriptRevision,
+                    createdAt = excluded.createdAt
+                """,
+            arguments: [meetingID.rawValue.uuidString, transcriptRevision, timestamp])
     }
 }
 

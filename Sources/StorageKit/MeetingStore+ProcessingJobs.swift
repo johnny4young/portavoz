@@ -247,9 +247,10 @@ extension MeetingStore {
         }
     }
 
-    /// Publishes an attributed transcript, advances its revision, completes
-    /// the owned diarization attempt, and optionally creates dependent work
-    /// in one transaction. A changed source revision rejects the whole write.
+    /// Publishes an attributed transcript, advances its revision, owes the
+    /// cast a naming pass, completes the owned diarization attempt, and
+    /// optionally creates dependent work in one transaction. A changed source
+    /// revision rejects the whole write.
     public func completeDiarizationJob(
         _ id: ProcessingJobID,
         owner: String,
@@ -275,6 +276,8 @@ extension MeetingStore {
                 meeting: &meeting,
                 at: timestamp,
                 in: db)
+            try Self.markSpeakerNamingPending(
+                artifact.meetingID, transcriptRevision: meeting.transcriptRevision, at: timestamp, in: db)
             let enqueued = try Self.enqueueFollowUps(
                 followUpRequests, after: record, at: timestamp, in: db)
             let completed = try Self.succeed(&record, at: timestamp, in: db)

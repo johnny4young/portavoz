@@ -20,8 +20,8 @@ public protocol SpeakerNameProposalStore: Sendable {
     ) async throws
     func declineSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID, at timestamp: Date) async throws
     func removeSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) async throws
-    func speakerNamingPassRevision(for meetingID: MeetingID) async throws -> Int?
-    func recordSpeakerNamingPass(meetingID: MeetingID, transcriptRevision: Int, at timestamp: Date) async throws
+    func pendingSpeakerNamingRevision(for meetingID: MeetingID) async throws -> Int?
+    func completeSpeakerNaming(meetingID: MeetingID, transcriptRevision: Int) async throws
 }
 
 extension MeetingStore: SpeakerNameProposalStore {}

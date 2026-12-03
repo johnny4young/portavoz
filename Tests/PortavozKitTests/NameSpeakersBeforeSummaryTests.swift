@@ -154,18 +154,17 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertTrue(again.applied.isEmpty)
     }
 
-    func testAFinishedPassIsNotRunAgainForTheSameTranscript() async throws {
-        let fixture = try await NamingFixture.make(remote: [nil, nil])
-        let voices = VoiceMatchesFake()
-        let naming = fixture.naming(voices: voices)
-        _ = await naming.execute(fixture.meeting.id)
-        let revision = fixture.meeting.transcriptRevision
+    func testAMeetingFromBeforeNamingIsNeverNamedByAResume() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil])
+        let voices = VoiceMatchesFake([Self.clearMatch])
 
-        await naming.resumeSpeakerNamingIfPending(fixture.meeting.id, transcriptRevision: revision)
-        await naming.resumeSpeakerNamingIfPending(fixture.meeting.id, transcriptRevision: revision + 1)
+        // No diarization since naming existed left a marker, as for any older meeting.
+        await fixture.naming(voices: voices, events: [["Ana"]]).resumeSpeakerNamingIfPending(fixture.meeting.id)
 
         let calls = await voices.calls
-        XCTAssertEqual(calls, 2, "only a transcript no pass has seen is named again")
+        XCTAssertEqual(calls, 0)
+        let s1Name = try await fixture.name(of: "S1")
+        XCTAssertNil(s1Name, "an older meeting gets chips, never an automatic name")
     }
 
     func testModelSuggestionsForWhoRemainsAreStoredButNeverApplied() async throws {

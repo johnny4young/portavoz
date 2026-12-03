@@ -6,9 +6,10 @@ public protocol PostCaptureSpeakerNaming: Sendable {
     /// Optional work: a failure or timeout is skipped, never thrown, so the
     /// summary always runs.
     func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async
-    /// Runs the pass again when no finished pass saw this transcript revision:
-    /// a quit or crash between diarization and the summary lost it.
-    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID, transcriptRevision: Int) async
+    /// Runs the pass again only while the diarization that owed it left its
+    /// marker: a quit or crash before the summary lost it. A meeting diarized
+    /// before naming existed has none and is never named by a retried summary.
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async
 }
 
 /// Remembered-voice matches for a meeting's unnamed speakers.
@@ -138,20 +139,20 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         onReport(await execute(meetingID))
     }
 
-    public func resumeSpeakerNamingIfPending(_ meetingID: MeetingID, transcriptRevision: Int) async {
-        guard (try? await proposals.speakerNamingPassRevision(for: meetingID)) != transcriptRevision else { return }
+    public func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async {
+        guard (try? await proposals.pendingSpeakerNamingRevision(for: meetingID)) != nil else { return }
         onReport(await execute(meetingID))
     }
 
-    /// A pass that reaches its end records the transcript revision it read;
-    /// a cancelled or unreadable one leaves the marker for a later resume.
+    /// A pass that reaches its end settles the marker its diarization left;
+    /// a cancelled or unreadable one leaves it for a later resume.
     public func execute(_ meetingID: MeetingID) async -> AutomaticSpeakerNamingReport {
         var report = AutomaticSpeakerNamingReport()
+        let owed = try? await proposals.pendingSpeakerNamingRevision(for: meetingID)
         guard let initial = await currentDetail(meetingID, report: &report) else { return report }
-        let revision = initial.meeting.transcriptRevision
         guard !Self.unnamedRemote(initial.speakers).isEmpty else {
             report.hadNothingToName = true
-            await recordPass(meetingID, revision: revision, report: &report)
+            await finish(meetingID, owed: owed, report: &report)
             return report
         }
         let pass = Pass(
@@ -166,7 +167,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         guard !Task.isCancelled else { return report }
         await suggestTheRest(meetingID, owner: pass.owner, report: &report)
         guard !Task.isCancelled else { return report }
-        await recordPass(meetingID, revision: revision, report: &report)
+        await finish(meetingID, owed: owed, report: &report)
         return report
     }
 }
@@ -299,9 +300,10 @@ private extension NameSpeakersBeforeSummary {
         }
     }
 
-    func recordPass(_ meetingID: MeetingID, revision: Int, report: inout AutomaticSpeakerNamingReport) async {
+    func finish(_ meetingID: MeetingID, owed: Int?, report: inout AutomaticSpeakerNamingReport) async {
+        guard let owed else { return }
         do {
-            try await proposals.recordSpeakerNamingPass(meetingID: meetingID, transcriptRevision: revision, at: now())
+            try await proposals.completeSpeakerNaming(meetingID: meetingID, transcriptRevision: owed)
         } catch {
             report.skips.append(.failed(.record))
         }

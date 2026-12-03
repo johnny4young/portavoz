@@ -306,11 +306,16 @@ Field request: remember a participant's voice across meetings to autosuggest the
      proposer runs through `SuggestMeetingSpeakerNames`; verified proposals are
      stored as `suggested` and never applied. When everyone is named, leftover
      suggestions are cleared.
-- **Resume:** a pass that reaches its end records the transcript revision it
-  read (`speakerNamingPass`, spec 05); a cancelled pass records nothing. The
-  summary job calls `resumeSpeakerNamingIfPending` before it reads the cast,
-  so a quit or crash between diarization and the summary still names the
-  speakers first, and the rename supersedes that summary job as usual. Without
+- **Resume:** the transaction that publishes a diarization, including a
+  re-diarization, also writes a `speakerNamingPending` marker with its
+  transcript revision (spec 05). A pass that reaches its end deletes the
+  marker for the revision it found; a cancelled pass leaves it. The summary job
+  calls `resumeSpeakerNamingIfPending` before it reads the cast and runs the
+  pass only while a marker exists, so a quit or crash between diarization and
+  the summary still names the speakers first, and the rename supersedes that
+  summary job as usual. A meeting diarized before naming existed has no
+  marker: a retried summary never names its speakers, and it gets chips only
+  when opened. Without
   a summary engine there is no summary job to resume from; an opened `ready`
   meeting then gets the no-model chips instead.
 - The pass is batch work: the app composes its voice extraction and model

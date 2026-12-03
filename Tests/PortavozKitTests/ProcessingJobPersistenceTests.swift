@@ -391,6 +391,8 @@ final class ProcessingJobPersistenceTests: XCTestCase {
         XCTAssertEqual(stored.segments.map(\.text), ["transcripción atribuida"])
         let jobs = try await store.processingJobs(for: captured.id)
         XCTAssertEqual(jobs.map(\.state), [.succeeded, .pending])
+        let owed = try await store.pendingSpeakerNamingRevision(for: captured.id)
+        XCTAssertEqual(owed, 1, "the published cast owes a naming pass")
     }
 
     func testDiarizationCompletionRollsBackArtifactWhenJobCommitFails() async throws {
@@ -446,6 +448,8 @@ final class ProcessingJobPersistenceTests: XCTestCase {
         let jobs = try await store.processingJobs(for: captured.id)
         XCTAssertEqual(jobs.first?.state, .running)
         XCTAssertEqual(jobs.first?.leaseOwner, "worker-a")
+        let owed = try await store.pendingSpeakerNamingRevision(for: captured.id)
+        XCTAssertNil(owed)
     }
 
     func testSummaryCompletionRejectsChangedTranscriptWithoutWriting() async throws {
