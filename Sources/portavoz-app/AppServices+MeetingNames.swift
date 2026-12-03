@@ -25,13 +25,15 @@ extension AppServices {
         let proposer = makeMeetingSpeakerNameProposer(meetingID: meetingID)
         // Same owner identity the Apuntador uses: mentions of that name are
         // people addressing the owner, never another speaker's identity.
-        return try await SuggestMeetingSpeakerNames(
+        let suggestions = try await SuggestMeetingSpeakerNames(
             library: .local(store: store),
             candidates: AppCalendarMeetingNameCandidates(promptsForAccess: true),
             proposer: proposer)
             .execute(.init(
                 meetingID: meetingID,
                 ownerName: RecordingController.companionOwnerName()))
+        let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
+        return suggestions.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: declined) }
     }
 
     /// The no-model calendar 1:1 rule only, for a meeting opened without
@@ -40,7 +42,7 @@ extension AppServices {
         _ meetingID: MeetingID
     ) async throws -> [MeetingNameSuggestion] {
         guard !usesTemporaryMeetingStore else { return [] }
-        return try await SuggestMeetingSpeakerNames(
+        let suggestions = try await SuggestMeetingSpeakerNames(
             library: .local(store: store),
             candidates: AppCalendarMeetingNameCandidates(promptsForAccess: false),
             proposer: NoModelSpeakerNameProposer())
@@ -48,6 +50,8 @@ extension AppServices {
                 meetingID: meetingID,
                 ownerName: RecordingController.companionOwnerName(),
                 allowsModel: false))
+        let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
+        return suggestions.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: declined) }
     }
 
     /// The post-capture pass that names speakers before the summary. Disposable

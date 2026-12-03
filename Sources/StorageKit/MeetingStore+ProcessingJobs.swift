@@ -319,6 +319,9 @@ extension MeetingStore {
                 generationRun: artifact.generationRun,
                 at: timestamp,
                 in: db)
+            try db.execute(
+                sql: "DELETE FROM speakerNamingPending WHERE meetingID = ?",
+                arguments: [artifact.draft.meetingID.rawValue.uuidString])
             let enqueued = try Self.enqueueFollowUps(
                 followUpRequests, after: record, at: timestamp, in: db)
             let completed = try Self.succeed(&record, at: timestamp, in: db)
@@ -658,12 +661,10 @@ extension MeetingStore {
         in db: Database
     ) throws {
         guard let expected = artifact.speakerNames else { return }
-        let live = try SpeakerRecord
-            .filter(Column("meetingID") == artifact.draft.meetingID.rawValue.uuidString)
-            .filter(Column("deletedAt") == nil)
-            .fetchAll(db)
-            .map { try $0.speaker }
-        guard SummaryArtifact.speakerNames(of: live) == expected else {
+        guard let core = try Self.fetchMeetingReviewCore(artifact.draft.meetingID, in: db) else {
+            throw StorageError.meetingNotFound(artifact.draft.meetingID)
+        }
+        guard SummaryArtifact.speakerNames(of: core.speakers, in: core.segments) == expected else {
             throw StorageError.summarySpeakersChanged(try job.job.id)
         }
     }
@@ -700,6 +701,7 @@ extension MeetingStore {
                 .filter(Column("meetingID") == current.meetingID)
                 .filter(Column("kind") == request.kind.rawValue)
                 .filter(Column("state") == ProcessingJobState.cancelled.rawValue)
+                .filter(sql: "errorCode IS NULL OR errorCode <> ?", arguments: [summarySpeakersChangedCode])
                 .fetchCount(db) == 0
         }
     }

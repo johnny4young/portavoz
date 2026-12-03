@@ -85,6 +85,10 @@ struct MeetingDetailNameProposals {
         dismissed.insert(label)
     }
 
+    mutating func remove(speakerID: SpeakerID) {
+        stored.removeAll { $0.speakerID == speakerID }
+    }
+
     func isDismissed(_ label: String) -> Bool {
         dismissed.contains(label)
     }
@@ -99,14 +103,7 @@ struct MeetingDetailNameProposals {
         return true
     }
 
-    /// A projection still in flight from before the rename may lack the name;
-    /// the Undo stays then. A different name retires it.
     static func following(_ applied: [SpeakerNameProposal], speakers: [Speaker]) -> [SpeakerNameProposal] {
-        applied.filter { name in
-            guard let speaker = speakers.first(where: { $0.id == name.speakerID }) else { return false }
-            return speaker.displayName.map {
-                PersonAliasNormalizer.normalize($0) == PersonAliasNormalizer.normalize(name.name)
-            } ?? true
-        }
+        SpeakerNameProposalPolicy.applied(applied, speakers: speakers)
     }
 }

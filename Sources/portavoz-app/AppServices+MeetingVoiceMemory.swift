@@ -8,9 +8,11 @@ extension AppServices {
     func meetingDetailVoiceSuggestions(
         _ meetingID: MeetingID
     ) async throws -> [MeetingVoiceSuggestion] {
-        guard case .suggestions(let suggestions) = try await meetingVoiceMemory.execute(
+        guard case .suggestions(let raw) = try await meetingVoiceMemory.execute(
             .init(action: .suggestions(meetingID: meetingID)))
         else { return [] }
+        let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
+        let suggestions = raw.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: declined) }
         VoiceSuggestionLog.shown(suggestions)
         return suggestions
     }

@@ -22,11 +22,12 @@ public enum SummarySpeakerRename {
                     + NSRegularExpression.escapedPattern(for: old)
                     + "(?![\\p{L}\\p{N}_])")
         else { return nil }
-        let spared = longerNames.filter { isPartOfAnotherName(old, among: [$0]) }.compactMap(wholeNamePattern)
+        let spared = longerNames
+            .filter { isPartOfAnotherName(old, among: [$0]) }
+            .map(nameTokens)
+            .filter { $0.count > 1 }
         func replace(_ text: String) -> String {
-            let protected = spared.flatMap { longer in
-                longer.matches(in: text, range: NSRange(text.startIndex..., in: text)).map(\.range)
-            }
+            let protected = protectedRanges(in: text, sparing: spared)
             var result = ""
             var copied = text.startIndex
             for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
@@ -64,15 +65,37 @@ public enum SummarySpeakerRename {
             itemIDs: itemIDs)
     }
 
-    /// A longer name as written in prose: its words in order, separated by
-    /// spaces or hyphens, in any letter case.
-    private static func wholeNamePattern(_ name: String) -> NSRegularExpression? {
-        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .map { NSRegularExpression.escapedPattern(for: String($0)) }
-        guard words.count > 1 else { return nil }
-        let body = words.joined(separator: "[\\s\\u00A0\\-]+")
-        return try? NSRegularExpression(
-            pattern: "(?<![\\p{L}\\p{N}_])" + body + "(?![\\p{L}\\p{N}_])", options: [.caseInsensitive])
+    /// Finds occurrences of known multi-word names in prose regardless of case
+    /// or diacritics, when words are separated by spaces or hyphens.
+    private static func protectedRanges(in text: String, sparing spared: [[String]]) -> [NSRange] {
+        guard !spared.isEmpty,
+              let wordPattern = try? NSRegularExpression(pattern: "[\\p{L}\\p{N}_]+")
+        else { return [] }
+        let matches = wordPattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        let tokens: [(nsRange: NSRange, range: Range<String.Index>, key: String?)] = matches.compactMap { match in
+            guard let range = Range(match.range, in: text) else { return nil }
+            let slice = text[range]
+            let key = slice.contains("_") ? nil : PersonAliasNormalizer.normalize(String(slice))
+            return (match.range, range, key)
+        }
+        guard tokens.count > 1 else { return [] }
+        let joined = (0..<(tokens.count - 1)).map { index in
+            let between = text[tokens[index].range.upperBound..<tokens[index + 1].range.lowerBound]
+            return !between.isEmpty && between.allSatisfy { $0.isWhitespace || $0 == "\u{00A0}" || $0 == "-" }
+        }
+        var ranges: [NSRange] = []
+        for target in spared where target.count <= tokens.count {
+            for start in 0...(tokens.count - target.count) {
+                let keysMatch = (0..<target.count).allSatisfy { tokens[start + $0].key == target[$0] }
+                let linksMatch = (0..<(target.count - 1)).allSatisfy { joined[start + $0] }
+                if keysMatch, linksMatch {
+                    ranges.append(NSUnionRange(
+                        tokens[start].nsRange,
+                        tokens[start + target.count - 1].nsRange))
+                }
+            }
+        }
+        return ranges
     }
 
     /// True when the name is part of a longer name someone in the meeting may

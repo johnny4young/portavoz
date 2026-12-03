@@ -12,6 +12,7 @@ struct MeetingSyncLocalState {
     let cardsByID: [String: CompanionCardRecord]
     let correctionsByID: [UUID: TranscriptCorrectionEvent]
     let reviewDecisions: [CommitmentReviewDecisionRecord]
+    let speakerNameProposals: [SpeakerNameProposal]
 }
 
 extension MeetingStore {
@@ -186,6 +187,10 @@ extension MeetingStore {
             in: db)
         try insertRemoteMeeting(aggregate.meeting, local: local, in: db)
         try insertRemoteSpeakers(aggregate.speakers, local: local, in: db)
+        try restoreSpeakerNameProposals(
+            local.speakerNameProposals,
+            speakers: aggregate.speakers,
+            in: db)
         try insertRemoteSegments(aggregate.segments, local: local, in: db)
         try insertRemoteSummaries(aggregate.summaries, local: local, in: db)
         // These decisions are device-local, but replacing their FK parents
@@ -273,7 +278,8 @@ extension MeetingStore {
                     JOIN actionItem AS item ON item.id = review.actionItemID
                     WHERE item.meetingID = ?
                     """,
-                arguments: [meetingKey]))
+                arguments: [meetingKey]),
+            speakerNameProposals: fetchSpeakerNameProposals(meetingID: meetingID, in: db))
     }
 
     static func dictionary<Record: FetchableRecord & TableRecord>(

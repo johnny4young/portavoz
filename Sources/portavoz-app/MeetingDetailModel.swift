@@ -275,6 +275,9 @@ extension MeetingDetailModel {
                 error.localizedDescription)
             return nil
         }
+        state.lastActionError = nil
+        mutateSpeakerNames { $0.speakerNamed(original) }
+        await forgetStoredProposal(for: original)
         await carrySpeakerRenameIntoSummary(from: original, to: speaker)
         client.requestMeetingDetailSearchReindex()
         return .speakerRenamed(speaker)

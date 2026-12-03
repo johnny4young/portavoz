@@ -8,6 +8,10 @@ extension MeetingStore {
     /// a few times, but no automatic renamer may keep the summary chasing them.
     public static let maxSummaryNameReadmissions = 3
 
+    /// Error code recorded when a summary attempt is cancelled because speaker
+    /// names changed; excluded from the one-slot generic drift guard.
+    public static let summarySpeakersChangedCode = "processing.summary.speakers_changed"
+
     /// Cancels an owned summary whose speakers were renamed while it ran and
     /// admits the summary of the current cast in the same transaction, unless
     /// the meeting used its readmissions: then the job ends without one.
@@ -52,7 +56,11 @@ extension MeetingStore {
     ) async throws -> ProcessingJob? {
         try Self.validateSummaryReadmission(request)
         return try await database.write { db in
-            _ = try Self.liveMeeting(meetingID, in: db)
+            let meeting = try Self.liveMeeting(meetingID, in: db)
+            guard meeting.lifecycleState != MeetingLifecycleState.recording.rawValue else {
+                throw StorageError.invalidProcessingJob(
+                    "work cannot be enqueued before capture is installed")
+            }
             let job = try Self.readmitSummary(request, meetingID: meetingID, at: timestamp, in: db)
             try Self.reconcileProcessingLifecycle(for: meetingID, at: timestamp, in: db)
             return job

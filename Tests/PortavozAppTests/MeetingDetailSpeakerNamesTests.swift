@@ -41,7 +41,9 @@ final class MeetingDetailSpeakerNamesTests: XCTestCase {
 
         let effect = await model.send(.undoAutomaticName(fixture.speaker.id))
 
-        XCTAssertNil(effect)
+        guard case .automaticNameResolved(.calendar, undone: true) = effect else {
+            return XCTFail("\(String(describing: effect))")
+        }
         XCTAssertEqual(client.resolvedAutomaticNames.map(\.action), [.undo])
         XCTAssertEqual(client.resolvedAutomaticNames.map(\.speakerID), [fixture.speaker.id])
         XCTAssertTrue(model.state.automaticNames.isEmpty, "the chip goes away once undone")
@@ -211,6 +213,40 @@ final class MeetingDetailSpeakerNamesTests: XCTestCase {
         await model.dismissNameSuggestion(label: "S1")
 
         XCTAssertEqual(client.declinedProposals, [fixture.speaker.id])
+    }
+
+    func testTransientKeepErrorPreservesUndoAndManualEditsPruneStaleChips() async {
+        let fixture = MeetingDetailModelFixture()
+        let client = MeetingDetailModelClientFake(updates: [.core(fixture.core)])
+        let applied = fixture.proposal(name: "Ana", source: .voice, state: .applied)
+        client.speakerNameProposalsResult = [applied]
+        client.voiceSuggestionsResult = []
+        client.resolveAutomaticNameError = NSError(domain: "io", code: 5)
+        let model = MeetingDetailModel(meetingID: fixture.meeting.id, client: client)
+        await model.observe()
+        await model.send(.loadVoiceSuggestions)
+
+        let failedKeep = await model.send(.keepAutomaticName(fixture.speaker.id))
+        guard case .operationFailed(let message) = failedKeep else {
+            return XCTFail("\(String(describing: failedKeep))")
+        }
+        XCTAssertEqual(message, L10n.text("Could not keep this name."))
+        XCTAssertEqual(model.state.automaticNames, [applied], "transient storage error preserves Undo/Keep")
+
+        // Clearing displayName to nil on a projection hides the stale Undo.
+        client.updates = [.core(fixture.unnamedCore)]
+        await model.observe()
+        XCTAssertTrue(model.state.automaticNames.isEmpty)
+
+        // Manual rename prunes open suggestion chips and removes any stored proposal.
+        client.speakerNameProposalsResult = [
+            fixture.proposal(name: "Nadia", source: .transcript, state: .suggested),
+        ]
+        await model.send(.loadVoiceSuggestions)
+        XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Nadia"])
+        _ = await model.send(.renameSpeaker(fixture.unnamedSpeaker, name: "Nadia"))
+        XCTAssertTrue(model.state.nameSuggestions.isEmpty)
+        XCTAssertTrue(client.removedProposals.contains(fixture.speaker.id))
     }
 }
 

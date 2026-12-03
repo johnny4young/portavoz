@@ -255,6 +255,47 @@ final class SpeakerNameProposalTests: XCTestCase {
         XCTAssertTrue(stored.isEmpty)
     }
 
+    func testDiacriticMismatchSparesLongerNameAndScalarBoundsAndRecordingGuardHold() async throws {
+        let fixture = try await ProposalFixture.make(summary: "María López and María agreed.")
+        let s1 = fixture.speakers[0]
+        try await apply(proposal(s1, "María", .calendar, .applied), in: fixture)
+
+        // Calendar candidate without accents still spares accented prose in fallback rewrite.
+        let outcome = try await ResolveAutomaticSpeakerName(
+            library: .local(store: fixture.store), summaries: fixture.store, proposals: fixture.store,
+            candidates: InviteesFake(names: ["Maria Lopez"])
+        ).execute(.init(meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
+        guard case .updated = outcome else { return XCTFail("\(outcome)") }
+        let rewritten = try await fixture.summary()
+        XCTAssertEqual(rewritten, "María López and S1 agreed.")
+
+        // Multi-scalar emoji evidence > 2000 Unicode scalars truncates cleanly instead of failing CHECK.
+        let emojiEvidence = String(repeating: "👩‍💻", count: 1_000)
+        let s2 = fixture.speakers[1]
+        try await fixture.store.replaceSpeakerNameSuggestions([
+            SpeakerNameProposal(
+                meetingID: fixture.meetingID, speakerID: s2.id, speakerLabel: s2.label,
+                name: "Diego", source: .transcript, evidence: emojiEvidence,
+                state: .suggested, createdAt: now),
+        ], for: fixture.meetingID)
+        let stored = try await fixture.store.speakerNameProposals(for: fixture.meetingID)
+        XCTAssertEqual(stored.map(\.name), ["Diego"])
+        XCTAssertTrue(
+            SpeakerNameProposalPolicy.suggested(stored, speakers: fixture.speakers, ownerName: "diego").isEmpty,
+            "an owner name configured after capture is filtered from suggestions")
+
+        // Recording meetings reject requeueSummaryJob just like enqueueProcessingJobs.
+        let recording = Meeting(title: "Live", startedAt: now, lifecycleState: .recording)
+        try await fixture.store.save(recording)
+        do {
+            _ = try await fixture.store.requeueSummaryJob(
+                for: recording.id,
+                request: ProcessingJobRequest(kind: .summary, inputFingerprint: "live-summary"),
+                at: now)
+            XCTFail("a recording meeting must not admit a summary job")
+        } catch StorageError.invalidProcessingJob {}
+    }
+
     private func apply(_ proposal: SpeakerNameProposal, in fixture: ProposalFixture) async throws {
         let write = try await fixture.store.applyAutomaticSpeakerName(proposal)
         guard case .applied = write else { return XCTFail("\(write)") }

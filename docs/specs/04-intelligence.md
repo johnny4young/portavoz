@@ -1033,13 +1033,15 @@ than defaulting to General. Per-recipe version history is unchanged.
 
 The automatic post-capture summary is built from a named cast when naming can
 be settled without a person (D694). `ProcessPostCaptureJobs` runs
-`NameSpeakersBeforeSummary` after diarization publishes; a name it applies
+`NameSpeakersBeforeSummary` after diarization publishes; while an active capture
+defers that pass, the summary job suspends until capture ends. A name it applies
 changes the speaker names inside the formatted transcript, so the predicted
-summary fingerprint no longer matches, the queued job is cancelled as
-superseded, and its replacement summarizes "Ana" instead of "S1". A rename
+summary fingerprint no longer matches, the queued job is cancelled with
+`MeetingStore.summarySpeakersChangedCode` (preserving the generic supersession
+budget), and its replacement summarizes "Ana" instead of "S1". A rename
 that lands while the summary is being written is caught when it publishes
-(spec 05): the job is cancelled and the current cast's summary is admitted
-instead, so a summary never shows a name the speaker no longer carries. Model name
+(spec 05, scoped to speakers with lexical segments): the job is cancelled and the current cast's summary is admitted
+instead, so a summary never shows a name the speaker no longer carries. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
 proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
 names, within a 90 s budget, and are stored for a tap, never applied (spec 03).
 A summary job for a meeting that already shows a summary (an Undo's requeue, a

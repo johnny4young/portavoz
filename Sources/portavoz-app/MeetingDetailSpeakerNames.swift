@@ -64,21 +64,39 @@ struct MeetingDetailSpeakerNames {
         proposals.dismiss(applied.speakerLabel)
     }
 
+    /// Clears pending chips and stored proposal tracking after an explicit rename.
+    mutating func speakerNamed(_ speaker: Speaker) {
+        automatic.removeAll { $0.speakerID == speaker.id }
+        suggestions.removeAll { $0.label == speaker.label }
+        voice.accepted(speaker.label)
+        proposals.remove(speakerID: speaker.id)
+    }
+
     mutating func follow(speakers: [Speaker], offersUndo: Bool) {
         voice.follow(speakers: speakers)
         automatic = offersUndo ? MeetingDetailNameProposals.following(automatic, speakers: speakers) : []
+        let unnamed = Set(speakers.filter { !$0.isMe && $0.displayName == nil }.map(\.label))
+        let taken = Set(speakers.compactMap { $0.displayName.flatMap(PersonAliasNormalizer.normalize) })
+        suggestions.removeAll { suggestion in
+            !unnamed.contains(suggestion.label)
+                || PersonAliasNormalizer.normalize(suggestion.name).map(taken.contains) == true
+        }
     }
 
-    static func resolveFailureMessage(_ error: any Error) -> String {
+    static func resolveFailureMessage(
+        _ error: any Error,
+        action: ResolveAutomaticSpeakerNameAction
+    ) -> String {
         switch error as? ResolveAutomaticSpeakerNameError {
         case .speakerChanged:
-            L10n.text("This speaker was renamed since. Rename it again to change it.")
+            return L10n.text("This speaker was renamed since. Rename it again to change it.")
         case .nothingToUndo:
-            L10n.text("This name was already kept or undone.")
+            return L10n.text("This name was already kept or undone.")
         case .meetingNotFound:
-            L10n.text("This meeting was deleted. Nothing was renamed.")
+            return L10n.text("This meeting was deleted. Nothing was renamed.")
         case nil:
-            L10n.text("Could not undo this name.")
+            if action == .keep { return L10n.text("Could not keep this name.") }
+            return L10n.text("Could not undo this name.")
         }
     }
 }

@@ -4783,6 +4783,16 @@
         }
       }
     },
+    "Could not keep this name.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conservar este nombre."
+          }
+        }
+      }
+    },
     "Could not separate these voices: %@": {
       "localizations": {
         "es": {

@@ -1381,14 +1381,18 @@ letting adapters absorb product decisions.
 Between diarization and the summary, the workflow awaits an optional
 `PostCaptureSpeakerNaming` port. `NameSpeakersBeforeSummary` implements
 it over narrow ports for the library read, voice matches, calendar candidates,
-the selected engine's name proposer, `RenameMeetingSpeaker`, and the
-`SpeakerNameProposalStore` (StorageKit's v68 `speakerNameProposal` table). It
+the selected engine's name proposer, and the
+`SpeakerNameProposalStore` (StorageKit's v68 `speakerNameProposal` table, where
+`applyAutomaticSpeakerName` writes the rename and its Undo atomically). It
 applies only voice and calendar one-to-one evidence, stores model proposals as
-suggestions, and bounds every step with an injected clock. A rename supersedes
-the queued summary through the existing fingerprint re-admission instead of a
-new job kind. `ResolveAutomaticSpeakerName` owns Keep and Undo, and
+suggestions, and bounds every step with an injected clock. When an active
+capture defers naming, the summary job suspends until capture ends rather than
+summarizing unnamed labels. A rename supersedes
+the queued summary with `MeetingStore.summarySpeakersChangedCode` without
+consuming the generic one-slot supersession budget. `ResolveAutomaticSpeakerName` owns Keep and Undo, and
 `SpeakerNameProposalPolicy` validates stored rows against the current cast on
-read. The app adapter composes the gallery, a no-prompt calendar source, the
+read (and sync replay restores device-local proposals that still match the
+replayed cast). The app adapter composes the gallery, a no-prompt calendar source, the
 engine router and the owner name; Meeting Detail and Today only read and
 resolve proposals.
 

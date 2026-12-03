@@ -308,6 +308,7 @@ extension MeetingDetailModel {
         case nameSuggestionAccepted(Speaker)
         case voiceSuggestionAccepted(Speaker)
         case speakerRenamed(Speaker)
+        case automaticNameResolved(SpeakerNameSource, undone: Bool)
         case transcriptCorrected(CorrectMeetingTranscriptResult)
         case transcriptRestructured(RestructureMeetingTranscriptResult)
         case canonicalPeopleFound(Speaker, PersonAliasSource, [Person])

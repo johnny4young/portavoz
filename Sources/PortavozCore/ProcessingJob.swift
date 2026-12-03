@@ -150,6 +150,15 @@ public struct SummaryArtifact: Sendable {
             speakers.map { ($0.id, $0.displayName.flatMap(PersonAliasNormalizer.displayName) ?? $0.label) },
             uniquingKeysWith: { first, _ in first })
     }
+
+    /// Scoped to speakers who actually speak in the lexical transcript lines.
+    public static func speakerNames(
+        of speakers: [Speaker],
+        in segments: [TranscriptSegment]
+    ) -> [SpeakerID: String] {
+        let spoken = Set(TranscriptContentPolicy.retainLexicalSegments(segments).compactMap(\.speakerID))
+        return speakerNames(of: speakers.filter { spoken.contains($0.id) })
+    }
 }
 
 /// Result of one atomic artifact publication. `artifactVersion` is the new

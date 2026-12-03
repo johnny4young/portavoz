@@ -170,4 +170,12 @@ extension MeetingStore: PostCaptureProcessingStore {
     ) async throws -> Date? {
         try await nextScheduledProcessingDate(kinds: kinds, after: timestamp)
     }
+
+    public func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob] {
+        try await processingJobs(for: meetingID).filter { $0.kind == .summary }
+    }
+
+    public func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws {
+        try await clearSpeakerNamingPending(for: meetingID)
+    }
 }

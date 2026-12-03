@@ -212,14 +212,16 @@ extension AppServices: LibraryModelClient {
                 ? []
                 : ((try? voiceGallery.voices().map(\.name)) ?? [])
         }
+        let ownerName = RecordingController.companionOwnerName()
         let stored = (try? await store.speakerNameProposals(for: meetingID)) ?? []
-        let suggestion = SpeakerNameProposalPolicy.suggested(stored, speakers: speakers)
+        let suggestion = SpeakerNameProposalPolicy.suggested(
+            stored, speakers: speakers, ownerName: ownerName)
             .first { $0.speakerID == speakerID }?.nameSuggestion
         let candidates = TodaySpeakerRenameCandidates.prioritized(
             calendar: calendarNames,
             remembered: rememberedNames,
             takenNames: speakers.compactMap(\.displayName) + [suggestion?.name].compactMap { $0 },
-            ownerName: RecordingController.companionOwnerName())
+            ownerName: ownerName)
         return TodaySpeakerRenameContext(quote: quote, suggestion: suggestion, candidates: candidates)
     }
 

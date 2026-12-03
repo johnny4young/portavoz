@@ -326,7 +326,8 @@ Field request: remember a participant's voice across meetings to autosuggest the
   `deferred` when the governor is holding that step's workload kind (voice:
   `speakerDiarization`, model: `languageInference`), otherwise as timed out.
   A pass with a deferred step does not settle its marker: it counts a
-  deferral, and the summary job's resume runs it again. The third deferred
+  deferral and suspends the summary job until capture ends, when the worker
+  resumes it. The third deferred
   pass for one diarization (`NameSpeakersBeforeSummary.maxDeferredPasses`)
   settles it with what it has, so the remaining voices stay chips. Suggest
   names and an opened meeting keep interactive priority.
@@ -405,8 +406,8 @@ pyannote loading, and inference. For normal capture,
 recording-scoped voiceprint future that seeded live diarization (D48/D49/D104).
 After that transaction and before the post-meeting action, the workflow awaits
 `PostCaptureSpeakerNaming` (D694, above). A name it applies changes the
-summary's input fingerprint, so the enqueued summary job is cancelled as
-`inputSuperseded` and re-admitted against the named cast; the summary request
+summary's input fingerprint, so the enqueued summary job is cancelled with
+`MeetingStore.summarySpeakersChangedCode` and re-admitted against the named cast; the summary request
 therefore carries the names.
 
 ## Known limits

@@ -2437,7 +2437,9 @@ rewritten says so, and a
 speaker renamed since is left alone with an alert. A manual rename retires the
 mark. Stored suggestions appear as the ordinary name chips
 (`detail-name-suggestion-<label>`) without pressing Suggest names, which stays
-as a manual retry; dismissing one declines it. Opening a `ready` meeting with
+as a manual retry; dismissing one declines it, and Meeting Detail filters
+`speakerNameDeclined` and any later-configured owner name across stored,
+calendar, Suggest names, and voice chips. Opening a `ready` meeting with
 unnamed voices and no stored proposals runs the no-model voice and calendar
 step once, as chips only, without a calendar prompt. Voice matches on an opened
 meeting are chips whatever their strength; a speaker is evaluated once per open

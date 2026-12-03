@@ -91,20 +91,26 @@ extension MeetingDetailCoordinator {
 
     func undoAutomaticName(_ name: SpeakerNameProposal) {
         Task {
-            if case .operationFailed(let message) = await model.send(.undoAutomaticName(name.speakerID)) {
+            switch await model.send(.undoAutomaticName(name.speakerID)) {
+            case .operationFailed(let message):
                 flow.alert = .failure(message)
-            } else {
-                SpeakerNamingLog.resolved(name.source, undone: true)
+            case .automaticNameResolved(let source, let undone):
+                SpeakerNamingLog.resolved(source, undone: undone)
+            default:
+                break
             }
         }
     }
 
     func keepAutomaticName(_ name: SpeakerNameProposal) {
         Task {
-            if case .operationFailed(let message) = await model.send(.keepAutomaticName(name.speakerID)) {
+            switch await model.send(.keepAutomaticName(name.speakerID)) {
+            case .operationFailed(let message):
                 flow.alert = .failure(message)
-            } else {
-                SpeakerNamingLog.resolved(name.source, undone: false)
+            case .automaticNameResolved(let source, let undone):
+                SpeakerNamingLog.resolved(source, undone: undone)
+            default:
+                break
             }
         }
     }

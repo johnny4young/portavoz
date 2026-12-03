@@ -85,6 +85,13 @@ public protocol PostCaptureProcessingStore: Sendable {
     ) async throws -> Bool
     /// How the summary the meeting shows now was written; nil without one.
     func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) async throws -> PostCaptureSummaryStyle?
+    func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob]
+    func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws
+}
+
+public extension PostCaptureProcessingStore {
+    func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob] { [] }
+    func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws {}
 }
 
 /// The structure, language and detail of a meeting's current summary. A

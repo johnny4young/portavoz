@@ -431,6 +431,148 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertEqual(actions, [fixture.meeting.id])
     }
 
+    func testPostCaptureNamingKeepsTheGenericSummaryReplacementAndRunsPostMeetingActionOnce() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        let provider = RecordingSummaryProvider(providerID: "durable-test")
+        let capabilities = WorkflowCapabilitiesFake(
+            provider: PostCaptureSummaryProviderSelection(
+                provider: provider, providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            naming: NamingBeforeSummaryFake(store: store, capabilities: capabilities, name: "Ana"),
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+        let firstActions = await capabilities.actionMeetingIDs()
+        XCTAssertEqual(firstActions, [fixture.meeting.id])
+
+        // Undo-driven summary regeneration must not run the post-meeting action a second time.
+        let detail = try await store.postCaptureDetail(fixture.meeting.id)
+        for var speaker in detail?.speakers ?? [] where speaker.displayName != nil {
+            speaker.displayName = nil
+            try await store.save([speaker])
+        }
+        let requeued = try await workflow.requeueSummary(for: fixture.meeting.id)
+        XCTAssertTrue(requeued)
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+        let secondActions = await capabilities.actionMeetingIDs()
+        XCTAssertEqual(secondActions, [fixture.meeting.id], "secondary summary runs do not re-fire post-meeting actions")
+
+        // Post-capture speaker naming must not consume the 1-slot non-name drift budget.
+        let drifted = try await store.enqueueProcessingJobs(
+            for: fixture.meeting.id,
+            requests: [ProcessingJobRequest(kind: .summary, inputFingerprint: "summary:predicted-drift")],
+            at: now.addingTimeInterval(20))
+        let claimed = try await store.claimNextProcessingJob(
+            kinds: [.summary], owner: "real-store-owner", leaseDuration: 30, at: now.addingTimeInterval(21))
+        XCTAssertEqual(claimed?.id, drifted.first?.id)
+        let cancellation = try await store.cancelProcessingJob(
+            try XCTUnwrap(claimed).id,
+            owner: "real-store-owner",
+            reason: ProcessingJobFailure(code: "processing.input.superseded", message: "drifted"),
+            enqueue: [ProcessingJobRequest(kind: .summary, inputFingerprint: "summary:durable-drift")],
+            at: now.addingTimeInterval(22))
+        XCTAssertEqual(cancellation.enqueuedJobs.map(\.inputFingerprint), ["summary:durable-drift"])
+    }
+
+    func testSilentExtraSpeakerRenameDoesNotRejectSummaryPublication() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        let silentSpeaker = Speaker(meetingID: fixture.meeting.id, label: "S9")
+        let provider = RecordingSummaryProvider(providerID: "durable-test") { _ in
+            var renamed = silentSpeaker
+            renamed.displayName = "Bystander"
+            try? await store.save([renamed])
+        }
+        let capabilities = WorkflowCapabilitiesFake(
+            provider: PostCaptureSummaryProviderSelection(
+                provider: provider, providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
+        let naming = NamingBeforeSummaryFake(store: store, capabilities: capabilities, name: "Ana")
+        try await store.save([silentSpeaker])
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            naming: naming,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+
+        let result = await workflow.execute(.init(owner: "real-store-owner"))
+
+        XCTAssertTrue(result.issues.isEmpty)
+        // Note: diarization replaces cast, so test silent speaker inserted before summary claim:
+        let silent = Speaker(meetingID: fixture.meeting.id, label: "S9")
+        try await store.save([silent])
+        let postDetail = try await store.postCaptureDetail(fixture.meeting.id)
+        var namedS1 = try XCTUnwrap(postDetail?.speakers.first { !$0.isMe && $0.label == "S1" })
+        namedS1.displayName = "Bruno"
+        try await store.save([namedS1])
+        let silentRaceProvider = RecordingSummaryProvider(providerID: "durable-test") { _ in
+            var renamedSilent = silent
+            renamedSilent.displayName = "Bystander"
+            try? await store.save([renamedSilent])
+        }
+        let secondWorkflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: WorkflowCapabilitiesFake(
+                provider: PostCaptureSummaryProviderSelection(
+                    provider: silentRaceProvider, providerID: "durable-test",
+                    modelID: "test-model", modelRevision: nil)),
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+        _ = try await secondWorkflow.requeueSummary(for: fixture.meeting.id)
+        _ = await secondWorkflow.execute(.init(owner: "real-store-owner"))
+        let raceRequests = await silentRaceProvider.requests()
+        XCTAssertEqual(raceRequests.count, 1, "renaming a speaker with no lexical segments must not discard the summary")
+        let jobs = try await store.processingJobs(for: fixture.meeting.id)
+        XCTAssertEqual(jobs.last?.state, .succeeded)
+    }
+
+    func testGovernorDeferredNamingSuspendsSummaryUntilCaptureEnds() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        let capturing = LockedFlag(true)
+        let provider = RecordingSummaryProvider(providerID: "durable-test")
+        let capabilities = WorkflowCapabilitiesFake(
+            provider: PostCaptureSummaryProviderSelection(
+                provider: provider, providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
+        let deferredVoices = HangingVoiceMatchesFake()
+        let naming = NameSpeakersBeforeSummary(
+            library: .local(store: store),
+            voices: deferredVoices,
+            candidates: EmptyNameCandidatesFake(),
+            proposer: nil,
+            proposals: store,
+            ownerName: { nil },
+            budget: .init(deterministic: .milliseconds(20), model: .milliseconds(20)),
+            now: { processPostCaptureNow },
+            isDeferred: { _ in capturing.get() })
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            naming: naming,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+        let duringCaptureSummary = try await store.summary(fixture.meeting.id)
+        XCTAssertNil(duringCaptureSummary, "summary waits while post-capture naming is governor-deferred")
+
+        capturing.set(false)
+        await deferredVoices.allowImmediateMatch("Ana")
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+
+        let requests = await provider.requests()
+        XCTAssertEqual(requests.last?.speakers.compactMap(\.displayName), ["Ana"])
+        let owed = try await store.pendingSpeakerNamingRevision(for: fixture.meeting.id)
+        XCTAssertNil(owed)
+    }
+
     /// A captured meeting with one published system channel, so diarization
     /// produces a real unnamed remote voice before the summary is built.
     private func realStoreAwaitingDiarization(_ fixture: Fixture) async throws -> MeetingStore {
@@ -1283,19 +1425,24 @@ private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
         self.name = name
     }
 
-    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async {
+    @discardableResult
+    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> Bool {
         let hadSummary = (try? await store.summary(meetingID)) != nil
         observed.append(Observation(
             hadSummary: hadSummary, actionsBefore: await capabilities.actionMeetingIDs().count))
-        guard let detail = try? await QueryMeetingLibrary.local(store: store).detail(meetingID) else { return }
+        guard let detail = try? await QueryMeetingLibrary.local(store: store).detail(meetingID) else {
+            return false
+        }
         for speaker in detail.speakers where !speaker.isMe && speaker.displayName == nil {
             _ = try? await RenameMeetingSpeaker.local(store: store).execute(.init(
                 meetingID: meetingID, speakerID: speaker.id, expectedLabel: speaker.label,
                 expectedDisplayName: nil, newName: name, ownerName: nil))
         }
+        return false
     }
 
-    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async {}
+    @discardableResult
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> Bool { false }
 
     func observations() -> [Observation] { observed }
 }
@@ -1360,5 +1507,35 @@ private actor EventRecorder {
 private struct OneOnOneCalendarFake: MeetingNameCandidateProviding {
     func candidates(around date: Date) async -> MeetingNameCandidates {
         MeetingNameCandidates(events: [["Ana"]])
+    }
+}
+
+private struct EmptyNameCandidatesFake: MeetingNameCandidateProviding {
+    func candidates(around date: Date) async -> MeetingNameCandidates {
+        MeetingNameCandidates(events: [])
+    }
+}
+
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Bool
+    init(_ value: Bool) { self.value = value }
+    func get() -> Bool { lock.withLock { value } }
+    func set(_ next: Bool) { lock.withLock { value = next } }
+}
+
+private actor HangingVoiceMatchesFake: MeetingVoiceMatching {
+    private var immediateName: String?
+
+    func allowImmediateMatch(_ name: String) {
+        immediateName = name
+    }
+
+    func voiceMatches(for meetingID: MeetingID) async throws -> [MeetingVoiceSuggestion] {
+        if let immediateName {
+            return [MeetingVoiceSuggestion(speakerLabel: "S1", name: immediateName, distance: 0.2, speechSeconds: 12)]
+        }
+        try await Task.sleep(for: .seconds(5))
+        return []
     }
 }

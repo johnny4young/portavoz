@@ -69,7 +69,16 @@ extension AppServices: MeetingDetailModelClient {
     func meetingDetailSpeakerNameProposals(
         _ meetingID: MeetingID
     ) async throws -> [SpeakerNameProposal] {
-        try await store.speakerNameProposals(for: meetingID)
+        let proposals = try await store.speakerNameProposals(for: meetingID)
+        let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
+        let ownerKey = RecordingController.companionOwnerName().flatMap(PersonAliasNormalizer.normalize)
+        return proposals.filter { proposal in
+            guard !SpeakerNameProposalPolicy.isDeclined(proposal.name, in: declined) else { return false }
+            if proposal.state == .suggested, let ownerKey {
+                return PersonAliasNormalizer.normalize(proposal.name) != ownerKey
+            }
+            return true
+        }
     }
 
     func resolveMeetingDetailAutomaticSpeakerName(
@@ -78,7 +87,8 @@ extension AppServices: MeetingDetailModelClient {
         try await ResolveAutomaticSpeakerName.local(
             store: store,
             candidates: automaticNameCandidates,
-            regeneration: AppSummaryRegeneration(services: self)
+            regeneration: AppSummaryRegeneration(services: self),
+            ownerName: { @MainActor in RecordingController.companionOwnerName() }
         ).execute(request)
     }
 

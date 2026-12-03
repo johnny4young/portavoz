@@ -50,9 +50,13 @@ public enum SpeakerNameProposalPolicy {
     /// in the meeting carries yet.
     public static func suggested(
         _ proposals: [SpeakerNameProposal],
-        speakers: [Speaker]
+        speakers: [Speaker],
+        ownerName: String? = nil
     ) -> [SpeakerNameProposal] {
-        let taken = Set(speakers.compactMap { $0.displayName.flatMap(PersonAliasNormalizer.normalize) })
+        var taken = Set(speakers.compactMap { $0.displayName.flatMap(PersonAliasNormalizer.normalize) })
+        if let ownerKey = ownerName.flatMap(PersonAliasNormalizer.normalize) {
+            taken.insert(ownerKey)
+        }
         return proposals.filter { proposal in
             guard proposal.state == .suggested,
                   let speaker = speaker(for: proposal, in: speakers),
@@ -139,6 +143,7 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
     private let proposals: any SpeakerNameProposalStore
     private let candidates: (any MeetingNameCandidateProviding)?
     private let regeneration: (any SummaryRegenerationQueueing)?
+    private let ownerName: @Sendable () async -> String?
     private let now: @Sendable () -> Date
 
     public init(
@@ -147,6 +152,7 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
         proposals: any SpeakerNameProposalStore,
         candidates: (any MeetingNameCandidateProviding)? = nil,
         regeneration: (any SummaryRegenerationQueueing)? = nil,
+        ownerName: @escaping @Sendable () async -> String? = { nil },
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.library = library
@@ -154,17 +160,19 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
         self.proposals = proposals
         self.candidates = candidates
         self.regeneration = regeneration
+        self.ownerName = ownerName
         self.now = now
     }
 
     public static func local(
         store: MeetingStore,
         candidates: (any MeetingNameCandidateProviding)? = nil,
-        regeneration: (any SummaryRegenerationQueueing)? = nil
+        regeneration: (any SummaryRegenerationQueueing)? = nil,
+        ownerName: @escaping @Sendable () async -> String? = { nil }
     ) -> Self {
         Self(
             library: .local(store: store), summaries: store, proposals: store,
-            candidates: candidates, regeneration: regeneration)
+            candidates: candidates, regeneration: regeneration, ownerName: ownerName)
     }
 
     public func execute(
@@ -232,6 +240,9 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
         var names = detail.speakers.filter { $0.id != applied.speakerID }.compactMap(\.displayName)
         if let candidates {
             names += await candidates.candidates(around: detail.meeting.startedAt).names
+        }
+        if let owner = await ownerName() {
+            names.append(owner)
         }
         return names.filter { SummarySpeakerRename.isPartOfAnotherName(applied.name, among: [$0]) }
     }

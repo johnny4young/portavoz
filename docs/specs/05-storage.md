@@ -2477,4 +2477,5 @@ one voice per name, so the name also stands for the remembered voice.
 `speakerNameProposals(for:)` returns nothing for a tombstoned meeting. Rows are
 not rewritten when the cast changes; ApplicationKit's
 `SpeakerNameProposalPolicy` discards stale ones when they are read. Proposals
-stay local: they are neither synced nor exported.
+stay device-local (neither synced nor exported), and remote `MeetingSyncAggregate`
+replays restore local proposals that still match the replayed cast.

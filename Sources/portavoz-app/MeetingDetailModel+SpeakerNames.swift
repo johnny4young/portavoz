@@ -18,7 +18,7 @@ extension MeetingDetailModel {
             return .operationFailed(message)
         }
         recordLastActionError(nil)
-        mutateSpeakerNames { $0.suggestions.removeAll { $0.label == original.label } }
+        mutateSpeakerNames { $0.speakerNamed(original) }
         await forgetStoredProposal(for: original)
         await carrySpeakerRenameIntoSummary(from: original, to: speaker)
         client.requestMeetingDetailSearchReindex()
@@ -36,7 +36,8 @@ extension MeetingDetailModel {
             return .operationFailed(message)
         }
         recordLastActionError(nil)
-        mutateSpeakerNames { $0.voice.accepted(original.label) }
+        mutateSpeakerNames { $0.speakerNamed(original) }
+        await forgetStoredProposal(for: original)
         await carrySpeakerRenameIntoSummary(from: original, to: speaker)
         client.requestMeetingDetailSearchReindex()
         return .voiceSuggestionAccepted(speaker)
@@ -102,21 +103,28 @@ extension MeetingDetailModel {
             outcome = try await client.resolveMeetingDetailAutomaticSpeakerName(
                 ResolveAutomaticSpeakerNameRequest(meetingID: meetingID, speakerID: speakerID, action: action))
         } catch {
-            mutateSpeakerNames { $0.resolve(applied, undone: false) }
-            let message = MeetingDetailSpeakerNames.resolveFailureMessage(error)
+            if error is ResolveAutomaticSpeakerNameError {
+                mutateSpeakerNames { $0.resolve(applied, undone: false) }
+            }
+            let message = MeetingDetailSpeakerNames.resolveFailureMessage(error, action: action)
             recordLastActionError(message)
             return .operationFailed(message)
         }
         mutateSpeakerNames { $0.resolve(applied, undone: action == .undo) }
         guard action == .undo else {
             recordLastActionError(nil)
-            return nil
+            return .automaticNameResolved(applied.source, undone: false)
         }
         recordLastActionError(outcome == .failed
             ? L10n.text("The label is back, but the summary still shows the old name.")
             : nil)
         client.requestMeetingDetailSearchReindex()
-        return nil
+        return .automaticNameResolved(applied.source, undone: true)
+    }
+
+    /// The speaker now carries a name, so any stored proposal row is settled.
+    func forgetStoredProposal(for speaker: Speaker) async {
+        try? await client.removeMeetingDetailSpeakerNameProposal(meetingID: meetingID, speakerID: speaker.id)
     }
 }
 
@@ -151,14 +159,11 @@ private extension MeetingDetailModel {
         guard detail.meeting.lifecycleState == .ready,
               mutateSpeakerNames({ $0.proposals.beginDeterministicPass(stored: stored, speakers: detail.speakers) })
         else { return }
-        let found = (try? await client.meetingDetailDeterministicNameSuggestions(meetingID)) ?? []
-        mutateSpeakerNames { $0.merge(found, speakers: detail.speakers) }
-    }
-
-    /// The speaker now carries a name, so its stored proposal is settled.
-    func forgetStoredProposal(for speaker: Speaker) async {
-        guard state.speakerNames.proposals.stored(for: speaker.id) != nil else { return }
-        // A leftover row is harmless: a named speaker no longer shows a suggestion.
-        try? await client.removeMeetingDetailSpeakerNameProposal(meetingID: meetingID, speakerID: speaker.id)
+        // Runs to completion once claimed, matching evaluateVoiceSuggestions().
+        await Task {
+            let found = (try? await client.meetingDetailDeterministicNameSuggestions(meetingID)) ?? []
+            let currentSpeakers = state.readModel?.speakers ?? detail.speakers
+            mutateSpeakerNames { $0.merge(found, speakers: currentSpeakers) }
+        }.value
     }
 }

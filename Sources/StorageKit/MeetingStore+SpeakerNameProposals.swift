@@ -56,7 +56,8 @@ extension MeetingStore {
     /// the name was declined in this meeting or the speaker changed meanwhile.
     public func applyAutomaticSpeakerName(_ proposal: SpeakerNameProposal) async throws -> AutomaticSpeakerNameWrite {
         guard proposal.state == .applied, proposal.source != .transcript,
-              let nameKey = PersonAliasNormalizer.normalize(proposal.name)
+              let nameKey = PersonAliasNormalizer.normalize(proposal.name),
+              nameKey.unicodeScalars.count <= 200
         else {
             throw StorageError.invalidPersistedValue(
                 table: "speakerNameProposal", column: "state", value: proposal.state.rawValue)
@@ -129,7 +130,9 @@ extension MeetingStore {
             for suggestion in suggestions {
                 let speakerKey = suggestion.speakerID.rawValue.uuidString
                 guard liveSpeakers.contains(speakerKey), !held.contains(speakerKey),
+                      suggestion.name.unicodeScalars.count <= 200,
                       let nameKey = PersonAliasNormalizer.normalize(suggestion.name),
+                      nameKey.unicodeScalars.count <= 200,
                       !(try Self.isDeclined(nameKey, in: meetingID, db: db))
                 else { continue }
                 try Self.upsert(suggestion, in: db)
@@ -177,6 +180,15 @@ extension MeetingStore {
         }
     }
 
+    /// Drops any pending naming marker when no summary job remains to resume it.
+    public func clearSpeakerNamingPending(for meetingID: MeetingID) async throws {
+        try await database.write { db in
+            try db.execute(
+                sql: "DELETE FROM speakerNamingPending WHERE meetingID = ?",
+                arguments: [meetingID.rawValue.uuidString])
+        }
+    }
+
     /// Counts a pass the resource governor held back for that diarization and
     /// returns how many there were; nil when nothing is owed for it any more.
     public func deferSpeakerNaming(meetingID: MeetingID, transcriptRevision: Int) async throws -> Int? {
@@ -221,7 +233,9 @@ private extension MeetingStore {
     }
 
     static func decline(_ proposal: SpeakerNameProposal, at timestamp: Date, db: Database) throws {
-        guard let nameKey = PersonAliasNormalizer.normalize(proposal.name) else { return }
+        guard let rawKey = PersonAliasNormalizer.normalize(proposal.name) else { return }
+        let nameKey = String(rawKey.unicodeScalars.prefix(200))
+        let name = String(proposal.name.unicodeScalars.prefix(200))
         try db.execute(
             sql: """
                 INSERT INTO speakerNameDeclined (meetingID, nameKey, name, source, declinedAt)
@@ -229,7 +243,7 @@ private extension MeetingStore {
                 ON CONFLICT(meetingID, nameKey) DO NOTHING
                 """,
             arguments: [
-                proposal.meetingID.rawValue.uuidString, nameKey, proposal.name,
+                proposal.meetingID.rawValue.uuidString, nameKey, name,
                 proposal.source.rawValue, timestamp
             ])
     }
@@ -268,7 +282,7 @@ private extension MeetingStore {
                 proposal.speakerLabel,
                 proposal.name,
                 proposal.source.rawValue,
-                proposal.evidence.map { String($0.prefix(2_000)) },
+                proposal.evidence.map { String($0.unicodeScalars.prefix(2_000)) },
                 proposal.state.rawValue,
                 proposal.createdAt
             ])
@@ -295,5 +309,45 @@ private extension MeetingStore {
             evidence: row["evidence"],
             state: state,
             createdAt: row["createdAt"])
+    }
+}
+
+extension MeetingStore {
+    static func fetchSpeakerNameProposals(
+        meetingID: MeetingID,
+        in db: Database
+    ) throws -> [SpeakerNameProposal] {
+        try Row.fetchAll(
+            db,
+            sql: """
+                SELECT * FROM speakerNameProposal
+                WHERE meetingID = ?
+                ORDER BY createdAt, speakerID
+                """,
+            arguments: [meetingID.rawValue.uuidString]
+        ).map(speakerNameProposal)
+    }
+
+    static func restoreSpeakerNameProposals(
+        _ proposals: [SpeakerNameProposal],
+        speakers: [MeetingSyncTimed<Speaker>],
+        in db: Database
+    ) throws {
+        let live = speakers.map(\.value)
+        let taken = Set(live.compactMap { $0.displayName.flatMap(PersonAliasNormalizer.normalize) })
+        for proposal in proposals {
+            guard let speaker = live.first(where: {
+                $0.id == proposal.speakerID && $0.label == proposal.speakerLabel && !$0.isMe
+            }),
+            let key = PersonAliasNormalizer.normalize(proposal.name),
+            !(try isDeclined(key, in: proposal.meetingID, db: db))
+            else { continue }
+            let shown = speaker.displayName.flatMap(PersonAliasNormalizer.normalize)
+            let matches = switch proposal.state {
+            case .applied: shown == key
+            case .suggested: shown == nil && !taken.contains(key)
+            }
+            if matches { try upsert(proposal, in: db) }
+        }
     }
 }

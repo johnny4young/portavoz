@@ -4,12 +4,14 @@ import PortavozCore
 /// What the post-capture workflow asks for once diarization settles the cast.
 public protocol PostCaptureSpeakerNaming: Sendable {
     /// Optional work: a failure or timeout is skipped, never thrown, so the
-    /// summary always runs.
-    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async
+    /// summary always runs. Returns true when naming remains deferred by capture.
+    @discardableResult
+    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> Bool
     /// Runs the pass again only while the diarization that owed it left its
-    /// marker: a quit or crash before the summary lost it. A meeting diarized
-    /// before naming existed has none and is never named by a retried summary.
-    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async
+    /// marker: a quit or crash before the summary lost it. Returns true when
+    /// naming remains deferred by an active capture.
+    @discardableResult
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> Bool
 }
 
 /// Remembered-voice matches for a meeting's unnamed speakers.
@@ -146,13 +148,24 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         self.onReport = onReport
     }
 
-    public func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async {
-        onReport(await execute(meetingID))
+    @discardableResult
+    public func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> Bool {
+        await runAndReport(meetingID)
     }
 
-    public func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async {
-        guard (try? await proposals.pendingSpeakerNamingRevision(for: meetingID)) != nil else { return }
-        onReport(await execute(meetingID))
+    @discardableResult
+    public func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> Bool {
+        guard (try? await proposals.pendingSpeakerNamingRevision(for: meetingID)) != nil else {
+            return false
+        }
+        return await runAndReport(meetingID)
+    }
+
+    private func runAndReport(_ meetingID: MeetingID) async -> Bool {
+        let report = await execute(meetingID)
+        onReport(report)
+        guard report.skips.contains(where: \.isDeferral) else { return false }
+        return (try? await proposals.pendingSpeakerNamingRevision(for: meetingID)) != nil
     }
 
     /// A pass that reaches its end settles the marker its diarization left;
