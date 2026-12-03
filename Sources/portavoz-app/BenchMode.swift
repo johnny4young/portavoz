@@ -168,6 +168,7 @@ extension BenchMode {
         do {
             positional = try MLXSmokeRealOptions.positionalTokens(in: arguments)
             realOptions = try MLXSmokeRealOptions.parse(arguments: arguments)
+            try realOptions?.validateDatabaseFile()
         } catch {
             print("MLX smoke FAILED: \(error)")
             exit(2)
@@ -175,7 +176,7 @@ extension BenchMode {
         do {
             return (try mlxSmokeDescriptor(arguments: positional), realOptions)
         } catch {
-            print("MLX smoke FAILED: choose exactly one model")
+            print("MLX smoke FAILED: \(error)")
             exit(2)
         }
     }
@@ -206,7 +207,8 @@ extension BenchMode {
     /// given library copy, shaped like the post-capture path: Spanish target,
     /// the user's vocabulary as glossary, the meeting's notes and the
     /// requested detail. Opening the copy may migrate it; never the library.
-    private static func realMeetingRequest(options: MLXSmokeRealOptions) async throws -> SummaryRequest {
+    static func realMeetingRequest(options: MLXSmokeRealOptions) async throws -> SummaryRequest {
+        try options.validateDatabaseFile()
         let databaseURL = options.databaseURL
         let wantedID = options.meetingID
         let detailLevel = options.detail

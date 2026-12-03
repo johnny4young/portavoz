@@ -2,6 +2,7 @@ import Foundation
 import IntelligenceKit
 import ModelStoreKit
 import PortavozCore
+import StorageKit
 import XCTest
 
 @testable import portavoz_app
@@ -23,6 +24,12 @@ final class LiveAssistValidationRunnerTests: XCTestCase {
                 XCTAssertEqual(
                     error as? BenchMode.MLXSmokeSelectionError,
                     .conflictingModels)
+            }
+        XCTAssertThrowsError(try BenchMode.mlxSmokeDescriptor(
+            arguments: ["qwen3.5-35b"])) { error in
+                XCTAssertEqual(
+                    error as? BenchMode.MLXSmokeSelectionError,
+                    .unknownToken("qwen3.5-35b"))
             }
     }
 
@@ -56,10 +63,15 @@ final class LiveAssistValidationRunnerTests: XCTestCase {
         let cases: [([String], BenchMode.MLXSmokeRealOptionsError)] = [
             (["real", "--meeting", "C2B3E23F"] + database, .invalidMeetingID("C2B3E23F")),
             (["real", "--database", "--meeting"], .missingValue("--database")),
+            (["real", "--database", ""], .missingValue("--database")),
+            (["real", "--database", "/tmp/a.sqlite", "--database", "/tmp/b.sqlite"], .duplicateOption("--database")),
+            (["real", "-meeting", MeetingID().rawValue.uuidString] + database, .unknownOption("-meeting")),
             (["real"] + SummaryDetail.allCases.map(\.rawValue) + database, .conflictingDetails),
+            (["real", detail.rawValue, detail.rawValue] + database, .conflictingDetails),
             (["real", "--verbose"] + database, .unknownOption("--verbose")),
             (["real", "--database=/tmp/copy.sqlite"], .inlineValue("--database=/tmp/copy.sqlite")),
             (["real"], .missingDatabase),
+            (["real", "--database", MeetingStore.defaultDatabaseURL.path], .liveDatabase),
             (database, .requiresReal),
             ([detail.rawValue], .requiresReal)
         ]
@@ -76,6 +88,50 @@ final class LiveAssistValidationRunnerTests: XCTestCase {
             try BenchMode.mlxSmokeDescriptor(
                 arguments: Options.positionalTokens(in: ["real", "--database", "qwen35-2b"])).id,
             ModelCatalog.mlxQwen35.id)
+    }
+
+    func testMLXSmokeRealOptionsRejectLiveSymlinksHardlinksAndMissingFiles() async throws {
+        typealias Options = BenchMode.MLXSmokeRealOptions
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appending(path: "mlx-smoke-options-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let fakeLiveDir = tempRoot.appending(path: "Portavoz", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: fakeLiveDir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let fakeLiveDB = fakeLiveDir.appending(path: "portavoz.sqlite")
+        try Data("sqlite".utf8).write(to: fakeLiveDB)
+        let symlink = tempRoot.appending(path: "symlink.sqlite")
+        try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: fakeLiveDB)
+        let hardlink = tempRoot.appending(path: "hardlink.sqlite")
+        try FileManager.default.linkItem(at: fakeLiveDB, to: hardlink)
+        let siblingInLiveRoot = fakeLiveDir.appending(path: "portavoz.sqlite-backup")
+        try Data("sqlite".utf8).write(to: siblingInLiveRoot)
+
+        for candidate in [fakeLiveDB, symlink, hardlink, siblingInLiveRoot] {
+            XCTAssertThrowsError(
+                try Options.parse(
+                    arguments: ["real", "--database", candidate.path],
+                    liveDatabaseURL: fakeLiveDB),
+                candidate.lastPathComponent
+            ) { error in
+                XCTAssertEqual(error as? BenchMode.MLXSmokeRealOptionsError, .liveDatabase)
+            }
+        }
+
+        let missing = tempRoot.appending(path: "missing-folder/typo.sqlite")
+        let missingOptions = try XCTUnwrap(
+            try Options.parse(arguments: ["real", "--database", missing.path], liveDatabaseURL: fakeLiveDB))
+        do {
+            _ = try await BenchMode.realMeetingRequest(options: missingOptions)
+            XCTFail("missing copy must fail before opening MeetingStore")
+        } catch {
+            XCTAssertEqual(
+                error as? BenchMode.MLXSmokeRealOptionsError,
+                .unreadableDatabase(missing.path))
+        }
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: missing.deletingLastPathComponent().path),
+            "a typo path must never materialize a new SQLite folder or file")
     }
 
     func testConfigurationIsStrictAndKeepsInstalledModelOptInExplicit() async throws {
