@@ -224,6 +224,27 @@ final class CoreTypesTests: XCTestCase {
             instructions: "Capture decisions").decisionSectionIndexes.isEmpty)
     }
 
+    func testOpenQuestionSectionsAreDistinctQuestionSectionsOfDecisionRecipes() {
+        let routed = Recipe.all.filter { !$0.openQuestionSectionIndexes.isEmpty }
+        XCTAssertFalse(routed.isEmpty)
+        for recipe in routed {
+            XCTAssertFalse(recipe.decisionSectionIndexes.isEmpty, recipe.id)
+            XCTAssertTrue(
+                Set(recipe.openQuestionSectionIndexes).isDisjoint(with: recipe.decisionSectionIndexes),
+                recipe.id)
+            for index in recipe.openQuestionSectionIndexes {
+                XCTAssertTrue(recipe.sections.indices.contains(index), recipe.id)
+                XCTAssertTrue(
+                    recipe.sections[index].localizedCaseInsensitiveContains("question"), recipe.id)
+            }
+        }
+        XCTAssertTrue(Recipe(
+            id: "custom-questions",
+            displayName: "Custom",
+            sections: ["Decisions", "Open Questions"],
+            instructions: "Capture decisions").openQuestionSectionIndexes.isEmpty)
+    }
+
     func testRelativeDeadlineParserResolvesExplicitDatesAndRejectsVaguePhrases() throws {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(secondsFromGMT: 0)!

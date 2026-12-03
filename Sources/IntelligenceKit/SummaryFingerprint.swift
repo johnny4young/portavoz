@@ -12,9 +12,19 @@ import PortavozCore
 public enum SummaryFingerprint {
     /// Bump when PromptFactory changes enough that a cached summary no
     /// longer represents what a fresh run would produce.
-    static let promptVersion = "p1"
+    static let promptVersion = "p2"
+    /// Earlier values; "p2" added the agreed-only decision rule.
+    static let retiredPromptVersions = ["p1"]
 
     public static func compute(request: SummaryRequest, providerID: String) -> String {
+        compute(request: request, providerID: providerID, promptVersion: promptVersion)
+    }
+
+    static func compute(
+        request: SummaryRequest,
+        providerID: String,
+        promptVersion: String
+    ) -> String {
         // The formatted transcript carries speaker names on purpose:
         // renaming S1 → José changes the attributions a faithful summary
         // must make, so it must invalidate the cache.

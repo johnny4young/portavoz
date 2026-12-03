@@ -96,8 +96,9 @@ enum BenchMode {
 extension BenchMode {
     /// `portavoz-app --mlx-smoke [real] [model]` — loads a verified model
     /// embedded model and summarizes either a tiny synthetic Spanish meeting
-    /// (default) or, with `real`, the most recent library meeting that has a
-    /// transcript (read-only: nothing is saved back; DEBUG builds only).
+    /// (default) or, with `real`, a meeting from a library copy given by
+    /// `--database` (nothing is saved back; DEBUG builds only; options in
+    /// `MLXSmokeRealOptions`).
     /// Prints timing and, in DEBUG builds, the markdown. In-app on purpose:
     /// SwiftPM CLI builds cannot compile the Metal shaders (mlx-swift
     /// README), so the metallib only exists in
@@ -106,23 +107,13 @@ extension BenchMode {
         let arguments = ProcessInfo.processInfo.arguments
         guard let flag = arguments.firstIndex(of: "--mlx-smoke") else { return }
         let trailingArguments = arguments.suffix(from: flag + 1)
-        let useRealMeeting = trailingArguments.contains("real")
         #if !DEBUG
-        if useRealMeeting {
+        if trailingArguments.contains("real") {
             print("MLX smoke FAILED: real library mode is disabled in release builds")
             exit(2)
         }
         #endif
-        // Optional exact token picks an evaluation-only model. Ambiguity
-        // fails before any model download; the serving default remains 4B.
-        let descriptor: ModelDescriptor
-        do {
-            descriptor = try mlxSmokeDescriptor(
-                arguments: Array(trailingArguments))
-        } catch {
-            print("MLX smoke FAILED: choose exactly one model")
-            exit(2)
-        }
+        let (descriptor, realOptions) = mlxSmokeChoices(Array(trailingArguments))
         // Unbuffered stdout: when piped to a file, progress lines must land
         // as they happen — a killed run would otherwise lose everything.
         setbuf(stdout, nil)
@@ -133,8 +124,13 @@ extension BenchMode {
                     .ensureAvailable(descriptor)
                 #if DEBUG
                 let request =
-                    useRealMeeting ? try await realMeetingRequest() : syntheticRequest()
+                    if let realOptions {
+                        try await realMeetingRequest(options: realOptions)
+                    } else {
+                        syntheticRequest()
+                    }
                 #else
+                _ = realOptions
                 let request = syntheticRequest()
                 #endif
                 let start = Date()
@@ -161,6 +157,30 @@ extension BenchMode {
         }
     }
 
+    /// Options are checked before any model download; a malformed one fails
+    /// instead of falling back to the newest meeting or the live library.
+    /// An optional exact token picks an evaluation-only model; the default stays 4B.
+    private static func mlxSmokeChoices(
+        _ arguments: [String]
+    ) -> (ModelDescriptor, MLXSmokeRealOptions?) {
+        let realOptions: MLXSmokeRealOptions?
+        let positional: [String]
+        do {
+            positional = try MLXSmokeRealOptions.positionalTokens(in: arguments)
+            realOptions = try MLXSmokeRealOptions.parse(arguments: arguments)
+            try realOptions?.validateDatabaseFile()
+        } catch {
+            print("MLX smoke FAILED: \(error)")
+            exit(2)
+        }
+        do {
+            return (try mlxSmokeDescriptor(arguments: positional), realOptions)
+        } catch {
+            print("MLX smoke FAILED: \(error)")
+            exit(2)
+        }
+    }
+
     private static func syntheticRequest() -> SummaryRequest {
         let meetingID = MeetingID()
         let me = Speaker(meetingID: meetingID, label: "Me", isMe: true)
@@ -183,17 +203,23 @@ extension BenchMode {
     }
 
     #if DEBUG
-    /// Newest library meeting that has a transcript, as a summary request
-    /// shaped exactly like the app's regenerate path: Spanish target, the
-    /// user's vocabulary as glossary, and the meeting's notes woven in.
-    /// Reads the real database; never writes.
-    private static func realMeetingRequest() async throws -> SummaryRequest {
-        let store = try MeetingStore(databaseURL: MeetingStore.defaultDatabaseURL)
-        for meeting in try await store.meetings() {
+    /// Newest meeting that has a transcript (or the requested one) in the
+    /// given library copy, shaped like the post-capture path: Spanish target,
+    /// the user's vocabulary as glossary, the meeting's notes and the
+    /// requested detail. Opening the copy may migrate it; never the library.
+    static func realMeetingRequest(options: MLXSmokeRealOptions) async throws -> SummaryRequest {
+        try options.validateDatabaseFile()
+        let databaseURL = options.databaseURL
+        let wantedID = options.meetingID
+        let detailLevel = options.detail
+        let store = try MeetingStore(databaseURL: databaseURL)
+        for meeting in try await store.meetings() where wantedID == nil || meeting.id == wantedID {
             guard let detail = try await store.detail(meeting.id), !detail.segments.isEmpty
             else { continue }
             let minutes = Int((meeting.endedAt?.timeIntervalSince(meeting.startedAt) ?? 0) / 60)
-            print("meeting: \(meeting.title) · \(detail.segments.count) segments · \(minutes) min")
+            print(
+                "meeting: \(meeting.title) · \(detail.segments.count) segments"
+                    + " · \(minutes) min · \(detailLevel.rawValue)")
             let notes = (try? await store.contextItems(for: meeting.id)) ?? []
             return SummaryRequest(
                 meetingID: meeting.id, segments: detail.segments,
@@ -201,11 +227,13 @@ extension BenchMode {
                 targetLanguage: "es",
                 glossary: VocabularyPrompt.parse(
                     UserDefaults.standard.string(forKey: "customVocabulary") ?? ""),
-                contextItems: notes)
+                contextItems: notes,
+                detail: detailLevel,
+                meetingDate: meeting.startedAt)
         }
         throw NSError(
             domain: "MLXSmoke", code: 1,
-            userInfo: [NSLocalizedDescriptionKey: "no meeting with a transcript in the library"])
+            userInfo: [NSLocalizedDescriptionKey: "no matching meeting with a transcript in the copy"])
     }
     #endif
 }

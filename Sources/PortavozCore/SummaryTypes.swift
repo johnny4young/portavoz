@@ -146,6 +146,19 @@ public struct Recipe: Codable, Sendable, Identifiable {
         }
     }
 
+    /// Section positions that collect unresolved questions, where proposals
+    /// and debates that never reached agreement belong instead of decisions.
+    public var openQuestionSectionIndexes: [Int] {
+        switch id {
+        case Self.general.id:
+            [2]
+        case Self.designReview.id, Self.weeklySync.id:
+            [3]
+        default:
+            []
+        }
+    }
+
     /// Prefix that marks a user-authored structure, distinguishing it from
     /// built-in structures.
     public static let customIDPrefix = "custom-"
