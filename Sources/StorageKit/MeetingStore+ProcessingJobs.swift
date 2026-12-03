@@ -309,6 +309,7 @@ extension MeetingStore {
             let meeting = try Self.liveMeeting(artifact.draft.meetingID, in: db)
             try Self.requireRevision(
                 artifact.sourceTranscriptRevision, for: record, meeting: meeting)
+            try Self.requireSummarySpeakerNames(artifact, job: record, in: db)
             try Self.requireSummaryOwners(artifact.draft, in: db)
             let version = try Self.insertGeneratedSummary(
                 artifact.draft,
@@ -571,7 +572,7 @@ extension MeetingStore {
         }
     }
 
-    private static func validateFailure(_ failure: ProcessingJobFailure) throws {
+    static func validateFailure(_ failure: ProcessingJobFailure) throws {
         guard isCanonical(failure.code) else {
             throw StorageError.invalidProcessingJob(
                 "failure code must be canonical and non-empty")
@@ -643,6 +644,24 @@ extension MeetingStore {
             let id = ProcessingJobID(rawValue: try PersistedIdentity.required(
                 job.id, table: ProcessingJobRecord.databaseTableName, column: "id"))
             throw StorageError.processingJobInputChanged(id)
+        }
+    }
+
+    /// Renames keep the transcript revision, so the revision fence alone would
+    /// publish a summary written with names the speakers no longer carry.
+    private static func requireSummarySpeakerNames(
+        _ artifact: SummaryArtifact,
+        job: ProcessingJobRecord,
+        in db: Database
+    ) throws {
+        guard let expected = artifact.speakerNames else { return }
+        let live = try SpeakerRecord
+            .filter(Column("meetingID") == artifact.draft.meetingID.rawValue.uuidString)
+            .filter(Column("deletedAt") == nil)
+            .fetchAll(db)
+            .map { try $0.speaker }
+        guard SummaryArtifact.speakerNames(of: live) == expected else {
+            throw StorageError.summarySpeakersChanged(try job.job.id)
         }
     }
 

@@ -10,9 +10,11 @@ struct MeetingDetailSpeakerNames {
     var proposals = MeetingDetailNameProposals()
     var automatic: [SpeakerNameProposal] = []
 
-    mutating func receiveStored(_ stored: [SpeakerNameProposal], speakers: [Speaker]) {
+    /// Undo and Keep wait for a ready meeting: while its summary is still being
+    /// written, an Undo could not reach the text it is about to show.
+    mutating func receiveStored(_ stored: [SpeakerNameProposal], speakers: [Speaker], isReady: Bool) {
         proposals.receive(stored)
-        automatic = SpeakerNameProposalPolicy.applied(stored, speakers: speakers)
+        automatic = isReady ? SpeakerNameProposalPolicy.applied(stored, speakers: speakers) : []
         merge(SpeakerNameProposalPolicy.suggested(stored, speakers: speakers).map(\.nameSuggestion), speakers: speakers)
     }
 
@@ -52,9 +54,9 @@ struct MeetingDetailSpeakerNames {
         proposals.dismiss(applied.speakerLabel)
     }
 
-    mutating func follow(speakers: [Speaker]) {
+    mutating func follow(speakers: [Speaker], isReady: Bool) {
         voice.follow(speakers: speakers)
-        automatic = MeetingDetailNameProposals.following(automatic, speakers: speakers)
+        automatic = isReady ? MeetingDetailNameProposals.following(automatic, speakers: speakers) : []
     }
 
     static func resolveFailureMessage(_ error: any Error) -> String {

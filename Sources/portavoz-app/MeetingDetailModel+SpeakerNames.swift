@@ -137,7 +137,9 @@ private extension MeetingDetailModel {
             // Presentation only: the chips stay as they were until a later read succeeds.
             return
         }
-        mutateSpeakerNames { $0.receiveStored(stored, speakers: detail.speakers) }
+        mutateSpeakerNames {
+            $0.receiveStored(stored, speakers: detail.speakers, isReady: detail.meeting.lifecycleState == .ready)
+        }
         guard detail.meeting.lifecycleState == .ready,
               mutateSpeakerNames({ $0.proposals.beginDeterministicPass(stored: stored, speakers: detail.speakers) })
         else { return }

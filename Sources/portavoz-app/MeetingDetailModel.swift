@@ -669,7 +669,9 @@ private extension MeetingDetailModel {
         }
         var next = state
         next.readModel = transition.readModel
-        next.speakerNames.follow(speakers: transition.readModel?.speakers ?? [])
+        next.speakerNames.follow(
+            speakers: transition.readModel?.speakers ?? [],
+            isReady: transition.readModel?.meeting.lifecycleState == .ready)
         // Every delivered core is authoritative, even if its revision ID
         // matches: refinement, rows or speakers may still have changed.
         next.transcriptPresentationState.receive(

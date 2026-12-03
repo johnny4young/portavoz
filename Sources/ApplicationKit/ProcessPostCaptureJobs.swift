@@ -433,13 +433,42 @@ private extension ProcessPostCaptureJobs {
                     generationRun: attempt.finish(
                         outcome: .succeeded,
                         draft: generated,
-                        at: now())),
+                        at: now()),
+                    speakerNames: SummaryArtifact.speakerNames(of: detail.speakers)),
                 at: now())
         } catch {
-            await recordSummaryFailure(error, draft: draft, attempt: attempt, detail: request.detail)
-            throw error
+            let failure = await renamedSpeakersFailure(error, job: job) ?? error
+            await recordSummaryFailure(failure, draft: draft, attempt: attempt, detail: request.detail)
+            throw failure
         }
         await actions.runPostMeetingAction(for: job.meetingID)
+    }
+
+    /// A rename landed while the summary ran: replace it with the summary of
+    /// the cast as it is now, or supersede it without one when none can be built.
+    private func renamedSpeakersFailure(_ error: any Error, job: ProcessingJob) async -> (any Error)? {
+        guard case .summarySpeakersChanged? = error as? StorageError else { return nil }
+        guard let replacement = try? await currentSummaryRequest(for: job.meetingID),
+              replacement.inputFingerprint != job.inputFingerprint
+        else { return PostCaptureProcessingError.inputSuperseded(replacement: nil) }
+        return PostCaptureProcessingError.speakerNamesChanged(replacement: replacement)
+    }
+
+    /// The summary job the meeting's durable rows call for now, or nil without
+    /// a transcript or a summary provider.
+    func currentSummaryRequest(for meetingID: MeetingID) async throws -> ProcessingJobRequest? {
+        guard let detail = try await store.postCaptureDetail(meetingID), !detail.segments.isEmpty,
+              let selection = await summaries.postCaptureSummaryProvider()
+        else { return nil }
+        let request = try await summaryRequest(
+            meeting: detail.meeting,
+            segments: detail.segments,
+            speakers: detail.speakers,
+            spokenLanguage: detail.meeting.language)
+        return Self.summaryJobRequest(fingerprint: SummaryOperationFingerprint.compute(
+            request: request,
+            providerID: selection.providerID,
+            transcriptRevision: detail.meeting.transcriptRevision))
     }
 
     private func recordSummaryFailure(
@@ -545,7 +574,16 @@ private extension ProcessPostCaptureJobs {
         do {
             var shouldRunPostMeetingAction = false
             let timestamp = now()
-            if error.isSupersededPostCaptureInput {
+            if case .speakerNamesChanged(let replacement)? = error as? PostCaptureProcessingError {
+                _ = try await store.supersedeRenamedPostCaptureSummary(
+                    job.id,
+                    owner: owner,
+                    replacement: replacement,
+                    reason: ProcessingJobFailure(
+                        code: "processing.input.superseded",
+                        message: error.localizedDescription),
+                    at: timestamp)
+            } else if error.isSupersededPostCaptureInput {
                 let replacements = error.supersededPostCaptureReplacements
                 let cancellation = try await store.cancelPostCaptureJob(
                     job.id,
@@ -676,7 +714,7 @@ private extension Error {
     var isSupersededPostCaptureInput: Bool {
         if let worker = self as? PostCaptureProcessingError {
             switch worker {
-            case .inputSuperseded: return true
+            case .inputSuperseded, .speakerNamesChanged: return true
             default: break
             }
         }

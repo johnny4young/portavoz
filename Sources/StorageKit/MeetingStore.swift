@@ -34,6 +34,8 @@ public enum StorageError: Error, LocalizedError {
     case processingJobNotFound(ProcessingJobID)
     case processingJobLeaseLost(ProcessingJobID)
     case processingJobInputChanged(ProcessingJobID)
+    /// A summary job's speakers were renamed while it ran.
+    case summarySpeakersChanged(ProcessingJobID)
     case derivedMaintenanceJobNotFound(DerivedMaintenanceJobID)
     case derivedMaintenanceJobLeaseLost(DerivedMaintenanceJobID)
     /// Persisted identity is immutable. Corrupt rows must fail loudly rather
@@ -104,6 +106,8 @@ public enum StorageError: Error, LocalizedError {
             return "processing job lease is no longer owned: \(id.rawValue.uuidString)"
         case .processingJobInputChanged(let id):
             return "processing job input changed before completion: \(id.rawValue.uuidString)"
+        case .summarySpeakersChanged(let id):
+            return "summary speakers were renamed before completion: \(id.rawValue.uuidString)"
         case .derivedMaintenanceJobNotFound(let id):
             return "no such derived maintenance job: \(id.rawValue.uuidString)"
         case .derivedMaintenanceJobLeaseLost(let id):

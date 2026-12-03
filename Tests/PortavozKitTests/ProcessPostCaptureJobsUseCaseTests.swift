@@ -271,6 +271,41 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertEqual(actions, [fixture.meeting.id])
     }
 
+    func testARenameWhileTheSummaryRunsReplacesItWithTheCurrentCast() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        // The user undoes the name while the named summary is being written.
+        let provider = RecordingSummaryProvider(providerID: "durable-test") { request in
+            for var speaker in request.speakers where speaker.displayName != nil {
+                speaker.displayName = nil
+                try? await store.save([speaker])
+            }
+        }
+        let capabilities = WorkflowCapabilitiesFake(
+            provider: PostCaptureSummaryProviderSelection(
+                provider: provider, providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            naming: NamingBeforeSummaryFake(store: store, capabilities: capabilities, name: "Ana"),
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+
+        let result = await workflow.execute(.init(owner: "real-store-owner"))
+
+        XCTAssertTrue(result.issues.isEmpty)
+        let requests = await provider.requests()
+        XCTAssertEqual(requests.map { $0.speakers.compactMap(\.displayName) }, [["Ana"], []])
+        // The label-cast job cancelled before naming runs again instead of being lost.
+        let jobs = try await store.processingJobs(for: fixture.meeting.id)
+        XCTAssertEqual(jobs.map(\.state), [.succeeded, .succeeded, .cancelled])
+        let storedSummary = try await store.summary(fixture.meeting.id)
+        XCTAssertEqual(storedSummary?.draft.fingerprint, requests.last.map {
+            SummaryFingerprint.compute(request: $0, providerID: "durable-test")
+        })
+    }
+
     func testWithoutASummaryNamingStillRunsBeforeThePostMeetingAction() async throws {
         let fixture = Fixture(now: now)
         let store = try await realStoreAwaitingDiarization(fixture)
@@ -989,6 +1024,18 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
             })
     }
 
+    func supersedeRenamedPostCaptureSummary(
+        _ jobID: ProcessingJobID,
+        owner: String,
+        replacement: ProcessingJobRequest,
+        reason: ProcessingJobFailure,
+        at timestamp: Date
+    ) throws -> ProcessingJobCancellation {
+        try cancelPostCaptureJob(jobID, owner: owner, reason: reason, enqueue: [replacement], at: timestamp)
+    }
+
+    func requeuePostCaptureSummary(for meetingID: MeetingID, request: ProcessingJobRequest, at timestamp: Date) {}
+
     func nextPostCaptureProcessingDate(
         kinds: Set<ProcessingJobKind>,
         after timestamp: Date
@@ -1147,13 +1194,19 @@ private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
 private actor RecordingSummaryProvider: SummaryProvider {
     private let providerID: String
     private var recorded: [SummaryRequest] = []
+    private var whileFirstRuns: (@Sendable (SummaryRequest) async -> Void)?
 
-    init(providerID: String) {
+    init(providerID: String, whileFirstRuns: (@Sendable (SummaryRequest) async -> Void)? = nil) {
         self.providerID = providerID
+        self.whileFirstRuns = whileFirstRuns
     }
 
-    func summarize(_ request: SummaryRequest) -> SummaryDraft {
+    func summarize(_ request: SummaryRequest) async -> SummaryDraft {
         recorded.append(request)
+        if let hook = whileFirstRuns {
+            whileFirstRuns = nil
+            await hook(request)
+        }
         return SummaryDraft(
             meetingID: request.meetingID,
             recipeID: request.recipe.id,

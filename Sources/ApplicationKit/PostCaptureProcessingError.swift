@@ -15,6 +15,9 @@ enum PostCaptureProcessingError: LocalizedError {
     /// StorageKit see a job list with no failure and flip the meeting to
     /// `ready` while the work it owed was never done.
     case inputSuperseded(replacement: ProcessingJobRequest?)
+    /// Speakers were renamed while the summary ran; the current cast's summary
+    /// replaces it even if an earlier job already saw that cast.
+    case speakerNamesChanged(replacement: ProcessingJobRequest)
     case meetingUnavailable
     case summaryProviderUnavailable
     /// A row could not be translated in time; the job retries once.
@@ -29,6 +32,8 @@ enum PostCaptureProcessingError: LocalizedError {
             "The processing input does not have final durable evidence."
         case .inputSuperseded:
             "The processing input changed before execution."
+        case .speakerNamesChanged:
+            "Speakers were renamed while the summary was being written."
         case .meetingUnavailable:
             "The meeting is no longer available."
         case .summaryProviderUnavailable:

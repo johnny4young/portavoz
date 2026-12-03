@@ -2425,6 +2425,8 @@ or in People when the line is not placed: "Name · from your calendar" or
 "Name · by voice" (`detail-voice-auto-<label>`) with Undo
 (`detail-voice-auto-undo-<label>`) and a keep cross
 (`detail-voice-auto-keep-<label>`), both through `ResolveAutomaticSpeakerName`.
+They show only once the meeting is `ready`, so an Undo never races the summary
+being written.
 Undo restores the label in the transcript and the summary and keeps that name
 from being offered again; a summary that could not be rewritten says so, and a
 speaker renamed since is left alone with an alert. A manual rename retires the

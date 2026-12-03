@@ -1285,7 +1285,15 @@ ownership, tombstoning, and revision rules cannot drift between stages.
 `SummaryArtifact` requires the successful generation run whose operation
 fingerprint matches the job. `completeSummaryJob` validates that run and inserts
 it with the immutable summary/actions, job success, and lifecycle
-reconciliation inside the same lease/revision-fenced transaction. Storage
+reconciliation inside the same lease/revision-fenced transaction. A rename
+keeps the transcript revision, so an artifact also carries the names the
+summary was written with (`SummaryArtifact.speakerNames`, label when unnamed);
+when the live cast shows other names the write throws
+`summarySpeakersChanged`. `supersedeRenamedSummaryJob` then cancels the job and
+admits the current cast's summary in one transaction, and `requeueSummaryJob`
+admits one for a live meeting. Both revive a finished job with the same
+identity instead of skipping it, because a rename can return to a cast an
+earlier job already saw. Storage
 derives meeting lifecycle rather than asking callers to save a second,
 potentially inconsistent aggregate state (D63).
 

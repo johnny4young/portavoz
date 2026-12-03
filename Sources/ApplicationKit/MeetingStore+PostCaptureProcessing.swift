@@ -131,6 +131,25 @@ extension MeetingStore: PostCaptureProcessingStore {
             at: timestamp)
     }
 
+    public func supersedeRenamedPostCaptureSummary(
+        _ jobID: ProcessingJobID,
+        owner: String,
+        replacement: ProcessingJobRequest,
+        reason: ProcessingJobFailure,
+        at timestamp: Date
+    ) async throws -> ProcessingJobCancellation {
+        try await supersedeRenamedSummaryJob(
+            jobID, owner: owner, replacement: replacement, reason: reason, at: timestamp)
+    }
+
+    public func requeuePostCaptureSummary(
+        for meetingID: MeetingID,
+        request: ProcessingJobRequest,
+        at timestamp: Date
+    ) async throws {
+        _ = try await requeueSummaryJob(for: meetingID, request: request, at: timestamp)
+    }
+
     public func nextPostCaptureProcessingDate(
         kinds: Set<ProcessingJobKind>,
         after timestamp: Date

@@ -1036,7 +1036,10 @@ be settled without a person (D694). `ProcessPostCaptureJobs` runs
 `NameSpeakersBeforeSummary` after diarization publishes; a name it applies
 changes the speaker names inside the formatted transcript, so the predicted
 summary fingerprint no longer matches, the queued job is cancelled as
-superseded, and its replacement summarizes "Ana" instead of "S1". Model name
+superseded, and its replacement summarizes "Ana" instead of "S1". A rename
+that lands while the summary is being written is caught when it publishes
+(spec 05): the job is cancelled and the current cast's summary is admitted
+instead, so a summary never shows a name the speaker no longer carries. Model name
 proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
 names, within a 90 s budget, and are stored for a tap, never applied (spec 03).
 

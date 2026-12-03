@@ -68,6 +68,20 @@ public protocol PostCaptureProcessingStore: Sendable {
         kinds: Set<ProcessingJobKind>,
         after timestamp: Date
     ) async throws -> Date?
+    /// Cancels a summary whose speakers were renamed mid-run and admits the
+    /// current cast's, even when an earlier job already had that identity.
+    func supersedeRenamedPostCaptureSummary(
+        _ jobID: ProcessingJobID,
+        owner: String,
+        replacement: ProcessingJobRequest,
+        reason: ProcessingJobFailure,
+        at timestamp: Date
+    ) async throws -> ProcessingJobCancellation
+    func requeuePostCaptureSummary(
+        for meetingID: MeetingID,
+        request: ProcessingJobRequest,
+        at timestamp: Date
+    ) async throws
 }
 
 public struct PostCaptureSummaryProviderSelection: Sendable {
