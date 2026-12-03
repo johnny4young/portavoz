@@ -24241,7 +24241,9 @@ Toolchain does not provide, so `make install` failed although the bundle never
 uses a SwiftPM-built metallib (D32). The metallib cache was keyed only by the
 `mlx-swift` version string and never inspected: a cache from an older checkout
 without the `gated_delta` kernels shipped, and Qwen3.5 summaries crashed with
-"Unable to load function gated_delta_fused_chunk_float_…".
+"Unable to load function gated_delta_fused_chunk_float_…". Its preflight,
+`xcrun -sdk macosx metal --version`, also fails under Xcode 27 even with the
+component installed, which silently disabled the Built-in engine.
 
 **Decision:** (1) `make-app.sh` passes `--build-system native` to both of its
 `swift build` calls whenever the toolchain still lists it; `PORTAVOZ_SCRATCH`
@@ -24253,9 +24255,10 @@ and a hash of the Metal shaders and headers xcodebuild compiled, and checks on
 every build and reuse that `default.metallib` holds `REQUIRED_KERNELS`
 (`gated_delta_fused_chunk`, `seq_gated_delta`, `sdpa_vector`,
 `steel_attention`, `rms`); a cache that fails is rebuilt, a build that fails
-caches nothing. (3) `make-app.sh --release` stops with exit 69 without a valid
-metallib; a debug build keeps the warning and ships with the Built-in engine
-disabled.
+caches nothing. Its toolchain preflight also accepts
+`xcodebuild -showComponent metalToolchain` reporting the component installed.
+(3) `make-app.sh --release` stops with exit 69 without a valid metallib; a
+debug build keeps the warning and ships with the Built-in engine disabled.
 
 **Consequences:** Swift 6.4 marks the native build system deprecated. When a
 toolchain drops it, `make-app.sh` warns and uses the default, which must then

@@ -37,6 +37,7 @@ function fixture(dir) {
   writeFileSync(join(bin, 'make'), '#!/bin/sh\nexit 0\n', {mode: 0o755});
   writeFileSync(join(bin, 'xcrun'), '#!/bin/sh\nexit "${XCRUN_STATUS:-0}"\n', {mode: 0o755});
   writeFileSync(join(bin, 'xcodebuild'), `#!/bin/sh
+if [ "$1" = -showComponent ]; then [ -n "$METAL_COMPONENT" ] && echo 'Status: installed'; exit 0; fi
 while [ $# -gt 0 ]; do [ "$1" = -derivedDataPath ] && derived="$2"; shift; done
 pins=Portavoz.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 if cmp -s Package.resolved "$pins"; then echo seeded >> "$XCODEBUILD_LOG"; else echo unseeded >> "$XCODEBUILD_LOG"; fi
@@ -114,9 +115,16 @@ test('a build from sources other than the pinned revision fails and caches nothi
   assert.equal(existsSync(f.cache), false);
 }));
 
+test('a Metal Toolchain only xcodebuild can see still builds', () => withDir('mlx-metallib-', dir => {
+  const f = fixture(dir);
+  const result = f.run({XCRUN_STATUS: '1', METAL_COMPONENT: '1'});
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(f.builds(), ['seeded']);
+}));
+
 test('a missing Metal Toolchain fails before building', () => withDir('mlx-metallib-', dir => {
   const f = fixture(dir);
-  const result = f.run({XCRUN_STATUS: '1'});
+  const result = f.run({XCRUN_STATUS: '1', METAL_COMPONENT: ''});
   assert.equal(result.status, 1);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /xcodebuild -downloadComponent MetalToolchain/);

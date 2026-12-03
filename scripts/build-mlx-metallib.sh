@@ -1,23 +1,8 @@
 #!/bin/bash
-# Compiles the MLX Metal kernels, caches the Cmlx resource bundle
-# (mlx-swift_Cmlx.bundle, which carries default.metallib) and prints its path.
-#
-# Why this exists (D32): SwiftPM cannot compile Metal shaders from the CLI —
-# only xcodebuild can (mlx-swift README) — so `swift build` products never
-# contain the metallib and the embedded summarizer would fail at runtime with
-# "Failed to load the default metallib". make-app.sh sources the bundle from
-# this cache instead of the swift-build bin dir.
-#
-# The cache key is the pinned mlx-swift version and revision plus a hash of the
-# Metal sources xcodebuild compiled, so a cache built from other sources is
-# rebuilt. Every build and every reuse must hold REQUIRED_KERNELS.
-#
-#   scripts/build-mlx-metallib.sh                         # build or reuse; prints the bundle path
-#   scripts/build-mlx-metallib.sh --verify <default.metallib>
-#   scripts/build-mlx-metallib.sh --source-hash <mlx-swift checkout>
-#
-# PORTAVOZ_SCRATCH (default .build, relative to the repository) holds mlx/ and
-# xcode-mlx/. Requires the Metal Toolchain: xcodebuild -downloadComponent MetalToolchain
+# Compiles the MLX Metal kernels with xcodebuild (SwiftPM's CLI cannot, D32),
+# caches mlx-swift_Cmlx.bundle under $PORTAVOZ_SCRATCH/mlx (default .build) and
+# prints its path. The cache is keyed by the compiled mlx-swift sources and must
+# hold REQUIRED_KERNELS (D693). Also: --verify <metallib>, --source-hash <checkout>.
 set -euo pipefail
 
 BUNDLE_NAME=mlx-swift_Cmlx.bundle
@@ -136,7 +121,13 @@ if [[ -d "$SOURCES" && -f "$CACHE/key" ]] \
   exit 0
 fi
 
-if ! xcrun -sdk macosx metal --version > /dev/null 2>&1; then
+# Xcode 27's `xcrun metal` shim misses the downloaded component that xcodebuild uses.
+metal_toolchain_ready() {
+  xcrun -sdk macosx metal --version > /dev/null 2>&1 \
+    || xcodebuild -showComponent metalToolchain 2>/dev/null | grep '^Status: installed' > /dev/null
+}
+
+if ! metal_toolchain_ready; then
   echo "warning: Metal Toolchain not installed — the embedded MLX engine will be unavailable." >&2
   echo "         Install it with: xcodebuild -downloadComponent MetalToolchain" >&2
   exit 1
