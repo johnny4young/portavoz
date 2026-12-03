@@ -114,6 +114,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 2, 2026
 
+- **✅ Decisions that were actually decided** — summaries now list under Decisions only what the meeting agreed on, naming who decided when it was said, while proposals, suggestions and debates that never landed move to Open Questions.
 - **🪟 Drag the mini panel anywhere** — grab the clock row of the floating recording panel (or the call and meeting banners) to move it; the mini panel remembers its spot for your next recording and stays on-screen when you change displays.
 - **🪪 Suggest names works even when your local engine isn't ready** — if the Ollama or Built-in model you picked isn't running or downloaded yet, Suggest names falls back to Apple Intelligence on your Mac instead of stopping at a setup error, and overlapping calendar events no longer make it guess the wrong person.
 - **✏️ Safer naming from Today** — naming a speaker from Today never overwrites a name you already set in the meeting, refuses a name that's taken in that meeting or is your own, and tells you what went wrong instead of closing as if it saved.

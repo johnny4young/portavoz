@@ -4203,7 +4203,9 @@ and compares the attribution-independent claim body of every action against
 the recipe's explicitly typed decision section. A decision rendered as
 `S2: "Use X"` is therefore still the same statement as an action rendered as
 `"Use X" — S2`. Provider prompts require concrete future commitments or
-assigned next steps and allow an empty task set. An action owner is admitted
+assigned next steps and allow an empty task set, and they admit into decision
+sections only what participants agreed on, routing unresolved proposals and
+debates to the recipe's open-questions section. An action owner is admitted
 only when it uniquely matches an existing speaker label or confirmed display
 name. A unique exact label takes precedence; display-name matches are admitted
 only when unique. Drafting carries the resolved `SpeakerID` beside the

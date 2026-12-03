@@ -183,10 +183,18 @@ typed links with fresh claim IDs; Storage owns revision validation/stamping.
 
 ## Typed decision evidence (D89)
 
-`Recipe.decisionSectionIndexes` classifies semantics explicitly: General and
-Planning index 1, and 1:1 and Retrospective index 2 (the "Agreements"
-section). Standup, Interview, Discovery, Postmortem, and custom structures
-classify none; headings are never inferred across languages. A provider result
+`Recipe.decisionSectionIndexes` classifies semantics explicitly: General
+index 0, Planning index 1, 1:1, Retrospective, Design / ADR and Weekly Sync
+index 2, and Client / Sales index 3. Standup, Interview, Discovery, Postmortem,
+and custom structures classify none; headings are never inferred across
+languages. For every classified recipe, `PromptFactory.summaryInstructions`
+defines a decision as only what the participants agreed on or settled (naming
+who decided when the material says so) and keeps proposals, suggestions,
+debates and stated wishes or plans out of the decision sections; while they
+stay unresolved they go under the section `Recipe.openQuestionSectionIndexes`
+names (General index 2, Design / ADR and Weekly Sync index 3), and other
+recipes simply leave them out. The rule names no keywords, so it reads the
+same for any output language. A provider result
 must contain exactly the recipe's section count, and a classified section must
 contain exactly one evidence array per bullet. `StructuredSummary` then maps
 only exact request-local E-tags to the rendered nonempty section/bullet
