@@ -160,17 +160,22 @@ final class SpeakerNameProposalTests: XCTestCase {
         XCTAssertEqual(declined, ["Ana"])
     }
 
-    func testUndoLeavesALongerNameInTheSummaryAlone() async throws {
-        let fixture = try await ProposalFixture.make(summary: "Ana María opened the review. María closed it.")
-        let s1 = fixture.speakers[0]
-        try await apply(proposal(s1, "María", .voice, .applied), in: fixture)
+    func testUndoReplacesTheNameNextToAnyWordButAKnownLongerName() async throws {
+        let fixture = try await ProposalFixture.make(
+            summary: "Según Ana, thanks Ana. Email Ana the deck. Ana PR #12. Ana Lucía agreed.")
+        let (s1, s2) = (fixture.speakers[0], fixture.speakers[1])
+        var other = s2
+        other.displayName = "Ana Lucía"
+        try await fixture.store.save([other])
+        try await apply(proposal(s1, "Ana", .voice, .applied), in: fixture)
 
+        // No regeneration here, so the summary text is rewritten around the longer name.
         let outcome = try await ResolveAutomaticSpeakerName.local(store: fixture.store).execute(.init(
             meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
 
         guard case .updated = outcome else { return XCTFail("\(outcome)") }
         let undone = try await fixture.summary()
-        XCTAssertEqual(undone, "Ana María opened the review. S1 closed it.")
+        XCTAssertEqual(undone, "Según S1, thanks S1. Email S1 the deck. S1 PR #12. Ana Lucía agreed.")
     }
 
     func testUndoingANameInsideAnotherNameWritesTheSummaryAgain() async throws {

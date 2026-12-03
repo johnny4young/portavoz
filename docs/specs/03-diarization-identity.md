@@ -326,11 +326,13 @@ Field request: remember a participant's voice across meetings to autosuggest the
   A second run applies nothing new.
 - **`ResolveAutomaticSpeakerName`:** Keep removes the record. Undo clears the
   name and declines it in one transaction, then carries the summary back from
-  name to label, leaving an occurrence next to another capitalized word alone
-  ("Ana María" keeps "María"). When the name is part of another speaker's name
-  or of a calendar invitee's full name, no text is replaced: the summary is
-  queued again from the current cast at the summary lane's background
-  priority (`SummaryRegenerationQueueing`, outcome `regenerating`). A speaker
+  name to label. An occurrence is left alone only inside a known longer name,
+  another speaker's display name or a calendar invitee's full name in that
+  meeting ("Ana María" keeps "María"); "Thanks María" or "Según María" is
+  replaced. When the name is part of such a longer name and a summary
+  exists, no text is replaced: the summary is queued again from the current
+  cast at the summary lane's background priority
+  (`SummaryRegenerationQueueing`, outcome `regenerating`). A speaker
   renamed since then is never cleared (`speakerChanged`) and its record is
   removed.
 - **`SpeakerNameProposalPolicy`** checks stored rows against the current cast

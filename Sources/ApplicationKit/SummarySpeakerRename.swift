@@ -6,13 +6,13 @@ import StorageKit
 /// old name is replaced only as a whole word, so "Ana" never touches "Anabel".
 public enum SummarySpeakerRename {
     /// The summary with fresh row identities, or nil when the name does not appear.
-    /// With `sparingNameNeighbors`, an occurrence written next to another
-    /// capitalized word is left alone: undoing "Mary" keeps "Anna Mary".
+    /// An occurrence inside one of `longerNames` is left alone: undoing "Mary"
+    /// keeps "Anna Mary" but still replaces "Thanks Mary".
     public static func renamed(
         _ draft: SummaryDraft,
         from oldName: String,
         to newName: String,
-        sparingNameNeighbors: Bool = false
+        sparing longerNames: [String] = []
     ) -> SummaryDraft? {
         let old = oldName.trimmingCharacters(in: .whitespacesAndNewlines)
         let new = newName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -22,12 +22,16 @@ public enum SummarySpeakerRename {
                     + NSRegularExpression.escapedPattern(for: old)
                     + "(?![\\p{L}\\p{N}_])")
         else { return nil }
+        let spared = longerNames.filter { isPartOfAnotherName(old, among: [$0]) }.compactMap(wholeNamePattern)
         func replace(_ text: String) -> String {
+            let protected = spared.flatMap { longer in
+                longer.matches(in: text, range: NSRange(text.startIndex..., in: text)).map(\.range)
+            }
             var result = ""
             var copied = text.startIndex
             for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 guard let range = Range(match.range, in: text),
-                      !(sparingNameNeighbors && touchesCapitalizedWord(range, in: text))
+                      !protected.contains(where: { NSIntersectionRange($0, match.range) == match.range })
                 else { continue }
                 result += text[copied..<range.lowerBound] + new
                 copied = range.upperBound
@@ -60,24 +64,15 @@ public enum SummarySpeakerRename {
             itemIDs: itemIDs)
     }
 
-    /// True when the nearest word on either side, across spaces or tabs only,
-    /// starts with an uppercase letter.
-    static func touchesCapitalizedWord(_ range: Range<String.Index>, in text: String) -> Bool {
-        let gap: Set<Character> = [" ", "\t", "\u{00A0}"]
-        var after = range.upperBound
-        while after < text.endIndex, gap.contains(text[after]) { after = text.index(after: after) }
-        if after > range.upperBound, after < text.endIndex, text[after].isUppercase { return true }
-
-        var before = range.lowerBound
-        while before > text.startIndex, gap.contains(text[text.index(before: before)]) {
-            before = text.index(before: before)
-        }
-        guard before < range.lowerBound else { return false }
-        var wordStart = before
-        while wordStart > text.startIndex, text[text.index(before: wordStart)].isLetter {
-            wordStart = text.index(before: wordStart)
-        }
-        return wordStart < before && text[wordStart].isUppercase
+    /// A longer name as written in prose: its words in order, separated by
+    /// spaces or hyphens, in any letter case.
+    private static func wholeNamePattern(_ name: String) -> NSRegularExpression? {
+        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map { NSRegularExpression.escapedPattern(for: String($0)) }
+        guard words.count > 1 else { return nil }
+        let body = words.joined(separator: "[\\s\\u00A0\\-]+")
+        return try? NSRegularExpression(
+            pattern: "(?<![\\p{L}\\p{N}_])" + body + "(?![\\p{L}\\p{N}_])", options: [.caseInsensitive])
     }
 
     /// True when the name is part of a longer name someone in the meeting may
@@ -169,11 +164,10 @@ public struct ApplySpeakerRenameToSummary: Sendable {
         meetingID: MeetingID,
         from oldName: String,
         to newName: String,
-        sparingNameNeighbors: Bool = false
+        sparing longerNames: [String] = []
     ) async throws -> Int? {
         try await store.rewriteCurrentSummary(meetingID: meetingID) {
-            SummarySpeakerRename.renamed(
-                $0, from: oldName, to: newName, sparingNameNeighbors: sparingNameNeighbors)
+            SummarySpeakerRename.renamed($0, from: oldName, to: newName, sparing: longerNames)
         }
     }
 }

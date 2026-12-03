@@ -192,7 +192,8 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
         case .nothingToUndo: throw ResolveAutomaticSpeakerNameError.nothingToUndo
         case .changed: throw ResolveAutomaticSpeakerNameError.speakerChanged
         }
-        if detail.summary != nil, await isAmbiguous(applied, in: detail), let regeneration {
+        let longerNames = await longerNames(containing: applied, in: detail)
+        if detail.summary != nil, !longerNames.isEmpty, let regeneration {
             do {
                 if try await regeneration.requeueSummary(for: applied.meetingID) { return .regenerating }
             } catch {
@@ -202,19 +203,22 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
         do {
             let version = try await ApplySpeakerRenameToSummary(store: summaries).execute(
                 meetingID: applied.meetingID, from: applied.name, to: applied.speakerLabel,
-                sparingNameNeighbors: true)
+                sparing: longerNames)
             return version.map { .updated(version: $0) } ?? .unchanged
         } catch {
             return .failed
         }
     }
 
-    /// Another speaker's name or a calendar invitee's full name contains this one.
-    private func isAmbiguous(_ applied: SpeakerNameProposal, in detail: MeetingLibraryDetail) async -> Bool {
-        let speakers = detail.speakers.filter { $0.id != applied.speakerID }.compactMap(\.displayName)
-        if SummarySpeakerRename.isPartOfAnotherName(applied.name, among: speakers) { return true }
-        guard let candidates else { return false }
-        let invitees = await candidates.candidates(around: detail.meeting.startedAt).names
-        return SummarySpeakerRename.isPartOfAnotherName(applied.name, among: invitees)
+    /// Other speakers' names and calendar invitees' full names that contain this one.
+    private func longerNames(
+        containing applied: SpeakerNameProposal,
+        in detail: MeetingLibraryDetail
+    ) async -> [String] {
+        var names = detail.speakers.filter { $0.id != applied.speakerID }.compactMap(\.displayName)
+        if let candidates {
+            names += await candidates.candidates(around: detail.meeting.startedAt).names
+        }
+        return names.filter { SummarySpeakerRename.isPartOfAnotherName(applied.name, among: [$0]) }
     }
 }
