@@ -12,11 +12,16 @@ struct MeetingDetailSpeakerNames {
     /// Speakers whose Undo or Keep is being saved; their controls wait.
     var resolving: Set<SpeakerID> = []
 
-    /// Undo and Keep wait for a ready meeting: while its summary is still being
-    /// written, an Undo could not reach the text it is about to show.
-    mutating func receiveStored(_ stored: [SpeakerNameProposal], speakers: [Speaker], isReady: Bool) {
+    /// Undo and Keep wait while the summary is still being written, where an
+    /// Undo could not reach the text it is about to show.
+    static func offersUndo(_ lifecycle: MeetingLifecycleState?) -> Bool {
+        guard let lifecycle else { return false }
+        return lifecycle != .processing && lifecycle != .captured
+    }
+
+    mutating func receiveStored(_ stored: [SpeakerNameProposal], speakers: [Speaker], offersUndo: Bool) {
         proposals.receive(stored)
-        automatic = isReady ? SpeakerNameProposalPolicy.applied(stored, speakers: speakers) : []
+        automatic = offersUndo ? SpeakerNameProposalPolicy.applied(stored, speakers: speakers) : []
         merge(SpeakerNameProposalPolicy.suggested(stored, speakers: speakers).map(\.nameSuggestion), speakers: speakers)
     }
 
@@ -59,9 +64,9 @@ struct MeetingDetailSpeakerNames {
         proposals.dismiss(applied.speakerLabel)
     }
 
-    mutating func follow(speakers: [Speaker], isReady: Bool) {
+    mutating func follow(speakers: [Speaker], offersUndo: Bool) {
         voice.follow(speakers: speakers)
-        automatic = isReady ? MeetingDetailNameProposals.following(automatic, speakers: speakers) : []
+        automatic = offersUndo ? MeetingDetailNameProposals.following(automatic, speakers: speakers) : []
     }
 
     static func resolveFailureMessage(_ error: any Error) -> String {

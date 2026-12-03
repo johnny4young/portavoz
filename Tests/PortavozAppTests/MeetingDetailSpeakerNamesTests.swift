@@ -159,6 +159,14 @@ final class MeetingDetailSpeakerNamesTests: XCTestCase {
             meeting: processing, speakers: [fixture.speaker], segments: [fixture.segment]))]
         await model.observe()
         XCTAssertTrue(model.state.automaticNames.isEmpty, "a summary written again hides Undo until it is done")
+
+        var attention = fixture.meeting
+        attention.lifecycleState = .needsAttention
+        client.updates = [.core(MeetingReviewCore(
+            meeting: attention, speakers: [fixture.speaker], segments: [fixture.segment]))]
+        await model.observe()
+        await model.send(.loadVoiceSuggestions)
+        XCTAssertEqual(model.state.automaticNames.map(\.name), ["Ana"], "a meeting needing attention keeps Undo")
     }
 
     func testUndoAndKeepIgnoreASecondTapWhileTheFirstIsSaved() async {

@@ -672,7 +672,7 @@ private extension MeetingDetailModel {
         next.readModel = transition.readModel
         next.speakerNames.follow(
             speakers: transition.readModel?.speakers ?? [],
-            isReady: transition.readModel?.meeting.lifecycleState == .ready)
+            offersUndo: MeetingDetailSpeakerNames.offersUndo(transition.readModel?.meeting.lifecycleState))
         // Every delivered core is authoritative, even if its revision ID
         // matches: refinement, rows or speakers may still have changed.
         next.transcriptPresentationState.receive(

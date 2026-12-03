@@ -144,7 +144,9 @@ private extension MeetingDetailModel {
             return
         }
         mutateSpeakerNames {
-            $0.receiveStored(stored, speakers: detail.speakers, isReady: detail.meeting.lifecycleState == .ready)
+            $0.receiveStored(
+                stored, speakers: detail.speakers,
+                offersUndo: MeetingDetailSpeakerNames.offersUndo(detail.meeting.lifecycleState))
         }
         guard detail.meeting.lifecycleState == .ready,
               mutateSpeakerNames({ $0.proposals.beginDeterministicPass(stored: stored, speakers: detail.speakers) })
