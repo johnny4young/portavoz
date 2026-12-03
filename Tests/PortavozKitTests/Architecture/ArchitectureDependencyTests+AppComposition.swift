@@ -507,7 +507,7 @@ extension ArchitectureDependencyTests {
         XCTAssertEqual(
             adapter.components(separatedBy: "await microphone.stop()").count - 1,
             2)
-        XCTAssertTrue(adapter.contains("services.acquireDiarizationRuntime()"))
+        XCTAssertTrue(adapter.contains("services.acquireDiarizationRuntime("))
         XCTAssertTrue(adapter.contains("services.finishDiarizationRuntime("))
         XCTAssertTrue(adapter.contains("services.makeDiarizer("))
         XCTAssertTrue(adapter.contains("Task.detached(priority: .utility)"))
@@ -866,7 +866,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(workflow.contains("VoiceMatcher.matches("))
         XCTAssertTrue(workflow.contains("case remember(meetingID: MeetingID"))
         XCTAssertTrue(adapter.contains("ManageMeetingVoiceMemory("))
-        XCTAssertTrue(adapter.contains("services.acquireDiarizationRuntime()"))
+        XCTAssertTrue(adapter.contains("services.acquireDiarizationRuntime("))
         XCTAssertTrue(adapter.contains("services.finishDiarizationRuntime("))
         XCTAssertTrue(adapter.contains("services.makeDiarizer("))
         XCTAssertTrue(adapter.contains("RecordingsLocation.shared.resolve"))
@@ -906,7 +906,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(workflow.contains("PersonNameEvidenceMatcher.contains"))
         XCTAssertFalse(workflow.contains("proposal.evidence"))
         XCTAssertTrue(adapter.contains("CalendarAttendeeSource().attendeesByEvent("))
-        XCTAssertTrue(adapter.contains("SpeakerNamer().suggestNames("))
+        XCTAssertTrue(adapter.contains("SpeakerNamer(priority: workload.priority).suggestNames("))
         XCTAssertTrue(adapter.contains("MeetingNameProposal(label:"))
         XCTAssertTrue(model.contains("case loadNameSuggestions"))
         XCTAssertTrue(model.contains("state.nameSuggestions"))

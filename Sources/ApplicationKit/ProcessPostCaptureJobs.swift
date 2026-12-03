@@ -583,6 +583,23 @@ private extension ProcessPostCaptureJobs {
 }
 
 private extension ProcessPostCaptureJobs {
+    private func supersedeRenamedSummary(
+        _ job: ProcessingJob,
+        owner: String,
+        replacement: ProcessingJobRequest,
+        at timestamp: Date
+    ) async throws {
+        _ = try await store.supersedeRenamedPostCaptureSummary(
+            job.id,
+            owner: owner,
+            replacement: replacement,
+            reason: ProcessingJobFailure(
+                code: "processing.input.superseded",
+                message: PostCaptureProcessingError.speakerNamesChanged(replacement: replacement)
+                    .localizedDescription),
+            at: timestamp)
+    }
+
     private func preserveFailure(
         _ error: Error,
         for job: ProcessingJob,
@@ -592,14 +609,7 @@ private extension ProcessPostCaptureJobs {
             var shouldRunPostMeetingAction = false
             let timestamp = now()
             if case .speakerNamesChanged(let replacement)? = error as? PostCaptureProcessingError {
-                _ = try await store.supersedeRenamedPostCaptureSummary(
-                    job.id,
-                    owner: owner,
-                    replacement: replacement,
-                    reason: ProcessingJobFailure(
-                        code: "processing.input.superseded",
-                        message: error.localizedDescription),
-                    at: timestamp)
+                try await supersedeRenamedSummary(job, owner: owner, replacement: replacement, at: timestamp)
             } else if error.isSupersededPostCaptureInput {
                 let replacements = error.supersededPostCaptureReplacements
                 let cancellation = try await store.cancelPostCaptureJob(

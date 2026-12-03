@@ -7,7 +7,7 @@ import StorageKit
 public enum SummarySpeakerRename {
     /// The summary with fresh row identities, or nil when the name does not appear.
     /// With `sparingNameNeighbors`, an occurrence written next to another
-    /// capitalized word is left alone: undoing "María" keeps "Ana María".
+    /// capitalized word is left alone: undoing "Mary" keeps "Anna Mary".
     public static func renamed(
         _ draft: SummaryDraft,
         from oldName: String,
