@@ -1,8 +1,7 @@
 #!/bin/bash
-# Compiles the MLX Metal kernels with xcodebuild (SwiftPM's CLI cannot, D32),
-# caches mlx-swift_Cmlx.bundle under $PORTAVOZ_SCRATCH/mlx (default .build) and
-# prints its path. The cache is keyed by the compiled mlx-swift sources and must
-# hold REQUIRED_KERNELS (D693). Also: --verify <metallib>, --source-hash <checkout>.
+# Compiles the MLX Metal kernels with xcodebuild (SwiftPM's CLI cannot, D32), caches
+# mlx-swift_Cmlx.bundle under $PORTAVOZ_SCRATCH/mlx (default .build) keyed by the compiled
+# sources, checks REQUIRED_KERNELS (D693) and prints its path. See usage() for more.
 set -euo pipefail
 
 BUNDLE_NAME=mlx-swift_Cmlx.bundle
