@@ -1139,7 +1139,9 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
         try cancelPostCaptureJob(jobID, owner: owner, reason: reason, enqueue: [replacement], at: timestamp)
     }
 
-    func requeuePostCaptureSummary(for meetingID: MeetingID, request: ProcessingJobRequest, at timestamp: Date) {}
+    func requeuePostCaptureSummary(
+        for meetingID: MeetingID, request: ProcessingJobRequest, at timestamp: Date
+    ) -> Bool { false }
     func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) -> PostCaptureSummaryStyle? { nil }
 
     func nextPostCaptureProcessingDate(

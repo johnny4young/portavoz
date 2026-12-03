@@ -122,8 +122,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
             return false
         }
         guard let request = try await currentSummaryRequest(for: meetingID) else { return false }
-        try await store.requeuePostCaptureSummary(for: meetingID, request: request, at: now())
-        return true
+        return try await store.requeuePostCaptureSummary(for: meetingID, request: request, at: now())
     }
 
     public func nextScheduledDate() async throws -> Date? {
@@ -599,8 +598,8 @@ private extension ProcessPostCaptureJobs {
         owner: String,
         replacement: ProcessingJobRequest,
         at timestamp: Date
-    ) async throws {
-        _ = try await store.supersedeRenamedPostCaptureSummary(
+    ) async throws -> ProcessingJobCancellation {
+        try await store.supersedeRenamedPostCaptureSummary(
             job.id,
             owner: owner,
             replacement: replacement,
@@ -620,7 +619,10 @@ private extension ProcessPostCaptureJobs {
             var shouldRunPostMeetingAction = false
             let timestamp = now()
             if case .speakerNamesChanged(let replacement)? = error as? PostCaptureProcessingError {
-                try await supersedeRenamedSummary(job, owner: owner, replacement: replacement, at: timestamp)
+                let cancellation = try await supersedeRenamedSummary(
+                    job, owner: owner, replacement: replacement, at: timestamp)
+                // Out of readmissions, the job settles the meeting like an exhausted summary.
+                shouldRunPostMeetingAction = cancellation.enqueuedJobs.isEmpty
             } else if error.isSupersededPostCaptureInput {
                 let replacements = error.supersededPostCaptureReplacements
                 let cancellation = try await store.cancelPostCaptureJob(

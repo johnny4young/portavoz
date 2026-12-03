@@ -882,6 +882,50 @@ final class ProcessingJobPersistenceTests: XCTestCase {
         XCTAssertTrue(jobs.allSatisfy { $0.state == .cancelled })
     }
 
+    func testNameDrivenSummaryReadmissionsStopAtTheMeetingCap() async throws {
+        let store = try MeetingStore.inMemory()
+        let captured = meeting()
+        try await store.save(captured)
+        _ = try await seedCast(for: captured.id, in: store)
+        let renamed = ProcessingJobFailure(
+            code: "processing.input.superseded",
+            message: "Speakers were renamed while the summary was being written.")
+        var admitted: [String] = []
+
+        // Every readmission is claimed and its names change again while it runs.
+        for round in 0...MeetingStore.maxSummaryNameReadmissions {
+            let at = now.addingTimeInterval(Double(round) * 10)
+            let job = try await store.requeueSummaryJob(
+                for: captured.id,
+                request: ProcessingJobRequest(kind: .summary, inputFingerprint: "summary:requeued-\(round)"),
+                at: at)
+            guard let job else { break }
+            let claimed = try await store.claimNextProcessingJob(
+                kinds: [.summary], owner: "worker-a", leaseDuration: 30, at: at.addingTimeInterval(1))
+            XCTAssertEqual(claimed?.id, job.id)
+            let cancellation = try await store.supersedeRenamedSummaryJob(
+                job.id, owner: "worker-a",
+                replacement: ProcessingJobRequest(kind: .summary, inputFingerprint: "summary:renamed-\(round)"),
+                reason: renamed, at: at.addingTimeInterval(2))
+            admitted += [job.inputFingerprint] + cancellation.enqueuedJobs.map(\.inputFingerprint)
+            for pending in cancellation.enqueuedJobs {
+                _ = try await store.claimNextProcessingJob(
+                    kinds: [.summary], owner: "worker-a", leaseDuration: 30, at: at.addingTimeInterval(3))
+                _ = try await store.cancelProcessingJob(
+                    pending.id, owner: "worker-a", reason: renamed, at: at.addingTimeInterval(4))
+            }
+        }
+
+        XCTAssertEqual(admitted.count, MeetingStore.maxSummaryNameReadmissions)
+        let late = try await store.requeueSummaryJob(
+            for: captured.id,
+            request: ProcessingJobRequest(kind: .summary, inputFingerprint: "summary:late"),
+            at: now.addingTimeInterval(100))
+        XCTAssertNil(late, "the meeting's readmissions are used up")
+        let jobs = try await store.processingJobs(for: captured.id)
+        XCTAssertFalse(jobs.contains { $0.state == .pending || $0.state == .running })
+    }
+
     func testNextScheduledDateFiltersByCapabilityAndLiveMeeting() async throws {
         let store = try MeetingStore.inMemory()
         let live = meeting()

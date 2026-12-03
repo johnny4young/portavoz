@@ -77,11 +77,12 @@ public protocol PostCaptureProcessingStore: Sendable {
         reason: ProcessingJobFailure,
         at timestamp: Date
     ) async throws -> ProcessingJobCancellation
+    /// False once the meeting used its name-driven summary readmissions.
     func requeuePostCaptureSummary(
         for meetingID: MeetingID,
         request: ProcessingJobRequest,
         at timestamp: Date
-    ) async throws
+    ) async throws -> Bool
     /// How the summary the meeting shows now was written; nil without one.
     func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) async throws -> PostCaptureSummaryStyle?
 }

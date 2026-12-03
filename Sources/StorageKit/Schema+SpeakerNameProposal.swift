@@ -46,6 +46,12 @@ extension StorageSchema {
                     .check(sql: "transcriptRevision >= 0")
                 table.column("completedAt", .datetime).notNull()
             }
+            try db.create(table: "summaryNameReadmission") { table in
+                table.column("meetingID", .text).notNull().primaryKey()
+                    .references("meeting", onDelete: .cascade)
+                table.column("readmissions", .integer).notNull().check(sql: "readmissions >= 0")
+                table.column("updatedAt", .datetime).notNull()
+            }
         }
     }
 }

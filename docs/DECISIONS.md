@@ -24254,6 +24254,13 @@ without a summary engine, before the post-meeting action.
 A finished pass records the transcript revision it saw; the summary job
 resumes a pass that a quit or crash interrupted before it reads the cast.
 
+A summary written with names that changed meanwhile is replaced by the current
+cast's, which may revive a job an earlier cast already ran; that bypasses the
+fingerprint guard's one replacement per kind. Name-driven readmissions are
+therefore capped at three per meeting. Past the cap the renamed job ends
+without a replacement, like an exhausted optional summary, and an Undo rewrites
+the summary text instead of queueing it.
+
 When unnamed remote voices remain, the selected engine proposes names from the
 transcript within a time budget. The pass is post-capture batch work: it runs
 at background priority and waits for the resource governor, so it never

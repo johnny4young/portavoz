@@ -3,8 +3,14 @@ import GRDB
 import PortavozCore
 
 extension MeetingStore {
+    /// Summaries one meeting may get back because its speakers' names changed.
+    /// The fingerprint guard allows one replacement per kind; names may change
+    /// a few times, but no automatic renamer may keep the summary chasing them.
+    public static let maxSummaryNameReadmissions = 3
+
     /// Cancels an owned summary whose speakers were renamed while it ran and
-    /// admits the summary of the current cast in the same transaction.
+    /// admits the summary of the current cast in the same transaction, unless
+    /// the meeting used its readmissions: then the job ends without one.
     public func supersedeRenamedSummaryJob(
         _ id: ProcessingJobID,
         owner: String,
@@ -33,17 +39,17 @@ extension MeetingStore {
             let admitted = try Self.readmitSummary(
                 replacement, meetingID: current.meetingID, at: timestamp, in: db)
             try Self.reconcileProcessingLifecycle(for: current.meetingID, at: timestamp, in: db)
-            return ProcessingJobCancellation(cancelledJob: try record.job, enqueuedJobs: [admitted])
+            return ProcessingJobCancellation(cancelledJob: try record.job, enqueuedJobs: [admitted].compactMap { $0 })
         }
     }
 
     /// Admits a summary of a live meeting's current cast, for a rename the
-    /// summary text cannot follow safely.
+    /// summary text cannot follow safely; nil once its readmissions are used.
     public func requeueSummaryJob(
         for meetingID: MeetingID,
         request: ProcessingJobRequest,
         at timestamp: Date = Date()
-    ) async throws -> ProcessingJob {
+    ) async throws -> ProcessingJob? {
         try Self.validateSummaryReadmission(request)
         return try await database.write { db in
             _ = try Self.liveMeeting(meetingID, in: db)
@@ -64,25 +70,39 @@ private extension MeetingStore {
 
     /// Names can return to a cast an earlier job already summarized or was
     /// cancelled for, so a finished job with the same identity runs again.
+    /// Only new work counts against the meeting's readmissions.
     static func readmitSummary(
         _ request: ProcessingJobRequest,
         meetingID: MeetingID,
         at timestamp: Date,
         in db: Database
-    ) throws -> ProcessingJob {
-        guard var existing = try ProcessingJobRecord
-            .filter(Column("meetingID") == meetingID.rawValue.uuidString)
+    ) throws -> ProcessingJob? {
+        let meetingKey = meetingID.rawValue.uuidString
+        let existing = try ProcessingJobRecord
+            .filter(Column("meetingID") == meetingKey)
             .filter(Column("kind") == request.kind.rawValue)
             .filter(Column("inputFingerprint") == request.inputFingerprint)
             .fetchOne(db)
-        else {
+        let active = [ProcessingJobState.pending.rawValue, ProcessingJobState.running.rawValue]
+        if let existing, active.contains(existing.state) { return try existing.job }
+        let used = try Int.fetchOne(
+            db,
+            sql: "SELECT readmissions FROM summaryNameReadmission WHERE meetingID = ?",
+            arguments: [meetingKey]) ?? 0
+        guard used < maxSummaryNameReadmissions else { return nil }
+        try db.execute(
+            sql: """
+                INSERT INTO summaryNameReadmission (meetingID, readmissions, updatedAt) VALUES (?, 1, ?)
+                ON CONFLICT(meetingID) DO UPDATE SET
+                    readmissions = readmissions + 1,
+                    updatedAt = excluded.updatedAt
+                """,
+            arguments: [meetingKey, timestamp])
+        guard var existing else {
             return try enqueueProcessingRequest(request, meetingID: meetingID, timestamp: timestamp, in: db)
         }
-        let active = [ProcessingJobState.pending.rawValue, ProcessingJobState.running.rawValue]
-        if !active.contains(existing.state) {
-            existing.resetForExplicitRetry(at: timestamp)
-            try existing.update(db)
-        }
+        existing.resetForExplicitRetry(at: timestamp)
+        try existing.update(db)
         return try existing.job
     }
 }

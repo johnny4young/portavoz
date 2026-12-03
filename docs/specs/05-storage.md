@@ -251,6 +251,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `meetingPlaybackPosition` (v63) | meetingID (TEXT PK, FK cascade), positionSeconds (≥ 0), heardAt (nullable: first time playback reached the end), updatedAt; where listening stopped, see Playback position (D653) |
 | `speakerNameProposal` (v68) | meetingID FK cascade, speakerID FK cascade (indexed), primary key meeting + speaker; speakerLabel, name, source (`voice`, `calendar`, `transcript`), evidence (nullable), state (`applied`, `suggested`), createdAt; CHECK that `applied` comes only from `voice` or `calendar`. Names found after capture, see Speaker name proposals (D694) |
 | `speakerNamingPass` (v68) | meetingID primary key FK cascade; transcriptRevision (>= 0), completedAt. The transcript revision the last finished naming pass saw, so a pass lost to a quit is resumed |
+| `summaryNameReadmission` (v68) | meetingID primary key FK cascade; readmissions (>= 0), updatedAt. How many summaries a meeting got back because its speakers' names changed, capped by `MeetingStore.maxSummaryNameReadmissions` |
 | `speakerNameDeclined` (v68) | meetingID FK cascade, nameKey (folded name), primary key meeting + nameKey; name, source, declinedAt. Names undone or dismissed in a meeting, whichever speaker carried them |
 | `transcriptStructuralSearchRow` (v38) | resultID (TEXT PK), indexed meetingID/correctionID FK cascade, baseTranscriptRevision, checked split/merge kind, non-empty text, optional language, start/end time, updatedAt, optional embedding BLOB and embeddingFingerprint; disposable current structural retrieval units keyed by split-part UUID or merge-correction UUID (D334) |
 | `transcriptStructuralSearchSource` (v38) | resultID (FK cascade), ordered accepted segmentID (indexed FK cascade), composite PK and unique result+source; exact immutable provenance for each structural retrieval unit |
@@ -1294,7 +1295,12 @@ when the live cast shows other names the write throws
 admits the current cast's summary in one transaction, and `requeueSummaryJob`
 admits one for a live meeting. Both revive a finished job with the same
 identity instead of skipping it, because a rename can return to a cast an
-earlier job already saw. Storage
+earlier job already saw. That bypasses the one-replacement-per-kind guard, so
+both count new work in `summaryNameReadmission` and stop at
+`MeetingStore.maxSummaryNameReadmissions` (3) per meeting: past it the renamed
+job is cancelled without a replacement and `requeueSummaryJob` returns nil, so
+no automatic renamer keeps the summary chasing names. A job already pending or
+running with the same identity is returned without counting. Storage
 derives meeting lifecycle rather than asking callers to save a second,
 potentially inconsistent aggregate state (D63).
 

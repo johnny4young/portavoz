@@ -147,8 +147,8 @@ extension MeetingStore: PostCaptureProcessingStore {
         for meetingID: MeetingID,
         request: ProcessingJobRequest,
         at timestamp: Date
-    ) async throws {
-        _ = try await requeueSummaryJob(for: meetingID, request: request, at: timestamp)
+    ) async throws -> Bool {
+        try await requeueSummaryJob(for: meetingID, request: request, at: timestamp) != nil
     }
 
     public func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) async throws -> PostCaptureSummaryStyle? {
