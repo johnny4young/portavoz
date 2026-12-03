@@ -2419,7 +2419,7 @@ rename or an accepted name or voice suggestion that changes a speaker's shown
 name awaits `ApplySpeakerRenameToSummary` before reindexing; a failed rewrite
 leaves the old name in the summary and never fails the rename.
 
-Names applied after capture (D693, spec 03) are read from `speakerNameProposal`
+Names applied after capture (D694, spec 03) are read from `speakerNameProposal`
 through `SpeakerNameProposalPolicy` and shown beside that voice's first line,
 or in People when the line is not placed: "Name · from your calendar" or
 "Name · by voice" (`detail-voice-auto-<label>`) with Undo
@@ -3577,7 +3577,7 @@ the owner (a confirmed commitment's assignee when Radar has one), amber when it
 is you, with the weekday of its due date (its date once past); the row opens the meeting at that line. A row whose
 voice is an unnamed remote speaker adds a "Name S1" pill (`home-speaker-rename-<uuid>`) that opens a popover with
 the speaker's first substantial line (`home-speaker-rename-quote`), the name stored for it after capture first when
-one is still valid (`home-speaker-rename-suggestion`, D693; it is then left out of the candidates), up to six candidates (calendar attendees of the
+one is still valid (`home-speaker-rename-suggestion`, D694; it is then left out of the candidates), up to six candidates (calendar attendees of the
 meeting's time first, then remembered voices; the owner, case/diacritic duplicates and names already in the meeting
 never appear; `home-speaker-rename-candidate-<n>`, with a small `home-speaker-rename-loading` spinner holding their
 row while they load) and a free-text field with Save (`home-speaker-rename-field`, `home-speaker-rename-save`). Saving

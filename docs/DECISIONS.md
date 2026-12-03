@@ -22260,6 +22260,10 @@ change that adds journeys raises it in the same commit.
 
 ## D611 — A clear voice match names the speaker, with one Undo
 
+> **Superseded by D694 (2 Dec 2026).** Opening a meeting no longer names a
+> speaker by voice; clear matches are applied after capture, before the
+> summary, and voice matches on an opened meeting are chips.
+
 D105 kept every remembered-voice match a chip the user had to tap. Remembered
 voices exist only because the user asked for them, so tapping an unmistakable
 match each time is busywork. A match now names the speaker without a tap
@@ -24231,7 +24235,7 @@ required, and `#1192`, `#1202` and `#1168` change decoding at window seams. The
 owner runs that comparison on real recordings; GAPS tracks it, and no fork-era
 WER, latency or DER figure counts as 0.18.5 qualification until then.
 
-## D693 — Speakers are named before the summary, and the rest are suggested
+## D694 — Speakers are named before the summary, and the rest are suggested
 
 D611 named a speaker by voice only when Meeting Detail was opened, so the
 summary written after capture still said "S1". Naming now runs inside

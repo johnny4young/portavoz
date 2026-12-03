@@ -1032,7 +1032,7 @@ Meeting Detail reloads the newest live immutable snapshot across recipes rather
 than defaulting to General. Per-recipe version history is unchanged.
 
 The automatic post-capture summary is built from a named cast when naming can
-be settled without a person (D693). `ProcessPostCaptureJobs` runs
+be settled without a person (D694). `ProcessPostCaptureJobs` runs
 `NameSpeakersBeforeSummary` after diarization publishes; a name it applies
 changes the speaker names inside the formatted transcript, so the predicted
 summary fingerprint no longer matches, the queued job is cancelled as
