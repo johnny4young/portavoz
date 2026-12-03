@@ -299,14 +299,15 @@ Field request: remember a participant's voice across meetings to autosuggest the
      proposer runs through `SuggestMeetingSpeakerNames`; verified proposals are
      stored as `suggested` and never applied. When everyone is named, leftover
      suggestions are cleared.
-- Applied names go through `RenameMeetingSpeaker` with no expected name, so a
-  name the user set first is refused, and a name declined by Undo is skipped.
-  Each one is then recorded (`speakerNameProposal`, spec 05) with its source.
+- Applied names go through `applyAutomaticSpeakerName` (spec 05): the rename
+  and its Undo record commit together, a name the user set first is refused,
+  and a name declined anywhere in the meeting is skipped, even for a speaker
+  re-diarization minted later. The owner's name is refused before the write.
   A second run applies nothing new.
 - **`ResolveAutomaticSpeakerName`:** Keep removes the record. Undo clears the
-  name by compare-and-swap against the applied name, carries the summary back
-  from name to label, and records the name as `declined`. A speaker renamed
-  since then is never cleared (`speakerChanged`) and its record is removed.
+  name and declines it in one transaction, then carries the summary back from
+  name to label. A speaker renamed since then is never cleared
+  (`speakerChanged`) and its record is removed.
 - **`SpeakerNameProposalPolicy`** checks stored rows against the current cast
   on every read: an applied row needs the same speaker, label and shown name; a
   suggestion needs the speaker still unnamed and the name not taken.

@@ -23,15 +23,14 @@ extension AppServices {
         guard arguments.contains(fixture.autoNamedArgument) else { return }
         speaker.displayName = nil
         try? await store.save([speaker])
-        guard (try? await RenameMeetingSpeaker.local(store: store).execute(.init(
-            meetingID: meetingID, speakerID: speaker.id, expectedLabel: speaker.label,
-            expectedDisplayName: nil, newName: fixture.autoName, ownerName: nil))) != nil
-        else { return }
-        try? await store.saveAutomaticSpeakerName(SpeakerNameProposal(
+        guard case .applied? = try? await store.applyAutomaticSpeakerName(SpeakerNameProposal(
             meetingID: meetingID, speakerID: speaker.id, speakerLabel: speaker.label,
             name: fixture.autoName, source: .voice, state: .applied, createdAt: Self.fixtureAgendaStart))
-        _ = try? await ApplySpeakerRenameToSummary(store: store)
-            .execute(meetingID: meetingID, from: "El equipo", to: fixture.autoName)
+        else { return }
+        for oldName in [speaker.label, "El equipo"] {
+            _ = try? await ApplySpeakerRenameToSummary(store: store)
+                .execute(meetingID: meetingID, from: oldName, to: fixture.autoName)
+        }
     }
 }
 

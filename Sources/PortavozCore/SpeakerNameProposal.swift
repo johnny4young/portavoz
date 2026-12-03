@@ -16,8 +16,6 @@ public enum SpeakerNameProposalState: String, Codable, CaseIterable, Sendable {
     case applied
     /// Waiting for one tap.
     case suggested
-    /// Undone or dismissed; never applied or offered again for that speaker.
-    case declined
 }
 
 /// A name proposed for one meeting speaker. Only deterministic evidence
@@ -53,11 +51,5 @@ public struct SpeakerNameProposal: Equatable, Sendable {
         self.evidence = evidence
         self.state = state
         self.createdAt = createdAt
-    }
-
-    public func with(state: SpeakerNameProposalState) -> Self {
-        Self(
-            meetingID: meetingID, speakerID: speakerID, speakerLabel: speakerLabel, name: name,
-            source: source, evidence: evidence, state: state, createdAt: createdAt)
     }
 }

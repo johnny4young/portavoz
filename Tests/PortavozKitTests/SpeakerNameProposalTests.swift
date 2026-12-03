@@ -7,31 +7,91 @@ import XCTest
 final class SpeakerNameProposalTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_784_337_600)
 
-    func testReplacingSuggestionsNeverDisplacesAnAppliedOrDeclinedName() async throws {
+    func testReplacingSuggestionsNeverDisplacesAnAppliedName() async throws {
         let fixture = try await ProposalFixture.make(summary: nil)
-        let (s1, s2, s3) = (fixture.speakers[0], fixture.speakers[1], fixture.speakers[2])
-        try await fixture.store.saveAutomaticSpeakerName(proposal(s1, "Ana", .voice, .applied))
-        try await fixture.store.replaceSpeakerNameSuggestions(
-            [proposal(s2, "Bruno", .transcript, .suggested)], for: fixture.meetingID)
-        try await fixture.store.declineSpeakerNameProposal(meetingID: fixture.meetingID, speakerID: s2.id)
+        let (s1, s3) = (fixture.speakers[0], fixture.speakers[2])
+        try await apply(proposal(s1, "Ana", .voice, .applied), in: fixture)
 
         try await fixture.store.replaceSpeakerNameSuggestions([
             proposal(s1, "Carla", .transcript, .suggested),
-            proposal(s2, "bruno", .transcript, .suggested),
             proposal(s3, "Diego", .transcript, .suggested),
         ], for: fixture.meetingID)
 
         let stored = try await fixture.store.speakerNameProposals(for: fixture.meetingID)
             .sorted { $0.speakerLabel < $1.speakerLabel }
-        XCTAssertEqual(stored.map(\.name), ["Ana", "Bruno", "Diego"])
-        XCTAssertEqual(stored.map(\.state), [.applied, .declined, .suggested])
+        XCTAssertEqual(stored.map(\.name), ["Ana", "Diego"])
+        XCTAssertEqual(stored.map(\.state), [.applied, .suggested])
+    }
+
+    func testADismissedNameIsNeverSuggestedAgainInTheMeeting() async throws {
+        let fixture = try await ProposalFixture.make(summary: nil)
+        let (s2, s3) = (fixture.speakers[1], fixture.speakers[2])
+        try await fixture.store.replaceSpeakerNameSuggestions(
+            [proposal(s2, "Bruno", .transcript, .suggested)], for: fixture.meetingID)
+        try await fixture.store.declineSpeakerNameProposal(meetingID: fixture.meetingID, speakerID: s2.id)
+
+        // A later pass first offers S2 someone else, then Bruno again, for any voice.
+        try await fixture.store.replaceSpeakerNameSuggestions(
+            [proposal(s2, "Carla", .transcript, .suggested)], for: fixture.meetingID)
+        try await fixture.store.replaceSpeakerNameSuggestions([
+            proposal(s2, "bruno", .transcript, .suggested),
+            proposal(s3, "BRUNO", .calendar, .suggested),
+        ], for: fixture.meetingID)
+
+        let stored = try await fixture.store.speakerNameProposals(for: fixture.meetingID)
+        XCTAssertTrue(stored.isEmpty, "\(stored.map(\.name))")
+        let declined = try await fixture.store.declinedSpeakerNames(for: fixture.meetingID)
+        XCTAssertEqual(declined, ["Bruno"])
+    }
+
+    func testAnUndoneNameIsDeclinedForEveryVoiceInTheMeeting() async throws {
+        let fixture = try await ProposalFixture.make(summary: nil)
+        let s1 = fixture.speakers[0]
+        try await apply(proposal(s1, "Ana", .voice, .applied), in: fixture)
+        _ = try await fixture.store.undoAutomaticSpeakerName(meetingID: fixture.meetingID, speakerID: s1.id)
+        // Re-diarization mints a new identity for the same voice.
+        let rediarized = Speaker(meetingID: fixture.meetingID, label: "S4")
+        try await fixture.store.save([rediarized])
+
+        let write = try await fixture.store.applyAutomaticSpeakerName(proposal(rediarized, "ana", .voice, .applied))
+
+        guard case .declined = write else { return XCTFail("\(write)") }
+        let current = try await fixture.detail()
+        XCTAssertNil(current.speakers.first { $0.id == rediarized.id }?.displayName)
+    }
+
+    func testANameAndItsUndoAreWrittenTogetherOrNotAtAll() async throws {
+        let fixture = try await ProposalFixture.make(summary: nil)
+        let s1 = fixture.speakers[0]
+        let unstorable = String(repeating: "a", count: 201)
+
+        do {
+            _ = try await fixture.store.applyAutomaticSpeakerName(proposal(s1, unstorable, .voice, .applied))
+            XCTFail("the Undo record rejects the name")
+        } catch {}
+
+        let current = try await fixture.detail()
+        XCTAssertNil(current.speakers.first { $0.id == s1.id }?.displayName, "no name lands without its Undo")
+    }
+
+    func testAnAutomaticNameNeverClaimsANameTheUserAlreadySet() async throws {
+        let fixture = try await ProposalFixture.make(summary: nil)
+        var s1 = fixture.speakers[0]
+        s1.displayName = "Ana"
+        try await fixture.store.save([s1])
+
+        let write = try await fixture.store.applyAutomaticSpeakerName(proposal(s1, "Ana", .voice, .applied))
+
+        guard case .refused = write else { return XCTFail("\(write)") }
+        let stored = try await fixture.store.speakerNameProposals(for: fixture.meetingID)
+        XCTAssertTrue(stored.isEmpty, "a user name offers no Undo")
     }
 
     func testOnlyDeterministicEvidenceCanBeStoredAsApplied() async throws {
         let fixture = try await ProposalFixture.make(summary: nil)
 
         do {
-            try await fixture.store.saveAutomaticSpeakerName(
+            _ = try await fixture.store.applyAutomaticSpeakerName(
                 proposal(fixture.speakers[0], "Ana", .transcript, .applied))
             XCTFail("a model guess is never applied without a tap")
         } catch {}
@@ -70,7 +130,7 @@ final class SpeakerNameProposalTests: XCTestCase {
 
     func testATombstonedMeetingHasNoProposals() async throws {
         let fixture = try await ProposalFixture.make(summary: nil)
-        try await fixture.store.saveAutomaticSpeakerName(proposal(fixture.speakers[0], "Ana", .calendar, .applied))
+        try await apply(proposal(fixture.speakers[0], "Ana", .calendar, .applied), in: fixture)
 
         try await fixture.store.delete(fixture.meetingID)
 
@@ -81,10 +141,9 @@ final class SpeakerNameProposalTests: XCTestCase {
     func testUndoRestoresTheLabelInTheTranscriptAndTheSummary() async throws {
         let fixture = try await ProposalFixture.make(summary: "S1 opened the budget review.")
         let s1 = fixture.speakers[0]
-        _ = try await RenameMeetingSpeaker.local(store: fixture.store).execute(.init(
-            meetingID: fixture.meetingID, speakerID: s1.id, expectedLabel: "S1",
-            expectedDisplayName: nil, newName: "Ana", ownerName: nil))
-        try await fixture.store.saveAutomaticSpeakerName(proposal(s1, "Ana", .calendar, .applied))
+        try await apply(proposal(s1, "Ana", .calendar, .applied), in: fixture)
+        _ = try await ApplySpeakerRenameToSummary(store: fixture.store)
+            .execute(meetingID: fixture.meetingID, from: "S1", to: "Ana")
         let named = try await fixture.summary()
         XCTAssertEqual(named, "Ana opened the budget review.")
 
@@ -96,16 +155,15 @@ final class SpeakerNameProposalTests: XCTestCase {
         XCTAssertNil(undone.speakers.first { $0.id == s1.id }?.displayName)
         XCTAssertEqual(undone.summary?.markdown, "S1 opened the budget review.")
         let stored = try await fixture.store.speakerNameProposals(for: fixture.meetingID)
-        XCTAssertEqual(stored.map(\.state), [.declined])
+        XCTAssertTrue(stored.isEmpty)
+        let declined = try await fixture.store.declinedSpeakerNames(for: fixture.meetingID)
+        XCTAssertEqual(declined, ["Ana"])
     }
 
     func testKeepRetiresTheUndoAndLeavesTheName() async throws {
         let fixture = try await ProposalFixture.make(summary: nil)
         let s1 = fixture.speakers[0]
-        _ = try await RenameMeetingSpeaker.local(store: fixture.store).execute(.init(
-            meetingID: fixture.meetingID, speakerID: s1.id, expectedLabel: "S1",
-            expectedDisplayName: nil, newName: "Ana", ownerName: nil))
-        try await fixture.store.saveAutomaticSpeakerName(proposal(s1, "Ana", .voice, .applied))
+        try await apply(proposal(s1, "Ana", .voice, .applied), in: fixture)
 
         let outcome = try await ResolveAutomaticSpeakerName.local(store: fixture.store).execute(.init(
             meetingID: fixture.meetingID, speakerID: s1.id, action: .keep))
@@ -120,7 +178,7 @@ final class SpeakerNameProposalTests: XCTestCase {
     func testUndoNeverClearsANameTheUserSetAfterwards() async throws {
         let fixture = try await ProposalFixture.make(summary: nil)
         var s1 = fixture.speakers[0]
-        try await fixture.store.saveAutomaticSpeakerName(proposal(s1, "Ana", .voice, .applied))
+        try await apply(proposal(s1, "Ana", .voice, .applied), in: fixture)
         s1.displayName = "Carla"
         try await fixture.store.save([s1])
 
@@ -135,6 +193,11 @@ final class SpeakerNameProposalTests: XCTestCase {
         XCTAssertEqual(current.speakers.first { $0.id == s1.id }?.displayName, "Carla")
         let stored = try await fixture.store.speakerNameProposals(for: fixture.meetingID)
         XCTAssertTrue(stored.isEmpty)
+    }
+
+    private func apply(_ proposal: SpeakerNameProposal, in fixture: ProposalFixture) async throws {
+        let write = try await fixture.store.applyAutomaticSpeakerName(proposal)
+        guard case .applied = write else { return XCTFail("\(write)") }
     }
 
     private func proposal(

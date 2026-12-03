@@ -74,7 +74,7 @@ struct MeetingDetailNameProposals {
     }
 
     func stored(forLabel label: String) -> SpeakerNameProposal? {
-        stored.first { $0.speakerLabel == label && $0.state != .declined }
+        stored.first { $0.speakerLabel == label }
     }
 
     mutating func dismiss(_ label: String) {

@@ -2,6 +2,26 @@ import Foundation
 import GRDB
 import PortavozCore
 
+/// What one automatic naming write found inside its transaction.
+public enum AutomaticSpeakerNameWrite: Sendable {
+    /// The speaker carries the name, and its Undo is recorded with it.
+    case applied(Speaker)
+    /// The user already undid or dismissed this name in this meeting.
+    case declined
+    /// The rename was refused; nothing was written.
+    case refused(SpeakerRenameWrite)
+}
+
+/// What one Undo of an automatic name found inside its transaction.
+public enum AutomaticSpeakerNameUndo: Sendable {
+    /// The label is back and the name is declined for the meeting.
+    case undone(SpeakerNameProposal)
+    /// Nothing named this speaker automatically, or it was already resolved.
+    case nothingToUndo
+    /// The speaker no longer shows the applied name; its stale Undo is gone.
+    case changed
+}
+
 extension MeetingStore {
     /// Every stored name proposal of a live meeting, oldest first. Callers
     /// check each one against the current cast before showing it.
@@ -21,19 +41,64 @@ extension MeetingStore {
         }
     }
 
-    /// Records a name applied without a tap, replacing anything that speaker held.
-    public func saveAutomaticSpeakerName(_ proposal: SpeakerNameProposal) async throws {
-        guard proposal.state == .applied, proposal.source != .transcript else {
-            throw StorageError.invalidPersistedValue(
-                table: "speakerNameProposal", column: "state", value: proposal.state.rawValue)
-        }
-        try await database.write { db in
-            try Self.upsert(proposal, in: db)
+    /// Names undone or dismissed in a meeting, whichever speaker they named.
+    public func declinedSpeakerNames(for meetingID: MeetingID) async throws -> [String] {
+        try await database.read { db in
+            try String.fetchAll(
+                db,
+                sql: "SELECT name FROM speakerNameDeclined WHERE meetingID = ? ORDER BY declinedAt, nameKey",
+                arguments: [meetingID.rawValue.uuidString])
         }
     }
 
-    /// Replaces a meeting's pending suggestions. A speaker's applied name, or a
-    /// name the user already declined for it, is never displaced.
+    /// Names an unnamed speaker and records its Undo in one transaction, unless
+    /// the name was declined in this meeting or the speaker changed meanwhile.
+    public func applyAutomaticSpeakerName(_ proposal: SpeakerNameProposal) async throws -> AutomaticSpeakerNameWrite {
+        guard proposal.state == .applied, proposal.source != .transcript,
+              let nameKey = PersonAliasNormalizer.normalize(proposal.name)
+        else {
+            throw StorageError.invalidPersistedValue(
+                table: "speakerNameProposal", column: "state", value: proposal.state.rawValue)
+        }
+        return try await database.write { db in
+            if try Self.isDeclined(nameKey, in: proposal.meetingID, db: db) { return .declined }
+            // A name the speaker already carries is the user's, never an Undo.
+            if let record = try SpeakerRecord.fetchOne(db, key: proposal.speakerID.rawValue.uuidString),
+               record.displayName.flatMap(PersonAliasNormalizer.displayName) != nil {
+                return .refused(.changed(try record.speaker))
+            }
+            let write = try Self.renameSpeaker(
+                proposal.speakerID, in: proposal.meetingID, expectedLabel: proposal.speakerLabel,
+                expectedDisplayName: nil, to: proposal.name, db: db)
+            guard case .renamed(let speaker) = write else { return .refused(write) }
+            try Self.upsert(proposal, in: db)
+            return .applied(speaker)
+        }
+    }
+
+    /// Clears an automatic name while the speaker still shows it, and declines
+    /// that name for the meeting, in one transaction.
+    public func undoAutomaticSpeakerName(
+        meetingID: MeetingID,
+        speakerID: SpeakerID,
+        at timestamp: Date = Date()
+    ) async throws -> AutomaticSpeakerNameUndo {
+        try await database.write { db in
+            guard let applied = try Self.proposal(meetingID: meetingID, speakerID: speakerID, db: db),
+                  applied.state == .applied
+            else { return .nothingToUndo }
+            try Self.deleteProposal(meetingID: meetingID, speakerID: speakerID, db: db)
+            let write = try Self.renameSpeaker(
+                speakerID, in: meetingID, expectedLabel: applied.speakerLabel,
+                expectedDisplayName: applied.name, to: nil, db: db)
+            guard case .renamed = write else { return .changed }
+            try Self.decline(applied, at: timestamp, db: db)
+            return .undone(applied)
+        }
+    }
+
+    /// Replaces a meeting's pending suggestions. A speaker's applied name and
+    /// any name declined in the meeting are never displaced or offered again.
     public func replaceSpeakerNameSuggestions(
         _ suggestions: [SpeakerNameProposal],
         for meetingID: MeetingID
@@ -51,48 +116,107 @@ extension MeetingStore {
                 db,
                 sql: "SELECT id FROM speaker WHERE meetingID = ? AND deletedAt IS NULL",
                 arguments: [meetingKey]))
-            let existing = try Dictionary(
-                Row.fetchAll(
-                    db,
-                    sql: "SELECT * FROM speakerNameProposal WHERE meetingID = ?",
-                    arguments: [meetingKey]
-                ).map(Self.speakerNameProposal).map { ($0.speakerID, $0) },
-                uniquingKeysWith: { first, _ in first })
-            for suggestion in suggestions where liveSpeakers.contains(suggestion.speakerID.rawValue.uuidString) {
-                if let held = existing[suggestion.speakerID] {
-                    let sameName = PersonAliasNormalizer.normalize(held.name)
-                        == PersonAliasNormalizer.normalize(suggestion.name)
-                    if held.state == .applied || (held.state == .declined && sameName) { continue }
-                }
+            let held = try Set(String.fetchAll(
+                db,
+                sql: "SELECT speakerID FROM speakerNameProposal WHERE meetingID = ?",
+                arguments: [meetingKey]))
+            for suggestion in suggestions {
+                let speakerKey = suggestion.speakerID.rawValue.uuidString
+                guard liveSpeakers.contains(speakerKey), !held.contains(speakerKey),
+                      let nameKey = PersonAliasNormalizer.normalize(suggestion.name),
+                      !(try Self.isDeclined(nameKey, in: meetingID, db: db))
+                else { continue }
                 try Self.upsert(suggestion, in: db)
             }
         }
     }
 
-    /// Marks a speaker's proposal undone or dismissed, so automation never
-    /// applies or offers that name to that speaker again.
-    public func declineSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) async throws {
+    /// Dismisses a speaker's proposal and declines its name for the meeting.
+    public func declineSpeakerNameProposal(
+        meetingID: MeetingID,
+        speakerID: SpeakerID,
+        at timestamp: Date = Date()
+    ) async throws {
         try await database.write { db in
-            try db.execute(
-                sql: "UPDATE speakerNameProposal SET state = ? WHERE meetingID = ? AND speakerID = ?",
-                arguments: [
-                    SpeakerNameProposalState.declined.rawValue,
-                    meetingID.rawValue.uuidString,
-                    speakerID.rawValue.uuidString
-                ])
+            guard let proposal = try Self.proposal(meetingID: meetingID, speakerID: speakerID, db: db) else { return }
+            try Self.deleteProposal(meetingID: meetingID, speakerID: speakerID, db: db)
+            try Self.decline(proposal, at: timestamp, db: db)
         }
     }
 
     /// Forgets a speaker's proposal once the user kept or accepted the name.
     public func removeSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) async throws {
         try await database.write { db in
-            try db.execute(
-                sql: "DELETE FROM speakerNameProposal WHERE meetingID = ? AND speakerID = ?",
-                arguments: [meetingID.rawValue.uuidString, speakerID.rawValue.uuidString])
+            try Self.deleteProposal(meetingID: meetingID, speakerID: speakerID, db: db)
         }
     }
 
-    private static func upsert(_ proposal: SpeakerNameProposal, in db: Database) throws {
+    /// The transcript revision the last finished naming pass saw, if any.
+    public func speakerNamingPassRevision(for meetingID: MeetingID) async throws -> Int? {
+        try await database.read { db in
+            try Int.fetchOne(
+                db,
+                sql: "SELECT transcriptRevision FROM speakerNamingPass WHERE meetingID = ?",
+                arguments: [meetingID.rawValue.uuidString])
+        }
+    }
+
+    public func recordSpeakerNamingPass(
+        meetingID: MeetingID,
+        transcriptRevision: Int,
+        at timestamp: Date = Date()
+    ) async throws {
+        try await database.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO speakerNamingPass (meetingID, transcriptRevision, completedAt)
+                    SELECT id, ?, ? FROM meeting WHERE id = ? AND deletedAt IS NULL
+                    ON CONFLICT(meetingID) DO UPDATE SET
+                        transcriptRevision = excluded.transcriptRevision,
+                        completedAt = excluded.completedAt
+                    """,
+                arguments: [transcriptRevision, timestamp, meetingID.rawValue.uuidString])
+        }
+    }
+}
+
+private extension MeetingStore {
+    static func isDeclined(_ nameKey: String, in meetingID: MeetingID, db: Database) throws -> Bool {
+        try Bool.fetchOne(
+            db,
+            sql: "SELECT EXISTS(SELECT 1 FROM speakerNameDeclined WHERE meetingID = ? AND nameKey = ?)",
+            arguments: [meetingID.rawValue.uuidString, nameKey]) ?? false
+    }
+
+    static func decline(_ proposal: SpeakerNameProposal, at timestamp: Date, db: Database) throws {
+        guard let nameKey = PersonAliasNormalizer.normalize(proposal.name) else { return }
+        try db.execute(
+            sql: """
+                INSERT INTO speakerNameDeclined (meetingID, nameKey, name, source, declinedAt)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(meetingID, nameKey) DO NOTHING
+                """,
+            arguments: [
+                proposal.meetingID.rawValue.uuidString, nameKey, proposal.name,
+                proposal.source.rawValue, timestamp
+            ])
+    }
+
+    static func proposal(meetingID: MeetingID, speakerID: SpeakerID, db: Database) throws -> SpeakerNameProposal? {
+        try Row.fetchOne(
+            db,
+            sql: "SELECT * FROM speakerNameProposal WHERE meetingID = ? AND speakerID = ?",
+            arguments: [meetingID.rawValue.uuidString, speakerID.rawValue.uuidString]
+        ).map(speakerNameProposal)
+    }
+
+    static func deleteProposal(meetingID: MeetingID, speakerID: SpeakerID, db: Database) throws {
+        try db.execute(
+            sql: "DELETE FROM speakerNameProposal WHERE meetingID = ? AND speakerID = ?",
+            arguments: [meetingID.rawValue.uuidString, speakerID.rawValue.uuidString])
+    }
+
+    static func upsert(_ proposal: SpeakerNameProposal, in db: Database) throws {
         try db.execute(
             sql: """
                 INSERT INTO speakerNameProposal
@@ -118,7 +242,7 @@ extension MeetingStore {
             ])
     }
 
-    private static func speakerNameProposal(_ row: Row) throws -> SpeakerNameProposal {
+    static func speakerNameProposal(_ row: Row) throws -> SpeakerNameProposal {
         let table = "speakerNameProposal"
         let sourceValue: String = row["source"]
         let stateValue: String = row["state"]

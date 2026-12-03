@@ -137,6 +137,23 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertEqual(again.skips, [.refused(.voice)])
     }
 
+    func testAnUndoneNameSurvivesReDiarization() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil])
+        _ = await fixture.naming(voices: VoiceMatchesFake([Self.clearMatch])).execute(fixture.meeting.id)
+        let first = try await fixture.speaker("S1")
+        _ = try await ResolveAutomaticSpeakerName.local(store: fixture.store).execute(.init(
+            meetingID: fixture.meeting.id, speakerID: first.id, action: .undo))
+        // Re-diarization mints a new speaker for the same voice.
+        try await fixture.store.save([Speaker(meetingID: fixture.meeting.id, label: "S2")])
+        let rematch = MeetingVoiceSuggestion(speakerLabel: "S2", name: "Ana", distance: 0.2, speechSeconds: 12)
+
+        let again = await fixture.naming(voices: VoiceMatchesFake([rematch])).execute(fixture.meeting.id)
+
+        let s2Name = try await fixture.name(of: "S2")
+        XCTAssertNil(s2Name)
+        XCTAssertTrue(again.applied.isEmpty)
+    }
+
     func testModelSuggestionsForWhoRemainsAreStoredButNeverApplied() async throws {
         let fixture = try await NamingFixture.make(
             remote: [nil, nil], lines: ["S1": "Hola, soy Carolina."])
@@ -236,7 +253,6 @@ private struct NamingFixture {
             voices: voices,
             candidates: calendar ?? CalendarFake(events),
             proposer: proposer,
-            renamer: RenameMeetingSpeaker.local(store: store),
             proposals: store,
             ownerName: { owner },
             budget: budget,

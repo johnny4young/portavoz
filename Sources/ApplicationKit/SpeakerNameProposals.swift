@@ -6,13 +6,21 @@ import StorageKit
 /// verified suggestions still waiting for one.
 public protocol SpeakerNameProposalStore: Sendable {
     func speakerNameProposals(for meetingID: MeetingID) async throws -> [SpeakerNameProposal]
-    func saveAutomaticSpeakerName(_ proposal: SpeakerNameProposal) async throws
+    func declinedSpeakerNames(for meetingID: MeetingID) async throws -> [String]
+    func applyAutomaticSpeakerName(_ proposal: SpeakerNameProposal) async throws -> AutomaticSpeakerNameWrite
+    func undoAutomaticSpeakerName(
+        meetingID: MeetingID,
+        speakerID: SpeakerID,
+        at timestamp: Date
+    ) async throws -> AutomaticSpeakerNameUndo
     func replaceSpeakerNameSuggestions(
         _ suggestions: [SpeakerNameProposal],
         for meetingID: MeetingID
     ) async throws
-    func declineSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) async throws
+    func declineSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID, at timestamp: Date) async throws
     func removeSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) async throws
+    func speakerNamingPassRevision(for meetingID: MeetingID) async throws -> Int?
+    func recordSpeakerNamingPass(meetingID: MeetingID, transcriptRevision: Int, at timestamp: Date) async throws
 }
 
 extension MeetingStore: SpeakerNameProposalStore {}
@@ -51,17 +59,11 @@ public enum SpeakerNameProposalPolicy {
         }
     }
 
-    /// True when the user already undid or dismissed this name for this speaker.
-    public static func isDeclined(
-        _ name: String,
-        for speakerID: SpeakerID,
-        in proposals: [SpeakerNameProposal]
-    ) -> Bool {
-        let key = PersonAliasNormalizer.normalize(name)
-        return proposals.contains {
-            $0.speakerID == speakerID && $0.state == .declined
-                && PersonAliasNormalizer.normalize($0.name) == key
-        }
+    /// True when the user already undid or dismissed this name in the meeting,
+    /// whichever speaker identity carried it: re-diarization mints new IDs.
+    public static func isDeclined(_ name: String, in declinedNames: [String]) -> Bool {
+        guard let key = PersonAliasNormalizer.normalize(name) else { return false }
+        return declinedNames.contains { PersonAliasNormalizer.normalize($0) == key }
     }
 
     private static func speaker(for proposal: SpeakerNameProposal, in speakers: [Speaker]) -> Speaker? {
@@ -117,65 +119,56 @@ public enum ResolveAutomaticSpeakerNameError: Error, Equatable, LocalizedError, 
 }
 
 /// Keeps or undoes one name applied without a tap. Undo clears the name only
-/// while the speaker still carries it, carries the label back into the
-/// summary, and declines the name so automation never reapplies it.
+/// while the speaker still carries it and declines it for the meeting in the
+/// same transaction, then carries the label back into the summary.
 public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
     private let library: QueryMeetingLibrary
-    private let speakers: any MeetingSpeakerRenaming
     private let summaries: any SummaryRewriteStore
     private let proposals: any SpeakerNameProposalStore
+    private let now: @Sendable () -> Date
 
     public init(
         library: QueryMeetingLibrary,
-        speakers: any MeetingSpeakerRenaming,
         summaries: any SummaryRewriteStore,
-        proposals: any SpeakerNameProposalStore
+        proposals: any SpeakerNameProposalStore,
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.library = library
-        self.speakers = speakers
         self.summaries = summaries
         self.proposals = proposals
+        self.now = now
     }
 
     public static func local(store: MeetingStore) -> Self {
-        Self(library: .local(store: store), speakers: store, summaries: store, proposals: store)
+        Self(library: .local(store: store), summaries: store, proposals: store)
     }
 
     public func execute(
         _ request: ResolveAutomaticSpeakerNameRequest
     ) async throws -> SpeakerRenameSummaryOutcome {
-        guard let applied = try await proposals.speakerNameProposals(for: request.meetingID).first(where: {
-            $0.speakerID == request.speakerID && $0.state == .applied
-        }) else { throw ResolveAutomaticSpeakerNameError.nothingToUndo }
-
         switch request.action {
         case .keep:
+            guard try await proposals.speakerNameProposals(for: request.meetingID).contains(where: {
+                $0.speakerID == request.speakerID && $0.state == .applied
+            }) else { throw ResolveAutomaticSpeakerNameError.nothingToUndo }
             try await proposals.removeSpeakerNameProposal(
                 meetingID: request.meetingID, speakerID: request.speakerID)
             return .unchanged
         case .undo:
-            return try await undo(applied)
+            return try await undo(request)
         }
     }
 
-    private func undo(_ applied: SpeakerNameProposal) async throws -> SpeakerRenameSummaryOutcome {
-        guard try await library.detail(applied.meetingID) != nil else {
+    private func undo(_ request: ResolveAutomaticSpeakerNameRequest) async throws -> SpeakerRenameSummaryOutcome {
+        guard try await library.detail(request.meetingID) != nil else {
             throw ResolveAutomaticSpeakerNameError.meetingNotFound
         }
-        switch try await speakers.renameSpeaker(
-            applied.speakerID,
-            in: applied.meetingID,
-            expectedLabel: applied.speakerLabel,
-            expectedDisplayName: applied.name,
-            to: nil) {
-        case .renamed:
-            try await proposals.declineSpeakerNameProposal(
-                meetingID: applied.meetingID, speakerID: applied.speakerID)
-        case .notFound, .changed, .nameInUse:
-            // The applied name is no longer what the speaker shows; its Undo is stale.
-            try await proposals.removeSpeakerNameProposal(
-                meetingID: applied.meetingID, speakerID: applied.speakerID)
-            throw ResolveAutomaticSpeakerNameError.speakerChanged
+        let applied: SpeakerNameProposal
+        switch try await proposals.undoAutomaticSpeakerName(
+            meetingID: request.meetingID, speakerID: request.speakerID, at: now()) {
+        case .undone(let proposal): applied = proposal
+        case .nothingToUndo: throw ResolveAutomaticSpeakerNameError.nothingToUndo
+        case .changed: throw ResolveAutomaticSpeakerNameError.speakerChanged
         }
         do {
             let version = try await ApplySpeakerRenameToSummary(store: summaries)

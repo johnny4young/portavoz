@@ -65,7 +65,6 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     private let voices: (any MeetingVoiceMatching)?
     private let candidates: any MeetingNameCandidateProviding
     private let proposer: (any MeetingSpeakerNameProposing)?
-    private let renamer: RenameMeetingSpeaker
     private let proposals: any SpeakerNameProposalStore
     private let ownerName: @Sendable () async -> String?
     private let budget: Budget
@@ -78,7 +77,6 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         voices: (any MeetingVoiceMatching)?,
         candidates: any MeetingNameCandidateProviding,
         proposer: (any MeetingSpeakerNameProposing)?,
-        renamer: RenameMeetingSpeaker,
         proposals: any SpeakerNameProposalStore,
         ownerName: @escaping @Sendable () async -> String?,
         budget: Budget = .standard,
@@ -87,7 +85,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     ) {
         self.init(
             library: library, voices: voices, candidates: candidates, proposer: proposer,
-            renamer: renamer, proposals: proposals, ownerName: ownerName, budget: budget,
+            proposals: proposals, ownerName: ownerName, budget: budget,
             clock: .continuous, now: now, onReport: onReport)
     }
 
@@ -96,7 +94,6 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         voices: (any MeetingVoiceMatching)?,
         candidates: any MeetingNameCandidateProviding,
         proposer: (any MeetingSpeakerNameProposing)?,
-        renamer: RenameMeetingSpeaker,
         proposals: any SpeakerNameProposalStore,
         ownerName: @escaping @Sendable () async -> String?,
         budget: Budget,
@@ -108,7 +105,6 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         self.voices = voices
         self.candidates = candidates
         self.proposer = proposer
-        self.renamer = renamer
         self.proposals = proposals
         self.ownerName = ownerName
         self.budget = budget
@@ -130,7 +126,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         }
         let pass = Pass(
             owner: await ownerName(),
-            declined: (try? await proposals.speakerNameProposals(for: meetingID)) ?? [])
+            declined: (try? await proposals.declinedSpeakerNames(for: meetingID)) ?? [])
 
         await applyVoiceMatches(initial, pass: pass, report: &report)
         guard !Task.isCancelled, let afterVoice = await currentDetail(meetingID, report: &report) else {
@@ -147,7 +143,8 @@ private extension NameSpeakersBeforeSummary {
     /// What every automatic name in one run is checked against.
     struct Pass {
         let owner: String?
-        let declined: [SpeakerNameProposal]
+        /// Read once for an early skip; the write checks again in its transaction.
+        let declined: [String]
     }
 
     func applyVoiceMatches(
@@ -248,37 +245,25 @@ private extension NameSpeakersBeforeSummary {
         report: inout AutomaticSpeakerNamingReport
     ) async {
         let stage: AutomaticSpeakerNamingReport.Stage = source == .voice ? .voice : .calendar
-        guard !SpeakerNameProposalPolicy.isDeclined(name, for: speaker.id, in: pass.declined) else {
+        guard let shown = PersonAliasNormalizer.displayName(name),
+              pass.owner.flatMap(PersonAliasNormalizer.normalize) != PersonAliasNormalizer.normalize(shown),
+              !SpeakerNameProposalPolicy.isDeclined(shown, in: pass.declined)
+        else {
             report.skips.append(.refused(stage))
-            return
-        }
-        let renamed: Speaker
-        do {
-            // Compare-and-swap on an unnamed label: a name the user set is never overwritten.
-            renamed = try await renamer.execute(RenameMeetingSpeakerRequest(
-                meetingID: speaker.meetingID,
-                speakerID: speaker.id,
-                expectedLabel: speaker.label,
-                expectedDisplayName: nil,
-                newName: name,
-                ownerName: pass.owner)).speaker
-        } catch is RenameMeetingSpeakerError {
-            report.skips.append(.refused(stage))
-            return
-        } catch {
-            report.skips.append(.failed(stage))
             return
         }
         let proposal = SpeakerNameProposal(
-            meetingID: renamed.meetingID, speakerID: renamed.id, speakerLabel: renamed.label,
-            name: renamed.displayName ?? name, source: source, evidence: evidence,
-            state: .applied, createdAt: now())
+            meetingID: speaker.meetingID, speakerID: speaker.id, speakerLabel: speaker.label,
+            name: shown, source: source, evidence: evidence, state: .applied, createdAt: now())
         do {
-            try await proposals.saveAutomaticSpeakerName(proposal)
-            report.applied.append(proposal)
+            // Compare-and-swap on an unnamed label, written with its Undo: a name
+            // the user set is never overwritten, and no name lands without its chip.
+            switch try await proposals.applyAutomaticSpeakerName(proposal) {
+            case .applied: report.applied.append(proposal)
+            case .declined, .refused: report.skips.append(.refused(stage))
+            }
         } catch {
-            // The name stands; only its Undo chip is lost.
-            report.skips.append(.failed(.record))
+            report.skips.append(.failed(stage))
         }
     }
 

@@ -59,7 +59,6 @@ extension AppServices {
             voices: AppPostCaptureVoiceMatching(memory: meetingVoiceMemory),
             candidates: AppCalendarMeetingNameCandidates(promptsForAccess: false, disabled: temporary),
             proposer: temporary ? nil : AppDeferredSpeakerNameProposer(services: self),
-            renamer: RenameMeetingSpeaker.local(store: store),
             proposals: store,
             ownerName: { @MainActor in RecordingController.companionOwnerName() },
             onReport: SpeakerNamingLog.record)
