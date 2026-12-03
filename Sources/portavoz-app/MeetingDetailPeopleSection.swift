@@ -12,6 +12,7 @@ struct MeetingDetailPeopleValues {
     let nameSuggestions: [MeetingNameSuggestion]
     /// Automatic names with no visible line to sit beside.
     let unplacedAutomaticNames: [SpeakerNameProposal]
+    let resolvingAutomaticNames: Set<SpeakerID>
     let personOffer: MeetingDetailRememberOffer?
     let voiceOffer: MeetingDetailRememberOffer?
 
@@ -105,6 +106,7 @@ struct MeetingDetailPeopleSection: View {
                 undoAccessibilityIdentifier: AutomaticSpeakerNamePresentation.undoIdentifier(name),
                 keepAccessibilityLabel: L10n.text("Keep name"),
                 keepAccessibilityIdentifier: AutomaticSpeakerNamePresentation.keepIdentifier(name),
+                isBusy: values.resolvingAutomaticNames.contains(name.speakerID),
                 undo: { actions.undoAutomaticName(name) },
                 keep: { actions.keepAutomaticName(name) })
             .help(AutomaticSpeakerNamePresentation.help(name))

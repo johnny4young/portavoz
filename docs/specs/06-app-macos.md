@@ -2426,7 +2426,9 @@ or in People when the line is not placed: "Name · from your calendar" or
 (`detail-voice-auto-undo-<label>`) and a keep cross
 (`detail-voice-auto-keep-<label>`), both through `ResolveAutomaticSpeakerName`.
 They show only once the meeting is `ready`, so an Undo never races the summary
-being written.
+being written. While one choice is being saved both controls are disabled and a second tap
+is ignored. Dismissing a suggestion chip declines the stored row of the live
+speaker with that label and name, never a row an earlier cast left behind.
 Undo restores the label in the transcript and the summary and keeps that name
 from being offered again; when the name is part of a longer name in the
 meeting the summary is written again in the background instead, through the

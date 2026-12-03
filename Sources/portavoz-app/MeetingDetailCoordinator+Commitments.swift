@@ -20,7 +20,8 @@ extension MeetingDetailCoordinator {
             setDone: setActionItem,
             commitments: commitmentInboxActions(focusEvidence: focusEvidence),
             keepAutomaticName: keepAutomaticName,
-            undoAutomaticName: undoAutomaticName)
+            undoAutomaticName: undoAutomaticName,
+            resolvingAutomaticNames: model.state.resolvingAutomaticNames)
     }
 
     func confirmCommitment(

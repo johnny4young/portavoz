@@ -15,6 +15,8 @@ struct MeetingMarginNotesContext {
     let commitments: MeetingCommitmentInboxActions
     let keepAutomaticName: @MainActor (SpeakerNameProposal) -> Void
     let undoAutomaticName: @MainActor (SpeakerNameProposal) -> Void
+    /// Automatic names whose Undo or Keep is being saved.
+    var resolvingAutomaticNames: Set<SpeakerID> = []
     /// Set by the transcript section, which hosts the confirmation sheet.
     var review = MeetingMarginReview()
 }
@@ -103,6 +105,7 @@ private struct MeetingMarginNoteCard: View {
                     .accessibilityIdentifier(AutomaticSpeakerNamePresentation.keepIdentifier(name))
                 Spacer(minLength: 0)
             }
+            .disabled(context.resolvingAutomaticNames.contains(name.speakerID))
             .buttonStyle(.plain)
             .font(.caption)
             .foregroundStyle(PVDesign.accent)

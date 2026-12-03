@@ -9,6 +9,8 @@ struct MeetingDetailSpeakerNames {
     var voice = MeetingDetailVoiceSuggestions()
     var proposals = MeetingDetailNameProposals()
     var automatic: [SpeakerNameProposal] = []
+    /// Speakers whose Undo or Keep is being saved; their controls wait.
+    var resolving: Set<SpeakerID> = []
 
     /// Undo and Keep wait for a ready meeting: while its summary is still being
     /// written, an Undo could not reach the text it is about to show.
@@ -39,11 +41,14 @@ struct MeetingDetailSpeakerNames {
         suggestions.removeAll { voiceLabels.contains($0.label) }
     }
 
-    /// Returns the stored row behind the chip, which must be declined too.
-    mutating func dismissSuggestion(label: String) -> SpeakerNameProposal? {
+    /// Returns the stored row behind the chip, which must be declined too:
+    /// the live speaker's row for that name, never a re-diarized one's.
+    mutating func dismissSuggestion(label: String, speakers: [Speaker]) -> SpeakerNameProposal? {
+        let name = suggestions.first { $0.label == label }?.name
         suggestions.removeAll { $0.label == label }
         proposals.dismiss(label)
-        return proposals.stored(forLabel: label)
+        guard let name, let speaker = speakers.first(where: { $0.label == label && !$0.isMe }) else { return nil }
+        return proposals.stored(for: speaker.id, name: name)
     }
 
     /// Retires the Undo; an undone name is not offered again while the meeting is open.

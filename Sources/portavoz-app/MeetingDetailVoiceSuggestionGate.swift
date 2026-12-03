@@ -73,8 +73,12 @@ struct MeetingDetailNameProposals {
         stored = proposals
     }
 
-    func stored(forLabel label: String) -> SpeakerNameProposal? {
-        stored.first { $0.speakerLabel == label }
+    func stored(for speakerID: SpeakerID, name: String? = nil) -> SpeakerNameProposal? {
+        stored.first { proposal in
+            proposal.speakerID == speakerID && name.map {
+                PersonAliasNormalizer.normalize($0) == PersonAliasNormalizer.normalize(proposal.name)
+            } ?? true
+        }
     }
 
     mutating func dismiss(_ label: String) {

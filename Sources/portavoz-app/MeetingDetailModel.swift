@@ -27,6 +27,7 @@ final class MeetingDetailModel {
         var voiceSuggestions: [MeetingVoiceSuggestion] { speakerNames.voice.offered }
         /// Names applied without a tap that still offer Undo.
         var automaticNames: [SpeakerNameProposal] { speakerNames.automatic }
+        var resolvingAutomaticNames: Set<SpeakerID> { speakerNames.resolving }
         fileprivate(set) var voiceMerges = MeetingDetailVoiceMerges()
         fileprivate(set) var suggestedTitle: String?
         fileprivate(set) var suggestedRecipe: Recipe?

@@ -7,6 +7,7 @@ extension MeetingDetailCoordinator {
         MeetingDetailPeopleValues(
             nameSuggestions: model.state.nameSuggestions,
             unplacedAutomaticNames: model.state.transcriptPresentationState.unplacedAutomaticNames,
+            resolvingAutomaticNames: model.state.resolvingAutomaticNames,
             personOffer: flow.personOffer.flatMap { offer in
                 offer.speaker.displayName.map {
                     MeetingDetailRememberOffer(speakerID: offer.speaker.id, name: $0, isBusy: flow.isFindingPerson)

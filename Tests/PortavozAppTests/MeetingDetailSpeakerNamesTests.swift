@@ -160,4 +160,53 @@ final class MeetingDetailSpeakerNamesTests: XCTestCase {
         await model.observe()
         XCTAssertTrue(model.state.automaticNames.isEmpty, "a summary written again hides Undo until it is done")
     }
+
+    func testUndoAndKeepIgnoreASecondTapWhileTheFirstIsSaved() async {
+        let fixture = MeetingDetailModelFixture()
+        let client = MeetingDetailModelClientFake(updates: [.core(fixture.core)])
+        client.speakerNameProposalsResult = [fixture.proposal(name: "Ana", source: .voice, state: .applied)]
+        let gate = HeldResolution()
+        client.resolveAutomaticNameHold = { while !gate.isReleased { await Task.yield() } }
+        let model = MeetingDetailModel(meetingID: fixture.meeting.id, client: client)
+        await model.observe()
+        await model.send(.loadVoiceSuggestions)
+
+        let undo = Task { await model.send(.undoAutomaticName(fixture.speaker.id)) }
+        while client.resolvedAutomaticNames.isEmpty { await Task.yield() }
+        XCTAssertEqual(model.state.resolvingAutomaticNames, [fixture.speaker.id], "both controls wait")
+        let keep = Task { await model.send(.keepAutomaticName(fixture.speaker.id)) }
+        for _ in 0..<20 { await Task.yield() }
+        gate.isReleased = true
+        let secondTap = await keep.value
+        _ = await undo.value
+
+        XCTAssertNil(secondTap)
+        XCTAssertEqual(client.resolvedAutomaticNames.map(\.action), [.undo])
+        XCTAssertTrue(model.state.resolvingAutomaticNames.isEmpty)
+    }
+
+    func testDismissingAChipDeclinesTheLiveSpeakersRowNotAnEarlierCasts() async {
+        let fixture = MeetingDetailModelFixture()
+        let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
+        client.voiceSuggestionsResult = []
+        // Re-diarization left the earlier S1's row behind under another identity.
+        let earlier = SpeakerNameProposal(
+            meetingID: fixture.meeting.id, speakerID: SpeakerID(), speakerLabel: "S1", name: "Nadia",
+            source: .transcript, evidence: "Nadia", state: .suggested,
+            createdAt: Date(timeIntervalSince1970: 1_600_000_000))
+        client.speakerNameProposalsResult = [earlier, fixture.proposal(name: "Bruno", source: .transcript, state: .suggested)]
+        let model = MeetingDetailModel(meetingID: fixture.meeting.id, client: client)
+        await model.observe()
+        await model.send(.loadVoiceSuggestions)
+        XCTAssertEqual(model.state.nameSuggestions.map(\.name), ["Bruno"])
+
+        await model.dismissNameSuggestion(label: "S1")
+
+        XCTAssertEqual(client.declinedProposals, [fixture.speaker.id])
+    }
+}
+
+@MainActor
+private final class HeldResolution {
+    var isReleased = false
 }

@@ -1394,6 +1394,7 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
     var speakerNameProposalsResult: [SpeakerNameProposal] = []
     var resolvedAutomaticNames: [ResolveAutomaticSpeakerNameRequest] = []
     var resolveAutomaticNameError: (any Error)?
+    var resolveAutomaticNameHold: (@MainActor () async -> Void)?
     var resolveAutomaticNameOutcome: SpeakerRenameSummaryOutcome = .unchanged
     var declinedProposals: [SpeakerID] = []
     var removedProposals: [SpeakerID] = []
@@ -1671,8 +1672,9 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
 
     func resolveMeetingDetailAutomaticSpeakerName(
         _ request: ResolveAutomaticSpeakerNameRequest
-    ) throws -> SpeakerRenameSummaryOutcome {
+    ) async throws -> SpeakerRenameSummaryOutcome {
         resolvedAutomaticNames.append(request)
+        await resolveAutomaticNameHold?()
         if let resolveAutomaticNameError { throw resolveAutomaticNameError }
         return resolveAutomaticNameOutcome
     }

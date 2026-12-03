@@ -77,7 +77,10 @@ extension MeetingDetailModel {
     }
 
     func dismissNameSuggestion(label: String) async {
-        guard let stored = mutateSpeakerNames({ $0.dismissSuggestion(label: label) }) else { return }
+        let speakers = state.readModel?.speakers ?? []
+        guard let stored = mutateSpeakerNames({ $0.dismissSuggestion(label: label, speakers: speakers) }) else {
+            return
+        }
         do {
             try await client.declineMeetingDetailSpeakerNameProposal(
                 meetingID: meetingID, speakerID: stored.speakerID)
@@ -90,7 +93,10 @@ extension MeetingDetailModel {
         _ speakerID: SpeakerID,
         action: ResolveAutomaticSpeakerNameAction
     ) async -> Effect? {
-        guard let applied = state.automaticNames.first(where: { $0.speakerID == speakerID }) else { return nil }
+        guard let applied = state.automaticNames.first(where: { $0.speakerID == speakerID }),
+              mutateSpeakerNames({ $0.resolving.insert(speakerID).inserted })
+        else { return nil }
+        defer { mutateSpeakerNames { _ = $0.resolving.remove(speakerID) } }
         let outcome: SpeakerRenameSummaryOutcome
         do {
             outcome = try await client.resolveMeetingDetailAutomaticSpeakerName(
@@ -149,9 +155,7 @@ private extension MeetingDetailModel {
 
     /// The speaker now carries a name, so its stored proposal is settled.
     func forgetStoredProposal(for speaker: Speaker) async {
-        guard let stored = state.speakerNames.proposals.stored(forLabel: speaker.label),
-              stored.speakerID == speaker.id
-        else { return }
+        guard state.speakerNames.proposals.stored(for: speaker.id) != nil else { return }
         // A leftover row is harmless: a named speaker no longer shows a suggestion.
         try? await client.removeMeetingDetailSpeakerNameProposal(meetingID: meetingID, speakerID: speaker.id)
     }
