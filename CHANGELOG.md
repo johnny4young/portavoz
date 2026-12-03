@@ -4,6 +4,17 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## 2.4.0 — December 3, 2026
+
+**Names first, models that fit your Mac.**
+
+- **🏷️ Names before the summary** — a remembered voice or a 1:1 calendar invite names the speaker before the summary is written, so it says "Ana" instead of "S1", with one-click Undo; names it isn't sure about wait as ready-made suggestions in the meeting and in Today, where you can name S1 right beside its to-do, and Suggest names runs on the engine you chose.
+- **🧠 Built-in models that fit your Mac** — pick one of four verified local models by memory, from Compact · Qwen3.5 4B to Maximum · Qwen3.5 35B, pause or resume its download, and keep summarizing with the model you have until the new one is verified.
+- **✅ Summaries you can trust** — Decisions lists only what the meeting agreed on, local models report running out of room instead of dropping sections or to-dos, and your vocabulary fixes misheard names in the summary.
+- **📝 Learned spellings** — fix a misheard word once and tick **Remember for future meetings**; Portavoz corrects it in later transcripts, including the recording you just stopped.
+- **🗣️ One person, one voice** — voices are numbered in the order they speak, and a voice split in two offers a one-tap merge.
+- **📅 The right meeting and the right apps** — back-to-back calls pick up the meeting you are joining, declined meetings are never suggested, more call apps are recognized while chat apps stay out unless you are in a call, and the mini panel drags anywhere.
+
 ## 2.3.0 — November 30, 2026
 
 **Sharper briefs, live signals, your tools.**
