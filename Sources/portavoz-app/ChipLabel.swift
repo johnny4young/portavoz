@@ -8,10 +8,14 @@ enum ChipLabel {
     static let generatedSymbol = "sparkles"
 
     enum Kind {
-        case ai, voice, offer
+        case ai, voice, calendar, offer
 
         fileprivate var icon: String {
-            self == .voice ? "waveform" : ChipLabel.generatedSymbol
+            switch self {
+            case .voice: "waveform"
+            case .calendar: "calendar"
+            case .ai, .offer: ChipLabel.generatedSymbol
+            }
         }
 
         fileprivate var ink: Color {

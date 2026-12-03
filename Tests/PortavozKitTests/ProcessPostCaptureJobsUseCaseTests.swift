@@ -234,6 +234,104 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertEqual(releaseCount, 1)
     }
 
+    func testNamesLandBeforeTheSummaryIsBuiltAndTheSummarySeesThem() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        let provider = RecordingSummaryProvider(providerID: "durable-test")
+        let capabilities = WorkflowCapabilitiesFake(
+            provider: PostCaptureSummaryProviderSelection(
+                provider: provider,
+                providerID: "durable-test",
+                modelID: "test-model",
+                modelRevision: nil),
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
+        let naming = NamingBeforeSummaryFake(store: store, capabilities: capabilities, name: "Ana")
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            naming: naming,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+
+        let result = await workflow.execute(.init(owner: "real-store-owner"))
+
+        XCTAssertTrue(result.issues.isEmpty)
+        let observed = await naming.observations()
+        XCTAssertEqual(observed.map(\.hadSummary), [false], "naming runs once, before any summary exists")
+        let requests = await provider.requests()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertEqual(
+            requests.first?.speakers.filter { !$0.isMe }.compactMap(\.displayName), ["Ana"],
+            "the summary request is built from the named cast")
+        // The rename supersedes the predicted summary; the lane re-admits it against the named cast.
+        let jobs = try await store.processingJobs(for: fixture.meeting.id)
+        XCTAssertEqual(jobs.map(\.kind), [.diarization, .summary, .summary])
+        XCTAssertEqual(jobs.map(\.state), [.succeeded, .cancelled, .succeeded])
+        let actions = await capabilities.actionMeetingIDs()
+        XCTAssertEqual(actions, [fixture.meeting.id])
+    }
+
+    func testWithoutASummaryNamingStillRunsBeforeThePostMeetingAction() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        let capabilities = WorkflowCapabilitiesFake(turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
+        let naming = NamingBeforeSummaryFake(store: store, capabilities: capabilities, name: "Ana")
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            naming: naming,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+
+        let result = await workflow.execute(.init(owner: "real-store-owner"))
+
+        XCTAssertEqual(result.processedJobCount, 1)
+        let observed = await naming.observations()
+        XCTAssertEqual(observed.map(\.actionsBefore), [0], "the post-meeting action sees the names")
+        let actions = await capabilities.actionMeetingIDs()
+        XCTAssertEqual(actions, [fixture.meeting.id])
+    }
+
+    /// A captured meeting with one published system channel, so diarization
+    /// produces a real unnamed remote voice before the summary is built.
+    private func realStoreAwaitingDiarization(_ fixture: Fixture) async throws -> MeetingStore {
+        let store = try MeetingStore.inMemory()
+        var meeting = fixture.meeting
+        let directory = "Audio/\(meeting.id.rawValue.uuidString)"
+        meeting.audioDirectory = directory
+        meeting.endedAt = nil
+        meeting.lifecycleState = .recording
+        let pending = AudioAsset.pendingCapture(
+            meetingID: meeting.id, channel: .system,
+            relativePath: AudioCapturePath.stagingRelativePath(directory: directory, channel: .system),
+            at: meeting.startedAt)
+        try await store.beginRecording(meeting, assets: [pending])
+
+        meeting.endedAt = fixture.meeting.endedAt
+        meeting.lifecycleState = .captured
+        var asset = pending
+        asset.relativePath = AudioCapturePath.publishedRelativePath(directory: directory, channel: .system)
+        asset.container = "caf"
+        asset.codec = "pcm-s16le"
+        asset.sampleRate = 16_000
+        asset.channelCount = 1
+        asset.durationSeconds = 30
+        asset.byteCount = 960_000
+        asset.sha256 = String(repeating: "a", count: 64)
+        asset.healthStatus = .healthy
+        asset.peakDBFS = -6
+        asset.rmsDBFS = -18
+        let segment = fixture.segment(channel: .system, text: "Conserva el idioma hablado.", language: "es", start: 0)
+        let request = try StopRecordingJobFactory.initialDiarizationRequest(
+            meeting: meeting, segments: [segment], assets: [asset], voiceprint: nil)
+        try await store.installCapturedSnapshot(
+            CapturedMeetingSnapshot(meeting: meeting, assets: [asset], speakers: [], segments: [segment],
+                                    contextItems: [], companionCards: []),
+            enqueue: [request],
+            at: now)
+        return store
+    }
+
     func testUnavailableSummaryRetriesAfterFiveSecondsWithoutInventingProvenance() async throws {
         let fixture = Fixture(now: now)
         let segment = fixture.segment(
@@ -944,6 +1042,7 @@ private actor WorkflowCapabilitiesFake:
     private let echoProfile: MicrophoneEchoProfile?
     private var channels: [AudioChannel] = []
     private var diarizedVoiceprints: [Voiceprint?] = []
+    private let turns: [SpeakerTurn]
     private var actions: [MeetingID] = []
     private var releases = 0
 
@@ -954,8 +1053,10 @@ private actor WorkflowCapabilitiesFake:
         echoProfile: MicrophoneEchoProfile? = nil,
         preferences: PostCaptureSummaryPreferences = PostCaptureSummaryPreferences(
             outputLanguage: "en",
-            vocabulary: [])
+            vocabulary: []),
+        turns: [SpeakerTurn] = []
     ) {
+        self.turns = turns
         self.transcriptions = transcriptions
         self.provider = provider
         self.voiceprint = voiceprint
@@ -981,7 +1082,7 @@ private actor WorkflowCapabilitiesFake:
         voiceprint: Voiceprint?
     ) -> [SpeakerTurn] {
         diarizedVoiceprints.append(voiceprint)
-        return []
+        return turns
     }
     func postCaptureMicrophoneEchoProfile(
         microphone: AudioAsset,
@@ -1007,6 +1108,40 @@ private actor WorkflowCapabilitiesFake:
     func diarizationVoiceprints() -> [Voiceprint?] { diarizedVoiceprints }
     func actionMeetingIDs() -> [MeetingID] { actions }
     func releaseCount() -> Int { releases }
+}
+
+/// Names every unnamed remote voice through the real rename path and notes
+/// what already existed when it ran.
+private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
+    struct Observation: Sendable {
+        let hadSummary: Bool
+        let actionsBefore: Int
+    }
+
+    private let store: MeetingStore
+    private let capabilities: WorkflowCapabilitiesFake
+    private let name: String
+    private var observed: [Observation] = []
+
+    init(store: MeetingStore, capabilities: WorkflowCapabilitiesFake, name: String) {
+        self.store = store
+        self.capabilities = capabilities
+        self.name = name
+    }
+
+    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async {
+        let hadSummary = (try? await store.summary(meetingID)) != nil
+        observed.append(Observation(
+            hadSummary: hadSummary, actionsBefore: await capabilities.actionMeetingIDs().count))
+        guard let detail = try? await QueryMeetingLibrary.local(store: store).detail(meetingID) else { return }
+        for speaker in detail.speakers where !speaker.isMe && speaker.displayName == nil {
+            _ = try? await RenameMeetingSpeaker.local(store: store).execute(.init(
+                meetingID: meetingID, speakerID: speaker.id, expectedLabel: speaker.label,
+                expectedDisplayName: nil, newName: name, ownerName: nil))
+        }
+    }
+
+    func observations() -> [Observation] { observed }
 }
 
 private actor RecordingSummaryProvider: SummaryProvider {

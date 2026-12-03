@@ -1,0 +1,188 @@
+import Foundation
+import PortavozCore
+import StorageKit
+
+/// Durable per-meeting name proposals: names applied without a tap and the
+/// verified suggestions still waiting for one.
+public protocol SpeakerNameProposalStore: Sendable {
+    func speakerNameProposals(for meetingID: MeetingID) async throws -> [SpeakerNameProposal]
+    func saveAutomaticSpeakerName(_ proposal: SpeakerNameProposal) async throws
+    func replaceSpeakerNameSuggestions(
+        _ suggestions: [SpeakerNameProposal],
+        for meetingID: MeetingID
+    ) async throws
+    func declineSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) async throws
+    func removeSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) async throws
+}
+
+extension MeetingStore: SpeakerNameProposalStore {}
+
+/// Which stored proposals still describe the current cast. A relabeled,
+/// removed or renamed speaker invalidates its proposal without a write.
+public enum SpeakerNameProposalPolicy {
+    /// Applied names the speaker still carries: these show an Undo.
+    public static func applied(
+        _ proposals: [SpeakerNameProposal],
+        speakers: [Speaker]
+    ) -> [SpeakerNameProposal] {
+        proposals.filter { proposal in
+            guard proposal.state == .applied,
+                  let speaker = speaker(for: proposal, in: speakers),
+                  let shown = speaker.displayName.flatMap(PersonAliasNormalizer.normalize)
+            else { return false }
+            return shown == PersonAliasNormalizer.normalize(proposal.name)
+        }
+    }
+
+    /// Suggestions for speakers that are still unnamed, whose name nobody else
+    /// in the meeting carries yet.
+    public static func suggested(
+        _ proposals: [SpeakerNameProposal],
+        speakers: [Speaker]
+    ) -> [SpeakerNameProposal] {
+        let taken = Set(speakers.compactMap { $0.displayName.flatMap(PersonAliasNormalizer.normalize) })
+        return proposals.filter { proposal in
+            guard proposal.state == .suggested,
+                  let speaker = speaker(for: proposal, in: speakers),
+                  speaker.displayName.flatMap(PersonAliasNormalizer.displayName) == nil,
+                  let key = PersonAliasNormalizer.normalize(proposal.name)
+            else { return false }
+            return !taken.contains(key)
+        }
+    }
+
+    /// True when the user already undid or dismissed this name for this speaker.
+    public static func isDeclined(
+        _ name: String,
+        for speakerID: SpeakerID,
+        in proposals: [SpeakerNameProposal]
+    ) -> Bool {
+        let key = PersonAliasNormalizer.normalize(name)
+        return proposals.contains {
+            $0.speakerID == speakerID && $0.state == .declined
+                && PersonAliasNormalizer.normalize($0.name) == key
+        }
+    }
+
+    private static func speaker(for proposal: SpeakerNameProposal, in speakers: [Speaker]) -> Speaker? {
+        speakers.first { $0.id == proposal.speakerID && $0.label == proposal.speakerLabel && !$0.isMe }
+    }
+}
+
+extension SpeakerNameProposal {
+    /// The one-tap chip a stored suggestion becomes, with the evidence it was verified against.
+    public var nameSuggestion: MeetingNameSuggestion {
+        MeetingNameSuggestion(
+            label: speakerLabel,
+            name: name,
+            evidence: source == .transcript
+                ? .transcript(evidence ?? name)
+                : .calendarCandidate(evidence ?? name))
+    }
+}
+
+public enum ResolveAutomaticSpeakerNameAction: Equatable, Sendable {
+    /// The name stays; the Undo goes away.
+    case keep
+    /// The label comes back, in the transcript and in the summary.
+    case undo
+}
+
+public struct ResolveAutomaticSpeakerNameRequest: Sendable {
+    public let meetingID: MeetingID
+    public let speakerID: SpeakerID
+    public let action: ResolveAutomaticSpeakerNameAction
+
+    public init(meetingID: MeetingID, speakerID: SpeakerID, action: ResolveAutomaticSpeakerNameAction) {
+        self.meetingID = meetingID
+        self.speakerID = speakerID
+        self.action = action
+    }
+}
+
+public enum ResolveAutomaticSpeakerNameError: Error, Equatable, LocalizedError, Sendable {
+    case meetingNotFound
+    /// Nothing named this speaker automatically, or it was already resolved.
+    case nothingToUndo
+    /// The speaker was renamed or relabeled since the name was applied.
+    case speakerChanged
+
+    public var errorDescription: String? {
+        switch self {
+        case .meetingNotFound: "The meeting no longer exists."
+        case .nothingToUndo: "This name was already kept or undone."
+        case .speakerChanged: "This speaker was renamed since. Rename it again to change it."
+        }
+    }
+}
+
+/// Keeps or undoes one name applied without a tap. Undo clears the name only
+/// while the speaker still carries it, carries the label back into the
+/// summary, and declines the name so automation never reapplies it.
+public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
+    private let library: QueryMeetingLibrary
+    private let speakers: any MeetingSpeakerRenaming
+    private let summaries: any SummaryRewriteStore
+    private let proposals: any SpeakerNameProposalStore
+
+    public init(
+        library: QueryMeetingLibrary,
+        speakers: any MeetingSpeakerRenaming,
+        summaries: any SummaryRewriteStore,
+        proposals: any SpeakerNameProposalStore
+    ) {
+        self.library = library
+        self.speakers = speakers
+        self.summaries = summaries
+        self.proposals = proposals
+    }
+
+    public static func local(store: MeetingStore) -> Self {
+        Self(library: .local(store: store), speakers: store, summaries: store, proposals: store)
+    }
+
+    public func execute(
+        _ request: ResolveAutomaticSpeakerNameRequest
+    ) async throws -> SpeakerRenameSummaryOutcome {
+        guard let applied = try await proposals.speakerNameProposals(for: request.meetingID).first(where: {
+            $0.speakerID == request.speakerID && $0.state == .applied
+        }) else { throw ResolveAutomaticSpeakerNameError.nothingToUndo }
+
+        switch request.action {
+        case .keep:
+            try await proposals.removeSpeakerNameProposal(
+                meetingID: request.meetingID, speakerID: request.speakerID)
+            return .unchanged
+        case .undo:
+            return try await undo(applied)
+        }
+    }
+
+    private func undo(_ applied: SpeakerNameProposal) async throws -> SpeakerRenameSummaryOutcome {
+        guard try await library.detail(applied.meetingID) != nil else {
+            throw ResolveAutomaticSpeakerNameError.meetingNotFound
+        }
+        switch try await speakers.renameSpeaker(
+            applied.speakerID,
+            in: applied.meetingID,
+            expectedLabel: applied.speakerLabel,
+            expectedDisplayName: applied.name,
+            to: nil) {
+        case .renamed:
+            try await proposals.declineSpeakerNameProposal(
+                meetingID: applied.meetingID, speakerID: applied.speakerID)
+        case .notFound, .changed, .nameInUse:
+            // The applied name is no longer what the speaker shows; its Undo is stale.
+            try await proposals.removeSpeakerNameProposal(
+                meetingID: applied.meetingID, speakerID: applied.speakerID)
+            throw ResolveAutomaticSpeakerNameError.speakerChanged
+        }
+        do {
+            let version = try await ApplySpeakerRenameToSummary(store: summaries)
+                .execute(meetingID: applied.meetingID, from: applied.name, to: applied.speakerLabel)
+            return version.map { .updated(version: $0) } ?? .unchanged
+        } catch {
+            return .failed
+        }
+    }
+}

@@ -48,7 +48,8 @@
     "Sources/portavoz-app/MeetingVoicesTable.swift",
     "Sources/portavoz-app/MeetingMarginNotesView.swift",
     "Sources/portavoz-app/MeetingDetailPeopleSection.swift",
-    "Sources/portavoz-app/CommitmentReviewLaterMenu.swift"
+    "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+    "Sources/portavoz-app/AutomaticSpeakerNamePresentation.swift"
   ],
   "interactionSignals": [
     {
@@ -1141,7 +1142,7 @@
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
       "category": "presentation",
       "source": "flow.alert = .failure(message)",
-      "occurrences": 5
+      "occurrences": 7
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
@@ -1560,7 +1561,7 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailPeopleSection.swift",
       "category": "identifier",
-      "source": ".accessibilityIdentifier(\"detail-voice-auto-\\(voice.speakerLabel)\")",
+      "source": ".accessibilityIdentifier(AutomaticSpeakerNamePresentation.identifier(name))",
       "occurrences": 1
     },
     {
@@ -2172,13 +2173,13 @@
     {
       "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
       "category": "control",
-      "source": "Button(L10n.text(\"Keep name\")) { context.keepVoice(match) }",
+      "source": "Button(L10n.text(\"Keep name\")) { context.keepAutomaticName(name) }",
       "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
       "category": "control",
-      "source": "Button(L10n.text(\"Undo\")) { context.undoVoice(match) }",
+      "source": "Button(L10n.text(\"Undo\")) { context.undoAutomaticName(name) }",
       "occurrences": 1
     },
     {
@@ -2220,25 +2221,25 @@
     {
       "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
       "category": "identifier",
-      "source": ".accessibilityIdentifier(\"detail-voice-auto-\\(label)\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"detail-voice-auto-keep-\\(label)\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"detail-voice-auto-undo-\\(label)\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-      "category": "identifier",
       "source": ".accessibilityIdentifier(\"margin-note-\\(item.id.uuidString)\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(AutomaticSpeakerNamePresentation.identifier(name))",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(AutomaticSpeakerNamePresentation.keepIdentifier(name))",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(AutomaticSpeakerNamePresentation.undoIdentifier(name))",
       "occurrences": 1
     },
     {
@@ -4037,6 +4038,10 @@
       ],
       "sourceAnchors": [
         {
+          "path": "Sources/portavoz-app/AutomaticSpeakerNamePresentation.swift",
+          "anchor": "\"detail-voice-auto-undo-"
+        },
+        {
           "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
           "anchor": "func acceptNameSuggestion("
         },
@@ -4047,10 +4052,6 @@
         {
           "path": "Sources/portavoz-app/MeetingDetailPeopleSection.swift",
           "anchor": "\"person-remember-offer\""
-        },
-        {
-          "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
-          "anchor": "\"detail-voice-auto-undo-"
         }
       ],
       "screenshots": [

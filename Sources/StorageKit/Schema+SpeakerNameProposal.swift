@@ -1,0 +1,32 @@
+import GRDB
+import PortavozCore
+
+extension StorageSchema {
+    /// One proposed name per meeting speaker, local to this Mac and never
+    /// synced or exported. A re-diarized meeting mints new speakers, so its
+    /// old proposals stop matching any live speaker on their own.
+    static func registerSpeakerNameProposalMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("v68") { db in
+            let sources = SpeakerNameSource.allCases.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+            let states = SpeakerNameProposalState.allCases.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+            try db.create(table: "speakerNameProposal") { table in
+                table.column("meetingID", .text).notNull()
+                    .references("meeting", onDelete: .cascade)
+                table.column("speakerID", .text).notNull().indexed()
+                    .references("speaker", onDelete: .cascade)
+                table.column("speakerLabel", .text).notNull()
+                    .check(sql: "length(speakerLabel) BETWEEN 1 AND 200")
+                table.column("name", .text).notNull()
+                    .check(sql: "length(name) BETWEEN 1 AND 200")
+                table.column("source", .text).notNull().check(sql: "source IN (\(sources))")
+                table.column("evidence", .text)
+                    .check(sql: "evidence IS NULL OR length(evidence) <= 2000")
+                table.column("state", .text).notNull().check(sql: "state IN (\(states))")
+                table.column("createdAt", .datetime).notNull()
+                table.primaryKey(["meetingID", "speakerID"])
+                // Only deterministic evidence is ever applied without a tap.
+                table.check(sql: "state <> 'applied' OR source IN ('voice', 'calendar')")
+            }
+        }
+    }
+}

@@ -114,6 +114,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 2, 2026
 
+- **🏷️ Names before the summary** — when a remembered voice clearly matches, or a 1:1 calendar invite leaves only one person it could be, Portavoz names that speaker before writing the summary, so it says "Ana" instead of "S1"; one click undoes it everywhere, and names it isn't sure about wait as ready-made suggestions in the meeting and in Today.
 - **🪟 Drag the mini panel anywhere** — grab the clock row of the floating recording panel (or the call and meeting banners) to move it; the mini panel remembers its spot for your next recording and stays on-screen when you change displays.
 - **🪪 Suggest names works even when your local engine isn't ready** — if the Ollama or Built-in model you picked isn't running or downloaded yet, Suggest names falls back to Apple Intelligence on your Mac instead of stopping at a setup error, and overlapping calendar events no longer make it guess the wrong person.
 - **✏️ Safer naming from Today** — naming a speaker from Today never overwrites a name you already set in the meeting, refuses a name that's taken in that meeting or is your own, and tells you what went wrong instead of closing as if it saved.

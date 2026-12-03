@@ -17,6 +17,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
     private let summaries: any PostCaptureSummaryConfiguration
     private let actions: any PostCaptureCompletionActions
     private let translation: TranscriptTranslationWorker?
+    private let naming: (any PostCaptureSpeakerNaming)?
     private let leaseDuration: TimeInterval
     private let heartbeatInterval: Duration
     private let now: @Sendable () -> Date
@@ -28,6 +29,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         summaries: any PostCaptureSummaryConfiguration,
         actions: any PostCaptureCompletionActions,
         translation: TranscriptTranslationWorker? = nil,
+        naming: (any PostCaptureSpeakerNaming)? = nil,
         leaseDuration: TimeInterval = 120,
         heartbeatInterval: Duration = .seconds(30),
         now: @escaping @Sendable () -> Date = { Date() },
@@ -38,6 +40,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         self.summaries = summaries
         self.actions = actions
         self.translation = translation
+        self.naming = naming
         self.leaseDuration = leaseDuration
         self.heartbeatInterval = heartbeatInterval
         self.now = now
@@ -50,6 +53,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         store: any PostCaptureProcessingStore,
         capabilities: Capabilities,
         translation: TranscriptTranslationWorker? = nil,
+        naming: (any PostCaptureSpeakerNaming)? = nil,
         leaseDuration: TimeInterval = 120,
         heartbeatInterval: Duration = .seconds(30),
         now: @escaping @Sendable () -> Date = { Date() },
@@ -63,6 +67,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
             summaries: capabilities,
             actions: capabilities,
             translation: translation,
+            naming: naming,
             leaseDuration: leaseDuration,
             heartbeatInterval: heartbeatInterval,
             now: now,
@@ -366,6 +371,10 @@ private extension ProcessPostCaptureJobs {
                 segments: segments),
             followUps: followUps,
             at: now())
+        // The cast is settled and durable; names land before the summary job
+        // reads it. A rename supersedes the enqueued summary's fingerprint, and
+        // the summary lane re-admits it against the named cast.
+        await naming?.nameSpeakersBeforeSummary(job.meetingID)
         if completion.enqueuedJobs.isEmpty {
             await actions.runPostMeetingAction(for: job.meetingID)
         }

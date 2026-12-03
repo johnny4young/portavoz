@@ -423,7 +423,9 @@ final class HomeUITests: PortavozUITestCase {
     @MainActor
     func testUnnamedSpeakerInTodayCanBeRenamedInline() throws {
         let app = try XCUIApplication.portavoz(seedDemo: true, seedBrief: true)
-        app.launchArguments += ["-seed-unnamed-todo", "-seed-wide-window", "-AppleInterfaceStyle", "Light"]
+        app.launchArguments += [
+            "-seed-unnamed-todo", "-seed-speaker-name-suggestion", "-seed-wide-window", "-AppleInterfaceStyle", "Light",
+        ]
         // The owner, a duplicate and a name already taken in the meeting must drop out.
         app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] = #"{"companionUserName":"Morgan Lee"}"#
         app.launchPortavoz()
@@ -444,8 +446,12 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertTrue(renameButton.waitForExistenceFast(timeout: 10))
         renameButton.click()
 
+        let suggestion = app.buttons["home-speaker-rename-suggestion"]
+        XCTAssertTrue(suggestion.waitForExistenceFast(timeout: 5), "the suggestion found after capture comes first")
+        XCTAssertTrue(suggestion.label.contains("Nadia"), suggestion.label)
         let first = app.buttons["home-speaker-rename-candidate-0"]
         XCTAssertTrue(first.waitForExistenceFast(timeout: 5))
+        XCTAssertLessThan(suggestion.frame.minY, first.frame.minY, "one tap away, above the candidates")
         XCTAssertEqual(first.label, "Elena", "calendar names lead the candidates")
         XCTAssertEqual(app.buttons["home-speaker-rename-candidate-1"].label, "Bruno", "then remembered voices")
         XCTAssertFalse(

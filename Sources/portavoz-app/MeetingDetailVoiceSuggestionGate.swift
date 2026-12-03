@@ -35,37 +35,22 @@ struct MeetingDetailVoiceSuggestionGate {
     }
 }
 
-/// Voice chips and voice-applied names for one open meeting.
+/// Voice chips for one open meeting. Matches are offered, never applied:
+/// naming without a tap happens once, after capture.
 struct MeetingDetailVoiceSuggestions {
     private(set) var offered: [MeetingVoiceSuggestion] = []
-    /// Applied without a tap and still undoable from the margin.
-    private(set) var autoAssigned: [MeetingVoiceSuggestion] = []
     private var gate = MeetingDetailVoiceSuggestionGate()
 
     mutating func begin(speakers: [Speaker]) -> Bool {
         gate.begin(speakers: speakers)
     }
 
-    /// Offers the matches that may still show and returns the ones to apply without a tap.
-    mutating func receive(
-        _ loaded: [MeetingVoiceSuggestion], speakers: [Speaker], canAutoAssign: Bool
-    ) -> [MeetingVoiceSuggestion] {
-        let visible = gate.visible(loaded, speakers: speakers)
-        let automatic = canAutoAssign ? visible.filter(\.isAutoAssignable) : []
-        offered = visible.filter { !automatic.contains($0) }
-        return automatic
-    }
-
-    mutating func offer(_ suggestion: MeetingVoiceSuggestion) {
-        offered.append(suggestion)
+    mutating func receive(_ loaded: [MeetingVoiceSuggestion], speakers: [Speaker]) {
+        offered = gate.visible(loaded, speakers: speakers)
     }
 
     mutating func accepted(_ speakerLabel: String) {
         offered.removeAll { $0.speakerLabel == speakerLabel }
-    }
-
-    mutating func assigned(_ suggestion: MeetingVoiceSuggestion) {
-        autoAssigned.append(suggestion)
     }
 
     mutating func dismiss(_ speakerLabel: String) {
@@ -73,24 +58,51 @@ struct MeetingDetailVoiceSuggestions {
         offered.removeAll { $0.speakerLabel == speakerLabel }
     }
 
-    mutating func keep(_ speakerLabel: String) {
-        autoAssigned.removeAll { $0.speakerLabel == speakerLabel }
-    }
-
-    /// Retires the applied match so the same voice is not offered again while the meeting is open.
-    mutating func undo(_ speakerLabel: String) -> MeetingVoiceSuggestion? {
-        guard let assigned = autoAssigned.first(where: { $0.speakerLabel == speakerLabel }) else { return nil }
-        keep(speakerLabel)
-        gate.dismiss(speakerLabel)
-        return assigned
-    }
-
-    /// A projection still in flight from before the rename may lack the name; the mark stays then.
     mutating func follow(speakers: [Speaker]) {
         offered = gate.visible(offered, speakers: speakers)
-        autoAssigned.removeAll { assigned in
-            let speaker = speakers.first { $0.label == assigned.speakerLabel }
-            return speaker == nil || (speaker?.displayName).map { $0 != assigned.name } == true
+    }
+}
+
+/// Stored name proposals for one open meeting and what the user dismissed.
+struct MeetingDetailNameProposals {
+    private(set) var stored: [SpeakerNameProposal] = []
+    private var dismissed: Set<String> = []
+    private var ranDeterministicPass = false
+
+    mutating func receive(_ proposals: [SpeakerNameProposal]) {
+        stored = proposals
+    }
+
+    func stored(forLabel label: String) -> SpeakerNameProposal? {
+        stored.first { $0.speakerLabel == label && $0.state != .declined }
+    }
+
+    mutating func dismiss(_ label: String) {
+        dismissed.insert(label)
+    }
+
+    func isDismissed(_ label: String) -> Bool {
+        dismissed.contains(label)
+    }
+
+    /// True once per open meeting, when unnamed voices have no stored proposal:
+    /// a meeting processed before naming ran after capture.
+    mutating func beginDeterministicPass(stored: [SpeakerNameProposal], speakers: [Speaker]) -> Bool {
+        guard !ranDeterministicPass else { return false }
+        let unnamed = Set(speakers.filter { !$0.isMe && $0.displayName == nil }.map(\.id))
+        guard !unnamed.isEmpty, !stored.contains(where: { unnamed.contains($0.speakerID) }) else { return false }
+        ranDeterministicPass = true
+        return true
+    }
+
+    /// A projection still in flight from before the rename may lack the name;
+    /// the Undo stays then. A different name retires it.
+    static func following(_ applied: [SpeakerNameProposal], speakers: [Speaker]) -> [SpeakerNameProposal] {
+        applied.filter { name in
+            guard let speaker = speakers.first(where: { $0.id == name.speakerID }) else { return false }
+            return speaker.displayName.map {
+                PersonAliasNormalizer.normalize($0) == PersonAliasNormalizer.normalize(name.name)
+            } ?? true
         }
     }
 }

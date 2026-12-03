@@ -24231,3 +24231,34 @@ required, and `#1192`, `#1202` and `#1168` change decoding at window seams. The
 owner runs that comparison on real recordings; GAPS tracks it, and no fork-era
 WER, latency or DER figure counts as 0.18.5 qualification until then.
 
+## D693 — Speakers are named before the summary, and the rest are suggested
+
+D611 named a speaker by voice only when Meeting Detail was opened, so the
+summary written after capture still said "S1". Naming now runs inside
+post-capture processing, right after diarization publishes the cast and before
+the summary job reads it. `NameSpeakersBeforeSummary` applies only
+deterministic evidence: a remembered voice that clears the D611 bar, or the
+calendar one-to-one rule (exactly one matched event, exactly one invitee left
+after removing the owner and names already taken, and exactly one unnamed
+remote voice). Names go through `RenameMeetingSpeaker`, never overwrite a name
+the user set, and are recorded with their source so Meeting Detail can show
+"Name · from your calendar" or "Name · by voice" with Undo and Keep. A rename
+changes the predicted summary fingerprint, so the enqueued summary is cancelled
+as superseded and re-admitted against the named cast; the pass runs even
+without a summary engine, before the post-meeting action.
+
+When unnamed remote voices remain, the selected engine proposes names from the
+transcript within a time budget. Those proposals are stored per meeting and
+shown as chips in Meeting Detail and as the first choice in Today's rename
+popover, but they are never applied without a tap. Every step is bounded and
+fails soft: a locked gallery, a missing calendar grant (automatic passes never
+prompt), a slow model or a write failure is logged without content (D76) and
+never blocks the summary.
+
+Undo restores the label in the transcript and the summary, and records the
+name as declined so automation never applies or suggests it again for that
+speaker. Stored rows are checked against the current cast whenever they are
+read: a renamed, relabeled or removed speaker drops its Undo or suggestion.
+Opening an older meeting with unnamed voices and nothing stored runs the
+no-model voice and calendar step once, as chips only. This supersedes D611's
+open-time automatic naming; voice matches on an opened meeting are now chips.

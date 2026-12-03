@@ -17,7 +17,15 @@ struct TodaySpeakerRenameTarget: Identifiable, Equatable, Sendable {
 /// Local quote and 1-tap candidate names loaded for Today's inline rename popover.
 struct TodaySpeakerRenameContext: Equatable, Sendable {
     let quote: String?
+    /// The verified suggestion stored after capture, offered first.
+    let suggestion: MeetingNameSuggestion?
     let candidates: [String]
+
+    init(quote: String?, suggestion: MeetingNameSuggestion? = nil, candidates: [String]) {
+        self.quote = quote
+        self.suggestion = suggestion
+        self.candidates = candidates
+    }
 
     static let empty = TodaySpeakerRenameContext(quote: nil, candidates: [])
 }
@@ -177,8 +185,20 @@ struct TodaySpeakerRenamePopover: View {
     @ViewBuilder
     private var candidateRow: some View {
         if let context {
-            if !context.candidates.isEmpty {
+            if context.suggestion != nil || !context.candidates.isEmpty {
                 HStack(spacing: 6) {
+                    if let suggestion = context.suggestion {
+                        Button {
+                            commit(suggestion.name)
+                        } label: {
+                            Label(suggestion.name, systemImage: ChipLabel.generatedSymbol)
+                        }
+                        .buttonStyle(.pvSecondary)
+                        .controlSize(.small)
+                        .disabled(saving)
+                        .help(MeetingNameSuggestionEvidenceText.help(suggestion.evidence))
+                        .accessibilityIdentifier("home-speaker-rename-suggestion")
+                    }
                     ForEach(Array(context.candidates.enumerated()), id: \.offset) { index, candidate in
                         Button(candidate) {
                             commit(candidate)

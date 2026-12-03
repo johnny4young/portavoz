@@ -179,6 +179,16 @@
         }
       }
     },
+    "%@ · from your calendar": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · de tu calendario"
+          }
+        }
+      }
+    },
     "%@ — %d meetings": {
       "localizations": {
         "es": {
@@ -4779,6 +4789,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudieron separar estas voces: %@"
+          }
+        }
+      }
+    },
+    "Could not undo this name.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo deshacer este nombre."
           }
         }
       }
@@ -9872,6 +9892,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nombrado por su voz"
+          }
+        }
+      }
+    },
+    "Named from your calendar": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrado por tu calendario"
           }
         }
       }
@@ -17286,6 +17316,16 @@
         }
       }
     },
+    "The label is back, but the summary still shows the old name.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La etiqueta volvió, pero el resumen aún muestra el nombre anterior."
+          }
+        }
+      }
+    },
     "The last change could not be verified. Reload controls before trying again.": {
       "localizations": {
         "es": {
@@ -17422,6 +17462,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La solicitud de memoria no es lo bastante específica para responder de forma segura."
+          }
+        }
+      }
+    },
+    "The only other person invited: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La única otra persona invitada: %@"
           }
         }
       }
@@ -18237,6 +18287,16 @@
         }
       }
     },
+    "This name was already kept or undone.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este nombre ya se conservó o se deshizo."
+          }
+        }
+      }
+    },
     "This proposal could not be dismissed. It remains available.": {
       "localizations": {
         "es": {
@@ -18313,6 +18373,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esta persona ya se llama %@."
+          }
+        }
+      }
+    },
+    "This speaker was renamed since. Rename it again to change it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta persona se renombró después. Renómbrala de nuevo para cambiarla."
           }
         }
       }

@@ -6,7 +6,7 @@ extension MeetingDetailCoordinator {
     var peopleValues: MeetingDetailPeopleValues {
         MeetingDetailPeopleValues(
             nameSuggestions: model.state.nameSuggestions,
-            unplacedVoiceMatches: model.state.transcriptPresentationState.unplacedVoiceMatches,
+            unplacedAutomaticNames: model.state.transcriptPresentationState.unplacedAutomaticNames,
             personOffer: flow.personOffer.flatMap { offer in
                 offer.speaker.displayName.map {
                     MeetingDetailRememberOffer(speakerID: offer.speaker.id, name: $0, isBusy: flow.isFindingPerson)
@@ -23,8 +23,8 @@ extension MeetingDetailCoordinator {
         MeetingDetailPeopleActions(
             acceptNameSuggestion: { acceptNameSuggestion($0, in: detail) },
             dismissNameSuggestion: dismissNameSuggestion,
-            undoVoiceAutoAssign: undoVoiceAutoAssign,
-            keepVoiceAutoAssign: keepVoiceAutoAssign,
+            undoAutomaticName: undoAutomaticName,
+            keepAutomaticName: keepAutomaticName,
             acceptPersonOffer: { flow.personOffer.map(findOrCreatePerson(for:)) },
             dismissPersonOffer: { flow.personOffer = nil },
             acceptVoiceOffer: { flow.rememberedVoiceOffer.map(rememberVoice(of:)) },
@@ -62,7 +62,7 @@ extension MeetingDetailCoordinator {
     }
 
     func dismissNameSuggestion(_ label: String) {
-        model.dismissNameSuggestion(label: label)
+        Task { await model.dismissNameSuggestion(label: label) }
     }
 
     func acceptVoiceSuggestion(
@@ -88,13 +88,24 @@ extension MeetingDetailCoordinator {
         MeetingVoiceMergeActions(merge: mergeVoices, dismiss: { self.model.dismissVoiceMerge(speakerLabel: $0) })
     }
 
-    func undoVoiceAutoAssign(_ voice: MeetingVoiceSuggestion) {
-        VoiceSuggestionLog.undone(voice)
-        Task { await model.send(.undoVoiceAutoAssign(speakerLabel: voice.speakerLabel)) }
+    func undoAutomaticName(_ name: SpeakerNameProposal) {
+        Task {
+            if case .operationFailed(let message) = await model.send(.undoAutomaticName(name.speakerID)) {
+                flow.alert = .failure(message)
+            } else {
+                SpeakerNamingLog.resolved(name.source, undone: true)
+            }
+        }
     }
 
-    func keepVoiceAutoAssign(_ voice: MeetingVoiceSuggestion) {
-        model.keepAutoAssignedVoice(speakerLabel: voice.speakerLabel)
+    func keepAutomaticName(_ name: SpeakerNameProposal) {
+        Task {
+            if case .operationFailed(let message) = await model.send(.keepAutomaticName(name.speakerID)) {
+                flow.alert = .failure(message)
+            } else {
+                SpeakerNamingLog.resolved(name.source, undone: false)
+            }
+        }
     }
 
     func findOrCreatePerson(for offer: PersonRememberOffer) {

@@ -9,7 +9,9 @@ public enum MeetingNameSuggestionEvidence: Equatable, Sendable {
 }
 
 /// A verified display-name suggestion for one currently unnamed meeting
-/// speaker. Suggestions are inert until the user explicitly accepts one.
+/// speaker. Suggestions are inert until the user explicitly accepts one;
+/// only deterministic evidence is ever applied automatically (see
+/// `NameSpeakersBeforeSummary`), and that can be undone.
 public struct MeetingNameSuggestion: Equatable, Sendable {
     public let label: String
     public let name: String
@@ -76,10 +78,13 @@ public struct SuggestMeetingSpeakerNamesRequest: Sendable {
     /// name constantly, so an owner-name proposal for a remote speaker is
     /// almost always the model misreading who a mention belongs to.
     public let ownerName: String?
+    /// False runs only the no-model calendar 1:1 rule.
+    public let allowsModel: Bool
 
-    public init(meetingID: MeetingID, ownerName: String? = nil) {
+    public init(meetingID: MeetingID, ownerName: String? = nil, allowsModel: Bool = true) {
         self.meetingID = meetingID
         self.ownerName = ownerName
+        self.allowsModel = allowsModel
     }
 }
 
@@ -95,7 +100,8 @@ public enum SuggestMeetingSpeakerNamesError: Error, Equatable, LocalizedError, S
 }
 
 /// Coordinates coherent meeting reads, calendar-backed candidates, generation,
-/// and never-trust verification. It never mutates a speaker automatically.
+/// and never-trust verification. It only proposes: whatever applies a name
+/// automatically does so from deterministic evidence alone, undoably.
 public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
     private let library: QueryMeetingLibrary
     private let candidates: any MeetingNameCandidateProviding
@@ -135,6 +141,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             takenNames: takenNames) {
             return [oneOnOne]
         }
+        guard request.allowsModel else { return [] }
         let proposals = try await proposer.proposeNames(
             segments: detail.segments,
             speakers: detail.speakers,

@@ -364,6 +364,8 @@ def app_features(filename: str) -> set[str]:
     if lowered == "settingsview.swift":
         # Hosts the legacy dictation data section.
         return {"settings-navigation", "dictation"}
+    if lowered == "appservices+speakernameproposaluitestfixture.swift":
+        return {"home", "meeting-commitments", "meeting-naming"}
     if lowered in {
         "homeview.swift", "homeaskfield.swift", "homenextmeetinghero.swift", "homebriefcard.swift",
         "homewhospoketoday.swift", "homedayaxis.swift", "appservices+todayvoicesuitestfixture.swift",

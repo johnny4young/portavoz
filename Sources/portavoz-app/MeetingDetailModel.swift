@@ -16,13 +16,17 @@ final class MeetingDetailModel {
         fileprivate(set) var transcriptPresentationState = MeetingDetailTranscriptPresentationState()
         var transcriptPresentation: MeetingDetailTranscriptPresentation? { transcriptPresentationState.presentation }
         var marginNotes: MeetingMarginNotes { transcriptPresentationState.marginNotes }
-        fileprivate(set) var nameSuggestions: [MeetingNameSuggestion] = []
-        fileprivate(set) var isSuggestingNames = false
-        fileprivate(set) var voice = MeetingDetailVoiceSuggestions() {
-            didSet { transcriptPresentationState.receive(voiceMatches: voice.autoAssigned) }
+        fileprivate(set) var speakerNames = MeetingDetailSpeakerNames() {
+            didSet {
+                guard speakerNames.automatic != oldValue.automatic else { return }
+                transcriptPresentationState.receive(automaticNames: speakerNames.automatic)
+            }
         }
-        var voiceSuggestions: [MeetingVoiceSuggestion] { voice.offered }
-        var autoAssignedVoices: [MeetingVoiceSuggestion] { voice.autoAssigned }
+        var nameSuggestions: [MeetingNameSuggestion] { speakerNames.suggestions }
+        var isSuggestingNames: Bool { speakerNames.isSuggesting }
+        var voiceSuggestions: [MeetingVoiceSuggestion] { speakerNames.voice.offered }
+        /// Names applied without a tap that still offer Undo.
+        var automaticNames: [SpeakerNameProposal] { speakerNames.automatic }
         fileprivate(set) var voiceMerges = MeetingDetailVoiceMerges()
         fileprivate(set) var suggestedTitle: String?
         fileprivate(set) var suggestedRecipe: Recipe?
@@ -74,15 +78,13 @@ final class MeetingDetailModel {
 
     func dismissSuggestedTitle() { state.suggestedTitle = nil }
 
-    func dismissNameSuggestion(label: String) { state.nameSuggestions.removeAll { $0.label == label } }
-
-    func dismissVoiceSuggestion(speakerLabel: String) { state.voice.dismiss(speakerLabel) }
+    func mutateSpeakerNames<T>(_ mutate: (inout MeetingDetailSpeakerNames) -> T) -> T {
+        mutate(&state.speakerNames)
+    }
 
     func mutateVoiceMerges<T>(_ mutate: (inout MeetingDetailVoiceMerges) -> T) -> T {
         mutate(&state.voiceMerges)
     }
-
-    func keepAutoAssignedVoice(speakerLabel: String) { state.voice.keep(speakerLabel) }
 
     func dismissThinSummarySuggestion(version: Int) { state.dismissedThinSummaryVersion = version }
 
@@ -144,8 +146,8 @@ final class MeetingDetailModel {
             return await acceptVoiceSuggestion(speaker, name: name)
         case .renameSpeaker(let speaker, let name):
             return await renameSpeaker(speaker, name: name)
-        case .undoVoiceAutoAssign(let speakerLabel):
-            return await undoVoiceAutoAssign(speakerLabel: speakerLabel)
+        case .resolveAutomaticName(let speakerID, let action):
+            return await resolveAutomaticName(speakerID, action: action)
         case .correctTranscript(let request):
             return await correctTranscript(request)
         case .restructureTranscript(let request):
@@ -259,40 +261,6 @@ extension MeetingDetailModel {
         state.lastActionError = nil
         state.suggestedTitle = nil
         client.requestMeetingDetailSearchReindex()
-    }
-
-    func acceptNameSuggestion(_ original: Speaker, name: String) async -> Effect {
-        var speaker = original
-        speaker.displayName = name
-        do {
-            try await client.renameMeetingDetailSpeaker(speaker)
-        } catch {
-            let message = L10n.text("Could not apply this name suggestion.")
-            state.lastActionError = message
-            return .operationFailed(message)
-        }
-        state.lastActionError = nil
-        state.nameSuggestions.removeAll { $0.label == original.label }
-        await carrySpeakerRenameIntoSummary(from: original, to: speaker)
-        client.requestMeetingDetailSearchReindex()
-        return .nameSuggestionAccepted(speaker)
-    }
-
-    func acceptVoiceSuggestion(_ original: Speaker, name: String) async -> Effect {
-        var speaker = original
-        speaker.displayName = name
-        do {
-            try await client.renameMeetingDetailSpeaker(speaker)
-        } catch {
-            let message = L10n.text("Could not apply this voice suggestion.")
-            state.lastActionError = message
-            return .operationFailed(message)
-        }
-        state.lastActionError = nil
-        state.voice.accepted(original.label)
-        await carrySpeakerRenameIntoSummary(from: original, to: speaker)
-        client.requestMeetingDetailSearchReindex()
-        return .voiceSuggestionAccepted(speaker)
     }
 
     func renameSpeaker(_ original: Speaker, name: String) async -> Effect? {
@@ -565,79 +533,6 @@ extension MeetingDetailModel {
         }
     }
 
-    func loadNameSuggestions() async -> Effect? {
-        guard !state.isSuggestingNames else { return nil }
-        state.isSuggestingNames = true
-        defer { state.isSuggestingNames = false }
-        do {
-            state.nameSuggestions = try await client.meetingDetailNameSuggestions(meetingID)
-            reconcileSuggestionSources()
-            guard !state.nameSuggestions.isEmpty || !state.voiceSuggestions.isEmpty else {
-                return .operationFailed(L10n.text(
-                    "No verified name suggestions were found — you can rename the pills manually."))
-            }
-            state.lastActionError = nil
-            return .nameSuggestionsLoaded
-        } catch {
-            return .operationFailed(error.localizedDescription)
-        }
-    }
-
-    func loadVoiceSuggestions() async {
-        if let speakers = state.readModel?.speakers,
-           state.voice.begin(speakers: speakers) {
-            // Speakers just marked evaluated must finish even when a newer revision cancels the caller.
-            await Task { await evaluateVoiceSuggestions() }.value
-        }
-        await loadVoiceMergeSuggestions()
-    }
-
-    private func evaluateVoiceSuggestions() async {
-        let loaded = (try? await client.meetingDetailVoiceSuggestions(meetingID)) ?? []
-        // Speakers are replaced after capture; only a settled meeting is named for the user.
-        let automatic = state.voice.receive(
-            loaded, speakers: state.readModel?.speakers ?? [],
-            canAutoAssign: state.readModel?.meeting.lifecycleState == .ready)
-        reconcileSuggestionSources()
-        for suggestion in automatic {
-            await autoAssign(suggestion)
-        }
-    }
-
-    private func autoAssign(_ suggestion: MeetingVoiceSuggestion) async {
-        guard let speaker = state.readModel?.speakers.first(where: {
-            $0.label == suggestion.speakerLabel && $0.displayName == nil
-        }) else { return }
-        guard case .voiceSuggestionAccepted = await acceptVoiceSuggestion(speaker, name: suggestion.name) else {
-            // Fall back to the tap-to-accept chip rather than an unprompted error.
-            state.lastActionError = nil
-            state.voice.offer(suggestion)
-            return
-        }
-        state.nameSuggestions.removeAll { $0.label == suggestion.speakerLabel }
-        state.voice.assigned(suggestion)
-    }
-
-    func undoVoiceAutoAssign(speakerLabel: String) async -> Effect? {
-        guard let assigned = state.voice.undo(speakerLabel) else { return nil }
-        // The projection may not show the name yet; a different name is the user's own rename.
-        guard var speaker = state.readModel?.speakers.first(where: { $0.label == speakerLabel }),
-              speaker.displayName == nil || speaker.displayName == assigned.name
-        else { return nil }
-        speaker.displayName = assigned.name
-        return await renameSpeaker(speaker, name: "")
-    }
-
-    /// Voice evidence outranks a text proposal for the same speaker: the
-    /// voiceprint match is deterministic, thresholded, and cross-meeting,
-    /// while the text path crossed a language model. Two chips proposing
-    /// different names for one speaker must never render together.
-    private func reconcileSuggestionSources() {
-        guard !state.voiceSuggestions.isEmpty else { return }
-        let voiceLabels = Set(state.voiceSuggestions.map(\.speakerLabel))
-        state.nameSuggestions.removeAll { voiceLabels.contains($0.label) }
-    }
-
     func loadMetadataSuggestions() async {
         guard let detail = state.readModel, let presentation = state.transcriptPresentation,
             let attempt = metadataSuggestionState.begin(
@@ -774,7 +669,7 @@ private extension MeetingDetailModel {
         }
         var next = state
         next.readModel = transition.readModel
-        next.voice.follow(speakers: transition.readModel?.speakers ?? [])
+        next.speakerNames.follow(speakers: transition.readModel?.speakers ?? [])
         // Every delivered core is authoritative, even if its revision ID
         // matches: refinement, rows or speakers may still have changed.
         next.transcriptPresentationState.receive(

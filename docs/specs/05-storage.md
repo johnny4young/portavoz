@@ -202,7 +202,7 @@ hidden stage. A main-file or WAL size/modification change across the private
 copy also fails closed rather than publishing a mixed point in time. The source is never opened through `MeetingStore`, so no
 migration/configuration write can occur, and it is never renamed or deleted.
 
-### Schema (`v1`–`v66` migrations registered in `Sources/StorageKit/Schema.swift`)
+### Schema (`v1`–`v68` migrations registered in `Sources/StorageKit/Schema.swift`)
 
 Singular camelCase tables, 1:1 with Codable records:
 
@@ -249,6 +249,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `meetingBriefSource` (v62) | id (INTEGER autoincrement PK), eventID (1–2 000 bytes), eventStartAt (indexed), unique eventID + eventStartAt, sourceMeetingID (FK cascade, indexed), preparedAt, linesBuiltAt (NULL = lines need a rebuild); the previous occurrence chosen for one occurrence of an upcoming event, see Brief lines (D650) |
 | `meetingBriefLine` (v62) | sourceID FK cascade to `meetingBriefSource`, ordinal (≥ 0), speakerID, kind (`quote`, `commitment`, `question`), text (nonblank), segmentID (nullable), time (seconds, ≥ 0), status (`said`, `unresolved`, `open`, `closed`, checked against kind), dueAt (only when `open`); primary key source + ordinal; disposable cache |
 | `meetingPlaybackPosition` (v63) | meetingID (TEXT PK, FK cascade), positionSeconds (≥ 0), heardAt (nullable: first time playback reached the end), updatedAt; where listening stopped, see Playback position (D653) |
+| `speakerNameProposal` (v68) | meetingID FK cascade, speakerID FK cascade (indexed), primary key meeting + speaker; speakerLabel, name, source (`voice`, `calendar`, `transcript`), evidence (nullable), state (`applied`, `suggested`, `declined`), createdAt; CHECK that `applied` comes only from `voice` or `calendar`. Names found after capture, see Speaker name proposals (D693) |
 | `transcriptStructuralSearchRow` (v38) | resultID (TEXT PK), indexed meetingID/correctionID FK cascade, baseTranscriptRevision, checked split/merge kind, non-empty text, optional language, start/end time, updatedAt, optional embedding BLOB and embeddingFingerprint; disposable current structural retrieval units keyed by split-part UUID or merge-correction UUID (D334) |
 | `transcriptStructuralSearchSource` (v38) | resultID (FK cascade), ordered accepted segmentID (indexed FK cascade), composite PK and unique result+source; exact immutable provenance for each structural retrieval unit |
 | `transcriptStructuralSearch` (v38) | FTS5 external-content over transcriptStructuralSearchRow.text, synchronized by GRDB triggers |
@@ -1579,7 +1580,7 @@ selection, ordering, tombstone scope, and strict decoding therefore remain
 identical. The app maps these StorageKit edge values into storage-independent
 ApplicationKit review updates.
 
-File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v67 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
+File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v68 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
 added no migration; 3H adds only the schema-v7 receipt tables, while 3I adds no
 schema and leaves all existing rows and query behavior unchanged.
 
@@ -2429,3 +2430,18 @@ with `isMe`, label and display name; a deleted speaker reads as unknown. It is a
 read on demand for the few rows Today shows, never observed: attribution needs
 the whole corrected transcript, which an observation would rebuild on every
 caption.
+
+### Speaker name proposals (schema v68, D693)
+
+One row per meeting speaker records what naming after capture did or found.
+`saveAutomaticSpeakerName` upserts an `applied` row and refuses a transcript
+source. `replaceSpeakerNameSuggestions` replaces the meeting's `suggested` rows
+in one transaction, skipping a speaker with an `applied` row, a speaker no
+longer live, and a name that speaker already `declined` (case/diacritic-folded).
+`declineSpeakerNameProposal` turns any row into `declined`, so Undo and a
+dismissed chip block the same name from returning, and
+`removeSpeakerNameProposal` deletes it after Keep or a manual rename.
+`speakerNameProposals(for:)` returns nothing for a tombstoned meeting. Rows are
+not rewritten when the cast changes; ApplicationKit's
+`SpeakerNameProposalPolicy` discards stale ones when they are read. Proposals
+stay local: they are neither synced nor exported.

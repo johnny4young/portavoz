@@ -22,7 +22,51 @@ extension AppServices {
                             : "My name is Ana"))
             ]
         }
-        let proposer = AppMeetingSpeakerNameProposer(
+        let proposer = makeMeetingSpeakerNameProposer(meetingID: meetingID)
+        // Same owner identity the Apuntador uses: mentions of that name are
+        // people addressing the owner, never another speaker's identity.
+        return try await SuggestMeetingSpeakerNames(
+            library: .local(store: store),
+            candidates: AppCalendarMeetingNameCandidates(promptsForAccess: true),
+            proposer: proposer)
+            .execute(.init(
+                meetingID: meetingID,
+                ownerName: RecordingController.companionOwnerName()))
+    }
+
+    /// The no-model calendar 1:1 rule only, for a meeting opened without
+    /// stored suggestions. Never prompts for calendar access.
+    func meetingDetailDeterministicNameSuggestions(
+        _ meetingID: MeetingID
+    ) async throws -> [MeetingNameSuggestion] {
+        guard !usesTemporaryMeetingStore else { return [] }
+        return try await SuggestMeetingSpeakerNames(
+            library: .local(store: store),
+            candidates: AppCalendarMeetingNameCandidates(promptsForAccess: false),
+            proposer: NoModelSpeakerNameProposer())
+            .execute(.init(
+                meetingID: meetingID,
+                ownerName: RecordingController.companionOwnerName(),
+                allowsModel: false))
+    }
+
+    /// The post-capture pass that names speakers before the summary. Disposable
+    /// launches never reach a calendar or a model.
+    var postCaptureSpeakerNaming: NameSpeakersBeforeSummary {
+        let temporary = usesTemporaryMeetingStore
+        return NameSpeakersBeforeSummary(
+            library: .local(store: store),
+            voices: AppPostCaptureVoiceMatching(memory: meetingVoiceMemory),
+            candidates: AppCalendarMeetingNameCandidates(promptsForAccess: false, disabled: temporary),
+            proposer: temporary ? nil : AppDeferredSpeakerNameProposer(services: self),
+            renamer: RenameMeetingSpeaker.local(store: store),
+            proposals: store,
+            ownerName: { @MainActor in RecordingController.companionOwnerName() },
+            onReport: SpeakerNamingLog.record)
+    }
+
+    func makeMeetingSpeakerNameProposer(meetingID: MeetingID) -> any MeetingSpeakerNameProposing {
+        AppMeetingSpeakerNameProposer(
             engine: summaryEngine,
             ollamaModel: ollamaModel,
             probe: .live(mlxDirectory: { [weak self] in
@@ -36,21 +80,56 @@ extension AppServices {
             },
             gateway: dataEgressGateway,
             meetingID: meetingID)
-        // Same owner identity the Apuntador uses: mentions of that name are
-        // people addressing the owner, never another speaker's identity.
-        return try await SuggestMeetingSpeakerNames(
-            library: .local(store: store),
-            candidates: AppCalendarMeetingNameCandidates(),
-            proposer: proposer)
-            .execute(.init(
-                meetingID: meetingID,
-                ownerName: RecordingController.companionOwnerName()))
     }
 }
 
+/// Calendar candidates for naming. Automatic passes read only an access the
+/// user already granted; the explicit Suggest names action may ask for it.
 private struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
+    var promptsForAccess: Bool
+    var disabled = false
+
     func candidates(around date: Date) async -> MeetingNameCandidates {
-        MeetingNameCandidates(events: await CalendarAttendeeSource().attendeesByEvent(around: date))
+        guard !disabled, promptsForAccess || CalendarAttendeeSource.hasAccess else {
+            return MeetingNameCandidates(events: [])
+        }
+        return MeetingNameCandidates(events: await CalendarAttendeeSource().attendeesByEvent(around: date))
+    }
+}
+
+private struct NoModelSpeakerNameProposer: MeetingSpeakerNameProposing {
+    func proposeNames(
+        segments: [TranscriptSegment],
+        speakers: [Speaker],
+        attendeeCandidates: [String]
+    ) async throws -> [MeetingNameProposal] { [] }
+}
+
+/// Resolves the engine when the pass runs, so a model chosen after launch is used.
+private struct AppDeferredSpeakerNameProposer: MeetingSpeakerNameProposing {
+    weak var services: AppServices?
+
+    func proposeNames(
+        segments: [TranscriptSegment],
+        speakers: [Speaker],
+        attendeeCandidates: [String]
+    ) async throws -> [MeetingNameProposal] {
+        guard let meetingID = speakers.first?.meetingID ?? segments.first?.meetingID,
+              let proposer = await services?.makeMeetingSpeakerNameProposer(meetingID: meetingID)
+        else { return [] }
+        return try await proposer.proposeNames(
+            segments: segments, speakers: speakers, attendeeCandidates: attendeeCandidates)
+    }
+}
+
+/// Logs the matches that cleared the automatic bar, distances only (D76).
+private struct AppPostCaptureVoiceMatching: MeetingVoiceMatching {
+    let memory: ManageMeetingVoiceMemory
+
+    func voiceMatches(for meetingID: MeetingID) async throws -> [MeetingVoiceSuggestion] {
+        let matches = try await memory.voiceMatches(for: meetingID)
+        VoiceSuggestionLog.autoAssigned(matches.filter(\.isAutoAssignable))
+        return matches
     }
 }
 

@@ -17,12 +17,9 @@ enum VoiceSuggestionLog {
         log("accepted", suggestion)
     }
 
+    /// Matches that cleared the automatic bar after capture; the rename may still refuse one.
     static func autoAssigned(_ suggestions: some Sequence<MeetingVoiceSuggestion>) {
         for suggestion in suggestions { log("auto-assigned", suggestion) }
-    }
-
-    static func undone(_ suggestion: MeetingVoiceSuggestion) {
-        log("auto-assign undone", suggestion)
     }
 
     private static func log(_ event: String, _ suggestion: MeetingVoiceSuggestion) {

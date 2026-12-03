@@ -39,7 +39,7 @@ extension AppServices {
             action: .remember(meetingID: meetingID, speakerID: speakerID)))
     }
 
-    private var meetingVoiceMemory: ManageMeetingVoiceMemory {
+    var meetingVoiceMemory: ManageMeetingVoiceMemory {
         if usesTemporaryMeetingStore, ProcessInfo.processInfo.arguments.contains(MeetingVoiceMatchFixture.argument) {
             return ManageMeetingVoiceMemory(
                 library: .local(store: store),

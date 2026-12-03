@@ -2419,17 +2419,26 @@ rename or an accepted name or voice suggestion that changes a speaker's shown
 name awaits `ApplySpeakerRenameToSummary` before reindexing; a failed rewrite
 leaves the old name in the summary and never fails the rename.
 
-On a `ready` meeting, a voice match that clears the auto-assign bar is applied
-through that same rename path instead of showing a chip. The header shows
+Names applied after capture (D693, spec 03) are read from `speakerNameProposal`
+through `SpeakerNameProposalPolicy` and shown beside that voice's first line,
+or in People when the line is not placed: "Name · from your calendar" or
 "Name · by voice" (`detail-voice-auto-<label>`) with Undo
-(`detail-voice-auto-undo-<label>`), which restores the label and keeps that match
-from returning while the meeting is open, and a keep cross
-(`detail-voice-auto-keep-<label>`). A failed rename shows the ordinary chip
-instead. A different manual name retires the mark. A speaker is evaluated once
-per open meeting, so that pass and any rename it applies finish even when a
-newer projection restarts the view's suggestion task. Disposable launches with
-`-seed-voice-match` match the seeded remote speaker without a gallery, Keychain
-or model.
+(`detail-voice-auto-undo-<label>`) and a keep cross
+(`detail-voice-auto-keep-<label>`), both through `ResolveAutomaticSpeakerName`.
+Undo restores the label in the transcript and the summary and keeps that name
+from being offered again; a summary that could not be rewritten says so, and a
+speaker renamed since is left alone with an alert. A manual rename retires the
+mark. Stored suggestions appear as the ordinary name chips
+(`detail-name-suggestion-<label>`) without pressing Suggest names, which stays
+as a manual retry; dismissing one declines it. Opening a `ready` meeting with
+unnamed voices and no stored proposals runs the no-model voice and calendar
+step once, as chips only, without a calendar prompt. Voice matches on an opened
+meeting are chips whatever their strength; a speaker is evaluated once per open
+meeting, so that pass finishes even when a newer projection restarts the view's
+suggestion task. Disposable launches with `-seed-voice-match` match the seeded
+remote speaker without a gallery, Keychain or model;
+`-seed-auto-named-speaker` names it "Marta" by voice with its Undo, and
+`-seed-speaker-name-suggestion` stores "Nadia" for an unnamed `S1`.
 
 Meeting Detail audio enters ApplicationKit (D112/D144). Playback preparation
 resolves the current canonical system and microphone files through an injected
@@ -3567,7 +3576,8 @@ that voice's dot, then the source meeting and the line's time; a chip names
 the owner (a confirmed commitment's assignee when Radar has one), amber when it
 is you, with the weekday of its due date (its date once past); the row opens the meeting at that line. A row whose
 voice is an unnamed remote speaker adds a "Name S1" pill (`home-speaker-rename-<uuid>`) that opens a popover with
-the speaker's first substantial line (`home-speaker-rename-quote`), up to six candidates (calendar attendees of the
+the speaker's first substantial line (`home-speaker-rename-quote`), the name stored for it after capture first when
+one is still valid (`home-speaker-rename-suggestion`, D693; it is then left out of the candidates), up to six candidates (calendar attendees of the
 meeting's time first, then remembered voices; the owner, case/diacritic duplicates and names already in the meeting
 never appear; `home-speaker-rename-candidate-<n>`, with a small `home-speaker-rename-loading` spinner holding their
 row while they load) and a free-text field with Save (`home-speaker-rename-field`, `home-speaker-rename-save`). Saving
@@ -3577,8 +3587,10 @@ sidebar's action error, and Today refreshes. `LibraryModel` owns the save, not t
 never cancels it, a second click with the same name joins it, a different name is refused while it runs, and its refusal stays in `State.speakerRenames` for a reopened popover. A
 saved name whose summary could not be rewritten says so in the action error. Unlike meeting detail, Today does not
 offer to remember the person or voice afterwards; those offers need the detail's person chooser and audio check.
+Saving any name removes that speaker's stored proposal.
 `-seed-unnamed-todo` leaves the demo speaker unnamed, adds a named "Carlos" and has the summary name `S1`, and feeds
-fixed calendar and remembered names through the same prioritization. The header links to Radar
+fixed calendar and remembered names through the same prioritization; `-seed-speaker-name-suggestion` stores "Nadia"
+for it. The header links to Radar
 with "N suggestions to review in Radar" when the review queue has any, else
 "N more in Radar" when to-dos did not fit) beside **Pick up where you left off**
 (`HomePickUp`: up to three finished meetings from `TodayPickUp.rows`, those

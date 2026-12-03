@@ -112,6 +112,23 @@ protocol MeetingDetailModelClient: AnyObject {
     func meetingDetailVoiceSuggestions(
         _ meetingID: MeetingID
     ) async throws -> [MeetingVoiceSuggestion]
+    func meetingDetailDeterministicNameSuggestions(
+        _ meetingID: MeetingID
+    ) async throws -> [MeetingNameSuggestion]
+    func meetingDetailSpeakerNameProposals(
+        _ meetingID: MeetingID
+    ) async throws -> [SpeakerNameProposal]
+    func resolveMeetingDetailAutomaticSpeakerName(
+        _ request: ResolveAutomaticSpeakerNameRequest
+    ) async throws -> SpeakerRenameSummaryOutcome
+    func declineMeetingDetailSpeakerNameProposal(
+        meetingID: MeetingID,
+        speakerID: SpeakerID
+    ) async throws
+    func removeMeetingDetailSpeakerNameProposal(
+        meetingID: MeetingID,
+        speakerID: SpeakerID
+    ) async throws
     func meetingDetailVoiceMergeSuggestions(
         _ meetingID: MeetingID
     ) async throws -> [MeetingVoiceMergeSuggestion]

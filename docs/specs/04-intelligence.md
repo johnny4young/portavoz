@@ -1031,6 +1031,15 @@ Slice 2E adds D45 active-snapshot semantics: after successful regeneration,
 Meeting Detail reloads the newest live immutable snapshot across recipes rather
 than defaulting to General. Per-recipe version history is unchanged.
 
+The automatic post-capture summary is built from a named cast when naming can
+be settled without a person (D693). `ProcessPostCaptureJobs` runs
+`NameSpeakersBeforeSummary` after diarization publishes; a name it applies
+changes the speaker names inside the formatted transcript, so the predicted
+summary fingerprint no longer matches, the queued job is cancelled as
+superseded, and its replacement summarizes "Ana" instead of "S1". Model name
+proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
+names, within a 90 s budget, and are stored for a tap, never applied (spec 03).
+
 D233 makes manual regeneration correction-aware without making correction
 events execute a model. The request receives the composed transcript, accepted
 transcript revision, effective correction revision, and generated-to-accepted

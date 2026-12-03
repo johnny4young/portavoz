@@ -250,6 +250,7 @@ extension AppServices {
             store: store,
             capabilities: AppPostCaptureProcessingCapabilities(services: self),
             translation: TranscriptTranslationWorker(store: store, translator: meetingTranslator),
+            naming: postCaptureSpeakerNaming,
             onSummaryFailure: Self.logSummaryFailure)
     }
 
