@@ -24231,7 +24231,6 @@ required, and `#1192`, `#1202` and `#1168` change decoding at window seams. The
 owner runs that comparison on real recordings; GAPS tracks it, and no fork-era
 WER, latency or DER figure counts as 0.18.5 qualification until then.
 
-
 ## D693 — `make-app.sh` pins SwiftPM's native build system and validates the MLX metallib
 
 **Context:** each Xcode picks its own default SwiftPM build system. Xcode 27's
