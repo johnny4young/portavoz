@@ -47,6 +47,9 @@ for (const [name, source] of [
   ['an inline suite', 'let d = UserDefaults(suiteName: "x-\\(UUID())")!\n'],
   ['an init suite', 'let d: UserDefaults? = .init(suiteName: name)\n'],
   ['a wrapped suite', 'let d = UserDefaults(\n    suiteName: name)\n'],
+  ['a persistent-domain write', 'defaults.setPersistentDomain([:], forName: "com.example")\n'],
+  ['a CFPreferences value write', 'CFPreferencesSetAppValue(key, value, app)\n'],
+  ['a CFPreferences synchronize', '_ = CFPreferencesAppSynchronize(app)\n'],
 ]) test(`repository hygiene rejects ${name} outside the isolated-defaults helper`, () => {
   const result = fixture(dir => writeFileSync(join(dir, 'Tests/PortavozAppTests/Leak.swift'), source));
   assert.equal(result.status, 1, result.stdout + result.stderr);

@@ -76,20 +76,21 @@ if [[ -n "$ambient_locale_reads" ]]; then
   failures=1
 fi
 
-# cfprefsd keeps an empty plist after `removePersistentDomain`, so tests take
-# suites only from the shared helper, whose removal also deletes that file.
+# A suite or direct preferences write from a test lands in ~/Library/Preferences,
+# where cfprefsd rewrites it after any cleanup; the helper keeps suites in TMPDIR.
 defaults_helper='Tests/PortavozTestSupport/IsolatedUserDefaults.swift'
 suite_argument='(^|[(,])[[:space:]]*suiteName[[:space:]]*:'
+preferences_write='setPersistentDomain[[:space:]]*\(|CFPreferencesSet[[:alnum:]]*|CFPreferences[[:alnum:]]*Synchronize'
 if ! grep -Eq "$suite_argument" "$defaults_helper" 2>/dev/null; then
   echo "No UserDefaults suite found in $defaults_helper; update this guard with the helper." >&2
   failures=1
 fi
 raw_suites="$(
-  grep -rnE --include='*.swift' "$suite_argument" Tests 2>/dev/null \
+  grep -rnE --include='*.swift' "$suite_argument|$preferences_write" Tests 2>/dev/null \
     | grep -v "^$defaults_helper:" || true
 )"
 if [[ -n "$raw_suites" ]]; then
-  echo "Tests must create UserDefaults suites through IsolatedUserDefaults, which deletes their plists:" >&2
+  echo "Tests must create and write UserDefaults suites only through IsolatedUserDefaults:" >&2
   echo "$raw_suites" >&2
   failures=1
 fi
