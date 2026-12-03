@@ -284,9 +284,16 @@ Field request: remember a participant's voice across meetings to autosuggest the
 - **`NameSpeakersBeforeSummary`** (ApplicationKit) runs from
   `ProcessPostCaptureJobs` right after diarization publishes the cast, before
   the summary job and the post-meeting action read it. It stops at once when no
-  unnamed remote speaker exists. Steps, each bounded by an injected clock
-  (deterministic 30 s, model 90 s) and failing soft into a content-free report
-  (`speaker-naming` OSLog category):
+  unnamed remote speaker exists. Each step's wait has a deadline on an
+  injected clock and fails soft into a content-free report (`speaker-naming`
+  OSLog category): calendar 30 s, model 90 s, and voice 30 s plus 10 s per
+  unnamed voice, capped at 120 s, because extraction reads up to 20 s of audio
+  per voice (`PyannoteDiarizer.extractVoiceprints`). Diarization does not keep
+  its embeddings, so the voice step extracts them again. A deadline cancels
+  the step's task, but work that ignores cancellation still finishes before
+  the pass moves on: EventKit's `events(matching:)` is synchronous, and one
+  voice's extraction runs to its end. The deadline therefore bounds the pass
+  in the common case, not absolutely.
   1. **Voice:** `ManageMeetingVoiceMemory` matches; only `isAutoAssignable`
      ones (D611 bar) are applied.
   2. **Calendar 1:1:** re-reads the cast and applies

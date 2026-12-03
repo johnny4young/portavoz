@@ -216,6 +216,19 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertNil(s1Name)
     }
 
+    func testTheVoiceWaitGrowsWithTheVoicesToMatch() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil, nil, nil])
+        let slow = VoiceMatchesFake([Self.clearMatch]) { try await Task.sleep(for: .milliseconds(200)) }
+        let budget = NameSpeakersBeforeSummary.Budget(
+            deterministic: .milliseconds(50), voicePerSpeaker: .milliseconds(150),
+            voiceCap: .seconds(1), model: .seconds(1))
+
+        let report = await fixture.naming(voices: slow, budget: budget).execute(fixture.meeting.id)
+
+        XCTAssertEqual(report.applied.map(\.name), ["Ana"], "three voices get 50 + 3 × 150 ms")
+        XCTAssertEqual(budget.voice(unnamedVoices: 100), .seconds(1))
+    }
+
     func testSuggestionsLeftOverAreClearedOnceEveryoneIsNamed() async throws {
         let fixture = try await NamingFixture.make(remote: [nil])
         let speaker = try await fixture.speaker("S1")

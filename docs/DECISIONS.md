@@ -24259,10 +24259,14 @@ transcript within a time budget. The pass is post-capture batch work: it runs
 at background priority and waits for the resource governor, so it never
 competes with a live capture or with a person waiting on Suggest names. Those proposals are stored per meeting and
 shown as chips in Meeting Detail and as the first choice in Today's rename
-popover, but they are never applied without a tap. Every step is bounded and
-fails soft: a locked gallery, a missing calendar grant (automatic passes never
-prompt), a slow model or a write failure is logged without content (D76) and
-never blocks the summary.
+popover, but they are never applied without a tap. Every step has a deadline
+and fails soft: a locked gallery, a missing calendar grant (automatic passes
+never prompt), a slow model or a write failure is logged without content (D76)
+and never fails the summary. A deadline cancels the step, but a synchronous
+calendar read or one voice's extraction finishes before the pass moves on, so
+the summary can wait a little past it. The voice deadline grows with the
+number of unnamed voices, up to two minutes, rather than reusing diarization
+embeddings, which are not kept.
 
 Undo restores the label in the transcript and the summary, and declines the
 name for the meeting so automation never applies or suggests it again, even

@@ -51,17 +51,35 @@ public struct AutomaticSpeakerNamingReport: Equatable, Sendable {
 /// automatic bar, then the calendar 1:1 rule. Verified model suggestions for
 /// whoever is still unnamed are only stored, never applied.
 public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerNaming {
+    /// How long the pass waits on each step. A deadline cancels the wait, but
+    /// work that ignores cancellation (a synchronous calendar read, one voice's
+    /// extraction) still finishes before the pass moves on.
     public struct Budget: Sendable {
         public let deterministic: Duration
+        public let voicePerSpeaker: Duration
+        public let voiceCap: Duration
         public let model: Duration
 
-        public init(deterministic: Duration, model: Duration) {
+        public init(
+            deterministic: Duration,
+            voicePerSpeaker: Duration = .zero,
+            voiceCap: Duration? = nil,
+            model: Duration
+        ) {
             self.deterministic = deterministic
+            self.voicePerSpeaker = voicePerSpeaker
+            self.voiceCap = voiceCap ?? deterministic
             self.model = model
         }
 
-        /// Each deterministic read gets its own budget; the model gets one in total.
-        public static let standard = Self(deterministic: .seconds(30), model: .seconds(90))
+        /// Voice extraction reads up to 20 s of audio per unnamed voice, so its
+        /// wait grows with the cast, up to the cap.
+        public func voice(unnamedVoices: Int) -> Duration {
+            min(deterministic + voicePerSpeaker * max(unnamedVoices, 0), max(voiceCap, deterministic))
+        }
+
+        public static let standard = Self(
+            deterministic: .seconds(30), voicePerSpeaker: .seconds(10), voiceCap: .seconds(120), model: .seconds(90))
     }
 
     private let library: QueryMeetingLibrary
@@ -167,16 +185,16 @@ private extension NameSpeakersBeforeSummary {
         report: inout AutomaticSpeakerNamingReport
     ) async {
         guard let voices else { return }
+        let unnamed = Self.unnamedRemote(detail.speakers)
         let matches: [MeetingVoiceSuggestion]
         do {
-            matches = try await bounded(budget.deterministic) {
+            matches = try await bounded(budget.voice(unnamedVoices: unnamed.count)) {
                 try await voices.voiceMatches(for: detail.meeting.id)
             }
         } catch {
             report.skips.append(Self.skip(error, stage: .voice))
             return
         }
-        let unnamed = Self.unnamedRemote(detail.speakers)
         for match in matches where match.isAutoAssignable {
             guard let speaker = unnamed.first(where: { $0.label == match.speakerLabel }) else { continue }
             await apply(match.name, to: speaker, source: .voice, evidence: nil, pass: pass, report: &report)
