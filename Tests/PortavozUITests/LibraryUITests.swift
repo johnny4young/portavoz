@@ -398,7 +398,10 @@ final class LibraryUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.staticTexts["Durable processing finished."].waitForExistenceFast(timeout: 30),
             "a clean Stop must finish post-capture work without a recovery path")
-        XCTAssertFalse(app.control(withIdentifier: "detail-processing-status").exists)
+        // The summary can render a moment before its job row reads succeeded.
+        XCTAssertTrue(
+            app.control(withIdentifier: "detail-processing-status").waitForDisappearance(timeout: 5),
+            "a clean Stop leaves no processing card once its summary is published")
         attachScreenshot(of: app, named: "clean-stop-ready")
     }
 
