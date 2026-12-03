@@ -106,16 +106,28 @@ compiled_key() {
   revision="$(git -C "$SOURCES" rev-parse HEAD 2>/dev/null)" || return 1
   if [[ "$revision" != "$PIN_REVISION" ]]; then
     echo "error: xcodebuild compiled mlx-swift $revision but Package.resolved pins $PIN_REVISION." >&2
-    echo "       Delete $DERIVED and rebuild." >&2
+    echo "       Run \`swift package resolve\` so Package.resolved matches Package.swift, then rebuild." >&2
     return 1
   fi
   hash="$(source_hash "$SOURCES")" || return 1
   echo "mlx-swift $PIN_VERSION $PIN_REVISION metal-sources $hash"
 }
 
-if [[ -d "$SOURCES" && -f "$CACHE/key" ]] \
-    && key="$(compiled_key 2>/dev/null)" && [[ "$(cat "$CACHE/key")" == "$key" ]] \
-    && lib="$(metallib_in "$CACHE/$BUNDLE_NAME" 2>/dev/null)" && verify_metallib "$lib"; then
+# Reuse needs only the cache, whose key names the revision it was built from; a
+# checkout xcodebuild left at that revision must still hash the same.
+cache_reusable() {
+  local key lib
+  [[ -f "$CACHE/key" ]] || return 1
+  key="$(cat "$CACHE/key")"
+  [[ "$key" == "mlx-swift $PIN_VERSION $PIN_REVISION metal-sources "* ]] || return 1
+  if [[ "$(git -C "$SOURCES" rev-parse HEAD 2>/dev/null)" == "$PIN_REVISION" \
+      && "$(compiled_key 2>/dev/null)" != "$key" ]]; then
+    return 1
+  fi
+  lib="$(metallib_in "$CACHE/$BUNDLE_NAME" 2>/dev/null)" && verify_metallib "$lib"
+}
+
+if cache_reusable; then
   echo "$CACHE/$BUNDLE_NAME"
   exit 0
 fi
@@ -135,7 +147,8 @@ fi
 echo "Compiling MLX Metal kernels (mlx-swift $PIN_VERSION)…" >&2
 make project > /dev/null
 # The generated project resolves packages afresh, and mlx-swift-lm admits a
-# newer mlx-swift than the app links; seed the pins for this build only.
+# newer mlx-swift than the app links; seed the pins for this build only and
+# make xcodebuild fail rather than resolve past them.
 pins_backup=""
 restore_pins() {
   if [[ -n "$pins_backup" ]]; then
@@ -155,6 +168,7 @@ cp Package.resolved "$WORKSPACE_PINS"
 # one-shot build it only blocks (MLXHuggingFace ships macros).
 xcodebuild build -project Portavoz.xcodeproj -scheme Portavoz -configuration Debug \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath "$DERIVED" -quiet \
+  -onlyUsePackageVersionsFromResolvedFile \
   -skipPackagePluginValidation -skipMacroValidation >&2
 restore_pins
 trap - EXIT
