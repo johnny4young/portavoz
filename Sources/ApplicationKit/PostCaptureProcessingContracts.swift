@@ -82,6 +82,24 @@ public protocol PostCaptureProcessingStore: Sendable {
         request: ProcessingJobRequest,
         at timestamp: Date
     ) async throws
+    /// How the summary the meeting shows now was written; nil without one.
+    func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) async throws -> PostCaptureSummaryStyle?
+}
+
+/// The structure, language and detail of a meeting's current summary. A
+/// summary job for a meeting that already has one keeps them, so a user's 1:1
+/// or Spanish summary is never replaced by a General one.
+public struct PostCaptureSummaryStyle: Equatable, Sendable {
+    public let recipeID: String
+    public let outputLanguage: String?
+    /// Nil when the run that wrote it did not record one.
+    public let detail: SummaryDetail?
+
+    public init(recipeID: String, outputLanguage: String?, detail: SummaryDetail?) {
+        self.recipeID = recipeID
+        self.outputLanguage = outputLanguage
+        self.detail = detail
+    }
 }
 
 public struct PostCaptureSummaryProviderSelection: Sendable {
@@ -151,6 +169,14 @@ public protocol PostCaptureSummaryConfiguration: Sendable {
     func postCaptureSummaryPreferences(
         spokenLanguage: String?
     ) async -> PostCaptureSummaryPreferences
+    /// A built-in or user-authored structure by identifier.
+    func postCaptureSummaryRecipe(id: String) async -> Recipe?
+}
+
+extension PostCaptureSummaryConfiguration {
+    public func postCaptureSummaryRecipe(id: String) async -> Recipe? {
+        Recipe.byID(id)
+    }
 }
 
 /// Best-effort external automation triggered only after the durable workflow's

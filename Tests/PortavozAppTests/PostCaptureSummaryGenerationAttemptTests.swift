@@ -29,7 +29,7 @@ final class PostCaptureSummaryGenerationAttemptTests: XCTestCase {
         XCTAssertEqual(run.outcome, .succeeded)
         XCTAssertEqual(
             run.configJSON,
-            #"{"attempt":2,"jobID":"31313131-3131-3131-3131-313131313131","#
+            #"{"attempt":2,"detail":"standard","jobID":"31313131-3131-3131-3131-313131313131","#
                 + #""operation":"generate","recipeID":"general","#
                 + #""sourceCorrectionRevision":"accepted","#
                 + #""sourceTranscriptRevision":7,"workflow":"post-capture"}"#)

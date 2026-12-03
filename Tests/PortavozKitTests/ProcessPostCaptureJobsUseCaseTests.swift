@@ -338,6 +338,42 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertEqual(jobs.map(\.state), [.succeeded, .succeeded, .succeeded])
     }
 
+    func testARequeuedSummaryKeepsTheStructureLanguageAndDetailTheUserChose() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        let provider = RecordingSummaryProvider(providerID: "durable-test")
+        let capabilities = WorkflowCapabilitiesFake(
+            provider: PostCaptureSummaryProviderSelection(
+                provider: provider, providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
+        let workflow = ProcessPostCaptureJobs(
+            store: store, capabilities: capabilities, heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+        // The user then regenerated it as a detailed 1:1 in Spanish.
+        let stored = try await store.postCaptureDetail(fixture.meeting.id)
+        let revision = try XCTUnwrap(stored).meeting.transcriptRevision
+        let config = #"{"detail":"detailed","sourceCorrectionRevision":"accepted","sourceTranscriptRevision":"#
+            + "\(revision)" + #","workflow":"manual-regeneration"}"#
+        let chosen = SummaryDraft(
+            meetingID: fixture.meeting.id, recipeID: Recipe.oneOnOne.id, language: "es",
+            markdown: "Resumen 1:1", actionItems: [])
+        _ = try await store.saveSummary(chosen, generationRun: GenerationRun(
+            meetingID: fixture.meeting.id, kind: .summary, providerID: "durable-test", modelID: "test-model",
+            inputFingerprint: "manual", configJSON: config,
+            outputLanguage: "es", startedAt: now, finishedAt: now, outcome: .succeeded))
+
+        let queued = try await workflow.requeueSummary(for: fixture.meeting.id)
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+
+        XCTAssertTrue(queued)
+        let requests = await provider.requests()
+        let rewritten = try XCTUnwrap(requests.last)
+        XCTAssertEqual(rewritten.recipe.id, Recipe.oneOnOne.id)
+        XCTAssertEqual(rewritten.targetLanguage, "es")
+        XCTAssertEqual(rewritten.detail, .detailed)
+    }
+
     func testAQuitBeforeNamingFinishedIsResumedBeforeTheSummary() async throws {
         let fixture = Fixture(now: now)
         let store = try await realStoreAwaitingDiarization(fixture)
@@ -1104,6 +1140,7 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     }
 
     func requeuePostCaptureSummary(for meetingID: MeetingID, request: ProcessingJobRequest, at timestamp: Date) {}
+    func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) -> PostCaptureSummaryStyle? { nil }
 
     func nextPostCaptureProcessingDate(
         kinds: Set<ProcessingJobKind>,

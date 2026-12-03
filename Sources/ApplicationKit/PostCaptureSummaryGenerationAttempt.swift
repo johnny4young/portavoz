@@ -13,6 +13,7 @@ public struct PostCaptureSummaryGenerationAttempt: Sendable {
     private let modelRevision: String?
     private let inputFingerprint: String
     private let recipeID: String
+    private let detail: SummaryDetail
     private let outputLanguage: String
     private let sourceTranscriptRevision: Int
     private let sourceCorrectionRevision: TranscriptCorrectionRevision
@@ -34,6 +35,7 @@ public struct PostCaptureSummaryGenerationAttempt: Sendable {
         modelRevision = selection.modelRevision
         inputFingerprint = job.inputFingerprint
         recipeID = request.recipe.id
+        detail = request.detail
         outputLanguage = request.targetLanguage
         self.sourceTranscriptRevision = sourceTranscriptRevision
         self.sourceCorrectionRevision = sourceCorrectionRevision
@@ -57,6 +59,7 @@ public struct PostCaptureSummaryGenerationAttempt: Sendable {
             inputFingerprint: inputFingerprint,
             configJSON: Self.json(Configuration(
                 attempt: jobAttempt,
+                detail: detail.rawValue,
                 jobID: jobID.rawValue.uuidString,
                 operation: "generate",
                 recipeID: recipeID,
@@ -102,6 +105,8 @@ public struct PostCaptureSummaryGenerationAttempt: Sendable {
 
     private struct Configuration: Encodable {
         let attempt: Int
+        /// Always written, so a later rewrite of this summary keeps its level.
+        let detail: String
         let jobID: String
         let operation: String
         let recipeID: String

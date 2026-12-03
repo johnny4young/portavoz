@@ -1,4 +1,5 @@
 import Foundation
+import IntelligenceKit
 import PortavozCore
 import StorageKit
 
@@ -148,6 +149,19 @@ extension MeetingStore: PostCaptureProcessingStore {
         at timestamp: Date
     ) async throws {
         _ = try await requeueSummaryJob(for: meetingID, request: request, at: timestamp)
+    }
+
+    public func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) async throws -> PostCaptureSummaryStyle? {
+        guard let origin = try await currentSummaryOrigin(meetingID) else { return nil }
+        let config = origin.generationConfigJSON
+            .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
+        let recorded = (config["detail"] as? String).flatMap(SummaryDetail.init(rawValue:))
+        // Manual regeneration omits the standard level; other runs never recorded theirs.
+        let manual = config["workflow"] as? String == RegenerateSummary.workflow
+        return PostCaptureSummaryStyle(
+            recipeID: origin.recipeID,
+            outputLanguage: origin.language,
+            detail: recorded ?? (manual ? .standard : nil))
     }
 
     public func nextPostCaptureProcessingDate(

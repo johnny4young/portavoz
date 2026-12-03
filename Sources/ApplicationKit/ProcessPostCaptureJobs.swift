@@ -116,6 +116,11 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
     /// Queues the summary of the meeting's current cast at the summary lane's
     /// background priority; the caller wakes the worker.
     public func requeueSummary(for meetingID: MeetingID) async throws -> Bool {
+        // A structure deleted since cannot be written again; never fall back to General.
+        if let style = try await store.postCaptureCurrentSummaryStyle(meetingID),
+           await summaries.postCaptureSummaryRecipe(id: style.recipeID) == nil {
+            return false
+        }
         guard let request = try await currentSummaryRequest(for: meetingID) else { return false }
         try await store.requeuePostCaptureSummary(for: meetingID, request: request, at: now())
         return true
@@ -569,15 +574,21 @@ private extension ProcessPostCaptureJobs {
     ) async throws -> SummaryRequest {
         let preferences = await summaries.postCaptureSummaryPreferences(
             spokenLanguage: spokenLanguage)
+        // A meeting that already shows a summary keeps its structure, language and detail.
+        let style = try await store.postCaptureCurrentSummaryStyle(meeting.id)
+        var recipe = Recipe.general
+        if let style, let current = await summaries.postCaptureSummaryRecipe(id: style.recipeID) {
+            recipe = current
+        }
         return SummaryRequest(
             meetingID: meeting.id,
             segments: segments,
             speakers: speakers,
-            recipe: .general,
-            targetLanguage: preferences.outputLanguage,
+            recipe: recipe,
+            targetLanguage: style?.outputLanguage ?? preferences.outputLanguage,
             glossary: preferences.vocabulary,
             contextItems: try await store.postCaptureContextItems(meeting.id),
-            detail: preferences.detail,
+            detail: style?.detail ?? preferences.detail,
             meetingDate: meeting.startedAt)
     }
 }

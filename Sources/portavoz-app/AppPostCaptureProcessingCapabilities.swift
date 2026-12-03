@@ -105,6 +105,10 @@ final class AppPostCaptureProcessingCapabilities:
             detail: SummaryDetailPreference.current())
     }
 
+    func postCaptureSummaryRecipe(id: String) -> Recipe? {
+        CustomRecipeStore.byID(id)
+    }
+
     func runPostMeetingAction(for meetingID: MeetingID) async {
         guard !ProcessInfo.processInfo.arguments.contains("-use-temp-store"),
               let services
