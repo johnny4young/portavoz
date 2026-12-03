@@ -1042,6 +1042,27 @@ Slice 2E adds D45 active-snapshot semantics: after successful regeneration,
 Meeting Detail reloads the newest live immutable snapshot across recipes rather
 than defaulting to General. Per-recipe version history is unchanged.
 
+The automatic post-capture summary is built from a named cast when naming can
+be settled without a person (D694). `ProcessPostCaptureJobs` runs
+`NameSpeakersBeforeSummary` after diarization publishes; while an active capture
+defers that pass, the summary job suspends until capture ends. A name it applies
+changes the speaker names inside the formatted transcript, so the predicted
+summary fingerprint no longer matches, the queued job is cancelled with
+`MeetingStore.summarySpeakersChangedCode` (preserving the generic supersession
+budget), and its replacement summarizes "Ana" instead of "S1". A rename
+that lands while the summary is being written is caught when it publishes
+(spec 05, scoped to speakers with lexical segments): the job is cancelled and the current cast's summary is admitted
+instead, so a summary never shows a name the speaker no longer carries. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
+proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
+names, within a 90 s budget, and are stored for a tap, never applied (spec 03).
+A summary job for a meeting that already shows a summary (an Undo's requeue, a
+rename re-admission, a re-diarization) keeps that summary's recipe, output
+language and detail (`PostCaptureSummaryStyle`, read from the current snapshot
+and the run that wrote it); only a meeting without one gets General and the
+preferred language and detail. A recipe that no longer resolves (a deleted
+custom structure) makes `requeueSummary` decline, so Undo rewrites the text
+instead of replacing that summary with General.
+
 D233 makes manual regeneration correction-aware without making correction
 events execute a model. The request receives the composed transcript, accepted
 transcript revision, effective correction revision, and generated-to-accepted
@@ -1078,8 +1099,8 @@ transcript commit, so its follow-up summary is covered.
 
 `ApplicationKit.ProcessPostCaptureJobs` uses the same envelope with a different
 operation identity. It snapshots the selected provider/model, durable job ID
-and attempt, `generate` operation, General recipe, target language, source
-transcript revision, and exact `SummaryOperationFingerprint` immediately before
+and attempt, `generate` operation, recipe, detail level (always written),
+target language, source transcript revision, and exact `SummaryOperationFingerprint` immediately before
 the provider call. Ollama records its configured model; MLX records the pinned
 Qwen 3.5 catalog ID/revision; Apple records `system-language-model`; the
 disposable UI fixture records its deterministic fixture model. Its metrics are

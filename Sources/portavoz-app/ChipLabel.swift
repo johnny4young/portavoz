@@ -8,10 +8,14 @@ enum ChipLabel {
     static let generatedSymbol = "sparkles"
 
     enum Kind {
-        case ai, voice, offer
+        case ai, voice, calendar, offer
 
         fileprivate var icon: String {
-            self == .voice ? "waveform" : ChipLabel.generatedSymbol
+            switch self {
+            case .voice: "waveform"
+            case .calendar: "calendar"
+            case .ai, .offer: ChipLabel.generatedSymbol
+            }
         }
 
         fileprivate var ink: Color {
@@ -90,6 +94,8 @@ struct UndoableAppliedChip: View {
     let undoAccessibilityIdentifier: String
     let keepAccessibilityLabel: String
     let keepAccessibilityIdentifier: String
+    /// The choice is being saved; both controls wait for it.
+    var isBusy = false
     let undo: () -> Void
     let keep: () -> Void
 
@@ -107,6 +113,7 @@ struct UndoableAppliedChip: View {
                 accessibilityIdentifier: keepAccessibilityIdentifier,
                 action: keep)
         }
+        .disabled(isBusy)
         .pvPill(kind.background, trailing: 4)
     }
 }

@@ -117,6 +117,7 @@ extension AppServices {
 
     private func captureOwnershipDidChange() {
         guard resourceCaptureState.current != .inactive else {
+            kickPostCaptureProcessing()
             semanticIndexingSupervisor.kick()
             memoryGraphProjectionSupervisor.kick()
             Task { await standingPreMeetingBriefs.kick() }

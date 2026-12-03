@@ -151,13 +151,15 @@ final class MeetingMarginNotesTests: XCTestCase {
         XCTAssertTrue(review.marginNotes(in: content(rows: []), at: now).byRow.isEmpty, "no line, no anchor")
     }
 
-    func testAVoiceMatchSitsBesideThatVoicesFirstLine() {
+    func testAnAutomaticNameSitsBesideThatVoicesFirstLine() {
         let later = line("Friday works.", speaker: ana, at: 9)
-        let (notes, unplaced) = MeetingMarginNotes.empty.addingVoiceMatches(
-            [
-                MeetingVoiceSuggestion(speakerLabel: "S2", name: "Ana", distance: 0.2),
-                MeetingVoiceSuggestion(speakerLabel: "S9", name: "Nora", distance: 0.2)
-            ],
+        let named = { (label: String, name: String) in
+            SpeakerNameProposal(
+                meetingID: self.meeting.id, speakerID: SpeakerID(), speakerLabel: label, name: name,
+                source: .voice, state: .applied, createdAt: Date(timeIntervalSince1970: 0))
+        }
+        let (notes, unplaced) = MeetingMarginNotes.empty.addingAutomaticNames(
+            [named("S2", "Ana"), named("S9", "Nora")],
             speakers: [me, ana],
             in: content(rows: [opening, decided, later]))
 

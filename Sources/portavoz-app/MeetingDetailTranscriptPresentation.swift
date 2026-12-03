@@ -25,10 +25,10 @@ struct MeetingDetailTranscriptPresentationState {
     private(set) var presentation: MeetingDetailTranscriptPresentation?
     /// Everything the margin shows beside a line, keyed by that row.
     private(set) var marginNotes = MeetingMarginNotes.empty
-    /// Voice matches without a shown line; the People tab lists them.
-    private(set) var unplacedVoiceMatches: [MeetingVoiceSuggestion] = []
+    /// Automatic names without a shown line; the People tab lists them.
+    private(set) var unplacedAutomaticNames: [SpeakerNameProposal] = []
     private var reviewedNotes = MeetingMarginNotes.empty
-    private var voiceMatches: [MeetingVoiceSuggestion] = []
+    private var automaticNames: [SpeakerNameProposal] = []
     private var speakers: [Speaker] = []
 
     /// A core rebuilds the reading; reviews and summaries arrive outside it,
@@ -42,23 +42,23 @@ struct MeetingDetailTranscriptPresentationState {
         }
         reviewedNotes = presentation.flatMap { detail?.marginNotes(in: $0.current) } ?? .empty
         speakers = detail?.speakers ?? []
-        placeVoiceMatches()
+        placeAutomaticNames()
     }
 
-    /// Voice matches change without a review update, so they join here.
-    mutating func receive(voiceMatches matches: [MeetingVoiceSuggestion]) {
-        guard matches != voiceMatches else { return }
-        voiceMatches = matches
-        placeVoiceMatches()
+    /// Automatic names change without a review update, so they join here.
+    mutating func receive(automaticNames names: [SpeakerNameProposal]) {
+        guard names != automaticNames else { return }
+        automaticNames = names
+        placeAutomaticNames()
     }
 
-    private mutating func placeVoiceMatches() {
+    private mutating func placeAutomaticNames() {
         guard let content = presentation?.current else {
-            (marginNotes, unplacedVoiceMatches) = (reviewedNotes, voiceMatches)
+            (marginNotes, unplacedAutomaticNames) = (reviewedNotes, automaticNames)
             return
         }
-        (marginNotes, unplacedVoiceMatches) = reviewedNotes.addingVoiceMatches(
-            voiceMatches, speakers: speakers, in: content)
+        (marginNotes, unplacedAutomaticNames) = reviewedNotes.addingAutomaticNames(
+            automaticNames, speakers: speakers, in: content)
     }
 
     @discardableResult

@@ -283,7 +283,12 @@ import FoundationModels
 /// the transcript itself proves: self-introductions and being addressed
 /// by name around their turns. On-device (M6, "1-tap speaker→name").
 public struct SpeakerNamer: Sendable {
-    public init() {}
+    private let priority: IntelligenceScheduler.Priority
+
+    /// Post-capture naming passes `.background`, so a person waiting never queues behind it.
+    public init(priority: IntelligenceScheduler.Priority = .interactive) {
+        self.priority = priority
+    }
 
     /// `attendeeCandidates` (M6/EventKit): names from calendar events around
     /// the meeting. They widen the candidate set but remain suggestions, not
@@ -337,7 +342,7 @@ public struct SpeakerNamer: Sendable {
 
         let session = LanguageModelSession(instructions: PromptFactory.namingInstructions())
         // Mapped INSIDE the slot: Response<T> isn't Sendable.
-        return try await IntelligenceScheduler.shared.run(.interactive) {
+        return try await IntelligenceScheduler.shared.run(priority) {
             let response = try await session.respond(
                 to: finalPrompt,
                 generating: GeneratedNameSuggestions.self,

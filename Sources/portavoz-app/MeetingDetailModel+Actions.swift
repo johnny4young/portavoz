@@ -32,7 +32,7 @@ extension MeetingDetailModel {
         case acceptNameSuggestion(Speaker, name: String)
         case acceptVoiceSuggestion(Speaker, name: String)
         case renameSpeaker(Speaker, name: String)
-        case undoVoiceAutoAssign(speakerLabel: String)
+        case resolveAutomaticName(SpeakerID, ResolveAutomaticSpeakerNameAction)
         case correctTranscript(CorrectMeetingTranscriptRequest)
         case restructureTranscript(RestructureMeetingTranscriptRequest)
         case findCanonicalPeople(Speaker, source: PersonAliasSource)
@@ -114,8 +114,12 @@ extension MeetingDetailModel {
             .content(.editing(.renameSpeaker(speaker, name: name)))
         }
 
-        static func undoVoiceAutoAssign(speakerLabel: String) -> Self {
-            .content(.editing(.undoVoiceAutoAssign(speakerLabel: speakerLabel)))
+        static func undoAutomaticName(_ speakerID: SpeakerID) -> Self {
+            .content(.editing(.resolveAutomaticName(speakerID, .undo)))
+        }
+
+        static func keepAutomaticName(_ speakerID: SpeakerID) -> Self {
+            .content(.editing(.resolveAutomaticName(speakerID, .keep)))
         }
 
         static func correctTranscript(
@@ -304,6 +308,7 @@ extension MeetingDetailModel {
         case nameSuggestionAccepted(Speaker)
         case voiceSuggestionAccepted(Speaker)
         case speakerRenamed(Speaker)
+        case automaticNameResolved(SpeakerNameSource, undone: Bool)
         case transcriptCorrected(CorrectMeetingTranscriptResult)
         case transcriptRestructured(RestructureMeetingTranscriptResult)
         case canonicalPeopleFound(Speaker, PersonAliasSource, [Person])

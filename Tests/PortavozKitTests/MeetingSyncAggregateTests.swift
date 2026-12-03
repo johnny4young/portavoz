@@ -209,6 +209,47 @@ final class MeetingSyncAggregateTests: XCTestCase {
         XCTAssertTrue(pending.isEmpty)
     }
 
+    func testRemoteRefreshPreservesDeviceLocalSpeakerNameProposalsForMatchingCast() async throws {
+        let source = try MeetingStore.inMemory()
+        let seed = try await seedMeeting(in: source)
+        let unnamed = Speaker(meetingID: seed.meeting.id, label: "S2")
+        try await source.save([unnamed])
+        let destination = try MeetingStore.inMemory()
+        _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))
+
+        let applied = SpeakerNameProposal(
+            meetingID: seed.meeting.id, speakerID: seed.speaker.id, speakerLabel: seed.speaker.label,
+            name: "Ana", source: .voice, evidence: nil, state: .applied,
+            createdAt: Date(timeIntervalSince1970: 1_784_300_000))
+        let suggested = SpeakerNameProposal(
+            meetingID: seed.meeting.id, speakerID: unnamed.id, speakerLabel: unnamed.label,
+            name: "Bruno", source: .transcript, evidence: "Hi Bruno", state: .suggested,
+            createdAt: Date(timeIntervalSince1970: 1_784_300_001))
+        try await destination.database.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO speakerNameProposal
+                        (meetingID, speakerID, speakerLabel, name, source, evidence, state, createdAt)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                arguments: [
+                    applied.meetingID.rawValue.uuidString, applied.speakerID.rawValue.uuidString,
+                    applied.speakerLabel, applied.name, applied.source.rawValue, applied.evidence,
+                    applied.state.rawValue, applied.createdAt,
+                ])
+        }
+        try await destination.replaceSpeakerNameSuggestions([suggested], for: seed.meeting.id)
+
+        var renamed = seed.meeting
+        renamed.title = "Title edited on peer"
+        try await source.save(renamed)
+        _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))
+
+        let preserved = try await destination.speakerNameProposals(for: seed.meeting.id)
+        XCTAssertEqual(preserved.map(\.name), ["Ana", "Bruno"])
+        XCTAssertEqual(preserved.map(\.state), [.applied, .suggested])
+    }
+
     func testRemoteRenamePreservesLocalDismissalAndDeferral() async throws {
         for disposition in [CommitmentReviewDisposition.dismissed, .deferred] {
             let source = try MeetingStore.inMemory()

@@ -13,8 +13,10 @@ struct MeetingMarginNotesContext {
     let retractDecisionTopic: @MainActor (DecisionObservationConfirmationState.TopicLink) -> Void
     let setDone: @MainActor (ActionItem, Bool) -> Void
     let commitments: MeetingCommitmentInboxActions
-    let keepVoice: @MainActor (MeetingVoiceSuggestion) -> Void
-    let undoVoice: @MainActor (MeetingVoiceSuggestion) -> Void
+    let keepAutomaticName: @MainActor (SpeakerNameProposal) -> Void
+    let undoAutomaticName: @MainActor (SpeakerNameProposal) -> Void
+    /// Automatic names whose Undo or Keep is being saved.
+    var resolvingAutomaticNames: Set<SpeakerID> = []
     /// Set by the transcript section, which hosts the confirmation sheet.
     var review = MeetingMarginReview()
 }
@@ -57,8 +59,8 @@ private struct MeetingMarginNoteCard: View {
             self.commitment(commitment)
         case .note(let item):
             note(item)
-        case .voice(let match):
-            voice(match)
+        case .automaticName(let name):
+            automaticName(name)
         }
     }
 
@@ -89,26 +91,29 @@ private struct MeetingMarginNoteCard: View {
     }
 
     /// The same Undo and Keep the applied chip offered, beside the voice's first line.
-    private func voice(_ match: MeetingVoiceSuggestion) -> some View {
-        let label = match.speakerLabel
-        return VStack(alignment: .leading, spacing: 7) {
-            PVCardCaption(text: L10n.text("Named by voice"), systemImage: "person.wave.2", tint: PVDesign.ink2)
-            words(match.name)
+    private func automaticName(_ name: SpeakerNameProposal) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            PVCardCaption(
+                text: AutomaticSpeakerNamePresentation.caption(name),
+                systemImage: AutomaticSpeakerNamePresentation.systemImage(name),
+                tint: PVDesign.ink2)
+            words(name.name)
             HStack(spacing: 12) {
-                Button(L10n.text("Undo")) { context.undoVoice(match) }
-                    .accessibilityIdentifier("detail-voice-auto-undo-\(label)")
-                Button(L10n.text("Keep name")) { context.keepVoice(match) }
-                    .accessibilityIdentifier("detail-voice-auto-keep-\(label)")
+                Button(L10n.text("Undo")) { context.undoAutomaticName(name) }
+                    .accessibilityIdentifier(AutomaticSpeakerNamePresentation.undoIdentifier(name))
+                Button(L10n.text("Keep name")) { context.keepAutomaticName(name) }
+                    .accessibilityIdentifier(AutomaticSpeakerNamePresentation.keepIdentifier(name))
                 Spacer(minLength: 0)
             }
+            .disabled(context.resolvingAutomaticNames.contains(name.speakerID))
             .buttonStyle(.plain)
             .font(.caption)
             .foregroundStyle(PVDesign.accent)
         }
         .pvCard(.outlined, padding: 12)
-        .help(L10n.format("Matches “%@” from your remembered voices", match.name))
+        .help(AutomaticSpeakerNamePresentation.help(name))
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("detail-voice-auto-\(label)")
+        .accessibilityIdentifier(AutomaticSpeakerNamePresentation.identifier(name))
     }
 
     private func decision(_ evidence: SummaryDecisionEvidence, statement: String) -> some View {

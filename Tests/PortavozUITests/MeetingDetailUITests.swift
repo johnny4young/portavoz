@@ -641,36 +641,36 @@ final class MeetingDetailUITests: PortavozUITestCase {
 
     @MainActor
     func testUnnamedSpeakerOffersExplicitNameSuggestions() throws {
-        let app = try launchOnSeededMeeting(unnamedSpeaker: true)
+        let app = try launchOnSeededMeeting(unnamedSpeaker: true, extraArguments: ["-seed-speaker-name-suggestion"])
         defer { finishUITestApplication(app) }
 
-        XCTAssertTrue(
-            app.control(withIdentifier: "detail-header-section")
-                .waitForExistenceFast(timeout: 10),
-            "meeting identity and participants must stay inside the header section")
-        XCTAssertTrue(
-            app.control(withIdentifier: "detail-suggest-names")
-                .waitForExistenceFast(timeout: 10),
-            "an unnamed remote speaker must retain the explicit suggestion action")
+        let stored = app.control(withIdentifier: "detail-name-suggestion-S1")
+        XCTAssertTrue(waitForUITestCondition(timeout: 10) { renderedText(of: stored).contains("Nadia") }, "stored, unasked")
+        XCTAssertTrue(app.control(withIdentifier: "detail-header-section").waitForExistenceFast(timeout: 10),
+                      "meeting identity and participants must stay inside the header section")
+        let suggestNames = app.control(withIdentifier: "detail-suggest-names")
+        XCTAssertFalse(suggestNames.exists, "a shown suggestion replaces the manual button")
+        attachScreenshot(of: app, named: "meeting-name-suggestions")
+        let dismiss = app.buttons["detail-name-suggestion-dismiss-S1"]
+        XCTAssertTrue(dismiss.waitForExistenceFast(timeout: 5))
+        dismiss.click()
+        XCTAssertTrue(suggestNames.waitForExistenceFast(timeout: 10), "Suggest names returns as a manual retry")
         XCTAssertFalse(
             app.control(withIdentifier: "cast-speaker-Me").label.isEmpty,
             "the local speaker remains distinct from remote naming candidates")
-        XCTAssertTrue(
-            app.control(withIdentifier: "detail-header-section")
-                .waitForStableFrame(timeout: 5),
-            "the detail header must finish its navigation transition")
-        attachScreenshot(of: app, named: "meeting-name-suggestions")
+        XCTAssertTrue(app.control(withIdentifier: "detail-header-section").waitForStableFrame(timeout: 5),
+                      "the detail header must finish its navigation transition")
     }
 
     @MainActor
     func testAConfidentVoiceMatchNamesTheSpeakerAndCanBeUndone() throws {
-        let app = try launchOnSeededMeeting(extraArguments: ["-seed-voice-match"])
+        let app = try launchOnSeededMeeting(extraArguments: ["-seed-voice-match", "-seed-auto-named-speaker"])
         defer { finishUITestApplication(app) }
         let pill = app.control(withIdentifier: "cast-speaker-S1")
         let pillShowsMarta = { "\(pill.label) \(pill.value as? String ?? "")".contains("Marta") }
 
         let chip = app.control(withIdentifier: "detail-voice-auto-S1")
-        XCTAssertTrue(chip.waitForExistenceFast(timeout: 20), "a confident voice match names the speaker without a tap")
+        XCTAssertTrue(chip.waitForExistenceFast(timeout: 20), "a name applied after capture offers its Undo")
         XCTAssertTrue(app.revealMeetingDetailSection(.transcript) && chip.revealVertically(
             in: app.control(withIdentifier: "detail-page-scroll"), maxScrolls: 12, maximumStep: 600))
         attachScreenshot(of: app, named: "pr-margin-voice-match")
@@ -682,8 +682,10 @@ final class MeetingDetailUITests: PortavozUITestCase {
 
         XCTAssertTrue(chip.waitForDisappearance(timeout: 10))
         XCTAssertTrue(waitForUITestCondition(timeout: 10) { !pillShowsMarta() }, "Undo clears the name")
-        XCTAssertFalse(app.control(withIdentifier: "detail-voice-suggestion-S1").exists,
-                       "an undone match is not offered again")
+        XCTAssertFalse(app.control(withIdentifier: "detail-voice-suggestion-S1").exists, "an undone match stays away")
+        XCTAssertTrue(app.revealMeetingDetailSection(.summary))
+        let standfirst = app.control(withIdentifier: "detail-standfirst")
+        XCTAssertTrue(waitForUITestCondition(timeout: 10) { renderedText(of: standfirst).contains("S1 revisó") }, "summary")
     }
 
     @MainActor

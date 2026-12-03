@@ -76,6 +76,8 @@ public enum SpeakerRenameSummaryOutcome: Equatable, Sendable {
     case unchanged
     /// The name was saved but the summary still shows the old one.
     case failed
+    /// The summary is being written again from the current cast.
+    case regenerating
 }
 
 public struct RenameMeetingSpeakerResult: Sendable {

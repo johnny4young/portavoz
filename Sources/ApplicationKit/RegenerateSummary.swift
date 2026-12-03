@@ -235,6 +235,9 @@ public struct RegenerateSummary: ApplicationUseCase {
         self.onFailure = onFailure
     }
 
+    /// The `workflow` its generation runs record.
+    static let workflow = "manual-regeneration"
+
     public func execute(_ request: RegenerateSummaryRequest) async -> SummaryRegenerationResult {
         let contextItems = (try? await store.regenerationContextItems(for: request.meetingID)) ?? []
         let glossary = await preferences.glossary()
@@ -421,7 +424,7 @@ public struct RegenerateSummary: ApplicationUseCase {
             "reusePolicy": attempt.reusePolicy.rawValue,
             "sourceCorrectionRevision": attempt.sourceCorrectionRevision.rawValue,
             "sourceTranscriptRevision": attempt.sourceTranscriptRevision,
-            "workflow": "manual-regeneration"
+            "workflow": Self.workflow
         ]
         // Absent means standard, matching runs recorded before detail levels existed.
         if attempt.request.detail != .standard {

@@ -19,8 +19,9 @@ extension MeetingDetailCoordinator {
             retractDecisionTopic: retractDecisionTopic,
             setDone: setActionItem,
             commitments: commitmentInboxActions(focusEvidence: focusEvidence),
-            keepVoice: keepVoiceAutoAssign,
-            undoVoice: undoVoiceAutoAssign)
+            keepAutomaticName: keepAutomaticName,
+            undoAutomaticName: undoAutomaticName,
+            resolvingAutomaticNames: model.state.resolvingAutomaticNames)
     }
 
     func confirmCommitment(

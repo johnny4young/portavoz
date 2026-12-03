@@ -1,4 +1,5 @@
 import Foundation
+import IntelligenceKit
 import PortavozCore
 import StorageKit
 
@@ -131,10 +132,50 @@ extension MeetingStore: PostCaptureProcessingStore {
             at: timestamp)
     }
 
+    public func supersedeRenamedPostCaptureSummary(
+        _ jobID: ProcessingJobID,
+        owner: String,
+        replacement: ProcessingJobRequest,
+        reason: ProcessingJobFailure,
+        at timestamp: Date
+    ) async throws -> ProcessingJobCancellation {
+        try await supersedeRenamedSummaryJob(
+            jobID, owner: owner, replacement: replacement, reason: reason, at: timestamp)
+    }
+
+    public func requeuePostCaptureSummary(
+        for meetingID: MeetingID,
+        request: ProcessingJobRequest,
+        at timestamp: Date
+    ) async throws -> Bool {
+        try await requeueSummaryJob(for: meetingID, request: request, at: timestamp) != nil
+    }
+
+    public func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) async throws -> PostCaptureSummaryStyle? {
+        guard let origin = try await currentSummaryOrigin(meetingID) else { return nil }
+        let config = origin.generationConfigJSON
+            .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
+        let recorded = (config["detail"] as? String).flatMap(SummaryDetail.init(rawValue:))
+        // Manual regeneration omits the standard level; other runs never recorded theirs.
+        let manual = config["workflow"] as? String == RegenerateSummary.workflow
+        return PostCaptureSummaryStyle(
+            recipeID: origin.recipeID,
+            outputLanguage: origin.language,
+            detail: recorded ?? (manual ? .standard : nil))
+    }
+
     public func nextPostCaptureProcessingDate(
         kinds: Set<ProcessingJobKind>,
         after timestamp: Date
     ) async throws -> Date? {
         try await nextScheduledProcessingDate(kinds: kinds, after: timestamp)
+    }
+
+    public func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob] {
+        try await processingJobs(for: meetingID).filter { $0.kind == .summary }
+    }
+
+    public func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws {
+        try await clearSpeakerNamingPending(for: meetingID)
     }
 }

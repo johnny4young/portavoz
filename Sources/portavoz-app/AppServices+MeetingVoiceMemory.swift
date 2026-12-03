@@ -8,9 +8,11 @@ extension AppServices {
     func meetingDetailVoiceSuggestions(
         _ meetingID: MeetingID
     ) async throws -> [MeetingVoiceSuggestion] {
-        guard case .suggestions(let suggestions) = try await meetingVoiceMemory.execute(
+        guard case .suggestions(let raw) = try await meetingVoiceMemory.execute(
             .init(action: .suggestions(meetingID: meetingID)))
         else { return [] }
+        let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
+        let suggestions = raw.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: declined) }
         VoiceSuggestionLog.shown(suggestions)
         return suggestions
     }
@@ -39,7 +41,11 @@ extension AppServices {
             action: .remember(meetingID: meetingID, speakerID: speakerID)))
     }
 
-    private var meetingVoiceMemory: ManageMeetingVoiceMemory {
+    var meetingVoiceMemory: ManageMeetingVoiceMemory {
+        meetingVoiceMemory(for: .interactive)
+    }
+
+    func meetingVoiceMemory(for workload: SpeakerNamingWorkload) -> ManageMeetingVoiceMemory {
         if usesTemporaryMeetingStore, ProcessInfo.processInfo.arguments.contains(MeetingVoiceMatchFixture.argument) {
             return ManageMeetingVoiceMemory(
                 library: .local(store: store),
@@ -57,7 +63,7 @@ extension AppServices {
             memory: AppRememberedVoiceMemory(
                 gallery: voiceGallery,
                 disabled: ProcessInfo.processInfo.arguments.contains("-use-temp-store")),
-            extractor: AppMeetingVoiceprintExtractor(services: self))
+            extractor: AppMeetingVoiceprintExtractor(services: self, workload: workload))
     }
 }
 
@@ -85,9 +91,11 @@ private struct AppRememberedVoiceMemory: RememberedVoiceMemory {
 @MainActor
 private final class AppMeetingVoiceprintExtractor: MeetingVoiceprintExtracting {
     private weak var services: AppServices?
+    private let workload: SpeakerNamingWorkload
 
-    init(services: AppServices) {
+    init(services: AppServices, workload: SpeakerNamingWorkload) {
         self.services = services
+        self.workload = workload
     }
 
     func extractVoiceprints(
@@ -117,7 +125,8 @@ private final class AppMeetingVoiceprintExtractor: MeetingVoiceprintExtracting {
         }
         guard !ranges.isEmpty else { return [:] }
 
-        let runtime = try await services.acquireDiarizationRuntime()
+        try await services.waitForSpeakerNamingAdmission(workload, kind: .speakerDiarization)
+        let runtime = try await services.acquireDiarizationRuntime(workloadClass: workload.workloadClass)
         defer {
             _ = services.finishDiarizationRuntime(runtime)
             services.scheduleRecordingEnginesRelease()

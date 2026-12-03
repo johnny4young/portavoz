@@ -247,9 +247,10 @@ extension MeetingStore {
         }
     }
 
-    /// Publishes an attributed transcript, advances its revision, completes
-    /// the owned diarization attempt, and optionally creates dependent work
-    /// in one transaction. A changed source revision rejects the whole write.
+    /// Publishes an attributed transcript, advances its revision, owes the
+    /// cast a naming pass, completes the owned diarization attempt, and
+    /// optionally creates dependent work in one transaction. A changed source
+    /// revision rejects the whole write.
     public func completeDiarizationJob(
         _ id: ProcessingJobID,
         owner: String,
@@ -275,6 +276,8 @@ extension MeetingStore {
                 meeting: &meeting,
                 at: timestamp,
                 in: db)
+            try Self.markSpeakerNamingPending(
+                artifact.meetingID, transcriptRevision: meeting.transcriptRevision, at: timestamp, in: db)
             let enqueued = try Self.enqueueFollowUps(
                 followUpRequests, after: record, at: timestamp, in: db)
             let completed = try Self.succeed(&record, at: timestamp, in: db)
@@ -309,12 +312,16 @@ extension MeetingStore {
             let meeting = try Self.liveMeeting(artifact.draft.meetingID, in: db)
             try Self.requireRevision(
                 artifact.sourceTranscriptRevision, for: record, meeting: meeting)
+            try Self.requireSummarySpeakerNames(artifact, job: record, in: db)
             try Self.requireSummaryOwners(artifact.draft, in: db)
             let version = try Self.insertGeneratedSummary(
                 artifact.draft,
                 generationRun: artifact.generationRun,
                 at: timestamp,
                 in: db)
+            try db.execute(
+                sql: "DELETE FROM speakerNamingPending WHERE meetingID = ?",
+                arguments: [artifact.draft.meetingID.rawValue.uuidString])
             let enqueued = try Self.enqueueFollowUps(
                 followUpRequests, after: record, at: timestamp, in: db)
             let completed = try Self.succeed(&record, at: timestamp, in: db)
@@ -571,7 +578,7 @@ extension MeetingStore {
         }
     }
 
-    private static func validateFailure(_ failure: ProcessingJobFailure) throws {
+    static func validateFailure(_ failure: ProcessingJobFailure) throws {
         guard isCanonical(failure.code) else {
             throw StorageError.invalidProcessingJob(
                 "failure code must be canonical and non-empty")
@@ -646,6 +653,22 @@ extension MeetingStore {
         }
     }
 
+    /// Renames keep the transcript revision, so the revision fence alone would
+    /// publish a summary written with names the speakers no longer carry.
+    private static func requireSummarySpeakerNames(
+        _ artifact: SummaryArtifact,
+        job: ProcessingJobRecord,
+        in db: Database
+    ) throws {
+        guard let expected = artifact.speakerNames else { return }
+        guard let core = try Self.fetchMeetingReviewCore(artifact.draft.meetingID, in: db) else {
+            throw StorageError.meetingNotFound(artifact.draft.meetingID)
+        }
+        guard SummaryArtifact.speakerNames(of: core.speakers, in: core.segments) == expected else {
+            throw StorageError.summarySpeakersChanged(try job.job.id)
+        }
+    }
+
     private static func requireSummaryOwners(
         _ draft: SummaryDraft,
         in db: Database
@@ -678,6 +701,7 @@ extension MeetingStore {
                 .filter(Column("meetingID") == current.meetingID)
                 .filter(Column("kind") == request.kind.rawValue)
                 .filter(Column("state") == ProcessingJobState.cancelled.rawValue)
+                .filter(sql: "errorCode IS NULL OR errorCode <> ?", arguments: [summarySpeakersChangedCode])
                 .fetchCount(db) == 0
         }
     }

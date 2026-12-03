@@ -25,39 +25,53 @@ extension MeetingStore {
         expectedDisplayName: String?,
         to newName: String?
     ) async throws -> SpeakerRenameWrite {
+        try await database.write { db in
+            try Self.renameSpeaker(
+                speakerID, in: meetingID, expectedLabel: expectedLabel,
+                expectedDisplayName: expectedDisplayName, to: newName, db: db)
+        }
+    }
+
+    /// The rename's transaction body, shared by writes that must commit with it.
+    static func renameSpeaker(
+        _ speakerID: SpeakerID,
+        in meetingID: MeetingID,
+        expectedLabel: String,
+        expectedDisplayName: String?,
+        to newName: String?,
+        db: Database
+    ) throws -> SpeakerRenameWrite {
         let meetingKey = meetingID.rawValue.uuidString
-        return try await database.write { db in
-            guard try MeetingRecord
-                .filter(Column("id") == meetingKey)
-                .filter(Column("deletedAt") == nil)
-                .fetchCount(db) > 0,
-                var record = try SpeakerRecord.fetchOne(db, key: speakerID.rawValue.uuidString),
-                record.meetingID == meetingKey,
-                record.deletedAt == nil
-            else { return .notFound }
-            let stored = record.displayName.flatMap(PersonAliasNormalizer.displayName)
-            let newKey = newName.flatMap(PersonAliasNormalizer.normalize)
-            if record.label == expectedLabel, let newKey,
-               stored.flatMap(PersonAliasNormalizer.normalize) == newKey {
-                return .renamed(try record.speaker)
-            }
-            guard record.label == expectedLabel,
-                  stored == expectedDisplayName.flatMap(PersonAliasNormalizer.displayName)
-            else { return .changed(try record.speaker) }
-            if let newKey, let clash = try SpeakerRecord
-                .filter(Column("meetingID") == meetingKey)
-                .filter(Column("deletedAt") == nil)
-                .fetchAll(db)
-                .first(where: {
-                    $0.id != record.id && $0.displayName.flatMap(PersonAliasNormalizer.normalize) == newKey
-                }),
-                let clashName = clash.displayName.flatMap(PersonAliasNormalizer.displayName) {
-                return .nameInUse(clashName)
-            }
-            record.displayName = newName
-            record.updatedAt = Date()
-            try record.update(db)
+        guard try MeetingRecord
+            .filter(Column("id") == meetingKey)
+            .filter(Column("deletedAt") == nil)
+            .fetchCount(db) > 0,
+            var record = try SpeakerRecord.fetchOne(db, key: speakerID.rawValue.uuidString),
+            record.meetingID == meetingKey,
+            record.deletedAt == nil
+        else { return .notFound }
+        let stored = record.displayName.flatMap(PersonAliasNormalizer.displayName)
+        let newKey = newName.flatMap(PersonAliasNormalizer.normalize)
+        if record.label == expectedLabel, let newKey,
+           stored.flatMap(PersonAliasNormalizer.normalize) == newKey {
             return .renamed(try record.speaker)
         }
+        guard record.label == expectedLabel,
+              stored == expectedDisplayName.flatMap(PersonAliasNormalizer.displayName)
+        else { return .changed(try record.speaker) }
+        if let newKey, let clash = try SpeakerRecord
+            .filter(Column("meetingID") == meetingKey)
+            .filter(Column("deletedAt") == nil)
+            .fetchAll(db)
+            .first(where: {
+                $0.id != record.id && $0.displayName.flatMap(PersonAliasNormalizer.normalize) == newKey
+            }),
+            let clashName = clash.displayName.flatMap(PersonAliasNormalizer.displayName) {
+            return .nameInUse(clashName)
+        }
+        record.displayName = newName
+        record.updatedAt = Date()
+        try record.update(db)
+        return .renamed(try record.speaker)
     }
 }

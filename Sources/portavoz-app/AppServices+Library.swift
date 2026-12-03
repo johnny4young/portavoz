@@ -212,12 +212,17 @@ extension AppServices: LibraryModelClient {
                 ? []
                 : ((try? voiceGallery.voices().map(\.name)) ?? [])
         }
+        let ownerName = RecordingController.companionOwnerName()
+        let stored = (try? await store.speakerNameProposals(for: meetingID)) ?? []
+        let suggestion = SpeakerNameProposalPolicy.suggested(
+            stored, speakers: speakers, ownerName: ownerName)
+            .first { $0.speakerID == speakerID }?.nameSuggestion
         let candidates = TodaySpeakerRenameCandidates.prioritized(
             calendar: calendarNames,
             remembered: rememberedNames,
-            takenNames: speakers.compactMap(\.displayName),
-            ownerName: RecordingController.companionOwnerName())
-        return TodaySpeakerRenameContext(quote: quote, candidates: candidates)
+            takenNames: speakers.compactMap(\.displayName) + [suggestion?.name].compactMap { $0 },
+            ownerName: ownerName)
+        return TodaySpeakerRenameContext(quote: quote, suggestion: suggestion, candidates: candidates)
     }
 
     func renameLibrarySpeaker(
@@ -238,6 +243,8 @@ extension AppServices: LibraryModelClient {
             Logger(subsystem: "app.portavoz.mac", category: "speaker-rename")
                 .error("Speaker renamed; carrying the name into the summary failed")
         }
+        // A named speaker no longer shows its suggestion, so a leftover row is harmless.
+        try? await store.removeSpeakerNameProposal(meetingID: meetingID, speakerID: speakerID)
         requestSearchReconciliation()
         return result
     }

@@ -146,6 +146,8 @@ extension ArchitectureDependencyTests {
             "Sources/portavoz-app/MeetingDetailModel.swift",
             "Sources/portavoz-app/MeetingDetailModel+Actions.swift",
             "Sources/portavoz-app/MeetingDetailModel+AudioEffects.swift",
+            "Sources/portavoz-app/MeetingDetailModel+SpeakerNames.swift",
+            "Sources/portavoz-app/MeetingDetailSpeakerNames.swift",
             "Sources/portavoz-app/MeetingDetailReviewAccumulator.swift",
             "Sources/portavoz-app/MeetingDetailMetadataSuggestionState.swift",
             "Sources/portavoz-app/MeetingDetailPerformanceTrace.swift",

@@ -40,6 +40,25 @@ final class SuggestMeetingSpeakerNamesTests: XCTestCase {
         XCTAssertEqual(calls.first?.segments.map(\.text), ["Hola, soy Carolina."])
     }
 
+    func testTheNoModelPassReadsTheCalendarButNeverCallsAModel() async throws {
+        let fixture = SpeakerNameFixture()
+        let candidates = SpeakerNameCandidates(names: ["Pedro Gómez"])
+        let proposer = SpeakerNameProposer(proposals: [.init(label: "S1", name: "Carolina")])
+        let useCase = SuggestMeetingSpeakerNames(
+            library: QueryMeetingLibrary(reader: SpeakerNameLibraryReader(detail: fixture.detail)),
+            candidates: candidates,
+            proposer: proposer)
+
+        // Two unnamed voices: the 1:1 rule cannot pick, and no model may guess.
+        let suggestions = try await useCase.execute(.init(meetingID: fixture.meeting.id, allowsModel: false))
+
+        XCTAssertTrue(suggestions.isEmpty)
+        let requestedDates = await candidates.requestedDates
+        let calls = await proposer.calls
+        XCTAssertEqual(requestedDates, [fixture.meeting.startedAt])
+        XCTAssertTrue(calls.isEmpty)
+    }
+
     func testNoUnnamedRemoteSpeakerSkipsCalendarAndGeneration() async throws {
         let fixture = SpeakerNameFixture(allRemoteSpeakersNamed: true)
         let candidates = SpeakerNameCandidates(names: ["Pedro"])

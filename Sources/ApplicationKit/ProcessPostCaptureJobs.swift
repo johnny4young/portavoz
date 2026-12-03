@@ -12,15 +12,16 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         .transcription, .diarization, .summary
     ]
 
-    private let store: any PostCaptureProcessingStore
-    private let audio: any PostCaptureAudioProcessing
-    private let summaries: any PostCaptureSummaryConfiguration
-    private let actions: any PostCaptureCompletionActions
-    private let translation: TranscriptTranslationWorker?
-    private let leaseDuration: TimeInterval
-    private let heartbeatInterval: Duration
-    private let now: @Sendable () -> Date
-    private let onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
+    let store: any PostCaptureProcessingStore
+    let audio: any PostCaptureAudioProcessing
+    let summaries: any PostCaptureSummaryConfiguration
+    let actions: any PostCaptureCompletionActions
+    let translation: TranscriptTranslationWorker?
+    let naming: (any PostCaptureSpeakerNaming)?
+    let leaseDuration: TimeInterval
+    let heartbeatInterval: Duration
+    let now: @Sendable () -> Date
+    let onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
 
     public init(
         store: any PostCaptureProcessingStore,
@@ -28,6 +29,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         summaries: any PostCaptureSummaryConfiguration,
         actions: any PostCaptureCompletionActions,
         translation: TranscriptTranslationWorker? = nil,
+        naming: (any PostCaptureSpeakerNaming)? = nil,
         leaseDuration: TimeInterval = 120,
         heartbeatInterval: Duration = .seconds(30),
         now: @escaping @Sendable () -> Date = { Date() },
@@ -38,6 +40,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         self.summaries = summaries
         self.actions = actions
         self.translation = translation
+        self.naming = naming
         self.leaseDuration = leaseDuration
         self.heartbeatInterval = heartbeatInterval
         self.now = now
@@ -50,6 +53,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         store: any PostCaptureProcessingStore,
         capabilities: Capabilities,
         translation: TranscriptTranslationWorker? = nil,
+        naming: (any PostCaptureSpeakerNaming)? = nil,
         leaseDuration: TimeInterval = 120,
         heartbeatInterval: Duration = .seconds(30),
         now: @escaping @Sendable () -> Date = { Date() },
@@ -63,6 +67,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
             summaries: capabilities,
             actions: capabilities,
             translation: translation,
+            naming: naming,
             leaseDuration: leaseDuration,
             heartbeatInterval: heartbeatInterval,
             now: now,
@@ -75,6 +80,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         var processedJobCount = 0
         var changed = false
         var issues: [PostCaptureProcessingIssue] = []
+        var deferredNaming: Set<MeetingID> = []
         while !Task.isCancelled {
             let job: ProcessingJob?
             do {
@@ -92,7 +98,10 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
             guard let job else { break }
 
             processedJobCount += 1
-            let execution = await execute(job, request: request)
+            let execution = await execute(job, request: request, deferredNaming: deferredNaming)
+            if let deferred = execution.deferredMeeting {
+                deferredNaming.insert(deferred)
+            }
             changed = changed || execution.changed
             if let issue = execution.issue { issues.append(issue) }
             if execution.shouldStop { break }
@@ -108,6 +117,18 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         translation == nil ? Self.supportedKinds : Self.supportedKinds.union([.transcriptTranslation])
     }
 
+    /// Queues the summary of the meeting's current cast at the summary lane's
+    /// background priority; the caller wakes the worker.
+    public func requeueSummary(for meetingID: MeetingID) async throws -> Bool {
+        // A structure deleted since cannot be written again; never fall back to General.
+        if let style = try await store.postCaptureCurrentSummaryStyle(meetingID),
+           await summaries.postCaptureSummaryRecipe(id: style.recipeID) == nil {
+            return false
+        }
+        guard let request = try await currentSummaryRequest(for: meetingID) else { return false }
+        return try await store.requeuePostCaptureSummary(for: meetingID, request: request, at: now())
+    }
+
     public func nextScheduledDate() async throws -> Date? {
         try await store.nextPostCaptureProcessingDate(
             kinds: claimKinds,
@@ -116,41 +137,43 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
 }
 
 private extension ProcessPostCaptureJobs {
+    struct StepExecution {
+        let changed: Bool
+        let issue: PostCaptureProcessingIssue?
+        let shouldStop: Bool
+        var deferredMeeting: MeetingID?
+    }
+
     private func execute(
         _ job: ProcessingJob,
-        request: ProcessPostCaptureJobsRequest
-    ) async -> (
-        changed: Bool,
-        issue: PostCaptureProcessingIssue?,
-        shouldStop: Bool
-    ) {
+        request: ProcessPostCaptureJobsRequest,
+        deferredNaming: Set<MeetingID>
+    ) async -> StepExecution {
         await request.progress(.started(kind: job.kind, attempt: job.attempt))
         let heartbeat = heartbeatTask(for: job, owner: request.owner)
         defer { heartbeat.cancel() }
 
         do {
-            try await executeOwnedJob(job, owner: request.owner)
+            let deferred = try await executeOwnedJob(
+                job, owner: request.owner, deferredNaming: deferredNaming)
             await request.progress(.finished(
                 kind: job.kind,
                 attempt: job.attempt,
                 outcome: .succeeded,
                 durableStateChanged: true))
-            return (true, nil, false)
+            return StepExecution(
+                changed: true, issue: nil, shouldStop: false, deferredMeeting: deferred)
         } catch is CancellationError {
-            let suspension = await suspend(job, owner: request.owner)
-            await request.progress(.finished(
-                kind: job.kind,
-                attempt: job.attempt,
-                outcome: suspension.outcome,
-                durableStateChanged: suspension.changed))
-            return (suspension.changed, suspension.issue, true)
+            return await suspendAfterPause(job, request: request)
+        } catch PostCaptureProcessingError.speakerNamingDeferred {
+            return await suspendAfterPause(job, request: request)
         } catch let error as StorageError where error.isPostCaptureLeaseLoss {
             await request.progress(.finished(
                 kind: job.kind,
                 attempt: job.attempt,
                 outcome: .leaseLost,
                 durableStateChanged: false))
-            return (false, nil, false)
+            return StepExecution(changed: false, issue: nil, shouldStop: false)
         } catch {
             let preservation = await preserveFailure(
                 error,
@@ -161,21 +184,44 @@ private extension ProcessPostCaptureJobs {
                 attempt: job.attempt,
                 outcome: .failed,
                 durableStateChanged: preservation.changed))
-            return (preservation.changed, preservation.issue, false)
+            return StepExecution(
+                changed: preservation.changed, issue: preservation.issue, shouldStop: false)
         }
     }
 
-    private func executeOwnedJob(_ job: ProcessingJob, owner: String) async throws {
+    private func suspendAfterPause(
+        _ job: ProcessingJob,
+        request: ProcessPostCaptureJobsRequest
+    ) async -> StepExecution {
+        let suspension = await suspend(job, owner: request.owner)
+        await request.progress(.finished(
+            kind: job.kind,
+            attempt: job.attempt,
+            outcome: suspension.outcome,
+            durableStateChanged: suspension.changed))
+        return StepExecution(
+            changed: suspension.changed, issue: suspension.issue, shouldStop: true)
+    }
+
+    private func executeOwnedJob(
+        _ job: ProcessingJob,
+        owner: String,
+        deferredNaming: Set<MeetingID>
+    ) async throws -> MeetingID? {
         switch job.kind {
         case .transcription:
             try await processTranscription(job, owner: owner)
+            return nil
         case .diarization:
-            try await processDiarization(job, owner: owner)
+            return try await processDiarization(job, owner: owner)
         case .summary:
-            try await processSummary(job, owner: owner)
+            try await processSummary(
+                job, owner: owner, namingDeferred: deferredNaming.contains(job.meetingID))
+            return nil
         case .transcriptTranslation:
             guard let translation else { throw PostCaptureProcessingError.unsupportedKind(job.kind.rawValue) }
             try await translation.process(job, owner: owner, now: now)
+            return nil
         default:
             throw PostCaptureProcessingError.unsupportedKind(job.kind.rawValue)
         }
@@ -303,7 +349,7 @@ private extension ProcessPostCaptureJobs {
         return TranscriptSegmentOrder.canonical(systemSegments + microphoneSegments)
     }
 
-    private func processDiarization(_ job: ProcessingJob, owner: String) async throws {
+    private func processDiarization(_ job: ProcessingJob, owner: String) async throws -> MeetingID? {
         guard let detail = try await store.postCaptureDetail(job.meetingID) else {
             throw PostCaptureProcessingError.meetingUnavailable
         }
@@ -329,13 +375,10 @@ private extension ProcessPostCaptureJobs {
                 replacement: Self.diarizationJobRequest(fingerprint: fingerprint))
         }
 
-        let turns: [SpeakerTurn]
-        if let systemAsset, Self.isDiarizable(systemAsset) {
-            turns = try await audio.diarizePostCaptureAudio(
-                systemAsset,
-                voiceprint: voiceprint)
+        let turns = if let systemAsset, Self.isDiarizable(systemAsset) {
+            try await audio.diarizePostCaptureAudio(systemAsset, voiceprint: voiceprint)
         } else {
-            turns = []
+            [SpeakerTurn]()
         }
         let attribution = SpeakerAttributor.attribute(
             segments: detail.segments,
@@ -366,15 +409,24 @@ private extension ProcessPostCaptureJobs {
                 segments: segments),
             followUps: followUps,
             at: now())
+        // The cast is settled and durable; names land before the summary job
+        // reads it. A rename supersedes the enqueued summary's fingerprint, and
+        // the summary lane re-admits it against the named cast.
+        let namingDeferred = await naming?.nameSpeakersBeforeSummary(job.meetingID) == true
         if completion.enqueuedJobs.isEmpty {
+            try? await store.clearPostCaptureSpeakerNaming(job.meetingID)
             await actions.runPostMeetingAction(for: job.meetingID)
         }
         await audio.schedulePostCaptureIdleRelease()
+        return completion.enqueuedJobs.isEmpty || !namingDeferred ? nil : job.meetingID
     }
-}
 
-private extension ProcessPostCaptureJobs {
-    private func processSummary(_ job: ProcessingJob, owner: String) async throws {
+    private func processSummary(
+        _ job: ProcessingJob,
+        owner: String,
+        namingDeferred: Bool
+    ) async throws {
+        try await ensureSpeakerNamingSettled(for: job.meetingID, namingDeferred: namingDeferred)
         guard let detail = try await store.postCaptureDetail(job.meetingID) else {
             throw PostCaptureProcessingError.meetingUnavailable
         }
@@ -394,15 +446,11 @@ private extension ProcessPostCaptureJobs {
             providerID: selection.providerID,
             transcriptRevision: detail.meeting.transcriptRevision)
         guard fingerprint == job.inputFingerprint else {
-            // The enqueued fingerprint was predicted from the producing stage's
-            // in-memory material; this one is read from the durable rows the
-            // summary will actually be built from. A mismatch means the
-            // prediction drifted, not that the meeting stopped deserving a
-            // summary — so the replacement is bound to what is durably true.
-            throw PostCaptureProcessingError.inputSuperseded(
-                replacement: Self.summaryJobRequest(fingerprint: fingerprint))
+            throw try await summaryMismatchError(
+                job: job, detail: detail, selection: selection, fingerprint: fingerprint)
         }
 
+        let hadSummary = (try? await store.postCaptureCurrentSummaryStyle(job.meetingID)) != nil
         let attempt = PostCaptureSummaryGenerationAttempt(
             job: job,
             request: request,
@@ -424,72 +472,22 @@ private extension ProcessPostCaptureJobs {
                     generationRun: attempt.finish(
                         outcome: .succeeded,
                         draft: generated,
-                        at: now())),
+                        at: now()),
+                    speakerNames: SummaryArtifact.speakerNames(
+                        of: detail.speakers, in: detail.segments)),
                 at: now())
         } catch {
-            await recordSummaryFailure(error, draft: draft, attempt: attempt, detail: request.detail)
-            throw error
+            let failure = await renamedSpeakersFailure(error, job: job) ?? error
+            await recordSummaryFailure(failure, draft: draft, attempt: attempt, detail: request.detail)
+            throw failure
         }
-        await actions.runPostMeetingAction(for: job.meetingID)
-    }
-
-    private func recordSummaryFailure(
-        _ error: any Error,
-        draft: SummaryDraft?,
-        attempt: PostCaptureSummaryGenerationAttempt,
-        detail: SummaryDetail
-    ) async {
-        let finishedAt = now()
-        // A publish failure after generation is storage, not a summary failure.
-        let category = draft == nil ? SummaryGenerationFailureCategory.classify(error) : nil
-        let outcome: GenerationRunOutcome = error.isCancelledPostCaptureAttempt
-            || category == .cancelled
-            ? .cancelled
-            : .failed
-        if let category {
-            onSummaryFailure?(attempt.failureEvent(detail: detail, category: category, at: finishedAt))
+        if !hadSummary {
+            await actions.runPostMeetingAction(for: job.meetingID)
         }
-        try? await store.savePostCaptureGenerationRun(attempt.finish(
-            outcome: outcome,
-            draft: draft,
-            failureCategory: category,
-            at: finishedAt))
     }
+}
 
-    private func summaryFollowUp(
-        meeting: Meeting,
-        segments: [TranscriptSegment],
-        speakers: [Speaker],
-        spokenLanguage: String?,
-        transcriptRevision: Int
-    ) async throws -> [ProcessingJobRequest] {
-        guard let selection = await summaries.postCaptureSummaryProvider() else {
-            return []
-        }
-        let request = try await summaryRequest(
-            meeting: meeting,
-            segments: segments,
-            speakers: speakers,
-            spokenLanguage: spokenLanguage)
-        return [Self.summaryJobRequest(
-            fingerprint: SummaryOperationFingerprint.compute(
-                request: request,
-                providerID: selection.providerID,
-                transcriptRevision: transcriptRevision))]
-    }
-
-    static func summaryJobRequest(fingerprint: String) -> ProcessingJobRequest {
-        ProcessingJobRequest(
-            kind: .summary,
-            inputFingerprint: fingerprint,
-            priority: 10,
-            maxAttempts: 3)
-    }
-
-    /// Priorities match the enqueue factories these replacements stand in for
-    /// (`InitialTranscriptionOperationFingerprint.request`,
-    /// `DiarizationOperationFingerprint.request`), so a re-admitted attempt
-    /// drains in the same order the original would have.
+private extension ProcessPostCaptureJobs {
     static func transcriptionJobRequest(fingerprint: String) -> ProcessingJobRequest {
         ProcessingJobRequest(
             kind: .transcription,
@@ -506,37 +504,18 @@ private extension ProcessPostCaptureJobs {
             maxAttempts: 3)
     }
 
-    private func summaryRequest(
-        meeting: Meeting,
-        segments: [TranscriptSegment],
-        speakers: [Speaker],
-        spokenLanguage: String?
-    ) async throws -> SummaryRequest {
-        let preferences = await summaries.postCaptureSummaryPreferences(
-            spokenLanguage: spokenLanguage)
-        return SummaryRequest(
-            meetingID: meeting.id,
-            segments: segments,
-            speakers: speakers,
-            recipe: .general,
-            targetLanguage: preferences.outputLanguage,
-            glossary: preferences.vocabulary,
-            contextItems: try await store.postCaptureContextItems(meeting.id),
-            detail: preferences.detail,
-            meetingDate: meeting.startedAt)
-    }
-}
-
-private extension ProcessPostCaptureJobs {
     private func preserveFailure(
         _ error: Error,
         for job: ProcessingJob,
         owner: String
     ) async -> (changed: Bool, issue: PostCaptureProcessingIssue?) {
         do {
-            var shouldRunPostMeetingAction = false
             let timestamp = now()
-            if error.isSupersededPostCaptureInput {
+            let shouldRunPostMeetingAction: Bool
+            if let namedOutcome = try await preserveSpeakerNameSupersession(
+                error, for: job, owner: owner, at: timestamp) {
+                shouldRunPostMeetingAction = namedOutcome
+            } else if error.isSupersededPostCaptureInput {
                 let replacements = error.supersededPostCaptureReplacements
                 let cancellation = try await store.cancelPostCaptureJob(
                     job.id,
@@ -557,6 +536,7 @@ private extension ProcessPostCaptureJobs {
                     reason: ProcessingJobFailure(code: permanent.code, message: permanent.localizedDescription),
                     enqueue: [],
                     at: timestamp)
+                shouldRunPostMeetingAction = false
             } else if job.kind == .summary, job.attempt >= job.maxAttempts {
                 _ = try await store.cancelPostCaptureJob(
                     job.id,
@@ -576,8 +556,10 @@ private extension ProcessPostCaptureJobs {
                         message: error.localizedDescription),
                     retryAt: Self.retryDate(after: job.attempt, from: timestamp),
                     at: timestamp)
+                shouldRunPostMeetingAction = false
             }
-            if shouldRunPostMeetingAction {
+            if shouldRunPostMeetingAction,
+               (try? await store.postCaptureCurrentSummaryStyle(job.meetingID)) == nil {
                 await actions.runPostMeetingAction(for: job.meetingID)
             }
             return (true, nil)
@@ -657,7 +639,7 @@ private extension ProcessPostCaptureJobs {
     }
 }
 
-private extension Error {
+internal extension Error {
     var isCancelledPostCaptureAttempt: Bool {
         self is CancellationError
             || isSupersededPostCaptureInput
@@ -667,7 +649,7 @@ private extension Error {
     var isSupersededPostCaptureInput: Bool {
         if let worker = self as? PostCaptureProcessingError {
             switch worker {
-            case .inputSuperseded: return true
+            case .inputSuperseded, .initialSpeakersNamed, .speakerNamesChanged: return true
             default: break
             }
         }

@@ -126,17 +126,38 @@ public struct SummaryArtifact: Sendable {
     public let sourceTranscriptRevision: Int
     public let draft: SummaryDraft
     public let generationRun: GenerationRun
+    /// The names the summary was written with; publication is refused when the
+    /// live cast shows others. Nil publishes without that fence.
+    public let speakerNames: [SpeakerID: String]?
 
     public init(
         inputFingerprint: String,
         sourceTranscriptRevision: Int,
         draft: SummaryDraft,
-        generationRun: GenerationRun
+        generationRun: GenerationRun,
+        speakerNames: [SpeakerID: String]? = nil
     ) {
         self.inputFingerprint = inputFingerprint
         self.sourceTranscriptRevision = sourceTranscriptRevision
         self.draft = draft
         self.generationRun = generationRun
+        self.speakerNames = speakerNames
+    }
+
+    /// What each live speaker is shown as, the way the summary prompt names them.
+    public static func speakerNames(of speakers: [Speaker]) -> [SpeakerID: String] {
+        Dictionary(
+            speakers.map { ($0.id, $0.displayName.flatMap(PersonAliasNormalizer.displayName) ?? $0.label) },
+            uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Scoped to speakers who actually speak in the lexical transcript lines.
+    public static func speakerNames(
+        of speakers: [Speaker],
+        in segments: [TranscriptSegment]
+    ) -> [SpeakerID: String] {
+        let spoken = Set(TranscriptContentPolicy.retainLexicalSegments(segments).compactMap(\.speakerID))
+        return speakerNames(of: speakers.filter { spoken.contains($0.id) })
     }
 }
 

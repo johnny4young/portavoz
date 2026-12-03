@@ -812,83 +812,6 @@ final class MeetingDetailModelTests: XCTestCase {
         XCTAssertTrue(model.state.voiceSuggestions.isEmpty)
     }
 
-    func testAConfidentVoiceMatchNamesTheSpeakerAndUndoClearsIt() async {
-        let fixture = MeetingDetailModelFixture()
-        let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
-        client.voiceSuggestionsResult = [
-            MeetingVoiceSuggestion(speakerLabel: "S1", name: "Ana", distance: 0.2, speechSeconds: 12),
-        ]
-        let model = MeetingDetailModel(meetingID: fixture.meeting.id, client: client)
-        await model.observe()
-
-        await model.send(.loadVoiceSuggestions)
-        XCTAssertEqual(model.state.autoAssignedVoices.map(\.name), ["Ana"])
-        XCTAssertTrue(model.state.voiceSuggestions.isEmpty)
-        XCTAssertEqual(client.summaryRenames, [["S1", "Ana"]])
-        client.updates = [.core(fixture.core)]
-        await model.observe()
-        XCTAssertEqual(model.state.autoAssignedVoices.map(\.name), ["Ana"], "the projection confirms the name")
-
-        await model.send(.undoVoiceAutoAssign(speakerLabel: "S1"))
-        client.updates = [.core(fixture.unnamedCore)]
-        await model.observe()
-        await model.send(.loadVoiceSuggestions)
-
-        XCTAssertTrue(model.state.autoAssignedVoices.isEmpty)
-        XCTAssertTrue(model.state.voiceSuggestions.isEmpty, "an undone match is not offered again")
-        XCTAssertEqual(client.calls.filter { if case .renameSpeaker = $0 { true } else { false } }, [
-            .renameSpeaker("Ana"), .renameSpeaker(nil),
-        ])
-        XCTAssertEqual(client.summaryRenames, [["S1", "Ana"], ["Ana", "S1"]])
-    }
-
-    func testANewerRevisionCancellingTheLoadDoesNotLoseTheVoiceMatch() async {
-        let fixture = MeetingDetailModelFixture()
-        let client = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
-        client.voiceSuggestionsResult = [
-            MeetingVoiceSuggestion(speakerLabel: "S1", name: "Ana", distance: 0.2, speechSeconds: 12),
-        ]
-        let model = MeetingDetailModel(meetingID: fixture.meeting.id, client: client)
-        await model.observe()
-
-        let load = Task { await model.send(.loadVoiceSuggestions) }
-        load.cancel()
-        _ = await load.value
-
-        XCTAssertEqual(model.state.autoAssignedVoices.map(\.name), ["Ana"])
-        XCTAssertEqual(client.summaryRenames, [["S1", "Ana"]])
-    }
-
-    func testVoiceMatchesBelowTheBarOrBeforeTheMeetingSettlesStayChips() async {
-        let fixture = MeetingDetailModelFixture()
-        var processing = fixture.meeting
-        processing.lifecycleState = .processing
-        let weak = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
-        weak.voiceSuggestionsResult = [
-            MeetingVoiceSuggestion(speakerLabel: "S1", name: "Ana", distance: 0.2, speechSeconds: 4),
-        ]
-        let early = MeetingDetailModelClientFake(updates: [.core(MeetingReviewCore(
-            meeting: processing, speakers: [fixture.unnamedSpeaker], segments: [fixture.segment]))])
-        early.voiceSuggestionsResult = [
-            MeetingVoiceSuggestion(speakerLabel: "S1", name: "Ana", distance: 0.2, speechSeconds: 12),
-        ]
-        let failing = MeetingDetailModelClientFake(updates: [.core(fixture.unnamedCore)])
-        failing.voiceSuggestionsResult = early.voiceSuggestionsResult
-        failing.failures = [.renameSpeaker]
-
-        for client in [weak, early, failing] {
-            let model = MeetingDetailModel(meetingID: fixture.meeting.id, client: client)
-            await model.observe()
-            await model.send(.loadVoiceSuggestions)
-
-            XCTAssertEqual(model.state.voiceSuggestions.map(\.name), ["Ana"])
-            XCTAssertTrue(model.state.autoAssignedVoices.isEmpty)
-            XCTAssertNil(model.state.lastActionError)
-        }
-        XCTAssertFalse(weak.calls.contains(.renameSpeaker("Ana")))
-        XCTAssertFalse(early.calls.contains(.renameSpeaker("Ana")))
-    }
-
     func testVoiceMergeLifecycleClearsFoldedTargetsRetriesAfterCancellationAndSkipsZeroReindex() async {
         let meetingID = MeetingID()
         let meeting = Meeting(id: meetingID, title: "Sync", startedAt: Date(timeIntervalSince1970: 0))
@@ -955,7 +878,7 @@ final class MeetingDetailModelTests: XCTestCase {
         await model.send(.loadVoiceSuggestions)
         await model.send(.loadMetadataSuggestions)
 
-        model.dismissNameSuggestion(label: "S1")
+        await model.dismissNameSuggestion(label: "S1")
         model.dismissVoiceSuggestion(speakerLabel: "S2")
         model.dismissSuggestedTitle()
         model.dismissSuggestedRecipe()
@@ -1328,7 +1251,7 @@ final class MeetingDetailModelTests: XCTestCase {
     }
 }
 
-private struct MeetingDetailModelFixture {
+struct MeetingDetailModelFixture {
     let meeting: Meeting
     let speaker: Speaker
     let segment: TranscriptSegment
@@ -1375,6 +1298,18 @@ private struct MeetingDetailModelFixture {
         MeetingReviewCore(meeting: meeting, speakers: [unnamedSpeaker], segments: [segment])
     }
 
+    func proposal(
+        name: String,
+        source: SpeakerNameSource,
+        state: SpeakerNameProposalState,
+        evidence: String? = nil
+    ) -> SpeakerNameProposal {
+        SpeakerNameProposal(
+            meetingID: meeting.id, speakerID: speaker.id, speakerLabel: speaker.label, name: name,
+            source: source, evidence: evidence ?? name, state: state,
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
     var summary: MeetingReviewSummary {
         MeetingReviewSummary(
             draft: SummaryDraft(
@@ -1407,7 +1342,7 @@ private struct MeetingDetailModelFixture {
 }
 
 @MainActor
-private final class MeetingDetailModelClientFake: MeetingDetailModelClient {
+final class MeetingDetailModelClientFake: MeetingDetailModelClient {
     var updates: [MeetingReviewUpdate]
     var calls: [MeetingDetailModelCall] = []
     var failures: Set<MeetingDetailModelFailure> = []
@@ -1454,6 +1389,15 @@ private final class MeetingDetailModelClientFake: MeetingDetailModelClient {
     var voiceSuggestionsResult: [MeetingVoiceSuggestion] = [
         MeetingVoiceSuggestion(speakerLabel: "S1", name: "Ana", distance: 0),
     ]
+    var deterministicNameSuggestionsResult: [MeetingNameSuggestion] = []
+    var deterministicNameSuggestionReads = 0
+    var speakerNameProposalsResult: [SpeakerNameProposal] = []
+    var resolvedAutomaticNames: [ResolveAutomaticSpeakerNameRequest] = []
+    var resolveAutomaticNameError: (any Error)?
+    var resolveAutomaticNameHold: (@MainActor () async -> Void)?
+    var resolveAutomaticNameOutcome: SpeakerRenameSummaryOutcome = .unchanged
+    var declinedProposals: [SpeakerID] = []
+    var removedProposals: [SpeakerID] = []
     var voiceMergeSuggestionsResult: [MeetingVoiceMergeSuggestion] = []
     var voiceMergeCancellationsRemaining = 0
     var mergeVoicesResult = 1
@@ -1715,6 +1659,32 @@ private final class MeetingDetailModelClientFake: MeetingDetailModelClient {
         try fail(.loadVoiceSuggestions)
         try Task.checkCancellation()
         return voiceSuggestionsResult
+    }
+
+    func meetingDetailDeterministicNameSuggestions(_ meetingID: MeetingID) throws -> [MeetingNameSuggestion] {
+        deterministicNameSuggestionReads += 1
+        return deterministicNameSuggestionsResult
+    }
+
+    func meetingDetailSpeakerNameProposals(_ meetingID: MeetingID) throws -> [SpeakerNameProposal] {
+        speakerNameProposalsResult
+    }
+
+    func resolveMeetingDetailAutomaticSpeakerName(
+        _ request: ResolveAutomaticSpeakerNameRequest
+    ) async throws -> SpeakerRenameSummaryOutcome {
+        resolvedAutomaticNames.append(request)
+        await resolveAutomaticNameHold?()
+        if let resolveAutomaticNameError { throw resolveAutomaticNameError }
+        return resolveAutomaticNameOutcome
+    }
+
+    func declineMeetingDetailSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) throws {
+        declinedProposals.append(speakerID)
+    }
+
+    func removeMeetingDetailSpeakerNameProposal(meetingID: MeetingID, speakerID: SpeakerID) throws {
+        removedProposals.append(speakerID)
     }
 
     func meetingDetailVoiceMergeSuggestions(
@@ -2217,7 +2187,7 @@ private struct DenyAudioCompression: MeetingAudioCompressionChecking {
     func canCompressMeetingAudio(relativeAudioDirectory: String) -> Bool { false }
 }
 
-private enum MeetingDetailModelFailure: String, CaseIterable, Error, LocalizedError {
+enum MeetingDetailModelFailure: String, CaseIterable, Error, LocalizedError {
     case renameMeeting
     case renameSpeaker
     case correctTranscript
@@ -2245,7 +2215,7 @@ private enum MeetingDetailModelFailure: String, CaseIterable, Error, LocalizedEr
     var errorDescription: String? { "meeting-detail-model-\(rawValue)" }
 }
 
-private enum MeetingDetailModelCall: Equatable {
+enum MeetingDetailModelCall: Equatable {
     case observe(MeetingID)
     case renameMeeting(String)
     case renameSpeaker(String?)

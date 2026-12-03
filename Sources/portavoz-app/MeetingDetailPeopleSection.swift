@@ -10,8 +10,9 @@ struct MeetingDetailRememberOffer {
 
 struct MeetingDetailPeopleValues {
     let nameSuggestions: [MeetingNameSuggestion]
-    /// Voice matches with no visible line to sit beside.
-    let unplacedVoiceMatches: [MeetingVoiceSuggestion]
+    /// Automatic names with no visible line to sit beside.
+    let unplacedAutomaticNames: [SpeakerNameProposal]
+    let resolvingAutomaticNames: Set<SpeakerID>
     let personOffer: MeetingDetailRememberOffer?
     let voiceOffer: MeetingDetailRememberOffer?
 
@@ -26,7 +27,7 @@ struct MeetingDetailPeopleValues {
 
     var count: Int {
         nameSuggestions.count + (personOffer == nil ? 0 : 1) + (voiceOffer == nil ? 0 : 1)
-            + unplacedVoiceMatches.count
+            + unplacedAutomaticNames.count
     }
 
     var isEmpty: Bool { count < 1 }
@@ -35,12 +36,24 @@ struct MeetingDetailPeopleValues {
 struct MeetingDetailPeopleActions {
     let acceptNameSuggestion: @MainActor (MeetingNameSuggestion) -> Void
     let dismissNameSuggestion: @MainActor (String) -> Void
-    let undoVoiceAutoAssign: @MainActor (MeetingVoiceSuggestion) -> Void
-    let keepVoiceAutoAssign: @MainActor (MeetingVoiceSuggestion) -> Void
+    let undoAutomaticName: @MainActor (SpeakerNameProposal) -> Void
+    let keepAutomaticName: @MainActor (SpeakerNameProposal) -> Void
     let acceptPersonOffer: @MainActor () -> Void
     let dismissPersonOffer: @MainActor () -> Void
     let acceptVoiceOffer: @MainActor () -> Void
     let dismissVoiceOffer: @MainActor () -> Void
+}
+
+/// Tooltip for a suggested name: the line or invitee it was verified against.
+enum MeetingNameSuggestionEvidenceText {
+    static func help(_ evidence: MeetingNameSuggestionEvidence) -> String {
+        switch evidence {
+        case .transcript(let quote):
+            L10n.format("Transcript: “%@”", quote)
+        case .calendarCandidate(let candidate):
+            L10n.format("Calendar candidate: %@", candidate)
+        }
+    }
 }
 
 private struct MeetingDetailRememberOfferPresentation {
@@ -52,15 +65,15 @@ private struct MeetingDetailRememberOfferPresentation {
     let help: String
 }
 
-/// Who spoke, still to confirm: suggested names, voice matches without a line,
-/// and the offers to remember a person or a voice. Nothing changes on its own.
+/// Who spoke, still to confirm: suggested names, names applied without a tap
+/// that still offer Undo, and the offers to remember a person or a voice.
 struct MeetingDetailPeopleSection: View {
     let values: MeetingDetailPeopleValues
     let actions: MeetingDetailPeopleActions
 
     var body: some View {
         FlowLayout(spacing: 8, rowSpacing: 8) {
-            autoAssignedVoiceChips
+            automaticNameChips
             nameSuggestionChips
             rememberPersonOffer
             rememberVoiceOffer
@@ -85,29 +98,25 @@ struct MeetingDetailPeopleSection: View {
     }
 
     @ViewBuilder
-    private var autoAssignedVoiceChips: some View {
-        ForEach(values.unplacedVoiceMatches, id: \.speakerLabel) { voice in
+    private var automaticNameChips: some View {
+        ForEach(values.unplacedAutomaticNames, id: \.speakerLabel) { name in
             UndoableAppliedChip(
-                kind: .voice,
-                text: L10n.format("%@ · by voice", voice.name),
-                undoAccessibilityIdentifier: "detail-voice-auto-undo-\(voice.speakerLabel)",
+                kind: AutomaticSpeakerNamePresentation.chipKind(name),
+                text: AutomaticSpeakerNamePresentation.chipText(name),
+                undoAccessibilityIdentifier: AutomaticSpeakerNamePresentation.undoIdentifier(name),
                 keepAccessibilityLabel: L10n.text("Keep name"),
-                keepAccessibilityIdentifier: "detail-voice-auto-keep-\(voice.speakerLabel)",
-                undo: { actions.undoVoiceAutoAssign(voice) },
-                keep: { actions.keepVoiceAutoAssign(voice) })
-            .help(L10n.format("Matches “%@” from your remembered voices", voice.name))
+                keepAccessibilityIdentifier: AutomaticSpeakerNamePresentation.keepIdentifier(name),
+                isBusy: values.resolvingAutomaticNames.contains(name.speakerID),
+                undo: { actions.undoAutomaticName(name) },
+                keep: { actions.keepAutomaticName(name) })
+            .help(AutomaticSpeakerNamePresentation.help(name))
             .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("detail-voice-auto-\(voice.speakerLabel)")
+            .accessibilityIdentifier(AutomaticSpeakerNamePresentation.identifier(name))
         }
     }
 
     private func nameSuggestionHelp(_ suggestion: MeetingNameSuggestion) -> String {
-        switch suggestion.evidence {
-        case .transcript(let quote):
-            L10n.format("Transcript: “%@”", quote)
-        case .calendarCandidate(let candidate):
-            L10n.format("Calendar candidate: %@", candidate)
-        }
+        MeetingNameSuggestionEvidenceText.help(suggestion.evidence)
     }
 
     @ViewBuilder

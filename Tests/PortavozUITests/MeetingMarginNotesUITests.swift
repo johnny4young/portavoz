@@ -136,9 +136,9 @@ final class MeetingMarginNotesUITests: PortavozUITestCase {
 
     @MainActor
     func testNarrowMarginTabsSitBetweenMaterialAndTranscript() throws {
-        // Without the commitment seed, whose canonical person keeps Ana from a voice match.
+        // Without the commitment seed, whose canonical person would own the named voice.
         let app = try launchOnSeededMeeting(
-            "-seed-narrow-window", "-seed-voice-match", "-AppleInterfaceStyle", "Light", commitments: false)
+            "-seed-narrow-window", "-seed-auto-named-speaker", "-AppleInterfaceStyle", "Light", commitments: false)
         defer { finishUITestApplication(app) }
 
         let rail = app.control(withIdentifier: "detail-secondary-rail")
@@ -157,7 +157,7 @@ final class MeetingMarginNotesUITests: PortavozUITestCase {
 
         XCTAssertTrue(app.revealMeetingDetailSection(.transcript))
         let voice = app.control(withIdentifier: "detail-voice-auto-S1")
-        XCTAssertTrue(voice.waitForExistenceFast(timeout: 20), "a voice match becomes a card at that voice's first line")
+        XCTAssertTrue(voice.waitForExistenceFast(timeout: 20), "a name applied after capture becomes a card at that voice's first line")
         XCTAssertTrue(voice.revealVertically(
             in: app.control(withIdentifier: "detail-page-scroll"), maxScrolls: 12, maximumStep: 600))
         let line = app.transcriptLine("El rollout del modelo queda para el viernes.")

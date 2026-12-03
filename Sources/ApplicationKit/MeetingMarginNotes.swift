@@ -1,8 +1,8 @@
 import Foundation
 import PortavozCore
 
-/// A decision, commitment, note or voice match placed beside the transcript
-/// row it belongs to.
+/// A decision, commitment, note or automatic name placed beside the
+/// transcript row it belongs to.
 public struct MeetingMarginNote: Sendable, Identifiable {
     public enum Kind: Sendable {
         case decision(SummaryDecisionEvidence, statement: String)
@@ -10,7 +10,7 @@ public struct MeetingMarginNote: Sendable, Identifiable {
         /// Something you wrote while recording, beside the line playing then.
         case note(ContextItem)
         /// A voice named without a tap, beside that voice's first line.
-        case voice(MeetingVoiceSuggestion)
+        case automaticName(SpeakerNameProposal)
     }
 
     public struct Commitment: Sendable {
@@ -30,7 +30,7 @@ public struct MeetingMarginNote: Sendable, Identifiable {
         case .decision(let evidence, _): "decision-\(evidence.id.rawValue.uuidString)"
         case .commitment(let commitment): "commitment-\(commitment.item.id.uuidString)"
         case .note(let item): "note-\(item.id.uuidString)"
-        case .voice(let match): "voice-\(match.speakerLabel)"
+        case .automaticName(let name): "voice-\(name.speakerLabel)"
         }
     }
 }
@@ -96,13 +96,13 @@ public struct MeetingMarginNotes: Sendable {
         })
     }
 
-    /// Adds each voice match beside the first line its speaker said, in one
-    /// pass over the rows, and returns the matches with no shown line.
-    public func addingVoiceMatches(
-        _ matches: [MeetingVoiceSuggestion],
+    /// Adds each automatic name beside the first line its speaker said, in one
+    /// pass over the rows, and returns the names with no shown line.
+    public func addingAutomaticNames(
+        _ matches: [SpeakerNameProposal],
         speakers: [Speaker],
         in content: MeetingTranscriptContent
-    ) -> (notes: MeetingMarginNotes, unplaced: [MeetingVoiceSuggestion]) {
+    ) -> (notes: MeetingMarginNotes, unplaced: [SpeakerNameProposal]) {
         guard !matches.isEmpty else { return (self, []) }
         let labels = Set(matches.map(\.speakerLabel))
         var pending = Dictionary(
@@ -114,13 +114,13 @@ public struct MeetingMarginNotes: Sendable {
             firstRowByLabel[label] = row.id
         }
         var byRow = byRow
-        var unplaced: [MeetingVoiceSuggestion] = []
+        var unplaced: [SpeakerNameProposal] = []
         for match in matches {
             guard let rowID = firstRowByLabel[match.speakerLabel] else {
                 unplaced.append(match)
                 continue
             }
-            byRow[rowID, default: []].append(MeetingMarginNote(rowID: rowID, kind: .voice(match)))
+            byRow[rowID, default: []].append(MeetingMarginNote(rowID: rowID, kind: .automaticName(match)))
         }
         return (MeetingMarginNotes(byRow: byRow), unplaced)
     }

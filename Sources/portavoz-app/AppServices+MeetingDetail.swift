@@ -66,6 +66,46 @@ extension AppServices: MeetingDetailModelClient {
         try await store.save([speaker])
     }
 
+    func meetingDetailSpeakerNameProposals(
+        _ meetingID: MeetingID
+    ) async throws -> [SpeakerNameProposal] {
+        let proposals = try await store.speakerNameProposals(for: meetingID)
+        let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
+        let ownerKey = RecordingController.companionOwnerName().flatMap(PersonAliasNormalizer.normalize)
+        return proposals.filter { proposal in
+            guard !SpeakerNameProposalPolicy.isDeclined(proposal.name, in: declined) else { return false }
+            if proposal.state == .suggested, let ownerKey {
+                return PersonAliasNormalizer.normalize(proposal.name) != ownerKey
+            }
+            return true
+        }
+    }
+
+    func resolveMeetingDetailAutomaticSpeakerName(
+        _ request: ResolveAutomaticSpeakerNameRequest
+    ) async throws -> SpeakerRenameSummaryOutcome {
+        try await ResolveAutomaticSpeakerName.local(
+            store: store,
+            candidates: automaticNameCandidates,
+            regeneration: AppSummaryRegeneration(services: self),
+            ownerName: { @MainActor in RecordingController.companionOwnerName() }
+        ).execute(request)
+    }
+
+    func declineMeetingDetailSpeakerNameProposal(
+        meetingID: MeetingID,
+        speakerID: SpeakerID
+    ) async throws {
+        try await store.declineSpeakerNameProposal(meetingID: meetingID, speakerID: speakerID)
+    }
+
+    func removeMeetingDetailSpeakerNameProposal(
+        meetingID: MeetingID,
+        speakerID: SpeakerID
+    ) async throws {
+        try await store.removeSpeakerNameProposal(meetingID: meetingID, speakerID: speakerID)
+    }
+
     func applyMeetingDetailSpeakerRenameToSummary(
         meetingID: MeetingID, from oldName: String, to newName: String
     ) async throws -> Int? {

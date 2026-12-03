@@ -3,12 +3,14 @@ import Foundation
 import PortavozCore
 
 extension AppServices {
-    /// Today's opt-in fixtures: the brief's previous occurrence and today's meetings.
+    /// Today's opt-in fixtures: the brief's previous occurrence, today's meetings and stored names.
     func seedTodayFixturesIfRequested(demoMeetingID: MeetingID) async {
         await seedPreviousBriefOccurrenceIfRequested()
         await seedTodayVoicesIfRequested()
         await seedPickUpPositionIfRequested(meetingID: demoMeetingID)
         await seedUnnamedTodoIfRequested(meetingID: demoMeetingID)
+        // After the unnamed-todo seed, so a stored suggestion lands on its unnamed `S1`.
+        await seedSpeakerNameProposalsIfRequested(meetingID: demoMeetingID)
     }
 
     /// `-seed-unnamed-todo`: leaves the demo meeting's remote speaker unnamed (`S1`)

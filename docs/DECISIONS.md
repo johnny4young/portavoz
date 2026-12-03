@@ -22260,6 +22260,10 @@ change that adds journeys raises it in the same commit.
 
 ## D611 — A clear voice match names the speaker, with one Undo
 
+> **Superseded by D694 (2 Dec 2026).** Opening a meeting no longer names a
+> speaker by voice; clear matches are applied after capture, before the
+> summary, and voice matches on an opened meeting are chips.
+
 D105 kept every remembered-voice match a chip the user had to tap. Remembered
 voices exist only because the user asked for them, so tapping an unmistakable
 match each time is busywork. A match now names the speaker without a tap
@@ -24274,3 +24278,60 @@ release build itself and on `scripts/verify-app-payload.sh` checking the
 distributed app. Release hosts need the Metal Toolchain. A
 new model architecture adds its precompiled kernel families to
 `REQUIRED_KERNELS`. `scripts/mlx_metallib.test.mjs` runs in repository hygiene.
+
+## D694 — Speakers are named before the summary, and the rest are suggested
+
+D611 named a speaker by voice only when Meeting Detail was opened, so the
+summary written after capture still said "S1". Naming now runs inside
+post-capture processing, right after diarization publishes the cast and before
+the summary job reads it. `NameSpeakersBeforeSummary` applies only
+deterministic evidence: a remembered voice that clears the D611 bar, or the
+calendar one-to-one rule (exactly one matched event, exactly one invitee left
+after removing the owner and names already taken, and exactly one unnamed
+remote voice). Names go through `applyAutomaticSpeakerName`, never overwrite a name
+the user set, and are recorded with their source so Meeting Detail can show
+"Name · from your calendar" or "Name · by voice" with Undo and Keep. A rename
+changes the predicted summary fingerprint, so the enqueued summary is cancelled
+with `MeetingStore.summarySpeakersChangedCode` (preserving the generic one-slot
+supersession budget) and re-admitted against the named cast; the pass runs even
+without a summary engine, before the post-meeting action.
+
+Publishing a diarization writes a "naming pending" marker in the same
+transaction, and a finished pass (or a completed summary) deletes it. The summary job resumes a pass
+only while that marker exists, so a quit or crash before the summary still
+names the cast, while a meeting diarized before this feature, which has no
+marker, is never named by a retried summary and gets chips only. A pass whose
+voice or model step the resource governor held back past its deadline (a
+back-to-back capture) keeps the marker and suspends the summary job until
+capture ends; after three such passes it settles and the rest stay chips.
+
+A summary written with names that changed meanwhile is replaced by the current
+cast's, which may revive a job an earlier cast already ran; that bypasses the
+fingerprint guard's one replacement per kind. Name-driven readmissions are
+therefore capped at three per meeting. Past the cap the renamed job ends
+without a replacement, like an exhausted optional summary, and an Undo rewrites
+the summary text instead of queueing it.
+
+When unnamed remote voices remain, the selected engine proposes names from the
+transcript within a time budget. The pass is post-capture batch work: it runs
+at background priority and waits for the resource governor, so it never
+competes with a live capture or with a person waiting on Suggest names. Those proposals are stored per meeting and
+shown as chips in Meeting Detail and as the first choice in Today's rename
+popover, but they are never applied without a tap. Every step has a deadline
+and fails soft: a locked gallery, a missing calendar grant (automatic passes
+never prompt), a slow model or a write failure is logged without content (D76)
+and never fails the summary. A deadline cancels the step, but a synchronous
+calendar read or one voice's extraction finishes before the pass moves on, so
+the summary can wait a little past it. The voice deadline grows with the
+number of unnamed voices, up to two minutes, rather than reusing diarization
+embeddings, which are not kept.
+
+Undo restores the label in the transcript and the summary, and declines the
+name for the meeting so automation never applies or suggests it again, even
+for a speaker that re-diarization mints later. The summary text is only
+rewritten where the name stands alone; a name that is part of a longer name in
+the meeting queues the summary again instead. Stored rows are checked against the current cast whenever they are
+read: a renamed, relabeled or removed speaker drops its Undo or suggestion.
+Opening an older meeting with unnamed voices and nothing stored runs the
+no-model voice and calendar step once, as chips only. This supersedes D611's
+open-time automatic naming; voice matches on an opened meeting are now chips.

@@ -6,10 +6,13 @@ import StorageKit
 /// old name is replaced only as a whole word, so "Ana" never touches "Anabel".
 public enum SummarySpeakerRename {
     /// The summary with fresh row identities, or nil when the name does not appear.
+    /// An occurrence inside one of `longerNames` is left alone: undoing "Mary"
+    /// keeps "Anna Mary" but still replaces "Thanks Mary".
     public static func renamed(
         _ draft: SummaryDraft,
         from oldName: String,
-        to newName: String
+        to newName: String,
+        sparing longerNames: [String] = []
     ) -> SummaryDraft? {
         let old = oldName.trimmingCharacters(in: .whitespacesAndNewlines)
         let new = newName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -19,12 +22,22 @@ public enum SummarySpeakerRename {
                     + NSRegularExpression.escapedPattern(for: old)
                     + "(?![\\p{L}\\p{N}_])")
         else { return nil }
-        let template = NSRegularExpression.escapedTemplate(for: new)
+        let spared = longerNames
+            .filter { isPartOfAnotherName(old, among: [$0]) }
+            .map(nameTokens)
+            .filter { $0.count > 1 }
         func replace(_ text: String) -> String {
-            pattern.stringByReplacingMatches(
-                in: text,
-                range: NSRange(text.startIndex..., in: text),
-                withTemplate: template)
+            let protected = protectedRanges(in: text, sparing: spared)
+            var result = ""
+            var copied = text.startIndex
+            for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let range = Range(match.range, in: text),
+                      !protected.contains(where: { NSIntersectionRange($0, match.range) == match.range })
+                else { continue }
+                result += text[copied..<range.lowerBound] + new
+                copied = range.upperBound
+            }
+            return result + text[copied...]
         }
 
         let markdown = replace(draft.markdown)
@@ -50,6 +63,58 @@ public enum SummarySpeakerRename {
             markdown: markdown,
             actionItems: items.map(\.new),
             itemIDs: itemIDs)
+    }
+
+    /// Finds occurrences of known multi-word names in prose regardless of case
+    /// or diacritics, when words are separated by spaces or hyphens.
+    private static func protectedRanges(in text: String, sparing spared: [[String]]) -> [NSRange] {
+        guard !spared.isEmpty,
+              let wordPattern = try? NSRegularExpression(pattern: "[\\p{L}\\p{N}_]+")
+        else { return [] }
+        let matches = wordPattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        let tokens: [(nsRange: NSRange, range: Range<String.Index>, key: String?)] = matches.compactMap { match in
+            guard let range = Range(match.range, in: text) else { return nil }
+            let slice = text[range]
+            let key = slice.contains("_") ? nil : PersonAliasNormalizer.normalize(String(slice))
+            return (match.range, range, key)
+        }
+        guard tokens.count > 1 else { return [] }
+        let joined = (0..<(tokens.count - 1)).map { index in
+            let between = text[tokens[index].range.upperBound..<tokens[index + 1].range.lowerBound]
+            return !between.isEmpty && between.allSatisfy { $0.isWhitespace || $0 == "\u{00A0}" || $0 == "-" }
+        }
+        var ranges: [NSRange] = []
+        for target in spared where target.count <= tokens.count {
+            for start in 0...(tokens.count - target.count) {
+                let keysMatch = (0..<target.count).allSatisfy { tokens[start + $0].key == target[$0] }
+                let linksMatch = (0..<(target.count - 1)).allSatisfy { joined[start + $0] }
+                if keysMatch, linksMatch {
+                    ranges.append(NSUnionRange(
+                        tokens[start].nsRange,
+                        tokens[start + target.count - 1].nsRange))
+                }
+            }
+        }
+        return ranges
+    }
+
+    /// True when the name is part of a longer name someone in the meeting may
+    /// carry, so the summary text cannot tell the two apart.
+    public static func isPartOfAnotherName(_ name: String, among names: [String]) -> Bool {
+        let tokens = nameTokens(name)
+        guard !tokens.isEmpty else { return false }
+        return names.contains { other in
+            let otherTokens = nameTokens(other)
+            guard otherTokens.count > tokens.count else { return false }
+            return (0...(otherTokens.count - tokens.count)).contains {
+                Array(otherTokens[$0..<($0 + tokens.count)]) == tokens
+            }
+        }
+    }
+
+    private static func nameTokens(_ name: String) -> [String] {
+        name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .compactMap { PersonAliasNormalizer.normalize(String($0)) }
     }
 
     private static func rebuildDraft(
@@ -118,9 +183,14 @@ public struct ApplySpeakerRenameToSummary: Sendable {
     }
 
     @discardableResult
-    public func execute(meetingID: MeetingID, from oldName: String, to newName: String) async throws -> Int? {
+    public func execute(
+        meetingID: MeetingID,
+        from oldName: String,
+        to newName: String,
+        sparing longerNames: [String] = []
+    ) async throws -> Int? {
         try await store.rewriteCurrentSummary(meetingID: meetingID) {
-            SummarySpeakerRename.renamed($0, from: oldName, to: newName)
+            SummarySpeakerRename.renamed($0, from: oldName, to: newName, sparing: longerNames)
         }
     }
 }

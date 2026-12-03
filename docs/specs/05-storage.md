@@ -202,7 +202,7 @@ hidden stage. A main-file or WAL size/modification change across the private
 copy also fails closed rather than publishing a mixed point in time. The source is never opened through `MeetingStore`, so no
 migration/configuration write can occur, and it is never renamed or deleted.
 
-### Schema (`v1`–`v66` migrations registered in `Sources/StorageKit/Schema.swift`)
+### Schema (`v1`–`v68` migrations registered in `Sources/StorageKit/Schema.swift`)
 
 Singular camelCase tables, 1:1 with Codable records:
 
@@ -249,6 +249,10 @@ Singular camelCase tables, 1:1 with Codable records:
 | `meetingBriefSource` (v62) | id (INTEGER autoincrement PK), eventID (1–2 000 bytes), eventStartAt (indexed), unique eventID + eventStartAt, sourceMeetingID (FK cascade, indexed), preparedAt, linesBuiltAt (NULL = lines need a rebuild); the previous occurrence chosen for one occurrence of an upcoming event, see Brief lines (D650) |
 | `meetingBriefLine` (v62) | sourceID FK cascade to `meetingBriefSource`, ordinal (≥ 0), speakerID, kind (`quote`, `commitment`, `question`), text (nonblank), segmentID (nullable), time (seconds, ≥ 0), status (`said`, `unresolved`, `open`, `closed`, checked against kind), dueAt (only when `open`); primary key source + ordinal; disposable cache |
 | `meetingPlaybackPosition` (v63) | meetingID (TEXT PK, FK cascade), positionSeconds (≥ 0), heardAt (nullable: first time playback reached the end), updatedAt; where listening stopped, see Playback position (D653) |
+| `speakerNameProposal` (v68) | meetingID FK cascade, speakerID FK cascade (indexed), primary key meeting + speaker; speakerLabel, name, source (`voice`, `calendar`, `transcript`), evidence (nullable), state (`applied`, `suggested`), createdAt; CHECK that `applied` comes only from `voice` or `calendar`. Names found after capture, see Speaker name proposals (D694) |
+| `speakerNamingPending` (v68) | meetingID primary key FK cascade; transcriptRevision (>= 0), deferrals (>= 0, passes the resource governor held back), createdAt. Written in the transaction that publishes a diarization and deleted when its naming pass finishes, so a pass lost to a quit is resumed and a meeting without one is never named automatically |
+| `summaryNameReadmission` (v68) | meetingID primary key FK cascade; readmissions (>= 0), updatedAt. How many summaries a meeting got back because its speakers' names changed, capped by `MeetingStore.maxSummaryNameReadmissions` |
+| `speakerNameDeclined` (v68) | meetingID FK cascade, nameKey (folded name), primary key meeting + nameKey; name, source, declinedAt. Names undone or dismissed in a meeting, whichever speaker carried them |
 | `transcriptStructuralSearchRow` (v38) | resultID (TEXT PK), indexed meetingID/correctionID FK cascade, baseTranscriptRevision, checked split/merge kind, non-empty text, optional language, start/end time, updatedAt, optional embedding BLOB and embeddingFingerprint; disposable current structural retrieval units keyed by split-part UUID or merge-correction UUID (D334) |
 | `transcriptStructuralSearchSource` (v38) | resultID (FK cascade), ordered accepted segmentID (indexed FK cascade), composite PK and unique result+source; exact immutable provenance for each structural retrieval unit |
 | `transcriptStructuralSearch` (v38) | FTS5 external-content over transcriptStructuralSearchRow.text, synchronized by GRDB triggers |
@@ -1283,7 +1287,20 @@ ownership, tombstoning, and revision rules cannot drift between stages.
 `SummaryArtifact` requires the successful generation run whose operation
 fingerprint matches the job. `completeSummaryJob` validates that run and inserts
 it with the immutable summary/actions, job success, and lifecycle
-reconciliation inside the same lease/revision-fenced transaction. Storage
+reconciliation inside the same lease/revision-fenced transaction. A rename
+keeps the transcript revision, so an artifact also carries the names the
+summary was written with (`SummaryArtifact.speakerNames`, label when unnamed);
+when the live cast shows other names the write throws
+`summarySpeakersChanged`. `supersedeRenamedSummaryJob` then cancels the job and
+admits the current cast's summary in one transaction, and `requeueSummaryJob`
+admits one for a live meeting. Both revive a finished job with the same
+identity instead of skipping it, because a rename can return to a cast an
+earlier job already saw. That bypasses the one-replacement-per-kind guard, so
+both count new work in `summaryNameReadmission` and stop at
+`MeetingStore.maxSummaryNameReadmissions` (3) per meeting: past it the renamed
+job is cancelled without a replacement and `requeueSummaryJob` returns nil, so
+no automatic renamer keeps the summary chasing names. A job already pending or
+running with the same identity is returned without counting. Storage
 derives meeting lifecycle rather than asking callers to save a second,
 potentially inconsistent aggregate state (D63).
 
@@ -1579,7 +1596,7 @@ selection, ordering, tombstone scope, and strict decoding therefore remain
 identical. The app maps these StorageKit edge values into storage-independent
 ApplicationKit review updates.
 
-File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v67 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
+File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v68 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
 added no migration; 3H adds only the schema-v7 receipt tables, while 3I adds no
 schema and leaves all existing rows and query behavior unchanged.
 
@@ -2429,3 +2446,36 @@ with `isMe`, label and display name; a deleted speaker reads as unknown. It is a
 read on demand for the few rows Today shows, never observed: attribution needs
 the whole corrected transcript, which an observation would rebuild on every
 caption.
+
+### Speaker name proposals (schema v68, D694)
+
+One `speakerNameProposal` row per meeting speaker records a name applied after
+capture or a suggestion still waiting for a tap. Declined names live apart, in
+`speakerNameDeclined` (primary key meeting + case/diacritic-folded name), so
+they outlive the speaker IDs that re-diarization mints. A voice gallery holds
+one voice per name, so the name also stands for the remembered voice.
+
+- `applyAutomaticSpeakerName` refuses a transcript source and, in one
+  transaction, checks the declined names, refuses a speaker that already
+  carries a name, renames by compare-and-swap on the unnamed label, and
+  upserts the `applied` row. A name never lands without its Undo.
+- `undoAutomaticSpeakerName` deletes the `applied` row, clears the name only
+  while the speaker still shows it, declines the name and applies the caller's
+  rewrite to the current summary (a new snapshot on the original run), in one
+  transaction.
+- `replaceSpeakerNameSuggestions` replaces the meeting's `suggested` rows in
+  one transaction, skipping a speaker with an `applied` row, a speaker no
+  longer live, and any name declined in the meeting.
+- `declineSpeakerNameProposal` deletes a dismissed suggestion and declines its
+  name; `removeSpeakerNameProposal` deletes a row after Keep or a manual rename.
+- `completeDiarizationJob` upserts the `speakerNamingPending` marker with the
+  revision it publishes, in its own transaction; `completeSpeakerNaming`
+  deletes it only for that revision, so a newer diarization stays owed,
+  `deferSpeakerNaming` counts a held-back pass for that revision and returns
+  the count, and `pendingSpeakerNamingRevision(for:)` reads it. A new
+  diarization resets the count.
+`speakerNameProposals(for:)` returns nothing for a tombstoned meeting. Rows are
+not rewritten when the cast changes; ApplicationKit's
+`SpeakerNameProposalPolicy` discards stale ones when they are read. Proposals
+stay device-local (neither synced nor exported), and remote `MeetingSyncAggregate`
+replays restore local proposals that still match the replayed cast.

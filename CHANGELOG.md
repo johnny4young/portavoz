@@ -114,6 +114,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 2, 2026
 
+- **🏷️ Names before the summary** — when a remembered voice clearly matches, or a 1:1 calendar invite leaves only one person it could be, Portavoz names that speaker before writing the summary, so it says "Ana" instead of "S1"; one click undoes it everywhere, and names it isn't sure about wait as ready-made suggestions in the meeting and in Today.
 - **✅ Decisions that were actually decided** — with the built-in templates, Decisions now lists only what the meeting agreed on, naming who decided when it was said; proposals and debates that never landed move to Open Questions when the template has that section, and commitments stay in your to-dos.
 - **🪟 Drag the mini panel anywhere** — grab the clock row of the floating recording panel (or the call and meeting banners) to move it; the mini panel remembers its spot for your next recording and stays on-screen when you change displays.
 - **🪪 Suggest names works even when your local engine isn't ready** — if the Ollama or Built-in model you picked isn't running or downloaded yet, Suggest names falls back to Apple Intelligence on your Mac instead of stopping at a setup error, and overlapping calendar events no longer make it guess the wrong person.

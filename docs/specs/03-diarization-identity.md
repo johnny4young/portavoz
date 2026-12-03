@@ -185,7 +185,7 @@ Field request: remember a participant's voice across meetings to autosuggest the
 
 - **`VoiceGallery`** (`voice-gallery.enc`, same pattern as VoiceprintStore: AES-GCM, key only in Keychain service `app.portavoz.voice-gallery-key`, never sync). It receives the same injected Core secret port. A voice is added ONLY through an explicit gesture: the "Remember X's voice?" chip that appears after confirming a name (manual rename or applied chip). Rerecording someone REPLACES their embedding (one per person, case-insensitive). Every read that observes an existing payload and every complete remember/remove/reset transaction holds the content-free `voice-gallery.lock` BSD lease; an empty fast-path can linearize before a concurrent first save, while mutations always recheck inside the lease. Independent store values and current D358-capable stable/Dev/CLI processes sharing that file therefore cannot observe or publish a partial read-modify-write. BSD locking is advisory: a still-running pre-D358 binary does not participate and must not mutate voice identity concurrently. The own-voice store follows the same rule through `voiceprint.lock`; both sidecars are no-follow, mode `0600`, and remain after payload deletion so reset cannot cross a concurrent save. Every remember/remove mutation must first decrypt and decode the authoritative gallery while still holding that lease; missing or corrupt key material, unreadable ciphertext, authentication failure, decoding failure, or lock acquisition failure propagates without replacing the file or key. Individually removable (context menu in Ajustes → "Remembered voices"), and "Forget all voices" is the only recovery boundary that destroys the file + key in one action. Settings list and delete actions enter `ApplicationKit.ManageRememberedVoices`; its presentation projection carries identity, name, and creation date but never an embedding. The app adapter performs gallery reads and writes on a utility executor so the encrypted file, advisory-lock wait, and securityd cannot block MainActor. The synchronous transaction finishes even if its awaiting task is cancelled; cancellation does not split ciphertext from its key. Initial loading has a rendered lifecycle anchor, and read/destructive failures stay visible with explicit retry/reset while preserving any verified list. `-use-temp-store` returns an empty gallery and never inspects the host biometric file or key; the deterministic unavailable fixture is legal only behind that boundary.
 - **`PyannoteDiarizer.diarizeFile(at:)` & `extractVoiceprints(fromFile:rangesBySpeaker:minimumSeconds:maximumSeconds:)`**: stream mono 16 kHz audio from disk in bounded chunks via `StreamingAudioFileReader` (10 s windows for `diarizeFile` and direct range-seeking up to 20 s per speaker for `extractVoiceprints`), keeping PCM memory bounded to one window on multi-hour recordings instead of decoding the entire file into RAM. `PyannoteDiarizationRuntime` and `PyannoteDiarizer` retain a shared-store `ModelStore.ModelLease` while loaded. Embeddings are transient: NOTHING is persisted here.
-- **`VoiceMatcher`** (pure, 8 tests): its own cosine distance (outside FluidAudio — internal clustering does not work cross-meeting), threshold `maxCosineDistance = 0.54` (the same effective yardstick as D17 clustering; pending field calibration). Each speaker receives at most their closest voice, and each gallery voice is suggested for at most one speaker (two speakers cannot both be "Marta"). Degenerate embeddings (norm 0, different dimensions) never match. When the closest remembered name leads the next one by less than `minimumMargin = 0.05`, the speaker gets no suggestion; each match carries its `runnerUpDistance`. A suggestion is deliberately not an identity assertion. A stricter bar decides automatic naming (D611): `isAutoAssignable` requires distance `<= autoAssignMaxDistance` (0.35), a runner-up at least `autoAssignMinimumMargin` (0.10) behind when one exists, and `autoAssignMinimumSpeechSeconds` (10) of speech. The app logs only the distance, runner-up distance and speech seconds of each shown, accepted, auto-assigned and undone match (`voice-suggestions` OSLog category, no names or labels, D76) so the thresholds can be calibrated from field use.
+- **`VoiceMatcher`** (pure, 8 tests): its own cosine distance (outside FluidAudio — internal clustering does not work cross-meeting), threshold `maxCosineDistance = 0.54` (the same effective yardstick as D17 clustering; pending field calibration). Each speaker receives at most their closest voice, and each gallery voice is suggested for at most one speaker (two speakers cannot both be "Marta"). Degenerate embeddings (norm 0, different dimensions) never match. When the closest remembered name leads the next one by less than `minimumMargin = 0.05`, the speaker gets no suggestion; each match carries its `runnerUpDistance`. A suggestion is deliberately not an identity assertion. A stricter bar decides automatic naming (D611): `isAutoAssignable` requires distance `<= autoAssignMaxDistance` (0.35), a runner-up at least `autoAssignMinimumMargin` (0.10) behind when one exists, and `autoAssignMinimumSpeechSeconds` (10) of speech. The app logs only the distance, runner-up distance and speech seconds of each shown, accepted and auto-assigned match (`voice-suggestions` OSLog category, no names or labels, D76) so the thresholds can be calibrated from field use; an Undo is logged by source only (`speaker-naming`, D694).
 - **Application workflow (D105):** `ManageMeetingVoiceMemory` loads one coherent detail, considers only unnamed non-user speakers, degrades gallery/extraction failure to no suggestions, and applies `VoiceMatcher` one-to-one. Each suggestion carries the speaker's remote-channel speech seconds (the same rows the voiceprint is cut from) and `isAutoAssignable`; the use case itself never renames a speaker. An explicit remember request must still identify a currently named non-user speaker; insufficient audio is typed and a gallery write failure remains visible. The app adapter owns recording-path resolution, one exact process-runtime lease plus a fresh extraction session, transient embeddings, encrypted storage, and disposable-test isolation.
 - **UI (MeetingDetailView):** opening an eligible detail asks the route-owned
   `MeetingDetailModel` to evaluate each unnamed speaker once per visit (a
@@ -196,8 +196,9 @@ Field request: remember a participant's voice across meetings to autosuggest the
   suggestion state and explicit actions/effects, removes a chip only after the
   rename persists, keeps a failed confirmation visible, drops chips for
   speakers that gained a name or left the cast, and never shows a dismissed
-  chip again during the visit. Same D21 contract:
-  chip, click, never applied automatically. SwiftUI does not read the gallery,
+  chip again during the visit. On an opened meeting a match is always a chip,
+  even one that clears the D611 bar; automatic naming happens only after
+  capture (D694, below). SwiftUI does not read the gallery,
   resolve audio files, load a model, extract embeddings, or perform matching.
 
 ## Automatic names (D21/D107)
@@ -215,7 +216,9 @@ Field request: remember a participant's voice across meetings to autosuggest the
   each normalized name as complete tokens in a real transcript line or calendar
   candidate. It derives typed evidence from that exact source and ignores
   generator-authored evidence prose. Missing meetings are typed; generation
-  failure remains visible; no proposal mutates a speaker.
+  failure remains visible; no proposal mutates a speaker. `allowsModel: false`
+  stops after the 1:1 calendar shortcut, so the no-model pass never reaches an
+  engine.
   Verification hygiene (Jul 22 field fix): a name proposed for two or more
   DISTINCT speakers in one batch is evidence for none ("the name appears in
   the transcript" cannot pick between them); the owner's name — and any
@@ -257,8 +260,9 @@ Field request: remember a participant's voice across meetings to autosuggest the
   `MeetingDetailModel` owns loading and
   suggestion state, removes a chip only after the rename persists, and keeps a
   failed confirmation visible. SwiftUI renders "S1 → ¿Ana?" chips with a
-  localized transcript or calendar-candidate tooltip; one click applies, and
-  nothing is applied automatically. Accepted calendar candidates use
+  localized transcript or calendar-candidate tooltip; one click applies. Only
+  the deterministic evidence below is ever applied without a tap, and it can
+  be undone. Accepted calendar candidates use
   `PersonAliasSource.calendarSuggestion`, not transcript provenance.
 - **Naming from a stale surface:** `RenameMeetingSpeaker` (ApplicationKit) is
   the rename path for surfaces that show a snapshot, today Today's to-do rows.
@@ -274,6 +278,80 @@ Field request: remember a participant's voice across meetings to autosuggest the
   `unchanged` or `failed` instead of swallowing the rewrite. Meeting detail
   keeps its own rename actions for now (manual, suggestion and voice paths,
   clearing a name, and the remember-person/voice offers that follow them).
+
+## Naming before the summary (D694)
+
+- **`NameSpeakersBeforeSummary`** (ApplicationKit) runs from
+  `ProcessPostCaptureJobs` right after diarization publishes the cast, before
+  the summary job and the post-meeting action read it. It stops at once when no
+  unnamed remote speaker exists. Each step's wait has a deadline on an
+  injected clock and fails soft into a content-free report (`speaker-naming`
+  OSLog category): calendar 30 s, model 90 s, and voice 30 s plus 10 s per
+  unnamed voice, capped at 120 s, because extraction reads up to 20 s of audio
+  per voice (`PyannoteDiarizer.extractVoiceprints`). Diarization does not keep
+  its embeddings, so the voice step extracts them again. A deadline cancels
+  the step's task, but work that ignores cancellation still finishes before
+  the pass moves on: EventKit's `events(matching:)` is synchronous, and one
+  voice's extraction runs to its end. The deadline therefore bounds the pass
+  in the common case, not absolutely.
+  1. **Voice:** `ManageMeetingVoiceMemory` matches; only `isAutoAssignable`
+     ones (D611 bar) are applied.
+  2. **Calendar 1:1:** re-reads the cast and applies
+     `SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion` only with
+     exactly one unnamed remote voice, one matched event and one eligible
+     invitee (owner from `RecordingController.companionOwnerName()` and taken
+     names removed). Automatic passes read the calendar only with an existing
+     grant and never prompt.
+  3. **Suggestions:** when unnamed voices remain, the selected engine's
+     proposer runs through `SuggestMeetingSpeakerNames`; verified proposals are
+     stored as `suggested` and never applied. When everyone is named, leftover
+     suggestions are cleared.
+- **Resume:** the transaction that publishes a diarization, including a
+  re-diarization, also writes a `speakerNamingPending` marker with its
+  transcript revision (spec 05). A pass that reaches its end deletes the
+  marker for the revision it found; a cancelled pass leaves it. The summary job
+  calls `resumeSpeakerNamingIfPending` before it reads the cast and runs the
+  pass only while a marker exists, so a quit or crash between diarization and
+  the summary still names the speakers first, and the rename supersedes that
+  summary job as usual. A meeting diarized before naming existed has no
+  marker: a retried summary never names its speakers, and it gets chips only
+  when opened. Without
+  a summary engine there is no summary job to resume from; an opened `ready`
+  meeting then gets the no-model chips instead.
+- The pass is batch work: the app composes its voice extraction and model
+  proposer as `SpeakerNamingWorkload.postCapture` (`.background` scheduler
+  priority, `postCapture` workload class), and each of those steps first waits
+  for the resource governor's admission, which holds post-capture work while a
+  capture runs. A step still waiting when its budget ends is skipped as
+  `deferred` when the governor is holding that step's workload kind (voice:
+  `speakerDiarization`, model: `languageInference`), otherwise as timed out.
+  A pass with a deferred step does not settle its marker: it counts a
+  deferral and suspends the summary job until capture ends, when the worker
+  resumes it. The third deferred
+  pass for one diarization (`NameSpeakersBeforeSummary.maxDeferredPasses`)
+  settles it with what it has, so the remaining voices stay chips. Suggest
+  names and an opened meeting keep interactive priority.
+- Applied names go through `applyAutomaticSpeakerName` (spec 05): the rename
+  and its Undo record commit together, a name the user set first is refused,
+  and a name declined anywhere in the meeting is skipped, even for a speaker
+  re-diarization minted later. The owner's name is refused before the write.
+  A second run applies nothing new.
+- **`ResolveAutomaticSpeakerName`:** Keep removes the record. Undo clears the
+  name, declines it and carries the summary text back from name to label in
+  one transaction, so a crash never leaves the name in the summary with its
+  Undo gone. An occurrence is left alone only inside a known longer name,
+  another speaker's display name or a calendar invitee's full name in that
+  meeting ("Ana María" keeps "María"); "Thanks María" or "Según María" is
+  replaced. When the name is part of such a longer name and a summary
+  exists, no text is replaced: the summary is queued again from the current
+  cast at the summary lane's background priority, with the current summary's
+  recipe, language and detail (`SummaryRegenerationQueueing`, outcome
+  `regenerating`, spec 04). A speaker
+  renamed since then is never cleared (`speakerChanged`) and its record is
+  removed.
+- **`SpeakerNameProposalPolicy`** checks stored rows against the current cast
+  on every read: an applied row needs the same speaker, label and shown name; a
+  suggestion needs the speaker still unnamed and the name not taken.
 
 ## Canonical people (Band 5A / D86)
 
@@ -326,6 +404,11 @@ pyannote loading, and inference. For normal capture,
 `ApplicationKit.StopRecordingJobFactory` produces the first exact job and
 `StopRecording` admits it atomically with captured content, using the same
 recording-scoped voiceprint future that seeded live diarization (D48/D49/D104).
+After that transaction and before the post-meeting action, the workflow awaits
+`PostCaptureSpeakerNaming` (D694, above). A name it applies changes the
+summary's input fingerprint, so the enqueued summary job is cancelled with
+`MeetingStore.summarySpeakersChangedCode` and re-admitted against the named cast; the summary request
+therefore carries the names.
 
 ## Known limits
 

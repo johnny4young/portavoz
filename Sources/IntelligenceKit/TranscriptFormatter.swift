@@ -158,7 +158,7 @@ public enum TranscriptFormatter {
     }
 
     static func displayLabel(_ speaker: Speaker) -> String {
-        speaker.displayName ?? speaker.label
+        speaker.displayName.flatMap(PersonAliasNormalizer.displayName) ?? speaker.label
     }
 
     static func timestamp(_ seconds: TimeInterval) -> String {

@@ -63,6 +63,7 @@ INTERACTION_SOURCE_PATHS = (
     "Sources/portavoz-app/MeetingMarginNotesView.swift",
     "Sources/portavoz-app/MeetingDetailPeopleSection.swift",
     "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
+    "Sources/portavoz-app/AutomaticSpeakerNamePresentation.swift",
 )
 
 PERFORMANCE_EVIDENCE_PATHS = (
@@ -450,7 +451,7 @@ DEFAULT_FEATURE_OWNERSHIP = (
                 "anchor": "func acceptNameSuggestion(",
             },
             {
-                "path": "Sources/portavoz-app/MeetingMarginNotesView.swift",
+                "path": "Sources/portavoz-app/AutomaticSpeakerNamePresentation.swift",
                 "anchor": '"detail-voice-auto-undo-',
             },
         ],

@@ -451,7 +451,8 @@ The implemented application workflows include:
   bounded daily accounting, local artifact publication, and relaunch recovery;
 - degradable participant-voice suggestions with their auto-assign verdict,
   duplicate-offer admission, and explicit remembered-voice persistence; the
-  use case never renames a speaker itself;
+  use case never renames a speaker itself, and only post-capture naming applies
+  a clear match, with Undo;
 - asynchronous user-managed secret reads, writes, presence checks, and deletion
   over an injected device-local storage port;
 - scoped Library, Insights, Meeting Detail, and resident menu-bar read contracts;
@@ -1377,6 +1378,24 @@ contract owner separate from executable policy. This makes the composition
 surface inspectable without widening the workflow's private dependencies or
 letting adapters absorb product decisions.
 
+Between diarization and the summary, the workflow awaits an optional
+`PostCaptureSpeakerNaming` port. `NameSpeakersBeforeSummary` implements
+it over narrow ports for the library read, voice matches, calendar candidates,
+the selected engine's name proposer, and the
+`SpeakerNameProposalStore` (StorageKit's v68 `speakerNameProposal` table, where
+`applyAutomaticSpeakerName` writes the rename and its Undo atomically). It
+applies only voice and calendar one-to-one evidence, stores model proposals as
+suggestions, and bounds every step with an injected clock. When an active
+capture defers naming, the summary job suspends until capture ends rather than
+summarizing unnamed labels. A rename supersedes
+the queued summary with `MeetingStore.summarySpeakersChangedCode` without
+consuming the generic one-slot supersession budget. `ResolveAutomaticSpeakerName` owns Keep and Undo, and
+`SpeakerNameProposalPolicy` validates stored rows against the current cast on
+read (and sync replay restores device-local proposals that still match the
+replayed cast). The app adapter composes the gallery, a no-prompt calendar source, the
+engine router and the owner name; Meeting Detail and Today only read and
+resolve proposals.
+
 Meeting Detail document actions also enter the application boundary. One
 workflow loads the selected meeting and latest General summary coherently,
 then renders only the requested representation: canonical Markdown, PDF
@@ -1583,7 +1602,15 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 67. Version 67 adds optional action-item metadata
+The current schema version is 68. Version 68 adds `speakerNameProposal`, one
+row per meeting speaker for names applied after capture or suggested,
+validated against the current cast when read; `speakerNameDeclined`, the
+names undone or dismissed per meeting, which outlive re-diarized speaker IDs;
+`speakerNamingPending`, written with each diarization and deleted when its
+naming pass finishes, so the summary job resumes only a pass a quit
+interrupted; and
+`summaryNameReadmission`, which caps the summaries a meeting gets back because
+its speakers' names changed. Version 67 adds optional action-item metadata
 (`ownerHint`, `deadlineText`, `suggestedDueDate`) and analytical section bullet
 evidence (`summarySectionEvidence`, `summarySectionEvidenceSegment`) without
 modifying existing rows or conflating analytical citations with typed decision
