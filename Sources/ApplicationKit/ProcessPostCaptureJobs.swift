@@ -113,6 +113,14 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         translation == nil ? Self.supportedKinds : Self.supportedKinds.union([.transcriptTranslation])
     }
 
+    /// Queues the summary of the meeting's current cast at the summary lane's
+    /// background priority; the caller wakes the worker.
+    public func requeueSummary(for meetingID: MeetingID) async throws -> Bool {
+        guard let request = try await currentSummaryRequest(for: meetingID) else { return false }
+        try await store.requeuePostCaptureSummary(for: meetingID, request: request, at: now())
+        return true
+    }
+
     public func nextScheduledDate() async throws -> Date? {
         try await store.nextPostCaptureProcessingDate(
             kinds: claimKinds,

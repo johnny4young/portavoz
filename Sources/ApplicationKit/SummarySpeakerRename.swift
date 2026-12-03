@@ -6,10 +6,13 @@ import StorageKit
 /// old name is replaced only as a whole word, so "Ana" never touches "Anabel".
 public enum SummarySpeakerRename {
     /// The summary with fresh row identities, or nil when the name does not appear.
+    /// With `sparingNameNeighbors`, an occurrence written next to another
+    /// capitalized word is left alone: undoing "María" keeps "Ana María".
     public static func renamed(
         _ draft: SummaryDraft,
         from oldName: String,
-        to newName: String
+        to newName: String,
+        sparingNameNeighbors: Bool = false
     ) -> SummaryDraft? {
         let old = oldName.trimmingCharacters(in: .whitespacesAndNewlines)
         let new = newName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -19,12 +22,17 @@ public enum SummarySpeakerRename {
                     + NSRegularExpression.escapedPattern(for: old)
                     + "(?![\\p{L}\\p{N}_])")
         else { return nil }
-        let template = NSRegularExpression.escapedTemplate(for: new)
         func replace(_ text: String) -> String {
-            pattern.stringByReplacingMatches(
-                in: text,
-                range: NSRange(text.startIndex..., in: text),
-                withTemplate: template)
+            var result = ""
+            var copied = text.startIndex
+            for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let range = Range(match.range, in: text),
+                      !(sparingNameNeighbors && touchesCapitalizedWord(range, in: text))
+                else { continue }
+                result += text[copied..<range.lowerBound] + new
+                copied = range.upperBound
+            }
+            return result + text[copied...]
         }
 
         let markdown = replace(draft.markdown)
@@ -50,6 +58,45 @@ public enum SummarySpeakerRename {
             markdown: markdown,
             actionItems: items.map(\.new),
             itemIDs: itemIDs)
+    }
+
+    /// True when the nearest word on either side, across spaces or tabs only,
+    /// starts with an uppercase letter.
+    static func touchesCapitalizedWord(_ range: Range<String.Index>, in text: String) -> Bool {
+        let gap: Set<Character> = [" ", "\t", "\u{00A0}"]
+        var after = range.upperBound
+        while after < text.endIndex, gap.contains(text[after]) { after = text.index(after: after) }
+        if after > range.upperBound, after < text.endIndex, text[after].isUppercase { return true }
+
+        var before = range.lowerBound
+        while before > text.startIndex, gap.contains(text[text.index(before: before)]) {
+            before = text.index(before: before)
+        }
+        guard before < range.lowerBound else { return false }
+        var wordStart = before
+        while wordStart > text.startIndex, text[text.index(before: wordStart)].isLetter {
+            wordStart = text.index(before: wordStart)
+        }
+        return wordStart < before && text[wordStart].isUppercase
+    }
+
+    /// True when the name is part of a longer name someone in the meeting may
+    /// carry, so the summary text cannot tell the two apart.
+    public static func isPartOfAnotherName(_ name: String, among names: [String]) -> Bool {
+        let tokens = nameTokens(name)
+        guard !tokens.isEmpty else { return false }
+        return names.contains { other in
+            let otherTokens = nameTokens(other)
+            guard otherTokens.count > tokens.count else { return false }
+            return (0...(otherTokens.count - tokens.count)).contains {
+                Array(otherTokens[$0..<($0 + tokens.count)]) == tokens
+            }
+        }
+    }
+
+    private static func nameTokens(_ name: String) -> [String] {
+        name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .compactMap { PersonAliasNormalizer.normalize(String($0)) }
     }
 
     private static func rebuildDraft(
@@ -118,9 +165,15 @@ public struct ApplySpeakerRenameToSummary: Sendable {
     }
 
     @discardableResult
-    public func execute(meetingID: MeetingID, from oldName: String, to newName: String) async throws -> Int? {
+    public func execute(
+        meetingID: MeetingID,
+        from oldName: String,
+        to newName: String,
+        sparingNameNeighbors: Bool = false
+    ) async throws -> Int? {
         try await store.rewriteCurrentSummary(meetingID: meetingID) {
-            SummarySpeakerRename.renamed($0, from: oldName, to: newName)
+            SummarySpeakerRename.renamed(
+                $0, from: oldName, to: newName, sparingNameNeighbors: sparingNameNeighbors)
         }
     }
 }

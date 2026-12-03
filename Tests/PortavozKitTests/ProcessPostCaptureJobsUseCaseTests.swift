@@ -306,6 +306,38 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         })
     }
 
+    func testARequeuedSummaryRunsAgainForACastAnEarlierJobSaw() async throws {
+        let fixture = Fixture(now: now)
+        let store = try await realStoreAwaitingDiarization(fixture)
+        let provider = RecordingSummaryProvider(providerID: "durable-test")
+        let capabilities = WorkflowCapabilitiesFake(
+            provider: PostCaptureSummaryProviderSelection(
+                provider: provider, providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            naming: NamingBeforeSummaryFake(store: store, capabilities: capabilities, name: "Ana"),
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+        // Undo returns the cast to the labels the cancelled first summary job saw.
+        let detail = try await store.postCaptureDetail(fixture.meeting.id)
+        for var speaker in detail?.speakers ?? [] where speaker.displayName != nil {
+            speaker.displayName = nil
+            try await store.save([speaker])
+        }
+
+        let queued = try await workflow.requeueSummary(for: fixture.meeting.id)
+        _ = await workflow.execute(.init(owner: "real-store-owner"))
+
+        XCTAssertTrue(queued)
+        let requests = await provider.requests()
+        XCTAssertEqual(requests.map { $0.speakers.compactMap(\.displayName) }, [["Ana"], []])
+        let jobs = try await store.processingJobs(for: fixture.meeting.id)
+        XCTAssertEqual(jobs.map(\.state), [.succeeded, .succeeded, .succeeded])
+    }
+
     func testWithoutASummaryNamingStillRunsBeforeThePostMeetingAction() async throws {
         let fixture = Fixture(now: now)
         let store = try await realStoreAwaitingDiarization(fixture)

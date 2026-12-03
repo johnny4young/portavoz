@@ -25,6 +25,8 @@ public protocol SpeakerNameProposalStore: Sendable {
 
 extension MeetingStore: SpeakerNameProposalStore {}
 
+extension ProcessPostCaptureJobs: SummaryRegenerationQueueing {}
+
 /// Which stored proposals still describe the current cast. A relabeled,
 /// removed or renamed speaker invalidates its proposal without a write.
 public enum SpeakerNameProposalPolicy {
@@ -83,6 +85,12 @@ extension SpeakerNameProposal {
     }
 }
 
+/// Writes a meeting's summary again from its current cast, in the background.
+public protocol SummaryRegenerationQueueing: Sendable {
+    /// False when no summary can be written now (no transcript or engine).
+    func requeueSummary(for meetingID: MeetingID) async throws -> Bool
+}
+
 public enum ResolveAutomaticSpeakerNameAction: Equatable, Sendable {
     /// The name stays; the Undo goes away.
     case keep
@@ -120,27 +128,41 @@ public enum ResolveAutomaticSpeakerNameError: Error, Equatable, LocalizedError, 
 
 /// Keeps or undoes one name applied without a tap. Undo clears the name only
 /// while the speaker still carries it and declines it for the meeting in the
-/// same transaction, then carries the label back into the summary.
+/// same transaction, then carries the label back into the summary. A name
+/// that is part of a longer name in the meeting cannot be told apart in the
+/// text, so the summary is written again instead.
 public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
     private let library: QueryMeetingLibrary
     private let summaries: any SummaryRewriteStore
     private let proposals: any SpeakerNameProposalStore
+    private let candidates: (any MeetingNameCandidateProviding)?
+    private let regeneration: (any SummaryRegenerationQueueing)?
     private let now: @Sendable () -> Date
 
     public init(
         library: QueryMeetingLibrary,
         summaries: any SummaryRewriteStore,
         proposals: any SpeakerNameProposalStore,
+        candidates: (any MeetingNameCandidateProviding)? = nil,
+        regeneration: (any SummaryRegenerationQueueing)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.library = library
         self.summaries = summaries
         self.proposals = proposals
+        self.candidates = candidates
+        self.regeneration = regeneration
         self.now = now
     }
 
-    public static func local(store: MeetingStore) -> Self {
-        Self(library: .local(store: store), summaries: store, proposals: store)
+    public static func local(
+        store: MeetingStore,
+        candidates: (any MeetingNameCandidateProviding)? = nil,
+        regeneration: (any SummaryRegenerationQueueing)? = nil
+    ) -> Self {
+        Self(
+            library: .local(store: store), summaries: store, proposals: store,
+            candidates: candidates, regeneration: regeneration)
     }
 
     public func execute(
@@ -160,7 +182,7 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
     }
 
     private func undo(_ request: ResolveAutomaticSpeakerNameRequest) async throws -> SpeakerRenameSummaryOutcome {
-        guard try await library.detail(request.meetingID) != nil else {
+        guard let detail = try await library.detail(request.meetingID) else {
             throw ResolveAutomaticSpeakerNameError.meetingNotFound
         }
         let applied: SpeakerNameProposal
@@ -170,12 +192,29 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
         case .nothingToUndo: throw ResolveAutomaticSpeakerNameError.nothingToUndo
         case .changed: throw ResolveAutomaticSpeakerNameError.speakerChanged
         }
+        if detail.summary != nil, await isAmbiguous(applied, in: detail), let regeneration {
+            do {
+                if try await regeneration.requeueSummary(for: applied.meetingID) { return .regenerating }
+            } catch {
+                return .failed
+            }
+        }
         do {
-            let version = try await ApplySpeakerRenameToSummary(store: summaries)
-                .execute(meetingID: applied.meetingID, from: applied.name, to: applied.speakerLabel)
+            let version = try await ApplySpeakerRenameToSummary(store: summaries).execute(
+                meetingID: applied.meetingID, from: applied.name, to: applied.speakerLabel,
+                sparingNameNeighbors: true)
             return version.map { .updated(version: $0) } ?? .unchanged
         } catch {
             return .failed
         }
+    }
+
+    /// Another speaker's name or a calendar invitee's full name contains this one.
+    private func isAmbiguous(_ applied: SpeakerNameProposal, in detail: MeetingLibraryDetail) async -> Bool {
+        let speakers = detail.speakers.filter { $0.id != applied.speakerID }.compactMap(\.displayName)
+        if SummarySpeakerRename.isPartOfAnotherName(applied.name, among: speakers) { return true }
+        guard let candidates else { return false }
+        let invitees = await candidates.candidates(around: detail.meeting.startedAt).names
+        return SummarySpeakerRename.isPartOfAnotherName(applied.name, among: invitees)
     }
 }

@@ -24261,7 +24261,9 @@ never blocks the summary.
 
 Undo restores the label in the transcript and the summary, and declines the
 name for the meeting so automation never applies or suggests it again, even
-for a speaker that re-diarization mints later. Stored rows are checked against the current cast whenever they are
+for a speaker that re-diarization mints later. The summary text is only
+rewritten where the name stands alone; a name that is part of a longer name in
+the meeting queues the summary again instead. Stored rows are checked against the current cast whenever they are
 read: a renamed, relabeled or removed speaker drops its Undo or suggestion.
 Opening an older meeting with unnamed voices and nothing stored runs the
 no-model voice and calendar step once, as chips only. This supersedes D611's

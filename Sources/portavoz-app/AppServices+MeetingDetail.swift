@@ -75,7 +75,11 @@ extension AppServices: MeetingDetailModelClient {
     func resolveMeetingDetailAutomaticSpeakerName(
         _ request: ResolveAutomaticSpeakerNameRequest
     ) async throws -> SpeakerRenameSummaryOutcome {
-        try await ResolveAutomaticSpeakerName.local(store: store).execute(request)
+        try await ResolveAutomaticSpeakerName.local(
+            store: store,
+            candidates: automaticNameCandidates,
+            regeneration: AppSummaryRegeneration(services: self)
+        ).execute(request)
     }
 
     func declineMeetingDetailSpeakerNameProposal(

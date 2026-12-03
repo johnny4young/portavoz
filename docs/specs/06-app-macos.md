@@ -2428,7 +2428,10 @@ or in People when the line is not placed: "Name · from your calendar" or
 They show only once the meeting is `ready`, so an Undo never races the summary
 being written.
 Undo restores the label in the transcript and the summary and keeps that name
-from being offered again; a summary that could not be rewritten says so, and a
+from being offered again; when the name is part of a longer name in the
+meeting the summary is written again in the background instead, through the
+post-capture worker (`requeueSummaryAfterRename`). A summary that could not be
+rewritten says so, and a
 speaker renamed since is left alone with an alert. A manual rename retires the
 mark. Stored suggestions appear as the ordinary name chips
 (`detail-name-suggestion-<label>`) without pressing Suggest names, which stays

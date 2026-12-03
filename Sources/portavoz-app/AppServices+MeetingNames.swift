@@ -57,11 +57,23 @@ extension AppServices {
         return NameSpeakersBeforeSummary(
             library: .local(store: store),
             voices: AppPostCaptureVoiceMatching(memory: meetingVoiceMemory),
-            candidates: AppCalendarMeetingNameCandidates(promptsForAccess: false, disabled: temporary),
+            candidates: automaticNameCandidates,
             proposer: temporary ? nil : AppDeferredSpeakerNameProposer(services: self),
             proposals: store,
             ownerName: { @MainActor in RecordingController.companionOwnerName() },
             onReport: SpeakerNamingLog.record)
+    }
+
+    /// Invitees an automatic step may read: never prompts, never in disposable launches.
+    var automaticNameCandidates: any MeetingNameCandidateProviding {
+        AppCalendarMeetingNameCandidates(promptsForAccess: false, disabled: usesTemporaryMeetingStore)
+    }
+
+    /// Queues a meeting's summary again and wakes the worker that writes it.
+    func requeueSummaryAfterRename(_ meetingID: MeetingID) async throws -> Bool {
+        let queued = try await processPostCaptureJobs.requeueSummary(for: meetingID)
+        if queued { kickPostCaptureProcessing() }
+        return queued
     }
 
     func makeMeetingSpeakerNameProposer(meetingID: MeetingID) -> any MeetingSpeakerNameProposing {
@@ -102,6 +114,15 @@ private struct NoModelSpeakerNameProposer: MeetingSpeakerNameProposing {
         speakers: [Speaker],
         attendeeCandidates: [String]
     ) async throws -> [MeetingNameProposal] { [] }
+}
+
+struct AppSummaryRegeneration: SummaryRegenerationQueueing {
+    weak var services: AppServices?
+
+    func requeueSummary(for meetingID: MeetingID) async throws -> Bool {
+        guard let services else { return false }
+        return try await services.requeueSummaryAfterRename(meetingID)
+    }
 }
 
 /// Resolves the engine when the pass runs, so a model chosen after launch is used.

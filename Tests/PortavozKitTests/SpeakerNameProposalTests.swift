@@ -160,6 +160,45 @@ final class SpeakerNameProposalTests: XCTestCase {
         XCTAssertEqual(declined, ["Ana"])
     }
 
+    func testUndoLeavesALongerNameInTheSummaryAlone() async throws {
+        let fixture = try await ProposalFixture.make(summary: "Ana María opened the review. María closed it.")
+        let s1 = fixture.speakers[0]
+        try await apply(proposal(s1, "María", .voice, .applied), in: fixture)
+
+        let outcome = try await ResolveAutomaticSpeakerName.local(store: fixture.store).execute(.init(
+            meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
+
+        guard case .updated = outcome else { return XCTFail("\(outcome)") }
+        let undone = try await fixture.summary()
+        XCTAssertEqual(undone, "Ana María opened the review. S1 closed it.")
+    }
+
+    func testUndoingANameInsideAnotherNameWritesTheSummaryAgain() async throws {
+        for (other, invitees) in [("Ana María", [String]()), (nil, ["María López"])] {
+            let original = "María López and María agreed."
+            let fixture = try await ProposalFixture.make(summary: original)
+            let (s1, s2) = (fixture.speakers[0], fixture.speakers[1])
+            if let other {
+                var named = s2
+                named.displayName = other
+                try await fixture.store.save([named])
+            }
+            try await apply(proposal(s1, "María", .calendar, .applied), in: fixture)
+            let regeneration = RegenerationFake()
+
+            let outcome = try await ResolveAutomaticSpeakerName(
+                library: .local(store: fixture.store), summaries: fixture.store, proposals: fixture.store,
+                candidates: InviteesFake(names: invitees), regeneration: regeneration
+            ).execute(.init(meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
+
+            XCTAssertEqual(outcome, .regenerating, "\(invitees)")
+            let requeued = await regeneration.meetings
+            XCTAssertEqual(requeued, [fixture.meetingID])
+            let summary = try await fixture.summary()
+            XCTAssertEqual(summary, original, "no string is replaced before the summary is written again")
+        }
+    }
+
     func testKeepRetiresTheUndoAndLeavesTheName() async throws {
         let fixture = try await ProposalFixture.make(summary: nil)
         let s1 = fixture.speakers[0]
@@ -239,5 +278,22 @@ private struct ProposalFixture {
 
     func summary() async throws -> String? {
         try await detail().summary?.markdown
+    }
+}
+
+private actor RegenerationFake: SummaryRegenerationQueueing {
+    private(set) var meetings: [MeetingID] = []
+
+    func requeueSummary(for meetingID: MeetingID) -> Bool {
+        meetings.append(meetingID)
+        return true
+    }
+}
+
+private struct InviteesFake: MeetingNameCandidateProviding {
+    let names: [String]
+
+    func candidates(around date: Date) async -> MeetingNameCandidates {
+        MeetingNameCandidates(events: names.isEmpty ? [] : [names])
     }
 }
