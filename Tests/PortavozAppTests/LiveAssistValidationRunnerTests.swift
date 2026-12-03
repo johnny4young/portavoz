@@ -27,43 +27,55 @@ final class LiveAssistValidationRunnerTests: XCTestCase {
     }
 
     func testMLXSmokeRealOptionsReadDatabaseMeetingAndDetail() async throws {
+        typealias Options = BenchMode.MLXSmokeRealOptions
         let meetingID = MeetingID()
         let detail = try XCTUnwrap(SummaryDetail.allCases.last { $0 != .standard })
-        let options = try BenchMode.MLXSmokeRealOptions(arguments: [
+        let arguments = [
             "real", "qwen35-4b", detail.rawValue,
             "--database", "/tmp/copy.sqlite",
             "--meeting", meetingID.rawValue.uuidString
-        ])
+        ]
+        let options = try XCTUnwrap(try Options.parse(arguments: arguments))
         XCTAssertEqual(options.databaseURL, URL(fileURLWithPath: "/tmp/copy.sqlite"))
         XCTAssertEqual(options.meetingID, meetingID)
         XCTAssertEqual(options.detail, detail)
+        XCTAssertEqual(
+            try Options.positionalTokens(in: arguments), ["real", "qwen35-4b", detail.rawValue])
 
-        let defaults = try BenchMode.MLXSmokeRealOptions(arguments: ["real"])
-        XCTAssertNil(defaults.databaseURL)
+        let defaults = try XCTUnwrap(
+            try Options.parse(arguments: ["real", "--database", "/tmp/copy.sqlite"]))
         XCTAssertNil(defaults.meetingID)
         XCTAssertEqual(defaults.detail, .standard)
+        XCTAssertNil(try Options.parse(arguments: ["qwen35-2b"]), "synthetic smoke needs no options")
     }
 
-    func testMLXSmokeRealOptionsFailInsteadOfFallingBackToTheNewestMeeting() async {
-        XCTAssertThrowsError(
-            try BenchMode.MLXSmokeRealOptions(arguments: ["real", "--meeting", "C2B3E23F"])
-        ) { error in
-            XCTAssertEqual(
-                error as? BenchMode.MLXSmokeRealOptions.ParseError, .invalidMeetingID("C2B3E23F"))
+    func testMLXSmokeRealOptionsFailInsteadOfFallingBackToTheNewestMeeting() async throws {
+        typealias Options = BenchMode.MLXSmokeRealOptions
+        let database = ["--database", "/tmp/copy.sqlite"]
+        let detail = try XCTUnwrap(SummaryDetail.allCases.first)
+        let cases: [([String], Options.ParseError)] = [
+            (["real", "--meeting", "C2B3E23F"] + database, .invalidMeetingID("C2B3E23F")),
+            (["real", "--database", "--meeting"], .missingValue("--database")),
+            (["real"] + SummaryDetail.allCases.map(\.rawValue) + database, .conflictingDetails),
+            (["real", "--verbose"] + database, .unknownOption("--verbose")),
+            (["real", "--database=/tmp/copy.sqlite"], .inlineValue("--database=/tmp/copy.sqlite")),
+            (["real"], .missingDatabase),
+            (database, .requiresReal),
+            ([detail.rawValue], .requiresReal)
+        ]
+        for (arguments, expected) in cases {
+            XCTAssertThrowsError(try Options.parse(arguments: arguments), "\(arguments)") { error in
+                XCTAssertEqual(error as? Options.ParseError, expected)
+            }
         }
-        XCTAssertThrowsError(
-            try BenchMode.MLXSmokeRealOptions(arguments: ["real", "--database", "--meeting"])
-        ) { error in
-            XCTAssertEqual(
-                error as? BenchMode.MLXSmokeRealOptions.ParseError, .missingValue("--database"))
-        }
-        XCTAssertThrowsError(
-            try BenchMode.MLXSmokeRealOptions(
-                arguments: ["real"] + SummaryDetail.allCases.map(\.rawValue))
-        ) { error in
-            XCTAssertEqual(
-                error as? BenchMode.MLXSmokeRealOptions.ParseError, .conflictingDetails)
-        }
+        // A detail or model name inside an option value is never a choice.
+        let options = try XCTUnwrap(
+            try Options.parse(arguments: ["real", "--database", detail.rawValue]))
+        XCTAssertEqual(options.detail, .standard)
+        XCTAssertEqual(
+            try BenchMode.mlxSmokeDescriptor(
+                arguments: Options.positionalTokens(in: ["real", "--database", "qwen35-2b"])).id,
+            ModelCatalog.mlxQwen35.id)
     }
 
     func testConfigurationIsStrictAndKeepsInstalledModelOptInExplicit() async throws {

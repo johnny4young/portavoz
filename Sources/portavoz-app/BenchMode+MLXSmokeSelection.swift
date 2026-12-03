@@ -27,39 +27,94 @@ extension BenchMode {
         return requested.first?.1 ?? ModelCatalog.mlxQwen35
     }
 
-    /// Options of `--mlx-smoke real`: `--database <path>` reads a copy instead
-    /// of the library, `--meeting <uuid>` picks one meeting, and a bare
-    /// `brief|standard|detailed` token picks the detail level.
+    /// Options of `--mlx-smoke real`: `--database <path>` (required, so the
+    /// harness never opens the live library), `--meeting <uuid>`, and a
+    /// positional `brief|standard|detailed` token.
     struct MLXSmokeRealOptions: Equatable {
-        enum ParseError: Error, Equatable {
+        enum ParseError: Error, Equatable, CustomStringConvertible {
+            case unknownOption(String)
+            case inlineValue(String)
             case missingValue(String)
             case invalidMeetingID(String)
             case conflictingDetails
+            case requiresReal
+            case missingDatabase
+
+            var description: String {
+                switch self {
+                case .unknownOption(let option):
+                    "unknown option \(option); use --database <path> or --meeting <uuid>"
+                case .inlineValue(let token):
+                    "\(token): write the value as a separate argument, without '='"
+                case .missingValue(let option): "\(option) needs a value"
+                case .invalidMeetingID(let value): "--meeting \(value) is not a full UUID"
+                case .conflictingDetails: "choose one of brief, standard or detailed"
+                case .requiresReal: "--database, --meeting and detail levels need `real`"
+                case .missingDatabase:
+                    "real needs --database <path> to a read-only copy of the library"
+                }
+            }
         }
 
-        var databaseURL: URL?
+        static let valueOptions: Set<String> = ["--database", "--meeting"]
+
+        var databaseURL: URL
         var meetingID: MeetingID?
         var detail: SummaryDetail
 
-        init(arguments: [String]) throws {
-            func value(after option: String) throws -> String? {
-                guard let index = arguments.firstIndex(of: option) else { return nil }
-                guard arguments.indices.contains(index + 1),
-                    !arguments[index + 1].hasPrefix("--")
-                else { throw ParseError.missingValue(option) }
-                return arguments[index + 1]
+        /// Tokens that are neither an option nor an option's value, so a model
+        /// or detail name inside a path or id never counts as a choice.
+        static func positionalTokens(in arguments: [String]) throws -> [String] {
+            try split(arguments).positional
+        }
+
+        /// nil when neither `real` nor any real-meeting option was given.
+        static func parse(arguments: [String]) throws -> MLXSmokeRealOptions? {
+            let (positional, values) = try split(arguments)
+            let details = SummaryDetail.allCases.filter { positional.contains($0.rawValue) }
+            guard details.count <= 1 else { throw ParseError.conflictingDetails }
+            guard positional.contains("real") else {
+                guard values.isEmpty, details.isEmpty else { throw ParseError.requiresReal }
+                return nil
             }
-            databaseURL = try value(after: "--database").map { URL(fileURLWithPath: $0) }
-            if let rawMeeting = try value(after: "--meeting") {
+            guard let database = values["--database"] else { throw ParseError.missingDatabase }
+            var meetingID: MeetingID?
+            if let rawMeeting = values["--meeting"] {
                 // A typo must fail instead of silently summarizing the newest meeting.
                 guard let uuid = UUID(uuidString: rawMeeting) else {
                     throw ParseError.invalidMeetingID(rawMeeting)
                 }
                 meetingID = MeetingID(rawValue: uuid)
             }
-            let details = SummaryDetail.allCases.filter { arguments.contains($0.rawValue) }
-            guard details.count <= 1 else { throw ParseError.conflictingDetails }
-            detail = details.first ?? .standard
+            return MLXSmokeRealOptions(
+                databaseURL: URL(fileURLWithPath: database),
+                meetingID: meetingID,
+                detail: details.first ?? .standard)
+        }
+
+        private static func split(
+            _ arguments: [String]
+        ) throws -> (positional: [String], values: [String: String]) {
+            var positional: [String] = []
+            var values: [String: String] = [:]
+            var index = arguments.startIndex
+            while index < arguments.endIndex {
+                let token = arguments[index]
+                guard token.hasPrefix("--") else {
+                    positional.append(token)
+                    index += 1
+                    continue
+                }
+                guard !token.contains("=") else { throw ParseError.inlineValue(token) }
+                guard valueOptions.contains(token) else { throw ParseError.unknownOption(token) }
+                let valueIndex = index + 1
+                guard valueIndex < arguments.endIndex, !arguments[valueIndex].hasPrefix("--") else {
+                    throw ParseError.missingValue(token)
+                }
+                values[token] = arguments[valueIndex]
+                index = valueIndex + 1
+            }
+            return (positional, values)
         }
     }
 }

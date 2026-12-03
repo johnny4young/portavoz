@@ -96,8 +96,8 @@ enum BenchMode {
 extension BenchMode {
     /// `portavoz-app --mlx-smoke [real] [model]` — loads a verified model
     /// embedded model and summarizes either a tiny synthetic Spanish meeting
-    /// (default) or, with `real`, a library meeting that has a transcript
-    /// (read-only: nothing is saved back; DEBUG builds only; options in
+    /// (default) or, with `real`, a meeting from a library copy given by
+    /// `--database` (nothing is saved back; DEBUG builds only; options in
     /// `MLXSmokeRealOptions`).
     /// Prints timing and, in DEBUG builds, the markdown. In-app on purpose:
     /// SwiftPM CLI builds cannot compile the Metal shaders (mlx-swift
@@ -107,32 +107,32 @@ extension BenchMode {
         let arguments = ProcessInfo.processInfo.arguments
         guard let flag = arguments.firstIndex(of: "--mlx-smoke") else { return }
         let trailingArguments = arguments.suffix(from: flag + 1)
-        let useRealMeeting = trailingArguments.contains("real")
         #if !DEBUG
-        if useRealMeeting {
+        if trailingArguments.contains("real") {
             print("MLX smoke FAILED: real library mode is disabled in release builds")
             exit(2)
         }
         #endif
+        // Options are checked before any model download; a malformed one fails
+        // instead of falling back to the newest meeting or the live library.
+        let realOptions: MLXSmokeRealOptions?
+        let positional: [String]
+        do {
+            positional = try MLXSmokeRealOptions.positionalTokens(in: Array(trailingArguments))
+            realOptions = try MLXSmokeRealOptions.parse(arguments: Array(trailingArguments))
+        } catch {
+            print("MLX smoke FAILED: \(error)")
+            exit(2)
+        }
         // Optional exact token picks an evaluation-only model. Ambiguity
         // fails before any model download; the serving default remains 4B.
         let descriptor: ModelDescriptor
         do {
-            descriptor = try mlxSmokeDescriptor(
-                arguments: Array(trailingArguments))
+            descriptor = try mlxSmokeDescriptor(arguments: positional)
         } catch {
             print("MLX smoke FAILED: choose exactly one model")
             exit(2)
         }
-        #if DEBUG
-        let realOptions: MLXSmokeRealOptions
-        do {
-            realOptions = try MLXSmokeRealOptions(arguments: Array(trailingArguments))
-        } catch {
-            print("MLX smoke FAILED: invalid real-meeting options (\(error))")
-            exit(2)
-        }
-        #endif
         // Unbuffered stdout: when piped to a file, progress lines must land
         // as they happen — a killed run would otherwise lose everything.
         setbuf(stdout, nil)
@@ -143,10 +143,13 @@ extension BenchMode {
                     .ensureAvailable(descriptor)
                 #if DEBUG
                 let request =
-                    useRealMeeting
-                    ? try await realMeetingRequest(options: realOptions)
-                    : syntheticRequest()
+                    if let realOptions {
+                        try await realMeetingRequest(options: realOptions)
+                    } else {
+                        syntheticRequest()
+                    }
                 #else
+                _ = realOptions
                 let request = syntheticRequest()
                 #endif
                 let start = Date()
@@ -195,12 +198,12 @@ extension BenchMode {
     }
 
     #if DEBUG
-    /// Newest library meeting that has a transcript (or the requested one),
-    /// shaped like the post-capture path: Spanish target, the user's
-    /// vocabulary as glossary, the meeting's notes and the requested detail.
-    /// Reads the library or the given copy; never writes.
+    /// Newest meeting that has a transcript (or the requested one) in the
+    /// given library copy, shaped like the post-capture path: Spanish target,
+    /// the user's vocabulary as glossary, the meeting's notes and the
+    /// requested detail. Opening the copy may migrate it; never the library.
     private static func realMeetingRequest(options: MLXSmokeRealOptions) async throws -> SummaryRequest {
-        let databaseURL = options.databaseURL ?? MeetingStore.defaultDatabaseURL
+        let databaseURL = options.databaseURL
         let wantedID = options.meetingID
         let detailLevel = options.detail
         let store = try MeetingStore(databaseURL: databaseURL)
@@ -224,7 +227,7 @@ extension BenchMode {
         }
         throw NSError(
             domain: "MLXSmoke", code: 1,
-            userInfo: [NSLocalizedDescriptionKey: "no meeting with a transcript in the library"])
+            userInfo: [NSLocalizedDescriptionKey: "no matching meeting with a transcript in the copy"])
     }
     #endif
 }
