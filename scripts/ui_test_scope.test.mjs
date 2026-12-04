@@ -9,6 +9,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1989,4 +1990,66 @@ test('every hashed interruption-control source selects the controls and unrelate
     'Tests/PortavozUITests/UITestKeyboardSupport.swift',
   ]);
   assert.equal(combined.interruptionControlsRequired, true);
+});
+
+test('an invalid UTF-8 byte fails the selection like the strict Python reads', () => {
+  withTempDir('ui-scope-utf8-', (dir) => {
+    const testsDir = join(dir, 'Tests', 'PortavozUITests');
+    mkdirSync(testsDir, { recursive: true });
+    const source = join(testsDir, 'InsightsUITests.swift');
+    writeFileSync(source, 'final class InsightsUITests {\n    func testOne() {\n    }\n}\n', 'utf8');
+    runGit(dir, 'init', '-q', '-b', 'main');
+    runGit(dir, 'config', 'user.email', 'fixture@example.invalid');
+    runGit(dir, 'config', 'user.name', 'Fixture');
+    runGit(dir, 'add', '.');
+    runGit(dir, 'commit', '-q', '-m', 'base');
+    writeFileSync(source, Buffer.concat([
+      Buffer.from('final class InsightsUITests {\n    func testOne() {\n        // '),
+      Buffer.from([0xff]),
+      Buffer.from('\n    }\n}\n'),
+    ]));
+    assert.throws(() => uiScope.uiTestChanges('HEAD', null, dir), TypeError);
+  });
+});
+
+test('fixed-point output breaks an exact tie to even like Python format', () => {
+  assert.equal(uiScope.pythonFixed(2.5, 0), '2');
+  assert.equal(uiScope.pythonFixed(3.5, 0), '4');
+  assert.equal(uiScope.pythonFixed(0.125, 2), '0.12');
+  assert.equal(uiScope.pythonFixed(0.375, 2), '0.38');
+  assert.equal(uiScope.pythonFixed(1.005, 2), '1.00', 'not an exact tie in binary');
+  assert.equal(uiScope.pythonFixed(46.22, 0), '46');
+  assert.equal(uiScope.pythonFixed(570, 0), '570');
+});
+
+test('a selected case without runtime evidence stops the fit instead of passing as NaN', () => {
+  const [test] = SMOKE_TESTS;
+  const seconds = { ...secondsMap() };
+  delete seconds[uiScope.runtimeBudgetKey(test)];
+  assert.throws(() => uiScope.caseSeconds(test, seconds), RangeError);
+  assert.throws(() => uiScope.requireCanariesFit(seconds, 10_000), RangeError);
+});
+
+test('a lock pin without identity or revision is unreadable, as in Python', () => {
+  const lock = (pin) => JSON.stringify({ pins: [pin] });
+  assert.deepEqual(uiScope.resolvedPins(lock({ identity: 'grdb.swift', state: { revision: 'abc' } })),
+    Object.assign(Object.create(null), { 'grdb.swift': 'abc' }));
+  assert.throws(() => uiScope.resolvedPins(lock({ state: { revision: 'abc' } })), TypeError);
+  assert.throws(() => uiScope.resolvedPins(lock({ identity: 'grdb.swift', state: {} })), TypeError);
+  assert.throws(() => uiScope.resolvedPins(lock(null)), TypeError);
+});
+
+test('the selector and the fit run when invoked through a symlinked path', () => {
+  withTempDir('ui-scope-link-', (dir) => {
+    for (const [script, args, expected] of [
+      [SCOPE_SCRIPT, ['--all', '--format', 'github'], 'tests='],
+      [FIT_SCRIPT, ['--tests', SMOKE_TESTS.join(' '), '--elapsed', '0'], 'left='],
+    ]) {
+      const link = join(dir, `${script.endsWith('fit.mjs') ? 'fit' : 'scope'}.mjs`);
+      symlinkSync(script, link);
+      const run = spawnSync(process.execPath, [link, ...args], { encoding: 'utf8' });
+      assert.equal(run.status, 0, run.stderr);
+      assert.ok(run.stdout.includes(expected), `${script} printed nothing through a symlink`);
+    }
+  });
 });

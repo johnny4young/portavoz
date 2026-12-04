@@ -24524,4 +24524,3 @@ architecture contract tests, and retire both Python invocations from
 budgeting, execution, runtime, and gate pipeline purely on `.nvmrc` Node LTS with zero
 Python dependencies (leaving only the documented `ci_swift_source_stamps.py` nanosecond
 exception from D696 in active CI).
-||||||| 9ce51afd

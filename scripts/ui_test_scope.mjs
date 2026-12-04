@@ -13,7 +13,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -309,23 +309,52 @@ function listFiles(dirPath, filterFn, recursive = false) {
   return results.sort(compareStrings);
 }
 
-function runGit(args, { cwd = process.cwd(), timeoutMs } = {}) {
+// Strict UTF-8 like Python's read_text and text=True: an invalid byte fails
+// the selection instead of being replaced; a BOM stays in the text.
+const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+const LENIENT_UTF8 = new TextDecoder('utf-8', { ignoreBOM: true });
+
+function readUtf8(path) {
+  return STRICT_UTF8.decode(readFileSync(path));
+}
+
+/** True when `argv1` names `file`, through any symlink in either path. */
+export function isEntryPoint(argv1, file) {
+  if (!argv1) return false;
+  try {
+    return realpathSync(resolve(argv1)) === realpathSync(file);
+  } catch {
+    return false;
+  }
+}
+
+// Python's format rounds an exact tie to the even digit; toFixed rounds it up.
+export function pythonFixed(value, digits) {
+  const text = value.toFixed(digits);
+  if (!Number.isFinite(value) || Math.abs(value) >= 1e21) return text;
+  const exact = value.toFixed(digits + 60);
+  const cut = exact.length - 60;
+  if (exact.slice(cut) !== `5${'0'.repeat(59)}`) return text;
+  const kept = exact.slice(0, cut).replace(/\.$/, '');
+  return Number(kept.at(-1)) % 2 === 0 ? kept : text;
+}
+
+function runGit(args, { cwd = process.cwd(), timeoutMs, lenient = false } = {}) {
   const result = spawnSync('git', args, {
     cwd,
-    encoding: 'utf8',
     timeout: timeoutMs,
     maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
     const error = new Error(
-      `git ${args.join(' ')} failed (${result.status}): ${(result.stderr || '').trim()}`,
+      `git ${args.join(' ')} failed (${result.status}): ${LENIENT_UTF8.decode(result.stderr).trim()}`,
     );
     error.status = result.status;
-    error.stderr = result.stderr;
+    error.stderr = LENIENT_UTF8.decode(result.stderr);
     throw error;
   }
-  return result.stdout;
+  return (lenient ? LENIENT_UTF8 : STRICT_UTF8).decode(result.stdout);
 }
 
 export function featureTests(features) {
@@ -387,7 +416,7 @@ export function uiTestChanges(base, head, root) {
   const args = ['diff', '--unified=0', '--no-color', '--no-renames', base];
   if (head !== null && head !== undefined) args.push(head);
   args.push('--', 'Tests/PortavozUITests');
-  const output = runGit(args, { cwd: root });
+  const output = runGit(args, { cwd: root, lenient: true });
   const touched = new Map();
   let currentPath = null;
   for (const line of splitLines(output)) {
@@ -410,8 +439,8 @@ export function uiTestChanges(base, head, root) {
   const changes = {};
   for (const [filePath, numbers] of touched.entries()) {
     const source = head === null || head === undefined
-      ? readFileSync(join(root, filePath), 'utf8')
-      : runGit(['show', `${head}:${filePath}`], { cwd: root });
+      ? readUtf8(join(root, filePath))
+      : runGit(['show', `${head}:${filePath}`], { cwd: root, lenient: true });
     const spans = functionSpans(source);
     const names = numbers.map((number) => enclosingFunction(spans, number));
     changes[filePath] = new UITestChange(
@@ -430,7 +459,7 @@ export function testsUsing(helpers, root) {
   const outside = new Map();
   for (const source of listFiles(join(root, 'Tests/PortavozUITests'), (name) => name.endsWith('.swift'))) {
     const stem = basename(source, '.swift');
-    const lines = splitLines(readFileSync(source, 'utf8'));
+    const lines = splitLines(readUtf8(source));
     const spans = functionSpans(lines.join('\n'));
     const covered = new Set();
     for (const [, first, last] of spans) {
@@ -981,7 +1010,7 @@ export function copyTests(changedKeys, root) {
   const selected = new Set();
   const helpers = new Set();
   for (const source of listFiles(join(root, 'Tests/PortavozUITests'), (name) => name.endsWith('UITests.swift'))) {
-    const text = readFileSync(source, 'utf8');
+    const text = readUtf8(source);
     const spans = functionSpans(text);
     const stem = basename(source, '.swift');
     const lines = splitLines(text);
@@ -1268,10 +1297,10 @@ export function runtimeBudgetKey(selector) {
 
 export function hostedSeconds(root) {
   const ceilings = JSON.parse(
-    readFileSync(join(root, 'docs/evidence/ui-test-runtime-budget.json'), 'utf8'),
+    readUtf8(join(root, 'docs/evidence/ui-test-runtime-budget.json')),
   );
   const hosted = JSON.parse(
-    readFileSync(join(root, 'docs/evidence/ui-test-hosted-seconds.json'), 'utf8'),
+    readUtf8(join(root, 'docs/evidence/ui-test-hosted-seconds.json')),
   );
   return { ...ceilings.testBudgetsSeconds, ...hosted.hostedSeconds };
 }
@@ -1290,14 +1319,18 @@ export function featureTier(test) {
 }
 
 export function caseSeconds(test, seconds) {
-  return seconds[runtimeBudgetKey(test)] + UI_TEST_OVERHEAD_PER_TEST_SECONDS;
+  const key = runtimeBudgetKey(test);
+  const measured = Object.hasOwn(seconds, key) ? seconds[key] : undefined;
+  // A missing runtime must stop the fit, as Python's KeyError did; NaN would pass every comparison.
+  if (!Number.isFinite(measured)) throw new RangeError(`no runtime evidence for ${test}`);
+  return measured + UI_TEST_OVERHEAD_PER_TEST_SECONDS;
 }
 
 export function requireCanariesFit(seconds, budget) {
   const used = UI_TEST_OVERHEAD_SECONDS
     + SMOKE_TESTS.reduce((sum, test) => sum + caseSeconds(test, seconds), 0);
   if (used > budget) {
-    throw new RangeError(`the canaries need ${used.toFixed(0)} s against a budget of ${budget.toFixed(0)} s`);
+    throw new RangeError(`the canaries need ${pythonFixed(used, 0)} s against a budget of ${pythonFixed(budget, 0)} s`);
   }
 }
 
@@ -1409,7 +1442,7 @@ export function catalogChanges(base, head, root) {
   try {
     const before = runGit(['show', `${base}:${CATALOG}`], { cwd: root });
     const after = head === null || head === undefined
-      ? readFileSync(join(root, CATALOG), 'utf8')
+      ? readUtf8(join(root, CATALOG))
       : runGit(['show', `${head}:${CATALOG}`], { cwd: root });
     const oldValues = catalogEnglish(before);
     const newValues = catalogEnglish(after);
@@ -1438,6 +1471,10 @@ export function resolvedPins(text) {
   if (!Array.isArray(pins)) throw new TypeError('Invalid Package.resolved pins');
   const mapping = Object.create(null);
   for (const pin of pins) {
+    // Python's KeyError made a pin without identity or revision unreadable.
+    if (!Object.hasOwn(pin ?? {}, 'identity') || !Object.hasOwn(pin.state ?? {}, 'revision')) {
+      throw new TypeError('Invalid Package.resolved pin');
+    }
     mapping[pin.identity] = pin.state.revision;
   }
   return mapping;
@@ -1447,7 +1484,7 @@ export function dependencyChanges(base, head, root) {
   try {
     const before = runGit(['show', `${base}:Package.resolved`], { cwd: root });
     const after = head === null || head === undefined
-      ? readFileSync(join(root, 'Package.resolved'), 'utf8')
+      ? readUtf8(join(root, 'Package.resolved'))
       : runGit(['show', `${head}:Package.resolved`], { cwd: root });
     const oldPins = resolvedPins(before);
     const newPins = resolvedPins(after);
@@ -1478,7 +1515,7 @@ export function workingTreePaths(base, { cwd = process.cwd() } = {}) {
 export function discoveredTestCatalog(root) {
   const discovered = new Set();
   for (const source of listFiles(join(root, 'Tests/PortavozUITests'), (name) => name.endsWith('UITests.swift'))) {
-    const content = readFileSync(source, 'utf8');
+    const content = readUtf8(source);
     const classMatch = content.match(/final class\s+(\w+UITests)\s*:/);
     if (!classMatch) continue;
     for (const match of content.matchAll(/func\s+(test\w+)\s*\(/g)) {
@@ -1494,7 +1531,7 @@ export function fullSuiteTotalError(budget, caseCount) {
   const total = (budget.fullSuite || {}).maximumTestDurationSecondsPerLocale || 0;
   const required = caseCount * rate;
   if (total < required) {
-    return `full-suite total ${total}s is below ${caseCount} cases at the qualified ${rate.toFixed(2)}s per case (${required.toFixed(0)}s)`;
+    return `full-suite total ${total}s is below ${caseCount} cases at the qualified ${pythonFixed(rate, 2)}s per case (${pythonFixed(required, 0)}s)`;
   }
   return null;
 }
@@ -1538,7 +1575,7 @@ export function validateCatalog(root, { runtimeBudgetRequired = true, overrides 
 
   const lockPath = join(root, 'Package.resolved');
   const pins = isFile(lockPath)
-    ? new Set(Object.keys(resolvedPins(readFileSync(lockPath, 'utf8'))))
+    ? new Set(Object.keys(resolvedPins(readUtf8(lockPath))))
     : new Set(Object.keys(dependencyFeatures));
   const dependencyErrors = Object.keys(dependencyFeatures)
     .filter((dep) => !pins.has(dep))
@@ -1581,7 +1618,7 @@ export function validateCatalog(root, { runtimeBudgetRequired = true, overrides 
     for (const source of listFiles(join(root, tree), (name) => name.endsWith('.swift'), true)) {
       const relPath = relative(root, source).split('\\').join('/');
       if (NO_UI_PREFIXES.some((prefix) => relPath.startsWith(prefix))) continue;
-      const text = readFileSync(source, 'utf8');
+      const text = readUtf8(source);
       for (const directory of noUIFixtureDirs) {
         const token = directory.slice(directory.indexOf('/') + 1);
         if (text.includes(token)) {
@@ -1597,7 +1634,7 @@ export function validateCatalog(root, { runtimeBudgetRequired = true, overrides 
     if (!isFile(budgetPath)) {
       runtimeBudgetErrors.push('missing docs/evidence/ui-test-runtime-budget.json');
     } else {
-      const budget = JSON.parse(readFileSync(budgetPath, 'utf8'));
+      const budget = JSON.parse(readUtf8(budgetPath));
       const runtimeIds = new Set(Object.keys(budget.testBudgetsSeconds || {}));
       const expectedRuntimeIds = new Set(allTests.map(runtimeBudgetKey));
       const missingBudgets = [...expectedRuntimeIds].filter((id) => !runtimeIds.has(id)).sort(compareStrings);
@@ -1618,7 +1655,7 @@ export function validateCatalog(root, { runtimeBudgetRequired = true, overrides 
 
     const onDemandPath = join(root, 'docs/evidence/ui-test-on-demand-runtime-budget.json');
     const onDemandIds = isFile(onDemandPath)
-      ? new Set(Object.keys(JSON.parse(readFileSync(onDemandPath, 'utf8')).testBudgetsSeconds || {}))
+      ? new Set(Object.keys(JSON.parse(readUtf8(onDemandPath)).testBudgetsSeconds || {}))
       : new Set();
     const expectedOnDemandIds = new Set([...onDemand].map(runtimeBudgetKey));
     const onDemandMatches = onDemandIds.size === expectedOnDemandIds.size
@@ -1656,7 +1693,7 @@ export function shardTests(root, index, count) {
     throw new RangeError('a shard must be K/N with 1 <= K <= N');
   }
   const budgets = JSON.parse(
-    readFileSync(join(root, 'docs/evidence/ui-test-runtime-budget.json'), 'utf8'),
+    readUtf8(join(root, 'docs/evidence/ui-test-runtime-budget.json')),
   );
   const seconds = budgets.testBudgetsSeconds;
   const missing = ALL_TESTS.filter(
@@ -1904,6 +1941,7 @@ export function main(
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === THIS_FILE) {
-  process.exit(main());
+if (isEntryPoint(process.argv[1], THIS_FILE)) {
+  // exitCode lets a piped stdout drain; process.exit can cut it short.
+  process.exitCode = main();
 }

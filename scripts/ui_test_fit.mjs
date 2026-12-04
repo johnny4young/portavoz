@@ -12,7 +12,7 @@ import {
   UI_JOB_TEARDOWN_SECONDS,
   UI_TEST_OVERHEAD_SECONDS,
 } from './ui_test_catalog.mjs';
-import { caseSeconds, fitRanked, hostedSeconds } from './ui_test_scope.mjs';
+import { caseSeconds, fitRanked, hostedSeconds, isEntryPoint, pythonFixed } from './ui_test_scope.mjs';
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(THIS_FILE), '..');
@@ -68,7 +68,7 @@ export function main(argv = process.argv.slice(2)) {
     // Fail here, by name, rather than let the timeout kill the job mid-test.
     console.error(
       `::error title=ui-late-build::The build ended ${elapsed} s into the job; the ${required.length} `
-        + `cases that must run need ${needed.toFixed(0)} s and only ${Math.max(0, room).toFixed(0)} s `
+        + `cases that must run need ${pythonFixed(needed, 0)} s and only ${pythonFixed(Math.max(0, room), 0)} s `
         + `remain before the ${ceilingMinutes}-minute timeout.`,
     );
     return 1;
@@ -82,6 +82,6 @@ export function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === THIS_FILE) {
-  process.exit(main());
+if (isEntryPoint(process.argv[1], THIS_FILE)) {
+  process.exitCode = main();
 }
