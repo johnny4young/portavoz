@@ -32,6 +32,7 @@ final class MeetingDetailFlowState {
         case githubIssueSkill
         case linearIssueSkill
         case correctTranscript
+        case renameSpeaker
 
         var id: String { rawValue }
     }
@@ -135,7 +136,6 @@ final class MeetingDetailFlowState {
         case summaryNotice(String)
         case summarySetup(SummarySetupIssue)
         case failure(String)
-        case renameSpeaker(Speaker)
 
         var id: String {
             switch self {
@@ -143,7 +143,6 @@ final class MeetingDetailFlowState {
             case .summaryNotice: "summary-notice"
             case .summarySetup: "summary-setup"
             case .failure: "failure"
-            case .renameSpeaker: "rename-speaker"
             }
         }
     }
@@ -158,6 +157,9 @@ final class MeetingDetailFlowState {
             }
             if sheet != .linearIssueSkill {
                 linearIssueTarget = nil
+            }
+            if sheet != .renameSpeaker {
+                renamingSpeaker = nil
             }
         }
     }
@@ -176,7 +178,7 @@ final class MeetingDetailFlowState {
     var skillConfirmTarget: SkillConfirmTarget?
     var githubIssueTarget: GitHubIssueTarget?
     var linearIssueTarget: LinearIssueTarget?
-    var renameSpeakerName = ""
+    var renamingSpeaker: Speaker?
     var isRegenerating = false
     /// Accepting or dismissing the thin-summary chip retires it for this visit.
     var thinSummarySuggestionSpent = false
@@ -200,8 +202,8 @@ final class MeetingDetailFlowState {
     }
 
     func presentRenameSpeaker(_ speaker: Speaker) {
-        renameSpeakerName = speaker.displayName ?? ""
-        alert = .renameSpeaker(speaker)
+        renamingSpeaker = speaker
+        sheet = .renameSpeaker
     }
 
     func presentTranscriptCorrection(
@@ -222,11 +224,6 @@ final class MeetingDetailFlowState {
     func presentPersonChoice(_ offer: PersonRememberOffer, candidates: [Person]) {
         guard !candidates.isEmpty else { return }
         dialog = .choosePerson(offer, candidates: candidates)
-    }
-
-    var renamingSpeaker: Speaker? {
-        guard case .renameSpeaker(let speaker) = alert else { return nil }
-        return speaker
     }
 
     var personChoice: (offer: PersonRememberOffer, candidates: [Person])? {

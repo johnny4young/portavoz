@@ -134,7 +134,6 @@ extension MeetingDetailCoordinator {
         Task {
             let effect = await model.send(.renameSpeaker(speaker, name: name))
             if case .speakerRenamed(let renamed) = effect {
-                flow.alert = nil
                 offerToRememberPerson(renamed, source: .manualName)
                 await offerToRememberVoice(renamed)
             }

@@ -524,7 +524,7 @@ def app_features(filename: str) -> set[str]:
         return {"meeting-health", "meeting-processing", "meeting-skills"}
     if "meetingdetailactionsection" in lowered:
         return {"meeting-export", "meeting-processing", "meeting-recap"}
-    if "meetingdetailcoordinator+identity" in lowered:
+    if "meetingdetailcoordinator+identity" in lowered or "speakerrenamesheet" in lowered:
         return {"meeting-naming"}
     if "meetingdetailcoordinator+documents" in lowered:
         return {
@@ -654,6 +654,9 @@ def lower_layer_features(path: str) -> set[str]:
         "sources/intelligencekit/meetingtypedetector.swift": {"meeting-naming"},
         "sources/intelligencekit/objectivecheck.swift": {"live-assist"},
         "sources/intelligencekit/titlesuggester.swift": {"meeting-naming"},
+        "sources/applicationkit/speakernamecandidates.swift": {"meeting-naming"},
+        "sources/applicationkit/refinedspeakernamecarryover.swift": {"meeting-naming"},
+        "sources/storagekit/meetingstore+knownspeakernames.swift": {"meeting-naming"},
         # IOS-READY contracts are intentionally dormant. Keep their future
         # continuity and worker-center presentation owners explicit now so a
         # later edit cannot silently fall through to the unknown-scope set.

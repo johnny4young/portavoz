@@ -1516,13 +1516,22 @@ rejects a stale revision with `StorageError.staleRefineDraft`, tombstones the
 old live cast/transcript, optionally inserts one validated successful
 transcript run, inserts the accepted children with that run link, replaces
 language including `nil`, increments `transcriptRevision`, and updates the aggregate
-timestamp. Immutable summaries are untouched. Validation, a stale draft, or
+timestamp. The same transaction writes the `speakerNamingPending` marker for the
+new revision, and inserts a carried name without its person link when that
+person was deleted while the draft was under review (D698). Immutable summaries
+are untouched. Validation, a stale draft, or
 an injected child failure leaves language, cast, transcript, revision,
 generation history, and summary history unchanged. A linked run must match the
 meeting, transcript kind, success outcome, output language, Refine workflow,
 and exact source revision. App and CLI enter this Unit of Work through the same
 ApplicationKit draft/apply boundary; terminal code does not call the Store
 directly (D47/D103).
+
+`storedSpeakerNames(for:recentLimit:)` reads, in one transaction, a live
+meeting's start, the distinct names its tombstoned non-user speakers carried
+(newest first), live people's preferred names, and up to `recentLimit` distinct
+names of live non-user speakers in other live meetings, ordered by their latest
+meeting. It returns nil for a missing meeting and writes nothing (D699).
 
 All cross-library projections are live-rooted. `libraryFacts`, `findingInputs`,
 `openActionItems`, `summary`/`latestSummary`, `voiceColumns`, and `voiceBalance`

@@ -89,20 +89,10 @@ enum TodaySpeakerRenameCandidates {
         limit: Int = 6
     ) -> [String] {
         let takenKeys = Set(takenNames.compactMap(PersonAliasNormalizer.normalize))
-        let ownerKey = ownerName.flatMap(PersonAliasNormalizer.normalize)
-        var seen: Set<String> = []
-        var result: [String] = []
-        for raw in calendar + remembered {
-            guard result.count < limit,
-                  let name = PersonAliasNormalizer.displayName(raw),
-                  let key = PersonAliasNormalizer.normalize(name),
-                  !takenKeys.contains(key),
-                  key != ownerKey,
-                  seen.insert(key).inserted
-            else { continue }
-            result.append(name)
-        }
-        return result
+        return SpeakerNameCandidates.merge([(.invitee, calendar), (.rememberedVoice, remembered)], ownerName: ownerName)
+            .filter { !takenKeys.contains($0.key) }
+            .prefix(limit)
+            .map(\.name)
     }
 }
 

@@ -68,7 +68,7 @@ private extension MeetingDetailView {
         return MeetingDetailFlowHost(
             flow: flow,
             values: flowValues(detail),
-            actions: flowActions(detail)
+            actions: flowActions(detail, transcript: transcriptPresentation.current)
         ) {
             loadedBody(detail, title: title, transcriptPresentation: transcriptPresentation)
         }
@@ -310,6 +310,7 @@ private extension MeetingDetailView {
                 dismissTitleSuggestion: coordinator.dismissSuggestedTitle,
                 renameSpeaker: flow.presentRenameSpeaker,
                 stepThroughTurns: { playbackNavigation.stepThroughTurns(of: $0, content: transcript, player: player) },
+                playTurn: { playbackNavigation.playTurn(at: $1, of: $0, content: transcript, player: player) },
                 toggleOnly: { player?.toggleFocus(on: $0.speakerID, turns: $0.turns) },
                 suggestNames: coordinator.suggestNames,
                 acceptVoiceSuggestion: { coordinator.acceptVoiceSuggestion($0, in: detail) },
@@ -385,21 +386,26 @@ private extension MeetingDetailView {
                 justRecorded: sceneValues.justRecorded,
                 language: presentation.languageIdentifier,
                 averageShare: flow.mirrorAverageShare),
-            presentation: presentation)
+            presentation: presentation, canListenToSpeakers: player != nil)
     }
 
-    private func flowActions(_ detail: MeetingReviewReadModel) -> MeetingDetailFlowActions {
+    private func flowActions(
+        _ detail: MeetingReviewReadModel, transcript: MeetingTranscriptContent
+    ) -> MeetingDetailFlowActions {
         MeetingDetailFlowActions(
             renameMeeting: { coordinator.renameMeeting(detail.meeting, title: $0) },
             renameSpeaker: coordinator.renameSpeaker,
+            speakerNameCandidates: sceneActions.speakerNameCandidates,
+            listenToSpeaker: {
+                playbackNavigation.stepThroughTurns(
+                    of: $0, in: detail.core.voiceTable, content: transcript, player: player)
+            },
             createStructure: { coordinator.createStructure($0, detail: detail, summary: summary) },
             publishGist: coordinator.publishGist,
             trimSilence: { changeAudio(coordinator.trimTrailingSilence) },
             linkPerson: coordinator.linkPerson,
             clearRefine: sceneActions.clearRefine,
-            applyRefine: {
-                coordinator.applyRefineDraft($0, detail: detail, summary: summary)
-            },
+            applyRefine: { coordinator.applyRefineDraft($0, detail: detail, summary: summary) },
             copyText: coordinator.copyText,
             openURL: coordinator.openURL,
             openIntelligenceSettings: { sceneActions.openSettings(.intelligence) },
@@ -434,10 +440,7 @@ private extension MeetingDetailView {
 
     private func focusEvidence(_ segment: TranscriptSegment) {
         guard let transcript = model.state.transcriptPresentation?.current else { return }
-        playbackNavigation.focusEvidence(
-            segment,
-            content: transcript,
-            player: player)
+        playbackNavigation.focusEvidence(segment, content: transcript, player: player)
     }
 
     private func refreshPresentation() async {
@@ -473,10 +476,7 @@ private extension MeetingDetailView {
 
     private func seekAndPlay(_ seconds: TimeInterval) {
         guard let transcript = model.state.transcriptPresentation?.current else { return }
-        playbackNavigation.seekAndPlay(
-            seconds,
-            content: transcript,
-            player: player)
+        playbackNavigation.seekAndPlay(seconds, content: transcript, player: player)
     }
 
     private func changeAudio(_ change: @escaping @MainActor () async -> Void) {

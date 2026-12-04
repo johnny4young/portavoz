@@ -24416,6 +24416,46 @@ identifiers are unchanged. `MeetingDetailLayoutStabilityTests` pins the settle b
 with four stacked cards at 880 pt and 1,112 pt, so a return of the alternating lazy size
 fails there before it reaches a user.
 
+## D698 — Refine carries confirmed names by speech overlap and owes a naming pass
+
+**Context:** Accepting Refine replaced the cast with fresh, unnamed speakers, so
+names the user had typed went back to S1/S2. The post-capture naming pass never
+ran again, and suggestions stored for the old speaker IDs were lost with them.
+D86 had refused to copy person links to fresh Refine speakers, so that unstable
+labels could not become identity.
+
+**Decision:** `RefinedSpeakerNameCarryOver` gives a new remote voice the name and
+person link of the named voice whose speech covers at least 60 % of its own speech,
+and at least 2 s, one to one, heaviest overlap first. The evidence is time on the same
+audio, never a label, name or voice match. The refined-cast transaction writes the
+`speakerNamingPending` marker. `ApplyRefinedMeeting` runs the post-capture naming pass
+when the draft left a voice unnamed and returns the resulting cast to the summary
+regeneration.
+
+**Consequences:** Narrows D86 for Refine only: a split voice keeps the name on its
+larger half and a merged one keeps neither, so those still ask. A person forgotten
+during review keeps the name and loses the link. Refine apply can wait on the naming
+pass's budgets when unnamed voices remain.
+
+## D699 — Naming a voice picks from known names, and clicking it names it
+
+**Context:** The rename alert took free text only. People typed the same names
+again in each meeting, and a typo left two spellings that later read as two
+people. Clicking a voice's name stepped through its turns, while the user
+expected it to rename the voice.
+
+**Decision:** A sheet replaces the alert. It lists known names, filtered as you type,
+and offers "Did you mean…?" for a typo within one or two edits of a known name. The
+list comes from calendar invitees, the cast before a Refine, remembered voices,
+confirmed people and recent meetings (`ListSpeakerNameCandidates`). Clicking a
+voice's name opens the sheet; clicking its turn strip plays the turn under the click.
+Today's popover merges its candidates through the same helper.
+
+**Consequences:** Saving still uses the existing rename path and its refusals. The
+sheet reads up to 200 recent names per presentation, a single grouped query over
+live speakers. Stepping through turns from the name remains a VoiceOver action, not
+a click.
+
 ## D700 — Migrate UI test execution, preflight, interruption, runtime, and gate scripts (Wave 1B-1) to Node.js
 
 **Context:** After Wave 1A (D696), the active macOS UI test execution and Linux gate

@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 168
+    "expectedCaseCount": 170
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -182,6 +182,8 @@
     "MeetingDetailUITests/testWideMeetingPagePutsTheMarginBesideTheReadingColumn()": 20.0,
     "MeetingDetailUITests/testStandfirstControlsStayWholeInTheNarrowestWindow()": 20.0,
     "MeetingDetailUITests/testVoiceStripsRunUpToTheirRowControls()": 20.0,
+    "MeetingSpeakerNamingUITests/testClickingAVoiceNamesItFromKnownNamesAndCatchesATypo()": 25.0,
+    "MeetingSpeakerNamingUITests/testVoiceStripPlaysTheTurnYouClick()": 20.0,
     "RecordingStageUITests/testLiveVoicesLeadWithTheCurrentSpeakerAndFoldTheRest()": 20.0,
     "RecordingStageUITests/testTheFloatingPanelNamesWhoIsSpeakingBesideItsStrip()": 25.0,
     "RecordingStageUITests/testTheStageKeepsStopAndTheTitleApartAtTheMinimumWidth()": 20.0,

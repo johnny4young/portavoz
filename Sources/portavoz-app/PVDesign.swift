@@ -314,6 +314,7 @@ enum PVSymbol {
     static let translate = "translate"
     static let history = "clock.arrow.circlepath"
     static let commitment = "flag"
+    static let person = "person.crop.circle.badge.checkmark"
     // Recording
     static let record = "record.circle"
     static let stop = "stop.fill"

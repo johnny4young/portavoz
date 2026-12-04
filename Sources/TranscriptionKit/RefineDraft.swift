@@ -21,6 +21,8 @@ public struct RefineDraft: Sendable {
     /// Successful provenance remains ephemeral until the user accepts this
     /// draft. Apply persists it atomically with the replacement transcript.
     public let generationRun: GenerationRun?
+    /// Remote voices that carried a confirmed name before this pass.
+    public let oldNamedSpeakerCount: Int
 
     public init(
         sourceTranscriptRevision: Int,
@@ -28,7 +30,8 @@ public struct RefineDraft: Sendable {
         oldSegmentCount: Int, oldSpeakerCount: Int,
         oldSpeechSeconds: TimeInterval, meetingSeconds: TimeInterval?,
         speechEvidence: SpeechDecodeEvidence? = nil,
-        generationRun: GenerationRun? = nil
+        generationRun: GenerationRun? = nil,
+        oldNamedSpeakerCount: Int = 0
     ) {
         self.sourceTranscriptRevision = sourceTranscriptRevision
         self.language = language
@@ -40,6 +43,12 @@ public struct RefineDraft: Sendable {
         self.meetingSeconds = meetingSeconds
         self.speechEvidence = speechEvidence
         self.generationRun = generationRun
+        self.oldNamedSpeakerCount = oldNamedSpeakerCount
+    }
+
+    /// Remote voices that keep a name once this draft is applied.
+    public var namedSpeakerCount: Int {
+        speakers.filter { !$0.isMe && $0.displayName != nil }.count
     }
 
     public var newSpeechSeconds: TimeInterval {
