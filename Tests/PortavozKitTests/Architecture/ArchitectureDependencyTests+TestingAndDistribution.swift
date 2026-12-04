@@ -239,9 +239,9 @@ extension ArchitectureDependencyTests {
         let workflow = try Self.contents(of: ".github/workflows/ci.yml")
         let makefile = try Self.contents(of: "Makefile")
         let runner = try Self.contents(of: "scripts/run-ui-tests.sh")
-        let runtime = try Self.contents(of: "scripts/ui_test_runtime.py")
-        let gate = try Self.contents(of: "scripts/ui_test_ci_gate.py")
-        let execution = try Self.contents(of: "scripts/ui_test_execution.py")
+        let runtime = try Self.contents(of: "scripts/ui_test_runtime.mjs")
+        let gate = try Self.contents(of: "scripts/ui_test_ci_gate.mjs")
+        let execution = try Self.contents(of: "scripts/ui_test_execution.mjs")
         let swiftLint = try Self.contents(of: "scripts/run-ci-swiftlint.sh")
         let xcodegen = try Self.contents(of: "scripts/install-ci-xcodegen.sh")
         let candidate = try Self.contents(of: "scripts/candidate_automation.py")
@@ -298,7 +298,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(runner.contains("UI_TEST_PHASE:-build-and-test"))
         XCTAssertTrue(runner.contains("build-duration-seconds.txt"))
         XCTAssertTrue(runner.contains("UI_TEST_ENFORCE_RUNTIME_BUDGET:-true"))
-        XCTAssertTrue(runner.contains("scripts/ui_test_execution.py"))
+        XCTAssertTrue(runner.contains("scripts/ui_test_execution.mjs"))
         XCTAssertTrue(runner.contains("execution_receipt"))
         XCTAssertTrue(gate.contains("hosted-runtime-drift"))
         XCTAssertTrue(gate.contains("product-or-test-regression"))
@@ -310,7 +310,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(execution.contains(
             "Timed out while enabling automation mode"))
         XCTAssertTrue(execution.contains(
-            "has_executed_cases = runtime_cases is not None and runtime_cases > 0"))
+            "const hasExecutedCases = runtimeCases !== null && runtimeCases > 0"))
         XCTAssertTrue(workflow.contains("runs-on: macos-26"))
         XCTAssertTrue(workflow.contains(
             "scripts/run-swift-tests.sh --disable-default-traits --only-use-versions-from-resolved-file -Xswiftc -warnings-as-errors"))
@@ -322,27 +322,27 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(runtime.contains(
             "HARNESS_NOISE_THRESHOLD_SECONDS = 1.0"))
         XCTAssertTrue(runtime.contains(
-            "activity[\"title\"].startswith(\"Start Test at \""))
+            "activity.title.startsWith('Start Test at '"))
         XCTAssertTrue(runtime.contains(
-            "activity.get(\"title\") == \"Set Up\""))
+            "activity.title === 'Set Up'"))
         XCTAssertTrue(runtime.contains(
-            "activity.get(\"title\") == \"Tear Down\""))
-        XCTAssertTrue(runtime.contains("case.result == \"Passed\""))
+            "activity.title === 'Tear Down'"))
+        XCTAssertTrue(runtime.contains("testCase.result === 'Passed'"))
         XCTAssertTrue(runtime.contains("attributed <= reported"))
         XCTAssertTrue(runtime.contains(
             "excludedPreSetupSeconds"))
         XCTAssertTrue(runtime.contains(
             "excludedPostTeardownSeconds"))
         XCTAssertTrue(runtime.contains(
-            "reason\": \"outside-test-activity-boundaries"))
+            "reason: 'outside-test-activity-boundaries'"))
         XCTAssertTrue(gate.contains("RECEIPT_SCHEMA_VERSION = 3"))
         XCTAssertTrue(gate.contains("runtime adjustment values differ"))
         XCTAssertTrue(candidate.contains("UI_RECEIPT_SCHEMA_VERSION = 3"))
         XCTAssertTrue(candidate.contains(
             "UI_HARNESS_NOISE_THRESHOLD_SECONDS = 1.0"))
         XCTAssertTrue(scope.contains("HARNESS_FILES"))
-        XCTAssertTrue(scope.contains("scripts/ui_test_runtime.py"))
-        XCTAssertTrue(scope.contains("scripts/ui_test_ci_gate.py"))
+        XCTAssertTrue(scope.contains("scripts/ui_test_runtime.mjs"))
+        XCTAssertTrue(scope.contains("scripts/ui_test_ci_gate.mjs"))
         XCTAssertTrue(scope.contains("scripts/candidate_automation.py"))
         XCTAssertTrue(scope.contains(".github/workflows/ci.yml"))
         XCTAssertTrue(scope.contains("docs/evidence/ui-test-runtime-budget.json"))

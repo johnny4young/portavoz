@@ -291,6 +291,12 @@ jobs:
       - name: Install checksum-pinned XcodeGen 2.46.0
         run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+
       # Independent hosted Mac: no shared WindowServer or product build state.
       - name: Verify interruption safety at the shared callback
         id: interruption_controls
@@ -515,6 +521,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.scope.outputs.required == 'true'
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.scope.outputs.required == 'true'
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+
       # A rerun of failed jobs keeps a passed lane, so its receipts carry that attempt.
       - name: Collect the UI lane's receipts
         if: needs.scope.outputs.required == 'true'
@@ -533,7 +546,7 @@ jobs:
         run: |
           outcome="skipped"
           if [[ -f dist/ui-test-results/en-outcome.txt ]]; then outcome="$(cat dist/ui-test-results/en-outcome.txt)"; fi
-          python3 scripts/ui_test_ci_gate.py \
+          node scripts/ui_test_ci_gate.mjs \
             --results dist/ui-test-results \
             --locales en \
             --english-outcome "$outcome" \

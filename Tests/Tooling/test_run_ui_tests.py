@@ -489,7 +489,7 @@ class RunUITestsTests(unittest.TestCase):
         self.assertIn("build-and-test|build-only|test-only", source)
         self.assertIn("UI_TEST_REQUIRE_RUNTIME_RECEIPT:-true", source)
         self.assertIn("UI_TEST_ENFORCE_RUNTIME_BUDGET:-true", source)
-        self.assertIn("scripts/ui_test_runtime.py", source)
+        self.assertIn("scripts/ui_test_runtime.mjs", source)
         self.assertIn("-resultBundlePath", source)
 
     def test_failed_xctest_still_emits_receipt_and_preserves_exit_code(self):

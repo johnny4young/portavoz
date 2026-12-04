@@ -822,7 +822,7 @@ test-ui-release: test-ui-scoped
 UI_INTERRUPTION_RESULTS ?= $(CURDIR)/dist/ui-interruption-safety/$(shell date -u +%Y%m%dT%H%M%S)
 .PHONY: test-ui-interruption-safety
 test-ui-interruption-safety:
-	python3 scripts/check-ui-interruption-safety.py --output "$(UI_INTERRUPTION_RESULTS)"
+	node scripts/check-ui-interruption-safety.mjs --output "$(UI_INTERRUPTION_RESULTS)"
 
 ## Run explicit Xcode selectors, for example:
 ##   make test-ui-scoped UI_TESTS='PortavozUITests/SettingsUITests/testCategoryNavigationRevealsEachPane'
@@ -881,7 +881,7 @@ test-ui-preflight:
 	-osascript -e 'with timeout of 3 seconds' \
 		-e 'tell application "Portavoz Dev" to quit' \
 		-e 'end timeout' >/dev/null 2>&1
-	@scripts/check-ui-test-host.py
+	@node scripts/check-ui-test-host.mjs
 	@# A warning, not a gate: stale registrations do not always misroute, and
 	@# rebuilding the database is a system-wide action with its own side effects.
 	@-scripts/check-url-scheme-handlers.sh
