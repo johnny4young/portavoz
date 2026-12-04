@@ -10,7 +10,7 @@ import {
   realpathSync,
   rmSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -441,6 +441,65 @@ test('run uses the effects folder it is given and removes it afterwards', () => 
   }
 });
 
+test('run refuses an effects folder that already exists and leaves it alone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-taken-'));
+  try {
+    const shared = join(dir, 'shared');
+    const effects = join(shared, 'interruption-effects-taken');
+    mkdirSync(shared, { mode: 0o700 });
+    mkdirSync(join(effects, 'kept'), { recursive: true });
+    let caseCalls = 0;
+    assert.throws(
+      () => safety.run(join(dir, 'evidence'), {
+        commandRunner: () => 0,
+        sharedBase: shared,
+        effects,
+        caseRunner: () => {
+          caseCalls += 1;
+          return {};
+        },
+        stopProcesses: () => [],
+      }),
+      { code: 'EEXIST' },
+    );
+    assert.equal(caseCalls, 0);
+    assert.deepEqual(readdirSync(effects), ['kept']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('run starts no further control once its supervisor is gone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-unsupervised-'));
+  try {
+    const output = join(dir, 'evidence');
+    const shared = join(dir, 'shared');
+    const started = [];
+    assert.throws(
+      () => safety.run(output, {
+        commandRunner: () => 0,
+        sharedBase: shared,
+        caseRunner: (name) => {
+          started.push(name);
+          return {};
+        },
+        stopProcesses: () => [],
+        stillSupervised: () => started.length === 0,
+      }),
+      /supervisor is gone/,
+    );
+    assert.deepEqual(started, Object.keys(safety.CASES).slice(0, 1));
+    assert.deepEqual(readdirSync(shared), []);
+    assert.equal(existsSync(join(output, 'qualification.json')), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const MODULE = new URL('./check-ui-interruption-safety.mjs', import.meta.url).href;
+// Keeps a real control run from starting if the stand-ins below are ever dropped.
+const NO_TOOLS = { ...process.env, PATH: '/var/empty' };
+
 // A killed orphan stays visible until its new parent reaps it.
 async function survivors(pids) {
   const alive = () => pids.filter((pid) => {
@@ -450,6 +509,13 @@ async function survivors(pids) {
     await new Promise((retry) => setTimeout(retry, 50));
   }
   return alive();
+}
+
+// Ends only what is still running, so a failed run leaks nothing.
+async function endSurvivors(pids) {
+  for (const pid of await survivors(pids)) {
+    try { process.kill(pid, 'SIGKILL'); } catch {}
+  }
 }
 
 test('a worker killed from outside still has its children ended and its effects removed', async () => {
@@ -465,20 +531,38 @@ test('a worker killed from outside still has its children ended and its effects 
       process.kill(process.pid, 'SIGKILL');
     `;
     let stops = 0;
-    const code = await safety.supervise(join(dir, 'evidence'), {
+    const result = await safety.supervise(join(dir, 'evidence'), {
       workerArguments: (effects) => ['-e', worker, effects],
       sharedBase: dir,
       stopProcesses: () => { stops += 1; return []; },
     });
     pids.push(Number(readFileSync(pidFile, 'utf8')));
-    assert.equal(code, 1);
+    assert.deepEqual(result, { status: 1, signal: null });
     assert.equal(stops, 1);
     assert.deepEqual(readdirSync(dir), ['pid']);
     assert.deepEqual(await survivors(pids), []);
   } finally {
-    for (const pid of pids) {
-      try { process.kill(pid, 'SIGKILL'); } catch {}
-    }
+    await endSurvivors(pids);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a group that holds only unreaped members does not stop the cleanup', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-unreaped-'));
+  try {
+    let stops = 0;
+    const result = await safety.supervise(join(dir, 'evidence'), {
+      workerArguments: (effects) => [
+        '-e', "require('node:fs').mkdirSync(process.argv[1]); process.kill(process.pid, 'SIGKILL')", effects,
+      ],
+      sharedBase: dir,
+      stopProcesses: () => { stops += 1; return []; },
+      killGroup: () => { throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' }); },
+    });
+    assert.deepEqual(result, { status: 1, signal: null });
+    assert.equal(stops, 1);
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -487,74 +571,179 @@ test('the supervisor returns the exit code of a worker that ends on its own', as
   const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-code-'));
   try {
     let stops = 0;
-    const code = await safety.supervise(join(dir, 'evidence'), {
+    const result = await safety.supervise(join(dir, 'evidence'), {
       workerArguments: () => ['-e', 'process.exit(3)'],
       sharedBase: dir,
       stopProcesses: () => { stops += 1; return []; },
     });
-    assert.equal(code, 3);
+    assert.deepEqual(result, { status: 3, signal: null });
     assert.equal(stops, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('one terminal interrupt ends a worker whose child ignores it, then cleans up', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-group-'));
-  const pids = [];
+test('SIGQUIT is a stop signal too', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-quit-'));
+  try {
+    const pending = safety.supervise(join(dir, 'evidence'), {
+      workerArguments: () => ['-e', 'setTimeout(() => {}, 5000)'],
+      sharedBase: dir,
+      stopProcesses: () => [],
+    });
+    // Runs the listener without sending this test process a real signal.
+    process.emit('SIGQUIT', 'SIGQUIT');
+    assert.deepEqual(await pending, { status: 128 + constants.signals.SIGQUIT, signal: 'SIGQUIT' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  test(`${signal} ends the worker group at once, cleans up and ends the run by that signal`, async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-group-'));
+    const pids = [];
+    try {
+      const shared = join(dir, 'shared');
+      mkdirSync(shared);
+      const stopped = join(dir, 'stopped');
+      const pidFile = join(dir, 'pids');
+      // The worker blocks on one child and leaves another running, as a control does.
+      const worker = `
+        const { spawn, spawnSync } = require('node:child_process');
+        const { mkdirSync, writeFileSync, writeSync } = require('node:fs');
+        mkdirSync(process.argv[1]);
+        const left = spawn('/bin/sleep', ['20'], { stdio: 'ignore' });
+        writeFileSync(${JSON.stringify(pidFile)}, process.pid + ' ' + left.pid);
+        writeSync(1, 'waiting\\n');
+        spawnSync('/bin/sleep', ['20']);
+      `;
+      // The run leads its own process group, as a foreground job does.
+      const runner = `
+        import { readdirSync, writeFileSync } from 'node:fs';
+        const safety = await import(process.argv[1]);
+        const [output, shared, stopped, worker] = process.argv.slice(2);
+        process.exit(await safety.main(['--output', output], {
+          workerArguments: (effects) => ['-e', worker, effects],
+          sharedBase: shared,
+          stopProcesses: () => {
+            writeFileSync(stopped, readdirSync(shared).join(','));
+            return [];
+          },
+        }));
+      `;
+      const child = spawn(
+        process.execPath,
+        ['--input-type=module', '-e', runner, MODULE, join(dir, 'evidence'), shared, stopped, worker],
+        { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: NO_TOOLS },
+      );
+      let stderr = '';
+      let sent = 0;
+      child.stderr.on('data', (chunk) => { stderr += chunk; });
+      child.stdout.once('data', () => {
+        pids.push(...readFileSync(pidFile, 'utf8').split(' ').map(Number));
+        sent = performance.now();
+        process.kill(-child.pid, signal);
+      });
+      const [code, died] = await new Promise((done) => child.on('close', (...result) => done(result)));
+      const seconds = (performance.now() - sent) / 1000;
+
+      assert.deepEqual([code, died], [null, signal], stderr);
+      // The worker would otherwise block for 20 s.
+      assert.ok(seconds < 10, `ended after ${seconds} s`);
+      assert.match(stderr, new RegExp(`Stopped by ${signal}`));
+      assert.match(readFileSync(stopped, 'utf8'), /^interruption-effects-[0-9a-f]{12}$/);
+      assert.deepEqual(readdirSync(shared), []);
+      assert.equal(pids.length, 2);
+      assert.deepEqual(await survivors(pids), []);
+    } finally {
+      await endSurvivors(pids);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test('a worker whose supervisor died starts no further control', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-orphan-'));
   try {
     const shared = join(dir, 'shared');
-    mkdirSync(shared);
-    const stopped = join(dir, 'stopped');
-    const pidFile = join(dir, 'pids');
-    // The worker blocks on a child that ignores SIGINT, as xcodebuild does.
+    const started = join(dir, 'started');
+    const ended = join(dir, 'ended');
     const worker = `
-      const { spawn, spawnSync } = require('node:child_process');
-      const { mkdirSync, writeFileSync, writeSync } = require('node:fs');
-      mkdirSync(process.argv[1]);
-      const stubborn = spawn('/bin/sh', ['-c', 'trap "" INT; sleep 20'], { stdio: 'ignore' });
-      writeFileSync(${JSON.stringify(pidFile)}, process.pid + ' ' + stubborn.pid);
-      writeSync(1, 'waiting\\n');
-      spawnSync('/bin/sleep', ['20']);
-    `;
-    // The supervisor leads its own process group, as a foreground job does.
-    const supervisor = `
-      import { readdirSync, writeFileSync } from 'node:fs';
+      import { spawnSync } from 'node:child_process';
+      import { appendFileSync, renameSync, writeFileSync } from 'node:fs';
       const safety = await import(process.argv[1]);
-      const [output, shared, stopped, worker] = process.argv.slice(2);
-      process.exit(await safety.supervise(output, {
-        workerArguments: (effects) => ['-e', worker, effects],
-        sharedBase: shared,
-        stopProcesses: () => {
-          writeFileSync(stopped, readdirSync(shared).join(','));
-          return [];
-        },
-      }));
+      const [supervisor, output, shared, effects, started, ended] = process.argv.slice(2);
+      let outcome = 'ran every control';
+      try {
+        await safety.main(['--worker', supervisor, '--output', output, '--effects', effects], {
+          commandRunner: () => 0,
+          sharedBase: shared,
+          stopProcesses: () => [],
+          caseRunner: (name) => {
+            appendFileSync(started, name + '\\n');
+            spawnSync('/bin/sleep', ['0.5']);
+            return {};
+          },
+        });
+      } catch (error) {
+        outcome = error.message;
+      }
+      writeFileSync(ended + '.part', outcome);
+      renameSync(ended + '.part', ended);
+    `;
+    // Stands in for the supervisor and exits while the first control runs.
+    const parent = `
+      const { spawn } = require('node:child_process');
+      const { existsSync } = require('node:fs');
+      const [worker, safety, output, shared, effects, started, ended] = process.argv.slice(1);
+      spawn(
+        process.execPath,
+        ['--input-type=module', '-e', worker, safety, String(process.pid), output, shared, effects, started, ended],
+        { detached: true, stdio: 'ignore' },
+      ).unref();
+      setInterval(() => { if (existsSync(started) || existsSync(ended)) process.exit(0); }, 20);
     `;
     const child = spawn(
       process.execPath,
-      ['--input-type=module', '-e', supervisor, new URL('./check-ui-interruption-safety.mjs', import.meta.url).href,
-        join(dir, 'evidence'), shared, stopped, worker],
-      { detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+      ['-e', parent, worker, MODULE, join(dir, 'evidence'), shared,
+        join(shared, 'interruption-effects-orphan'), started, ended],
+      { stdio: 'ignore', env: NO_TOOLS },
     );
-    let stderr = '';
-    child.stderr.on('data', (chunk) => { stderr += chunk; });
-    child.stdout.once('data', () => {
-      pids.push(...readFileSync(pidFile, 'utf8').split(' ').map(Number));
-      process.kill(-child.pid, 'SIGINT');
-    });
-    const [code, signal] = await new Promise((done) => child.on('close', (...result) => done(result)));
-
-    assert.deepEqual([code, signal], [130, null], stderr);
-    assert.match(stderr, /Stopped by SIGINT/);
-    assert.match(readFileSync(stopped, 'utf8'), /^interruption-effects-[0-9a-f]{12}$/);
-    assert.deepEqual(readdirSync(shared), []);
-    assert.equal(pids.length, 2);
-    assert.deepEqual(await survivors(pids), []);
-  } finally {
-    for (const pid of pids) {
-      try { process.kill(pid, 'SIGKILL'); } catch {}
+    await new Promise((done) => child.on('close', done));
+    for (let attempt = 0; attempt < 300 && !existsSync(ended); attempt += 1) {
+      await new Promise((retry) => setTimeout(retry, 50));
     }
+
+    assert.equal(readFileSync(ended, 'utf8'), 'supervisor is gone; no further control started');
+    assert.deepEqual(readFileSync(started, 'utf8').trim().split('\n'), Object.keys(safety.CASES).slice(0, 1));
+    assert.deepEqual(readdirSync(shared), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('main refuses worker options it cannot honor', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-options-'));
+  try {
+    const refusals = t.mock.method(console, 'error', () => {});
+    const output = join(dir, 'evidence');
+    // Any call that gets past the refusal ends here instead of running controls.
+    const inert = {
+      workerArguments: () => ['-e', 'process.exit(9)'],
+      sharedBase: dir,
+      stopProcesses: () => [],
+      commandRunner: () => 1,
+    };
+    assert.equal(await safety.main(['--output', output, '--effects', join(dir, 'effects')], inert), 2);
+    assert.equal(await safety.main(['--output', output, '--worker', 'soon'], inert), 2);
+    assert.equal(await safety.main(['--output', output, '--worker', '1'], inert), 2);
+    assert.deepEqual(
+      refusals.mock.calls.map((call) => call.arguments[0]),
+      ['--effects is only for --worker', '--worker takes the supervisor process id', '--worker takes the supervisor process id'],
+    );
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

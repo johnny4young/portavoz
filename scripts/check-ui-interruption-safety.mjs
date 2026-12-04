@@ -464,6 +464,7 @@ export function run(
     caseRunner = runCase,
     stopProcesses = stopOwnedFixtureProcesses,
     effects = null,
+    stillSupervised = () => true,
   } = {},
 ) {
   const resolvedOutput = resolve(output);
@@ -524,6 +525,8 @@ export function run(
   if (effects !== null) mkdirSync(owned, { mode: 0o700 });
   try {
     for (const name of Object.keys(CASES)) {
+      // An orphaned worker has nobody left to stop it or clean up after it.
+      requireCondition(stillSupervised(), 'supervisor is gone; no further control started');
       try {
         receipts.push(caseRunner(name, common, resolvedOutput, owned, environment, products));
       } catch (error) {
@@ -561,21 +564,25 @@ export function run(
 export function supervise(
   output,
   {
-    workerArguments = (effects) => [THIS_FILE, '--worker', '--output', output, '--effects', effects],
+    workerArguments = (effects) => [
+      THIS_FILE, '--worker', String(process.pid), '--output', output, '--effects', effects,
+    ],
     sharedBase = SHARED,
     stopProcesses = stopOwnedFixtureProcesses,
+    killGroup = (leader) => process.kill(-leader, 'SIGKILL'),
   } = {},
 ) {
   const effects = join(sharedBase, `interruption-effects-${randomBytes(6).toString('hex')}`);
   const worker = spawn(process.execPath, workerArguments(effects), { detached: true, stdio: 'inherit' });
   return new Promise((done, fail) => {
-    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'];
     let received = null;
     const endGroup = () => {
       try {
-        process.kill(-worker.pid, 'SIGKILL');
+        killGroup(worker.pid);
       } catch (error) {
-        if (error?.code !== 'ESRCH') throw error;
+        // macOS answers EPERM while the group's only members are unreaped.
+        if (error?.code !== 'ESRCH' && error?.code !== 'EPERM') throw error;
       }
     };
     const endWorker = (signal) => {
@@ -590,7 +597,7 @@ export function supervise(
     worker.on('error', (error) => settle(fail, error));
     worker.on('exit', (code, signal) => {
       if (received === null && signal === null) {
-        settle(done, code);
+        settle(done, { status: code, signal: null });
         return;
       }
       try {
@@ -605,19 +612,24 @@ export function supervise(
       console.error(
         `Stopped by ${received ?? signal}: ended this run's own fixture processes and removed their effects.`,
       );
-      settle(done, received === null ? 1 : 128 + constants.signals[received]);
+      settle(
+        done,
+        received === null
+          ? { status: 1, signal: null }
+          : { status: 128 + constants.signals[received], signal: received },
+      );
     });
   });
 }
 
-export async function main(argv = process.argv.slice(2)) {
+export async function main(argv = process.argv.slice(2), options = {}) {
   const { values } = parseArgs({
     args: argv,
     strict: true,
     allowPositionals: false,
     options: {
       output: { type: 'string' },
-      worker: { type: 'boolean', default: false },
+      worker: { type: 'string' },
       effects: { type: 'string' },
     },
   });
@@ -626,8 +638,28 @@ export async function main(argv = process.argv.slice(2)) {
     return 2;
   }
   const output = resolve(values.output);
-  if (!values.worker) return supervise(output);
-  run(output, { effects: values.effects ?? null });
+  if (values.worker === undefined) {
+    if (values.effects !== undefined) {
+      console.error('--effects is only for --worker');
+      return 2;
+    }
+    const { status, signal } = await supervise(output, options);
+    if (signal === null) return status;
+    // Ends by the same signal, so a calling shell or make stops as well.
+    process.kill(process.pid, signal);
+    await new Promise((wait) => setTimeout(wait, 1000));
+    return status;
+  }
+  const supervisor = Number(values.worker);
+  if (!Number.isSafeInteger(supervisor) || supervisor <= 1) {
+    console.error('--worker takes the supervisor process id');
+    return 2;
+  }
+  run(output, {
+    effects: values.effects ?? null,
+    stillSupervised: () => process.ppid === supervisor,
+    ...options,
+  });
   return 0;
 }
 
