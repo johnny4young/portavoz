@@ -266,7 +266,7 @@ for locale in $locales; do
         runtime_args+=(--enforce)
       fi
       set +e
-      scripts/ui_test_runtime.py "${runtime_args[@]}"
+      node scripts/ui_test_runtime.mjs "${runtime_args[@]}"
       receipt_status=$?
       set -e
     fi
@@ -274,7 +274,7 @@ for locale in $locales; do
 
   execution_status=0
   set +e
-  python3 scripts/ui_test_execution.py \
+  node scripts/ui_test_execution.mjs \
     --locale "$locale" \
     --selector-count "$selector_count" \
     --exit-status "$test_status" \

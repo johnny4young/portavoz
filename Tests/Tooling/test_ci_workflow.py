@@ -216,8 +216,8 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertNotIn("matrix", workflow)
         self.assertEqual(scoped_job.count("run: make test-ui-run"), 1)
         # One Linux classifier reads the lane's receipts and outcome.
-        self.assertEqual(workflow.count("scripts/ui_test_ci_gate.py"), 1)
-        self.assertIn("scripts/ui_test_ci_gate.py", gate_job)
+        self.assertEqual(workflow.count("scripts/ui_test_ci_gate.mjs"), 1)
+        self.assertIn("scripts/ui_test_ci_gate.mjs", gate_job)
         # Hosted evidence is English only; Spanish is never wired as a lane.
         self.assertIn('--english-outcome "$outcome"', gate_job)
         self.assertNotIn("spanish", workflow.lower())
@@ -561,10 +561,46 @@ class UIPrerequisiteTests(unittest.TestCase):
 
 
 class UIArtifactTransportTests(unittest.TestCase):
-    def lane_receipt(self, **change):
-        from Tests.Tooling.test_ui_test_ci_gate import receipt
+    @staticmethod
+    def receipt(locale: str):
+        return {
+            "budgetStatus": "passed",
+            "budgetViolations": [],
+            "buildDurationSeconds": 2.0,
+            "caseCount": 1,
+            "locale": locale,
+            "maximumSeconds": 1.0,
+            "measurementPolicy": "xcresult-duration-with-activity-boundary-exclusions-v2",
+            "p50Seconds": 1.0,
+            "p95Seconds": 1.0,
+            "runtimeAdjustments": [],
+            "schemaVersion": 3,
+            "selectorCount": 1,
+            "testDurationSeconds": 1.0,
+            "testWallDurationSeconds": 2.0,
+            "tests": [{
+                "durationSeconds": 1.0,
+                "identifier": "LibraryUITests/testLibrary()",
+                "result": "Passed",
+            }],
+        }
 
-        cases = [{"identifier": case["identifier"]} for case in receipt("en")["tests"]]
+    @staticmethod
+    def execution(locale: str):
+        return {
+            "classification": "completed",
+            "failureSignature": None,
+            "locale": locale,
+            "logSHA256": "a" * 64,
+            "resultBundlePresent": True,
+            "runtimeReceiptPresent": True,
+            "schemaVersion": 1,
+            "selectorCount": 1,
+            "xcodebuildExitStatus": 0,
+        }
+
+    def lane_receipt(self, **change):
+        cases = [{"identifier": case["identifier"]} for case in self.receipt("en")["tests"]]
         return {"sha": "a" * 40, "attempt": 1, "selection": {"selected": ["PortavozUITests/LibraryUITests/testLibrary"]},
                 "executed": cases, "notExecuted": [], **change}
 
@@ -608,7 +644,6 @@ class UIArtifactTransportTests(unittest.TestCase):
         import subprocess
         import tempfile
         import textwrap
-        from Tests.Tooling.test_ui_test_ci_gate import execution, receipt
 
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         step = workflow.split(
@@ -621,8 +656,8 @@ class UIArtifactTransportTests(unittest.TestCase):
             results = producer / "dist/ui-test-results"
             results.mkdir(parents=True)
             for locale in lanes:
-                (results / f"{locale}-runtime.json").write_text(json.dumps(receipt(locale)))
-                (results / f"{locale}-execution.json").write_text(json.dumps(execution(locale)))
+                (results / f"{locale}-runtime.json").write_text(json.dumps(self.receipt(locale)))
+                (results / f"{locale}-execution.json").write_text(json.dumps(self.execution(locale)))
                 (results / f"{locale}-outcome.txt").write_text("success\n")
                 (results / f"{locale}-lane.json").write_text(json.dumps(self.lane_receipt()))
             (results / "en.xcresult").mkdir()
@@ -646,8 +681,8 @@ class UIArtifactTransportTests(unittest.TestCase):
             self.assertFalse((destination / "en.log").exists())
             self.assertTrue((results / "en.xcresult/large-result").is_file())
             (consumer / "scripts").mkdir()
-            shutil.copyfile(ROOT / "scripts/ui_test_ci_gate.py",
-                            consumer / "scripts/ui_test_ci_gate.py")
+            shutil.copyfile(ROOT / "scripts/ui_test_ci_gate.mjs",
+                            consumer / "scripts/ui_test_ci_gate.mjs")
             output = root / "github-output"
             environment = dict(os.environ, HEAD_SHA="a" * 40, ATTEMPT="1", GITHUB_OUTPUT=str(output))
             result = subprocess.run(["bash", "-euo", "pipefail", "-c", shell],
@@ -731,7 +766,7 @@ class NightlyUIWorkflowTests(unittest.TestCase):
 
     def test_each_shard_uses_the_pull_request_classifier(self):
         self.assertEqual(self.workflow.count("continue-on-error: true"), 1)
-        self.assertIn("python3 scripts/ui_test_ci_gate.py --results dist/ui-test-results --locales en", self.workflow)
+        self.assertIn("node scripts/ui_test_ci_gate.mjs --results dist/ui-test-results --locales en", self.workflow)
         self.assertIn('--english-outcome "$OUTCOME"', self.workflow)
         self.assertIn("OUTCOME: ${{ steps.ui.outcome }}", self.workflow)
         # Success must mean verified evidence; an advisory shard fails the run.

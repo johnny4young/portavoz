@@ -24390,3 +24390,27 @@ without native addons.
 **Consequences:** `build-and-test`, `ui-tests` evidence/host packaging, `scope` Swift
 selection, and release reliability failure summaries run on `.nvmrc` Node LTS with full
 behavioral parity and lower dictation-ratchet baseline (`68 files, 871 hits`).
+
+## D697 — Migrate UI test execution, preflight, interruption, runtime, and gate scripts (Wave 1B-1) to Node.js
+
+**Context:** After Wave 1A (D696), the active macOS UI test execution and Linux gate
+pipeline still invoked five Python scripts: `ui_test_execution.py`,
+`check-ui-interruption-safety.py`, `check-ui-test-host.py`, `ui_test_runtime.py`, and
+`ui_test_ci_gate.py`. None depended on Python-only libraries; `ui_test_runtime.py`'s
+exact decimal boundary subtraction (`Decimal`) can be implemented without float drift
+using Node.js `BigInt`, and strict JSON integer validation uses Node 26's `JSON.parse`
+reviver `context.source`.
+
+**Decision:** Migrate all five scripts and their unit/contract suites to zero-dependency
+Node.js ESM (`scripts/ui_test_execution.mjs`, `scripts/check-ui-interruption-safety.mjs`,
+`scripts/check-ui-test-host.mjs`, `scripts/ui_test_runtime.mjs`, `scripts/ui_test_ci_gate.mjs`,
+and matching `scripts/*.test.mjs`), wire `actions/setup-node` into the `interruption`,
+`gate`, `interruption-controls`, and `shard` workflow jobs, inline the two small
+legacy helpers (`percentile`, `write_receipt`) into `scripts/ci_time_report.py` until
+Wave 3 retires it, and retire the five Python test suites from
+`scripts/check-legacy-tooling.sh` (70 → 65).
+
+**Consequences:** `make test-ui-preflight`, `make test-ui-interruption-safety`,
+`scripts/run-ui-tests.sh`, and the PR/nightly UI classifiers execute on `.nvmrc` Node LTS
+with zero Python dependencies, while `ui_test_catalog.py`, `ui_test_scope.py`, and
+`ui_test_fit.py` remain queued for Wave 1B-2.
