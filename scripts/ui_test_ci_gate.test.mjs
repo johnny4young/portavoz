@@ -6,6 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { GateError, loadReceipt } from './ui_test_ci_gate.mjs';
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(ROOT, 'scripts', 'ui_test_ci_gate.mjs');
 const EXECUTION_SCRIPT = join(ROOT, 'scripts', 'ui_test_execution.mjs');
@@ -593,5 +595,20 @@ test('actual writer preserves success, failure, and precase advisory', () => {
     assert.equal(executionDoc.classification, classification);
     assert.equal(gate.status, gateStatus, gate.stderr);
     assert.equal(outputs.verified, verified);
+  }
+});
+
+test('runtime receipt with invalid UTF-8 is unreadable, never repaired', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-ci-gate-utf8-'));
+  try {
+    const path = join(dir, 'en-runtime.json');
+    const [head, tail] = JSON.stringify(makeReceipt('en')).split('LibraryUITests');
+    writeFileSync(path, Buffer.concat([Buffer.from(head), Buffer.from([0xff]), Buffer.from(tail)]));
+    assert.throws(
+      () => loadReceipt(path, 'en'),
+      (error) => error instanceof GateError && error.message === 'en: runtime receipt is unreadable',
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

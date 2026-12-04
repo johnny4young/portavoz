@@ -58,8 +58,20 @@ export function durationDifference(end, start) {
   return Number(negative ? `-${formatted}` : formatted);
 }
 
+// Rounds the exact binary value to 3 places, ties to even, like Python's
+// round() and format(); toFixed alone sends an exact tie away from zero.
+export function fixed3(value) {
+  const text = value.toFixed(3);
+  if (Math.abs(value) >= 1e21) return text;
+  const exact = value.toFixed(40);
+  const tail = exact.slice(-37);
+  if (tail !== `5${'0'.repeat(36)}`) return text;
+  const truncated = exact.slice(0, -37);
+  return Number(truncated.slice(-1)) % 2 === 0 ? truncated : text;
+}
+
 function round3(value) {
-  const rounded = Math.round((value + Number.EPSILON) * 1000) / 1000;
+  const rounded = Number(fixed3(value));
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
@@ -379,7 +391,7 @@ export function budgetViolations(cases, budget, { selectorCount = 0 } = {}) {
     if (acceptedMaximum === null) {
       violations.push(`${testCase.identifier}: invalid runtime budget`);
     } else if (duration !== null && duration > acceptedMaximum) {
-      violations.push(`${testCase.identifier}: ${duration.toFixed(3)}s > ${acceptedMaximum.toFixed(3)}s`);
+      violations.push(`${testCase.identifier}: ${fixed3(duration)}s > ${fixed3(acceptedMaximum)}s`);
     }
   }
 
@@ -415,10 +427,10 @@ export function budgetViolations(cases, budget, { selectorCount = 0 } = {}) {
     const total = validDurations.reduce((sum, item) => sum + item, 0);
     const p95 = percentile(validDurations, 0.95);
     if (maximumTotal !== null && total > maximumTotal) {
-      violations.push(`full suite: ${total.toFixed(3)}s > ${maximumTotal.toFixed(3)}s`);
+      violations.push(`full suite: ${fixed3(total)}s > ${fixed3(maximumTotal)}s`);
     }
     if (maximumP95 !== null && p95 > maximumP95) {
-      violations.push(`full suite p95: ${p95.toFixed(3)}s > ${maximumP95.toFixed(3)}s`);
+      violations.push(`full suite p95: ${fixed3(p95)}s > ${fixed3(maximumP95)}s`);
     }
   }
   return violations;
@@ -625,16 +637,22 @@ function parseCliArgs(argv) {
   };
 }
 
+function readStrictUtf8(path) {
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
+}
+
 function parseStrictBudget(raw) {
-  let invalidExpectedCount = false;
-  const parsed = JSON.parse(raw, (key, value, context) => {
+  // Only catalog.expectedCaseCount is typed; a namesake elsewhere is not.
+  const holders = [];
+  const parsed = JSON.parse(raw, function typed(key, value, context) {
     if (key === 'expectedCaseCount' && typeof value === 'number' && !/^-?\d+$/.test(context.source)) {
-      invalidExpectedCount = true;
+      holders.push(this);
     }
     return value;
   });
-  if (invalidExpectedCount && parsed?.catalog && typeof parsed.catalog === 'object') {
-    parsed.catalog.expectedCaseCount = Number.NaN;
+  const catalog = parsed?.catalog;
+  if (catalog && typeof catalog === 'object' && holders.includes(catalog)) {
+    catalog.expectedCaseCount = Number.NaN;
   }
   return parsed;
 }
@@ -668,8 +686,8 @@ export function main(argv = process.argv.slice(2)) {
     try {
       tree = args.result !== null
         ? loadXcresultTree(args.result)
-        : JSON.parse(readFileSync(args.testsJson, 'utf8'));
-      budget = parseStrictBudget(readFileSync(args.budget, 'utf8'));
+        : JSON.parse(readStrictUtf8(args.testsJson));
+      budget = parseStrictBudget(readStrictUtf8(args.budget));
     } catch (error) {
       if (error?.code === 'XCRESULT_FAILED') {
         inputError = 'unreadable-xcresult';
@@ -712,8 +730,8 @@ export function main(argv = process.argv.slice(2)) {
   });
   writeReceipt(args.output, receipt);
   console.log(
-    `UI runtime receipt: ${receipt.caseCount} cases, ${receipt.testDurationSeconds.toFixed(3)}s, `
-      + `p95 ${receipt.p95Seconds.toFixed(3)}s, budget ${receipt.budgetStatus}, `
+    `UI runtime receipt: ${receipt.caseCount} cases, ${fixed3(receipt.testDurationSeconds)}s, `
+      + `p95 ${fixed3(receipt.p95Seconds)}s, budget ${receipt.budgetStatus}, `
       + `harness adjustments ${receipt.runtimeAdjustments.length}`,
   );
   if (args.enforce && receipt.budgetViolations.length > 0) {

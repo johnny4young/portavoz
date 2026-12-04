@@ -90,6 +90,10 @@ function hasExactKeys(object, expectedKeys) {
   return keys.length === expectedKeys.size && keys.every((key) => expectedKeys.has(key));
 }
 
+function readStrictUtf8(path) {
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
+}
+
 function parseJsonWithStrictInts(raw, intKeys) {
   const badInts = new Set();
   const parsed = JSON.parse(raw, (key, value, context) => {
@@ -128,7 +132,7 @@ export function loadReceipt(path, expectedLocale) {
   let badInts;
   try {
     ({ parsed: receipt, badInts } = parseJsonWithStrictInts(
-      readFileSync(path, 'utf8'),
+      readStrictUtf8(path),
       new Set(['schemaVersion', 'caseCount', 'selectorCount']),
     ));
   } catch {
@@ -260,7 +264,7 @@ export function loadExecution(path, expectedLocale) {
   let badInts;
   try {
     ({ parsed: execution, badInts } = parseJsonWithStrictInts(
-      readFileSync(path, 'utf8'),
+      readStrictUtf8(path),
       new Set(['schemaVersion', 'selectorCount', 'xcodebuildExitStatus']),
     ));
   } catch {
@@ -347,8 +351,8 @@ export function laneReceiptProblem(results, locale, sha, attempt) {
   let lane;
   let runtime;
   try {
-    lane = JSON.parse(readFileSync(join(results, `${locale}-lane.json`), 'utf8'));
-    runtime = JSON.parse(readFileSync(join(results, `${locale}-runtime.json`), 'utf8'));
+    lane = JSON.parse(readStrictUtf8(join(results, `${locale}-lane.json`)));
+    runtime = JSON.parse(readStrictUtf8(join(results, `${locale}-runtime.json`)));
   } catch {
     return `${locale}: evidence-contract: lane receipt is unreadable`;
   }

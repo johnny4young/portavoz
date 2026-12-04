@@ -472,9 +472,7 @@ export function run(
   mkdirSync(resolvedOutput, { recursive: true, mode: 0o700 });
   const before = sourceHashes();
   const environment = { ...process.env };
-  if (!environment.DEVELOPER_DIR) {
-    environment.DEVELOPER_DIR = '/Applications/Xcode.app/Contents/Developer';
-  }
+  environment.DEVELOPER_DIR ??= '/Applications/Xcode.app/Contents/Developer';
   requireCondition(
     commandRunner(
       ['xcodegen', 'generate', '--spec', join(ROOT, 'Tests/UIInterruptionFixtures/project.yml'), '--project', resolvedOutput],
