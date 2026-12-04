@@ -11,10 +11,13 @@ struct MeetingBriefView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            MeetingBriefArtifactView(
-                brief: brief,
-                openMeeting: openMeeting,
-                openMeetingMoment: openMeetingMoment)
+            ScrollView {
+                MeetingBriefArtifactView(
+                    brief: brief,
+                    openMeeting: openMeeting,
+                    openMeetingMoment: openMeetingMoment)
+            }
+            .frame(minHeight: 280, maxHeight: 520)
             HStack {
                 Spacer()
                 Button("Close") { dismiss() }

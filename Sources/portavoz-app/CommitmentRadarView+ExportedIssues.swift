@@ -3,6 +3,23 @@ import PortavozCore
 import SwiftUI
 
 extension CommitmentRadarView {
+    func filtersBar<Menus: View>(menus: Menus) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .bottom, spacing: 12) {
+                menus
+                Spacer(minLength: 8)
+                checkIssueStatusButton
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                menus
+                checkIssueStatusButton
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
+    }
+
     var checkIssueStatusButton: some View {
         Button {
             Task { await model.send(.checkIssueStatuses) }
@@ -17,6 +34,7 @@ extension CommitmentRadarView {
             }
         }
         .buttonStyle(.pvSecondary)
+        .fixedSize(horizontal: true, vertical: false)
         .disabled(!model.state.hasExportedIssues || model.state.isCheckingIssueStatus)
         .help("Check open or closed status on GitHub and Linear for exported commitments")
         .accessibilityIdentifier("radar-check-issue-status")

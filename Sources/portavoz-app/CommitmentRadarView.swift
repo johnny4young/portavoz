@@ -215,16 +215,12 @@ private extension CommitmentRadarView {
     }
 
     var filters: some View {
-        HStack(spacing: 12) {
+        filtersBar(menus: HStack(spacing: 12) {
             ownerMenu
             dueMenu
             activityMenu
             groupingMenu
-            Spacer()
-            checkIssueStatusButton
-        }
-        .padding(14)
-        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
+        })
     }
 
     var ownerMenu: some View {
