@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { GateError, loadReceipt } from './ui_test_ci_gate.mjs';
+import { GateError, laneReceiptProblem, loadExecution, loadReceipt } from './ui_test_ci_gate.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(ROOT, 'scripts', 'ui_test_ci_gate.mjs');
@@ -607,6 +607,36 @@ test('runtime receipt with invalid UTF-8 is unreadable, never repaired', () => {
     assert.throws(
       () => loadReceipt(path, 'en'),
       (error) => error instanceof GateError && error.message === 'en: runtime receipt is unreadable',
+    );
+
+    const executionPath = join(dir, 'en-execution.json');
+    const [before, after] = JSON.stringify(makeExecution('en')).split('"logSHA256":"');
+    writeFileSync(executionPath, Buffer.concat([
+      Buffer.from(`${before}"logSHA256":"`), Buffer.from([0xff]), Buffer.from(after),
+    ]));
+    assert.throws(
+      () => loadExecution(executionPath, 'en'),
+      (error) => error instanceof GateError && error.message === 'en: execution receipt is unreadable',
+    );
+
+    // The same broken byte on both sides must not compare as equal evidence.
+    const broken = (document) => Buffer.concat(
+      JSON.stringify(document).split('LibraryUITests').flatMap(
+        (part, index) => (index === 0 ? [Buffer.from(part)] : [Buffer.from([0xff]), Buffer.from(part)]),
+      ),
+    );
+    const receipt = makeReceipt('en');
+    writeFileSync(path, broken(receipt));
+    writeFileSync(join(dir, 'en-lane.json'), broken({
+      sha: 'a'.repeat(40),
+      attempt: 1,
+      selection: { selected: receipt.tests.map((testCase) => testCase.identifier) },
+      executed: receipt.tests.map((testCase) => ({ identifier: testCase.identifier })),
+      notExecuted: [],
+    }));
+    assert.equal(
+      laneReceiptProblem(dir, 'en', 'a'.repeat(40), '1'),
+      'en: evidence-contract: lane receipt is unreadable',
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

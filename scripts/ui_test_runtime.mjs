@@ -61,8 +61,10 @@ export function durationDifference(end, start) {
 // Rounds the exact binary value to 3 places, ties to even, like Python's
 // round() and format(); toFixed alone sends an exact tie away from zero.
 export function fixed3(value) {
+  if (Object.is(value, -0)) return '-0.000';
   const text = value.toFixed(3);
-  if (Math.abs(value) >= 1e21) return text;
+  // toFixed switches to exponent form here; such a double is an integer.
+  if (Math.abs(value) >= 1e21) return Number.isFinite(value) ? `${BigInt(value)}.000` : text;
   const exact = value.toFixed(40);
   const tail = exact.slice(-37);
   if (tail !== `5${'0'.repeat(36)}`) return text;

@@ -175,6 +175,26 @@ test('receipt rounds like the retired Python round(x, 3), ties to even on the ex
   assert.ok(receipt.budgetViolations.includes('LibraryUITests/testLibrary(): 1.062s > 1.000s'));
 });
 
+test('violation text keeps a negative zero and a 1e21 budget in fixed notation', () => {
+  const cases = collectTestCases({ nodes: [testNode('LibraryUITests/testLibrary()', 4.0)] });
+  const violations = (maximum) => budgetViolations(
+    cases,
+    { ...baseBudget(), testBudgetsSeconds: { 'LibraryUITests/testLibrary()': maximum } },
+    { selectorCount: 1 },
+  );
+
+  assert.deepEqual(violations(-0), ['LibraryUITests/testLibrary(): 4.000s > -0.000s']);
+  const huge = collectTestCases({ nodes: [testNode('LibraryUITests/testLibrary()', 2e21)] });
+  assert.deepEqual(
+    budgetViolations(
+      huge,
+      { ...baseBudget(), testBudgetsSeconds: { 'LibraryUITests/testLibrary()': 1e21 } },
+      { selectorCount: 1 },
+    ),
+    ['LibraryUITests/testLibrary(): 2000000000000000000000.000s > 1000000000000000000000.000s'],
+  );
+});
+
 test('extracts one exact setup-to-teardown activity boundary', () => {
   const boundary = activityBoundarySeconds({
     testRuns: [{
@@ -721,7 +741,7 @@ function runTestsJsonCli(dir, testsBytes, budget) {
   const budgetPath = join(dir, 'budget.json');
   const receipt = join(dir, 'receipt.json');
   writeFileSync(tests, testsBytes);
-  writeFileSync(budgetPath, budget, 'utf8');
+  writeFileSync(budgetPath, budget);
   const result = spawnSync(
     SCRIPT,
     [
@@ -764,6 +784,12 @@ test('cli input with invalid UTF-8 fails closed instead of being repaired', () =
     const { result, payload } = runTestsJsonCli(dir, bytes, JSON.stringify(baseBudget()));
     assert.equal(result.status, 2);
     assert.deepEqual(payload.budgetViolations, ['runtime input error: unreadable-input']);
+
+    const [budgetHead, budgetTail] = JSON.stringify(baseBudget()).split('InsightsUITests');
+    const budget = Buffer.concat([Buffer.from(budgetHead), Buffer.from([0xff]), Buffer.from(budgetTail)]);
+    const repaired = runTestsJsonCli(dir, JSON.stringify(baseTree()), budget);
+    assert.equal(repaired.result.status, 2);
+    assert.deepEqual(repaired.payload.budgetViolations, ['runtime input error: unreadable-input']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
