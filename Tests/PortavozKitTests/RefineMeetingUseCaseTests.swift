@@ -104,7 +104,7 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertFalse(draft.speakers.contains { $0.isMe })
     }
 
-    func testRefineDoesNotAutoLinkFreshDiarizationSpeakersToCanonicalPeople() async throws {
+    func testRefineForecastsTheConfirmedNameApplyWillCarry() async throws {
         let fixture = RefineFixture()
         let personID = PersonID()
         let linkedSpeaker = Speaker(
@@ -135,9 +135,70 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         let draft = try await fixture.useCase(dependencies)(
             RefineMeetingRequest(detail: detail))
 
-        XCTAssertFalse(draft.speakers.isEmpty)
-        XCTAssertTrue(draft.speakers.allSatisfy { $0.personID == nil })
+        XCTAssertTrue(draft.speakers.allSatisfy { $0.displayName == nil && $0.personID == nil },
+                      "apply names the voices from the cast as it stands then")
         XCTAssertFalse(draft.speakers.contains { $0.id == linkedSpeaker.id })
+        XCTAssertEqual(draft.oldNamedSpeakerCount, 1)
+        XCTAssertEqual(draft.namedSpeakerCount, 1)
+    }
+
+    func testApplyNamesVoicesTheDraftLeftUnnamedAndReturnsTheNamedCast() async throws {
+        let fixture = RefineFixture()
+        let dependencies = RefineDependencies(
+            audio: fixture.audio,
+            systemTranscription: fixture.systemTranscription,
+            microphoneTranscription: fixture.microphoneTranscription,
+            turns: [],
+            companionAvailable: false)
+        let draft = fixture.draft()
+        await dependencies.setPersistedDetail(MeetingDetail(
+            meeting: fixture.meeting, speakers: draft.speakers, segments: draft.segments, summaries: []))
+        var named = draft.speakers
+        named[0].displayName = "Marta"
+        let naming = RecordingSpeakerNaming { [named] in
+            await dependencies.setPersistedDetail(MeetingDetail(
+                meeting: fixture.meeting, speakers: named, segments: draft.segments, summaries: []))
+        }
+
+        let result = try await ApplyRefinedMeeting(
+            store: dependencies, companion: dependencies, naming: naming, reader: dependencies
+        )(fixture.applyRequest(draft, dependencies))
+
+        let calls = await naming.calls
+        let state = await dependencies.state()
+        XCTAssertEqual(calls, [fixture.meetingID])
+        XCTAssertEqual(state.applyProgress, [.applyingTranscript, .namingSpeakers])
+        XCTAssertEqual(result.speakers.map(\.displayName), ["Marta"])
+    }
+
+    func testApplySettlesNamingQuietlyWhenEveryVoiceKeptAName() async throws {
+        let fixture = RefineFixture()
+        let dependencies = RefineDependencies(
+            audio: fixture.audio,
+            systemTranscription: fixture.systemTranscription,
+            microphoneTranscription: fixture.microphoneTranscription,
+            turns: [],
+            companionAvailable: false)
+        let base = fixture.draft()
+        var speakers = base.speakers
+        speakers[0].displayName = "Ana"
+        let draft = RefineDraft(
+            sourceTranscriptRevision: base.sourceTranscriptRevision, language: base.language,
+            speakers: speakers, segments: base.segments,
+            oldSegmentCount: base.oldSegmentCount, oldSpeakerCount: base.oldSpeakerCount,
+            oldSpeechSeconds: base.oldSpeechSeconds, meetingSeconds: base.meetingSeconds,
+            generationRun: base.generationRun, oldNamedSpeakerCount: 1)
+        let naming = RecordingSpeakerNaming()
+
+        let result = try await ApplyRefinedMeeting(
+            store: dependencies, companion: dependencies, naming: naming, reader: dependencies
+        )(fixture.applyRequest(draft, dependencies))
+
+        let calls = await naming.calls
+        let state = await dependencies.state()
+        XCTAssertEqual(calls, [fixture.meetingID], "the pass settles the marker the install left")
+        XCTAssertEqual(state.applyProgress, [.applyingTranscript])
+        XCTAssertEqual(result.speakers.map(\.displayName), ["Ana"])
     }
 
     func testAutomaticMixedMeetingKeepsWhisperAutomaticAndAggregateLanguageUnknown() async throws {
@@ -311,7 +372,7 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         let state = await dependencies.state()
         XCTAssertEqual(state.events, [
             "load-meeting", "resolve-external-audio", "prepare", "preferences",
-            "transcribe-system", "diarize", "release", "apply",
+            "transcribe-system", "diarize", "release", "apply", "load-meeting",
         ])
     }
 
@@ -336,7 +397,7 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         let state = await dependencies.state()
         XCTAssertEqual(state.events, [
             "load-meeting", "resolve-audio", "prepare", "preferences",
-            "transcribe-system", "diarize", "release", "apply",
+            "transcribe-system", "diarize", "release", "apply", "load-meeting",
         ])
     }
 
@@ -584,6 +645,8 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertEqual(detail.meeting.language, "es")
         XCTAssertEqual(detail.segments.map(\.text), fixture.draft().segments.map(\.text))
         XCTAssertEqual(detail.speakers.map(\.label), ["S1"])
+        let owedNaming = try await store.pendingSpeakerNamingRevision(for: fixture.meetingID)
+        XCTAssertEqual(owedNaming, 5, "a refined cast owes a naming pass like any new diarization")
         XCTAssertEqual(detail.summaries.count, 1)
         let runs = try await store.generationRuns(for: fixture.meetingID)
         XCTAssertEqual(runs, [try XCTUnwrap(fixture.draft().generationRun)])
@@ -608,6 +671,31 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertEqual(retainedRunID, fixture.generationRunID.rawValue.uuidString)
         let summary = try await store.summary(fixture.meetingID)
         XCTAssertEqual(summary?.draft.markdown, "# Existing")
+    }
+
+    func testRefinedCastKeepsTheNameButDropsALinkToAPersonForgottenDuringReview() async throws {
+        let fixture = RefineFixture()
+        let store = try MeetingStore.inMemory()
+        try await fixture.seed(store)
+        let base = fixture.draft()
+        var speakers = base.speakers
+        speakers[0].displayName = "Ana"
+        speakers[0].personID = PersonID()
+        let draft = RefineDraft(
+            sourceTranscriptRevision: base.sourceTranscriptRevision, language: base.language,
+            speakers: speakers, segments: base.segments,
+            oldSegmentCount: base.oldSegmentCount, oldSpeakerCount: base.oldSpeakerCount,
+            oldSpeechSeconds: base.oldSpeechSeconds, meetingSeconds: base.meetingSeconds,
+            generationRun: base.generationRun)
+
+        try await store.applyRefinedCast(
+            for: fixture.meetingID, expectedTranscriptRevision: 4, language: "es",
+            speakers: draft.speakers, segments: draft.segments, generationRun: draft.generationRun)
+
+        let stored = try await store.detail(fixture.meetingID)
+        let speaker = try XCTUnwrap(stored?.speakers.first)
+        XCTAssertEqual(speaker.displayName, "Ana")
+        XCTAssertNil(speaker.personID)
     }
 
     func testInvalidRefineProvenanceCannotMutateTheAcceptedAggregate() async throws {
@@ -1022,6 +1110,23 @@ private struct RefineFixture: Sendable {
     }
 }
 
+private actor RecordingSpeakerNaming: PostCaptureSpeakerNaming {
+    private(set) var calls: [MeetingID] = []
+    private let onName: @Sendable () async -> Void
+
+    init(onName: @escaping @Sendable () async -> Void = {}) {
+        self.onName = onName
+    }
+
+    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> Bool {
+        calls.append(meetingID)
+        await onName()
+        return false
+    }
+
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> Bool { false }
+}
+
 private enum RefineFailure: Hashable, Sendable {
     case preparation
     case transcription
@@ -1071,7 +1176,7 @@ private actor RefineDependencies:
     private let companionAvailable: Bool
     private let companionRefresh: RefineMeetingCompanionRefresh
     private let failures: Set<RefineFailure>
-    private let persistedDetail: MeetingDetail?
+    private var persistedDetail: MeetingDetail?
     private var events: [String] = []
     private var progressEvents: [RefineMeetingProgress] = []
     private var applyProgressEvents: [ApplyRefinedMeetingProgress] = []
@@ -1136,6 +1241,10 @@ private actor RefineDependencies:
         _ = meetingID
         events.append("resolve-external-audio")
         return audio
+    }
+
+    func setPersistedDetail(_ detail: MeetingDetail) {
+        persistedDetail = detail
     }
 
     func persistedMeetingDetail(_ meetingID: MeetingID) -> MeetingDetail? {

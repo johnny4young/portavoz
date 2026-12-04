@@ -224,7 +224,7 @@ extension MeetingStore {
     }
 }
 
-private extension MeetingStore {
+extension MeetingStore {
     static func isDeclined(_ nameKey: String, in meetingID: MeetingID, db: Database) throws -> Bool {
         try Bool.fetchOne(
             db,

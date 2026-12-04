@@ -24,12 +24,17 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
       - name: Report stale nightly evidence
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REPOSITORY: ${{ github.repository }}
-        run: python3 scripts/ui_nightly_health.py freshness --repository "$REPOSITORY"
+        run: node scripts/ui_nightly_health.mjs freshness --repository "$REPOSITORY"
 
   # The push run's own alert cannot report that it failed, or a run that started no job.
   ci-push:
@@ -37,10 +42,15 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
       - name: Match the issue to main's newest push run
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REPOSITORY: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
-        run: python3 scripts/ui_nightly_health.py push-watch --repository "$REPOSITORY" --assignee "$OWNER"
+        run: node scripts/ui_nightly_health.mjs push-watch --repository "$REPOSITORY" --assignee "$OWNER"

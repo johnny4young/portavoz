@@ -3,8 +3,9 @@ import PortavozCore
 
 extension AppServices {
     /// Remote voices added to the seeded meeting for cast fixtures.
-    func seedExtraVoicesIfRequested(meetingID: MeetingID) async {
+    func seedExtraVoicesIfRequested(meetingID: MeetingID, startedAt: Date) async {
         await seedManyVoicesIfRequested(meetingID: meetingID)
+        await seedKnownSpeakerNamesIfRequested(before: startedAt)
         await seedVoiceFragmentIfRequested(meetingID: meetingID)
     }
 

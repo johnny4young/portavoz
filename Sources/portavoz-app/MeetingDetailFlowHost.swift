@@ -56,11 +56,14 @@ struct MeetingDetailFlowValues {
     let refineDraft: RefineDraft?
     let mirror: MeetingDetailMirrorValues?
     let presentation: MeetingDetailPresentation
+    let canListenToSpeakers: Bool
 }
 
 struct MeetingDetailFlowActions {
     let renameMeeting: @MainActor (String) -> Void
     let renameSpeaker: @MainActor (Speaker, String) -> Void
+    let speakerNameCandidates: @MainActor () async -> [SpeakerNameCandidate]
+    let listenToSpeaker: @MainActor (Speaker) -> Void
     let createStructure: @MainActor (Recipe) -> Void
     let publishGist: @MainActor () -> Void
     let trimSilence: @MainActor () -> Void
@@ -220,6 +223,29 @@ struct MeetingDetailFlowHost<Content: View>: View {
             linearIssueSheet
         case .correctTranscript:
             transcriptCorrectionSheet
+        case .renameSpeaker:
+            speakerRenameSheet
+        }
+    }
+
+    @ViewBuilder
+    private var speakerRenameSheet: some View {
+        if let speaker = flow.renamingSpeaker {
+            SpeakerRenameSheet(
+                speaker: speaker,
+                takenKeys: Set(values.detail.speakers.compactMap { other in
+                    guard other.id != speaker.id else { return nil }
+                    return other.displayName.flatMap(PersonAliasNormalizer.normalize)
+                }),
+                canListen: values.canListenToSpeakers,
+                loadCandidates: actions.speakerNameCandidates,
+                listen: { actions.listenToSpeaker(speaker) },
+                save: { name in
+                    flow.sheet = nil
+                    actions.renameSpeaker(speaker, name)
+                },
+                cancel: { flow.sheet = nil })
+                .id(speaker.id)
         }
     }
 
@@ -411,7 +437,6 @@ struct MeetingDetailFlowHost<Content: View>: View {
         case .summaryNotice: L10n.text("Summary")
         case .summarySetup(let issue): issue.title
         case .failure: L10n.text("Couldn’t complete")
-        case .renameSpeaker: L10n.text("Rename speaker")
         case nil: ""
         }
     }
@@ -424,8 +449,6 @@ struct MeetingDetailFlowHost<Content: View>: View {
             return message
         case .summarySetup(let issue):
             return issue.message
-        case .renameSpeaker(let speaker):
-            return L10n.format("Current label: %@", speaker.label)
         case nil:
             return ""
         }
@@ -448,29 +471,9 @@ struct MeetingDetailFlowHost<Content: View>: View {
                 .accessibilityIdentifier("detail-summary-open-settings")
             Button("Not now", role: .cancel) {}
                 .accessibilityIdentifier("detail-summary-not-now")
-        case .renameSpeaker:
-            renameSpeakerButtons
         case nil:
             EmptyView()
         }
-    }
-
-    @ViewBuilder
-    private var renameSpeakerButtons: some View {
-        TextField(
-            "Name",
-            text: Binding(
-                get: { flow.renameSpeakerName },
-                set: { flow.renameSpeakerName = $0 }))
-            .accessibilityIdentifier("speaker-name-field")
-        Button("Save") {
-            if let speaker = flow.renamingSpeaker {
-                let name = flow.renameSpeakerName
-                actions.renameSpeaker(speaker, name)
-            }
-        }
-        .accessibilityIdentifier("speaker-rename-save")
-        Button("Cancel", role: .cancel) {}
     }
 
     private var sheetRouteBinding: Binding<MeetingDetailFlowState.SheetRoute?> {

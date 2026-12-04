@@ -26,6 +26,7 @@ struct MeetingDetailHeaderActions {
     let dismissTitleSuggestion: @MainActor () -> Void
     let renameSpeaker: @MainActor (Speaker) -> Void
     let stepThroughTurns: @MainActor (MeetingVoiceTable.Row) -> Void
+    let playTurn: @MainActor (MeetingVoiceTable.Row, TimeInterval) -> Void
     let toggleOnly: @MainActor (MeetingVoiceTable.Row) -> Void
     let suggestNames: @MainActor () -> Void
     let acceptVoiceSuggestion: @MainActor (MeetingVoiceSuggestion) -> Void
@@ -108,6 +109,7 @@ struct MeetingDetailHeaderSection<Receipt: View>: View {
                 health: values.health,
                 actions: MeetingVoicesTableActions(
                     stepThroughTurns: actions.stepThroughTurns,
+                    playTurn: actions.playTurn,
                     toggleOnly: actions.toggleOnly,
                     rename: actions.renameSpeaker,
                     acceptVoiceSuggestion: actions.acceptVoiceSuggestion,

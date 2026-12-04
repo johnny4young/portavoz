@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {
+  DECLARATION,
+  ROOT,
+  RUNS_THE_SUITE,
+  TESTS,
+  changedFiles,
+  main,
+  readingClasses,
+  selection,
+} from './swift_test_scope.mjs';
+
+const REPOSITORY_PATH = /"(docs|site|scripts|\.github|Tests\/Tooling|README|CHANGELOG|AGENTS|CONTRIBUTING|Makefile|project\.yml)[/."]/;
+
+function walkSwift(dir, out = []) {
+  for (const entry of readdirSync(dir, {withFileTypes: true})) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walkSwift(full, out);
+    else if (entry.isFile() && entry.name.endsWith('.swift')) out.push(full);
+  }
+  return out;
+}
+
+test('documentation, site, and tooling diffs select only checkout readers', () => {
+  const cases = [
+    ['docs/GAPS.md'],
+    ['README.md', 'site/index.html'],
+    ['Tests/Tooling/test_ci_workflow.py', 'docs/specs/08-quality.md'],
+    ['LICENSE'],
+    ['.github/workflows/ui-nightly.yml', 'scripts/ui_test_scope.py'],
+    ['docs/a.md', 'Makefile'],
+  ];
+  for (const changed of cases) {
+    const selected = selection(ROOT, changed);
+    assert.ok(selected.startsWith('^Portavoz(Kit|App)Tests\\.('), selected);
+    for (const name of ['ArchitectureDependencyTests', 'EnglishSourceTests', 'LocalizationTests']) {
+      assert.ok(selected.includes(name), `${name} missing from ${selected}`);
+    }
+    assert.equal(selected.includes('WaveformTests'), false);
+  }
+});
+
+test('app-only diffs select app tests plus checkout readers', () => {
+  const cases = [
+    ['Sources/portavoz-app/RecordingView.swift'],
+    ['Sources/portavoz-app/MenuBarView.swift', 'docs/GAPS.md'],
+    ['Tests/PortavozAppTests/ActiveCallNudgeTests.swift'],
+  ];
+  for (const changed of cases) {
+    const selected = selection(ROOT, changed);
+    assert.ok(selected.startsWith('^(PortavozAppTests\\.|PortavozKitTests\\.('), selected);
+    for (const name of ['ArchitectureDependencyTests', 'EnglishSourceTests', 'LocalizationTests']) {
+      assert.ok(selected.includes(name), `${name} missing from ${selected}`);
+    }
+    assert.equal(selected.includes('WaveformTests'), false);
+  }
+});
+
+test('anything that can change the build or runner selects everything', () => {
+  const cases = [
+    ['Sources/StorageKit/MeetingStore.swift'],
+    ['Tests/PortavozKitTests/StorageTests.swift'],
+    ['Package.resolved'],
+    ['Resources/Localization/Portavoz/Localizable.xcstrings'],
+    ['Fixtures/AskQuality/corpus.json'],
+    ['Sources/README.md'],
+    [],
+    ...[...RUNS_THE_SUITE].sort().map(path => [path]),
+  ];
+  for (const changed of cases) {
+    assert.equal(selection(ROOT, changed), '', JSON.stringify(changed));
+  }
+});
+
+test('the suite runner files keep their paths on disk', () => {
+  for (const path of RUNS_THE_SUITE) {
+    assert.ok(statSync(join(ROOT, path)).isFile(), path);
+  }
+});
+
+test('every Swift test class that names a repository path is selected', () => {
+  const selected = new Set(readingClasses(ROOT));
+  for (const target of TESTS) {
+    for (const source of walkSwift(join(ROOT, target))) {
+      const text = readFileSync(source, 'utf8');
+      if (REPOSITORY_PATH.test(text)) {
+        for (const match of text.matchAll(DECLARATION)) {
+          if (match[1].endsWith('Tests')) {
+            assert.ok(selected.has(match[1]), `${match[1]} in ${source} not selected`);
+          }
+        }
+      }
+    }
+  }
+});
+
+test('a tree without checkout readers fails instead of selecting nothing', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'swift-scope-empty-'));
+  try {
+    mkdirSync(join(dir, TESTS[0]), {recursive: true});
+    mkdirSync(join(dir, TESTS[1]), {recursive: true});
+    writeFileSync(join(dir, TESTS[0], 'PlainTests.swift'), 'final class PlainTests {}\n');
+    assert.throws(() => selection(dir, ['docs/a.md']));
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('CLI fails closed to the complete suite on git error', () => {
+  let out = '';
+  let err = '';
+  const code = main(['--base', '0'.repeat(40), '--head', 'f'.repeat(40)], {
+    stdout: {write(chunk) { out += chunk; }},
+    stderr: {write(chunk) { err += chunk; }},
+  });
+  assert.equal(code, 0);
+  assert.equal(out, 'filter=\n');
+  assert.match(err, /failed closed/);
+});
+
+test('renames report both sides', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'swift-scope-rename-'));
+  try {
+    const git = (...args) => execFileSync('git', args, {cwd: dir, encoding: 'utf8'});
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'fixture@example.invalid');
+    git('config', 'user.name', 'Fixture');
+    mkdirSync(join(dir, 'Sources'));
+    writeFileSync(join(dir, 'Sources/Note.md'), 'note\n'.repeat(20));
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+    const base = git('rev-parse', 'HEAD').trim();
+    mkdirSync(join(dir, 'docs'));
+    git('mv', 'Sources/Note.md', 'docs/Note.md');
+    git('commit', '-q', '-m', 'move');
+    assert.deepEqual(changedFiles(dir, base, 'HEAD').sort(), ['Sources/Note.md', 'docs/Note.md']);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});

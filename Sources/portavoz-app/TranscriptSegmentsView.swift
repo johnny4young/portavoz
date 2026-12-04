@@ -36,18 +36,11 @@ struct TranscriptSegmentsView: View {
     var body: some View {
         let activeRowID = activeRowID
         ScrollViewReader { proxy in
-            // A lazy stack sizes itself from the rows it has measured; one far
-            // taller than the rest keeps that size, and so the page, from settling.
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach((margin?.notes ?? .empty).readingRuns(content.readingItems)) { run in
-                    if run.holdsNotes {
-                        rows(run.items, activeRowID: activeRowID)
-                    } else {
-                        LazyVStack(alignment: .leading, spacing: 6) {
-                            rows(run.items, activeRowID: activeRowID)
-                        }
-                    }
-                }
+            // One lazy stack lets ScrollView jump straight to deep targets in a
+            // single pass; splitting across stacked LazyVStacks forces dozens to
+            // hundreds of convergence layouts on deep seeks.
+            LazyVStack(alignment: .leading, spacing: 6) {
+                rows(content.readingItems[...], activeRowID: activeRowID)
             }
             // Rows inset for the active outline; the stack gives that back so
             // turn text shares the standfirst's edge.
@@ -69,18 +62,19 @@ struct TranscriptSegmentsView: View {
                     return frame.minY <= visible.midY && frame.maxY >= visible.minY
                 } ?? true
             } action: { isOnScreen = $0 }
-            .onChange(of: activeRowID) { _, id in
+            .onChange(of: activeRowID) { old, id in
                 guard player?.isPlaying == true, isOnScreen, let id else { return }
-                scroll(proxy, to: content.readingKey(following: id))
+                let nearby = old.flatMap { content.rowDistance(from: $0, to: id) }.map { $0 <= 5 } ?? false
+                scroll(proxy, to: content.readingKey(following: id), animated: nearby)
             }
             // Switching layouts changes row heights, so recenter the active row.
             .onChange(of: isNarrow) { _, _ in
                 guard player?.isPlaying == true, isOnScreen, let activeRowID else { return }
-                scroll(proxy, to: content.readingKey(following: activeRowID))
+                scroll(proxy, to: content.readingKey(following: activeRowID), animated: false)
             }
             .onChange(of: revealCount) { _, _ in
                 guard let focusedRowID else { return }
-                scroll(proxy, to: content.readingKey(following: focusedRowID))
+                scroll(proxy, to: content.readingKey(following: focusedRowID), animated: false)
             }
             .task(id: performanceScrollEnabled ? content.rows.count : 0) {
                 runPerformanceScrollIfRequested(proxy)
@@ -104,9 +98,9 @@ struct TranscriptSegmentsView: View {
         }
     }
 
-    private func scroll(_ proxy: ScrollViewProxy, to id: TranscriptReadingItem.Key) {
+    private func scroll(_ proxy: ScrollViewProxy, to id: TranscriptReadingItem.Key, animated: Bool = true) {
         let interval = MeetingDetailPerformanceTrace.beginTranscriptScroll()
-        PVMotion.perform(.easeInOut(duration: 0.25), reduceMotion: reduceMotion) {
+        PVMotion.perform(animated ? .easeInOut(duration: 0.25) : nil, reduceMotion: reduceMotion) {
             proxy.scrollTo(id, anchor: .center)
         } completion: {
             MeetingDetailPerformanceTrace.endTranscriptScroll(interval)

@@ -10,7 +10,7 @@ receipt="${UI_TEST_BUILD_RECEIPT:?UI_TEST_BUILD_RECEIPT must name the build rece
 flags=(--disable-default-traits --only-use-versions-from-resolved-file -Xswiftc -warnings-as-errors)
 started=$SECONDS
 
-python3 scripts/ui_host.py verify
+node scripts/ui_host.mjs verify
 mkdir -p "$(dirname "$products")" "$(dirname "$receipt")"
 rm -rf "$products"
 rm -f "$receipt"
@@ -26,6 +26,6 @@ runner_args=(
 # Nothing reads a hosted index, as in run-ui-tests.sh.
 [[ -z "${CI:-}" ]] || runner_args+=(COMPILER_INDEX_STORE_ENABLE=NO)
 xcodebuild build-for-testing "${runner_args[@]}"
-scripts/make-ui-host.sh "$(python3 scripts/ui_host.py host-path "$products")" "${flags[@]}"
-python3 scripts/ui_host.py inject "$products"
+scripts/make-ui-host.sh "$(node scripts/ui_host.mjs host-path "$products")" "${flags[@]}"
+node scripts/ui_host.mjs inject "$products"
 printf '%s\n' "$((SECONDS - started))" > "$receipt"

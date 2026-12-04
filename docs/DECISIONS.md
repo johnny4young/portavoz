@@ -24058,7 +24058,8 @@ so no turn vanishes.
 The public showcase journey that once timed out with the main thread busy in
 `MeetingDetailPageLayout` passes in under 30 s on the current page; the
 layout's explicit-alignment overrides and the lazy transcript runs of D669
-already keep its measurement bounded.
+already keep its measurement bounded (the runs were later replaced by one lazy
+stack, D697).
 
 ## D687 — One attribution rule for to-do owners; one Review later menu
 
@@ -24335,3 +24336,169 @@ read: a renamed, relabeled or removed speaker drops its Undo or suggestion.
 Opening an older meeting with unnamed voices and nothing stored runs the
 no-model voice and calendar step once, as chips only. This supersedes D611's
 open-time automatic naming; voice matches on an opened meeting are now chips.
+
+## D695 — Drop `ImageVersion` from Swift cache keys, auto-close green nightly alerts, and migrate both scripts to Node
+
+**Context:** During a `macos-26-arm64` runner image rollout (`20261123.0526.1` and
+`20261130.0538.1` running simultaneously with identical macOS 26.7.2, Xcode 26.6, Swift,
+and SDK builds), hashing `ImageVersion` split the Swift build cache into two competing
+families: pull requests hitting the newer image missed cold (8 min compile), subsequent
+runs alternated between fresh and stale seeds across the two families, and duplicating
+~2 GB seeds accelerated 10 GB cache eviction, pushing CI execution p95 over the 10-minute
+SLO. Separately, `ui_nightly_health.py alert` never closed `Nightly UI is not verified`
+after a subsequent green `main` run, leaving stale failure issues open. Both scripts are
+pure standard-library tooling with no Python-specific dependencies (D637).
+
+**Decision:** Migrate `ci_swift_cache_key` and `ui_nightly_health` (with full behavioral
+test suites) from Python to Node.js ESM (`scripts/ci_swift_cache_key.mjs`,
+`scripts/ui_nightly_health.mjs`) executed under `.nvmrc` Node LTS and gated in
+`scripts/check-repository-hygiene.sh`. Remove `runnerImageVersion` from the Swift cache
+identity (bump identity schema to `3`) while keeping `sw_vers`, `xcodebuild -version`,
+`xcrun swift --version`, SDK path/build, `ImageOS`, workspace, developer path,
+architecture, and compiler flags pinned. Teach `ui_nightly_health.mjs alert` to close an
+open `Nightly UI is not verified` issue automatically when a `main` run succeeds.
+
+**Consequences:** Runner image patch rollouts with unchanged OS/Xcode/Swift/SDK share one
+cache family and cut cache storage pressure in half, updating D618's `ImageVersion`
+retention; any real OS, Xcode, Swift, or SDK change still invalidates the key. Green
+nightly runs on `main` close their own alert issue like `freshness` and `push-alert`
+already do (updating D615), while manual branch dispatches cannot close `main`'s issue.
+Two legacy Python suites leave `scripts/check-legacy-tooling.sh` (77 → 75).
+
+## D696 — Migrate active CI scripts (Wave 1A) to Node.js and retain `ci_swift_source_stamps.py` for exact nanosecond `utimensat`
+
+**Context:** Continuing D637's Strangler migration off Python, the first wave of
+self-contained CI scripts (`swift_test_scope`, `swift_test_failure_summary`,
+`pr_screenshots`, `ui_test_lane_receipt`, `ui_test_hosted_seconds`, `ui_host`, and
+`run_xctest_pool`) had zero Python-specific dependencies. Measuring
+`ci_swift_source_stamps.py` against Node.js `fs.lutimesSync`, however, revealed that
+Node/libuv passes timestamps as IEEE-754 double seconds (~238 ns precision at epoch
+`1.7e9`; `1700000000123456789n` rounded to `1700000000123456716n`), which would silently
+drift restored mtimes from SwiftPM/llbuild's exact `(tv_sec, tv_nsec)` `build.db` records
+and invalidate the cached `.build` graph. Meanwhile `ui_test_fit.py` imports the catalog
+and ranking helpers from `ui_test_catalog.py`/`ui_test_scope.py` and moves with them in
+Wave 1B to keep one source of truth.
+
+**Decision:** Migrate those seven scripts and their full unit/contract test suites to
+zero-dependency Node.js ESM (`scripts/*.mjs` + `scripts/*.test.mjs`, including a pure-JS
+XML1 plist parser/serializer in `scripts/ui_host.mjs` that runs on both macOS and Linux
+hygiene runners), gate all of them in `scripts/check-repository-hygiene.sh`, and retire
+the five corresponding Python test suites from `scripts/check-legacy-tooling.sh`
+(75 → 70). Keep `scripts/ci_swift_source_stamps.py` in Python as an explicit technical
+exception where `os.utime(..., ns=...)` provides exact nanosecond `utimensat` precision
+without native addons.
+
+**Consequences:** `build-and-test`, `ui-tests` evidence/host packaging, `scope` Swift
+selection, and release reliability failure summaries run on `.nvmrc` Node LTS with full
+behavioral parity and lower dictation-ratchet baseline (`68 files, 871 hits`).
+
+## D697 — The transcript is one lazy stack, and the page layout never hands it a concrete height
+
+**Context:** Clicking a speaker pill to jump deep into a long meeting with margin
+notes hung the main thread and raised AppKit's `> 501` `Update Constraints in
+Window` exception. D669 had split the transcript into stacked `LazyVStack` runs so
+a noted line, several times taller than its neighbours, never shared a lazy stack's
+size estimate. A deep `scrollTo` across those runs, with `MeetingDetailPageLayout`
+proposing a concrete height, cascaded through `StackLayout.prioritize` into hundreds
+of synchronous layout passes (605 page layouts and 1,205 transcript measures in the
+reproducer).
+
+**Decision:** `MeetingDetailPageLayout` and `MeetingTranscriptLineLayout` cache their
+measurement for one pass and propose `height: nil` when placing; the transcript renders
+all reading items in a single `LazyVStack`; explicit seeks, layout switches and playback
+jumps more than five rows away scroll without animation. `MeetingTranscriptContent.rowDistance`
+measures that distance and `MeetingMarginNotes.readingRuns` is removed. The docked player
+sits in `MeetingDetailPlayerSlotLayout`, `PlayerClock` draws its ticking digits in an overlay,
+and `MeetingPlaybackSession.synchronize()` writes transport fields only when they change.
+
+**Consequences:** Replaces the run split of D669; the cards, margin geometry and row
+identifiers are unchanged. `MeetingDetailLayoutStabilityTests` pins the settle behaviour
+with four stacked cards at 880 pt and 1,112 pt, so a return of the alternating lazy size
+fails there before it reaches a user.
+
+## D698 — Refine carries confirmed names by speech overlap and owes a naming pass
+
+**Context:** Accepting Refine replaced the cast with fresh, unnamed speakers, so
+names the user had typed went back to S1/S2. The post-capture naming pass never
+ran again, and suggestions stored for the old speaker IDs were lost with them.
+D86 had refused to copy person links to fresh Refine speakers, so that unstable
+labels could not become identity.
+
+**Decision:** `RefinedSpeakerNameCarryOver` gives a new remote voice the name and
+person link of the named voice whose speech covers at least 60 % of its own speech,
+and at least 2 s, one to one, heaviest overlap first. The evidence is time on the same
+audio, never a label, name or voice match. The refined-cast transaction writes the
+`speakerNamingPending` marker. `ApplyRefinedMeeting` runs the post-capture naming pass
+when the draft left a voice unnamed and returns the resulting cast to the summary
+regeneration.
+
+**Consequences:** Narrows D86 for Refine only: a split voice keeps the name on its
+larger half and a merged one keeps neither, so those still ask. A person forgotten
+during review keeps the name and loses the link. Refine apply can wait on the naming
+pass's budgets when unnamed voices remain.
+
+## D699 — Naming a voice picks from known names, and clicking it names it
+
+**Context:** The rename alert took free text only. People typed the same names
+again in each meeting, and a typo left two spellings that later read as two
+people. Clicking a voice's name stepped through its turns, while the user
+expected it to rename the voice.
+
+**Decision:** A sheet replaces the alert. It lists known names, filtered as you type,
+and offers "Did you mean…?" for a typo within one or two edits of a known name. The
+list comes from calendar invitees, the cast before a Refine, remembered voices,
+confirmed people and recent meetings (`ListSpeakerNameCandidates`). Clicking a
+voice's name opens the sheet; clicking its turn strip plays the turn under the click.
+Today's popover merges its candidates through the same helper.
+
+**Consequences:** Saving still uses the existing rename path and its refusals. The
+sheet reads up to 200 recent names per presentation, a single grouped query over
+live speakers. Stepping through turns from the name remains a VoiceOver action, not
+a click.
+
+## D700 — Migrate UI test execution, preflight, interruption, runtime, and gate scripts (Wave 1B-1) to Node.js
+
+**Context:** After Wave 1A (D696), the active macOS UI test execution and Linux gate
+pipeline still invoked five Python scripts: `ui_test_execution.py`,
+`check-ui-interruption-safety.py`, `check-ui-test-host.py`, `ui_test_runtime.py`, and
+`ui_test_ci_gate.py`. None depended on Python-only libraries; `ui_test_runtime.py`'s
+exact decimal boundary subtraction (`Decimal`) can be implemented without float drift
+using Node.js `BigInt`, and strict JSON integer validation uses Node 26's `JSON.parse`
+reviver `context.source`.
+
+**Decision:** Migrate all five scripts and their unit/contract suites to zero-dependency
+Node.js ESM (`scripts/ui_test_execution.mjs`, `scripts/check-ui-interruption-safety.mjs`,
+`scripts/check-ui-test-host.mjs`, `scripts/ui_test_runtime.mjs`, `scripts/ui_test_ci_gate.mjs`,
+and matching `scripts/*.test.mjs`), wire `actions/setup-node` into the `interruption`,
+`gate`, `interruption-controls`, and `shard` workflow jobs, inline the two small
+legacy helpers (`percentile`, `write_receipt`) into `scripts/ci_time_report.py` until
+Wave 3 retires it, and retire the five Python test suites from
+`scripts/check-legacy-tooling.sh` (70 → 65).
+
+**Consequences:** `make test-ui-preflight`, `make test-ui-interruption-safety`,
+`scripts/run-ui-tests.sh`, and the PR/nightly UI classifiers execute on `.nvmrc` Node LTS
+with zero Python dependencies, while `ui_test_catalog.py`, `ui_test_scope.py`, and
+`ui_test_fit.py` remain queued for Wave 1B-2.
+
+## D701 — Refine carries names at apply, from the corrected live cast
+
+**Context:** D698 carried names into the draft when Refine finished, from the raw
+segment attribution of that moment. A rename made while Refine ran or the draft was
+under review was lost (renames do not bump `transcriptRevision`, so the stale-draft
+fence passes). Merged voices and moved lines were ignored. An automatic name was copied
+as if confirmed while its applied proposal stayed keyed to the tombstoned speaker,
+so its Undo disappeared.
+
+**Decision:** The refined-cast transaction runs the D698 rule itself, against the cast
+and the corrected reading (`readableRows`) as they stand inside that transaction, and
+fills only draft voices that are still unnamed. The draft keeps the new voices unnamed
+and stores a forecast `namedSpeakerCount` for the review sheet. An applied proposal
+whose name the old voice still shows moves to the voice that inherits it, with the new
+label, so Undo keeps working. `ApplyRefinedMeeting` reads the installed cast and always
+runs the naming pass, which settles the pending marker without a progress step when
+every voice kept a name.
+
+**Consequences:** The review sheet's named count can differ from the result when the
+cast changes during review. The rule and its thresholds are unchanged, and now live in
+`PortavozCore` so StorageKit can run them.
+

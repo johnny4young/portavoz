@@ -3462,18 +3462,20 @@ Meeting Detail is one scrolling page. The root owns a single vertical
 material, rail and transcript, with the player docked below it. The scroll
 sits in `MeetingDetailViewportLayout`, which takes the offered size without
 measuring it, so window size queries never lay the lazy transcript out.
-`MeetingDetailPageLayout` is a stateless custom `Layout`: from the width it is
+`MeetingDetailPageLayout` is a custom `Layout` with a one-shot per-pass cache: from the width it is
 offered it puts the rail beside the material and gives the transcript the whole
 width under it, or stacks all three in one column, so the reading column never
-starves for the margin. Transcript rows are a lazy section of that page and
-follow playback through the page's scroll; no view measures heights to allocate
-panes, and no route or storage state knows about layout. A transcript holding
+starves for the margin. `placeSubviews` reuses the cached frames and proposes
+`height: nil` so lazy transcript stacks never trigger `StackLayout.prioritize`
+re-measurement loops; `MeetingDetailPlayerSlotLayout` short-circuits zero-size
+`minSize()` probes so AppKit window-constraint passes never re-measure
+`MeetingPlayerBar`'s nested `ViewThatFits`. Transcript rows are one `LazyVStack`
+section of that page (with non-animated `scrollTo` on explicit or far seeks so
+deep jumps converge in one layout pass instead of cascading across stacked lazy
+runs) and follow playback through the page's scroll; no view measures heights to
+allocate panes, and no route or storage state knows about layout. A transcript holding
 margin notes says so through a layout value, and the layout starts it below a
-taller rail so cards never meet it; lazy rows keep no layout state. A line with
-notes is several times taller than its neighbours, and a lazy stack that holds
-one never settles on a size, so `MeetingMarginNotes.readingRuns` splits the
-transcript: each noted line is laid out eagerly and the lines between them
-share a lazy stack. Margin notes come
+taller rail so cards never meet it; lazy rows keep no layout state. Margin notes come
 from `MeetingReviewReadModel.marginNotes(in:)`, a pure ApplicationKit
 projection that keys each current decision and action item to the visible row
 holding its first resolvable evidence line, and each of your notes to the row
@@ -5523,7 +5525,7 @@ an unchanged retry part of release proof. `run-release-reliability-gates.sh`
 streams the full `swift test` output through one owner-only log in an
 owner-only temporary directory, preserves the Swift process status from Bash's
 pipeline status, and deletes the log after success, failure, or interruption.
-On failure, `swift_test_failure_summary.py` reads at most 16 MiB and emits only
+On failure, `swift_test_failure_summary.mjs` reads at most 16 MiB and emits only
 stable, deduplicated XCTest identifiers such as
 `PortavozKitTests.ExampleTests/testFailure`; the final summary never repeats
 assertion messages, source paths, transcripts, prompts, or generated text. A
@@ -5730,7 +5732,7 @@ Testing suites in one process. The run fails unless the executed XCTest total
 equals the listed total. A targeted run (`--filter`, `--skip`) keeps plain
 `swift test`, and cancelling the launcher stops its whole process group. On a
 pull request whose diff touches only documentation, the website, CI configuration
-or tooling, `scripts/swift_test_scope.py` narrows the pooled run to the Swift test
+or tooling, `scripts/swift_test_scope.mjs` narrows the pooled run to the Swift test
 classes whose sources locate the checkout (`PORTAVOZ_SWIFT_TEST_SCOPE`); any
 other diff, the files that build or run the suite, every `main` push and an
 unreadable diff run the complete suite. Only a pull request replaces its older CI
@@ -6912,11 +6914,11 @@ observations with their own identity and digest, never acceptance evidence.
 Repository hygiene runs Bash structural checks and synthetic Node diagnostics
 without invoking Python. Hosted hygiene installs the newest patch of the `.nvmrc`
 LTS line with commit-pinned setup-node and no package-manager cache. The separate
-`check-legacy-tooling.sh` retains every previous Python suite and fixture
-validator as a required CI step in the same job. Release reliability invokes
-both scripts. Swift and legacy tooling gates remain authoritative until
-equivalent replacements are validated; local hygiene alone is not full tooling
-or p95 qualification.
+`check-legacy-tooling.sh` retains every Python suite and fixture validator
+that has no Node replacement yet as a required CI step in the same job.
+Release reliability invokes both scripts. Swift and legacy tooling gates remain
+authoritative until equivalent replacements are validated; local hygiene alone
+is not full tooling or p95 qualification.
 
 Hygiene runs a Node dictation ratchet: a checked-in baseline pins every tracked
 file that mentions dictation, in English or Spanish, with an exact occurrence

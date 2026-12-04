@@ -126,6 +126,9 @@ struct MeetingDetailScene: View {
             },
             cancelTranscriptTranslation: {
                 Task { await services.cancelMeetingTranscriptTranslation(meetingID) }
+            },
+            speakerNameCandidates: {
+                await services.speakerNameCandidates(meetingID)
             })
     }
 }
@@ -171,4 +174,5 @@ struct MeetingDetailSceneActions {
     let disableMirrorAfterMeeting: @MainActor () -> Void
     let translateTranscript: @MainActor (MeetingReviewCore, String) -> Void
     let cancelTranscriptTranslation: @MainActor () -> Void
+    let speakerNameCandidates: @MainActor () async -> [SpeakerNameCandidate]
 }

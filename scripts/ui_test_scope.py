@@ -75,16 +75,16 @@ HARNESS_FILES = frozenset({
     "project-ui-runner.yml",
     "scripts/build-ui-host-products.sh",
     "scripts/make-ui-host.sh",
-    "scripts/ui_host.py",
+    "scripts/ui_host.mjs",
     "scripts/ui_test_fit.py",
     "scripts/candidate_automation.py",
-    "scripts/check-ui-test-host.py",
-    "scripts/check-ui-interruption-safety.py",
+    "scripts/check-ui-test-host.mjs",
+    "scripts/check-ui-interruption-safety.mjs",
     "scripts/check-url-scheme-handlers.sh",
     "scripts/run-ui-tests.sh",
-    "scripts/ui_test_ci_gate.py",
-    "scripts/ui_test_execution.py",
-    "scripts/ui_test_runtime.py",
+    "scripts/ui_test_ci_gate.mjs",
+    "scripts/ui_test_execution.mjs",
+    "scripts/ui_test_runtime.mjs",
     "Sources/portavoz-app/UITestWindowPlacement.swift",
     "Sources/portavoz-app/SettingsSkillReceiptNavigation.swift",
     "Tests/PortavozUITests/UITestSupport.swift",
@@ -101,8 +101,8 @@ HARNESS_FILES = frozenset({
 # change here, or anywhere in the fixture target, requires the controls.
 INTERRUPTION_CONTROL_FILES = frozenset({
     "packaging/portavoz-uitests.entitlements",
-    "scripts/check-ui-interruption-safety.py",
-    "scripts/ui_test_execution.py",
+    "scripts/check-ui-interruption-safety.mjs",
+    "scripts/ui_test_execution.mjs",
     "Tests/PortavozUITests/PortavozUITestCase.swift",
     "Tests/PortavozUITests/UITestKeyboardSupport.swift",
     "Tests/PortavozUITests/UITestStorageSupport.swift",
@@ -524,7 +524,7 @@ def app_features(filename: str) -> set[str]:
         return {"meeting-health", "meeting-processing", "meeting-skills"}
     if "meetingdetailactionsection" in lowered:
         return {"meeting-export", "meeting-processing", "meeting-recap"}
-    if "meetingdetailcoordinator+identity" in lowered:
+    if "meetingdetailcoordinator+identity" in lowered or "speakerrenamesheet" in lowered:
         return {"meeting-naming"}
     if "meetingdetailcoordinator+documents" in lowered:
         return {
@@ -654,6 +654,9 @@ def lower_layer_features(path: str) -> set[str]:
         "sources/intelligencekit/meetingtypedetector.swift": {"meeting-naming"},
         "sources/intelligencekit/objectivecheck.swift": {"live-assist"},
         "sources/intelligencekit/titlesuggester.swift": {"meeting-naming"},
+        "sources/applicationkit/speakernamecandidates.swift": {"meeting-naming"},
+        "sources/applicationkit/refinedspeakernamecarryover.swift": {"meeting-naming"},
+        "sources/storagekit/meetingstore+knownspeakernames.swift": {"meeting-naming"},
         # IOS-READY contracts are intentionally dormant. Keep their future
         # continuity and worker-center presentation owners explicit now so a
         # later edit cannot silently fall through to the unknown-scope set.

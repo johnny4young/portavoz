@@ -1048,7 +1048,7 @@ work/evidence rather than being converted into a local PASS claim.
   separation margin from false-accept/false-reject evidence. Until that matrix
   exists, `0.54` remains provisional and every result must remain an explicit
   suggestion rather than an inferred identity.
-- **Confirmed person continuity (D86)**: name and explicitly remember a non-user speaker in one meeting, then confirm that the same normalized name in another meeting offers the existing person rather than linking automatically. Also verify that two distinct people with the same name remain selectable and that an accepted Refine asks for a fresh link because its speaker IDs are new observations.
+- **Confirmed person continuity (D86)**: name and explicitly remember a non-user speaker in one meeting, then confirm that the same normalized name in another meeting offers the existing person rather than linking automatically. Also verify that two distinct people with the same name remain selectable and that an accepted Refine keeps the name and link on the voice it finds again (D698) while a voice it split or merged asks again.
 - **Real-model overview evidence quality (D87)**: generate summaries with Apple
   Foundation Models, MLX, and the configured Ollama model over a copied real
   meeting; verify that every visible source directly supports the overview,

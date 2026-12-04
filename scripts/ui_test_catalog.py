@@ -136,6 +136,8 @@ FEATURE_TESTS: dict[str, tuple[str, ...]] = {
         test_id("MeetingDetailUITests", "testFamilyControlsShapeCastSuggestionsTabsAndCommitmentCards"),
         test_id("MeetingDetailUITests", "testManyVoicesKeepSixInTheCastAndFoldTheRestIntoOthers"),
         test_id("MeetingDetailUITests", "testVoiceStripsRunUpToTheirRowControls"),
+        test_id("MeetingSpeakerNamingUITests", "testClickingAVoiceNamesItFromKnownNamesAndCatchesATypo"),
+        test_id("MeetingSpeakerNamingUITests", "testVoiceStripPlaysTheTurnYouClick"),
     ),
     "meeting-processing": (
         test_id("MeetingDetailUITests", "testFailedDurableProcessingOffersOneRecoveryAction"),

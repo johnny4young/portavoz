@@ -65,6 +65,7 @@ public struct MeetingTranscriptContent: Sendable, Equatable {
     /// Rows with their chapter headings, in reading order.
     public let readingItems: [TranscriptReadingItem]
     private let chapterOpenedBy: [UUID: TimeInterval]
+    private let rowIndexByID: [UUID: Int]
 
     private let sourceMap: MeetingTranscriptSourceMap
     private let maximumEndTree: [TimeInterval]
@@ -86,6 +87,9 @@ public struct MeetingTranscriptContent: Sendable, Equatable {
         self.lineage = lineage
         self.readingItems = TranscriptReadingItem.items(rows: self.rows, chapters: self.chapters)
         self.chapterOpenedBy = TranscriptReadingItem.chapterOpenings(in: self.readingItems)
+        self.rowIndexByID = Dictionary(
+            self.rows.enumerated().map { ($0.element.id, $0.offset) },
+            uniquingKeysWith: { first, _ in first })
 
         self.sourceMap = MeetingTranscriptSourceMap(rows: self.rows)
 
@@ -133,6 +137,12 @@ public struct MeetingTranscriptContent: Sendable, Equatable {
     /// heading when that row opens a chapter, so the title stays with it.
     public func readingKey(following rowID: UUID) -> TranscriptReadingItem.Key {
         chapterOpenedBy[rowID].map { .chapter($0) } ?? .row(rowID)
+    }
+
+    /// Distance in visible rows between two row IDs, or nil when either is absent.
+    public func rowDistance(from first: UUID, to second: UUID) -> Int? {
+        guard let a = rowIndexByID[first], let b = rowIndexByID[second] else { return nil }
+        return abs(a - b)
     }
 
     /// Resolves persisted evidence coordinates to the row currently shown.

@@ -64,6 +64,7 @@ INTERACTION_SOURCE_PATHS = (
     "Sources/portavoz-app/MeetingDetailPeopleSection.swift",
     "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
     "Sources/portavoz-app/AutomaticSpeakerNamePresentation.swift",
+    "Sources/portavoz-app/SpeakerRenameSheet.swift",
 )
 
 PERFORMANCE_EVIDENCE_PATHS = (
@@ -453,6 +454,10 @@ DEFAULT_FEATURE_OWNERSHIP = (
             {
                 "path": "Sources/portavoz-app/AutomaticSpeakerNamePresentation.swift",
                 "anchor": '"detail-voice-auto-undo-',
+            },
+            {
+                "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+                "anchor": '"speaker-name-did-you-mean"',
             },
         ],
     },

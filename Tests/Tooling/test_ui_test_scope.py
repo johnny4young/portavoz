@@ -31,6 +31,7 @@ from ui_test_scope import (  # noqa: E402
     MEETING_FEATURES,
     PR_TESTS,
     SMOKE_TESTS,
+    render,
     select_paths,
     validate_catalog,
     working_tree_paths,
@@ -418,15 +419,42 @@ class UITestScopeTests(unittest.TestCase):
                 self.assertFalse(selection.interruption_controls)
 
     def test_interruption_controls_follow_only_their_behavior_files(self):
-        for path in ("Tests/PortavozUITests/PortavozUITestCase.swift", "Tests/Support/UITestScratch.swift",
-                     "packaging/portavoz-uitests.entitlements", "scripts/check-ui-interruption-safety.py",
-                     "scripts/ui_test_execution.py", "Tests/UIInterruptionFixtures/Fixture.swift"):
+        control_sources = (
+            "Tests/PortavozUITests/PortavozUITestCase.swift",
+            "Tests/PortavozUITests/UITestStorageSupport.swift",
+            "Tests/PortavozUITests/UITestWaitSupport.swift",
+            "Tests/PortavozUITests/UITestKeyboardSupport.swift",
+            "Tests/Support/UITestScratch.swift",
+            "Tests/Support/UITestActionGeometry.swift",
+            "packaging/portavoz-uitests.entitlements",
+            "scripts/check-ui-interruption-safety.mjs",
+            "scripts/ui_test_execution.mjs",
+            "Tests/UIInterruptionFixtures/project.yml",
+            "Tests/UIInterruptionFixtures/Tests/InterruptionSafetyTests.swift",
+            "Tests/UIInterruptionFixtures/Fixture.swift",
+        )
+        for path in control_sources:
             with self.subTest(path=path):
-                self.assertTrue(select_paths([path]).interruption_controls)
-        for path in ("scripts/ui_test_scope.py", "docs/evidence/ui-test-runtime-budget.json", "Makefile",
+                selection = select_paths([path])
+                self.assertTrue(selection.interruption_controls)
+                self.assertTrue(selection.required)
+                self.assertEqual(selection.locales, ("en",))
+                self.assertIn("interruption_controls=true", render(selection, "github"))
+                self.assertIn("UI_TEST_INTERRUPTION_REQUIRED=true", render(selection, "shell"))
+        self.assertFalse(select_paths([]).interruption_controls)
+        self.assertFalse(select_paths(["Sources/portavoz-app/UnrelatedPanel.swift"]).interruption_controls)
+        for path in ("scripts/ui_test_scope.py", "scripts/ui_test_runtime.mjs",
+                     "Tests/PortavozUITests/UITestSupport.swift",
+                     "Resources/Localization/Portavoz/Localizable.xcstrings",
+                     "docs/evidence/ui-test-runtime-budget.json", "Makefile",
                      ".github/workflows/ci.yml"):
             with self.subTest(path=path):
-                self.assertFalse(select_paths([path]).interruption_controls)
+                selection = select_paths([path])
+                self.assertFalse(selection.interruption_controls)
+                self.assertIn("interruption_controls=false", render(selection, "github"))
+        combined = select_paths(["Resources/Localization/Portavoz/Localizable.xcstrings",
+                                 "Tests/PortavozUITests/UITestKeyboardSupport.swift"])
+        self.assertTrue(combined.interruption_controls)
 
     def test_detail_secondary_sections_select_only_owned_journeys(self):
         expected = {
@@ -1674,13 +1702,6 @@ class UITestScopeTests(unittest.TestCase):
 
         self.assertIn("cut=a b\n", rendered)
 
-    def test_hosted_seconds_take_the_nearest_rank_p90_of_each_case(self):
-        import ui_test_hosted_seconds as hosted
-        night = "Test Case '-[PortavozUITests.AUITests testOne]' passed ({} seconds).\n"
-        logs = [night.format(value) for value in (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 20.0)]
-
-        self.assertEqual(hosted.hosted_seconds(logs), {"AUITests/testOne()": 9.0})
-
     def test_changed_ui_test_file_selects_its_class_and_the_canaries(self):
         selection = select_paths(["Tests/PortavozUITests/AudioImportUITests.swift"])
         audio = {test for test in PR_TESTS if "/AudioImportUITests/" in test}
@@ -2168,6 +2189,56 @@ class PullRequestBaseSelectionTests(unittest.TestCase):
 
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("testTheDataPaneDeletesLegacyDictationHistory", outputs["tests"])
+
+
+def interruption_safety_sources():
+    """The control sources the Node interruption script lists and hashes."""
+    script = (
+        "const s = await import(process.argv[1]);"
+        "console.log(JSON.stringify({sources: s.SOURCE_PATHS, hashed: Object.keys(s.sourceHashes())}));"
+    )
+    module = (ROOT / "scripts/check-ui-interruption-safety.mjs").as_uri()
+    output = subprocess.run(
+        ["node", "--input-type=module", "-e", script, module],
+        check=True, capture_output=True, text=True, cwd=ROOT).stdout
+    return json.loads(output)
+
+
+class InterruptionControlSelectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.safety = interruption_safety_sources()
+
+    def test_shared_sources_and_fixture_changes_select_controls_and_full_english(self):
+        for path in (*self.safety["sources"], "scripts/check-ui-interruption-safety.mjs",
+                     "Tests/UIInterruptionFixtures/Tests/InterruptionSafetyTests.swift"):
+            selection = select_paths([path])
+            self.assertTrue(selection.interruption_controls_required, path)
+            self.assertTrue(selection.required, path)
+            self.assertEqual(selection.locales, ("en",), path)
+            self.assertIn("interruption_controls=true", render(selection, "github"))
+            self.assertIn("UI_TEST_INTERRUPTION_REQUIRED=true", render(selection, "shell"))
+        self.assertFalse(select_paths([]).interruption_controls_required)
+        self.assertFalse(select_paths(["Sources/portavoz-app/UnrelatedPanel.swift"]).interruption_controls_required)
+
+    def test_every_hashed_control_source_selects_the_controls(self):
+        self.assertTrue(self.safety["hashed"])
+        for relative in self.safety["hashed"]:
+            with self.subTest(path=relative):
+                self.assertTrue(select_paths([relative]).interruption_controls_required, relative)
+
+    def test_unrelated_full_catalog_fallbacks_do_not_run_the_controls(self):
+        for path in ("Resources/Localization/Portavoz/Localizable.xcstrings", "scripts/ui_test_runtime.mjs",
+                     "Tests/PortavozUITests/UITestSupport.swift"):
+            with self.subTest(path=path):
+                selection = select_paths([path])
+                self.assertTrue(selection.required)
+                self.assertEqual(selection.locales, ("en",))
+                self.assertFalse(selection.interruption_controls_required)
+                self.assertIn("interruption_controls=false", render(selection, "github"))
+        combined = select_paths(["Resources/Localization/Portavoz/Localizable.xcstrings",
+                                 "Tests/PortavozUITests/UITestKeyboardSupport.swift"])
+        self.assertTrue(combined.interruption_controls_required)
 
 
 if __name__ == "__main__":

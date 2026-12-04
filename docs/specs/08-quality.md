@@ -260,7 +260,7 @@ sequential destination compiles and cannot claim runtime/device behavior. It
 runs on every `main` push and manual run, and on a pull request only when it changes
 `Package.swift` or `Package.resolved` (D633).
 
-A push run on `main` ends with an `alert` job (`scripts/ui_nightly_health.py push-alert`). It
+A push run on `main` ends with an `alert` job (`scripts/ui_nightly_health.mjs push-alert`). It
 needs `repository-hygiene`, `lint`, `build-and-test` and `ios-portability`, the same four jobs as
 the release contract, and treats anything but success in one of them as red. Red opens the one
 issue titled `CI on main is red`, assigned to the repository owner, or comments on it; green closes it. A run writes nothing once a
@@ -279,9 +279,9 @@ and `gate` does not need it, so it adds no required check (D634).
 
 Each UI lane keeps a small `<locale>-lane.json` on every run: head, attempt,
 toolchain, outcome, the selected, deferred and executed cases with their results and
-times, and any selected case that did not run. `scripts/ui_test_lane_receipt.py`
+times, and any selected case that did not run. `scripts/ui_test_lane_receipt.mjs`
 writes it and it never changes the lane's outcome. The large result bundle is kept
-unless the lane passed and every selected case ran. `scripts/pr_screenshots.py` copies attachments named `pr-*`,
+unless the lane passed and every selected case ran. `scripts/pr_screenshots.mjs` copies attachments named `pr-*`,
 at most six, into a `pr-screenshots-<run>` artifact, and `scripts/pr-evidence.sh <pr>
 <run>` downloads them to look at, and `--publish` pushes them to the orphan `pr-evidence`
 branch and prints the markdown for the description. Screenshots come only from temporary stores and synthetic fixtures (D617).
@@ -399,10 +399,12 @@ no existing check or threshold is removed.
 ### Compatible Swift build reuse, not test-result reuse (D557, D596, D618)
 
 The current-SDK job restores only `.build` with commit-pinned
-`actions/cache` restore/save actions. `scripts/ci_swift_cache_key.py` binds each
+`actions/cache` restore/save actions. `scripts/ci_swift_cache_key.mjs` binds each
 seed's identity prefix to its lane, the versioned build contract with its exact
 compiler flags, absolute workspace and developer paths, CPU architecture, macOS
-version/build, runner image/version, Xcode and Swift build and macOS SDK path/build.
+version/build, runner OS (`ImageOS`), Xcode and Swift build and macOS SDK path/build
+(omitting `ImageVersion` so runner image patch rollouts with identical OS/Xcode/Swift/SDK
+share one seed family, D695).
 Editing a workflow or script no longer changes it; a Tooling test ties the contract's
 flags to every workflow that compiles. `Package.swift` and `Package.resolved` form a
 second level. Unknown lanes, missing inputs, failed/empty tool reads and timeouts fail
@@ -467,7 +469,7 @@ result bundles and release products are outside the cached path. Checked-in
 build resources, including the bundled classifier, remain part of `.build`.
 The ordinary unprivileged Swift test build is not an artifact suitable for release.
 
-`Tests/Tooling/test_ci_swift_cache.py` exercises each identity input, lane/host
+`scripts/ci_swift_cache_key.test.mjs` exercises each identity input, lane/host
 separation, malformed or unavailable tool identity, exact CLI output, the
 per-commit key under one prefix and malformed commits, missing lockfiles,
 unconditional test ownership, restore order and main-only seeding policy,
@@ -574,7 +576,7 @@ late build runs the canaries alone and never cuts one. When even they cannot end
 14-minute timeout (`UI_JOB_CEILING_MINUTES`, D641) less teardown, the fit fails with a
 `ui-late-build` error instead of letting the timeout kill a test; a manual `full_ui` run passes its
 90 minutes. Canaries over a nominal 300 seconds fail the selection, and `--budget` dry-runs that figure. `docs/evidence/ui-test-hosted-seconds.json` comes from
-`scripts/ui_test_hosted_seconds.py` over nightly logs; a case without one counts at its ceiling. `scripts/ui_host.py` makes this lane
+`scripts/ui_test_hosted_seconds.mjs` over nightly logs; a case without one counts at its ceiling. `scripts/ui_host.mjs` makes this lane
 capture screenshots instead of video (D625); nightly and local project runs keep their video. A local `make test-ui-changed`
 does not cut. `testCleanStopReachesAReadyMeetingWithItsTranscriptAndPlayer` proves a
 clean Stop through the production Stop and post-capture adapters, with a disposable
@@ -586,13 +588,13 @@ affected. One job restores the `build-and-test` seed read-only, runs
 `scripts/build-ui-host-products.sh` and then `test-without-building`, and one Linux classifier
 gates on its receipts (D496, D622). That script builds `portavoz-app` with SwiftPM under the seed's
 flags, builds the runner from `project-ui-runner.yml`, which has no app target and no package, and
-wraps the app through `scripts/make-ui-host.sh`. `scripts/ui_host.py` writes the host's plist from
+wraps the app through `scripts/make-ui-host.sh`. `scripts/ui_host.mjs` writes the host's plist from
 `project.yml` and sets it as the `UITargetAppPath` of the `xctestrun`. The host keeps the
 disposable bundle identifier, URL type, exported file type, localizations, App Intents
 metadata and ad-hoc local entitlements, and has no updater keys, document claim, CLI link or
 metallib. A failed lane uploads the host's crash reports with its result bundle. Nightly and
 `make test-ui-release` still build the full `project.yml`; the SwiftPM host runs the whole catalog only on
-a manual `full_ui`. `scripts/ui_host.py verify` runs before the build and refuses a runner that drifts from
+a manual `full_ui`. `scripts/ui_host.mjs verify` runs before the build and refuses a runner that drifts from
 `project.yml`, or a host key that would act like the shipping app. A UI test
 imports no package: `Tests/Support/MeetingBundleFixture.swift` writes its bundle by hand and
 `MeetingBundleTests` proves the production codec reads it. Every attempt selects again from
@@ -840,6 +842,7 @@ while SwiftBuild produces one for each, and the pool resolves the bundle by modu
 | PostCaptureSummaryGenerationAttemptTests | Content-free durable provider/model/job/revision/config metadata, aggregate-only success metrics, and distinct failed/cancelled terminal attempts without invented output metrics |
 | ProcessPostCaptureJobsUseCaseTests | Mixed-language first-pass cleanup/attribution and follow-up admission; real-Store diarization-to-summary publication; provider retry; optional-summary exhaustion; supersession; names applied after diarization reaching the re-admitted summary request and preceding the post-meeting action (D694), a rename while the summary runs replacing it with the current cast's, a requeued summary reviving an earlier job's identity and keeping the current summary's recipe, language and detail, and a naming pass a quit interrupted resumed before the summary; lease loss; typed diagnostics; and injected-clock no-poll scheduling |
 | NameSpeakersBeforeSummaryTests / SpeakerNameProposalTests | D694 naming before the summary on a real in-memory store: the D611 voice bar, every calendar 1:1 edge (two events, two invitees, two unnamed voices, owner, taken name, no calendar), never overwriting a user name, idempotent reruns, declined names kept per meeting across re-diarization and later suggestions, a name and its Undo written together, a resume that runs only for a diarization's pending marker (never for an older meeting), a governor-deferred pass kept owed for three tries while an ordinary timeout settles, a voice wait that grows with the cast, model suggestions stored but never applied, skipped and timed-out steps with an injected clock; v68 storage rules, read-time staleness, and Undo/Keep restoring transcript and summary in one transaction without clearing a later manual name, replacing the name next to any word but a known longer name, and writing the summary again when the name is part of one |
+| RefinedSpeakerNameCarryOverTests / RefinedCastLiveNameCarryTests / SpeakerNameCandidatesTests | D698 name carry-over by speech overlap (one to one, split keeps the larger half, merge keeps none, 2 s floor, `Me` untouched); D701 carry at apply on a real store (a rename during the run, a voice merge by correction, an automatic name keeping its Undo, a typed name over it carrying without one); D699 candidate merge order and folding, typed-prefix ranking, typo matching bounds, the store read of the pre-Refine cast and recent names, and invitees through the use case |
 | SpeakerNamingWorkloadTests / MeetingDetailSpeakerNamesTests | D694 post-capture naming at background priority and held by the governor during capture (only voice and model steps count as deferred), Suggest names kept interactive; Meeting Detail chips, Undo only on a `ready` meeting, a second Undo/Keep tap ignored while saving, and dismissal declining the live speaker's row |
 | RecordingAssistLayoutTests / CompanionCardWindowTests | The live assist area's pure policy (D504): the split grows both zones with the window and honors both floors, a too-short window shrinks both zones together rather than starving one, the divider drag clamps at its bounds, optional tabs appear only once they can show something and a vanished tab's selection falls back, the focus slot ranks catch-up and the suggested question, which have no other home, over a directed card, which is also reachable in the Companion tab, the recency window keeps the newest three open and folds the rest without dropping any, a hand-opened card folds the oldest recency-open one, only an answer too long to clamp offers to open fully, and the tab badge never goes negative when cards are dismissed |
 | RecordingAssistUITests | Real-app journey over a seeded live fixture: the adjustable divider exists, the directed question holds the focus slot and survives a tab switch, the newest three cards render open while older ones render as one-line folded rows, opening a folded row folds the oldest recency-open card instead of growing the panel, and only the selected tab occupies the area |
@@ -1972,7 +1975,7 @@ evidence without exceeding its type-checking budget.
 Current-SDK diagnostic closure uses `scripts/run-swift-tests.sh -Xswiftc
 -warnings-as-errors` both locally before committing and on the explicit
 `macos-26`/Xcode 26.6 CI lane. A complete launcher run pools XCTest in batches
-(D619): `scripts/run_xctest_pool.py` groups the listed classes by the durations in
+(D619): `scripts/run_xctest_pool.mjs` groups the listed classes by the durations in
 `scripts/xctest_class_seconds.json`, about 15 seconds to a process, and runs three
 processes at a time. A class fails when its suite fails, when it runs a different
 number of cases than listed, or when it has not finished after 300 seconds. After a
@@ -1985,11 +1988,11 @@ nightly clean build runs them with `PORTAVOZ_SWIFT_INCLUDE_NIGHTLY_ONLY`.
 Swift Testing suites then run in one process through an anchored filter. Tests
 that write preferences use their own suite domain rather than
 `UserDefaults.standard`, which concurrent processes share on disk.
-`Tests/Tooling/test_run_xctest_pool.py` and `test_run_swift_tests.py` cover the
+`scripts/run_xctest_pool.test.mjs` and `test_run_swift_tests.py` cover the
 batching, the per-class accounting, crashes, hangs, a process failing after its
 suites, targeted passthrough and the process-group stop. A documentation, website, CI-configuration or tooling
 pull request runs only the classes that locate the checkout through `#filePath`
-or a repository root (D600, D620): `Tests/Tooling/test_swift_test_scope.py` checks
+or a repository root (D600, D620): `scripts/swift_test_scope.test.mjs` checks
 that every Swift test naming a repository path is selected, that build, test,
 suite-runner, resource and fixture changes select everything, that a scan
 finding no reader fails, and that the CLI fails closed to the complete suite. A strict `swift build` alone does not compile
@@ -3025,7 +3028,7 @@ the command for a full run; a parse error is never zero tests. Every selection
 reports how many cases it defers to nightly. `full_ui` on a manual `ci.yml` run
 runs the complete catalog, and false runs the selection against `main`. The gate's
 detection of an omitted selector, zero tests, a crashed host and a cancelled lane is
-pinned in `test_ui_test_ci_gate`; the gate compares selected and executed cases
+pinned in `scripts/ui_test_ci_gate.test.mjs`; the gate compares selected and executed cases
 itself instead of trusting the receipt's diagnostics.
 The string catalog compares English keys between the base and head revisions:
 UI tests that quote a changed key, or one of its literal fragments of at least
@@ -3037,7 +3040,7 @@ each shard with the pull-request gate, fails any shard whose result is not
 verified evidence, and runs the interruption controls and the clean build with the
 complete Swift suite, holding at most three macOS runners at once. It fires off-peak at 03:23 UTC. Its `alert` job opens or
 updates one issue when any needed job ended as anything but success, cancelled
-included. `ui-nightly-watch.yml` runs on every `main` push, on its own schedule
+included, and closes it automatically once a `main` run passes (D695). `ui-nightly-watch.yml` runs on every `main` push, on its own schedule
 and by dispatch, because a schedule that never fires cannot report itself: it
 keeps one issue open while the newest verified run on `main` is older than 48
 hours and closes it once fresh evidence returns. Only a scheduled or dispatched
@@ -7672,7 +7675,7 @@ single `build-for-testing` produces the exact application/test products. Each
 selected locale then performs host preflight immediately before an independent
 `test-without-building` first attempt. A failed English step cannot suppress
 the selected Spanish attempt: both real outcomes are retained, artifacts are
-uploaded, and only then does `ui_test_ci_gate.py` issue the job verdict. There
+uploaded, and only then does `ui_test_ci_gate.mjs` issue the job verdict. There
 are no retries.
 
 The final classifier accepts only exact content-free runtime and execution

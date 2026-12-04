@@ -1,6 +1,7 @@
 import AVFoundation
 import ApplicationKit
 import Foundation
+import os
 import PortavozCore
 import XCTest
 @testable import PortavozTestSupport
@@ -168,6 +169,35 @@ final class MeetingAudioWorkflowTests: XCTestCase {
                 segments: []))
 
         XCTAssertNil(prepared)
+    }
+
+    func testSynchronizeSkipsObservationMutationsForUnchangedProperties() async throws {
+        let fixture = try MeetingAudioWorkflowFixture()
+        defer { fixture.remove() }
+        let prepared = try await PrepareMeetingPlayback(
+            resolver: fixture.resolver, compressionAdmission: AllowAudioCompression()
+        ).execute(PrepareMeetingPlaybackRequest(relativeAudioDirectory: "Audio/meeting", segments: []))
+        let session = try XCTUnwrap(prepared).session
+        defer { session.invalidate() }
+
+        let unchangedMutated = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = session.duration
+            _ = session.isPlaying
+            _ = session.hasPlaybackFailed
+            _ = session.clipRange
+        } onChange: {
+            unchangedMutated.withLock { $0 = true }
+        }
+
+        // Seeking changes only currentTime; waiting past a 200 ms sync tick keeps
+        // duration, isPlaying, hasPlaybackFailed, and clipRange untouched.
+        session.seek(to: 0.4)
+        try await Task.sleep(for: .milliseconds(260))
+
+        XCTAssertFalse(
+            unchangedMutated.withLock { $0 },
+            "periodic playback sync must not notify observers of unchanged properties")
     }
 
     private func assertMatchedWorkload(

@@ -22,7 +22,8 @@ extension AppServices {
             processor: AppRefineMeetingProcessor(services: self),
             store: store,
             reader: store,
-            companion: AppRefineMeetingCompanion(services: self))
+            companion: AppRefineMeetingCompanion(services: self),
+            naming: postCaptureSpeakerNaming)
     }
 }
 

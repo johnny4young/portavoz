@@ -123,6 +123,16 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 4, 2026
+
+- **↩️ Your fixes survive Re-transcribe too** — a name you change while it runs, voices you merged and lines you moved to another voice are what carry over, and an automatic name keeps its Undo.
+- **✍️ Name a voice in one click** — click S1 to name it: pick from people you already named, invited or remembered as you type, catch a misspelling with "Did you mean…?", and press Listen to hear who it is; click the voice's strip to play the turn there.
+- **🏷️ Names survive Re-transcribe** — re-transcribing a meeting keeps the names you gave each voice, and any voice it finds anew gets the same automatic naming as a fresh recording.
+
+## December 3, 2026
+
+- **⚡ Instant speaker jumps in long meetings** — clicking a speaker or jumping deep into a long meeting with margin notes no longer freezes the window or spikes CPU, and audio playback stays light instead of re-measuring the toolbar and player at 5 fps.
+
 ## December 2, 2026
 
 - **🏷️ Names before the summary** — when a remembered voice clearly matches, or a 1:1 calendar invite leaves only one person it could be, Portavoz names that speaker before writing the summary, so it says "Ana" instead of "S1"; one click undoes it everywhere, and names it isn't sure about wait as ready-made suggestions in the meeting and in Today.

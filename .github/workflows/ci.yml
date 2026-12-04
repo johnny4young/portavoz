@@ -74,6 +74,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
 
       # Full policy/unit ownership stays in repository-hygiene. This job
       # performs only the prerequisite needed to select this exact head.
@@ -88,7 +93,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 scripts/swift_test_scope.py --base "$BASE_SHA" --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+        run: node scripts/swift_test_scope.mjs --base "$BASE_SHA" --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
       # A dependency can break the iOS compile with no change to this repository's sources.
       - name: Select the iOS lane
@@ -149,9 +154,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
       - name: Identify compatible Swift build state
         id: swift_cache_key
-        run: python3 scripts/ci_swift_cache_key.py --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+        run: node scripts/ci_swift_cache_key.mjs --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
       # Every run restores the newest seed of its graph, then of its toolchain and
       # flags: it reuses compilation, never test results. Nightly owns the clean build.
       - name: Restore compatible Swift build state
@@ -215,10 +225,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
       - name: Identify compatible Swift build state
         id: swift_cache_key
         run: |
-          python3 scripts/ci_swift_cache_key.py --lane ios-portability --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          node scripts/ci_swift_cache_key.mjs --lane ios-portability --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           echo "bucket=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - name: Restore compatible Swift build state
         id: swift_cache
@@ -275,6 +290,12 @@ jobs:
 
       - name: Install checksum-pinned XcodeGen 2.46.0
         run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
 
       # Independent hosted Mac: no shared WindowServer or product build state.
       - name: Verify interruption safety at the shared callback
@@ -340,9 +361,15 @@ jobs:
       - name: Install checksum-pinned XcodeGen 2.46.0
         run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+
       - name: Identify compatible Swift build state
         id: swift_cache_key
-        run: python3 scripts/ci_swift_cache_key.py --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+        run: node scripts/ci_swift_cache_key.mjs --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
       # The seed main saves for build-and-test; this lane reads it and never saves.
       - name: Restore compatible Swift build state
@@ -422,7 +449,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           ATTEMPT: ${{ github.run_attempt }}
         run: |
-          python3 scripts/ui_test_lane_receipt.py \
+          node scripts/ui_test_lane_receipt.mjs \
             --locale "$LOCALE" --results dist/ui-test-results --sha "$HEAD_SHA" --attempt "$ATTEMPT" \
             --toolchain "$(xcodebuild -version | tr '\n' ' ')" --outcome "$OUTCOME" \
             --tests "$SELECTED" --deferred "$DEFERRED" --cut "$CUT" --scope-unknown "$SCOPE_UNKNOWN" \
@@ -432,7 +459,7 @@ jobs:
         if: always()
         env:
           LOCALE: en
-        run: python3 scripts/pr_screenshots.py --result "dist/ui-test-results/$LOCALE.xcresult" --output dist/pr-screenshots
+        run: node scripts/pr_screenshots.mjs --result "dist/ui-test-results/$LOCALE.xcresult" --output dist/pr-screenshots
 
       - name: Publish PR screenshots
         if: always()
@@ -494,6 +521,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: needs.scope.outputs.required == 'true'
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.scope.outputs.required == 'true'
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+
       # A rerun of failed jobs keeps a passed lane, so its receipts carry that attempt.
       - name: Collect the UI lane's receipts
         if: needs.scope.outputs.required == 'true'
@@ -512,7 +546,7 @@ jobs:
         run: |
           outcome="skipped"
           if [[ -f dist/ui-test-results/en-outcome.txt ]]; then outcome="$(cat dist/ui-test-results/en-outcome.txt)"; fi
-          python3 scripts/ui_test_ci_gate.py \
+          node scripts/ui_test_ci_gate.mjs \
             --results dist/ui-test-results \
             --locales en \
             --english-outcome "$outcome" \
@@ -599,6 +633,11 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
       - name: Record whether main is red in its issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -610,7 +649,7 @@ jobs:
           SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python3 scripts/ui_nightly_health.py push-alert --needs "$NEEDS" --repository "$REPOSITORY" --assignee "$OWNER" \
+          node scripts/ui_nightly_health.mjs push-alert --needs "$NEEDS" --repository "$REPOSITORY" --assignee "$OWNER" \
             --run-number "$RUN_NUMBER" --sha "$SHA" --run-url "$RUN_URL"
 
   # Manual diagnostic only; normal PR CI and the complete nightly are unchanged.

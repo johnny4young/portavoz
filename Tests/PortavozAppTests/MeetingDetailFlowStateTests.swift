@@ -55,9 +55,9 @@ final class MeetingDetailFlowStateTests: XCTestCase {
 
         flow.presentRenameSpeaker(speaker)
 
-        XCTAssertEqual(flow.alert?.id, "rename-speaker")
+        XCTAssertEqual(flow.sheet, .renameSpeaker)
+        XCTAssertNil(flow.alert)
         XCTAssertEqual(flow.renamingSpeaker?.id, speaker.id)
-        XCTAssertEqual(flow.renameSpeakerName, "Ana")
     }
 
     func testPresentingAnotherSpeakerReplacesTheRenamePayloadAndDraft() async {
@@ -70,7 +70,11 @@ final class MeetingDetailFlowStateTests: XCTestCase {
         flow.presentRenameSpeaker(second)
 
         XCTAssertEqual(flow.renamingSpeaker?.id, second.id)
-        XCTAssertEqual(flow.renameSpeakerName, "")
+        XCTAssertEqual(flow.sheet, .renameSpeaker)
+
+        flow.sheet = nil
+
+        XCTAssertNil(flow.renamingSpeaker)
     }
 
     func testTranscriptCorrectionCapturesOneCompleteSnapshotBeforePresenting() async throws {

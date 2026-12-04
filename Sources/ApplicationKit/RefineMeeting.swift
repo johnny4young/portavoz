@@ -269,10 +269,17 @@ public struct RefineMeeting: ApplicationUseCase {
         let meetingSeconds = detail.meeting.endedAt.map {
             $0.timeIntervalSince(detail.meeting.startedAt)
         }
+        // Apply names the new voices from the cast as it stands then; this only forecasts.
+        let carried = RefinedSpeakerNameCarryOver.inheritance(
+            from: detail.speakers,
+            oldRows: detail.segments.map(TranscriptRow.init(segment:)),
+            to: attribution.speakers,
+            newSegments: attribution.segments)
+        let speakers = attribution.speakers
         return RefineDraft(
             sourceTranscriptRevision: detail.meeting.transcriptRevision,
             language: language,
-            speakers: attribution.speakers,
+            speakers: speakers,
             segments: attribution.segments,
             oldSegmentCount: detail.segments.count,
             oldSpeakerCount: detail.speakers.count,
@@ -283,7 +290,9 @@ public struct RefineMeeting: ApplicationUseCase {
                 outcome: .succeeded,
                 outputLanguage: language,
                 segments: attribution.segments,
-                at: now()))
+                at: now()),
+            oldNamedSpeakerCount: detail.speakers.filter { !$0.isMe && $0.displayName != nil }.count,
+            namedSpeakerCount: speakers.filter { !$0.isMe && $0.displayName != nil }.count + carried.count)
     }
 
     private func generationAttempt(
@@ -490,111 +499,6 @@ public protocol RefineMeetingCompanion: Sendable {
     ) async -> RefineMeetingCompanionRefresh
 }
 
-public enum ApplyRefinedMeetingProgress: Equatable, Sendable {
-    case applyingTranscript
-    case refreshingCompanion
-}
-
-public typealias ApplyRefinedMeetingProgressHandler =
-    @Sendable (ApplyRefinedMeetingProgress) async -> Void
-
-public enum ApplyRefinedMeetingError: Error, Equatable, Sendable {
-    case emptyDraft
-}
-
-public enum RefinedCompanionOutcome: Equatable, Sendable {
-    case skipped
-    case preserved
-    case replaced(count: Int)
-    case persistenceFailed
-}
-
-public struct ApplyRefinedMeetingResult: Equatable, Sendable {
-    public let transcriptRevision: Int
-    public let companion: RefinedCompanionOutcome
-
-    public init(transcriptRevision: Int, companion: RefinedCompanionOutcome) {
-        self.transcriptRevision = transcriptRevision
-        self.companion = companion
-    }
-}
-
-public struct ApplyRefinedMeetingRequest: Sendable {
-    public let meetingID: MeetingID
-    public let draft: RefineDraft
-    public let progress: ApplyRefinedMeetingProgressHandler
-
-    public init(
-        meetingID: MeetingID,
-        draft: RefineDraft,
-        progress: @escaping ApplyRefinedMeetingProgressHandler = { _ in }
-    ) {
-        self.meetingID = meetingID
-        self.draft = draft
-        self.progress = progress
-    }
-}
-
-/// Accepts one reviewed draft. Language, revision, cast, and transcript commit
-/// together; immutable summaries remain history. Companion refresh is optional
-/// and can never turn an accepted transcript into a failed apply.
-public struct ApplyRefinedMeeting: ApplicationUseCase {
-    private let store: any RefineMeetingStore
-    private let companion: any RefineMeetingCompanion
-
-    public init(store: any RefineMeetingStore, companion: any RefineMeetingCompanion) {
-        self.store = store
-        self.companion = companion
-    }
-
-    public func execute(
-        _ request: ApplyRefinedMeetingRequest
-    ) async throws -> ApplyRefinedMeetingResult {
-        guard !request.draft.segments.isEmpty else {
-            throw ApplyRefinedMeetingError.emptyDraft
-        }
-        await request.progress(.applyingTranscript)
-        try await store.installRefinedCast(
-            meetingID: request.meetingID,
-            expectedTranscriptRevision: request.draft.sourceTranscriptRevision,
-            language: request.draft.language,
-            speakers: request.draft.speakers,
-            segments: request.draft.segments,
-            generationRun: request.draft.generationRun)
-
-        let outcome = await refreshCompanionIfAvailable(request)
-        return ApplyRefinedMeetingResult(
-            transcriptRevision: request.draft.sourceTranscriptRevision + 1,
-            companion: outcome)
-    }
-
-    private func refreshCompanionIfAvailable(
-        _ request: ApplyRefinedMeetingRequest
-    ) async -> RefinedCompanionOutcome {
-        guard await companion.isRefreshAvailable() else { return .skipped }
-        await request.progress(.refreshingCompanion)
-        let refreshed = await companion.refresh(
-            segments: request.draft.segments,
-            meetingID: request.meetingID,
-            transcriptRevision: request.draft.sourceTranscriptRevision + 1)
-        for run in refreshed.terminalRuns {
-            try? await store.saveRefinedCompanionGenerationRun(
-                run,
-                sourceTranscriptRevision: request.draft.sourceTranscriptRevision + 1)
-        }
-        guard refreshed.completed else { return .preserved }
-        do {
-            try await store.replaceRefinedCompanionCards(
-                refreshed.cards,
-                generated: refreshed.artifacts,
-                for: request.meetingID)
-            return .replaced(count: refreshed.cards.count + refreshed.artifacts.count)
-        } catch {
-            return .persistenceFailed
-        }
-    }
-}
-
 public struct RefineMeetingUseCases: Sendable {
     public let draft: RefineMeeting
     public let apply: ApplyRefinedMeeting
@@ -606,14 +510,15 @@ public struct RefineMeetingUseCases: Sendable {
         processor: any RefineMeetingProcessor,
         store: any RefineMeetingStore,
         reader: any PersistedMeetingRefineReading,
-        companion: any RefineMeetingCompanion
+        companion: any RefineMeetingCompanion,
+        naming: (any PostCaptureSpeakerNaming)? = nil
     ) {
         draft = RefineMeeting(
             audioFiles: audioFiles,
             preferences: preferences,
             processor: processor,
             store: store)
-        apply = ApplyRefinedMeeting(store: store, companion: companion)
+        apply = ApplyRefinedMeeting(store: store, companion: companion, naming: naming, reader: reader)
         run = RefinePersistedMeeting(
             audioFiles: audioFiles,
             draft: draft,

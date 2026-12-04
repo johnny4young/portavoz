@@ -84,6 +84,12 @@ jobs:
       - name: Install checksum-pinned XcodeGen 2.46.0
         run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+
       - name: Verify interruption safety at the shared callback
         run: make test-ui-interruption-safety UI_INTERRUPTION_RESULTS="$RUNNER_TEMP/ui-interruption-safety"
 
@@ -100,9 +106,15 @@ jobs:
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+
       - name: Identify compatible Swift build state
         id: swift_cache_key
-        run: python3 scripts/ci_swift_cache_key.py --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+        run: node scripts/ci_swift_cache_key.mjs --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Clean build and complete test suite
         env:
@@ -144,6 +156,12 @@ jobs:
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+
       - name: Restore the exact UI products
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -180,7 +198,7 @@ jobs:
         env:
           OUTCOME: ${{ steps.ui.outcome }}
         run: |
-          python3 scripts/ui_test_ci_gate.py --results dist/ui-test-results --locales en \
+          node scripts/ui_test_ci_gate.mjs --results dist/ui-test-results --locales en \
             --english-outcome "$OUTCOME" --summary "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT"
 
       # A green nightly must mean verified evidence, so an advisory shard fails too.
@@ -239,6 +257,11 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
       - name: Report an unverified night
         env:
           GH_TOKEN: ${{ github.token }}
@@ -247,4 +270,4 @@ jobs:
           REF: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: python3 scripts/ui_nightly_health.py alert --needs "$NEEDS" --ref "$REF" --sha "$SHA" --run-url "$RUN_URL"
+        run: node scripts/ui_nightly_health.mjs alert --needs "$NEEDS" --ref "$REF" --sha "$SHA" --run-url "$RUN_URL"
