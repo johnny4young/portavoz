@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -410,6 +411,150 @@ test('run stops owned processes when a case fails', () => {
     assert.equal(stopCalls, 1);
     assert.equal(existsSync(join(output, 'qualification.json')), false);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('run uses the effects folder it is given and removes it afterwards', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-effects-'));
+  try {
+    const shared = join(dir, 'shared');
+    const effects = join(shared, 'interruption-effects-given');
+    const seen = [];
+    assert.throws(
+      () => safety.run(join(dir, 'evidence'), {
+        commandRunner: () => 0,
+        sharedBase: shared,
+        effects,
+        caseRunner: (name, common, output, owned) => {
+          seen.push(owned, existsSync(owned));
+          throw new Error('control failed');
+        },
+        stopProcesses: () => [],
+      }),
+      /control failed/,
+    );
+    assert.deepEqual(seen, [effects, true]);
+    assert.equal(existsSync(effects), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A killed orphan stays visible until its new parent reaps it.
+async function survivors(pids) {
+  const alive = () => pids.filter((pid) => {
+    try { return process.kill(pid, 0); } catch { return false; }
+  });
+  for (let attempt = 0; attempt < 40 && alive().length > 0; attempt += 1) {
+    await new Promise((retry) => setTimeout(retry, 50));
+  }
+  return alive();
+}
+
+test('a worker killed from outside still has its children ended and its effects removed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-killed-'));
+  const pids = [];
+  try {
+    const pidFile = join(dir, 'pid');
+    const worker = `
+      const { spawn } = require('node:child_process');
+      const { mkdirSync, writeFileSync } = require('node:fs');
+      mkdirSync(process.argv[1]);
+      writeFileSync(${JSON.stringify(pidFile)}, String(spawn('/bin/sleep', ['20'], { stdio: 'ignore' }).pid));
+      process.kill(process.pid, 'SIGKILL');
+    `;
+    let stops = 0;
+    const code = await safety.supervise(join(dir, 'evidence'), {
+      workerArguments: (effects) => ['-e', worker, effects],
+      sharedBase: dir,
+      stopProcesses: () => { stops += 1; return []; },
+    });
+    pids.push(Number(readFileSync(pidFile, 'utf8')));
+    assert.equal(code, 1);
+    assert.equal(stops, 1);
+    assert.deepEqual(readdirSync(dir), ['pid']);
+    assert.deepEqual(await survivors(pids), []);
+  } finally {
+    for (const pid of pids) {
+      try { process.kill(pid, 'SIGKILL'); } catch {}
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the supervisor returns the exit code of a worker that ends on its own', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-code-'));
+  try {
+    let stops = 0;
+    const code = await safety.supervise(join(dir, 'evidence'), {
+      workerArguments: () => ['-e', 'process.exit(3)'],
+      sharedBase: dir,
+      stopProcesses: () => { stops += 1; return []; },
+    });
+    assert.equal(code, 3);
+    assert.equal(stops, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('one terminal interrupt ends a worker whose child ignores it, then cleans up', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-interruption-group-'));
+  const pids = [];
+  try {
+    const shared = join(dir, 'shared');
+    mkdirSync(shared);
+    const stopped = join(dir, 'stopped');
+    const pidFile = join(dir, 'pids');
+    // The worker blocks on a child that ignores SIGINT, as xcodebuild does.
+    const worker = `
+      const { spawn, spawnSync } = require('node:child_process');
+      const { mkdirSync, writeFileSync, writeSync } = require('node:fs');
+      mkdirSync(process.argv[1]);
+      const stubborn = spawn('/bin/sh', ['-c', 'trap "" INT; sleep 20'], { stdio: 'ignore' });
+      writeFileSync(${JSON.stringify(pidFile)}, process.pid + ' ' + stubborn.pid);
+      writeSync(1, 'waiting\\n');
+      spawnSync('/bin/sleep', ['20']);
+    `;
+    // The supervisor leads its own process group, as a foreground job does.
+    const supervisor = `
+      import { readdirSync, writeFileSync } from 'node:fs';
+      const safety = await import(process.argv[1]);
+      const [output, shared, stopped, worker] = process.argv.slice(2);
+      process.exit(await safety.supervise(output, {
+        workerArguments: (effects) => ['-e', worker, effects],
+        sharedBase: shared,
+        stopProcesses: () => {
+          writeFileSync(stopped, readdirSync(shared).join(','));
+          return [];
+        },
+      }));
+    `;
+    const child = spawn(
+      process.execPath,
+      ['--input-type=module', '-e', supervisor, new URL('./check-ui-interruption-safety.mjs', import.meta.url).href,
+        join(dir, 'evidence'), shared, stopped, worker],
+      { detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    let stderr = '';
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.stdout.once('data', () => {
+      pids.push(...readFileSync(pidFile, 'utf8').split(' ').map(Number));
+      process.kill(-child.pid, 'SIGINT');
+    });
+    const [code, signal] = await new Promise((done) => child.on('close', (...result) => done(result)));
+
+    assert.deepEqual([code, signal], [130, null], stderr);
+    assert.match(stderr, /Stopped by SIGINT/);
+    assert.match(readFileSync(stopped, 'utf8'), /^interruption-effects-[0-9a-f]{12}$/);
+    assert.deepEqual(readdirSync(shared), []);
+    assert.equal(pids.length, 2);
+    assert.deepEqual(await survivors(pids), []);
+  } finally {
+    for (const pid of pids) {
+      try { process.kill(pid, 'SIGKILL'); } catch {}
+    }
     rmSync(dir, { recursive: true, force: true });
   }
 });

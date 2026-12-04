@@ -4,8 +4,8 @@
 // This is a harness qualification, not a product UI pass or permission test. All
 // apps, effects and data are synthetic; no system prompt is requested or answered.
 
-import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   closeSync,
   existsSync,
@@ -19,7 +19,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { machine } from 'node:os';
+import { constants, machine } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
@@ -463,6 +463,7 @@ export function run(
     sharedBase = SHARED,
     caseRunner = runCase,
     stopProcesses = stopOwnedFixtureProcesses,
+    effects = null,
   } = {},
 ) {
   const resolvedOutput = resolve(output);
@@ -519,7 +520,8 @@ export function run(
     'InterruptionOverlay.app/Contents/MacOS/InterruptionOverlay',
   );
   const receipts = [];
-  const owned = mkdtempSync(join(sharedBase, 'interruption-effects-'));
+  const owned = effects ?? mkdtempSync(join(sharedBase, 'interruption-effects-'));
+  if (effects !== null) mkdirSync(owned, { mode: 0o700 });
   try {
     for (const name of Object.keys(CASES)) {
       try {
@@ -553,23 +555,82 @@ export function run(
   );
 }
 
-export function main(argv = process.argv.slice(2)) {
+// run() is synchronous, so Node cannot act on a signal while it waits on
+// xcodebuild, and xcodebuild outlives SIGINT. This process stays free to end
+// the worker's own process group and do the cleanup the worker never reached.
+export function supervise(
+  output,
+  {
+    workerArguments = (effects) => [THIS_FILE, '--worker', '--output', output, '--effects', effects],
+    sharedBase = SHARED,
+    stopProcesses = stopOwnedFixtureProcesses,
+  } = {},
+) {
+  const effects = join(sharedBase, `interruption-effects-${randomBytes(6).toString('hex')}`);
+  const worker = spawn(process.execPath, workerArguments(effects), { detached: true, stdio: 'inherit' });
+  return new Promise((done, fail) => {
+    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+    let received = null;
+    const endGroup = () => {
+      try {
+        process.kill(-worker.pid, 'SIGKILL');
+      } catch (error) {
+        if (error?.code !== 'ESRCH') throw error;
+      }
+    };
+    const endWorker = (signal) => {
+      received ??= signal;
+      endGroup();
+    };
+    const settle = (finish, value) => {
+      for (const signal of signals) process.off(signal, endWorker);
+      finish(value);
+    };
+    for (const signal of signals) process.on(signal, endWorker);
+    worker.on('error', (error) => settle(fail, error));
+    worker.on('exit', (code, signal) => {
+      if (received === null && signal === null) {
+        settle(done, code);
+        return;
+      }
+      try {
+        // A worker ended from outside leaves its own children running.
+        endGroup();
+        stopProcesses(join(output, 'build/Build/Products/Debug'));
+        rmSync(effects, { recursive: true, force: true });
+      } catch (error) {
+        settle(fail, error);
+        return;
+      }
+      console.error(
+        `Stopped by ${received ?? signal}: ended this run's own fixture processes and removed their effects.`,
+      );
+      settle(done, received === null ? 1 : 128 + constants.signals[received]);
+    });
+  });
+}
+
+export async function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({
     args: argv,
     strict: true,
     allowPositionals: false,
     options: {
       output: { type: 'string' },
+      worker: { type: 'boolean', default: false },
+      effects: { type: 'string' },
     },
   });
   if (!values.output) {
     console.error('missing required option --output');
     return 2;
   }
-  run(resolve(values.output));
+  const output = resolve(values.output);
+  if (!values.worker) return supervise(output);
+  run(output, { effects: values.effects ?? null });
   return 0;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === THIS_FILE) {
-  process.exit(main());
+  process.exit(await main());
 }
