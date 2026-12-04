@@ -123,6 +123,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 4, 2026
+
+- **🏷️ Names survive Refine** — refining a meeting keeps the names you gave each voice, and any voice it finds anew gets the same automatic naming as a fresh recording.
+
 ## December 3, 2026
 
 - **⚡ Instant speaker jumps in long meetings** — clicking a speaker or jumping deep into a long meeting with margin notes no longer freezes the window or spikes CPU, and audio playback stays light instead of re-measuring the toolbar and player at 5 fps.

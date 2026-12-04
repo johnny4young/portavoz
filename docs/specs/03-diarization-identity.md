@@ -124,11 +124,24 @@ transaction. Inline best-effort diarization does not yet receive a separate
 run/artifact link; D65 records the coherent transcript operation without
 misrepresenting diarizer failure as transcript failure.
 
-Accepted Refine speakers are fresh meeting observations with fresh IDs. Even
-if a prior speaker had a D86 canonical-person link, Refine does not copy it by
-label, display name, alias, or voice suggestion. The person remains stored,
-but the new observed speaker requires a fresh explicit confirmation; this
-prevents unstable diarization labels from becoming cross-meeting identity.
+Accepted Refine speakers are fresh meeting observations with fresh IDs. They
+never inherit a name or a D86 person link by label, display name, alias, or
+voice suggestion. The one carry-over is the same speech on the same audio
+(D698): `RefinedSpeakerNameCarryOver` (pure) gives a new remote voice the
+name and person of the named voice whose speech covers at least
+`minimumShare` (60 %) of the new voice's speech and at least
+`minimumOverlapSeconds` (2 s), heaviest overlap first, one name per voice and
+one voice per name. A voice Refine split keeps the name on its larger half; a
+merge of two named voices keeps neither. `Me` is never renamed. The draft
+reports `oldNamedSpeakerCount` and `namedSpeakerCount`, which the review sheet
+shows as "Named voices". `applyRefinedCast` keeps the name but drops a link
+to a person forgotten while the draft was under review.
+
+The apply transaction also writes the `speakerNamingPending` marker, as any
+published diarization does. `ApplyRefinedMeeting`, composed in the app with
+the post-capture naming pass, then runs that pass when the draft left a remote
+voice unnamed (progress `namingSpeakers`, "Naming the voices…") and returns the
+cast it produced, so the summary regenerated after Refine reads the new names.
 
 ## LIVE diarization — `LiveSpeakerLabeler` (Jul 2026)
 
@@ -307,7 +320,7 @@ Field request: remember a participant's voice across meetings to autosuggest the
      stored as `suggested` and never applied. When everyone is named, leftover
      suggestions are cleared.
 - **Resume:** the transaction that publishes a diarization, including a
-  re-diarization, also writes a `speakerNamingPending` marker with its
+  re-diarization or an accepted Refine, also writes a `speakerNamingPending` marker with its
   transcript revision (spec 05). A pass that reaches its end deletes the
   marker for the revision it found; a cancelled pass leaves it. The summary job
   calls `resumeSpeakerNamingIfPending` before it reads the cast and runs the

@@ -73,6 +73,14 @@ struct MeetingDetailRefineReviewSheet: View {
                 Text("\(draft.oldSpeakerCount)")
                 Text("\(draft.speakers.count)")
             }
+            if draft.oldNamedSpeakerCount > 0 {
+                GridRow {
+                    Text("Named voices").foregroundStyle(.ink3)
+                    Text("\(draft.oldNamedSpeakerCount)")
+                    Text("\(draft.namedSpeakerCount)")
+                        .accessibilityIdentifier("refine-review-named-voices")
+                }
+            }
             GridRow {
                 Text("Covered speech").foregroundStyle(.ink3)
                 Text(values.presentation.refinedDuration(draft.oldSpeechSeconds))

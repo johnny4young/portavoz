@@ -309,11 +309,13 @@ extension MeetingDetailCoordinator {
             do {
                 let result = try await sceneActions.applyRefine(
                     ApplyRefinedMeetingRequest(meetingID: meetingID, draft: draft) { phase in
-                        if phase == .refreshingCompanion {
-                            await MainActor.run {
-                                flow.applyingStatus = L10n.text(
-                                    "Re-checking the Apuntador's answers…")
-                            }
+                        let status: String? = switch phase {
+                        case .namingSpeakers: L10n.text("Naming the voices…")
+                        case .refreshingCompanion: L10n.text("Re-checking the Apuntador's answers…")
+                        case .applyingTranscript: nil
+                        }
+                        if let status {
+                            await MainActor.run { flow.applyingStatus = status }
                         }
                     })
                 if result.companion == .persistenceFailed {
@@ -328,7 +330,7 @@ extension MeetingDetailCoordinator {
                     detail: detail,
                     summary: summary,
                     segments: draft.segments,
-                    speakers: draft.speakers,
+                    speakers: result.speakers,
                     sourceTranscriptRevision: result.transcriptRevision)
             } catch MeetingDetailRefineApplyError.staleDraft {
                 flow.operationError = L10n.text(

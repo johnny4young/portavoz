@@ -24415,3 +24415,24 @@ and `MeetingPlaybackSession.synchronize()` writes transport fields only when the
 identifiers are unchanged. `MeetingDetailLayoutStabilityTests` pins the settle behaviour
 with four stacked cards at 880 pt and 1,112 pt, so a return of the alternating lazy size
 fails there before it reaches a user.
+
+## D698 — Refine carries confirmed names by speech overlap and owes a naming pass
+
+**Context:** Accepting Refine replaced the cast with fresh, unnamed speakers, so
+names the user had typed went back to S1/S2. The post-capture naming pass never
+ran again, and suggestions stored for the old speaker IDs were lost with them.
+D86 had refused to copy person links to fresh Refine speakers, so that unstable
+labels could not become identity.
+
+**Decision:** `RefinedSpeakerNameCarryOver` gives a new remote voice the name and
+person link of the named voice whose speech covers at least 60 % of its own speech,
+and at least 2 s, one to one, heaviest overlap first. The evidence is time on the same
+audio, never a label, name or voice match. The refined-cast transaction writes the
+`speakerNamingPending` marker. `ApplyRefinedMeeting` runs the post-capture naming pass
+when the draft left a voice unnamed and returns the resulting cast to the summary
+regeneration.
+
+**Consequences:** Narrows D86 for Refine only: a split voice keeps the name on its
+larger half and a merged one keeps neither, so those still ask. A person forgotten
+during review keeps the name and loses the link. Refine apply can wait on the naming
+pass's budgets when unnamed voices remain.

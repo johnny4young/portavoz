@@ -21259,6 +21259,26 @@
           }
         }
       }
+    },
+    "Naming the voices…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrando las voces…"
+          }
+        }
+      }
+    },
+    "Named voices": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voces con nombre"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

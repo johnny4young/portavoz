@@ -269,10 +269,15 @@ public struct RefineMeeting: ApplicationUseCase {
         let meetingSeconds = detail.meeting.endedAt.map {
             $0.timeIntervalSince(detail.meeting.startedAt)
         }
+        let speakers = RefinedSpeakerNameCarryOver.carry(
+            from: detail.speakers,
+            oldSegments: detail.segments,
+            to: attribution.speakers,
+            newSegments: attribution.segments)
         return RefineDraft(
             sourceTranscriptRevision: detail.meeting.transcriptRevision,
             language: language,
-            speakers: attribution.speakers,
+            speakers: speakers,
             segments: attribution.segments,
             oldSegmentCount: detail.segments.count,
             oldSpeakerCount: detail.speakers.count,
@@ -283,7 +288,8 @@ public struct RefineMeeting: ApplicationUseCase {
                 outcome: .succeeded,
                 outputLanguage: language,
                 segments: attribution.segments,
-                at: now()))
+                at: now()),
+            oldNamedSpeakerCount: detail.speakers.filter { !$0.isMe && $0.displayName != nil }.count)
     }
 
     private func generationAttempt(
@@ -492,6 +498,7 @@ public protocol RefineMeetingCompanion: Sendable {
 
 public enum ApplyRefinedMeetingProgress: Equatable, Sendable {
     case applyingTranscript
+    case namingSpeakers
     case refreshingCompanion
 }
 
@@ -509,13 +516,16 @@ public enum RefinedCompanionOutcome: Equatable, Sendable {
     case persistenceFailed
 }
 
-public struct ApplyRefinedMeetingResult: Equatable, Sendable {
+public struct ApplyRefinedMeetingResult: Sendable {
     public let transcriptRevision: Int
     public let companion: RefinedCompanionOutcome
+    /// The cast after any naming pass, for work that reads it right away.
+    public let speakers: [Speaker]
 
-    public init(transcriptRevision: Int, companion: RefinedCompanionOutcome) {
+    public init(transcriptRevision: Int, companion: RefinedCompanionOutcome, speakers: [Speaker]) {
         self.transcriptRevision = transcriptRevision
         self.companion = companion
+        self.speakers = speakers
     }
 }
 
@@ -541,10 +551,21 @@ public struct ApplyRefinedMeetingRequest: Sendable {
 public struct ApplyRefinedMeeting: ApplicationUseCase {
     private let store: any RefineMeetingStore
     private let companion: any RefineMeetingCompanion
+    private let naming: (any PostCaptureSpeakerNaming)?
+    private let reader: (any PersistedMeetingRefineReading)?
 
-    public init(store: any RefineMeetingStore, companion: any RefineMeetingCompanion) {
+    /// With `naming`, voices the draft did not carry a name to get the same
+    /// pass a new diarization gets, before the companion and summary read them.
+    public init(
+        store: any RefineMeetingStore,
+        companion: any RefineMeetingCompanion,
+        naming: (any PostCaptureSpeakerNaming)? = nil,
+        reader: (any PersistedMeetingRefineReading)? = nil
+    ) {
         self.store = store
         self.companion = companion
+        self.naming = naming
+        self.reader = reader
     }
 
     public func execute(
@@ -562,10 +583,21 @@ public struct ApplyRefinedMeeting: ApplicationUseCase {
             segments: request.draft.segments,
             generationRun: request.draft.generationRun)
 
+        let speakers = await nameUnnamedVoices(request)
         let outcome = await refreshCompanionIfAvailable(request)
         return ApplyRefinedMeetingResult(
             transcriptRevision: request.draft.sourceTranscriptRevision + 1,
-            companion: outcome)
+            companion: outcome,
+            speakers: speakers)
+    }
+
+    private func nameUnnamedVoices(_ request: ApplyRefinedMeetingRequest) async -> [Speaker] {
+        let unnamed = request.draft.speakers.contains { !$0.isMe && $0.displayName == nil }
+        guard unnamed, let naming, let reader else { return request.draft.speakers }
+        await request.progress(.namingSpeakers)
+        await naming.nameSpeakersBeforeSummary(request.meetingID)
+        let detail = try? await reader.persistedMeetingDetail(request.meetingID)
+        return detail?.speakers ?? request.draft.speakers
     }
 
     private func refreshCompanionIfAvailable(
@@ -606,14 +638,15 @@ public struct RefineMeetingUseCases: Sendable {
         processor: any RefineMeetingProcessor,
         store: any RefineMeetingStore,
         reader: any PersistedMeetingRefineReading,
-        companion: any RefineMeetingCompanion
+        companion: any RefineMeetingCompanion,
+        naming: (any PostCaptureSpeakerNaming)? = nil
     ) {
         draft = RefineMeeting(
             audioFiles: audioFiles,
             preferences: preferences,
             processor: processor,
             store: store)
-        apply = ApplyRefinedMeeting(store: store, companion: companion)
+        apply = ApplyRefinedMeeting(store: store, companion: companion, naming: naming, reader: reader)
         run = RefinePersistedMeeting(
             audioFiles: audioFiles,
             draft: draft,

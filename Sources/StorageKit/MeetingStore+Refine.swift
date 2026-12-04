@@ -66,7 +66,11 @@ private extension MeetingStore {
             try GenerationRunRecord(generationRun).insert(db)
         }
         try tombstoneRefinedCast(meetingKey: key, at: timestamp, in: db)
-        for speaker in install.speakers {
+        for var speaker in install.speakers {
+            // A person forgotten while the draft was under review leaves the name, not the link.
+            if let personID = speaker.personID, try !livePersonExists(personID, in: db) {
+                speaker.personID = nil
+            }
             try SpeakerRecord(speaker, createdAt: timestamp, updatedAt: timestamp).save(db)
         }
         for segment in install.segments {
@@ -81,11 +85,21 @@ private extension MeetingStore {
         meeting.transcriptRevision += 1
         meeting.updatedAt = timestamp
         try meeting.update(db)
+        // A refined cast is a new diarization: voices it did not carry a name to are owed a naming pass.
+        try markSpeakerNamingPending(
+            install.meetingID, transcriptRevision: meeting.transcriptRevision, at: timestamp, in: db)
         // The revision bump makes every prior correction stale; the corrected
         // search rows must leave with it.
         try refreshTranscriptCorrectionSearchProjection(
             meetingID: install.meetingID,
             in: db)
+    }
+
+    static func livePersonExists(_ id: PersonID, in db: Database) throws -> Bool {
+        try Bool.fetchOne(
+            db,
+            sql: "SELECT EXISTS(SELECT 1 FROM person WHERE id = ? AND deletedAt IS NULL)",
+            arguments: [id.rawValue.uuidString]) ?? false
     }
 
     static func tombstoneRefinedCast(
