@@ -6456,7 +6456,7 @@ or rewrite the host's persistent Apuntador opt-in.
 ## Enforced engineering rules
 
 1. Meeting content does not leave the device without explicit, visible policy.
-2. Portavoz remains MIT-compatible; GPL code is reference-only.
+2. Portavoz is published under FSL-1.1-MIT (converting to MIT after two years) and keeps dependencies MIT/Apache-compatible; GPL/AGPL code is reference-only.
 3. Strict Swift concurrency is mandatory; unchecked Sendable requires a
    confinement explanation.
 4. Live work has independent scheduling capacity from batch work.

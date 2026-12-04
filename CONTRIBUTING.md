@@ -23,7 +23,7 @@ the process in [SECURITY.md](SECURITY.md), never through a public issue.
   edges in the [module graph](docs/ARCHITECTURE.md#current-module-graph):
   `TranscriptionKit` and `DiarizationKit` use `ModelStoreKit`, and
   `IntegrationsKit` uses `StorageKit` and `IntelligenceKit`.
-- **License hygiene:** we are MIT. Do not port code from GPL projects (e.g. MacParakeet) — patterns and ideas are fine, code is not. MIT/Apache sources are fine with attribution.
+- **License hygiene:** Portavoz is published under [FSL-1.1-MIT](LICENSE) (converts to MIT two years after each version is made available). Do not port code from GPL or AGPL projects (e.g. MacParakeet) — patterns and ideas are fine, code is not. MIT/Apache sources are fine with attribution. By submitting a pull request or contribution, you grant the maintainer a perpetual, irrevocable license to use, modify, redistribute, and relicense your contribution under the MIT License as well as the project's commercial and FSL-1.1-MIT terms.
 - **Explain the code, not the ticket.** Do not put private tracker keys,
   sprint names, or agent-session names in identifiers and comments. Public
   architecture decisions such as D116 are durable project references, not

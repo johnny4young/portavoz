@@ -13,9 +13,9 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 **Decision:** The project is called **Portavoz** ("the one who carries your voice"). Domain `portavoz.app` purchased; repo `johnny4young/portavoz`; consider org `portavoz-app` (available as of 2026-07-06) before public launch.
 **Rationale:** It names the present (spokesperson for what was said in the meeting) and the roadmap's future (the app that will one day speak for the user). History: Timbral was the tentative frontrunner (concept: the timbral signature of each voice; timbral.app/.dev + GitHub were available). Eliminated due to collisions: Acta (acta.ai), Minuta (minuta.app), Timbre (editor with transcription), Tertulia (book startup), Dixo (≈Dixa), Batuta (cybersecurity $20.5M), Quorum, Relata, Rimay (≈RemyAI), Sonar (SonarQube), Coro (cybersecurity). Known and accepted Portavoz collision: Chilean rapper of the same name (non-software).
 
-## D3 — MIT license + GPL hygiene
+## D3 — FSL-1.1-MIT license (formerly MIT) + GPL hygiene
 
-**Decision:** All code is MIT. **Porting code from GPL projects is prohibited** — MacParakeet (GPL-3) in particular, which validates our stack but is look-don't-touch. Humla (MIT) and FluidAudio/WhisperKit (MIT/Apache) do allow reuse with attribution.
+**Decision:** Project code is licensed under **FSL-1.1-MIT** (Functional Source License, Version 1.1, converting to MIT two years after each version is made available; earlier releases remain MIT). **Porting code from GPL/AGPL projects is prohibited** — MacParakeet (GPL-3) in particular, which validates our stack but is look-don't-touch. Humla (MIT) and FluidAudio/WhisperKit (MIT/Apache) do allow reuse with attribution. External contributions are accepted under an inbound MIT grant (see `CONTRIBUTING.md`).
 **Rationale:** maximum adoption, compatible with the PRO model and App Store IAP; direct precedent: Humla.
 
 ## D4 — Persistence: GRDB (SQLite) + schema contract frozen from v1

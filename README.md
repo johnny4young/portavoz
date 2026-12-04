@@ -339,7 +339,7 @@ non-negotiable and we are licensed under FSL-1.1-MIT (no GPL code ports).
 
 ## License
 
-[FSL-1.1-MIT](LICENSE) (Functional Source License, Version 1.1 — converts to MIT two years after each release).
+[FSL-1.1-MIT](LICENSE) (Functional Source License, Version 1.1 — converts to MIT two years after each version is made available; releases through v2.3.0 remain MIT).
 
 ---
 
