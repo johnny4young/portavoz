@@ -3028,7 +3028,7 @@ the command for a full run; a parse error is never zero tests. Every selection
 reports how many cases it defers to nightly. `full_ui` on a manual `ci.yml` run
 runs the complete catalog, and false runs the selection against `main`. The gate's
 detection of an omitted selector, zero tests, a crashed host and a cancelled lane is
-pinned in `test_ui_test_ci_gate`; the gate compares selected and executed cases
+pinned in `scripts/ui_test_ci_gate.test.mjs`; the gate compares selected and executed cases
 itself instead of trusting the receipt's diagnostics.
 The string catalog compares English keys between the base and head revisions:
 UI tests that quote a changed key, or one of its literal fragments of at least
@@ -7675,7 +7675,7 @@ single `build-for-testing` produces the exact application/test products. Each
 selected locale then performs host preflight immediately before an independent
 `test-without-building` first attempt. A failed English step cannot suppress
 the selected Spanish attempt: both real outcomes are retained, artifacts are
-uploaded, and only then does `ui_test_ci_gate.py` issue the job verdict. There
+uploaded, and only then does `ui_test_ci_gate.mjs` issue the job verdict. There
 are no retries.
 
 The final classifier accepts only exact content-free runtime and execution

@@ -173,10 +173,7 @@ python3 -m unittest Tests.Tooling.test_ci_workflow
 python3 -m unittest Tests.Tooling.test_ci_time_report
 python3 -m unittest Tests.Tooling.test_ci_swift_source_stamps
 python3 -m unittest Tests.Tooling.test_ios_portability
-python3 -m unittest Tests.Tooling.test_ui_test_ci_gate
-python3 -m unittest Tests.Tooling.test_ui_test_execution
 python3 -m unittest Tests.Tooling.test_ui_interruption_evidence_archive
-python3 -m unittest Tests.Tooling.test_ui_interruption_safety
 python3 -m unittest Tests.Tooling.test_app_payload_permissions
 python3 -m unittest Tests.Tooling.test_release_symbols
 python3 -m unittest Tests.Tooling.test_ui_bundle_metadata
@@ -227,9 +224,7 @@ python3 scripts/live_assist_validation.py verify-public \
   --budget docs/evidence/live-assist-validation-budget.json
 python3 -m unittest Tests.Tooling.test_ui_test_scope
 python3 -m unittest Tests.Tooling.test_first_install_site
-python3 -m unittest Tests.Tooling.test_ui_test_runtime
 python3 -m unittest Tests.Tooling.test_run_ui_tests
-python3 -m unittest Tests.Tooling.test_ui_test_host_preflight
 python3 -m unittest Tests.Tooling.test_meeting_detail_contract
 python3 -m unittest Tests.Tooling.test_meeting_detail_performance
 COMMANDS
