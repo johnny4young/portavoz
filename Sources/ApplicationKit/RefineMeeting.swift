@@ -269,11 +269,13 @@ public struct RefineMeeting: ApplicationUseCase {
         let meetingSeconds = detail.meeting.endedAt.map {
             $0.timeIntervalSince(detail.meeting.startedAt)
         }
-        let speakers = RefinedSpeakerNameCarryOver.carry(
+        // Apply names the new voices from the cast as it stands then; this only forecasts.
+        let carried = RefinedSpeakerNameCarryOver.inheritance(
             from: detail.speakers,
-            oldSegments: detail.segments,
+            oldRows: detail.segments.map(TranscriptRow.init(segment:)),
             to: attribution.speakers,
             newSegments: attribution.segments)
+        let speakers = attribution.speakers
         return RefineDraft(
             sourceTranscriptRevision: detail.meeting.transcriptRevision,
             language: language,
@@ -289,7 +291,8 @@ public struct RefineMeeting: ApplicationUseCase {
                 outputLanguage: language,
                 segments: attribution.segments,
                 at: now()),
-            oldNamedSpeakerCount: detail.speakers.filter { !$0.isMe && $0.displayName != nil }.count)
+            oldNamedSpeakerCount: detail.speakers.filter { !$0.isMe && $0.displayName != nil }.count,
+            namedSpeakerCount: speakers.filter { !$0.isMe && $0.displayName != nil }.count + carried.count)
     }
 
     private func generationAttempt(

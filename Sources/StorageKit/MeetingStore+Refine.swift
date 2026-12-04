@@ -65,14 +65,16 @@ private extension MeetingStore {
         if let generationRun = install.generationRun {
             try GenerationRunRecord(generationRun).insert(db)
         }
+        let carry = try carryLiveNames(into: install, in: db)
         try tombstoneRefinedCast(meetingKey: key, at: timestamp, in: db)
-        for var speaker in install.speakers {
+        for var speaker in carry.speakers {
             // A person forgotten while the draft was under review leaves the name, not the link.
             if let personID = speaker.personID, try !livePersonExists(personID, in: db) {
                 speaker.personID = nil
             }
             try SpeakerRecord(speaker, createdAt: timestamp, updatedAt: timestamp).save(db)
         }
+        try moveUndos(carry, meetingID: install.meetingID, in: db)
         for segment in install.segments {
             try SegmentRecord(
                 segment,
@@ -194,7 +196,7 @@ private extension MeetingStore {
     }
 }
 
-private struct RefinedCastInstall {
+struct RefinedCastInstall {
     let meetingID: MeetingID
     let expectedTranscriptRevision: Int
     let language: String?

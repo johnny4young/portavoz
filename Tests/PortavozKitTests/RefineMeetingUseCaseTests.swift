@@ -104,7 +104,7 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertFalse(draft.speakers.contains { $0.isMe })
     }
 
-    func testRefineCarriesAConfirmedNameAndPersonToTheVoiceItFindsAgain() async throws {
+    func testRefineForecastsTheConfirmedNameApplyWillCarry() async throws {
         let fixture = RefineFixture()
         let personID = PersonID()
         let linkedSpeaker = Speaker(
@@ -135,9 +135,9 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         let draft = try await fixture.useCase(dependencies)(
             RefineMeetingRequest(detail: detail))
 
-        let carried = try XCTUnwrap(draft.speakers.first { $0.displayName == "Ana" })
-        XCTAssertEqual(carried.personID, personID)
-        XCTAssertNotEqual(carried.id, linkedSpeaker.id)
+        XCTAssertTrue(draft.speakers.allSatisfy { $0.displayName == nil && $0.personID == nil },
+                      "apply names the voices from the cast as it stands then")
+        XCTAssertFalse(draft.speakers.contains { $0.id == linkedSpeaker.id })
         XCTAssertEqual(draft.oldNamedSpeakerCount, 1)
         XCTAssertEqual(draft.namedSpeakerCount, 1)
     }
@@ -151,11 +151,14 @@ final class RefineMeetingUseCaseTests: XCTestCase {
             turns: [],
             companionAvailable: false)
         let draft = fixture.draft()
+        await dependencies.setPersistedDetail(MeetingDetail(
+            meeting: fixture.meeting, speakers: draft.speakers, segments: draft.segments, summaries: []))
         var named = draft.speakers
         named[0].displayName = "Marta"
-        await dependencies.setPersistedDetail(MeetingDetail(
-            meeting: fixture.meeting, speakers: named, segments: draft.segments, summaries: []))
-        let naming = RecordingSpeakerNaming()
+        let naming = RecordingSpeakerNaming { [named] in
+            await dependencies.setPersistedDetail(MeetingDetail(
+                meeting: fixture.meeting, speakers: named, segments: draft.segments, summaries: []))
+        }
 
         let result = try await ApplyRefinedMeeting(
             store: dependencies, companion: dependencies, naming: naming, reader: dependencies
@@ -168,7 +171,7 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertEqual(result.speakers.map(\.displayName), ["Marta"])
     }
 
-    func testApplySkipsNamingWhenTheDraftCarriedEveryName() async throws {
+    func testApplySettlesNamingQuietlyWhenEveryVoiceKeptAName() async throws {
         let fixture = RefineFixture()
         let dependencies = RefineDependencies(
             audio: fixture.audio,
@@ -192,7 +195,9 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         )(fixture.applyRequest(draft, dependencies))
 
         let calls = await naming.calls
-        XCTAssertTrue(calls.isEmpty)
+        let state = await dependencies.state()
+        XCTAssertEqual(calls, [fixture.meetingID], "the pass settles the marker the install left")
+        XCTAssertEqual(state.applyProgress, [.applyingTranscript])
         XCTAssertEqual(result.speakers.map(\.displayName), ["Ana"])
     }
 
@@ -367,7 +372,7 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         let state = await dependencies.state()
         XCTAssertEqual(state.events, [
             "load-meeting", "resolve-external-audio", "prepare", "preferences",
-            "transcribe-system", "diarize", "release", "apply",
+            "transcribe-system", "diarize", "release", "apply", "load-meeting",
         ])
     }
 
@@ -392,7 +397,7 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         let state = await dependencies.state()
         XCTAssertEqual(state.events, [
             "load-meeting", "resolve-audio", "prepare", "preferences",
-            "transcribe-system", "diarize", "release", "apply",
+            "transcribe-system", "diarize", "release", "apply", "load-meeting",
         ])
     }
 
@@ -1107,9 +1112,15 @@ private struct RefineFixture: Sendable {
 
 private actor RecordingSpeakerNaming: PostCaptureSpeakerNaming {
     private(set) var calls: [MeetingID] = []
+    private let onName: @Sendable () async -> Void
+
+    init(onName: @escaping @Sendable () async -> Void = {}) {
+        self.onName = onName
+    }
 
     func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> Bool {
         calls.append(meetingID)
+        await onName()
         return false
     }
 

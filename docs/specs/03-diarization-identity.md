@@ -132,15 +132,21 @@ name and person of the named voice whose speech covers at least
 `minimumShare` (60 %) of the new voice's speech and at least
 `minimumOverlapSeconds` (2 s), heaviest overlap first, one name per voice and
 one voice per name. A voice Refine split keeps the name on its larger half; a
-merge of two named voices keeps neither. `Me` is never renamed. The draft
-reports `oldNamedSpeakerCount` and `namedSpeakerCount`, which the review sheet
-shows as "Named voices". `applyRefinedCast` keeps the name but drops a link
-to a person forgotten while the draft was under review.
+merge of two named voices keeps neither. `Me` is never renamed. The rule runs
+inside the refined-cast transaction (D701), against the live cast and its
+corrected reading, so a rename made during the run, merged voices and moved
+lines are what count, and it fills only voices the draft left unnamed. The
+draft keeps its new voices unnamed and reports `oldNamedSpeakerCount` and a
+forecast `namedSpeakerCount`, which the review sheet shows as "Named voices".
+An automatic name the old voice still shows moves its applied proposal to the
+inheriting voice, so its Undo survives. `applyRefinedCast` keeps the name but
+drops a link to a person forgotten while the draft was under review.
 
 The apply transaction also writes the `speakerNamingPending` marker, as any
 published diarization does. `ApplyRefinedMeeting`, composed in the app with
-the post-capture naming pass, then runs that pass when the draft left a remote
-voice unnamed (progress `namingSpeakers`, "Naming the voices…") and returns the
+the post-capture naming pass, then reads the installed cast and runs that pass,
+which settles the marker; the progress step `namingSpeakers` ("Naming the
+voices…") shows only when a remote voice is still unnamed. It returns the
 cast it produced, so the summary regenerated after Refine reads the new names.
 
 ## LIVE diarization — `LiveSpeakerLabeler` (Jul 2026)
