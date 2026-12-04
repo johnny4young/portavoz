@@ -38,9 +38,15 @@ jobs:
       - name: Install checksum-pinned XcodeGen 2.46.0
         run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+
       - name: Select the complete catalog
         id: select
-        run: python3 scripts/ui_test_scope.py --validate-catalog --all --format github >> "$GITHUB_OUTPUT"
+        run: node scripts/ui_test_scope.mjs --validate-catalog --all --format github >> "$GITHUB_OUTPUT"
 
       - name: Build every UI product once
         env:
@@ -176,7 +182,7 @@ jobs:
 
       - name: Select shard ${{ matrix.shard }} of 3
         id: select
-        run: python3 scripts/ui_test_scope.py --all --shard "${{ matrix.shard }}/3" --format github >> "$GITHUB_OUTPUT"
+        run: node scripts/ui_test_scope.mjs --all --shard "${{ matrix.shard }}/3" --format github >> "$GITHUB_OUTPUT"
 
       - name: Run shard ${{ matrix.shard }} in English
         id: ui

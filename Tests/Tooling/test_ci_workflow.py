@@ -167,10 +167,12 @@ class CIWorkflowTests(unittest.TestCase):
         scoped_job = workflow.split("  ui-tests:\n", 1)[1].split(
             "\n  gate:\n", 1
         )[0]
-        sys.path.insert(0, str(ROOT / "scripts"))
-        from ui_test_catalog import UI_JOB_CEILING_MINUTES
+        catalog = (ROOT / "scripts/ui_test_catalog.mjs").read_text(encoding="utf-8")
+        ceiling_minutes = int(
+            re.search(r"export const UI_JOB_CEILING_MINUTES = (\d+);", catalog).group(1)
+        )
 
-        ceiling = f"${{{{ inputs.full_ui && 90 || {UI_JOB_CEILING_MINUTES} }}}}"
+        ceiling = f"${{{{ inputs.full_ui && 90 || {ceiling_minutes} }}}}"
         self.assertIn(f"    timeout-minutes: {ceiling}\n", scoped_job)
         self.assertIn(f"          CEILING: {ceiling}\n", scoped_job)
         self.assertIn('--ceiling-minutes "$CEILING"', scoped_job)
@@ -234,7 +236,7 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("if: ${{ !cancelled() && needs.scope.result != 'failure' }}\n", ci)
         self.assertNotIn("python3 -m unittest Tests.Tooling", ui)
         self.assertEqual(
-            ui.count("scripts/ui_test_scope.py --validate-catalog"),
+            ui.count("scripts/ui_test_scope.mjs --validate-catalog"),
             1,
         )
 
@@ -277,7 +279,7 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("        type: boolean\n        default: false\n", triggers)
         self.assertIn('FULL_UI: ${{ inputs.full_ui }}', select)
         self.assertIn('"$EVENT_NAME" == "workflow_dispatch" && "$FULL_UI" == "true"', select)
-        self.assertIn("scripts/ui_test_scope.py --all --format github", select)
+        self.assertIn("scripts/ui_test_scope.mjs --all --format github", select)
         self.assertIn("--pull-request-base origin/main --head HEAD", select)
 
     def test_a_pull_request_shows_an_unknown_scope_and_what_it_defers(self):
@@ -756,7 +758,7 @@ class NightlyUIWorkflowTests(unittest.TestCase):
     def test_three_shards_share_one_build_and_cover_the_validated_catalog(self):
         self.assertEqual(self.workflow.count("run: make test-ui-build"), 1)
         self.assertEqual(self.workflow.count("run: make test-ui-run"), 1)
-        self.assertIn("python3 scripts/ui_test_scope.py --validate-catalog --all --format github", self.workflow)
+        self.assertIn("node scripts/ui_test_scope.mjs --validate-catalog --all --format github", self.workflow)
         self.assertIn("shard: [1, 2, 3]", self.workflow)
         self.assertIn('--all --shard "${{ matrix.shard }}/3" --format github', self.workflow)
         self.assertIn("fail-fast: false", self.workflow)
@@ -837,9 +839,9 @@ class NightlyUIWorkflowTests(unittest.TestCase):
     def test_pull_requests_select_within_the_budget_and_report_what_was_cut(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 
-        self.assertEqual(workflow.count("python3 scripts/ui_test_scope.py --ranked"), 2)
-        self.assertNotIn("ui_test_scope.py --budget", workflow)
-        self.assertIn("python3 scripts/ui_test_scope.py --all --format github", workflow)
+        self.assertEqual(workflow.count("node scripts/ui_test_scope.mjs --ranked"), 2)
+        self.assertNotIn("ui_test_scope.mjs --budget", workflow)
+        self.assertIn("node scripts/ui_test_scope.mjs --all --format github", workflow)
         self.assertIn("ranked: ${{ steps.select.outputs.ranked }}", workflow)
         self.assertIn("cut: ${{ steps.fit.outputs.cut }}", workflow)
         self.assertIn("UI_TESTS: ${{ steps.fit.outputs.tests }}", workflow)

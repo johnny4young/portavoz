@@ -341,7 +341,7 @@ class CohortTests(unittest.TestCase):
 
     def test_a_workflow_or_script_head_is_not_docs_only(self):
         self.assertNotIn("docs-only", self.cohorts([".github/workflows/ui-tests.yml", "docs/a.md"]))
-        self.assertNotIn("docs-only", self.cohorts(["scripts/ui_test_scope.py"]))
+        self.assertNotIn("docs-only", self.cohorts(["scripts/ui_test_scope.mjs"]))
 
     def test_an_empty_diff_is_not_docs_only(self):
         self.assertNotIn("docs-only", self.cohorts([]))

@@ -24502,3 +24502,25 @@ every voice kept a name.
 cast changes during review. The rule and its thresholds are unchanged, and now live in
 `PortavozCore` so StorageKit can run them.
 
+## D702 — Migrate UI test catalog, scope selector, and budget fitter (Wave 1B-2) to Node.js
+
+**Context:** After Wave 1B-1 (D700), the last three Python scripts in the active CI UI
+pipeline were `scripts/ui_test_catalog.py`, `scripts/ui_test_scope.py`, and
+`scripts/ui_test_fit.py`, plus `Tests/Tooling/test_ui_test_scope.py` and the catalog
+validation command in `scripts/check-legacy-tooling.sh`.
+
+**Decision:** Migrate all three scripts and their full selector, budgeting, sharding,
+catalog-validation, stacked-PR, and interruption-selection test suite to zero-dependency
+Node.js ESM (`scripts/ui_test_catalog.mjs`, `scripts/ui_test_scope.mjs`,
+`scripts/ui_test_fit.mjs`, `scripts/ui_test_scope.test.mjs`). Move catalog validation
+(`node scripts/ui_test_scope.mjs --validate-catalog`) into `scripts/check-repository-hygiene.sh`,
+wire `actions/setup-node` into `ui-nightly.yml`'s `build-ui-products` job, update
+`ci.yml`, `ui-nightly.yml`, `Makefile`, `scripts/dictation_ratchet_baseline.json`, and
+architecture contract tests, and retire both Python invocations from
+`scripts/check-legacy-tooling.sh` (65 → 63).
+
+**Consequences:** Every active CI job across `scope`, `interruption`, `ui-tests`, `gate`,
+`build-ui-products`, `interruption-controls`, and `shard` now runs the UI selection,
+budgeting, execution, runtime, and gate pipeline purely on `.nvmrc` Node LTS with zero
+Python dependencies (leaving only the documented `ci_swift_source_stamps.py` nanosecond
+exception from D696 in active CI).
