@@ -125,6 +125,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 4, 2026
 
+- **⚖️ Fair Source license** — new versions are published under FSL-1.1-MIT: use, change and share Portavoz for anything but a competing product, and each version becomes MIT two years after release; versions through 2.4.0 stay MIT.
 - **↩️ Your fixes survive Re-transcribe too** — a name you change while it runs, voices you merged and lines you moved to another voice are what carry over, and an automatic name keeps its Undo.
 - **✍️ Name a voice in one click** — click S1 to name it: pick from people you already named, invited or remembered as you type, catch a misspelling with "Did you mean…?", and press Listen to hear who it is; click the voice's strip to play the turn there.
 - **🏷️ Names survive Re-transcribe** — re-transcribing a meeting keeps the names you gave each voice, and any voice it finds anew gets the same automatic naming as a fresh recording.

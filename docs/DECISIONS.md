@@ -13,10 +13,13 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 **Decision:** The project is called **Portavoz** ("the one who carries your voice"). Domain `portavoz.app` purchased; repo `johnny4young/portavoz`; consider org `portavoz-app` (available as of 2026-07-06) before public launch.
 **Rationale:** It names the present (spokesperson for what was said in the meeting) and the roadmap's future (the app that will one day speak for the user). History: Timbral was the tentative frontrunner (concept: the timbral signature of each voice; timbral.app/.dev + GitHub were available). Eliminated due to collisions: Acta (acta.ai), Minuta (minuta.app), Timbre (editor with transcription), Tertulia (book startup), Dixo (≈Dixa), Batuta (cybersecurity $20.5M), Quorum, Relata, Rimay (≈RemyAI), Sonar (SonarQube), Coro (cybersecurity). Known and accepted Portavoz collision: Chilean rapper of the same name (non-software).
 
-## D3 — FSL-1.1-MIT license (formerly MIT) + GPL hygiene
+## D3 — MIT license + GPL hygiene
 
-**Decision:** Project code is licensed under **FSL-1.1-MIT** (Functional Source License, Version 1.1, converting to MIT two years after each version is made available; earlier releases remain MIT). **Porting code from GPL/AGPL projects is prohibited** — MacParakeet (GPL-3) in particular, which validates our stack but is look-don't-touch. Humla (MIT) and FluidAudio/WhisperKit (MIT/Apache) do allow reuse with attribution. External contributions are accepted under an inbound MIT grant (see `CONTRIBUTING.md`).
+**Decision:** All code is MIT. **Porting code from GPL projects is prohibited** — MacParakeet (GPL-3) in particular, which validates our stack but is look-don't-touch. Humla (MIT) and FluidAudio/WhisperKit (MIT/Apache) do allow reuse with attribution.
 **Rationale:** maximum adoption, compatible with the PRO model and App Store IAP; direct precedent: Humla.
+
+> **License superseded by D703 (4 Dec 2026).** Project code moves to FSL-1.1-MIT;
+> the GPL/AGPL porting ban stands.
 
 ## D4 — Persistence: GRDB (SQLite) + schema contract frozen from v1
 
@@ -24501,4 +24504,23 @@ every voice kept a name.
 **Consequences:** The review sheet's named count can differ from the result when the
 cast changes during review. The rule and its thresholds are unchanged, and now live in
 `PortavozCore` so StorageKit can run them.
+
+## D703 — Publish under FSL-1.1-MIT instead of MIT
+
+**Context:** D3 licensed all project code under MIT for maximum adoption. MIT also lets
+anyone rebuild and sell the app, including the PRO capabilities, as a competing product
+the day a version ships, which undercuts the FREE/PRO model in `docs/PRODUCT.md`.
+
+**Decision:** Every version made available after v2.4.0 is published under the
+Functional Source License 1.1 with the MIT future license (`LICENSE`). Anyone may use,
+modify and redistribute it for any purpose except a competing product, and each
+version becomes MIT two years after it is made available. Releases through v2.4.0 stay
+MIT. External contributions come in under an inbound MIT grant (`CONTRIBUTING.md`), so
+the project can keep relicensing outbound. The GPL/AGPL porting ban from D3 is
+unchanged, and dependencies stay MIT/Apache-compatible.
+
+**Consequences:** The project is source-available ("Fair Source"), not OSI open source.
+The README, the site, the app's copyright string and the contributor guide say so, and
+`.github/FUNDING.yml` adds GitHub Sponsors. Earlier MIT releases and the
+announcements written for them keep their wording.
 

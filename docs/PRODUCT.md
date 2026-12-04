@@ -292,7 +292,7 @@ until implemented and reviewed.
 - no loss of local data or FREE access if a customer declines an upgrade;
 - no retroactive removal of purchased capabilities.
 
-A separate voluntary supporter tier can fund open-source work without changing
+A separate voluntary supporter tier can fund development without changing
 the product contract.
 
 ### Commerce provider
