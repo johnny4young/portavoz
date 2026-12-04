@@ -44,6 +44,19 @@ final class SpeakerNameCandidatesTests: XCTestCase {
         XCTAssertNil(SpeakerNameCandidates.closeMatch(for: "Ann", in: candidates), "too short to guess")
     }
 
+    func testCloseMatchTreatsATakenNameAsExactAndNeverOffersIt() {
+        let candidates = names(["Marta", "Marti", "Carla"])
+        let taken: Set<String> = ["marta"]
+
+        XCTAssertNil(
+            SpeakerNameCandidates.closeMatch(for: "Marta", in: candidates, excluding: taken),
+            "typing a name another voice carries is an exact match, not a typo of Marti")
+        XCTAssertEqual(
+            SpeakerNameCandidates.closeMatch(for: "Martu", in: candidates, excluding: taken)?.name, "Marti",
+            "a taken name is skipped as a suggestion")
+        XCTAssertNil(SpeakerNameCandidates.closeMatch(for: "Marto", in: candidates, excluding: ["marti", "marta"]))
+    }
+
     func testStoreListsTheCastBeforeRefinePeopleAndRecentNames() async throws {
         let store = try MeetingStore.inMemory()
         let earlier = Meeting(title: "Earlier", startedAt: Date(timeIntervalSince1970: 1_000))

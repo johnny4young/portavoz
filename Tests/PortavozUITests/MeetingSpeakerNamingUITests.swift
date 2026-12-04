@@ -17,6 +17,18 @@ final class MeetingSpeakerNamingUITests: PortavozUITestCase {
         XCTAssertTrue(waitForUITestCondition(timeout: 5) { renderedText(of: known).contains("Alejandro Gonzalez") })
         attachScreenshot(of: app, named: "pr-speaker-rename-known-names")
 
+        let listen = app.buttons["speaker-rename-listen"]
+        XCTAssertTrue(listen.waitForHittable(timeout: 5), "a meeting with audio can play the voice from the sheet")
+        listen.click()
+        let play = app.control(withIdentifier: "player-play-pause")
+        XCTAssertTrue(waitForUITestCondition(timeout: 10) { play.label == "Pause" }, "Listen plays their next turn")
+        app.buttons["speaker-rename-cancel"].click()
+        XCTAssertTrue(field.waitForDisappearance(timeout: 5), "Cancel closes the sheet without naming the voice")
+        XCTAssertFalse(speaker.label.contains("Alejandro"))
+        speaker.click()
+        XCTAssertTrue(field.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(known.waitForExistenceFast(timeout: 5))
+
         typeText("Alejandro Gonzales", in: app, modalAnchor: "speaker-rename-save")
         let didYouMean = app.control(withIdentifier: "speaker-name-did-you-mean")
         XCTAssertTrue(didYouMean.waitForExistenceFast(timeout: 5), "a typo of a known name offers the known spelling")

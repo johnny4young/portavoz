@@ -112,7 +112,7 @@ struct SpeakerRenameSheet: View {
 
     private var closeMatch: SpeakerNameCandidate? {
         guard edited else { return nil }
-        return SpeakerNameCandidates.closeMatch(for: text, in: candidates.filter { !isTaken($0) })
+        return SpeakerNameCandidates.closeMatch(for: text, in: candidates, excluding: takenKeys)
     }
 
     private func isTaken(_ candidate: SpeakerNameCandidate) -> Bool {

@@ -29,7 +29,7 @@ extension MeetingStore {
                     WHERE meetingID = ? AND deletedAt IS NOT NULL AND isMe = 0
                       AND displayName IS NOT NULL AND trim(displayName) <> ''
                     GROUP BY displayName
-                    ORDER BY MAX(updatedAt) DESC
+                    ORDER BY MAX(updatedAt) DESC, displayName
                     """,
                 arguments: [key])
             let people = try String.fetchAll(

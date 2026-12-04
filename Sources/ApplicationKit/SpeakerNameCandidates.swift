@@ -114,15 +114,18 @@ public enum SpeakerNameCandidates {
 
     /// A known name one or two typos away from what the user typed, so
     /// "Alejandro Gonzales" offers "Alejandro Gonzalez" instead of a second person.
+    /// A name another voice already carries is never offered, but still counts as an exact match.
     public static func closeMatch(
         for typed: String,
-        in candidates: [SpeakerNameCandidate]
+        in candidates: [SpeakerNameCandidate],
+        excluding takenKeys: Set<String> = []
     ) -> SpeakerNameCandidate? {
         guard let key = PersonAliasNormalizer.normalize(typed), key.count >= 4,
               !candidates.contains(where: { $0.key == key })
         else { return nil }
         let allowed = key.count >= 8 ? 2 : 1
         return candidates
+            .filter { !takenKeys.contains($0.key) }
             .map { (candidate: $0, distance: editDistance(key, $0.key, limit: allowed)) }
             .filter { $0.distance <= allowed }
             .min { $0.distance < $1.distance }?
