@@ -467,8 +467,10 @@ test('ui test bundle never answers external prompts', () => {
   assert.ok(guard.includes('exit(EXIT_FAILURE)'));
   assert.ok(!guard.includes('record(XCTIssue('));
   assert.ok(!guard.includes('continueAfterFailure'));
-  assert.ok(guard.indexOf('UITestStorage.end(ownerID:') < guard.indexOf('FileHandle.standardError.write'));
-  assert.ok(guard.indexOf('FileHandle.standardError.write') < guard.indexOf('exit(EXIT_FAILURE)'));
+  const cleanup = guard.indexOf('UITestStorage.end(ownerID:');
+  const stopLine = guard.indexOf('FileHandle.standardError.write');
+  assert.ok(cleanup >= 0 && cleanup < stopLine);
+  assert.ok(stopLine < guard.indexOf('exit(EXIT_FAILURE)'));
   assert.ok(source.includes('exit(EXIT_FAILURE)'));
   for (const name of readdirSync(supportDir).filter((entry) => entry.endsWith('.swift'))) {
     if (name === 'PortavozUITestCase.swift') continue;

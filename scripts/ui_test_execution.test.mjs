@@ -6,6 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { runtimeCaseCount } from './ui_test_execution.mjs';
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = join(ROOT, 'scripts', 'ui_test_execution.mjs');
 
@@ -156,4 +158,27 @@ test('existing receipt is never replaced', () => {
 
   assert.equal(completed.status, 2);
   assert.match(completed.stderr, /already exists/);
+});
+
+test('runtime receipt count types only its own field and rejects invalid UTF-8', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-test-exec-count-'));
+  try {
+    const nested = join(dir, 'nested.json');
+    writeFileSync(nested, '{"caseCount":1,"tests":[{"detail":{"caseCount":1.5}}]}', 'utf8');
+    assert.equal(runtimeCaseCount(nested), 1);
+
+    const fractional = join(dir, 'fractional.json');
+    writeFileSync(fractional, '{"caseCount":1.0,"tests":[{}]}', 'utf8');
+    assert.equal(runtimeCaseCount(fractional), null);
+
+    const invalid = join(dir, 'invalid.json');
+    writeFileSync(invalid, Buffer.concat([
+      Buffer.from('{"caseCount":1,"tests":[{"identifier":"'),
+      Buffer.from([0xff]),
+      Buffer.from('"}]}'),
+    ]));
+    assert.equal(runtimeCaseCount(invalid), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

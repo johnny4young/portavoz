@@ -1,5 +1,4 @@
 import Foundation
-import PortavozCore
 
 /// Carries confirmed names from the cast a Refine replaces to the voices it
 /// finds again. A new voice inherits a name only when most of its speech sits
@@ -10,18 +9,21 @@ public enum RefinedSpeakerNameCarryOver {
     /// Overlap below this is too little evidence, whatever the share.
     public static let minimumOverlapSeconds: TimeInterval = 2
 
-    public static func carry(
+    /// Old voice each open new voice inherits from, keyed by the new voice.
+    /// `oldRows` is the corrected reading, so moved lines and merged voices
+    /// count for the voice they now belong to.
+    public static func inheritance(
         from oldSpeakers: [Speaker],
-        oldSegments: [TranscriptSegment],
+        oldRows: [TranscriptRow],
         to newSpeakers: [Speaker],
         newSegments: [TranscriptSegment]
-    ) -> [Speaker] {
+    ) -> [SpeakerID: Speaker] {
         let named = oldSpeakers.filter { !$0.isMe && $0.displayName?.isEmpty == false }
         let open = newSpeakers.filter { !$0.isMe && $0.displayName == nil }
-        guard !named.isEmpty, !open.isEmpty else { return newSpeakers }
+        guard !named.isEmpty, !open.isEmpty else { return [:] }
 
-        let oldRanges = ranges(of: oldSegments)
-        let newRanges = ranges(of: newSegments)
+        let oldRanges = ranges(of: oldRows.map { ($0.speakerID, $0.startTime, $0.endTime) })
+        let newRanges = ranges(of: newSegments.map { ($0.speakerID, $0.startTime, $0.endTime) })
         var candidates: [(new: SpeakerID, old: Speaker, overlap: TimeInterval)] = []
         for speaker in open {
             let mine = newRanges[speaker.id] ?? []
@@ -34,15 +36,24 @@ public enum RefinedSpeakerNameCarryOver {
             }
         }
 
-        var takenNew = Set<SpeakerID>()
         var takenOld = Set<SpeakerID>()
         var inherited: [SpeakerID: Speaker] = [:]
         for candidate in candidates.sorted(by: { $0.overlap > $1.overlap })
-        where !takenNew.contains(candidate.new) && !takenOld.contains(candidate.old.id) {
-            takenNew.insert(candidate.new)
+        where inherited[candidate.new] == nil && !takenOld.contains(candidate.old.id) {
             takenOld.insert(candidate.old.id)
             inherited[candidate.new] = candidate.old
         }
+        return inherited
+    }
+
+    public static func carry(
+        from oldSpeakers: [Speaker],
+        oldRows: [TranscriptRow],
+        to newSpeakers: [Speaker],
+        newSegments: [TranscriptSegment]
+    ) -> [Speaker] {
+        let inherited = inheritance(
+            from: oldSpeakers, oldRows: oldRows, to: newSpeakers, newSegments: newSegments)
         return newSpeakers.map { speaker in
             guard let old = inherited[speaker.id] else { return speaker }
             var copy = speaker
@@ -52,12 +63,25 @@ public enum RefinedSpeakerNameCarryOver {
         }
     }
 
+    public static func carry(
+        from oldSpeakers: [Speaker],
+        oldSegments: [TranscriptSegment],
+        to newSpeakers: [Speaker],
+        newSegments: [TranscriptSegment]
+    ) -> [Speaker] {
+        carry(
+            from: oldSpeakers, oldRows: oldSegments.map(TranscriptRow.init(segment:)),
+            to: newSpeakers, newSegments: newSegments)
+    }
+
     /// Merged, sorted speech ranges per speaker.
-    static func ranges(of segments: [TranscriptSegment]) -> [SpeakerID: [ClosedRange<TimeInterval>]] {
+    static func ranges(
+        of spans: [(speakerID: SpeakerID?, start: TimeInterval, end: TimeInterval)]
+    ) -> [SpeakerID: [ClosedRange<TimeInterval>]] {
         var grouped: [SpeakerID: [ClosedRange<TimeInterval>]] = [:]
-        for segment in segments where segment.endTime > segment.startTime {
-            guard let id = segment.speakerID else { continue }
-            grouped[id, default: []].append(segment.startTime...segment.endTime)
+        for span in spans where span.end > span.start {
+            guard let id = span.speakerID else { continue }
+            grouped[id, default: []].append(span.start...span.end)
         }
         return grouped.mapValues { ranges in
             ranges.sorted { $0.lowerBound < $1.lowerBound }.reduce(into: []) { merged, range in
