@@ -26,30 +26,20 @@ struct MeetingDetailViewportLayout: Layout {
     ) -> CGFloat? { nil }
 }
 
-/// The meeting page below its header: generated material, the margin and the
-/// transcript, in that subview order. A wide detail puts the margin beside the
-/// material, top-aligned with the standfirst, and gives the transcript the full
-/// width so its notes can sit in the margin beside their lines; a narrower one
-/// reads as one column with the margin between the material and the
-/// transcript, so it never takes width from the reading column.
-struct MeetingDetailPageLayout: Layout {
+/// The docked player's slot below the page scroll. Answers AppKit's zero-size
+/// `minSize()` probe without measuring `MeetingPlayerBar`'s nested `ViewThatFits`.
+struct MeetingDetailPlayerSlotLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? MeetingDetailPageMetrics.fallbackWidth
-        let frames = Self.frames(width: width, subviews: subviews)
-        return CGSize(width: width, height: frames.map(\.maxY).max() ?? 0)
+        if proposal.width == 0, proposal.height == 0 {
+            return .zero
+        }
+        return subviews.first?.sizeThatFits(proposal) ?? .zero
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let frames = Self.frames(width: bounds.width, subviews: subviews)
-        for (subview, frame) in zip(subviews, frames) {
-            subview.place(
-                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-                proposal: ProposedViewSize(width: frame.width, height: frame.height))
-        }
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 
-    // The default merges the subviews' guides by placing them again, which
-    // lays the lazy transcript out a second time on every measurement.
     func explicitAlignment(
         of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
         cache: inout ()
@@ -59,10 +49,67 @@ struct MeetingDetailPageLayout: Layout {
         of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
         cache: inout ()
     ) -> CGFloat? { nil }
+}
 
-    private static func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
+/// The meeting page below its header: generated material, the margin and the
+/// transcript, in that subview order. A wide detail puts the margin beside the
+/// material, top-aligned with the standfirst, and gives the transcript the full
+/// width so its notes can sit in the margin beside their lines; a narrower one
+/// reads as one column with the margin between the material and the
+/// transcript, so it never takes width from the reading column.
+struct MeetingDetailPageLayout: Layout {
+    struct Cache {
+        var width: CGFloat = .nan
+        var holdsNotes = false
+        var frames: [CGRect] = []
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache = Cache()
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let width = proposal.width ?? MeetingDetailPageMetrics.fallbackWidth
         let holdsNotes = subviews.last?[MeetingTranscriptHoldsMarginNotes.self] ?? false
-        return MeetingDetailPageMetrics.frames(
+        let frames = Self.frames(width: width, holdsNotes: holdsNotes, subviews: subviews)
+        cache = Cache(width: width, holdsNotes: holdsNotes, frames: frames)
+        return CGSize(width: width, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let holdsNotes = subviews.last?[MeetingTranscriptHoldsMarginNotes.self] ?? false
+        let frames: [CGRect]
+        if cache.width == bounds.width, cache.holdsNotes == holdsNotes, cache.frames.count == subviews.count {
+            frames = cache.frames
+        } else {
+            frames = Self.frames(width: bounds.width, holdsNotes: holdsNotes, subviews: subviews)
+        }
+        cache.width = .nan
+        for (subview, frame) in zip(subviews, frames) {
+            // Propose height: nil so VStacks holding lazy transcript runs keep
+            // their natural height instead of re-measuring min/max via prioritize.
+            subview.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                proposal: ProposedViewSize(width: frame.width, height: nil))
+        }
+    }
+
+    // The default merges the subviews' guides by placing them again, which
+    // lays the lazy transcript out a second time on every measurement.
+    func explicitAlignment(
+        of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+        cache: inout Cache
+    ) -> CGFloat? { nil }
+
+    func explicitAlignment(
+        of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+        cache: inout Cache
+    ) -> CGFloat? { nil }
+
+    private static func frames(width: CGFloat, holdsNotes: Bool, subviews: Subviews) -> [CGRect] {
+        MeetingDetailPageMetrics.frames(
             width: width, count: subviews.count, transcriptHoldsMarginNotes: holdsNotes
         ) { index, width in
             subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
@@ -74,33 +121,53 @@ struct MeetingDetailPageLayout: Layout {
 /// given, its notes in the margin beside it or folded under it. Widths come
 /// from the proposal alone, so no measured width ever reaches view state.
 struct MeetingTranscriptLineLayout: Layout {
+    struct Cache {
+        var width: CGFloat = .nan
+        var arrangement = MeetingDetailPageMetrics.LineArrangement(frames: [], height: 0)
+    }
+
     /// How far the line's active outline overhangs the page on each side.
     var overhang: CGFloat = 0
     /// Where folded notes sit inside the row, under the line's text.
     var foldedInsets = EdgeInsets()
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? MeetingDetailPageMetrics.fallbackWidth
-        return CGSize(width: width, height: arrangement(width: width, subviews: subviews).height)
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache = Cache()
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (subview, frame) in zip(subviews, arrangement(width: bounds.width, subviews: subviews).frames) {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? MeetingDetailPageMetrics.fallbackWidth
+        let arrangement = arrangement(width: width, subviews: subviews)
+        cache = Cache(width: width, arrangement: arrangement)
+        return CGSize(width: width, height: arrangement.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let arrangement: MeetingDetailPageMetrics.LineArrangement
+        if cache.width == bounds.width, cache.arrangement.frames.count == subviews.count {
+            arrangement = cache.arrangement
+        } else {
+            arrangement = self.arrangement(width: bounds.width, subviews: subviews)
+        }
+        cache.width = .nan
+        for (subview, frame) in zip(subviews, arrangement.frames) {
             subview.place(
                 at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-                proposal: ProposedViewSize(width: frame.width, height: frame.height))
+                proposal: ProposedViewSize(width: frame.width, height: nil))
         }
     }
 
     // No guides to merge; the default would place the line and notes to measure a row.
     func explicitAlignment(
         of guide: HorizontalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
-        cache: inout ()
+        cache: inout Cache
     ) -> CGFloat? { nil }
 
     func explicitAlignment(
         of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
-        cache: inout ()
+        cache: inout Cache
     ) -> CGFloat? { nil }
 
     private func arrangement(width: CGFloat, subviews: Subviews) -> MeetingDetailPageMetrics.LineArrangement {

@@ -60,6 +60,27 @@ final class MeetingTranscriptContentTests: XCTestCase {
             "a gap keeps the last started row active like the released reader")
     }
 
+    func testRowDistanceMeasuresVisibleSeparationAndReturnsNilForMissingRows() {
+        let first = id(1)
+        let second = id(2)
+        let third = id(3)
+        let missing = id(99)
+        let content = MeetingTranscriptContent(
+            baseTranscriptRevision: 1,
+            rows: [
+                row(id: first, sourceIDs: [first], start: 0, end: 5),
+                row(id: second, sourceIDs: [second], start: 5, end: 10),
+                row(id: third, sourceIDs: [third], start: 10, end: 15),
+            ],
+            chapters: [])
+
+        XCTAssertEqual(content.rowDistance(from: first, to: first), 0)
+        XCTAssertEqual(content.rowDistance(from: first, to: second), 1)
+        XCTAssertEqual(content.rowDistance(from: third, to: first), 2)
+        XCTAssertNil(content.rowDistance(from: first, to: missing))
+        XCTAssertNil(content.rowDistance(from: missing, to: first))
+    }
+
     func testComposedRowMapsEverySourceAndNavigationConsumesSeekOnce() {
         let firstSource = id(1)
         let secondSource = id(2)
