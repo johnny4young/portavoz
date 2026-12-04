@@ -57,14 +57,15 @@ export function exactInteger(value, label, { minimum, maximum }) {
 }
 
 function parseStrictJsonObject(raw) {
-  let invalidInt = false;
-  const parsed = JSON.parse(raw, (key, value, context) => {
+  // Only the document's own caseCount is typed; a nested namesake is not.
+  const holders = [];
+  const parsed = JSON.parse(raw, function typed(key, value, context) {
     if (key === 'caseCount' && typeof value === 'number' && !/^-?\d+$/.test(context.source)) {
-      invalidInt = true;
+      holders.push(this);
     }
     return value;
   });
-  return { parsed, invalidInt };
+  return { parsed, invalidInt: holders.includes(parsed) };
 }
 
 export function runtimeCaseCount(path) {
@@ -78,7 +79,7 @@ export function runtimeCaseCount(path) {
 
   let document;
   try {
-    const raw = readFileSync(path, 'utf8');
+    const raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
     const { parsed, invalidInt } = parseStrictJsonObject(raw);
     if (invalidInt) return null;
     document = parsed;

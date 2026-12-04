@@ -159,6 +159,42 @@ test('receipt reports distribution and passed budget', () => {
   assert.equal('name' in receipt.tests[0], false);
 });
 
+test('receipt rounds like the retired Python round(x, 3), ties to even on the exact binary value', () => {
+  const tree = { nodes: [testNode('LibraryUITests/testLibrary()', 1.0625)] };
+  const receipt = buildReceipt(collectTestCases(tree), {
+    locale: 'en',
+    selectorCount: 1,
+    buildDurationSeconds: 1.0005,
+    wallDurationSeconds: 0.1235,
+    budget: { ...baseBudget(), testBudgetsSeconds: { 'LibraryUITests/testLibrary()': 1.0 } },
+  });
+
+  assert.equal(receipt.buildDurationSeconds, 1.0);
+  assert.equal(receipt.testWallDurationSeconds, 0.123);
+  assert.equal(receipt.tests[0].durationSeconds, 1.062);
+  assert.ok(receipt.budgetViolations.includes('LibraryUITests/testLibrary(): 1.062s > 1.000s'));
+});
+
+test('violation text keeps a negative zero and a 1e21 budget in fixed notation', () => {
+  const cases = collectTestCases({ nodes: [testNode('LibraryUITests/testLibrary()', 4.0)] });
+  const violations = (maximum) => budgetViolations(
+    cases,
+    { ...baseBudget(), testBudgetsSeconds: { 'LibraryUITests/testLibrary()': maximum } },
+    { selectorCount: 1 },
+  );
+
+  assert.deepEqual(violations(-0), ['LibraryUITests/testLibrary(): 4.000s > -0.000s']);
+  const huge = collectTestCases({ nodes: [testNode('LibraryUITests/testLibrary()', 2e21)] });
+  assert.deepEqual(
+    budgetViolations(
+      huge,
+      { ...baseBudget(), testBudgetsSeconds: { 'LibraryUITests/testLibrary()': 1e21 } },
+      { selectorCount: 1 },
+    ),
+    ['LibraryUITests/testLibrary(): 2000000000000000000000.000s > 1000000000000000000000.000s'],
+  );
+});
+
 test('extracts one exact setup-to-teardown activity boundary', () => {
   const boundary = activityBoundarySeconds({
     testRuns: [{
@@ -695,6 +731,65 @@ test('atomic receipt keeps previous file when serialization fails', () => {
     assert.throws(() => writeReceipt(path, { duration: Number.NaN }), RangeError);
     assert.equal(readFileSync(path, 'utf8'), 'previous\n');
     assert.deepEqual(readdirSync(dir).filter((name) => name.startsWith('.') && name.endsWith('.tmp')), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function runTestsJsonCli(dir, testsBytes, budget) {
+  const tests = join(dir, 'tests.json');
+  const budgetPath = join(dir, 'budget.json');
+  const receipt = join(dir, 'receipt.json');
+  writeFileSync(tests, testsBytes);
+  writeFileSync(budgetPath, budget);
+  const result = spawnSync(
+    SCRIPT,
+    [
+      '--tests-json', tests,
+      '--budget', budgetPath,
+      '--output', receipt,
+      '--locale', 'en',
+      '--selector-count', '2',
+      '--build-duration', '2',
+      '--wall-duration', '8',
+      '--enforce',
+    ],
+    { encoding: 'utf8' },
+  );
+  return { result, payload: JSON.parse(readFileSync(receipt, 'utf8')) };
+}
+
+test('a nested expectedCaseCount namesake does not void the catalog count', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-runtime-namesake-'));
+  try {
+    const budget = JSON.stringify(baseBudget()).replace(/}$/, ',"notes":{"expectedCaseCount":2.5}}');
+    const { result, payload } = runTestsJsonCli(dir, JSON.stringify(baseTree()), budget);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(payload.budgetStatus, 'passed');
+
+    const fractional = JSON.stringify(baseBudget()).replace('"expectedCaseCount":2', '"expectedCaseCount":2.0');
+    const voided = runTestsJsonCli(dir, JSON.stringify(baseTree()), fractional);
+    assert.equal(voided.result.status, 1);
+    assert.ok(voided.payload.budgetViolations.includes('invalid budget: catalog.expectedCaseCount'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('cli input with invalid UTF-8 fails closed instead of being repaired', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-runtime-utf8-'));
+  try {
+    const [head, tail] = JSON.stringify(baseTree()).split('LibraryUITests');
+    const bytes = Buffer.concat([Buffer.from(head), Buffer.from([0xff]), Buffer.from(tail)]);
+    const { result, payload } = runTestsJsonCli(dir, bytes, JSON.stringify(baseBudget()));
+    assert.equal(result.status, 2);
+    assert.deepEqual(payload.budgetViolations, ['runtime input error: unreadable-input']);
+
+    const [budgetHead, budgetTail] = JSON.stringify(baseBudget()).split('InsightsUITests');
+    const budget = Buffer.concat([Buffer.from(budgetHead), Buffer.from([0xff]), Buffer.from(budgetTail)]);
+    const repaired = runTestsJsonCli(dir, JSON.stringify(baseTree()), budget);
+    assert.equal(repaired.result.status, 2);
+    assert.deepEqual(repaired.payload.budgetViolations, ['runtime input error: unreadable-input']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

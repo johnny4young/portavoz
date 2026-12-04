@@ -6914,11 +6914,11 @@ observations with their own identity and digest, never acceptance evidence.
 Repository hygiene runs Bash structural checks and synthetic Node diagnostics
 without invoking Python. Hosted hygiene installs the newest patch of the `.nvmrc`
 LTS line with commit-pinned setup-node and no package-manager cache. The separate
-`check-legacy-tooling.sh` retains every previous Python suite and fixture
-validator as a required CI step in the same job. Release reliability invokes
-both scripts. Swift and legacy tooling gates remain authoritative until
-equivalent replacements are validated; local hygiene alone is not full tooling
-or p95 qualification.
+`check-legacy-tooling.sh` retains every Python suite and fixture validator
+that has no Node replacement yet as a required CI step in the same job.
+Release reliability invokes both scripts. Swift and legacy tooling gates remain
+authoritative until equivalent replacements are validated; local hygiene alone
+is not full tooling or p95 qualification.
 
 Hygiene runs a Node dictation ratchet: a checked-in baseline pins every tracked
 file that mentions dictation, in English or Spanish, with an exact occurrence
