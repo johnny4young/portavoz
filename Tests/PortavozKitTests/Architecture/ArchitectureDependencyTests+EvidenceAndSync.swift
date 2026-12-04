@@ -635,10 +635,10 @@ extension ArchitectureDependencyTests {
     }
 
     func testHostedQualificationToolingStaysPortableAndBounded() throws {
-        let scope = try Self.contents(of: "scripts/ui_test_scope.py")
-            + Self.contents(of: "scripts/ui_test_catalog.py")
+        let scope = try Self.contents(of: "scripts/ui_test_scope.mjs")
+            + Self.contents(of: "scripts/ui_test_catalog.mjs")
         let scopeTests = try Self.contents(
-            of: "Tests/Tooling/test_ui_test_scope.py")
+            of: "scripts/ui_test_scope.test.mjs")
         let collector = try Self.contents(
             of: "scripts/collect-field-evidence.py")
         let collectorTests = try Self.contents(
@@ -647,10 +647,10 @@ extension ArchitectureDependencyTests {
         let quality = try Self.contents(of: "docs/specs/08-quality.md")
 
         XCTAssertTrue(scope.contains("MAX_SUMMARY_BYTES = 16 * 1024"))
-        XCTAssertTrue(scope.contains(#"tests = " ".join(selection.tests)"#))
-        XCTAssertTrue(scope.contains(#"locales = " ".join(selection.locales)"#))
+        XCTAssertTrue(scope.contains(#"const tests = selection.tests.join(' ');"#))
+        XCTAssertTrue(scope.contains(#"const locales = selection.locales.join(' ');"#))
         XCTAssertTrue(scope.contains("full-summary-sha256="))
-        XCTAssertTrue(scope.contains("summary = bounded_summary(selection.reasons)"))
+        XCTAssertTrue(scope.contains("const summary = boundedSummary(selection.reasons);"))
         XCTAssertTrue(scopeTests.contains(
             "test_github_summary_is_bounded_without_weakening_selected_evidence"))
 
@@ -940,8 +940,8 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/SpotlightIndexer.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/BackgroundWorkCenterView.swift")
-        let scope = try Self.contents(of: "scripts/ui_test_scope.py")
-            + Self.contents(of: "scripts/ui_test_catalog.py")
+        let scope = try Self.contents(of: "scripts/ui_test_scope.mjs")
+            + Self.contents(of: "scripts/ui_test_catalog.mjs")
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
         let appSpec = try Self.contents(of: "docs/specs/06-app-macos.md")
         let qualitySpec = try Self.contents(of: "docs/specs/08-quality.md")
@@ -1001,14 +1001,14 @@ extension ArchitectureDependencyTests {
         ] {
             XCTAssertTrue(view.contains(identifier))
         }
-        XCTAssertTrue(scope.contains(#""background-work": ("#))
+        XCTAssertTrue(scope.contains("'background-work': Object.freeze(["))
         XCTAssertEqual(
-            scope.components(separatedBy: #""BackgroundWorkUITests""#).count - 1,
+            scope.components(separatedBy: "'BackgroundWorkUITests'").count - 1,
             2)
         XCTAssertTrue(scope.contains(
-            #""testBackgroundWorkCenterShowsAllOwnersAndRecoversExactFailures""#))
+            "'testBackgroundWorkCenterShowsAllOwnersAndRecoversExactFailures'"))
         XCTAssertTrue(scope.contains(
-            #""testRecordingDefersDerivedWorkAndStopResumesIt""#))
+            "'testRecordingDefersDerivedWorkAndStopResumesIt'"))
         XCTAssertTrue(model.contains("arguments.contains(\"-use-temp-store\")"))
         XCTAssertTrue(model.contains("arguments.contains(\"-seed-background-work\")"))
         XCTAssertTrue(architecture.contains("### Background work projection"))

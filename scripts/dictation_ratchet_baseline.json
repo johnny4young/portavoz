@@ -47,7 +47,6 @@
     "Tests/PortavozUITests/LegacyDictationUITests.swift": 22,
     "Tests/PortavozUITests/SettingsTransferUITests.swift": 3,
     "Tests/Tooling/test_release_notes.py": 4,
-    "Tests/Tooling/test_ui_test_scope.py": 17,
     "docs/ARCHITECTURE.md": 32,
     "docs/GAPS.md": 18,
     "docs/RELEASING.md": 4,
@@ -65,8 +64,9 @@
     "scripts/ci_time_workflow.test.mjs": 1,
     "scripts/make-app.sh": 1,
     "scripts/repository_hygiene.test.mjs": 3,
-    "scripts/ui_test_catalog.py": 8,
-    "scripts/ui_test_scope.py": 10,
+    "scripts/ui_test_catalog.mjs": 8,
+    "scripts/ui_test_scope.mjs": 7,
+    "scripts/ui_test_scope.test.mjs": 15,
     "scripts/xctest_class_seconds.json": 1
   }
 }

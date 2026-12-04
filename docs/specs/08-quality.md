@@ -556,19 +556,19 @@ either value, matched in Swift string-literal form, plus the smoke canaries; a
 quote in a helper selects the tests using it, and one outside any function its class.
 A changed plural, substitution or unshipped-state English entry, or an
 unreadable catalog, reports `scope-unknown` with the canaries and the harness
-self-test (D616). `test_ui_test_scope`
+self-test (D616). `scripts/ui_test_scope.test.mjs`
 covers these cases against synthetic Git revisions and an uncommitted working
 file. They are selector contracts, not real-app UI runs.
 
-`scripts/ui_test_catalog.py` sorts the catalog into three (D621). `PR_TESTS` are the
+`scripts/ui_test_catalog.mjs` sorts the catalog into three (D621). `PR_TESTS` are the
 canaries and the feature groups, `NIGHTLY_ONLY_TESTS` run every night and on a pull
 request only when the diff edits that method, and `ON_DEMAND_TESTS` run only through
 `make public-screenshots`. An edited test selects that method, and an edited helper the
 tests that run it, through their bodies or other helpers; a lifecycle method, a property,
 a change outside any function or a helper with no visible user selects the class. A pull
-request always holds the ten canaries. `ui_test_scope.py --ranked`, as `scope` runs it, orders
+request always holds the ten canaries. `ui_test_scope.mjs --ranked`, as `scope` runs it, orders
 the candidates: edited methods and harness self-tests first, then helper consumers, then the tests the most paths map to, then
-by feature tier and fewest seconds. After its build, the UI job's `scripts/ui_test_fit.py` adds them
+by feature tier and fewest seconds. After its build, the UI job's `scripts/ui_test_fit.mjs` adds them
 while their hosted p90 and xcodebuild's overhead fit what remains of 570 seconds, less 15 for
 teardown (D622). The rest are not dropped: `cut` names them in the job
 summary, a `ui-budget-cut` notice, the gate's result and the lane receipt, and nightly owns them. A
@@ -3011,8 +3011,8 @@ dropped menu click a bounded number of times, and never hovers a `Menu` before
 clicking it, which can stop it opening. After scrolling a long page, the
 reveal helper moves the pointer so hit-testing follows the new geometry.
 
-`scripts/ui_test_scope.py` is the executable PR-impact policy for the UI
-catalog, and `scripts/ui_test_catalog.py` holds its data: tests by feature scope,
+`scripts/ui_test_scope.mjs` is the executable PR-impact policy for the UI
+catalog, and `scripts/ui_test_catalog.mjs` holds its data: tests by feature scope,
 canaries, the harness self-test and dependency owners. No path selects the complete
 catalog by itself (D616). Editing the data, the selector or the runtime budget selects no UI
 test; Tooling tests own them. Known app and application files

@@ -83,7 +83,7 @@ jobs:
       # Full policy/unit ownership stays in repository-hygiene. This job
       # performs only the prerequisite needed to select this exact head.
       - name: Validate the selector catalog
-        run: python3 scripts/ui_test_scope.py --validate-catalog
+        run: node scripts/ui_test_scope.mjs --validate-catalog
 
       # A docs/site/tooling-only diff runs only the Swift classes that read the
       # checkout; anything else, and every manual run, runs everything.
@@ -117,13 +117,13 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           if [[ "$EVENT_NAME" == "workflow_dispatch" && "$FULL_UI" == "true" ]]; then
-            python3 scripts/ui_test_scope.py --all --format github >> "$GITHUB_OUTPUT"
+            node scripts/ui_test_scope.mjs --all --format github >> "$GITHUB_OUTPUT"
           elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            python3 scripts/ui_test_scope.py --ranked \
+            node scripts/ui_test_scope.mjs --ranked \
               --pull-request-base origin/main --head HEAD \
               --format github >> "$GITHUB_OUTPUT"
           else
-            python3 scripts/ui_test_scope.py --ranked \
+            node scripts/ui_test_scope.mjs --ranked \
               --pull-request-base "$BASE_SHA" --head "$HEAD_SHA" \
               --format github >> "$GITHUB_OUTPUT"
           fi
@@ -402,7 +402,7 @@ jobs:
           RANKED: ${{ needs.scope.outputs.ranked }}
           CEILING: ${{ inputs.full_ui && 90 || 14 }}
         run: |
-          python3 scripts/ui_test_fit.py --tests "$TESTS" --ranked "$RANKED" --ceiling-minutes "$CEILING" \
+          node scripts/ui_test_fit.mjs --tests "$TESTS" --ranked "$RANKED" --ceiling-minutes "$CEILING" \
             --elapsed "$(($(date +%s) - UI_JOB_STARTED))" > "$RUNNER_TEMP/ui-fit.txt"
           cat "$RUNNER_TEMP/ui-fit.txt" >> "$GITHUB_OUTPUT"
           cut="$(sed -n 's/^cut=//p' "$RUNNER_TEMP/ui-fit.txt")"

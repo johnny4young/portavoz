@@ -245,8 +245,8 @@ extension ArchitectureDependencyTests {
         let swiftLint = try Self.contents(of: "scripts/run-ci-swiftlint.sh")
         let xcodegen = try Self.contents(of: "scripts/install-ci-xcodegen.sh")
         let candidate = try Self.contents(of: "scripts/candidate_automation.py")
-        let scope = try Self.contents(of: "scripts/ui_test_scope.py")
-            + Self.contents(of: "scripts/ui_test_catalog.py")
+        let scope = try Self.contents(of: "scripts/ui_test_scope.mjs")
+            + Self.contents(of: "scripts/ui_test_catalog.mjs")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
         // D622: one job builds the host from SwiftPM and runs it, with no second

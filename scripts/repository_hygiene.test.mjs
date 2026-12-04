@@ -76,7 +76,7 @@ test('legacy tooling remains a required CI and release step', () => {
   assert.match(release, /^set -euo pipefail$/m);
   assert.match(release, /scripts\/check-repository-hygiene.sh\nscripts\/check-legacy-tooling.sh\nswift build/);
 });
-for (const failure of [false, true]) test(`legacy runner ${failure ? 'propagates failure immediately' : 'retains all 65 invocations'}`, () => {
+for (const failure of [false, true]) test(`legacy runner ${failure ? 'propagates failure immediately' : 'retains all 63 invocations'}`, () => {
   const dir = mkdtempSync(join(tmpdir(), 'legacy-contracts-'));
   try {
     const log = join(dir, 'calls');
@@ -88,8 +88,8 @@ for (const failure of [false, true]) test(`legacy runner ${failure ? 'propagates
       {encoding: 'utf8', env});
     assert.equal(result.status, failure ? 42 : 0, result.stderr);
     const calls = readFileSync(log, 'utf8').trim().split('\n');
-    assert.equal(calls.length, failure ? 1 : 65);
-    assert.ok(calls.includes('scripts/ui_test_scope.py --validate-catalog'));
+    assert.equal(calls.length, failure ? 1 : 63);
+    assert.ok(calls.includes('-m unittest Tests.Tooling.test_collect_field_evidence'));
     if (!failure) assert.ok(calls.includes('-m unittest Tests.Tooling.test_meeting_detail_performance'));
   } finally { rmSync(dir, {recursive: true, force: true}); }
 });
@@ -112,6 +112,7 @@ test('legacy runner stops parallel dispatch on failure and validates worker boun
 });
 test('hygiene runs the dictation ratchet and its tests', () => {
   assert.match(hygiene, /^node --test .*scripts\/dictation_ratchet\.test\.mjs$/m);
+  assert.match(hygiene, /^node scripts\/ui_test_scope\.mjs --validate-catalog \|\| failures=1$/m);
   const passed = fixture();
   assert.match(passed.stderr, /ratchet-ran/);
 });
