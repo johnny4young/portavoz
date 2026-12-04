@@ -47,7 +47,6 @@
     "Tests/PortavozUITests/LegacyDictationUITests.swift": 22,
     "Tests/PortavozUITests/SettingsTransferUITests.swift": 3,
     "Tests/Tooling/test_release_notes.py": 4,
-    "Tests/Tooling/test_ui_host.py": 5,
     "Tests/Tooling/test_ui_test_scope.py": 17,
     "docs/ARCHITECTURE.md": 32,
     "docs/GAPS.md": 18,

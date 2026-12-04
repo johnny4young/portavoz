@@ -67,7 +67,7 @@ set -e
 swift_test_status="${pipeline_status[0]}"
 tee_status="${pipeline_status[1]}"
 if [[ "$swift_test_status" -ne 0 ]]; then
-  python3 scripts/swift_test_failure_summary.py "$SWIFT_TEST_LOG" || true
+  node scripts/swift_test_failure_summary.mjs "$SWIFT_TEST_LOG" || true
   exit "$swift_test_status"
 fi
 if [[ "$tee_status" -ne 0 ]]; then

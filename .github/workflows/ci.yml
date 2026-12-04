@@ -74,6 +74,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
 
       # Full policy/unit ownership stays in repository-hygiene. This job
       # performs only the prerequisite needed to select this exact head.
@@ -88,7 +93,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 scripts/swift_test_scope.py --base "$BASE_SHA" --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+        run: node scripts/swift_test_scope.mjs --base "$BASE_SHA" --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
       # A dependency can break the iOS compile with no change to this repository's sources.
       - name: Select the iOS lane
@@ -438,7 +443,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           ATTEMPT: ${{ github.run_attempt }}
         run: |
-          python3 scripts/ui_test_lane_receipt.py \
+          node scripts/ui_test_lane_receipt.mjs \
             --locale "$LOCALE" --results dist/ui-test-results --sha "$HEAD_SHA" --attempt "$ATTEMPT" \
             --toolchain "$(xcodebuild -version | tr '\n' ' ')" --outcome "$OUTCOME" \
             --tests "$SELECTED" --deferred "$DEFERRED" --cut "$CUT" --scope-unknown "$SCOPE_UNKNOWN" \
@@ -448,7 +453,7 @@ jobs:
         if: always()
         env:
           LOCALE: en
-        run: python3 scripts/pr_screenshots.py --result "dist/ui-test-results/$LOCALE.xcresult" --output dist/pr-screenshots
+        run: node scripts/pr_screenshots.mjs --result "dist/ui-test-results/$LOCALE.xcresult" --output dist/pr-screenshots
 
       - name: Publish PR screenshots
         if: always()
