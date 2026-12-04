@@ -42,6 +42,7 @@ extension AppServices {
         try? await store.save(seedSegments)
         await seedVoiceMatchSpeechIfRequested(meetingID: meeting.id, speakerID: ana.id)
         await seedExtraVoicesIfRequested(meetingID: meeting.id)
+        await seedKnownSpeakerNamesIfRequested(before: meeting.startedAt)
         await seedSummaryIfRequested(
             meetingID: meeting.id,
             ownerID: ana.id,
@@ -109,6 +110,16 @@ extension AppServices {
         }
         try? await store.save(speakers)
         try? await store.save(segments)
+    }
+
+    /// An earlier meeting whose voice carries a name the rename sheet offers.
+    private func seedKnownSpeakerNamesIfRequested(before date: Date) async {
+        guard ProcessInfo.processInfo.arguments.contains("-seed-known-speaker-names") else { return }
+        let earlier = Meeting(
+            title: "Planning", startedAt: date.addingTimeInterval(-86_400),
+            endedAt: date.addingTimeInterval(-84_600), language: "es")
+        try? await store.save(earlier)
+        try? await store.save([Speaker(meetingID: earlier.id, label: "S1", displayName: "Alejandro Gonzalez")])
     }
 
     /// Enough remote speech for the voice auto-assign bar.

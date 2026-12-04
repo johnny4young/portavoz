@@ -24436,3 +24436,22 @@ regeneration.
 larger half and a merged one keeps neither, so those still ask. A person forgotten
 during review keeps the name and loses the link. Refine apply can wait on the naming
 pass's budgets when unnamed voices remain.
+
+## D699 — Naming a voice picks from known names, and clicking it names it
+
+**Context:** The rename alert took free text only. People typed the same names
+again in each meeting, and a typo left two spellings that later read as two
+people. Clicking a voice's name stepped through its turns, while the user
+expected it to rename the voice.
+
+**Decision:** A sheet replaces the alert. It lists known names, filtered as you type,
+and offers "Did you mean…?" for a typo within one or two edits of a known name. The
+list comes from calendar invitees, the cast before a Refine, remembered voices,
+confirmed people and recent meetings (`ListSpeakerNameCandidates`). Clicking a
+voice's name opens the sheet; clicking its turn strip plays the turn under the click.
+Today's popover merges its candidates through the same helper.
+
+**Consequences:** Saving still uses the existing rename path and its refusals. The
+sheet reads up to 200 recent names per presentation, a single grouped query over
+live speakers. Stepping through turns from the name remains a VoiceOver action, not
+a click.

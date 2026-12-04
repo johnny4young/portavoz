@@ -49,7 +49,8 @@
     "Sources/portavoz-app/MeetingMarginNotesView.swift",
     "Sources/portavoz-app/MeetingDetailPeopleSection.swift",
     "Sources/portavoz-app/CommitmentReviewLaterMenu.swift",
-    "Sources/portavoz-app/AutomaticSpeakerNamePresentation.swift"
+    "Sources/portavoz-app/AutomaticSpeakerNamePresentation.swift",
+    "Sources/portavoz-app/SpeakerRenameSheet.swift"
   ],
   "interactionSignals": [
     {
@@ -61,19 +62,19 @@
     {
       "path": "Sources/portavoz-app/AutoSelectTextField.swift",
       "category": "control",
-      "source": "private let parent: AutoSelectTextField",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/AutoSelectTextField.swift",
-      "category": "control",
       "source": "struct AutoSelectTextField: NSViewRepresentable {",
       "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/AutoSelectTextField.swift",
+      "category": "control",
+      "source": "var parent: AutoSelectTextField",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/AutoSelectTextField.swift",
       "category": "identifier",
-      "source": "field.setAccessibilityIdentifier(\"meeting-rename-field\")",
+      "source": "field.setAccessibilityIdentifier(identifier)",
       "occurrences": 1
     },
     {
@@ -1147,12 +1148,6 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
       "category": "presentation",
-      "source": "flow.alert = nil",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
-      "category": "presentation",
       "source": "flow.sheet = nil",
       "occurrences": 1
     },
@@ -1196,7 +1191,7 @@
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "control",
       "source": "Button(\"Cancel\", role: .cancel) {}",
-      "occurrences": 3
+      "occurrences": 2
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
@@ -1243,12 +1238,6 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "control",
-      "source": "Button(\"Save\") {",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
-      "category": "control",
       "source": "Button(\"Save\") { actions.renameMeeting(flow.renameMeetingTitle) }",
       "occurrences": 1
     },
@@ -1268,12 +1257,6 @@
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "control",
       "source": "Button(personCandidateLabel(person, index: index)) {",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
-      "category": "control",
-      "source": "TextField(",
       "occurrences": 1
     },
     {
@@ -1334,18 +1317,6 @@
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"person-link-existing-\\(index)\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"speaker-name-field\")",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
-      "category": "identifier",
-      "source": ".accessibilityIdentifier(\"speaker-rename-save\")",
       "occurrences": 1
     },
     {
@@ -1423,6 +1394,12 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "presentation",
+      "source": "cancel: { flow.sheet = nil })",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
+      "category": "presentation",
       "source": "dismiss: { flow.sheet = nil })",
       "occurrences": 1
     },
@@ -1430,7 +1407,7 @@
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "presentation",
       "source": "flow.sheet = nil",
-      "occurrences": 4
+      "occurrences": 5
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
@@ -1730,6 +1707,12 @@
       "path": "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-refine-review\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"refine-review-named-voices\")",
       "occurrences": 1
     },
     {
@@ -3065,6 +3048,114 @@
       "occurrences": 1
     },
     {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "control",
+      "source": "AutoSelectTextField(",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "control",
+      "source": "Button {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "control",
+      "source": "Button(\"Cancel\", action: cancel)",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "control",
+      "source": "Button(\"Save\", action: { save(text) })",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "control",
+      "source": "Button(action: listen) {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "control",
+      "source": "return Button {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"speaker-name-candidate-\\(index)\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"speaker-name-candidates\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"speaker-name-did-you-mean\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"speaker-rename-cancel\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"speaker-rename-listen\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"speaker-rename-save\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"speaker-rename-sheet\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "keyboard",
+      "source": ".keyboardShortcut(.cancelAction)",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "state",
+      "source": "@State private var candidates: [SpeakerNameCandidate] = []",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "state",
+      "source": "@State private var edited = false",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "state",
+      "source": "@State private var highlighted: Int?",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+      "category": "state",
+      "source": "@State private var text: String",
+      "occurrences": 1
+    },
+    {
       "path": "Sources/portavoz-app/SummaryClaimFeedbackView.swift",
       "category": "control",
       "source": "Button(\"Cancel\", role: .cancel) { dismiss() }",
@@ -4052,6 +4143,10 @@
         {
           "path": "Sources/portavoz-app/MeetingDetailPeopleSection.swift",
           "anchor": "\"person-remember-offer\""
+        },
+        {
+          "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
+          "anchor": "\"speaker-name-did-you-mean\""
         }
       ],
       "screenshots": [

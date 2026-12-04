@@ -12,6 +12,7 @@ struct MeetingVoicesPlayback: Equatable {
 
 struct MeetingVoicesTableActions {
     let stepThroughTurns: @MainActor (MeetingVoiceTable.Row) -> Void
+    let playTurn: @MainActor (MeetingVoiceTable.Row, TimeInterval) -> Void
     let toggleOnly: @MainActor (MeetingVoiceTable.Row) -> Void
     let rename: @MainActor (Speaker) -> Void
     let acceptVoiceSuggestion: @MainActor (MeetingVoiceSuggestion) -> Void
@@ -172,7 +173,7 @@ struct MeetingVoicesTable<Trailing: View>: View {
                 nameButton(row, speaker: speaker)
                 shareText(row.voice.share)
                 if !isNarrow { timeText(row.voice.talkSeconds) }
-                VoiceTurnsStrip(turns: row.turns, axis: table.axis(playback: playback?.timeline), tint: row.voice.tint)
+                turnsStrip(row)
                     .frame(minWidth: 48, maxWidth: .infinity)
                     .layoutPriority(-1)
                     .accessibilityIdentifier("voice-turns-\(speaker.label)")
@@ -251,11 +252,21 @@ struct MeetingVoicesTable<Trailing: View>: View {
             .help("Their voiceprints match")
     }
 
+    private func turnsStrip(_ row: MeetingVoiceTable.Row) -> some View {
+        let axis = table.axis(playback: playback?.timeline)
+        return VoiceTurnsStrip(
+            turns: row.turns, axis: axis, tint: row.voice.tint,
+            onTap: { fraction in
+                if let start = row.turn(nearest: fraction, on: axis) { actions.playTurn(row, start) }
+            },
+            onActivate: { actions.stepThroughTurns(row) })
+    }
+
     private func nameButton(_ row: MeetingVoiceTable.Row, speaker: Speaker) -> some View {
         let name = VoiceName.of(speaker)
         let isNamed = row.voice.isMe || row.voice.name != nil
         return Button {
-            actions.stepThroughTurns(row)
+            actions.rename(speaker)
         } label: {
             nameColumn(
                 VoiceDot(tint: row.voice.tint, size: 10, isOpen: !isNamed), name: name,
@@ -263,10 +274,10 @@ struct MeetingVoicesTable<Trailing: View>: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help("Step through their turns · right-click to rename")
+        .help("Name this voice")
         .accessibilityLabel(name)
         .accessibilityValue(VoiceName.linkState(speaker))
-        .accessibilityAction(named: L10n.text("Rename…")) { actions.rename(speaker) }
+        .accessibilityAction(named: L10n.text("Play their next turn")) { actions.stepThroughTurns(row) }
         .accessibilityIdentifier("cast-speaker-\(speaker.label)")
     }
 
@@ -377,9 +388,38 @@ struct VoiceTurnsStrip: View {
     let turns: [ClosedRange<TimeInterval>]
     let axis: MeetingVoiceTable.Axis
     let tint: VoiceCast.Tint
+    /// Where along the strip the user clicked, from 0 to 1; nil draws a passive strip.
+    var onTap: ((Double) -> Void)?
+    var onActivate: (() -> Void)?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        if let onTap {
+            GeometryReader { proxy in
+                strip
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in
+                        guard proxy.size.width > 0 else { return }
+                        onTap(min(1, max(0, location.x / proxy.size.width)))
+                    }
+            }
+            .frame(height: 18)
+            .help("Play the turn you click")
+            .accessibilityElement()
+            .accessibilityLabel(L10n.text("Turns"))
+            .accessibilityValue(turns.count.formatted())
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onActivate?() }
+        } else {
+            strip
+                .accessibilityElement()
+                .accessibilityLabel(L10n.text("Turns"))
+                .accessibilityValue(turns.count.formatted())
+        }
+    }
+
+    private var strip: some View {
         Canvas { context, size in
             context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(PVDesign.line))
             let shading = context.resolve(
@@ -394,9 +434,6 @@ struct VoiceTurnsStrip: View {
         }
         .frame(height: 6)
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-        .accessibilityElement()
-        .accessibilityLabel(L10n.text("Turns"))
-        .accessibilityValue(turns.count.formatted())
     }
 }
 

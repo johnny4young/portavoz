@@ -50,6 +50,24 @@ final class MeetingVoiceTableTests: XCTestCase {
         XCTAssertEqual(table.duration, 120, "the axis stretches to the last turn without a length")
     }
 
+    func testAClickOnTheStripPicksTheTurnDrawnClosestToIt() throws {
+        let marta = Speaker(meetingID: meeting, label: "S1", displayName: "Marta")
+        let luis = Speaker(meetingID: meeting, label: "S2", displayName: "Luis")
+        let segments = [
+            segment(marta.id, 0, 10), segment(luis.id, 20, 30), segment(marta.id, 50, 60),
+            segment(luis.id, 70, 80), segment(marta.id, 90, 100)
+        ]
+        let table = MeetingVoiceTable(
+            cast: VoiceCast(speakers: [marta, luis], lines: segments), lines: segments, meetingLength: 100)
+        let row = try XCTUnwrap(table.rows.first { $0.speakerID == marta.id })
+        let axis = table.axis(playback: nil)
+
+        XCTAssertEqual(row.turn(nearest: 0.55, on: axis), 50, "inside a turn")
+        XCTAssertEqual(row.turn(nearest: 0.3, on: axis), 0, "between turns, the nearer edge wins")
+        XCTAssertEqual(row.turn(nearest: 0.8, on: axis), 90)
+        XCTAssertEqual(row.turn(nearest: 1, on: axis), 90)
+    }
+
     func testRowsShareThePlayersAxisOnceAudioIsPrepared() {
         let marta = Speaker(meetingID: meeting, label: "S1", displayName: "Marta")
         let segments = [segment(marta.id, 0, 10), segment(marta.id, 100, 110)]

@@ -5217,16 +5217,6 @@
         }
       }
     },
-    "Current label: %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Etiqueta actual: %@"
-          }
-        }
-      }
-    },
     "Current question": {
       "localizations": {
         "es": {
@@ -14177,16 +14167,6 @@
         }
       }
     },
-    "Rename speaker": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Renombrar hablante"
-          }
-        }
-      }
-    },
     "Rename…": {
       "localizations": {
         "es": {
@@ -16338,16 +16318,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Permanece en este Mac. Solo se incluye cuando exportas un archivo .portavoz."
-          }
-        }
-      }
-    },
-    "Step through their turns · right-click to rename": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recorre sus turnos · clic derecho para renombrar"
           }
         }
       }
@@ -21276,6 +21246,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Voces con nombre"
+          }
+        }
+      }
+    },
+    "Listen": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchar"
+          }
+        }
+      }
+    },
+    "Play their next turn": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducir su siguiente turno"
+          }
+        }
+      }
+    },
+    "Did you mean %@?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quisiste decir %@?"
+          }
+        }
+      }
+    },
+    "Already names another voice here": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya nombra otra voz aquí"
+          }
+        }
+      }
+    },
+    "Invited to this meeting": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invitado a esta reunión"
+          }
+        }
+      }
+    },
+    "A remembered person": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una persona recordada"
+          }
+        }
+      }
+    },
+    "Named in a recent meeting": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrado en una reunión reciente"
+          }
+        }
+      }
+    },
+    "Name this voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrar esta voz"
+          }
+        }
+      }
+    },
+    "Play the turn you click": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduce el turno donde haces clic"
+          }
+        }
+      }
+    },
+    "Named here before re-transcribing": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrado aquí antes de volver a transcribir"
+          }
+        }
+      }
+    },
+    "A remembered voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una voz recordada"
           }
         }
       }

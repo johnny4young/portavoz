@@ -72,6 +72,17 @@ extension AppServices {
             onReport: SpeakerNamingLog.record)
     }
 
+    /// Names the rename sheet offers. Never prompts for calendar access.
+    func speakerNameCandidates(_ meetingID: MeetingID) async -> [SpeakerNameCandidate] {
+        let remembered = usesTemporaryMeetingStore ? [] : ((try? voiceGallery.voices().map(\.name)) ?? [])
+        let candidates = ListSpeakerNameCandidates(
+            names: store,
+            calendar: automaticNameCandidates,
+            rememberedVoices: { remembered },
+            ownerName: { @MainActor in RecordingController.companionOwnerName() })
+        return (try? await candidates(meetingID)) ?? []
+    }
+
     /// Invitees an automatic step may read: never prompts, never in disposable launches.
     var automaticNameCandidates: any MeetingNameCandidateProviding {
         AppCalendarMeetingNameCandidates(promptsForAccess: false, disabled: usesTemporaryMeetingStore)

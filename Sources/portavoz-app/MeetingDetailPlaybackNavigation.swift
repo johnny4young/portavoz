@@ -70,6 +70,27 @@ final class MeetingDetailPlaybackNavigation {
     ) {
         let from = player?.currentTime ?? voiceStep.flatMap { $0.speaker == row.speakerID ? $0.time : nil }
         guard let start = row.nextTurn(after: from ?? -.infinity) else { return }
+        playTurn(at: start, of: row, content: content, player: player)
+    }
+
+    /// Steps through the turns of a voice from the table's cast or its folded voices.
+    func stepThroughTurns(
+        of speaker: Speaker,
+        in table: MeetingVoiceTable,
+        content: MeetingTranscriptContent,
+        player: MeetingPlaybackSession?
+    ) {
+        guard let row = (table.rows + table.others).first(where: { $0.speakerID == speaker.id }) else { return }
+        stepThroughTurns(of: row, content: content, player: player)
+    }
+
+    /// Plays the voice's turn that starts at `start`, or without audio reveals its line.
+    func playTurn(
+        at start: TimeInterval,
+        of row: MeetingVoiceTable.Row,
+        content: MeetingTranscriptContent,
+        player: MeetingPlaybackSession?
+    ) {
         voiceStep = (row.speakerID, start)
         guard let player else {
             requestSeek(to: start, content: content, player: nil)

@@ -292,6 +292,24 @@ Field request: remember a participant's voice across meetings to autosuggest the
   keeps its own rename actions for now (manual, suggestion and voice paths,
   clearing a name, and the remember-person/voice offers that follow them).
 
+## Known names for naming (D699)
+
+`ListSpeakerNameCandidates` (ApplicationKit) gives the meeting-detail name
+sheet its list, read once per presentation: calendar invitees around the
+meeting's start (read only with an existing grant, never in disposable
+launches), names this meeting's cast carried before a Refine, remembered voices
+(`VoiceGallery` names, none in disposable launches), confirmed people, and up
+to 200 names given to remote voices in other live meetings, most recent
+meeting first. `MeetingStore.storedSpeakerNames(for:recentLimit:)` reads the
+last three in one transaction. `SpeakerNameCandidates.merge` keeps one entry
+per `PersonAliasNormalizer` key from the first source that has it and drops the
+owner. `matching(_:query:limit:)` ranks a typed prefix of the whole name, then
+of a word, then a substring. `closeMatch(for:in:)` returns the known name
+nearest a typed one within one edit, or two for names of eight or more
+characters; it ignores exact folded matches and text under four characters.
+Picking a name still goes through the ordinary rename, so the store's checks
+are unchanged.
+
 ## Naming before the summary (D694)
 
 - **`NameSpeakersBeforeSummary`** (ApplicationKit) runs from

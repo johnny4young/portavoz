@@ -17,6 +17,18 @@ public struct MeetingVoiceTable: Sendable, Equatable {
             let later = turns.first { $0.lowerBound > time + MeetingVoiceTable.stepTolerance }
             return (later ?? turns.first)?.lowerBound
         }
+
+        /// The start of the turn drawn closest to `fraction` of the row's width.
+        public func turn(nearest fraction: Double, on axis: Axis) -> TimeInterval? {
+            turns.min { lhs, rhs in
+                Self.distance(fraction, lhs, axis) < Self.distance(fraction, rhs, axis)
+            }?.lowerBound
+        }
+
+        private static func distance(_ fraction: Double, _ turn: ClosedRange<TimeInterval>, _ axis: Axis) -> Double {
+            let left = axis.fraction(at: turn.lowerBound), right = axis.fraction(at: turn.upperBound)
+            return fraction < left ? left - fraction : max(0, fraction - right)
+        }
     }
 
     /// A seek that lands a frame short of a turn counts as being on it.

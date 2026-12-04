@@ -2077,19 +2077,13 @@ final class MeetingDetailUITests: PortavozUITestCase {
         XCTAssertTrue(rename.waitForExistenceFast(timeout: 5), "a voice row renames from its context menu")
         rename.click()
 
-        // SwiftUI's macOS alert bridge strips a TextField's custom AX
-        // identifier. Scope the query to the alert sheet so we never type
-        // into the library search field behind it.
-        let field = app.sheets.containing(.button, identifier: "speaker-rename-save").textFields.element
+        let field = app.textFields["speaker-name-field"]
         XCTAssertTrue(field.waitForExistenceFast(timeout: 5))
-        field.click()
         typeKey("a", modifierFlags: .command, in: app, modalAnchor: "speaker-rename-save")
         typeText("Ana", in: app, modalAnchor: "speaker-rename-save")
         XCTAssertTrue(field.waitForValue("Ana", timeout: 5))
-        // Commit text editing before activating Save. macOS can present its
-        // native name-completion popover over the alert's buttons; a normal
-        // Tab focus transition ends editing without choosing a suggestion or
-        // changing the host's AutoFill preferences.
+        // Commit text editing before activating Save, so a native name-completion
+        // popover never covers the buttons.
         typeKey(.tab, modifierFlags: [], in: app, modalAnchor: "speaker-rename-save")
         XCTAssertTrue(field.waitForValue("Ana", timeout: 5))
         let save = app.control(withIdentifier: "speaker-rename-save")
