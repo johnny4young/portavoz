@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-node --test scripts/ci_time_*.test.mjs scripts/ci_swift_cache_key.test.mjs scripts/ui_nightly_health.test.mjs scripts/repository_hygiene.test.mjs scripts/mlx_metallib.test.mjs scripts/dictation_ratchet.test.mjs
+node --test scripts/ci_time_*.test.mjs scripts/ci_swift_cache_key.test.mjs scripts/ui_nightly_health.test.mjs scripts/swift_test_scope.test.mjs scripts/swift_test_failure_summary.test.mjs scripts/pr_evidence.test.mjs scripts/ui_test_hosted_seconds.test.mjs scripts/ui_host.test.mjs scripts/run_xctest_pool.test.mjs scripts/repository_hygiene.test.mjs scripts/mlx_metallib.test.mjs scripts/dictation_ratchet.test.mjs
 
 failures=0
 

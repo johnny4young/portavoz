@@ -925,7 +925,7 @@ extension ArchitectureDependencyTests {
         let runner = try Self.contents(
             of: "scripts/run-release-reliability-gates.sh")
         let failureSummary = try Self.contents(
-            of: "scripts/swift_test_failure_summary.py")
+            of: "scripts/swift_test_failure_summary.mjs")
         let correctionScale = try Self.contents(
             of: "Tests/PortavozKitTests/TranscriptCorrectionScaleBenchmarkTests.swift")
         let correctionComposer = try Self.contents(
@@ -984,7 +984,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(runner.contains("mktemp -d"))
         XCTAssertTrue(runner.contains("swift test 2>&1 | tee"))
         XCTAssertTrue(runner.contains(#"pipeline_status=("${PIPESTATUS[@]}")"#))
-        XCTAssertTrue(runner.contains("swift_test_failure_summary.py"))
+        XCTAssertTrue(runner.contains("swift_test_failure_summary.mjs"))
         XCTAssertFalse(runner.contains("swift test --xunit-output"))
         XCTAssertTrue(runner.contains(
             "PORTAVOZ_CORRECTION_COMPOSITION_RUNS=20"))
@@ -1056,7 +1056,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(hygiene.contains(
             "Tests.Tooling.test_source_integration_qualification"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_swift_test_failure_summary"))
+            "scripts/swift_test_failure_summary.test.mjs"))
         XCTAssertTrue(hygiene.contains(
             "bash -n scripts/run-release-reliability-gates.sh"))
         XCTAssertTrue(hygiene.contains(

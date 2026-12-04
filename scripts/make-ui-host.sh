@@ -20,7 +20,7 @@ cp -R "$bin_dir/Portavoz_IntelligenceKit.bundle" "$app/Contents/Resources/"
 cp -R Resources/Fonts/Fraunces "$app/Contents/Resources/"
 python3 scripts/export-localizations.py "$app/Contents/Resources"
 scripts/build-appintents-metadata.sh "$app/Contents/Resources" debug
-python3 scripts/ui_host.py info-plist "$app/Contents/Info.plist"
+node scripts/ui_host.mjs info-plist "$app/Contents/Info.plist"
 
 chmod -R u+rwX,go+rX,go-w "$app"
 codesign --force --deep --sign - "$app/Contents/Frameworks/Sparkle.framework"

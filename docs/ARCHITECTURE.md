@@ -5523,7 +5523,7 @@ an unchanged retry part of release proof. `run-release-reliability-gates.sh`
 streams the full `swift test` output through one owner-only log in an
 owner-only temporary directory, preserves the Swift process status from Bash's
 pipeline status, and deletes the log after success, failure, or interruption.
-On failure, `swift_test_failure_summary.py` reads at most 16 MiB and emits only
+On failure, `swift_test_failure_summary.mjs` reads at most 16 MiB and emits only
 stable, deduplicated XCTest identifiers such as
 `PortavozKitTests.ExampleTests/testFailure`; the final summary never repeats
 assertion messages, source paths, transcripts, prompts, or generated text. A
@@ -5730,7 +5730,7 @@ Testing suites in one process. The run fails unless the executed XCTest total
 equals the listed total. A targeted run (`--filter`, `--skip`) keeps plain
 `swift test`, and cancelling the launcher stops its whole process group. On a
 pull request whose diff touches only documentation, the website, CI configuration
-or tooling, `scripts/swift_test_scope.py` narrows the pooled run to the Swift test
+or tooling, `scripts/swift_test_scope.mjs` narrows the pooled run to the Swift test
 classes whose sources locate the checkout (`PORTAVOZ_SWIFT_TEST_SCOPE`); any
 other diff, the files that build or run the suite, every `main` push and an
 unreadable diff run the complete suite. Only a pull request replaces its older CI
