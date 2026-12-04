@@ -100,9 +100,15 @@ jobs:
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+
       - name: Identify compatible Swift build state
         id: swift_cache_key
-        run: python3 scripts/ci_swift_cache_key.py --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+        run: node scripts/ci_swift_cache_key.mjs --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Clean build and complete test suite
         env:
@@ -239,6 +245,11 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
       - name: Report an unverified night
         env:
           GH_TOKEN: ${{ github.token }}
@@ -247,4 +258,4 @@ jobs:
           REF: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: python3 scripts/ui_nightly_health.py alert --needs "$NEEDS" --ref "$REF" --sha "$SHA" --run-url "$RUN_URL"
+        run: node scripts/ui_nightly_health.mjs alert --needs "$NEEDS" --ref "$REF" --sha "$SHA" --run-url "$RUN_URL"

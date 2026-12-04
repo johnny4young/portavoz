@@ -171,11 +171,9 @@ python3 -m unittest Tests.Tooling.test_production_sync_qualification_packaging
 python3 -m unittest Tests.Tooling.test_assistive_technology_qualification
 python3 -m unittest Tests.Tooling.test_swift_test_failure_summary
 python3 -m unittest Tests.Tooling.test_ci_workflow
-python3 -m unittest Tests.Tooling.test_ci_swift_cache
 python3 -m unittest Tests.Tooling.test_ci_time_report
 python3 -m unittest Tests.Tooling.test_ci_swift_source_stamps
 python3 -m unittest Tests.Tooling.test_ios_portability
-python3 -m unittest Tests.Tooling.test_ui_nightly_health
 python3 -m unittest Tests.Tooling.test_pr_evidence
 python3 -m unittest Tests.Tooling.test_swift_test_scope
 python3 -m unittest Tests.Tooling.test_ui_test_ci_gate

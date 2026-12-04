@@ -767,7 +767,7 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertNotIn("pull_request", triggers)
         self.assertIn("  actions: read\n", watch)
         self.assertIn("  issues: write\n", watch)
-        self.assertIn("scripts/ui_nightly_health.py freshness", watch)
+        self.assertIn("scripts/ui_nightly_health.mjs freshness", watch)
 
     def test_a_red_push_run_reaches_its_alert(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
@@ -780,7 +780,7 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertIn("if: always() && github.event_name == 'push'\n", alert)
         self.assertIn("NEEDS: ${{ toJSON(needs) }}\n", alert)
         self.assertIn("RUN_NUMBER: ${{ github.run_number }}\n", alert)
-        self.assertIn("scripts/ui_nightly_health.py push-alert", alert)
+        self.assertIn("scripts/ui_nightly_health.mjs push-alert", alert)
         self.assertIn("OWNER: ${{ github.repository_owner }}\n", alert)
         self.assertIn('--assignee "$OWNER"', alert)
         # Only the alert may write.
@@ -794,7 +794,7 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         watch = (ROOT / ".github/workflows/ui-nightly-watch.yml").read_text(encoding="utf-8")
 
         job = watch.split("\n  ci-push:\n", 1)[1]
-        self.assertIn("scripts/ui_nightly_health.py push-watch", job)
+        self.assertIn("scripts/ui_nightly_health.mjs push-watch", job)
         self.assertIn("OWNER: ${{ github.repository_owner }}\n", job)
         self.assertIn('--assignee "$OWNER"', job)
         self.assertNotIn("continue-on-error", watch)

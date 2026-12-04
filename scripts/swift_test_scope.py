@@ -26,7 +26,7 @@ APP_ONLY_PREFIXES = ("Sources/portavoz-app/", "Tests/PortavozAppTests/")
 RUNS_THE_SUITE = frozenset({
     ".github/workflows/ci.yml",
     "scripts/apuntador_web_fixture.py",
-    "scripts/ci_swift_cache_key.py",
+    "scripts/ci_swift_cache_key.mjs",
     "scripts/ci_swift_source_stamps.py",
     "scripts/run-swift-tests.sh",
     "scripts/run_xctest_pool.py",

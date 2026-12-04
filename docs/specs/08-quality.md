@@ -260,7 +260,7 @@ sequential destination compiles and cannot claim runtime/device behavior. It
 runs on every `main` push and manual run, and on a pull request only when it changes
 `Package.swift` or `Package.resolved` (D633).
 
-A push run on `main` ends with an `alert` job (`scripts/ui_nightly_health.py push-alert`). It
+A push run on `main` ends with an `alert` job (`scripts/ui_nightly_health.mjs push-alert`). It
 needs `repository-hygiene`, `lint`, `build-and-test` and `ios-portability`, the same four jobs as
 the release contract, and treats anything but success in one of them as red. Red opens the one
 issue titled `CI on main is red`, assigned to the repository owner, or comments on it; green closes it. A run writes nothing once a
@@ -399,10 +399,12 @@ no existing check or threshold is removed.
 ### Compatible Swift build reuse, not test-result reuse (D557, D596, D618)
 
 The current-SDK job restores only `.build` with commit-pinned
-`actions/cache` restore/save actions. `scripts/ci_swift_cache_key.py` binds each
+`actions/cache` restore/save actions. `scripts/ci_swift_cache_key.mjs` binds each
 seed's identity prefix to its lane, the versioned build contract with its exact
 compiler flags, absolute workspace and developer paths, CPU architecture, macOS
-version/build, runner image/version, Xcode and Swift build and macOS SDK path/build.
+version/build, runner OS (`ImageOS`), Xcode and Swift build and macOS SDK path/build
+(omitting `ImageVersion` so runner image patch rollouts with identical OS/Xcode/Swift/SDK
+share one seed family, D695).
 Editing a workflow or script no longer changes it; a Tooling test ties the contract's
 flags to every workflow that compiles. `Package.swift` and `Package.resolved` form a
 second level. Unknown lanes, missing inputs, failed/empty tool reads and timeouts fail
@@ -467,7 +469,7 @@ result bundles and release products are outside the cached path. Checked-in
 build resources, including the bundled classifier, remain part of `.build`.
 The ordinary unprivileged Swift test build is not an artifact suitable for release.
 
-`Tests/Tooling/test_ci_swift_cache.py` exercises each identity input, lane/host
+`scripts/ci_swift_cache_key.test.mjs` exercises each identity input, lane/host
 separation, malformed or unavailable tool identity, exact CLI output, the
 per-commit key under one prefix and malformed commits, missing lockfiles,
 unconditional test ownership, restore order and main-only seeding policy,
@@ -3037,7 +3039,7 @@ each shard with the pull-request gate, fails any shard whose result is not
 verified evidence, and runs the interruption controls and the clean build with the
 complete Swift suite, holding at most three macOS runners at once. It fires off-peak at 03:23 UTC. Its `alert` job opens or
 updates one issue when any needed job ended as anything but success, cancelled
-included. `ui-nightly-watch.yml` runs on every `main` push, on its own schedule
+included, and closes it automatically once a `main` run passes (D695). `ui-nightly-watch.yml` runs on every `main` push, on its own schedule
 and by dispatch, because a schedule that never fires cannot report itself: it
 keeps one issue open while the newest verified run on `main` is older than 48
 hours and closes it once fresh evidence returns. Only a scheduled or dispatched

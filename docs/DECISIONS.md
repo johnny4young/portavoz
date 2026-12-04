@@ -24335,3 +24335,31 @@ read: a renamed, relabeled or removed speaker drops its Undo or suggestion.
 Opening an older meeting with unnamed voices and nothing stored runs the
 no-model voice and calendar step once, as chips only. This supersedes D611's
 open-time automatic naming; voice matches on an opened meeting are now chips.
+
+## D695 — Drop `ImageVersion` from Swift cache keys, auto-close green nightly alerts, and migrate both scripts to Node
+
+**Context:** During a `macos-26-arm64` runner image rollout (`20261123.0526.1` and
+`20261130.0538.1` running simultaneously with identical macOS 26.7.2, Xcode 26.6, Swift,
+and SDK builds), hashing `ImageVersion` split the Swift build cache into two competing
+families: pull requests hitting the newer image missed cold (8 min compile), subsequent
+runs alternated between fresh and stale seeds across the two families, and duplicating
+~2 GB seeds accelerated 10 GB cache eviction, pushing CI execution p95 over the 10-minute
+SLO. Separately, `ui_nightly_health.py alert` never closed `Nightly UI is not verified`
+after a subsequent green `main` run, leaving stale failure issues open. Both scripts are
+pure standard-library tooling with no Python-specific dependencies (D637).
+
+**Decision:** Migrate `ci_swift_cache_key` and `ui_nightly_health` (with full behavioral
+test suites) from Python to Node.js ESM (`scripts/ci_swift_cache_key.mjs`,
+`scripts/ui_nightly_health.mjs`) executed under `.nvmrc` Node LTS and gated in
+`scripts/check-repository-hygiene.sh`. Remove `runnerImageVersion` from the Swift cache
+identity (bump identity schema to `3`) while keeping `sw_vers`, `xcodebuild -version`,
+`xcrun swift --version`, SDK path/build, `ImageOS`, workspace, developer path,
+architecture, and compiler flags pinned. Teach `ui_nightly_health.mjs alert` to close an
+open `Nightly UI is not verified` issue automatically when a `main` run succeeds.
+
+**Consequences:** Runner image patch rollouts with unchanged OS/Xcode/Swift/SDK share one
+cache family and cut cache storage pressure in half, updating D618's `ImageVersion`
+retention; any real OS, Xcode, Swift, or SDK change still invalidates the key. Green
+nightly runs on `main` close their own alert issue like `freshness` and `push-alert`
+already do (updating D615), while manual branch dispatches cannot close `main`'s issue.
+Two legacy Python suites leave `scripts/check-legacy-tooling.sh` (77 → 75).
