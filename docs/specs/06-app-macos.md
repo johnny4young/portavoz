@@ -235,8 +235,15 @@ File-write and process maintenance helpers (`SupportDiagnosticsSection`,
 `CommandLineToolModel`, `LifecycleMeetingSyncClient`, and `MeetingPlayer`) also
 perform disk I/O off `@MainActor`.
 Meeting Detail supports review-first issue creation for both GitHub and Linear
-(`LinearIssueCreateSkill`), and Settings › Your data includes opt-in automatic
-Markdown vault sync (`MarkdownVaultAutoSyncModel`) for Obsidian/Logseq folders.
+(`LinearIssueCreateSkill`), persisting each confirmed link in `exportedIssueLink`
+for closed-loop follow-up. Commitment Radar renders cached remote issue status
+badges with an explicit on-demand **Check issue status** control
+(`radar-check-issue-status`, never auto-polling, receipted in `dataEgressEvent`)
+and offers one-click local completion when an issue closes remotely, while
+Pre-Meeting Briefs surface open, overdue, and recently closed tracked follow-ups
+with jumps to their exact transcript moment. Settings › Your data includes opt-in
+automatic Markdown vault sync (`MarkdownVaultAutoSyncModel`) for Obsidian/Logseq
+folders.
 
 The database-unavailable view is one bilingual, keyboard-accessible SwiftUI
 surface available on every supported macOS version. Its stable

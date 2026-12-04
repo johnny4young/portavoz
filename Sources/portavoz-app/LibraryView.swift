@@ -18,6 +18,7 @@ struct LibraryView: View {
     let recordingStartedAt: Date?
     let onReturnToRecording: () -> Void
     let onOpenSearchHit: (LibrarySearchHit) -> Void
+    let onOpenMeeting: (MeetingID, TimeInterval?) -> Void
     /// Opens Settings on Data & privacy, where the activity log lives.
     let onOpenActivity: () -> Void
 
@@ -176,7 +177,10 @@ struct LibraryView: View {
             set: { if !$0 { perform(.dismissBrief) } }
         )) {
             if let brief = state.brief {
-                MeetingBriefView(brief: brief, route: $route)
+                MeetingBriefView(
+                    brief: brief,
+                    route: $route,
+                    onOpenMeetingMoment: onOpenMeeting)
             }
         }
         .sheet(isPresented: $showsImportQueue) {

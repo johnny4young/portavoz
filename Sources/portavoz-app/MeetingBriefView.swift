@@ -6,13 +6,15 @@ import SwiftUI
 struct MeetingBriefView: View {
     let brief: MeetingBrief
     @Binding var route: Route?
+    var onOpenMeetingMoment: ((MeetingID, TimeInterval?) -> Void)?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             MeetingBriefArtifactView(
                 brief: brief,
-                openMeeting: openMeeting)
+                openMeeting: openMeeting,
+                openMeetingMoment: openMeetingMoment)
             HStack {
                 Spacer()
                 Button("Close") { dismiss() }
@@ -35,5 +37,14 @@ struct MeetingBriefView: View {
     private func openMeeting(_ meetingID: MeetingID) {
         dismiss()
         route = .meeting(meetingID)
+    }
+
+    private func openMeetingMoment(_ meetingID: MeetingID, at timestamp: TimeInterval?) {
+        dismiss()
+        if let onOpenMeetingMoment {
+            onOpenMeetingMoment(meetingID, timestamp)
+        } else {
+            route = .meeting(meetingID)
+        }
     }
 }

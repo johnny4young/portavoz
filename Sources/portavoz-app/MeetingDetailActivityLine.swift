@@ -239,6 +239,8 @@ struct MeetingDetailActivityLine: View {
         case .publishGitHubGist: L10n.text("Meeting export")
         case .createGitHubIssue: L10n.text("GitHub action item")
         case .createLinearIssue: L10n.text("Linear action item")
+        case .checkGitHubIssueStatus: L10n.text("GitHub issue status check")
+        case .checkLinearIssueStatus: L10n.text("Linear issue status check")
         case .dictationPolish: L10n.text("Dictation polish text")
         }
     }

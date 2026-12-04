@@ -26,6 +26,7 @@ struct CommitmentRadarView: View {
                 if state.mode == .confirmed {
                     appEntityFocusBanner
                     filters
+                    issueStatusFeedbackBanner
                     confirmedContent
                 } else if state.mode == .review {
                     if showsDueBoard {
@@ -219,6 +220,8 @@ private extension CommitmentRadarView {
             dueMenu
             activityMenu
             groupingMenu
+            Spacer()
+            checkIssueStatusButton
         }
         .padding(14)
         .pvCardSurface(cornerRadius: PVDesign.radiusCard)
@@ -423,6 +426,8 @@ private extension CommitmentRadarView {
                     ? L10n.text("1 change") : L10n.format("%d changes", item.historyCount))
             }
             .font(.caption)
+
+            exportedIssuesRow(item)
 
             radarActions(item)
 

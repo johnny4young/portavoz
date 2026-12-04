@@ -86,6 +86,7 @@ struct ContentView: View {
                     route = .recording(nil)
                 },
                 onOpenSearchHit: { hit in openMeeting(hit.meetingID, at: hit.startTime) },
+                onOpenMeeting: openMeeting,
                 onOpenActivity: {
                     services.pendingSettingsCategory = .data
                     openSettings()
