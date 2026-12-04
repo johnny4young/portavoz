@@ -1516,9 +1516,12 @@ rejects a stale revision with `StorageError.staleRefineDraft`, tombstones the
 old live cast/transcript, optionally inserts one validated successful
 transcript run, inserts the accepted children with that run link, replaces
 language including `nil`, increments `transcriptRevision`, and updates the aggregate
-timestamp. The same transaction writes the `speakerNamingPending` marker for the
-new revision, and inserts a carried name without its person link when that
-person was deleted while the draft was under review (D698). Immutable summaries
+timestamp. Before the tombstone, the same transaction carries names from the
+live cast and its corrected reading to unnamed draft voices and moves the
+applied proposal of a carried automatic name to the new voice (D701). It writes
+the `speakerNamingPending` marker for the new revision, and inserts a carried
+name without its person link when that person was deleted while the draft was
+under review (D698). Immutable summaries
 are untouched. Validation, a stale draft, or
 an injected child failure leaves language, cast, transcript, revision,
 generation history, and summary history unchanged. A linked run must match the

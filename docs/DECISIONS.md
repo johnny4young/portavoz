@@ -24479,3 +24479,26 @@ Wave 3 retires it, and retire the five Python test suites from
 `scripts/run-ui-tests.sh`, and the PR/nightly UI classifiers execute on `.nvmrc` Node LTS
 with zero Python dependencies, while `ui_test_catalog.py`, `ui_test_scope.py`, and
 `ui_test_fit.py` remain queued for Wave 1B-2.
+
+## D701 — Refine carries names at apply, from the corrected live cast
+
+**Context:** D698 carried names into the draft when Refine finished, from the raw
+segment attribution of that moment. A rename made while Refine ran or the draft was
+under review was lost (renames do not bump `transcriptRevision`, so the stale-draft
+fence passes). Merged voices and moved lines were ignored. An automatic name was copied
+as if confirmed while its applied proposal stayed keyed to the tombstoned speaker,
+so its Undo disappeared.
+
+**Decision:** The refined-cast transaction runs the D698 rule itself, against the cast
+and the corrected reading (`readableRows`) as they stand inside that transaction, and
+fills only draft voices that are still unnamed. The draft keeps the new voices unnamed
+and stores a forecast `namedSpeakerCount` for the review sheet. An applied proposal
+whose name the old voice still shows moves to the voice that inherits it, with the new
+label, so Undo keeps working. `ApplyRefinedMeeting` reads the installed cast and always
+runs the naming pass, which settles the pending marker without a progress step when
+every voice kept a name.
+
+**Consequences:** The review sheet's named count can differ from the result when the
+cast changes during review. The rule and its thresholds are unchanged, and now live in
+`PortavozCore` so StorageKit can run them.
+

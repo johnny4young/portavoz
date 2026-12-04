@@ -61,7 +61,7 @@ public struct ApplyRefinedMeeting: ApplicationUseCase {
     private let naming: (any PostCaptureSpeakerNaming)?
     private let reader: (any PersistedMeetingRefineReading)?
 
-    /// With `naming`, voices the draft did not carry a name to get the same
+    /// With `naming`, voices the install did not carry a name to get the same
     /// pass a new diarization gets, before the companion and summary read them.
     public init(
         store: any RefineMeetingStore,
@@ -98,13 +98,21 @@ public struct ApplyRefinedMeeting: ApplicationUseCase {
             speakers: speakers)
     }
 
+    /// Runs even when every voice kept a name, so the pass settles the marker the install left.
     private func nameUnnamedVoices(_ request: ApplyRefinedMeetingRequest) async -> [Speaker] {
-        let unnamed = request.draft.speakers.contains { !$0.isMe && $0.displayName == nil }
-        guard unnamed, let naming, let reader else { return request.draft.speakers }
-        await request.progress(.namingSpeakers)
+        let installed = await installedSpeakers(request)
+        guard let naming else { return installed }
+        let unnamed = installed.contains { !$0.isMe && $0.displayName == nil }
+        if unnamed { await request.progress(.namingSpeakers) }
         await naming.nameSpeakersBeforeSummary(request.meetingID)
-        let detail = try? await reader.persistedMeetingDetail(request.meetingID)
-        return detail?.speakers ?? request.draft.speakers
+        return unnamed ? await installedSpeakers(request) : installed
+    }
+
+    private func installedSpeakers(_ request: ApplyRefinedMeetingRequest) async -> [Speaker] {
+        guard let reader, let detail = try? await reader.persistedMeetingDetail(request.meetingID) else {
+            return request.draft.speakers
+        }
+        return detail.speakers
     }
 
     private func refreshCompanionIfAvailable(
