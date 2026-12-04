@@ -279,9 +279,9 @@ and `gate` does not need it, so it adds no required check (D634).
 
 Each UI lane keeps a small `<locale>-lane.json` on every run: head, attempt,
 toolchain, outcome, the selected, deferred and executed cases with their results and
-times, and any selected case that did not run. `scripts/ui_test_lane_receipt.py`
+times, and any selected case that did not run. `scripts/ui_test_lane_receipt.mjs`
 writes it and it never changes the lane's outcome. The large result bundle is kept
-unless the lane passed and every selected case ran. `scripts/pr_screenshots.py` copies attachments named `pr-*`,
+unless the lane passed and every selected case ran. `scripts/pr_screenshots.mjs` copies attachments named `pr-*`,
 at most six, into a `pr-screenshots-<run>` artifact, and `scripts/pr-evidence.sh <pr>
 <run>` downloads them to look at, and `--publish` pushes them to the orphan `pr-evidence`
 branch and prints the markdown for the description. Screenshots come only from temporary stores and synthetic fixtures (D617).
@@ -576,7 +576,7 @@ late build runs the canaries alone and never cuts one. When even they cannot end
 14-minute timeout (`UI_JOB_CEILING_MINUTES`, D641) less teardown, the fit fails with a
 `ui-late-build` error instead of letting the timeout kill a test; a manual `full_ui` run passes its
 90 minutes. Canaries over a nominal 300 seconds fail the selection, and `--budget` dry-runs that figure. `docs/evidence/ui-test-hosted-seconds.json` comes from
-`scripts/ui_test_hosted_seconds.py` over nightly logs; a case without one counts at its ceiling. `scripts/ui_host.py` makes this lane
+`scripts/ui_test_hosted_seconds.mjs` over nightly logs; a case without one counts at its ceiling. `scripts/ui_host.mjs` makes this lane
 capture screenshots instead of video (D625); nightly and local project runs keep their video. A local `make test-ui-changed`
 does not cut. `testCleanStopReachesAReadyMeetingWithItsTranscriptAndPlayer` proves a
 clean Stop through the production Stop and post-capture adapters, with a disposable
@@ -588,13 +588,13 @@ affected. One job restores the `build-and-test` seed read-only, runs
 `scripts/build-ui-host-products.sh` and then `test-without-building`, and one Linux classifier
 gates on its receipts (D496, D622). That script builds `portavoz-app` with SwiftPM under the seed's
 flags, builds the runner from `project-ui-runner.yml`, which has no app target and no package, and
-wraps the app through `scripts/make-ui-host.sh`. `scripts/ui_host.py` writes the host's plist from
+wraps the app through `scripts/make-ui-host.sh`. `scripts/ui_host.mjs` writes the host's plist from
 `project.yml` and sets it as the `UITargetAppPath` of the `xctestrun`. The host keeps the
 disposable bundle identifier, URL type, exported file type, localizations, App Intents
 metadata and ad-hoc local entitlements, and has no updater keys, document claim, CLI link or
 metallib. A failed lane uploads the host's crash reports with its result bundle. Nightly and
 `make test-ui-release` still build the full `project.yml`; the SwiftPM host runs the whole catalog only on
-a manual `full_ui`. `scripts/ui_host.py verify` runs before the build and refuses a runner that drifts from
+a manual `full_ui`. `scripts/ui_host.mjs verify` runs before the build and refuses a runner that drifts from
 `project.yml`, or a host key that would act like the shipping app. A UI test
 imports no package: `Tests/Support/MeetingBundleFixture.swift` writes its bundle by hand and
 `MeetingBundleTests` proves the production codec reads it. Every attempt selects again from
@@ -1974,7 +1974,7 @@ evidence without exceeding its type-checking budget.
 Current-SDK diagnostic closure uses `scripts/run-swift-tests.sh -Xswiftc
 -warnings-as-errors` both locally before committing and on the explicit
 `macos-26`/Xcode 26.6 CI lane. A complete launcher run pools XCTest in batches
-(D619): `scripts/run_xctest_pool.py` groups the listed classes by the durations in
+(D619): `scripts/run_xctest_pool.mjs` groups the listed classes by the durations in
 `scripts/xctest_class_seconds.json`, about 15 seconds to a process, and runs three
 processes at a time. A class fails when its suite fails, when it runs a different
 number of cases than listed, or when it has not finished after 300 seconds. After a
@@ -1987,11 +1987,11 @@ nightly clean build runs them with `PORTAVOZ_SWIFT_INCLUDE_NIGHTLY_ONLY`.
 Swift Testing suites then run in one process through an anchored filter. Tests
 that write preferences use their own suite domain rather than
 `UserDefaults.standard`, which concurrent processes share on disk.
-`Tests/Tooling/test_run_xctest_pool.py` and `test_run_swift_tests.py` cover the
+`scripts/run_xctest_pool.test.mjs` and `test_run_swift_tests.py` cover the
 batching, the per-class accounting, crashes, hangs, a process failing after its
 suites, targeted passthrough and the process-group stop. A documentation, website, CI-configuration or tooling
 pull request runs only the classes that locate the checkout through `#filePath`
-or a repository root (D600, D620): `Tests/Tooling/test_swift_test_scope.py` checks
+or a repository root (D600, D620): `scripts/swift_test_scope.test.mjs` checks
 that every Swift test naming a repository path is selected, that build, test,
 suite-runner, resource and fixture changes select everything, that a scan
 finding no reader fails, and that the CLI fails closed to the complete suite. A strict `swift build` alone does not compile

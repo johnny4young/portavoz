@@ -24363,3 +24363,30 @@ retention; any real OS, Xcode, Swift, or SDK change still invalidates the key. G
 nightly runs on `main` close their own alert issue like `freshness` and `push-alert`
 already do (updating D615), while manual branch dispatches cannot close `main`'s issue.
 Two legacy Python suites leave `scripts/check-legacy-tooling.sh` (77 → 75).
+
+## D696 — Migrate active CI scripts (Wave 1A) to Node.js and retain `ci_swift_source_stamps.py` for exact nanosecond `utimensat`
+
+**Context:** Continuing D637's Strangler migration off Python, the first wave of
+self-contained CI scripts (`swift_test_scope`, `swift_test_failure_summary`,
+`pr_screenshots`, `ui_test_lane_receipt`, `ui_test_hosted_seconds`, `ui_host`, and
+`run_xctest_pool`) had zero Python-specific dependencies. Measuring
+`ci_swift_source_stamps.py` against Node.js `fs.lutimesSync`, however, revealed that
+Node/libuv passes timestamps as IEEE-754 double seconds (~238 ns precision at epoch
+`1.7e9`; `1700000000123456789n` rounded to `1700000000123456716n`), which would silently
+drift restored mtimes from SwiftPM/llbuild's exact `(tv_sec, tv_nsec)` `build.db` records
+and invalidate the cached `.build` graph. Meanwhile `ui_test_fit.py` imports the catalog
+and ranking helpers from `ui_test_catalog.py`/`ui_test_scope.py` and moves with them in
+Wave 1B to keep one source of truth.
+
+**Decision:** Migrate those seven scripts and their full unit/contract test suites to
+zero-dependency Node.js ESM (`scripts/*.mjs` + `scripts/*.test.mjs`, including a pure-JS
+XML1 plist parser/serializer in `scripts/ui_host.mjs` that runs on both macOS and Linux
+hygiene runners), gate all of them in `scripts/check-repository-hygiene.sh`, and retire
+the five corresponding Python test suites from `scripts/check-legacy-tooling.sh`
+(75 → 70). Keep `scripts/ci_swift_source_stamps.py` in Python as an explicit technical
+exception where `os.utime(..., ns=...)` provides exact nanosecond `utimensat` precision
+without native addons.
+
+**Consequences:** `build-and-test`, `ui-tests` evidence/host packaging, `scope` Swift
+selection, and release reliability failure summaries run on `.nvmrc` Node LTS with full
+behavioral parity and lower dictation-ratchet baseline (`68 files, 871 hits`).

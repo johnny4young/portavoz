@@ -75,7 +75,7 @@ HARNESS_FILES = frozenset({
     "project-ui-runner.yml",
     "scripts/build-ui-host-products.sh",
     "scripts/make-ui-host.sh",
-    "scripts/ui_host.py",
+    "scripts/ui_host.mjs",
     "scripts/ui_test_fit.py",
     "scripts/candidate_automation.py",
     "scripts/check-ui-test-host.py",
