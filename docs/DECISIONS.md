@@ -24058,7 +24058,8 @@ so no turn vanishes.
 The public showcase journey that once timed out with the main thread busy in
 `MeetingDetailPageLayout` passes in under 30 s on the current page; the
 layout's explicit-alignment overrides and the lazy transcript runs of D669
-already keep its measurement bounded.
+already keep its measurement bounded (the runs were later replaced by one lazy
+stack, D697).
 
 ## D687 — One attribution rule for to-do owners; one Review later menu
 
@@ -24391,7 +24392,31 @@ without native addons.
 selection, and release reliability failure summaries run on `.nvmrc` Node LTS with full
 behavioral parity and lower dictation-ratchet baseline (`68 files, 871 hits`).
 
-## D697 — Migrate UI test execution, preflight, interruption, runtime, and gate scripts (Wave 1B-1) to Node.js
+## D697 — The transcript is one lazy stack, and the page layout never hands it a concrete height
+
+**Context:** Clicking a speaker pill to jump deep into a long meeting with margin
+notes hung the main thread and raised AppKit's `> 501` `Update Constraints in
+Window` exception. D669 had split the transcript into stacked `LazyVStack` runs so
+a noted line, several times taller than its neighbours, never shared a lazy stack's
+size estimate. A deep `scrollTo` across those runs, with `MeetingDetailPageLayout`
+proposing a concrete height, cascaded through `StackLayout.prioritize` into hundreds
+of synchronous layout passes (605 page layouts and 1,205 transcript measures in the
+reproducer).
+
+**Decision:** `MeetingDetailPageLayout` and `MeetingTranscriptLineLayout` cache their
+measurement for one pass and propose `height: nil` when placing; the transcript renders
+all reading items in a single `LazyVStack`; explicit seeks, layout switches and playback
+jumps more than five rows away scroll without animation. `MeetingTranscriptContent.rowDistance`
+measures that distance and `MeetingMarginNotes.readingRuns` is removed. The docked player
+sits in `MeetingDetailPlayerSlotLayout`, `PlayerClock` draws its ticking digits in an overlay,
+and `MeetingPlaybackSession.synchronize()` writes transport fields only when they change.
+
+**Consequences:** Replaces the run split of D669; the cards, margin geometry and row
+identifiers are unchanged. `MeetingDetailLayoutStabilityTests` pins the settle behaviour
+with four stacked cards at 880 pt and 1,112 pt, so a return of the alternating lazy size
+fails there before it reaches a user.
+
+## D700 — Migrate UI test execution, preflight, interruption, runtime, and gate scripts (Wave 1B-1) to Node.js
 
 **Context:** After Wave 1A (D696), the active macOS UI test execution and Linux gate
 pipeline still invoked five Python scripts: `ui_test_execution.py`,

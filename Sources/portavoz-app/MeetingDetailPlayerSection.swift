@@ -30,24 +30,26 @@ struct MeetingDetailPlayerSection: View {
     var body: some View {
         Group {
             if let player = values.player {
-                VStack(spacing: 0) {
-                    Rectangle()
-                        .fill(PVDesign.line)
-                        .frame(height: 1)
-                    VStack(alignment: .leading, spacing: 8) {
-                        MeetingPlayerBar(
-                            player: player,
-                            strip: values.strip,
-                            chapters: values.chapters,
-                            didSeek: actions.didSeek,
-                            exportClip: actions.exportClip)
-                        compressionRow
-                        trimRow
+                MeetingDetailPlayerSlotLayout {
+                    VStack(spacing: 0) {
+                        Rectangle()
+                            .fill(PVDesign.line)
+                            .frame(height: 1)
+                        VStack(alignment: .leading, spacing: 8) {
+                            MeetingPlayerBar(
+                                player: player,
+                                strip: values.strip,
+                                chapters: values.chapters,
+                                didSeek: actions.didSeek,
+                                exportClip: actions.exportClip)
+                            compressionRow
+                            trimRow
+                        }
+                        .padding(.vertical, 10)
+                        .meetingPageColumn()
                     }
-                    .padding(.vertical, 10)
-                    .meetingPageColumn()
+                    .background(PVDesign.card)
                 }
-                .background(PVDesign.card)
             }
         }
         .accessibilityElement(children: .contain)

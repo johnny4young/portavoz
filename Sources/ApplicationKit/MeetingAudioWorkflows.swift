@@ -190,11 +190,16 @@ public final class MeetingPlaybackSession {
     }
 
     private func synchronize() {
-        currentTime = player.currentTime
-        duration = player.duration
-        isPlaying = player.isPlaying
-        hasPlaybackFailed = player.hasPlaybackFailed
-        clipRange = player.clipRange
+        let nextTime = player.currentTime
+        if currentTime != nextTime { currentTime = nextTime }
+        let nextDuration = player.duration
+        if duration != nextDuration { duration = nextDuration }
+        let nextPlaying = player.isPlaying
+        if isPlaying != nextPlaying { isPlaying = nextPlaying }
+        let nextFailed = player.hasPlaybackFailed
+        if hasPlaybackFailed != nextFailed { hasPlaybackFailed = nextFailed }
+        let nextClipRange = player.clipRange
+        if clipRange != nextClipRange { clipRange = nextClipRange }
         let reachedEnd = player.playedToEndCount != seenEndCount
         seenEndCount = player.playedToEndCount
         var isHeard = false

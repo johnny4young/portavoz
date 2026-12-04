@@ -449,24 +449,42 @@ private struct PlayerReadout: View {
 }
 
 /// The current time in ink with equal digit cells; red stays with live status.
+/// Ticking digits render in an overlay over a duration-sized hidden placeholder,
+/// so 5 fps clock ticks never re-measure `MeetingPlayerBar`'s `ViewThatFits`.
 private struct PlayerClock: View {
     let player: MeetingPlaybackSession
     let size: CGFloat
 
     var body: some View {
-        let now = ClockFormat.mmss(player.currentTime, paddedMinutes: false)
+        let total = ClockFormat.mmss(player.duration, paddedMinutes: false)
+        let placeholder = RecordingClockTemplate.placeholder(for: total)
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            DisplayTimeText(now, style: .clock(size: size))
-                .foregroundStyle(PVDesign.ink)
-                .accessibilityLabel(L10n.text("Current time"))
-                .accessibilityValue(now)
-                .accessibilityIdentifier("player-current-time")
-            Text(verbatim: "/ \(ClockFormat.mmss(player.duration, paddedMinutes: false))")
+            DisplayTimeText(placeholder, style: .clock(size: size))
+                .hidden()
+                .overlay(alignment: .trailing) {
+                    PlayerClockCurrentTime(player: player, size: size)
+                }
+            Text(verbatim: "/ \(total)")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(PVDesign.ink3)
         }
         .lineLimit(1)
         .fixedSize()
+    }
+}
+
+private struct PlayerClockCurrentTime: View {
+    let player: MeetingPlaybackSession
+    let size: CGFloat
+
+    var body: some View {
+        let now = ClockFormat.mmss(player.currentTime, paddedMinutes: false)
+        DisplayTimeText(now, style: .clock(size: size))
+            .foregroundStyle(PVDesign.ink)
+            .fixedSize()
+            .accessibilityLabel(L10n.text("Current time"))
+            .accessibilityValue(now)
+            .accessibilityIdentifier("player-current-time")
     }
 }
 
