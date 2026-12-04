@@ -1,12 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "MIT License": {
+    "FSL-1.1-MIT License": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Licencia MIT"
+            "value": "Licencia FSL-1.1-MIT"
           }
         }
       }

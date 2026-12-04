@@ -26,7 +26,7 @@ exclusivity. Implemented capabilities and remaining limits are owned by
    captions, with visible model, language, and macOS availability limits.
 5. **A planned one-time purchase** — the intended entitlement model below, not
    an assertion about every competitor's billing or a live checkout offer.
-6. **Open source** — MIT project code, with separate dependency and model terms.
+6. **Fair Source** — FSL-1.1-MIT project code (converting to MIT after two years), with separate dependency and model terms.
 
 Founding user and archetype: a Spanish-speaking developer with meetings in English.
 

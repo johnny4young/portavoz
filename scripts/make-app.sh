@@ -259,7 +259,7 @@ cat > "$APP/Contents/Info.plist" << 'PLIST'
     <key>NSSpeechRecognitionUsageDescription</key>
     <string>Portavoz can use the macOS speech engine as an on-device transcription fallback.</string>
     <key>NSHumanReadableCopyright</key>
-    <string>MIT License</string>
+    <string>FSL-1.1-MIT License</string>
     <key>NSUserActivityTypes</key>
     <array>
         <!-- CSSearchableItemActionType: without this, a Spotlight hit only

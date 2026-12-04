@@ -7,7 +7,7 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 **[portavoz.app](https://portavoz.app)** · `brew install --cask johnny4young/tap/portavoz`
 
 [![CI](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml/badge.svg)](https://github.com/johnny4young/portavoz/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: FSL-1.1-MIT](https://img.shields.io/badge/License-FSL--1.1--MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-macOS%2026%2B-lightgrey)
 ![Swift](https://img.shields.io/badge/Swift-6-orange)
 
@@ -335,11 +335,11 @@ Issues are the most valuable contribution right now — use cases, platform
 quirks, model recommendations. Start with [CONTRIBUTING.md](CONTRIBUTING.md),
 follow the [Code of Conduct](CODE_OF_CONDUCT.md), and report vulnerabilities
 through the private process in [SECURITY.md](SECURITY.md). Privacy is
-non-negotiable and we are MIT-licensed (no GPL code ports).
+non-negotiable and we are licensed under FSL-1.1-MIT (no GPL code ports).
 
 ## License
 
-[MIT](LICENSE)
+[FSL-1.1-MIT](LICENSE) (Functional Source License, Version 1.1 — converts to MIT two years after each release).
 
 ---
 
