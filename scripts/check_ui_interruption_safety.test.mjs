@@ -42,6 +42,25 @@ test('expected failure is not a product pass', () => {
   safety.validateCase(data.name, data.code, data.log, data.summary, data.effects);
 });
 
+test('a carriage return never splits a receipt line', () => {
+  const data = evidence();
+  data.log = replaceBuffer(
+    data.log,
+    'PORTAVOZ_UI_INTERRUPTION_BLOCKED',
+    'noise\rPORTAVOZ_UI_INTERRUPTION_BLOCKED',
+  );
+  assert.throws(
+    () => safety.validateCase(data.name, data.code, data.log, data.summary, data.effects),
+    /did not stop through its expected path/,
+  );
+  const crlf = evidence();
+  crlf.log = Buffer.from(crlf.log.toString('latin1').replaceAll('\n', '\r\n'), 'latin1');
+  assert.throws(
+    () => safety.validateCase(crlf.name, crlf.code, crlf.log, crlf.summary, crlf.effects),
+    /did not stop through its expected path|missing or duplicate owned scratch receipt/,
+  );
+});
+
 test('rejects false negative controls', () => {
   const mutations = [
     'exit-zero', 'missing-ready', 'missing-guard', 'fallback', 'continued',

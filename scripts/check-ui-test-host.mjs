@@ -34,10 +34,15 @@ function defaultSleep(seconds) {
   Atomics.wait(SLEEP_ARRAY, 0, 0, Math.max(0, Math.round(seconds * 1000)));
 }
 
+// A busy Mac's process list passes spawnSync's 1 MiB default.
+const COMMAND_OUTPUT_LIMIT = 64 * 1024 * 1024;
+
 function defaultCommandRunner(args, { timeout }) {
   const result = spawnSync(args[0], args.slice(1), {
     encoding: 'utf8',
     timeout: timeout * 1000,
+    killSignal: 'SIGKILL',
+    maxBuffer: COMMAND_OUTPUT_LIMIT,
   });
   if (result.error) throw result.error;
   return {

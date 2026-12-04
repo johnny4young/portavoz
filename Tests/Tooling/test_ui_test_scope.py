@@ -2191,5 +2191,55 @@ class PullRequestBaseSelectionTests(unittest.TestCase):
         self.assertIn("testTheDataPaneDeletesLegacyDictationHistory", outputs["tests"])
 
 
+def interruption_safety_sources():
+    """The control sources the Node interruption script lists and hashes."""
+    script = (
+        "const s = await import(process.argv[1]);"
+        "console.log(JSON.stringify({sources: s.SOURCE_PATHS, hashed: Object.keys(s.sourceHashes())}));"
+    )
+    module = (ROOT / "scripts/check-ui-interruption-safety.mjs").as_uri()
+    output = subprocess.run(
+        ["node", "--input-type=module", "-e", script, module],
+        check=True, capture_output=True, text=True, cwd=ROOT).stdout
+    return json.loads(output)
+
+
+class InterruptionControlSelectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.safety = interruption_safety_sources()
+
+    def test_shared_sources_and_fixture_changes_select_controls_and_full_english(self):
+        for path in (*self.safety["sources"], "scripts/check-ui-interruption-safety.mjs",
+                     "Tests/UIInterruptionFixtures/Tests/InterruptionSafetyTests.swift"):
+            selection = select_paths([path])
+            self.assertTrue(selection.interruption_controls_required, path)
+            self.assertTrue(selection.required, path)
+            self.assertEqual(selection.locales, ("en",), path)
+            self.assertIn("interruption_controls=true", render(selection, "github"))
+            self.assertIn("UI_TEST_INTERRUPTION_REQUIRED=true", render(selection, "shell"))
+        self.assertFalse(select_paths([]).interruption_controls_required)
+        self.assertFalse(select_paths(["Sources/portavoz-app/UnrelatedPanel.swift"]).interruption_controls_required)
+
+    def test_every_hashed_control_source_selects_the_controls(self):
+        self.assertTrue(self.safety["hashed"])
+        for relative in self.safety["hashed"]:
+            with self.subTest(path=relative):
+                self.assertTrue(select_paths([relative]).interruption_controls_required, relative)
+
+    def test_unrelated_full_catalog_fallbacks_do_not_run_the_controls(self):
+        for path in ("Resources/Localization/Portavoz/Localizable.xcstrings", "scripts/ui_test_runtime.mjs",
+                     "Tests/PortavozUITests/UITestSupport.swift"):
+            with self.subTest(path=path):
+                selection = select_paths([path])
+                self.assertTrue(selection.required)
+                self.assertEqual(selection.locales, ("en",))
+                self.assertFalse(selection.interruption_controls_required)
+                self.assertIn("interruption_controls=false", render(selection, "github"))
+        combined = select_paths(["Resources/Localization/Portavoz/Localizable.xcstrings",
+                                 "Tests/PortavozUITests/UITestKeyboardSupport.swift"])
+        self.assertTrue(combined.interruption_controls_required)
+
+
 if __name__ == "__main__":
     unittest.main()

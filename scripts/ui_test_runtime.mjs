@@ -7,6 +7,9 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
+// spawnSync's 1 MiB default would silently drop a long test's activities.
+const XCRESULT_OUTPUT_LIMIT = 64 * 1024 * 1024;
+
 export const RECEIPT_SCHEMA_VERSION = 3;
 export const MEASUREMENT_POLICY = 'xcresult-duration-with-activity-boundary-exclusions-v2';
 export const HARNESS_NOISE_THRESHOLD_SECONDS = 1.0;
@@ -245,7 +248,7 @@ export function loadActivityBoundary(path, identifier) {
       '--test-id',
       identifier,
     ],
-    { encoding: 'utf8' },
+    { encoding: 'utf8', maxBuffer: XCRESULT_OUTPUT_LIMIT },
   );
   if (result.error || result.status !== 0) return null;
   try {
@@ -478,7 +481,7 @@ export function loadXcresultTree(path) {
   const result = spawnSync(
     'xcrun',
     ['xcresulttool', 'get', 'test-results', 'tests', '--path', String(path)],
-    { encoding: 'utf8' },
+    { encoding: 'utf8', maxBuffer: XCRESULT_OUTPUT_LIMIT },
   );
   if (result.error) throw result.error;
   if (result.status !== 0) {
@@ -569,9 +572,27 @@ function parseFloatArg(raw, label) {
   return Number(raw.trim());
 }
 
+// argparse took `--build-duration -1` as a value; parseArgs calls it ambiguous.
+const NUMERIC_OPTIONS = new Set(['--selector-count', '--build-duration', '--wall-duration']);
+const NEGATIVE_NUMBER = /^-\d+$|^-\d*\.\d+$/;
+
+function joinNegativeValues(argv) {
+  const joined = [];
+  for (let index = 0; index < argv.length; index += 1) {
+    const next = argv[index + 1];
+    if (NUMERIC_OPTIONS.has(argv[index]) && next !== undefined && NEGATIVE_NUMBER.test(next)) {
+      joined.push(`${argv[index]}=${next}`);
+      index += 1;
+    } else {
+      joined.push(argv[index]);
+    }
+  }
+  return joined;
+}
+
 function parseCliArgs(argv) {
   const { values } = parseArgs({
-    args: argv,
+    args: joinNegativeValues(argv),
     strict: true,
     allowPositionals: false,
     options: {

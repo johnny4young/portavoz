@@ -98,7 +98,7 @@ export const KEYBOARD_REFUSAL_PREFIX = Buffer.from('PORTAVOZ_UI_KEYBOARD_REFUSAL
 // A missing/ambiguous fixture receiver is not evidence that the foreign overlay
 // took ownership. Only these two observations establish the intended control.
 export const FOREIGN_KEYBOARD_REFUSAL =
-  /^PORTAVOZ_UI_KEYBOARD_REFUSAL cause=(?:target-not-foreground|frontmost-mismatch)$/m;
+  /(?<=^|\n)PORTAVOZ_UI_KEYBOARD_REFUSAL cause=(?:target-not-foreground|frontmost-mismatch)(?=\n|$)/;
 export const OWNED_EXIT_SECONDS = 10;
 export const OWNED_STOP_GRACE_SECONDS = 5;
 
@@ -150,6 +150,7 @@ export function command(args, logPath, { environment, timeout }) {
       env: environment,
       stdio: ['ignore', fd, fd],
       timeout: timeout * 1000,
+      killSignal: 'SIGKILL',
     });
     if (result.error) {
       if (result.error.code === 'ETIMEDOUT') {
@@ -227,7 +228,7 @@ export function validateCase(name, code, log, summary, effects, { pathExists = e
     // Built from the classifier's own signature, so a drift between the
     // guard's line and product classification fails this control.
     const stopLine = `${INTERRUPTION_SIGNATURE.toString('latin1')}complete reason=${STOP_REASONS[name]}`;
-    const stoppedMatch = new RegExp(`^${escapeRegExp(stopLine)}$`, 'm').exec(logText);
+    const stoppedMatch = new RegExp(`(?<=^|\\n)${escapeRegExp(stopLine)}(?=\\n|$)`).exec(logText);
     requireCondition(
       stoppedMatch !== null,
       `${name}: the real guard did not stop through its expected path with owned cleanup`,
@@ -272,7 +273,7 @@ export function validateCase(name, code, log, summary, effects, { pathExists = e
       `${name}: fallback, continuation or incomplete cleanup observed`,
     );
   }
-  const scratchMatches = [...logText.matchAll(/^FIXTURE_SCRATCH=(.+)$/gm)];
+  const scratchMatches = [...logText.matchAll(/(?<=^|\n)FIXTURE_SCRATCH=([^\n]+)(?=\n|$)/g)];
   requireCondition(
     scratchMatches.length === 1,
     `${name}: missing or duplicate owned scratch receipt`,
@@ -333,7 +334,7 @@ export function ownedFixtureProcesses(products, psOutput) {
 }
 
 export function listOwnedFixtureProcesses(products) {
-  const result = spawnSync('ps', ['-axo', 'pid=,comm='], { encoding: 'utf8' });
+  const result = spawnSync('ps', ['-axo', 'pid=,comm='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(`ps failed with exit status ${result.status}`);
@@ -426,7 +427,7 @@ export function runCase(
   const summaryRun = spawnSync(
     'xcrun',
     ['xcresulttool', 'get', 'test-results', 'summary', '--path', result, '--format', 'json'],
-    { env: environment, encoding: 'utf8', timeout: 30_000 },
+    { env: environment, encoding: 'utf8', timeout: 30_000, maxBuffer: 64 * 1024 * 1024 },
   );
   if (summaryRun.error) throw summaryRun.error;
   if (summaryRun.status !== 0) {

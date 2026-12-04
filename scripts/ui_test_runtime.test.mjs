@@ -618,6 +618,41 @@ test('cli enforcement returns nonzero and keeps receipt', () => {
   }
 });
 
+test('a negative cli value fails closed with a receipt that names it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-runtime-negative-'));
+  try {
+    const tests = join(dir, 'tests.json');
+    const budget = join(dir, 'budget.json');
+    writeFileSync(tests, JSON.stringify([]), 'utf8');
+    writeFileSync(budget, JSON.stringify(baseBudget()), 'utf8');
+    for (const [option, violation] of [
+      ['--selector-count', 'invalid-selector-count'],
+      ['--build-duration', 'invalid-build-duration'],
+    ]) {
+      const receipt = join(dir, `${violation}.json`);
+      const values = { '--selector-count': '2', '--build-duration': '2', [option]: '-1' };
+      const result = spawnSync(
+        SCRIPT,
+        [
+          '--tests-json', tests,
+          '--budget', budget,
+          '--output', receipt,
+          '--locale', 'en',
+          '--selector-count', values['--selector-count'],
+          '--build-duration', values['--build-duration'],
+          '--wall-duration', '8',
+        ],
+        { encoding: 'utf8' },
+      );
+      assert.equal(result.status, 2, option);
+      const payload = JSON.parse(readFileSync(receipt, 'utf8'));
+      assert.deepEqual(payload.budgetViolations, [`runtime input error: ${violation}`], option);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('cli invalid json fails closed with content-free receipt', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ui-runtime-invalid-'));
   try {
