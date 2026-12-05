@@ -118,9 +118,18 @@ extension MeetingStore {
     public func observeTranscriptTranslations(
         _ meetingID: MeetingID
     ) -> AsyncThrowingStream<[TranscriptTranslation], Error> {
-        observedStream(ValueObservation.tracking(
+        observedStream(Self.transcriptTranslationsObservation(meetingID))
+    }
+
+    /// The meeting table is tracked only for liveness, and every job
+    /// transition touches it, so unchanged values are dropped.
+    static func transcriptTranslationsObservation(
+        _ meetingID: MeetingID
+    ) -> ValueObservation<ValueReducers.RemoveDuplicates<ValueReducers.Fetch<[TranscriptTranslation]>>> {
+        ValueObservation.tracking(
             regions: [Table("meeting"), Table("transcriptTranslation"), Table("transcriptTranslationLine")],
-            fetch: { db in try Self.fetchTranscriptTranslations(meetingID, in: db) }))
+            fetch: { db in try Self.fetchTranscriptTranslations(meetingID, in: db) })
+            .removeDuplicates()
     }
 
     static func fetchTranscriptTranslations(
