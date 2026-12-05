@@ -51,6 +51,29 @@ final class SpotlightProjectionTests: XCTestCase {
         XCTAssertFalse(document.contentDescription.contains("turn-41"))
     }
 
+    func testInterleavedMeetingsKeepEachTranscriptInStartTimeOrder() async throws {
+        let store = try MeetingStore.inMemory()
+        let first = Meeting(title: "First", startedAt: Date(timeIntervalSince1970: 100))
+        let second = Meeting(title: "Second", startedAt: Date(timeIntervalSince1970: 200))
+        try await store.save(first)
+        try await store.save(second)
+        let segments = (0..<6).reversed().flatMap { index in
+            [first, second].map { meeting in
+                TranscriptSegment(
+                    meetingID: meeting.id, channel: .system,
+                    text: "\(meeting.title)-\(index)",
+                    startTime: Double(index), endTime: Double(index) + 0.5, isFinal: true)
+            }
+        }
+        try await store.save(segments)
+
+        let documents = try await store.spotlightDocuments()
+        XCTAssertEqual(documents.map(\.contentDescription), [
+            "Second-0 Second-1 Second-2 Second-3 Second-4 Second-5",
+            "First-0 First-1 First-2 First-3 First-4 First-5",
+        ])
+    }
+
     func testProjectionExcludesTombstonesAndCapsDescription() async throws {
         let store = try MeetingStore.inMemory()
         let live = Meeting(title: "Live", startedAt: Date(timeIntervalSince1970: 200))

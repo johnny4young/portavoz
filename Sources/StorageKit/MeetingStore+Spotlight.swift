@@ -118,7 +118,20 @@ private extension MeetingStore {
             sql: requiresCorrectionProjection
                 ? spotlightDocumentsSQL
                 : spotlightAcceptedDocumentsSQL)
-        return try rows.map { try $0.document }
+        // SQLite does not promise GROUP_CONCAT follows a subquery's ORDER BY,
+        // so the first segments are joined here in rank order.
+        var transcripts: [String: String] = [:]
+        let segments = try Row.fetchCursor(
+            database,
+            sql: requiresCorrectionProjection
+                ? spotlightCorrectedTranscriptSQL
+                : spotlightAcceptedTranscriptSQL)
+        while let row = try segments.next() {
+            let meetingID: String = row["meetingID"]
+            let text: String = row["text"]
+            transcripts[meetingID] = transcripts[meetingID].map { "\($0) \(text)" } ?? text
+        }
+        return try rows.map { try $0.document(transcript: transcripts[$0.id]) }
     }
 
     /// Preserve D85's fast transcript path for libraries with no current overlay.
@@ -163,48 +176,38 @@ private extension MeetingStore {
                       generationRun.configJSON,
                       '$.sourceCorrectionRevision') = 'accepted'
               END
-        ),
-        rankedSegment AS (
-            SELECT meetingID, text, startTime, rowid,
+        )
+        \(spotlightMeetingSelectionSQL)
+        """
+
+    static let spotlightAcceptedTranscriptSQL = """
+        WITH rankedSegment AS (
+            SELECT meetingID, text,
                    ROW_NUMBER() OVER (
                        PARTITION BY meetingID
                        ORDER BY startTime, rowid
                    ) AS segmentRank
             FROM segment
             WHERE deletedAt IS NULL
-        ),
-        firstTranscript AS (
-            SELECT meetingID, GROUP_CONCAT(text, ' ') AS transcript
-            FROM (
-                SELECT meetingID, text, startTime, rowid
-                FROM rankedSegment
-                WHERE segmentRank <= 40
-                ORDER BY meetingID, startTime, rowid
-            )
-            GROUP BY meetingID
         )
-        SELECT meeting.id,
-               meeting.title,
-               meeting.startedAt,
-               rankedSummary.markdown AS summaryMarkdown,
-               firstTranscript.transcript AS transcript
-        FROM meeting
-        LEFT JOIN rankedSummary
-          ON rankedSummary.meetingID = meeting.id
-         AND rankedSummary.summaryRank = 1
-        LEFT JOIN firstTranscript
-          ON firstTranscript.meetingID = meeting.id
-        WHERE meeting.deletedAt IS NULL
-        ORDER BY meeting.startedAt DESC, meeting.id
+        SELECT meetingID, text
+        FROM rankedSegment
+        WHERE segmentRank <= 40
+        ORDER BY meetingID, segmentRank
         """
 
     static var spotlightDocumentsSQL: String {
         """
             WITH \(spotlightActiveCorrectionMeetingSQL),
-            \(spotlightRankedSummarySQL),
-            \(spotlightCorrectionAwareSegmentSQL),
-            \(spotlightTranscriptSQL)
+            \(spotlightRankedSummarySQL)
             \(spotlightMeetingSelectionSQL)
+            """
+    }
+
+    static var spotlightCorrectedTranscriptSQL: String {
+        """
+            WITH \(spotlightCorrectionAwareSegmentSQL),
+            \(spotlightTranscriptSQL)
             """
     }
 
@@ -335,37 +338,28 @@ private extension MeetingStore {
 
     static let spotlightTranscriptSQL = """
         rankedSegment AS (
-            SELECT meetingID, text, startTime, segmentRowID, resultID,
+            SELECT meetingID, text,
                    ROW_NUMBER() OVER (
                        PARTITION BY meetingID
                        ORDER BY startTime, segmentRowID, resultID
                    ) AS segmentRank
             FROM correctionAwareSegment
-        ),
-        firstTranscript AS (
-            SELECT meetingID, GROUP_CONCAT(text, ' ') AS transcript
-            FROM (
-                SELECT meetingID, text, startTime, segmentRowID, resultID
-                FROM rankedSegment
-                WHERE segmentRank <= 40
-                ORDER BY meetingID, startTime, segmentRowID, resultID
-            )
-            GROUP BY meetingID
         )
+        SELECT meetingID, text
+        FROM rankedSegment
+        WHERE segmentRank <= 40
+        ORDER BY meetingID, segmentRank
         """
 
     static let spotlightMeetingSelectionSQL = """
         SELECT meeting.id,
                meeting.title,
                meeting.startedAt,
-               rankedSummary.markdown AS summaryMarkdown,
-               firstTranscript.transcript AS transcript
+               rankedSummary.markdown AS summaryMarkdown
         FROM meeting
         LEFT JOIN rankedSummary
           ON rankedSummary.meetingID = meeting.id
          AND rankedSummary.summaryRank = 1
-        LEFT JOIN firstTranscript
-          ON firstTranscript.meetingID = meeting.id
         WHERE meeting.deletedAt IS NULL
         ORDER BY meeting.startedAt DESC, meeting.id
         """
@@ -376,22 +370,19 @@ private struct SpotlightDocumentRow: FetchableRecord, Decodable {
     let title: String
     let startedAt: Date
     let summaryMarkdown: String?
-    let transcript: String?
 
-    var document: SpotlightDocument {
-        get throws {
-            // A live meeting always contributes transcript text to the old
-            // projection, even when that text is empty. Preserve that shape.
-            let body = [summaryMarkdown, transcript ?? ""]
-                .compactMap { $0 }
-                .joined(separator: "\n")
-            return SpotlightDocument(
-                meetingID: MeetingID(rawValue: try PersistedIdentity.required(
-                    id, table: MeetingRecord.databaseTableName, column: "id")),
-                title: title,
-                startedAt: startedAt,
-                contentDescription: String(body.prefix(4_000)))
-        }
+    func document(transcript: String?) throws -> SpotlightDocument {
+        // A live meeting always contributes transcript text to the old
+        // projection, even when that text is empty. Preserve that shape.
+        let body = [summaryMarkdown, transcript ?? ""]
+            .compactMap { $0 }
+            .joined(separator: "\n")
+        return SpotlightDocument(
+            meetingID: MeetingID(rawValue: try PersistedIdentity.required(
+                id, table: MeetingRecord.databaseTableName, column: "id")),
+            title: title,
+            startedAt: startedAt,
+            contentDescription: String(body.prefix(4_000)))
     }
 }
 
