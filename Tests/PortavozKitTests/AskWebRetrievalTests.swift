@@ -170,6 +170,15 @@ final class AskWebRetrievalTests: XCTestCase {
         XCTAssertEqual(parsed.text, "Schedule pending.")
     }
 
+    func testDocumentParserDecodesEntitiesOnceAndDeterministically() {
+        let html = "<p>a &amp;lt; b &#8217;x&#x2019; &AMP; &mdash; &#0; &#xD800; &bogus;</p>"
+        let expected = "a &lt; b \u{2019}x\u{2019} & \u{2014} &#0; &#xD800; &bogus;"
+
+        for _ in 0..<20 {
+            XCTAssertEqual(AskWebDocumentParser.parse(Data(html.utf8)).text, expected)
+        }
+    }
+
     func testWebPromptEscapesHostileBoundariesAndCarriesNoMeetingIdentity() throws {
         let url = try XCTUnwrap(URL(string: "https://example.com/source"))
         let prompt = try RAGWebAnswerPrompt.make(
