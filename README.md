@@ -144,7 +144,10 @@ Downloaded on first use and verified against pinned SHA-256 checksums (`portavoz
 | Whisper large-v3-turbo | refine (quality) | ~1.6 GB | 8 GB |
 | Whisper large-v3 (626 MB variant) | refine on low disk | ~626 MB | 6 GB |
 | pyannote + WeSpeaker | diarization | ~14 MB | 2 GB |
-| Qwen3.5 4B (MLX, 4-bit) | optional embedded summaries | ~3 GB | 8 GB |
+| Qwen3.5 4B (MLX, 4-bit) | optional embedded summaries (Compact) | ~3 GB | 8 GB |
+| Qwen3.5 9B (MLX, 4-bit) | optional embedded summaries (Balanced) | ~6 GB | 16 GB |
+| Gemma 4 26B MoE (MLX, 4-bit) | optional embedded summaries (Large) | ~15 GB | 24 GB |
+| Qwen3.5 35B MoE (MLX, 4-bit) | optional embedded summaries (Maximum) | ~20 GB | 32 GB |
 
 ## Architecture
 
