@@ -144,7 +144,11 @@ enum ExportCommand {
     }
 }
 
-/// `portavoz-cli secrets <set-github-token <token>|clear-github-token>`
+/// `portavoz-cli secrets <set-github-token|clear-github-token|set-linear-token|clear-linear-token>`
+///
+/// `set-*-token` reads the token from stdin (no echo on a terminal); a
+/// positional token still works but is visible to other local processes and
+/// lands in shell history.
 enum SecretsCommand {
     static func run(
         _ arguments: [String],
@@ -152,16 +156,11 @@ enum SecretsCommand {
     ) async -> Int32 {
         switch arguments.first {
         case "set-github-token":
-            guard arguments.count > 1 else {
-                return CLIDiagnostics.usage("Usage: portavoz-cli secrets set-github-token <token>")
-            }
-            do {
-                try await platform.secrets.set(arguments[1], for: .gitHubToken)
-                print("Token guardado en el Keychain (solo este dispositivo).")
-                return CLIExitStatus.success
-            } catch {
-                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
-            }
+            return await store(
+                arguments,
+                identifier: .gitHubToken,
+                confirmation: "Token guardado en el Keychain (solo este dispositivo).",
+                platform: platform)
         case "clear-github-token":
             do {
                 try await platform.secrets.delete(.gitHubToken)
@@ -171,16 +170,11 @@ enum SecretsCommand {
                 return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
         case "set-linear-token":
-            guard arguments.count > 1 else {
-                return CLIDiagnostics.usage("Usage: portavoz-cli secrets set-linear-token <token>")
-            }
-            do {
-                try await platform.secrets.set(arguments[1], for: .linearToken)
-                print("Token de Linear guardado en el Keychain (solo este dispositivo).")
-                return CLIExitStatus.success
-            } catch {
-                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
-            }
+            return await store(
+                arguments,
+                identifier: .linearToken,
+                confirmation: "Token de Linear guardado en el Keychain (solo este dispositivo).",
+                platform: platform)
         case "clear-linear-token":
             do {
                 try await platform.secrets.delete(.linearToken)
@@ -192,7 +186,56 @@ enum SecretsCommand {
         default:
             return CLIDiagnostics.usage(
                 "Usage: portavoz-cli secrets "
-                    + "<set-github-token|clear-github-token|set-linear-token|clear-linear-token> [token]")
+                    + "<set-github-token|clear-github-token|set-linear-token|clear-linear-token>\n"
+                    + "  set-*-token reads the token from stdin, e.g. "
+                    + "pbpaste | portavoz-cli secrets set-github-token")
         }
+    }
+
+    private static func store(
+        _ arguments: [String],
+        identifier: SecretIdentifier,
+        confirmation: String,
+        platform: CLIPlatformDependencies
+    ) async -> Int32 {
+        guard arguments.count <= 2,
+              let token = token(from: arguments, readToken: readTokenFromStandardInput)
+        else {
+            return CLIDiagnostics.usage(
+                "Usage: portavoz-cli secrets \(arguments[0]) [-]   (reads the token from stdin)")
+        }
+        if token.fromArguments {
+            CLIDiagnostics.write(
+                "warning: a token on the command line is visible to other local processes "
+                    + "and shell history; pipe it on stdin instead.")
+        }
+        do {
+            try await platform.secrets.set(token.value, for: identifier)
+            print(confirmation)
+            return CLIExitStatus.success
+        } catch {
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
+        }
+    }
+
+    static func token(
+        from arguments: [String],
+        readToken: () -> String?
+    ) -> (value: String, fromArguments: Bool)? {
+        if arguments.count > 1, arguments[1] != "-" {
+            return (arguments[1], true)
+        }
+        guard let value = readToken()?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty
+        else { return nil }
+        return (value, false)
+    }
+
+    private static func readTokenFromStandardInput() -> String? {
+        guard isatty(STDIN_FILENO) == 1 else { return readLine() }
+        var buffer = [CChar](repeating: 0, count: 4_096)
+        defer { buffer.withUnsafeMutableBytes { _ = memset_s($0.baseAddress, $0.count, 0, $0.count) } }
+        guard let value = readpassphrase("Token: ", &buffer, buffer.count, 0) else { return nil }
+        return String(cString: value)
     }
 }

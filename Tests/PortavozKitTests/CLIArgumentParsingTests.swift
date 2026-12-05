@@ -66,4 +66,22 @@ final class CLIArgumentParsingTests: XCTestCase {
         let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
     }
+
+    func testSecretsReadTheTokenFromStdinUnlessGivenOnTheCommandLine() {
+        let piped = SecretsCommand.token(from: ["set-github-token"]) { "  ghp_example \n" }
+        XCTAssertEqual(piped?.value, "ghp_example")
+        XCTAssertEqual(piped?.fromArguments, false)
+        let dash = SecretsCommand.token(from: ["set-linear-token", "-"]) { "lin_example" }
+        XCTAssertEqual(dash?.value, "lin_example")
+        XCTAssertEqual(dash?.fromArguments, false)
+        XCTAssertNil(SecretsCommand.token(from: ["set-github-token"]) { "  \n" })
+        XCTAssertNil(SecretsCommand.token(from: ["set-github-token"]) { nil })
+
+        let positional = SecretsCommand.token(from: ["set-github-token", "ghp_argv"]) {
+            XCTFail("stdin must not be read when a token is given")
+            return nil
+        }
+        XCTAssertEqual(positional?.value, "ghp_argv")
+        XCTAssertEqual(positional?.fromArguments, true)
+    }
 }
