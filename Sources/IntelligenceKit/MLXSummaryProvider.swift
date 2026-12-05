@@ -12,9 +12,8 @@ import PortavozCore
 /// running IN-PROCESS on the GPU via MLX — summaries on Macs with neither
 /// Apple Intelligence nor Ollama, zero external installs. Reuses the exact
 /// prompt/JSON contract of the OpenAI-compatible provider, so switching
-/// engines never changes the summary's shape. Does NOT go through the
-/// IntelligenceScheduler: that lane exists for ANE contention; MLX runs on
-/// the GPU.
+/// engines never changes the summary's shape. Runs on its own
+/// `IntelligenceScheduler.mlx` lane on the GPU, independent of the ANE lane.
 public struct MLXSummaryProvider: SummaryProvider {
     public static let defaultModelID = "qwen3.5-4b-mlx-4bit"
     public static let providerID = "mlx/\(defaultModelID)"
