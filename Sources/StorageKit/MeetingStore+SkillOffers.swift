@@ -53,10 +53,6 @@ extension MeetingStore {
         idempotencyKeyPrefix prefix: String
     ) async throws -> [SkillExecutionRecord] {
         guard !prefix.isEmpty else { return [] }
-        let escaped = prefix
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "%", with: "\\%")
-            .replacingOccurrences(of: "_", with: "\\_")
         return try await database.read { database in
             try Row.fetchAll(
                 database,
@@ -67,7 +63,7 @@ extension MeetingStore {
                     WHERE idempotencyKey LIKE ? ESCAPE '\\'
                     ORDER BY updatedAt DESC, proposalID
                     """,
-                arguments: ["\(escaped)%"]
+                arguments: [SQLLikePattern.prefix(prefix)]
             ).map(Self.skillExecutionRecord(from:))
         }
     }

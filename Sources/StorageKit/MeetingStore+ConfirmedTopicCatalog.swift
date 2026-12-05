@@ -110,10 +110,6 @@ private extension MeetingStore {
     }
 
     static func confirmedTopicCatalogPattern(_ value: String) -> String {
-        let escaped = value
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "%", with: "\\%")
-            .replacingOccurrences(of: "_", with: "\\_")
-        return "%\(escaped)%"
+        SQLLikePattern.contains(value)
     }
 }

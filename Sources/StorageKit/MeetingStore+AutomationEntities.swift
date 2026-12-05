@@ -172,10 +172,6 @@ private extension MeetingStore {
 
     static func automationEntityPattern(_ value: String?) -> String? {
         guard let value, !value.isEmpty else { return nil }
-        let escaped = value
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "%", with: "\\%")
-            .replacingOccurrences(of: "_", with: "\\_")
-        return "%\(escaped)%"
+        return SQLLikePattern.contains(value)
     }
 }
