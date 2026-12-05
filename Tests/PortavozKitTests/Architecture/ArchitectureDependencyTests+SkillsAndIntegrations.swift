@@ -1158,9 +1158,9 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(githubExporter.contains(
             "guard let repository = GitHubRepository(repository)"))
         XCTAssertTrue(githubExporter.contains(
-            "url.pathComponents[1] == expectedRepository.owner"))
+            "url.pathComponents[1].caseInsensitiveCompare(expectedRepository.owner) == .orderedSame"))
         XCTAssertTrue(githubExporter.contains(
-            "url.pathComponents[2] == expectedRepository.name"))
+            "url.pathComponents[2].caseInsensitiveCompare(expectedRepository.name) == .orderedSame"))
         XCTAssertTrue(githubExporter.contains(
             "UInt64(url.pathComponents[4]).map({ $0 > 0 }) == true"))
         XCTAssertFalse(githubExporter.contains("request.url!"))

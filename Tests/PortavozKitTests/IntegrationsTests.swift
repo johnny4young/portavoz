@@ -367,6 +367,11 @@ final class IssueExporterTests: XCTestCase {
             Data(#"{"html_url": "https://github.com/o/r/issues/7", "number": 7}"#.utf8),
             expectedRepository: repository)
         XCTAssertEqual(url.absoluteString, "https://github.com/o/r/issues/7")
+        // GitHub resolves owner/name case-insensitively and answers with its canonical casing.
+        let canonical = try GitHubIssuesExporter.parseResponse(
+            Data(#"{"html_url": "https://github.com/o/r/issues/7"}"#.utf8),
+            expectedRepository: try XCTUnwrap(GitHubRepository("O/R")))
+        XCTAssertEqual(canonical.absoluteString, "https://github.com/o/r/issues/7")
         XCTAssertThrowsError(try GitHubIssuesExporter.parseResponse(Data("{}".utf8)))
         for invalid in [
             "http://github.com/o/r/issues/7",
