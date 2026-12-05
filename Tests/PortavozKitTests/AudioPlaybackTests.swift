@@ -75,6 +75,70 @@ final class WaveformTests: XCTestCase {
         XCTAssertTrue(buckets.allSatisfy(\.micDominant))
     }
 
+    func testShorterChannelStaysOnTheSharedTimeline() throws {
+        let mic = try writeTone(seconds: 10, amplitude: 0.5)
+        let system = try writeTone(seconds: 2, amplitude: 1)
+        defer {
+            try? FileManager.default.removeItem(at: mic)
+            try? FileManager.default.removeItem(at: system)
+        }
+
+        let buckets = Waveform.generate(micFile: mic, systemFile: system, buckets: 10)
+
+        XCTAssertEqual(buckets.count, 10)
+        XCTAssertEqual(buckets.prefix(2).map(\.micDominant), [false, false])
+        XCTAssertEqual(buckets.prefix(2).map(\.amplitude), [1, 1])
+        XCTAssertEqual(Array(buckets.dropFirst(2).map(\.micDominant)), Array(repeating: true, count: 8))
+        XCTAssertEqual(Array(buckets.dropFirst(2).map(\.amplitude)), Array(repeating: 0.5, count: 8))
+    }
+
+    func testEqualLengthChannelsKeepTheirPerFileBuckets() throws {
+        // 16,005 frames over 7 buckets: the last bucket absorbs the remainder.
+        let mic = try writeSpike(frames: 16_005, rate: 16_000, peakAtFrame: 15_999)
+        let system = try writeSpike(frames: 16_005, rate: 16_000, peakAtFrame: 2_286)
+        defer {
+            try? FileManager.default.removeItem(at: mic)
+            try? FileManager.default.removeItem(at: system)
+        }
+
+        let buckets = Waveform.generate(micFile: mic, systemFile: system, buckets: 7)
+
+        XCTAssertEqual(buckets.map(\.amplitude), [0.25, 1, 0.25, 0.25, 0.25, 0.25, 1])
+        XCTAssertEqual(
+            buckets.map(\.micDominant),
+            [true, false, true, true, true, true, true])
+    }
+
+    private func writeTone(seconds: Double, amplitude: Float) throws -> URL {
+        let rate = 16_000.0
+        let frames = Int(rate * seconds)
+        return try writeSamples(Array(repeating: amplitude, count: frames), rate: rate)
+    }
+
+    /// Constant 0.25 with a single full-scale spike at `peakAtFrame`.
+    private func writeSpike(frames: Int, rate: Double, peakAtFrame: Int) throws -> URL {
+        var samples = [Float](repeating: 0.25, count: frames)
+        samples[peakAtFrame] = 1
+        return try writeSamples(samples, rate: rate)
+    }
+
+    private func writeSamples(_ samples: [Float], rate: Double) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wf-timeline-\(UUID().uuidString).wav")
+        let format = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)!
+        var writer: AVAudioFile? = try AVAudioFile(forWriting: url, settings: format.settings)
+        let buffer = AVAudioPCMBuffer(
+            pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer {
+            buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count)
+        }
+        try writer!.write(from: buffer)
+        writer = nil
+        return url
+    }
+
     func testGenerationChecksCancellationBetweenBoundedReads() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("wf-cancel-\(UUID().uuidString).wav")
