@@ -1,0 +1,439 @@
+#!/usr/bin/env node
+// Validate the exact signed Sparkle feed produced for one Portavoz release.
+
+import {lstatSync, readFileSync} from 'node:fs';
+import {basename} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+export const SPARKLE_NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle";
+export const MAXIMUM_APPCAST_BYTES = 1_048_576;
+// Must match LSMinimumSystemVersion, so Sparkle never offers the update to an older Mac.
+export const MINIMUM_SYSTEM_VERSION = "26.0";
+
+export class AppcastValidationError extends Error {}
+
+function decodeXmlEntities(text) {
+  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_m, entity) => {
+    if (entity === 'amp') return '&';
+    if (entity === 'lt') return '<';
+    if (entity === 'gt') return '>';
+    if (entity === 'quot') return '"';
+    if (entity === 'apos') return "'";
+    const codePoint = entity.startsWith('#x')
+      ? Number.parseInt(entity.slice(2), 16)
+      : Number.parseInt(entity.slice(1), 10);
+    if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff) {
+      throw new Error(`Invalid numeric entity: &${entity};`);
+    }
+    return String.fromCodePoint(codePoint);
+  });
+}
+
+function splitQName(name) {
+  const colon = name.indexOf(':');
+  if (colon === -1) {
+    return {prefix: '', localName: name};
+  }
+  if (colon === 0 || colon === name.length - 1 || name.indexOf(':', colon + 1) !== -1) {
+    throw new Error(`Invalid qualified name: ${name}`);
+  }
+  return {prefix: name.slice(0, colon), localName: name.slice(colon + 1)};
+}
+
+function resolveQName(name, namespaces, isAttribute) {
+  const {prefix, localName} = splitQName(name);
+  if (!prefix) {
+    return {namespace: isAttribute ? '' : (namespaces.get('') ?? ''), localName};
+  }
+  if (prefix === 'xml') {
+    return {namespace: 'http://www.w3.org/XML/1998/namespace', localName};
+  }
+  if (!namespaces.has(prefix)) {
+    throw new Error(`Undeclared namespace prefix: ${prefix}`);
+  }
+  return {namespace: namespaces.get(prefix), localName};
+}
+
+function parseAttributes(raw) {
+  const attrs = [];
+  const seen = new Set();
+  let pos = 0;
+  while (pos < raw.length) {
+    while (pos < raw.length && /\s/.test(raw[pos])) pos += 1;
+    if (pos >= raw.length) break;
+    const nameMatch = /^[A-Za-z_][A-Za-z0-9._:-]*/.exec(raw.slice(pos));
+    if (!nameMatch) {
+      throw new Error(`Malformed attribute near: ${raw.slice(pos, pos + 20)}`);
+    }
+    const name = nameMatch[0];
+    if (seen.has(name)) {
+      throw new Error(`Duplicate attribute: ${name}`);
+    }
+    seen.add(name);
+    pos += name.length;
+    while (pos < raw.length && /\s/.test(raw[pos])) pos += 1;
+    if (raw[pos] !== '=') {
+      throw new Error(`Expected '=' after attribute ${name}`);
+    }
+    pos += 1;
+    while (pos < raw.length && /\s/.test(raw[pos])) pos += 1;
+    const quote = raw[pos];
+    if (quote !== '"' && quote !== "'") {
+      throw new Error(`Expected quoted value for attribute ${name}`);
+    }
+    pos += 1;
+    const end = raw.indexOf(quote, pos);
+    if (end === -1) {
+      throw new Error(`Unterminated attribute value for ${name}`);
+    }
+    const value = decodeXmlEntities(raw.slice(pos, end));
+    if (value.includes('<')) {
+      throw new Error(`Unescaped '<' in attribute ${name}`);
+    }
+    attrs.push([name, value]);
+    pos = end + 1;
+  }
+  return attrs;
+}
+
+export function parseXml(xmlText) {
+  const text = xmlText.startsWith('\uFEFF') ? xmlText.slice(1) : xmlText;
+  const stack = [];
+  let root = null;
+  let pos = 0;
+
+  while (pos < text.length) {
+    const lt = text.indexOf('<', pos);
+    if (lt === -1) {
+      const trailing = text.slice(pos);
+      if (trailing.trim() !== '') {
+        if (stack.length === 0) {
+          throw new Error('Unexpected text outside root element');
+        }
+        stack[stack.length - 1].text += decodeXmlEntities(trailing);
+      }
+      break;
+    }
+
+    if (lt > pos) {
+      const chunk = text.slice(pos, lt);
+      if (stack.length === 0) {
+        if (chunk.trim() !== '') {
+          throw new Error('Unexpected text before root element');
+        }
+      } else {
+        stack[stack.length - 1].text += decodeXmlEntities(chunk);
+      }
+    }
+
+    if (text.startsWith('<!--', lt)) {
+      const end = text.indexOf('-->', lt + 4);
+      if (end === -1) throw new Error('Unterminated XML comment');
+      pos = end + 3;
+      continue;
+    }
+
+    if (text.startsWith('<![CDATA[', lt)) {
+      if (stack.length === 0) throw new Error('CDATA outside root element');
+      const end = text.indexOf(']]>', lt + 9);
+      if (end === -1) throw new Error('Unterminated CDATA section');
+      stack[stack.length - 1].text += text.slice(lt + 9, end);
+      pos = end + 3;
+      continue;
+    }
+
+    if (text.startsWith('<?', lt)) {
+      const end = text.indexOf('?>', lt + 2);
+      if (end === -1) throw new Error('Unterminated processing instruction');
+      pos = end + 2;
+      continue;
+    }
+
+    if (text.startsWith('<!DOCTYPE', lt)) {
+      const end = text.indexOf('>', lt + 9);
+      if (end === -1) throw new Error('Unterminated DOCTYPE');
+      pos = end + 1;
+      continue;
+    }
+
+    if (text.startsWith('</', lt)) {
+      const gt = text.indexOf('>', lt + 2);
+      if (gt === -1) throw new Error('Unterminated closing tag');
+      const rawName = text.slice(lt + 2, gt).trim();
+      if (stack.length === 0) {
+        throw new Error(`Unexpected closing tag </${rawName}>`);
+      }
+      const current = stack.pop();
+      if (current.rawName !== rawName) {
+        throw new Error(`Mismatched closing tag </${rawName}> for <${current.rawName}>`);
+      }
+      pos = gt + 1;
+      continue;
+    }
+
+    // Start or self-closing tag: scan past quoted attribute values to find '>'.
+    let cursor = lt + 1;
+    let quote = null;
+    while (cursor < text.length) {
+      const ch = text[cursor];
+      if (quote) {
+        if (ch === quote) quote = null;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '>') {
+        break;
+      }
+      cursor += 1;
+    }
+    if (cursor >= text.length) {
+      throw new Error('Unterminated start tag');
+    }
+
+    let inner = text.slice(lt + 1, cursor).trim();
+    const selfClosing = inner.endsWith('/');
+    if (selfClosing) {
+      inner = inner.slice(0, -1).trimEnd();
+    }
+    const nameMatch = /^([A-Za-z_][A-Za-z0-9._:-]*)([\s\S]*)$/.exec(inner);
+    if (!nameMatch) {
+      throw new Error(`Invalid tag syntax near: <${inner.slice(0, 20)}>`);
+    }
+    const rawName = nameMatch[1];
+    const rawAttrs = nameMatch[2];
+    const parsedAttrs = parseAttributes(rawAttrs);
+
+    const parent = stack.length > 0 ? stack[stack.length - 1] : null;
+    const namespaces = new Map(parent ? parent.namespaces : []);
+    for (const [attrName, attrValue] of parsedAttrs) {
+      if (attrName === 'xmlns') {
+        namespaces.set('', attrValue);
+      } else if (attrName.startsWith('xmlns:')) {
+        namespaces.set(attrName.slice(6), attrValue);
+      }
+    }
+
+    const {namespace, localName} = resolveQName(rawName, namespaces, false);
+    const attributes = new Map();
+    for (const [attrName, attrValue] of parsedAttrs) {
+      if (attrName === 'xmlns' || attrName.startsWith('xmlns:')) continue;
+      const resolved = resolveQName(attrName, namespaces, true);
+      const key = resolved.namespace
+        ? `{${resolved.namespace}}${resolved.localName}`
+        : resolved.localName;
+      attributes.set(key, attrValue);
+    }
+
+    const element = {
+      rawName,
+      namespace,
+      localName,
+      attributes,
+      children: [],
+      text: '',
+      namespaces,
+    };
+
+    if (parent) {
+      parent.children.push(element);
+    } else {
+      if (root !== null) {
+        throw new Error('Multiple root elements in XML');
+      }
+      root = element;
+    }
+
+    if (!selfClosing) {
+      stack.push(element);
+    }
+    pos = cursor + 1;
+  }
+
+  if (stack.length > 0) {
+    throw new Error(`Unclosed element <${stack[stack.length - 1].rawName}>`);
+  }
+  if (!root) {
+    throw new Error('Empty XML document');
+  }
+  return root;
+}
+
+function childElements(node, localName, namespace = '') {
+  return node.children.filter(
+    child => child.localName === localName && child.namespace === namespace,
+  );
+}
+
+function findChildText(node, localName, namespace = '') {
+  const match = node.children.find(
+    child => child.localName === localName && child.namespace === namespace,
+  );
+  return match ? match.text : null;
+}
+
+function decodeStrictBase64(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.length % 4 !== 0) {
+    return null;
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    return null;
+  }
+  const decoded = Buffer.from(value, 'base64');
+  if (decoded.toString('base64') !== value) {
+    return null;
+  }
+  return decoded;
+}
+
+export function requireRegularFile(filePath, label) {
+  let stat;
+  try {
+    stat = lstatSync(filePath);
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      throw new AppcastValidationError(`${label} not found: ${filePath}`);
+    }
+    throw new AppcastValidationError(`${label} cannot be inspected: ${filePath}`);
+  }
+  if (stat.isSymbolicLink()) {
+    throw new AppcastValidationError(`${label} must not be a symbolic link`);
+  }
+  if (!stat.isFile()) {
+    throw new AppcastValidationError(`${label} must be a regular file: ${filePath}`);
+  }
+  return stat;
+}
+
+export function validateAppcast(appcastPath, version, build, dmgPath, notesPath) {
+  const appcastStat = requireRegularFile(appcastPath, 'release appcast');
+  const dmgStat = requireRegularFile(dmgPath, 'release DMG');
+  if (appcastStat.size <= 0 || appcastStat.size > MAXIMUM_APPCAST_BYTES) {
+    throw new AppcastValidationError('release appcast has an invalid byte size');
+  }
+  if (dmgStat.size <= 0) {
+    throw new AppcastValidationError('release DMG is empty');
+  }
+
+  let root;
+  try {
+    const rawXml = new TextDecoder('utf-8', {fatal: true}).decode(readFileSync(appcastPath));
+    root = parseXml(rawXml);
+  } catch {
+    throw new AppcastValidationError('release appcast is not valid XML');
+  }
+
+  const items = childElements(root, 'channel').flatMap(channel => childElements(channel, 'item'));
+  if (items.length !== 1) {
+    throw new AppcastValidationError('release appcast must contain exactly one item');
+  }
+
+  const item = items[0];
+  const actualVersion = findChildText(item, 'shortVersionString', SPARKLE_NAMESPACE);
+  const actualBuild = findChildText(item, 'version', SPARKLE_NAMESPACE);
+  if (actualVersion !== version || actualBuild !== build) {
+    throw new AppcastValidationError(
+      'release appcast version/build does not match the requested release',
+    );
+  }
+  const minimumSystem = findChildText(item, 'minimumSystemVersion', SPARKLE_NAMESPACE);
+  if (minimumSystem !== MINIMUM_SYSTEM_VERSION) {
+    throw new AppcastValidationError(
+      `release appcast must require macOS ${MINIMUM_SYSTEM_VERSION} or newer`,
+    );
+  }
+
+  // Embedded, so an updater never has to fetch notes from a file the release does not attach.
+  requireRegularFile(notesPath, 'release notes');
+  let expectedNotes;
+  try {
+    expectedNotes = new TextDecoder('utf-8', {fatal: true})
+      .decode(readFileSync(notesPath))
+      .trim();
+  } catch {
+    throw new AppcastValidationError('release notes cannot be read');
+  }
+  const actualDescription = (findChildText(item, 'description') ?? '').trim();
+  if (!expectedNotes || actualDescription !== expectedNotes) {
+    throw new AppcastValidationError('release appcast does not embed the release notes');
+  }
+
+  const enclosures = childElements(item, 'enclosure');
+  if (enclosures.length !== 1) {
+    throw new AppcastValidationError('release appcast item must contain exactly one enclosure');
+  }
+  const enclosure = enclosures[0];
+  const expectedUrl =
+    `https://github.com/johnny4young/portavoz/releases/latest/download/${basename(dmgPath)}`;
+  if (enclosure.attributes.get('url') !== expectedUrl) {
+    throw new AppcastValidationError(
+      'release appcast enclosure URL does not match the requested DMG',
+    );
+  }
+  if (enclosure.attributes.get('length') !== String(dmgStat.size)) {
+    throw new AppcastValidationError(
+      'release appcast enclosure length does not match the requested DMG',
+    );
+  }
+
+  const signature = enclosure.attributes.get(`{${SPARKLE_NAMESPACE}}edSignature`);
+  if (!signature) {
+    throw new AppcastValidationError('release appcast enclosure is not signed');
+  }
+  const decodedSignature = decodeStrictBase64(signature);
+  if (!decodedSignature || decodedSignature.length !== 64) {
+    throw new AppcastValidationError(
+      'release appcast enclosure has a malformed EdDSA signature',
+    );
+  }
+}
+
+export function parseArgs(argv) {
+  const options = {};
+  const flags = ['--appcast', '--version', '--build', '--dmg', '--notes'];
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (flags.includes(token)) {
+      if (i + 1 >= argv.length) {
+        throw new AppcastValidationError(`missing value for ${token}`);
+      }
+      options[token.slice(2)] = argv[i + 1];
+      i += 1;
+      continue;
+    }
+    const matched = flags.find(flag => token.startsWith(`${flag}=`));
+    if (matched) {
+      options[matched.slice(2)] = token.slice(matched.length + 1);
+      continue;
+    }
+    throw new AppcastValidationError(`unexpected argument: ${token}`);
+  }
+  for (const required of ['appcast', 'version', 'build', 'dmg', 'notes']) {
+    if (!options[required]) {
+      throw new AppcastValidationError(`missing required option --${required}`);
+    }
+  }
+  return options;
+}
+
+export function main(argv = process.argv.slice(2)) {
+  try {
+    const options = parseArgs(argv);
+    validateAppcast(
+      options.appcast,
+      options.version,
+      options.build,
+      options.dmg,
+      options.notes,
+    );
+    process.stdout.write(
+      `Verified signed release appcast for ${options.version} (${options.build}).\n`,
+    );
+    return 0;
+  } catch (error) {
+    process.stderr.write(`error: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 64;
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  process.exit(main());
+}

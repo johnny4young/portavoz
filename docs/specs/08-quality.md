@@ -4472,7 +4472,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   cursor or download assets, and background-supervisor failure recovery.
 - `bench-m2`: live transcript lag (p50/p95/max) with concurrent batch processing.
 - `portavoz-cli der`: DER against reference RTTM (public fixture: pyannote sample.wav/rttm).
-- `scripts/verify_drift.py`: drift through envelope correlation (±5 s, edge warning, multi-point).
+- `scripts/verify_drift.mjs`: drift through envelope correlation (±5 s, edge warning, multi-point).
 - `scripts/run-sandbox-capability-spike.sh`: signed sandbox/control capability matrix with full private tap-graph setup and tracked JSON evidence.
 - `scripts/run-scale-baseline.sh`: Release production-schema library/detail matrix with disposable databases.
 - `make exact-path-mutation-matrix`: test-only Release mutation/correction-cost
@@ -8050,17 +8050,17 @@ must still execute all eight proofs; these fixtures do not certify physical
 capture, Sequoia/Tahoe hardware, TCC, VoiceOver/Voice Control, signed
 distribution, production CloudKit, provider behavior, or field use.
 
-**D630 embedded release notes.** `scripts/release_notes.py` renders one `## <version> — <date>` section of `CHANGELOG.md`,
+**D630 embedded release notes.** `scripts/release_notes.mjs` renders one `## <version> — <date>` section of `CHANGELOG.md`,
 refusing a missing or empty section and Markdown it cannot show, and `make-release.sh` stops on that before the build.
-`verify_release_appcast.py` refuses an appcast whose description is absent or differs from the rendered notes.
-`test_release_notes` and `test_make_release` run in hygiene.
+`verify_release_appcast.mjs` refuses an appcast whose description is absent or differs from the rendered notes.
+`scripts/release_notes.test.mjs` and `test_make_release` run in hygiene.
 
 **D445 fail-closed release appcast.** A retained red orchestration test ran the
 real release shell owner inside an isolated repository with deterministic Git,
 build, DMG, cask, and signer stubs. Before the fix, a missing signer still
 invoked the expensive build, rendered a cask, printed the readiness message,
 and exited zero. The repaired owner rejects that prerequisite before build and
-passes the generated XML through `verify_release_appcast.py` before cask
+passes the generated XML through `verify_release_appcast.mjs` before cask
 rendering. The bounded parser requires one regular feed item with exact release
 version/build, exact GitHub DMG URL and byte length, and one valid-base64
 64-byte EdDSA enclosure signature. Nine isolated cases cover missing signer,
