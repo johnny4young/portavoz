@@ -934,7 +934,7 @@ extension ArchitectureDependencyTests {
         let packager = try Self.contents(of: "scripts/make-app.sh")
         let releaseScript = try Self.contents(of: "scripts/make-release.sh")
         let appcastVerifier = try Self.contents(
-            of: "scripts/verify_release_appcast.py")
+            of: "scripts/verify_release_appcast.mjs")
         let hygiene = try Self.contents(
             of: "scripts/check-repository-hygiene.sh")
             + Self.contents(of: "scripts/check-legacy-tooling.sh")
@@ -1032,18 +1032,18 @@ extension ArchitectureDependencyTests {
         let appcastGeneration = try XCTUnwrap(releaseScript.range(
             of: "\"$GENERATE_APPCAST\" --account portavoz"))
         let appcastVerification = try XCTUnwrap(releaseScript.range(
-            of: "scripts/verify_release_appcast.py"))
+            of: "scripts/verify_release_appcast.mjs"))
         let caskRendering = try XCTUnwrap(releaseScript.range(
             of: "# Homebrew cask with real version + sha256."))
         XCTAssertLessThan(appcastGeneration.lowerBound, appcastVerification.lowerBound)
         XCTAssertLessThan(appcastVerification.lowerBound, caskRendering.lowerBound)
         XCTAssertTrue(appcastVerifier.contains("SPARKLE_NAMESPACE"))
-        XCTAssertTrue(appcastVerifier.contains("actual_version != version"))
-        XCTAssertTrue(appcastVerifier.contains("actual_build != build"))
-        XCTAssertTrue(appcastVerifier.contains("enclosure.get(\"url\")"))
-        XCTAssertTrue(appcastVerifier.contains("enclosure.get(\"length\")"))
+        XCTAssertTrue(appcastVerifier.contains("actualVersion !== version"))
+        XCTAssertTrue(appcastVerifier.contains("actualBuild !== build"))
+        XCTAssertTrue(appcastVerifier.contains("enclosure.attributes.get('url')"))
+        XCTAssertTrue(appcastVerifier.contains("enclosure.attributes.get('length')"))
         XCTAssertTrue(appcastVerifier.contains("edSignature"))
-        XCTAssertTrue(appcastVerifier.contains("base64.b64decode"))
+        XCTAssertTrue(appcastVerifier.contains("decodeStrictBase64"))
         XCTAssertEqual(
             releaseScript.components(
                 separatedBy: "require_exact_source_checkout").count,
@@ -1392,7 +1392,7 @@ extension ArchitectureDependencyTests {
         let packagingTests = try Self.contents(
             of: "Tests/Tooling/test_production_sync_qualification_packaging.py")
         let materializer = try Self.contents(
-            of: "scripts/materialize-cloudkit-entitlements.py")
+            of: "scripts/materialize-cloudkit-entitlements.mjs")
         let makefile = try Self.contents(of: "Makefile")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
@@ -1411,7 +1411,7 @@ extension ArchitectureDependencyTests {
             #"f"{prefix}.{expected_bundle_identifier}""#))
 
         XCTAssertTrue(makeApp.contains(
-            "scripts/materialize-cloudkit-entitlements.py"))
+            "scripts/materialize-cloudkit-entitlements.mjs"))
         XCTAssertTrue(makeApp.contains(
             "dist/.portavoz-production.entitlements"))
         XCTAssertTrue(materializer.contains(

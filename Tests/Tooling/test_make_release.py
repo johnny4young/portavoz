@@ -216,12 +216,16 @@ class MakeReleaseTests(unittest.TestCase):
             encoding="utf-8",
         )
         shutil.copy2(SCRIPT, scripts / SCRIPT.name)
-        shutil.copy2(REPOSITORY / "scripts" / "release_notes.py", scripts / "release_notes.py")
+        shutil.copy2(REPOSITORY / "scripts" / "release_notes.mjs", scripts / "release_notes.mjs")
         shutil.copy2(REPOSITORY / "scripts" / "render-cask.sh", scripts / "render-cask.sh")
         shutil.copy2(
-            REPOSITORY / "scripts" / "verify_release_appcast.py",
-            scripts / "verify_release_appcast.py",
+            REPOSITORY / "scripts" / "verify_release_appcast.mjs",
+            scripts / "verify_release_appcast.mjs",
         )
+        node_binary = shutil.which("node")
+        if node_binary is None:
+            raise AssertionError("node is required on PATH to run release tests")
+        os.symlink(node_binary, tools / "node")
         self.write_executable(
             tools / "git",
             f"""#!/bin/bash

@@ -11,7 +11,7 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parents[2]
 VERIFIER = REPOSITORY / "scripts" / "verify-cloudkit-capabilities.sh"
 MATERIALIZER = (
-    REPOSITORY / "scripts" / "materialize-cloudkit-entitlements.py"
+    REPOSITORY / "scripts" / "materialize-cloudkit-entitlements.mjs"
 )
 
 
@@ -361,7 +361,7 @@ class MaterializeCloudKitEntitlementsTests(unittest.TestCase):
 
             result = subprocess.run(
                 [
-                    "python3",
+                    "node",
                     str(MATERIALIZER),
                     str(base_path),
                     str(profile_path),
