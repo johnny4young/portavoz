@@ -19,49 +19,6 @@ public enum AudioClipExporter {
         }
     }
 
-    /// Writes `[range]` of the mixed channels to `output` (AAC/m4a),
-    /// overwriting any existing file. Cheap because it copies the trimmed
-    /// range only — a 30 s clip is a fraction of a second on Apple Silicon.
-    public static func export(
-        channelFiles: [URL],
-        range: ClosedRange<TimeInterval>,
-        to output: URL
-    ) async throws {
-        let existing = channelFiles.filter { FileManager.default.fileExists(atPath: $0.path) }
-        guard !existing.isEmpty else { throw ClipError.noAudio }
-        guard range.upperBound > range.lowerBound, range.lowerBound >= 0 else {
-            throw ClipError.invalidRange
-        }
-
-        let composition = AVMutableComposition()
-        let start = CMTime(seconds: range.lowerBound, preferredTimescale: 600)
-        let requestedEnd = CMTime(seconds: range.upperBound, preferredTimescale: 600)
-        for url in existing {
-            let asset = AVURLAsset(url: url)
-            guard
-                let sourceTrack = try? await asset.loadTracks(withMediaType: .audio).first,
-                let duration = try? await asset.load(.duration),
-                let track = composition.addMutableTrack(
-                    withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-            else { continue }
-            let end = CMTimeMinimum(requestedEnd, duration)
-            guard end > start else { continue }
-            try track.insertTimeRange(
-                CMTimeRange(start: start, end: end), of: sourceTrack, at: .zero)
-        }
-        guard !composition.tracks(withMediaType: .audio).isEmpty else {
-            throw ClipError.invalidRange
-        }
-
-        try? FileManager.default.removeItem(at: output)
-        guard
-            let session = AVAssetExportSession(
-                asset: composition, presetName: AVAssetExportPresetAppleM4A)
-        else { throw ClipError.exportFailed("no export session") }
-
-        try await session.export(to: output, as: .m4a)
-    }
-
     /// Clear-channel export matching the default player. The complete
     /// composition is built once, then AVFoundation trims the requested
     /// timeline range during export.

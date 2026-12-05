@@ -239,7 +239,13 @@ final class AudioClipExporterTests: XCTestCase {
             .appendingPathComponent("clip-out-\(UUID().uuidString).m4a")
         defer { try? FileManager.default.removeItem(at: output) }
 
-        try await AudioClipExporter.export(channelFiles: [source], range: 5...20, to: output)
+        try await AudioClipExporter.export(
+            systemFile: source,
+            microphoneFile: nil,
+            microphoneAudibleRanges: [],
+            clearPlayback: false,
+            range: 5...20,
+            to: output)
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
         let clip = AVURLAsset(url: output)
@@ -296,7 +302,12 @@ final class AudioClipExporterTests: XCTestCase {
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("x.m4a")
         do {
             try await AudioClipExporter.export(
-                channelFiles: [URL(fileURLWithPath: "/nope.wav")], range: 0...1, to: out)
+                systemFile: URL(fileURLWithPath: "/nope.wav"),
+                microphoneFile: nil,
+                microphoneAudibleRanges: [],
+                clearPlayback: false,
+                range: 0...1,
+                to: out)
             XCTFail("missing audio must throw")
         } catch {}
     }
@@ -314,7 +325,8 @@ final class AudioTranscoderTests: XCTestCase {
         let wavBytes = AudioTranscoder.totalBytes(of: [url])
         let m4a: URL
         do {
-            m4a = try await AudioTranscoder.toAAC(source: url, deleteSource: true)
+            let outputs = try await AudioTranscoder.toAAC(sources: [url], deleteSources: true)
+            m4a = try XCTUnwrap(outputs.first)
         } catch where isAACEncoderUnavailable(error) {
             throw XCTSkip("The host AAC encoder is unavailable: \(error.localizedDescription)")
         }
@@ -427,7 +439,7 @@ final class AudioTranscoderTests: XCTestCase {
         try originalOutput.write(to: existing)
 
         do {
-            _ = try await AudioTranscoder.toAAC(source: source)
+            _ = try await AudioTranscoder.toAAC(sources: [source])
             XCTFail("an existing canonical output must fail closed")
         } catch AudioTranscoder.TranscodeError.outputAlreadyExists {
             // Expected: neither user-owned artifact may be replaced.
@@ -701,13 +713,18 @@ final class MeetingPlayerTests: XCTestCase {
     @MainActor
     func testMakeReturnsNilWhenNoChannelFileExists() async {
         let player = await MeetingPlayer.make(
-            channelFiles: [URL(fileURLWithPath: "/nonexistent/system.caf")])
+            systemFile: URL(fileURLWithPath: "/nonexistent/system.caf"),
+            microphoneFile: URL(fileURLWithPath: "/nonexistent/microphone.caf"),
+            microphoneAudibleRanges: [])
         XCTAssertNil(player, "a player over missing audio must not be built")
     }
 
     @MainActor
-    func testMakeReturnsNilForEmptyList() async {
-        let player = await MeetingPlayer.make(channelFiles: [])
+    func testMakeReturnsNilWithoutChannelFiles() async {
+        let player = await MeetingPlayer.make(
+            systemFile: nil,
+            microphoneFile: nil,
+            microphoneAudibleRanges: [])
         XCTAssertNil(player)
     }
 

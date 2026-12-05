@@ -21,28 +21,6 @@ public enum AudioTranscoder {
         }
     }
 
-    /// Transcodes `source` to an `.m4a` next to it and returns the new URL.
-    /// With `deleteSource`, the original is removed ONLY after the m4a is
-    /// verified on disk — a failure never loses the recording.
-    @discardableResult
-    public static func toAAC(source: URL, deleteSource: Bool = true) async throws -> URL {
-        if source.pathExtension.lowercased() == "m4a" { return source }
-        let output = source.deletingPathExtension().appendingPathExtension("m4a")
-        guard !FileManager.default.fileExists(atPath: output.path) else {
-            throw TranscodeError.outputAlreadyExists(output.lastPathComponent)
-        }
-
-        do {
-            try await encodeAAC(source: source, output: output)
-            try verifyAudio(at: output, matching: source)
-        } catch {
-            try? FileManager.default.removeItem(at: output)
-            throw error
-        }
-        if deleteSource { try? FileManager.default.removeItem(at: source) }
-        return output
-    }
-
     /// Transcodes every raw channel as one failure-safe batch. Originals remain in
     /// place until every canonical AAC output is verified. A failure or
     /// cancellation removes this attempt's outputs and leaves every original

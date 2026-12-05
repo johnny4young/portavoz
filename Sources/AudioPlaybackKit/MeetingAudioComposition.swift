@@ -41,21 +41,6 @@ struct MeetingAudioComposition {
             cleanAudioMix: cleanAudioMix)
     }
 
-    static func make(channelFiles: [URL]) async -> MeetingAudioComposition? {
-        let composition = AVMutableComposition()
-        var maxDuration = CMTime.zero
-        for file in channelFiles {
-            if let result = await add(file: file, to: composition) {
-                maxDuration = CMTimeMaximum(maxDuration, result.duration)
-            }
-        }
-        guard maxDuration > .zero else { return nil }
-        return MeetingAudioComposition(
-            composition: composition,
-            duration: maxDuration,
-            cleanAudioMix: nil)
-    }
-
     private static func add(
         file: URL?,
         to composition: AVMutableComposition
