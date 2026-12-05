@@ -602,14 +602,25 @@ private extension MeetingStore {
         meetingID: MeetingID,
         in database: Database
     ) throws -> (draft: SummaryDraft, version: Int)? {
-        guard let record = try SummaryRecord
+        guard let record = try latestGeneralSummaryRecord(meetingID: meetingID, in: database)
+        else { return nil }
+        return try summarySnapshot(record, meetingID: meetingID, in: database)
+    }
+}
+
+extension MeetingStore {
+    /// The one rule for "the" General summary, shared with interface reads so
+    /// the CLI/MCP and the backup never disagree.
+    static func latestGeneralSummaryRecord(
+        meetingID: MeetingID,
+        in database: Database
+    ) throws -> SummaryRecord? {
+        try SummaryRecord
             .filter(Column("meetingID") == meetingID.rawValue.uuidString)
             .filter(Column("recipeID") == Recipe.general.id)
             .filter(Column("deletedAt") == nil)
             .order(Column("version").desc)
             .fetchOne(database)
-        else { return nil }
-        return try summarySnapshot(record, meetingID: meetingID, in: database)
     }
 }
 
