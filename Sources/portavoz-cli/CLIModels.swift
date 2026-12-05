@@ -9,11 +9,10 @@ enum ModelsCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var arguments = arguments
         guard let action = arguments.first else {
-            print("Usage: portavoz-cli models <download|verify|path> [--models-dir <dir>]")
-            return
+            return CLIDiagnostics.usage("Usage: portavoz-cli models <download|verify|path> [--models-dir <dir>]")
         }
         arguments.removeFirst()
 
@@ -34,7 +33,7 @@ enum ModelsCommand {
             do {
                 guard case .inspected(let reports) = try await workflow.execute(.init(
                     action: .paths))
-                else { return }
+                else { return CLIExitStatus.failure }
                 for report in reports {
                     print("\(report.descriptor.displayName)")
                     print("  revision:  \(report.descriptor.revision)")
@@ -42,14 +41,14 @@ enum ModelsCommand {
                     print("  status:    \(report.isComplete ? "installed & verified" : "not installed")")
                 }
             } catch {
-                print("error: \(error.localizedDescription)")
+                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
 
         case "verify":
             do {
                 guard case .inspected(let reports) = try await workflow.execute(.init(
                     action: .verify))
-                else { return }
+                else { return CLIExitStatus.failure }
                 for report in reports {
                     let descriptor = report.descriptor
                     print("\(descriptor.displayName): \(report.verifiedArtifactCount)/\(descriptor.artifactCount) artifacts verified")
@@ -60,7 +59,7 @@ enum ModelsCommand {
                     }
                 }
             } catch {
-                print("error: \(error.localizedDescription)")
+                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
 
         case "download":
@@ -69,12 +68,13 @@ enum ModelsCommand {
                     Self.printProgress(progress)
                 })
             } catch {
-                print("error: \(error.localizedDescription)")
+                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
 
         default:
-            print("Unknown models action: \(action)")
+            return CLIDiagnostics.usage("Unknown models action: \(action)")
         }
+        return CLIExitStatus.success
     }
 
     private static func printProgress(_ progress: AudioAnalysisProgress) {

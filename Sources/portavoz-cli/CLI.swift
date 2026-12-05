@@ -8,15 +8,18 @@ import Foundation
 /// The first run prompts for microphone (and audio-recording) permission on
 /// behalf of the terminal.
 public enum PortavozCLI {
+    public static func main() async -> Int32 {
+        await dispatch(arguments: Array(CommandLine.arguments.dropFirst()))
+    }
+
     // The development dispatcher is inherently one branch per subcommand.
     @MainActor
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    public static func main() async {
+    static func dispatch(arguments: [String]) async -> Int32 {
         let platform = CLIPlatformDependencies()
-        var arguments = Array(CommandLine.arguments.dropFirst())
+        var arguments = arguments
         guard let command = arguments.first else {
-            printUsage()
-            return
+            return CLIDiagnostics.usage(usage)
         }
         arguments.removeFirst()
         if CLISupport.usesModels(command: command, arguments: arguments) {
@@ -24,39 +27,41 @@ public enum PortavozCLI {
         }
 
         switch command {
+        case "help", "--help", "-h":
+            printUsage()
         case "devices":
-            listDevices()
+            return listDevices()
         case "record":
-            await RecordCommand.run(arguments)
+            return await RecordCommand.run(arguments)
         case "transcribe":
-            await TranscribeCommand.run(arguments, platform: platform)
+            return await TranscribeCommand.run(arguments, platform: platform)
         case "diarize":
-            await DiarizeCommand.run(arguments, platform: platform)
+            return await DiarizeCommand.run(arguments, platform: platform)
         case "summarize":
-            await SummarizeCommand.run(arguments, platform: platform)
+            return await SummarizeCommand.run(arguments, platform: platform)
         case "meetings":
-            await MeetingsCommand.run(arguments, platform: platform)
+            return await MeetingsCommand.run(arguments, platform: platform)
         case "export":
-            await ExportCommand.run(arguments, platform: platform)
+            return await ExportCommand.run(arguments, platform: platform)
         case "secrets":
-            await SecretsCommand.run(arguments, platform: platform)
+            return await SecretsCommand.run(arguments, platform: platform)
         case "voice":
-            await VoiceCommand.run(arguments, platform: platform)
+            return await VoiceCommand.run(arguments, platform: platform)
         case "der":
-            await DerCommand.run(arguments)
+            return await DerCommand.run(arguments)
         case "bench-voice-distances":
             await BenchVoiceDistancesCommand.run(arguments)
         case "mcp":
             await McpCommand.run(arguments, platform: platform)
         case "ask":
-            await AskCommand.run(arguments, platform: platform)
+            return await AskCommand.run(arguments, platform: platform)
         case "issues":
-            await IssuesCommand.run(arguments, platform: platform)
+            return await IssuesCommand.run(arguments, platform: platform)
         case "models":
-            await ModelsCommand.run(arguments, platform: platform)
+            return await ModelsCommand.run(arguments, platform: platform)
         case "bench-live":
             if !(await BenchLiveCommand.run(arguments)) {
-                Foundation.exit(1)
+                return CLIExitStatus.failure
             }
         case "bench-m2":
             await BenchCommand.run(arguments)
@@ -85,15 +90,16 @@ public enum PortavozCLI {
         case "bench-private-commitment-link-similarity":
             await BenchPrivateLinkSimilarityCommand.run(arguments)
         default:
-            printUsage()
+            return CLIDiagnostics.usage("Unknown command: \(command)\n\n\(usage)")
         }
+        return CLIExitStatus.success
     }
 
     static func printUsage() {
         print(usage)
     }
 
-    private static let usage =
+    static let usage =
         """
             Portavoz dev CLI
 
@@ -166,23 +172,24 @@ public enum PortavozCLI {
               --models-dir <dir> Model store root (default: ~/Library/Application Support/com.johnny4young.local-models)
             """
 
-    static func listDevices() {
+    static func listDevices() -> Int32 {
         #if os(macOS)
         do {
             let devices = try AudioDeviceCatalog.inputDevices()
             if devices.isEmpty {
                 print("No input devices found.")
-                return
+                return CLIExitStatus.success
             }
             print("Input devices:")
             for device in devices {
                 print("  \(device.name)  [uid: \(device.uid)]")
             }
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error)")
+            return CLIDiagnostics.failure("error: \(error)")
         }
         #else
-        print("Device listing is only implemented on macOS for now.")
+        return CLIDiagnostics.failure("Device listing is only implemented on macOS for now.")
         #endif
     }
 }

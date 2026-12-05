@@ -12,7 +12,7 @@ enum DiarizeCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var file: String?
         var attribute = false
         var language: String?
@@ -42,19 +42,17 @@ enum DiarizeCommand {
                     modelsDir = try CLIOptionValue.string(
                         arguments, index: &index, option: "--models-dir")
                 default:
-                    print("Unknown option: \(arguments[index])")
-                    return
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
                 index += 1
             }
         } catch {
-            print("error: \(error.localizedDescription)")
-            return
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         }
 
         guard let file else {
-            print("Usage: portavoz-cli diarize --file <wav> [--attribute] [--language es] [--models-dir <dir>]")
-            return
+            return CLIDiagnostics.usage(
+                "Usage: portavoz-cli diarize --file <wav> [--attribute] [--language es] [--models-dir <dir>]")
         }
         let url = URL(fileURLWithPath: file)
 
@@ -83,7 +81,7 @@ enum DiarizeCommand {
                          voices.count, voices.joined(separator: ", "),
                          result.turns.count, result.elapsed))
 
-            guard attribute else { return }
+            guard attribute else { return CLIExitStatus.success }
             let labelsByID = Dictionary(
                 uniqueKeysWithValues: result.speakers.map { ($0.id, $0.label) })
 
@@ -93,8 +91,9 @@ enum DiarizeCommand {
                 let start = CLISupport.timestamp(segment.startTime)
                 print("[\(start)] \(label): \(segment.text)")
             }
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 

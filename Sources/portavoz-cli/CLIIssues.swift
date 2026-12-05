@@ -22,7 +22,7 @@ enum IssuesCommand {
             while index < arguments.count {
                 let option = arguments[index]
                 guard options.accepts(option) else {
-                    print("Unknown option: \(option)")
+                    CLIDiagnostics.write("Unknown option: \(option)")
                     return nil
                 }
                 let value = arguments.indices.contains(index + 1)
@@ -78,13 +78,13 @@ enum IssuesCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
-        guard let options = Options.parse(arguments) else { return }
+    ) async -> Int32 {
+        guard let options = Options.parse(arguments) else { return CLIExitStatus.usage }
         guard let meetingID = options.meetingID,
               let destination = options.destination
         else {
-            print("Usage: portavoz-cli issues --meeting <uuid> (--github <owner/repo> | --linear-team <id>)")
-            return
+            return CLIDiagnostics.usage(
+                "Usage: portavoz-cli issues --meeting <uuid> (--github <owner/repo> | --linear-team <id>)")
         }
 
         do {
@@ -99,8 +99,9 @@ enum IssuesCommand {
                 }
             })
             present(result)
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 

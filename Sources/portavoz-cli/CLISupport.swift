@@ -28,7 +28,7 @@ enum CLISupport {
 
     private static let modelCommands: Set<String> = [
         "record", "transcribe", "diarize", "summarize", "voice", "models",
-        "der", "bench-voice-distances", "bench-live", "bench-m2",
+        "der", "bench-voice-distances", "bench-live", "bench-m2"
     ]
 
     /// A run pointed at its own folder must leave the shared store alone.
@@ -113,6 +113,30 @@ enum CLIOptionBounds {
             return nil
         }
         return product.partialValue
+    }
+}
+
+/// Shared with the bench commands: 64 is EX_USAGE, 1 a runtime failure.
+enum CLIExitStatus {
+    static let success: Int32 = 0
+    static let failure: Int32 = 1
+    static let usage: Int32 = 64
+}
+
+/// Diagnostics go to stderr so a redirected stdout carries only the result.
+enum CLIDiagnostics {
+    static func usage(_ message: String) -> Int32 {
+        write(message)
+        return CLIExitStatus.usage
+    }
+
+    static func failure(_ message: String) -> Int32 {
+        write(message)
+        return CLIExitStatus.failure
+    }
+
+    static func write(_ message: String) {
+        FileHandle.standardError.write(Data((message + "\n").utf8))
     }
 }
 

@@ -16,7 +16,7 @@ enum RefineCommand {
         meetingRaw: String,
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var file: String?
         var language: String?
         var dbPath: String?
@@ -54,20 +54,18 @@ enum RefineCommand {
                       value > 0,
                       value < 1
                 else {
-                    print("error: --threshold expects a number in (0, 1), e.g. 0.45")
-                    return
+                    return CLIDiagnostics.usage("error: --threshold expects a number in (0, 1), e.g. 0.45")
                 }
                 clusteringThreshold = value
             default:
-                print("Unknown option: \(arguments[index])")
-                return
+                return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
             }
             index += 1
         }
 
         guard let uuid = UUID(uuidString: meetingRaw) else {
-            print("Usage: portavoz-cli meetings refine <meeting-uuid> [--file <wav>] [--language es]")
-            return
+            return CLIDiagnostics.usage(
+                "Usage: portavoz-cli meetings refine <meeting-uuid> [--file <wav>] [--language es]")
         }
         let requestedClusteringThreshold = clusteringThreshold
 
@@ -95,8 +93,9 @@ enum RefineCommand {
                 "Refined transcript ✓ — \(result.segmentCount) segments, "
                     + "\(result.speakerCount) speaker(s).")
             print("Tip: regenerate the summary so it uses the new transcript.")
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 

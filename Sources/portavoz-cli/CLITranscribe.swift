@@ -9,7 +9,7 @@ enum TranscribeCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var file: String?
         var language: String?
         var modelsDir: String?
@@ -40,19 +40,17 @@ enum TranscribeCommand {
                 index += 1
                 if index < arguments.count { modelsDir = arguments[index] }
             default:
-                print("Unknown option: \(arguments[index])")
-                return
+                return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
             }
             index += 1
         }
 
         guard let file else {
-            print("Usage: portavoz-cli transcribe --file <wav> [--language es] [--models-dir <dir>]")
-            return
+            return CLIDiagnostics.usage(
+                "Usage: portavoz-cli transcribe --file <wav> [--language es] [--models-dir <dir>]")
         }
         guard let engine = AudioAnalysisEngine(rawValue: engineName) else {
-            print("error: unknown engine \(engineName) (parakeet|whisper)")
-            return
+            return CLIDiagnostics.usage("error: unknown engine \(engineName) (parakeet|whisper)")
         }
         let url = URL(fileURLWithPath: file)
 
@@ -84,8 +82,9 @@ enum TranscribeCommand {
                 print(String(
                     format: "speech detected %.1fs · transcribed %.1fs", detected, transcribed))
             }
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 

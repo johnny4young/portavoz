@@ -15,7 +15,7 @@ enum ExportCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var meetingRaw: String?
         var format = "md"
         var out: String?
@@ -46,18 +46,16 @@ enum ExportCommand {
                 index += 1
                 if index < arguments.count { dbPath = arguments[index] }
             default:
-                print("Unknown option: \(arguments[index])")
-                return
+                return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
             }
             index += 1
         }
 
         guard let meetingRaw, let uuid = UUID(uuidString: meetingRaw) else {
-            print(
+            return CLIDiagnostics.usage(
                 "Usage: portavoz-cli export --meeting <uuid> "
                     + "[--format md|pdf|srt|vtt] [--out <path>] "
                     + "[--correction-provenance] [--gist [--public]]")
-            return
         }
 
         do {
@@ -69,8 +67,7 @@ enum ExportCommand {
             guard let documentFormat = MeetingDocumentFormat(
                 fileExtension: gist ? "md" : format)
             else {
-                print("error: unknown format \(format) (md|pdf|srt|vtt)")
-                return
+                return CLIDiagnostics.usage("error: unknown format \(format) (md|pdf|srt|vtt)")
             }
 
             let workflow = application.exportMeetingDocument(
@@ -102,8 +99,9 @@ enum ExportCommand {
             case .published(let url):
                 print(url.absoluteString)
             }
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 }
@@ -113,48 +111,50 @@ enum SecretsCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         switch arguments.first {
         case "set-github-token":
             guard arguments.count > 1 else {
-                print("Usage: portavoz-cli secrets set-github-token <token>")
-                return
+                return CLIDiagnostics.usage("Usage: portavoz-cli secrets set-github-token <token>")
             }
             do {
                 try await platform.secrets.set(arguments[1], for: .gitHubToken)
                 print("Token guardado en el Keychain (solo este dispositivo).")
+                return CLIExitStatus.success
             } catch {
-                print("error: \(error.localizedDescription)")
+                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
         case "clear-github-token":
             do {
                 try await platform.secrets.delete(.gitHubToken)
                 print("Token eliminado del Keychain.")
+                return CLIExitStatus.success
             } catch {
-                print("error: \(error.localizedDescription)")
+                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
         case "set-linear-token":
             guard arguments.count > 1 else {
-                print("Usage: portavoz-cli secrets set-linear-token <token>")
-                return
+                return CLIDiagnostics.usage("Usage: portavoz-cli secrets set-linear-token <token>")
             }
             do {
                 try await platform.secrets.set(arguments[1], for: .linearToken)
                 print("Token de Linear guardado en el Keychain (solo este dispositivo).")
+                return CLIExitStatus.success
             } catch {
-                print("error: \(error.localizedDescription)")
+                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
         case "clear-linear-token":
             do {
                 try await platform.secrets.delete(.linearToken)
                 print("Token de Linear eliminado del Keychain.")
+                return CLIExitStatus.success
             } catch {
-                print("error: \(error.localizedDescription)")
+                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
         default:
-            // One-line usage text.
-            // swiftlint:disable:next line_length
-            print("Usage: portavoz-cli secrets <set-github-token|clear-github-token|set-linear-token|clear-linear-token> [token]")
+            return CLIDiagnostics.usage(
+                "Usage: portavoz-cli secrets "
+                    + "<set-github-token|clear-github-token|set-linear-token|clear-linear-token> [token]")
         }
     }
 }

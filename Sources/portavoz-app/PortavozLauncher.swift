@@ -14,8 +14,7 @@ enum PortavozLauncher {
             return
         }
         Task {
-            await PortavozCLI.main()
-            exit(0)
+            exit(await PortavozCLI.main())
         }
         dispatchMain()
     }

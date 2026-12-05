@@ -15,7 +15,7 @@ enum SummarizeCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var file: String?
         var outLanguage = "en"
         var glossary: [String] = []
@@ -60,19 +60,17 @@ enum SummarizeCommand {
                 index += 1
                 if index < arguments.count { dbPath = arguments[index] }
             default:
-                print("Unknown option: \(arguments[index])")
-                return
+                return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
             }
             index += 1
         }
 
         guard let file else {
-            print(
+            return CLIDiagnostics.usage(
                 // One-line usage text.
                 // swiftlint:disable:next line_length
                 "Usage: portavoz-cli summarize --file <wav> [--out-language es] [--glossary a,b,c] [--byok <endpoint> --byok-model <model>]"
             )
-            return
         }
         let url = URL(fileURLWithPath: file)
         let application: CLIComposition?
@@ -81,20 +79,17 @@ enum SummarizeCommand {
                 ? try CLIComposition.open(dbPath: dbPath, platform: platform)
                 : nil
         } catch {
-            print("error: \(error.localizedDescription)")
-            return
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
 
         // Resolve the provider before doing any heavy work.
         let provider: CLISummaryProviderConfiguration
         if let byokEndpoint {
             guard let endpoint = CLISummaryProviderConfiguration.byokEndpoint(from: byokEndpoint) else {
-                print("error: --byok needs an https:// endpoint (http:// only for loopback)")
-                return
+                return CLIDiagnostics.usage("error: --byok needs an https:// endpoint (http:// only for loopback)")
             }
             guard let key = ProcessInfo.processInfo.environment["PORTAVOZ_BYOK_API_KEY"] else {
-                print("error: --byok requires the PORTAVOZ_BYOK_API_KEY environment variable")
-                return
+                return CLIDiagnostics.failure("error: --byok requires the PORTAVOZ_BYOK_API_KEY environment variable")
             }
             print("⚠️ BYOK: the transcript WILL be sent to \(endpoint.host ?? byokEndpoint) (model \(byokModel)).")
             provider = .byok(endpoint: endpoint, model: byokModel, apiKey: key)
@@ -141,13 +136,15 @@ enum SummarizeCommand {
                 print("saved meeting \(result.meetingID.rawValue.uuidString) (summary v\(version))")
                 print("browse it with: portavoz-cli meetings show \(result.meetingID.rawValue.uuidString)")
             }
+            return CLIExitStatus.success
         } catch let error as CLISummaryProviderConfigurationError {
-            print("error: \(error.localizedDescription)")
+            CLIDiagnostics.write("error: \(error.localizedDescription)")
             if case .unavailable = error {
-                print("tip: use --byok <endpoint> --byok-model <model> as an explicit cloud fallback")
+                CLIDiagnostics.write("tip: use --byok <endpoint> --byok-model <model> as an explicit cloud fallback")
             }
+            return CLIExitStatus.failure
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 
