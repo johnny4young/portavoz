@@ -1,6 +1,6 @@
 # Third-party notices
 
-Portavoz is MIT licensed. The app bundle also ships the following third-party
+Portavoz is published under FSL-1.1-MIT (see LICENSE). The app bundle also ships the following third-party
 assets under their own licenses. Swift package dependencies keep their own
 licence files in their repositories; on-device models are credited in
 Settings > Data > Model credits.

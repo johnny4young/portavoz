@@ -886,7 +886,7 @@ All eighteen are closed — every fix carries a test that fails without it.
 ## Positioning gaps (against the competitive map)
 
 - **OSS growth after publication**: distribution is solved; discoverability,
-  adoption, and trust in a native Swift + MIT product remain ongoing work.
+  adoption, and trust in a native Swift + FSL-1.1-MIT product remain ongoing work.
 - **Watch companion**: the deferred experience needs the device, consent,
   transport, and field gates in [IOS.md](IOS.md). A speculative competitor
   launch date is not a release gate or proof that Portavoz would be first.
