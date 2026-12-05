@@ -77,13 +77,15 @@ public enum NamingExcerpt {
         }
 
         if !attendeeCandidates.isEmpty {
+            // Whole-token matching: "Ana" must not select every "mañana".
             let nameTokens = attendeeCandidates
                 .flatMap { $0.split(separator: " ") }
-                .map { $0.lowercased() }
+                .map(String.init)
                 .filter { $0.count > 2 }
             for segment in segments where !pickedIDs.contains(segment.id) {
-                let lower = segment.text.lowercased()
-                if nameTokens.contains(where: { lower.contains($0) }) {
+                if nameTokens.contains(where: {
+                    PersonNameEvidenceMatcher.contains($0, in: segment.text)
+                }) {
                     pickedIDs.insert(segment.id)
                     chosen.append(segment)
                 }

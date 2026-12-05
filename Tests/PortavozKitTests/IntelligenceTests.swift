@@ -2020,6 +2020,22 @@ final class NamingExcerptTests: XCTestCase {
         XCTAssertTrue(excerpt.contains("thanks Ilarion"))
     }
 
+    func testAttendeeNamesMatchWholeTokensOnly() {
+        let (me, s1, s2) = makeSpeakers()
+        var segments: [TranscriptSegment] = []
+        for index in 0..<10 {
+            segments.append(segment("nos vemos mañana \(index)", speaker: s1, start: Double(index)))
+        }
+        segments.append(segment("Gracias Ana", speaker: s2, start: 300))
+
+        let excerpt = NamingExcerpt.build(
+            segments: segments, speakers: [me, s1, s2],
+            attendeeCandidates: ["Ana Ruiz"], budget: 200)
+
+        XCTAssertTrue(excerpt.contains("Gracias Ana"))
+        XCTAssertFalse(excerpt.contains("mañana"))
+    }
+
     func testRespectsBudget() {
         let (me, s1, _) = makeSpeakers()
         let segments = (0..<50).map {
