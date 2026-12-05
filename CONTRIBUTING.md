@@ -19,7 +19,7 @@ the process in [SECURITY.md](SECURITY.md), never through a public issue.
   complete English suite by itself: it runs nightly and with `full_ui` on a dispatch.
   Spanish is checked by `LocalizationTests`, not by a UI pass.
 - **Domain types live in `PortavozCore`**; workflows live in `ApplicationKit`.
-  Kits depend on Core, never on `ApplicationKit` or on each other, except the
+  Kits depend on Core (`AudioPlaybackKit` on nothing), never on `ApplicationKit` or on each other, except the
   edges in the [module graph](docs/ARCHITECTURE.md#current-module-graph):
   `TranscriptionKit` and `DiarizationKit` use `ModelStoreKit`, and
   `IntegrationsKit` uses `StorageKit` and `IntelligenceKit`.

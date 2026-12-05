@@ -141,6 +141,7 @@ dependencies are limited to three declared edges: `TranscriptionKit` and
 `IntegrationsKit` uses StorageKit for persisted sync state plus
 IntelligenceKit values for issue-export formatting. `AudioPlaybackKit` is
 self-contained over system frameworks and carries no module dependency.
+The test-only research targets `CSQLiteVecResearch` and `SQLiteVecResearchKit` (which uses StorageKit) belong to no product.
 
 Package tests live in two targets: `PortavozKitTests` never depends on the app
 module, and `PortavozAppTests` holds the tests that do. Both import
