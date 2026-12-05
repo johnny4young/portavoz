@@ -11,8 +11,4 @@ enum SQLLikePattern {
     static func contains(_ value: String) -> String {
         "%\(escaped(value))%"
     }
-
-    static func prefix(_ value: String) -> String {
-        "\(escaped(value))%"
-    }
 }

@@ -10,7 +10,6 @@ final class SQLLikePatternTests: XCTestCase {
         XCTAssertEqual(SQLLikePattern.escaped("C:\\x"), "C:\\\\x")
         XCTAssertEqual(SQLLikePattern.escaped("\\%_"), "\\\\\\%\\_")
         XCTAssertEqual(SQLLikePattern.contains("a_%"), "%a\\_\\%%")
-        XCTAssertEqual(SQLLikePattern.prefix("a\\"), "a\\\\%")
     }
 
     func testPatternsMatchLiterallyUnderEscapeBackslash() throws {
@@ -23,8 +22,8 @@ final class SQLLikePatternTests: XCTestCase {
             XCTAssertFalse(try matches("rate 1000 up", SQLLikePattern.contains("100%")))
             XCTAssertTrue(try matches("a_b", SQLLikePattern.contains("a_b")))
             XCTAssertFalse(try matches("axb", SQLLikePattern.contains("a_b")))
-            XCTAssertTrue(try matches("C:\\x\\y", SQLLikePattern.prefix("C:\\x")))
-            XCTAssertFalse(try matches("xC:\\x", SQLLikePattern.prefix("C:\\x")))
+            XCTAssertTrue(try matches("C:\\x\\y", SQLLikePattern.contains("C:\\x")))
+            XCTAssertFalse(try matches("C:x", SQLLikePattern.contains("C:\\x")))
         }
     }
 }
