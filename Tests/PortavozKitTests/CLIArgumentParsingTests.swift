@@ -23,4 +23,24 @@ final class CLIArgumentParsingTests: XCTestCase {
         XCTAssertThrowsError(try RefineCommand.Options.parse([uuid.uuidString, "extra"]))
         XCTAssertThrowsError(try RefineCommand.Options.parse([uuid.uuidString, "--bogus"]))
     }
+
+    func testExportRejectsGistCombinationsItWouldSilentlyIgnore() throws {
+        let meeting = ["--meeting", uuid.uuidString]
+        for invalid in [
+            ["--gist", "--format", "pdf"],
+            ["--gist", "--out", "notes.md"],
+            ["--public"],
+            ["--public", "--out", "notes.md"],
+        ] {
+            XCTAssertThrowsError(try ExportCommand.Options.parse(meeting + invalid), "\(invalid)")
+        }
+
+        let gist = try ExportCommand.Options.parse(meeting + ["--gist", "--public", "--format", "md"])
+        XCTAssertTrue(gist.gist)
+        XCTAssertTrue(gist.isPublic)
+        XCTAssertEqual(gist.format, .markdown)
+        let pdf = try ExportCommand.Options.parse(meeting + ["--format", "pdf", "--out", "a.pdf"])
+        XCTAssertEqual(pdf.out, "a.pdf")
+        XCTAssertFalse(pdf.gist)
+    }
 }
