@@ -17,6 +17,7 @@ PORTAVOZ_LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Framewo
 	test-live-assist-validation live-assist-baseline live-assist-bundled-question \
 	live-assist-foundation-models test-apuntador-leak-baseline \
 	apuntador-leak-baseline ask-quality-pair \
+	test-meeting-memory-graph-quality \
 	test-meeting-memory-graph-query-receipt meeting-memory-graph-query-receipt \
 	test-retrieval-chunk-evidence retrieval-chunk-evidence \
 	test-commitment-quality commitment-quality-deterministic \

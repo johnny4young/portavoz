@@ -1,6 +1,6 @@
 
-# XcodeGen-generated (source of truth is project.yml)
 *.profraw
+# XcodeGen-generated (source of truth is project.yml)
 *.xcodeproj
 .DS_Store
 .build/
@@ -8,7 +8,6 @@
 .playwright-mcp/
 .swiftpm/
 DerivedData/
-Portavoz.xcodeproj/
 __pycache__/
 dist/
 xcuserdata/
