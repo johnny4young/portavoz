@@ -77,7 +77,7 @@ public enum NamingExcerpt {
         }
 
         if !attendeeCandidates.isEmpty {
-            // Whole-token matching: "Ana" must not select every "mañana".
+            // Whole-token matching, so a short name never matches inside a longer word.
             let nameTokens = attendeeCandidates
                 .flatMap { $0.split(separator: " ") }
                 .map(String.init)
