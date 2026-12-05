@@ -8621,6 +8621,17 @@ archive or failed upload fails that job, so the UI lane and the final gate
 cannot qualify. This avoids transporting thousands of tiny build files
 through the artifact API while preserving failure forensics.
 
+The controls run in a worker process that leads its own process group, because
+the runner is synchronous and `xcodebuild` outlives SIGINT. The parent stays
+idle, so SIGINT, SIGTERM, SIGHUP or SIGQUIT reaches it at once: it ends the
+whole worker group, stops this run's own fixture processes, removes this run's
+effects directory and then ends by the same signal, so a calling shell or
+`make` stops too. A worker killed from outside gets the same cleanup and exit
+status 1; one that ends on its own keeps its exit status and its own cleanup.
+The worker knows its parent's process ID and checks it before every control: if
+the parent died without ending it, the control in flight finishes, no further
+one starts and the worker removes the effects directory itself.
+
 
 ### Bounded scroll evidence is separate from interruption controls
 
