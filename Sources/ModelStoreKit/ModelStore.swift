@@ -142,6 +142,9 @@ public actor ModelStore {
     private let adopter: LocalModelStore?
     private let legacyRoot: URL?
     private let consumerName: String
+    /// Newest artifact date of each legacy seed that failed adoption, so a damaged
+    /// seed is hashed once rather than on every check until it changes.
+    private var failedAdoptions: [String: Date] = [:]
 
     /// Where Portavoz kept models before the shared store. Read as a seed, so an
     /// existing install moves without a download.
@@ -258,6 +261,7 @@ public actor ModelStore {
         if let legacy = legacyDirectory(for: descriptor), FileManager.default.fileExists(atPath: legacy.path) {
             try FileManager.default.removeItem(at: legacy)
         }
+        failedAdoptions[Self.adoptionKey(descriptor)] = nil
         let outcome = try await translatingErrors { try await store().remove(descriptor.manifest) }
         switch outcome {
         case .removed: return .removed
@@ -316,9 +320,36 @@ public actor ModelStore {
     private func adoptLegacyInstall(_ descriptor: ModelDescriptor) async {
         let manifest = descriptor.manifest
         guard let adopter, let legacy = legacyDirectory(for: descriptor),
-              Self.holdsExpectedSizes(descriptor, in: legacy),
+              Self.holdsExpectedSizes(descriptor, in: legacy) else { return }
+        let key = Self.adoptionKey(descriptor)
+        let seedDate = Self.newestModification(descriptor, in: legacy)
+        guard seedDate == nil || failedAdoptions[key] != seedDate,
               await !isClaimed(manifest, in: adopter) else { return }
-        _ = try? await adopter.ensureAvailable(manifest, seeds: [legacy])
+        do {
+            _ = try await adopter.ensureAvailable(manifest, seeds: [legacy])
+            failedAdoptions[key] = nil
+        } catch {
+            // Only a verdict on the seed's bytes is final until they change.
+            if Self.isSeedVerdict(error) { failedAdoptions[key] = seedDate }
+        }
+    }
+
+    private static func isSeedVerdict(_ error: Error) -> Bool {
+        switch error as? LocalModelStore.LocalModelStoreError {
+        case .checksumMismatch, .sizeMismatch, .downloadFailed, .notInstalled: true
+        default: false
+        }
+    }
+
+    private static func adoptionKey(_ descriptor: ModelDescriptor) -> String {
+        "\(descriptor.id)@\(descriptor.revision)"
+    }
+
+    private static func newestModification(_ descriptor: ModelDescriptor, in directory: URL) -> Date? {
+        descriptor.artifacts.compactMap { artifact in
+            let file = directory.appendingPathComponent(artifact.path)
+            return try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+        }.max()
     }
 
     private static func holdsExpectedSizes(_ descriptor: ModelDescriptor, in directory: URL) -> Bool {
