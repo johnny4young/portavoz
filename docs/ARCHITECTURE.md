@@ -6847,6 +6847,14 @@ UserDefaults writes do not claim the crash-atomic durability of a SQLite transac
 - `docs/IOS.md` records deferred iOS platform constraints and direction.
 - `README.md` is public product and contributor truth.
 - `CHANGELOG.md` contains user-visible benefits, not internal restructuring.
+- `docs/PRODUCT.md` records vision, competitive map, and FREE/PRO scope.
+- `docs/RELEASING.md` is the release recipe.
+- `docs/FIELD-VALIDATION.md` and `docs/ASSISTIVE-VALIDATION.md` are manual
+  field and assistive-technology evidence protocols.
+- `docs/evidence/*.json` holds machine-read baselines and budgets that tests
+  and scripts parse.
+- `docs/design/ds/` holds the design tokens mirrored by `PVDesign` and checked
+  against the site.
 
 The repository delivery ledger and completed migration execution ledger are
 local maintainer state. `docs/ROADMAP.md` consolidates them, remains on
