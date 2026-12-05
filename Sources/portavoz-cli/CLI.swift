@@ -19,7 +19,9 @@ public enum PortavozCLI {
             return
         }
         arguments.removeFirst()
-        await CLISupport.collectUnusedModels(arguments: arguments)
+        if CLISupport.usesModels(command: command, arguments: arguments) {
+            await CLISupport.collectUnusedModels(arguments: arguments)
+        }
 
         switch command {
         case "devices":

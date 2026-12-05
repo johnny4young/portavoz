@@ -19,6 +19,18 @@ enum CLISupport {
         try? await collectionStore(arguments: arguments).collectUnused(keeping: ModelCatalog.all)
     }
 
+    /// Collection runs only where models load, so library, export, secrets
+    /// and MCP startup do no model-store filesystem work.
+    static func usesModels(command: String, arguments: [String]) -> Bool {
+        if command == "meetings" { return arguments.first == "refine" }
+        return modelCommands.contains(command)
+    }
+
+    private static let modelCommands: Set<String> = [
+        "record", "transcribe", "diarize", "summarize", "voice", "models",
+        "der", "bench-voice-distances", "bench-live", "bench-m2",
+    ]
+
     /// A run pointed at its own folder must leave the shared store alone.
     static func collectionStore(arguments: [String]) -> ModelStore {
         let flag = arguments.firstIndex(of: "--models-dir")

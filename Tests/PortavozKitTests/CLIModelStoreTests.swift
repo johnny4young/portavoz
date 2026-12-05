@@ -34,4 +34,14 @@ struct CLIModelStoreTests {
 
         #expect(directory.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path + "/"))
     }
+
+    @Test func onlyModelCommandsCollectUnusedModels() {
+        for command in ["transcribe", "record", "diarize", "summarize", "voice", "models", "der"] {
+            #expect(CLISupport.usesModels(command: command, arguments: []), "\(command)")
+        }
+        #expect(CLISupport.usesModels(command: "meetings", arguments: ["refine", "x"]))
+        for command in ["mcp", "secrets", "export", "ask", "issues", "devices", "meetings"] {
+            #expect(!CLISupport.usesModels(command: command, arguments: ["list"]), "\(command)")
+        }
+    }
 }
