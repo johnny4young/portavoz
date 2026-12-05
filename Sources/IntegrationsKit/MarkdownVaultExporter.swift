@@ -1,7 +1,6 @@
 import Darwin
 import Foundation
 import PortavozCore
-import StorageKit
 
 public struct MarkdownVaultExportResult: Equatable, Sendable {
     public let fileURL: URL
@@ -301,45 +300,6 @@ public enum MarkdownVaultExporter {
             fileURL: destination,
             created: !existingState.exists,
             wroteChanges: true)
-    }
-
-    /// Exports one meeting from `store` using raw segments if no corrected lines
-    /// are provided; app-level callers pass composed corrected transcript rows.
-    public static func syncMeeting(
-        _ id: MeetingID,
-        store: MeetingStore,
-        to vaultDirectory: URL,
-        correctedLines: [MarkdownVaultTranscriptLine]? = nil,
-        summaryOverride: SummaryDraft?? = nil
-    ) async throws -> MarkdownVaultExportResult {
-        guard let detail = try await store.detail(id) else {
-            throw MarkdownVaultExportError.meetingNotFound
-        }
-        let summaryToExport: SummaryDraft?
-        if let summaryOverride {
-            summaryToExport = summaryOverride
-        } else if let info = detail.summaries.first {
-            summaryToExport = try await store.summary(
-                id,
-                recipeID: info.recipeID,
-                version: info.version)?.draft
-        } else {
-            summaryToExport = nil
-        }
-        if let correctedLines {
-            return try export(
-                meeting: detail.meeting,
-                speakers: detail.speakers,
-                transcriptLines: correctedLines,
-                summary: summaryToExport,
-                to: vaultDirectory)
-        }
-        return try export(
-            meeting: detail.meeting,
-            speakers: detail.speakers,
-            segments: detail.segments,
-            summary: summaryToExport,
-            to: vaultDirectory)
     }
 }
 

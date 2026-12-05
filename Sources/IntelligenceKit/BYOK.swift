@@ -325,27 +325,6 @@ public enum BYOKSettings {
         return nil
     }
 
-    /// Assembles a client from raw pieces; nil when anything is missing.
-    public static func client(
-        endpoint: String,
-        model: String,
-        apiKey: String?,
-        gateway: any DataEgressGateway,
-        consentSource: DataEgressConsentSource = .explicitSummaryProvider
-    ) -> OpenAICompatibleSummaryClient? {
-        let trimmedModel = model.trimmingCharacters(in: .whitespaces)
-        guard
-            let apiKey, !apiKey.isEmpty, !trimmedModel.isEmpty,
-            let url = endpointURL(from: endpoint)
-        else { return nil }
-        return OpenAICompatibleSummaryClient(
-            endpoint: url,
-            model: trimmedModel,
-            apiKey: apiKey,
-            gateway: gateway,
-            consentSource: consentSource)
-    }
-
     /// The companion's BYOK client — non-nil ONLY when the user configured
     /// endpoint+model+key AND flipped the companion opt-in (D26). Missing
     /// pieces degrade to on-device, never to an error.

@@ -1203,20 +1203,6 @@ final class BYOKSettingsTests: XCTestCase {
         XCTAssertNil(BYOKSettings.endpointURL(from: ""))
     }
 
-    func testClientRequiresEveryPiece() {
-        let gateway = TestDataEgressGateway()
-        XCTAssertNil(BYOKSettings.client(
-            endpoint: "https://a.com/v1", model: "m", apiKey: nil, gateway: gateway))
-        XCTAssertNil(BYOKSettings.client(
-            endpoint: "https://a.com/v1", model: "m", apiKey: "", gateway: gateway))
-        XCTAssertNil(BYOKSettings.client(
-            endpoint: "https://a.com/v1", model: "  ", apiKey: "k", gateway: gateway))
-        XCTAssertNil(BYOKSettings.client(
-            endpoint: "nope", model: "m", apiKey: "k", gateway: gateway))
-        XCTAssertNotNil(BYOKSettings.client(
-            endpoint: "https://a.com/v1", model: "m", apiKey: "k", gateway: gateway))
-    }
-
     /// The companion only ever gets a client behind the explicit opt-in
     /// (D8/D26) — configuration alone is not consent.
     func testCompanionClientRequiresTheExplicitOptIn() {

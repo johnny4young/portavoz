@@ -6,7 +6,6 @@ import PortavozCore
 /// (D8); callers inject tokens from the platform secret adapter.
 public enum IssueExporterError: Error, LocalizedError {
     case invalidRepository
-    case authenticationFailed
     case graphQLError(String)
     case requestFailed(status: Int, body: String)
     case malformedResponse
@@ -15,8 +14,6 @@ public enum IssueExporterError: Error, LocalizedError {
         switch self {
         case .invalidRepository:
             return "invalid GitHub repository; use owner/name"
-        case .authenticationFailed:
-            return "the tracker rejected the API key"
         case .graphQLError(let message):
             return "the tracker rejected the request: \(message)"
         case .requestFailed(let status, let body):

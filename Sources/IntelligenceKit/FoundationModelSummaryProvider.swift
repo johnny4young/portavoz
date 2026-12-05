@@ -249,42 +249,6 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
             includeEvidence: false)
     }
 
-    /// One map-phase pass: condenses a transcript window into dense notes
-    /// (≤250 tokens per chunk). The live summary calls this once per tick
-    /// with only the NEW segments, keeping per-tick cost flat no matter how
-    /// long the meeting gets.
-    public func condenseWindow(
-        segments: [TranscriptSegment],
-        speakers: [Speaker],
-        targetLanguage: String,
-        glossary: [String] = [],
-        priority: IntelligenceScheduler.Priority = .interactive
-    ) async throws -> String {
-        if let reason = Self.unavailabilityReason() {
-            throw IntelligenceError.modelUnavailable(reason)
-        }
-        let transcript = TranscriptFormatter.format(segments: segments, speakers: speakers)
-        let chunks = TranscriptFormatter.chunk(
-            transcript, budget: TranscriptFormatter.onDeviceChunkBudget)
-        var notes: [String] = []
-        for (index, chunk) in chunks.enumerated() {
-            notes.append(contentsOf: try await condenseMapChunk(
-                chunk,
-                index: index,
-                total: chunks.count,
-                targetLanguage: targetLanguage,
-                glossary: glossary,
-                priority: priority))
-        }
-        return notes.joined(separator: "\n")
-    }
-
-    /// Collapses an oversized pile of accumulated notes back under the
-    /// reduce budget (the live summary calls this occasionally so its notes
-    /// never grow unbounded).
-    /// One-shot "catch me up" recap over an already-clipped recent window
-    /// (CatchUpPolicy). When the formatted clip exceeds the chunk budget the
-    /// TAIL survives — in a catch-up, newest speech always wins.
     /// On-demand next-question suggestion. Same shape as
     /// `catchUp`: recent excerpt in, short text out, interactive priority
     /// because a human is waiting mid-conversation. Pending objectives ride
@@ -321,6 +285,9 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
         }
     }
 
+    /// One-shot "catch me up" recap over an already-clipped recent window
+    /// (CatchUpPolicy). When the formatted clip exceeds the chunk budget the
+    /// TAIL survives — in a catch-up, newest speech always wins.
     public func catchUp(
         segments: [TranscriptSegment],
         speakers: [Speaker],
@@ -342,19 +309,6 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                 options: .greedy(maximumResponseTokens: 200)
             ).content
         }
-    }
-
-    public func condenseNotes(
-        _ notes: String,
-        targetLanguage: String,
-        glossary: [String] = [],
-        priority: IntelligenceScheduler.Priority = .interactive
-    ) async throws -> String {
-        if let reason = Self.unavailabilityReason() {
-            throw IntelligenceError.modelUnavailable(reason)
-        }
-        return try await condense(
-            notes, targetLanguage: targetLanguage, glossary: glossary, priority: priority)
     }
 
     private func summarizeMaterial(
