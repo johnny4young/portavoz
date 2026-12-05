@@ -14,6 +14,7 @@ struct CLIComposition {
     private let store: MeetingStore
     let library: QueryMeetingLibrary
     let ask: AskMeetings
+    let activeMeetingWindow: ReadActiveMeetingSnapshot
 
     static func open(
         dbPath: String?,
@@ -32,7 +33,8 @@ struct CLIComposition {
             library: .local(store: store),
             ask: .local(
                 store: store,
-                semanticRuntime: semanticRuntime))
+                semanticRuntime: semanticRuntime),
+            activeMeetingWindow: .local(store: store))
     }
 }
 

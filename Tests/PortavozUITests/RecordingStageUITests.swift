@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// The live recording stage: the clock beside the meeting, Stop, the live
@@ -202,6 +203,62 @@ final class RecordingStageUITests: PortavozUITestCase {
         XCTAssertEqual(hud.frame.minY, moved.minY, accuracy: 2, "the panel remembers its spot")
         app.buttons["recording-hud-expand"].click()
         XCTAssertTrue(hud.waitForDisappearance(timeout: 5))
+    }
+
+    @MainActor
+    func testCopyTimelineSoFarCopiesMarkersAndTurnsWithoutInterruptingCapture() throws {
+        let app = try launchStage(["-seed-dark-appearance"])
+        defer { finishUITestApplication(app) }
+
+        _ = waitForYourOpenTurn(in: app)
+
+        let field = app.control(withIdentifier: "recording-note-field")
+        XCTAssertTrue(field.waitForHittable(timeout: 8))
+        app.buttons["recording-marker-decision"].click()
+        field.click()
+        typeText("Ship live timeline copy", in: app)
+        typeKey(.return, modifierFlags: [], in: app)
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) {
+                app.buttons["recording-assist-tab-notes"].label.hasPrefix("Notes · 1")
+            },
+            "the anchored decision marker must commit before copying the timeline")
+
+        NSPasteboard.general.clearContents()
+        let copyButton = app.recordingMoreItem("recording-copy-timeline-so-far")
+        XCTAssertTrue(copyButton.waitForHittable(timeout: 5))
+        copyButton.click()
+
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { copyButton.label == "Timeline copied" },
+            "copying the live timeline must show brief confirmation: \(copyButton.label)")
+        attachScreenshot(of: app, named: "pr-recording-copy-timeline")
+
+        let copied = NSPasteboard.general.string(forType: .string) ?? ""
+        XCTAssertTrue(
+            copied.contains("[Decision] Ship live timeline copy"),
+            "copied timeline must include anchored markers: \(copied)")
+        XCTAssertNotNil(
+            copied.range(of: #"- \d{2}:\d{2} · "#, options: .regularExpression),
+            "copied timeline must include HH:mm wall-clock timestamps: \(copied)")
+        XCTAssertTrue(app.buttons["recording-stop"].exists, "capture must stay active after copying")
+
+        // Verify the floating mini panel also exposes the compact live timeline copy action.
+        app.recordingMoreItem("recording-hud").click()
+        let hud = app.control(withIdentifier: "recording-hud-panel")
+        XCTAssertTrue(hud.waitForExistenceFast(timeout: 5))
+        NSPasteboard.general.clearContents()
+        let hudCopy = app.buttons["recording-hud-copy-timeline"]
+        XCTAssertTrue(hudCopy.waitForHittable(timeout: 5))
+        hudCopy.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) {
+                (NSPasteboard.general.string(forType: .string) ?? "").contains("[Decision] Ship live timeline copy")
+            },
+            "the floating mini panel must also copy the live timeline")
+        app.buttons["recording-hud-expand"].click()
+        XCTAssertTrue(hud.waitForDisappearance(timeout: 5))
+        XCTAssertTrue(app.buttons["recording-stop"].isHittable, "capture must remain stoppable after HUD copy")
     }
 
     /// The scripted call ends on your open turn; a slow host streams its rows for several seconds.

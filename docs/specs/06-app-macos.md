@@ -5137,3 +5137,21 @@ without the tool says so (`settings-cli-unavailable`). `CommandLineToolLink`
 alone. Disposable launches use a scratch directory, and `-seed-command-line-tool`
 adds a stand-in tool so the install journey runs without touching the home
 directory.
+
+The same section exposes the opt-in toggle **Allow MCP clients to read active
+recording** (`settings-mcp-live-window-toggle`, off by default), persisted in
+SQLite (`mcpLiveWindowPolicy`) via `MCPLiveWindowModel` so `portavoz-app` and
+`portavoz-cli mcp` always agree and disposable launches stay isolated. While
+enabled during capture, `RecordingController` mirrors a bounded tail of
+confirmed captions into `liveRecordingCaption` on a coalesced background
+cadence; turning it off atomically erases every live caption row.
+
+### Live call timeline copy
+
+`RecordingMoreMenu` (`RecordingToolbar.swift`) exposes **Copy timeline so far**
+(`recording-copy-timeline-so-far`), and `RecordingHUDView` exposes a compact
+copy button (`recording-hud-copy-timeline`). Both format the active session's
+confirmed turns and anchored markers/notes via `PortavozCore.LiveTimelineFormatter`
+with real wall-clock `HH:mm` timestamps, copy via `PasteboardCopy` without
+interrupting capture or live transcription cadence, and show a brief confirmation
+only after the pasteboard write succeeds.
