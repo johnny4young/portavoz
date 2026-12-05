@@ -33,9 +33,26 @@ struct CLIFileAdapter: ApplicationInputFileAccess, ApplicationOutputFileWriting 
         }.value
     }
 
+    /// Exports are meeting content: written owner-only to a sibling temp file
+    /// and renamed over the target, so a failed write keeps the previous file.
     func write(_ data: Data, to url: URL) async throws {
         try await Task.detached(priority: .utility) {
-            try data.write(to: url)
+            let temporary = url.deletingLastPathComponent()
+                .appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+            let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+            guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            do {
+                try handle.write(contentsOf: data)
+                try handle.synchronize()
+                try handle.close()
+                guard rename(temporary.path, url.path) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            } catch {
+                try? FileManager.default.removeItem(at: temporary)
+                throw error
+            }
         }.value
     }
 }

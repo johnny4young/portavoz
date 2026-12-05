@@ -50,4 +50,20 @@ final class CLIArgumentParsingTests: XCTestCase {
         XCTAssertEqual(formatter.calendar.identifier, .gregorian)
         XCTAssertTrue(formatter.string(from: Date(timeIntervalSince1970: 1_780_000_000)).hasPrefix("2026-"))
     }
+
+    func testExportFileReplacesAtomicallyAsOwnerOnly() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-cli-write-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("notes.md")
+        try Data("previous export".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+
+        try await CLIFileAdapter().write(Data("new export".utf8), to: url)
+
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "new export")
+        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+    }
 }
