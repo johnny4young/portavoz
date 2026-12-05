@@ -128,6 +128,10 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
             try validateGitHubIssueRequest(networkRequest, metadata: metadata)
         case .createLinearIssue:
             try validateLinearIssueRequest(networkRequest, metadata: metadata)
+        case .checkGitHubIssueStatus:
+            try validateGitHubIssueStatusRequest(networkRequest, metadata: metadata)
+        case .checkLinearIssueStatus:
+            try validateLinearIssueStatusRequest(networkRequest, metadata: metadata)
         case .dictationPolish:
             throw DataEgressGatewayError.invalidMetadata("Dictation polish is retired")
         }
@@ -235,7 +239,9 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
         for operation: DataEgressOperation
     ) -> Int {
         switch operation {
-        case .webSourceRetrieval:
+        case .webSourceRetrieval,
+             .checkGitHubIssueStatus,
+             .checkLinearIssueStatus:
             512 * 1_024
         case .companionKnowledgeAnswer,
              .askAnswerGeneration,
@@ -366,6 +372,64 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
               !components[2].isEmpty,
               !components[3].isEmpty,
               components[4] == "issues"
+        else { return false }
+        return components[2] != "." && components[2] != ".."
+            && components[3] != "." && components[3] != ".."
+    }
+}
+
+private extension URLSessionDataEgressGateway {
+    static func validateGitHubIssueStatusRequest(
+        _ networkRequest: URLRequest,
+        metadata: DataEgressRequest
+    ) throws {
+        guard networkRequest.httpMethod == "GET",
+              networkRequest.httpBody == nil,
+              metadata.meetingID != nil,
+              metadata.dataClassification == .exportedIssueReference,
+              metadata.consentSource == .explicitIssueStatusCheck,
+              metadata.providerDisclosure.modelID == nil,
+              let url = networkRequest.url,
+              isCanonicalGitHubIssueItemURL(url)
+        else {
+            throw DataEgressGatewayError.invalidMetadata(
+                "GitHub issue status check requires an explicit GET on a canonical issue endpoint")
+        }
+    }
+
+    static func validateLinearIssueStatusRequest(
+        _ networkRequest: URLRequest,
+        metadata: DataEgressRequest
+    ) throws {
+        guard networkRequest.httpMethod == "POST",
+              networkRequest.httpBody?.isEmpty == false,
+              metadata.meetingID != nil,
+              metadata.dataClassification == .exportedIssueReference,
+              metadata.consentSource == .explicitIssueStatusCheck,
+              metadata.providerDisclosure.modelID == nil,
+              networkRequest.url == URL(string: "https://api.linear.app/graphql")
+        else {
+            throw DataEgressGatewayError.invalidMetadata(
+                "Linear issue status check requires an explicit query on the canonical Linear endpoint")
+        }
+    }
+
+    static func isCanonicalGitHubIssueItemURL(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+              url.host?.lowercased() == "api.github.com",
+              url.port == nil,
+              url.query == nil,
+              url.fragment == nil
+        else { return false }
+        let components = url.path.split(separator: "/", omittingEmptySubsequences: false)
+        guard components.count == 6,
+              components[0].isEmpty,
+              components[1] == "repos",
+              !components[2].isEmpty,
+              !components[3].isEmpty,
+              components[4] == "issues",
+              let number = UInt64(components[5]),
+              number > 0
         else { return false }
         return components[2] != "." && components[2] != ".."
             && components[3] != "." && components[3] != ".."

@@ -1230,6 +1230,26 @@
         }
       }
     },
+    "Add a GitHub token in Settings to check GitHub issues.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega un token de GitHub en Ajustes para comprobar issues de GitHub."
+          }
+        }
+      }
+    },
+    "Add a Linear API key to check Linear issues.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega una clave de API de Linear para comprobar issues de Linear."
+          }
+        }
+      }
+    },
     "Add a note…": {
       "localizations": {
         "es": {
@@ -2785,6 +2805,16 @@
         }
       }
     },
+    "Canceled": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelado"
+          }
+        }
+      }
+    },
     "Canceling refine…": {
       "localizations": {
         "es": {
@@ -3052,12 +3082,82 @@
         }
       }
     },
+    "Check issue status": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobar estado de issues"
+          }
+        }
+      }
+    },
+    "Check open or closed status on GitHub and Linear for exported commitments": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba el estado abierto o cerrado en GitHub y Linear de los compromisos exportados"
+          }
+        }
+      }
+    },
     "Check the source before adding anything to your commitments.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Revisa la fuente antes de añadir algo a tus compromisos."
+          }
+        }
+      }
+    },
+    "Checked %d issues · %d closed remotely.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobaron %d issues · %d cerrados en remoto."
+          }
+        }
+      }
+    },
+    "Checked %d issues · 1 closed remotely.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobaron %d issues · 1 cerrado en remoto."
+          }
+        }
+      }
+    },
+    "Checked %d issues · all still open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobaron %d issues · todos siguen abiertos."
+          }
+        }
+      }
+    },
+    "Checked %d issues. %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobaron %d issues. %@"
+          }
+        }
+      }
+    },
+    "Checked 1 issue · still open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobó 1 issue · sigue abierto."
           }
         }
       }
@@ -3158,6 +3258,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Comprobando la búsqueda semántica…"
+          }
+        }
+      }
+    },
+    "Checking status…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando estado…"
           }
         }
       }
@@ -3446,6 +3556,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cerrar detalles"
+          }
+        }
+      }
+    },
+    "Closed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrado"
           }
         }
       }
@@ -4546,6 +4666,16 @@
         }
       }
     },
+    "Could not keep this name.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conservar este nombre."
+          }
+        }
+      }
+    },
     "Could not load confirmed active blockers.": {
       "localizations": {
         "es": {
@@ -4783,16 +4913,6 @@
         }
       }
     },
-    "Could not keep this name.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo conservar este nombre."
-          }
-        }
-      }
-    },
     "Could not separate these voices: %@": {
       "localizations": {
         "es": {
@@ -4819,6 +4939,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo actualizar la revisión de este compromiso. Es posible que su fuente haya cambiado."
+          }
+        }
+      }
+    },
+    "Couldn’t check issue status. Try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo comprobar el estado de los issues. Inténtalo de nuevo."
           }
         }
       }
@@ -4869,6 +4999,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudieron cargar las sugerencias"
+          }
+        }
+      }
+    },
+    "Couldn’t reach GitHub. Check your connection.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conectar con GitHub. Revisa tu conexión."
+          }
+        }
+      }
+    },
+    "Couldn’t reach Linear. Check your connection.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conectar con Linear. Revisa tu conexión."
           }
         }
       }
@@ -7352,6 +7502,16 @@
         }
       }
     },
+    "GitHub issue status check": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta de estado de issue en GitHub"
+          }
+        }
+      }
+    },
     "GitHub issue — created": {
       "localizations": {
         "es": {
@@ -7388,6 +7548,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Puede que GitHub haya creado este issue. Revisa el repositorio antes de volver a intentarlo."
+          }
+        }
+      }
+    },
+    "GitHub rate limit reached. Try again later.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se alcanzó el límite de consultas de GitHub. Inténtalo más tarde."
+          }
+        }
+      }
+    },
+    "GitHub rejected your token. Update it in Settings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub rechazó tu token. Actualízalo en Ajustes."
           }
         }
       }
@@ -7999,6 +8179,16 @@
         }
       }
     },
+    "Issue %@ was not found on the tracker.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró el issue %@ en el gestor."
+          }
+        }
+      }
+    },
     "Issue outcome unknown — check GitHub": {
       "localizations": {
         "es": {
@@ -8516,6 +8706,16 @@
         }
       }
     },
+    "Linear issue status check": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta de estado de issue en Linear"
+          }
+        }
+      }
+    },
     "Linear issue — created": {
       "extractionState": "manual",
       "localizations": {
@@ -8567,6 +8767,16 @@
         }
       }
     },
+    "Linear rate limit reached. Try again later.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se alcanzó el límite de consultas de Linear. Inténtalo más tarde."
+          }
+        }
+      }
+    },
     "Linear rejected the API key. Enter a valid key and try again.": {
       "extractionState": "manual",
       "localizations": {
@@ -8597,6 +8807,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Linear rechazó esta solicitud. Revisa el ID de equipo y la clave API e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Linear rejected your API key. Update it before checking again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear rechazó tu clave de API. Actualízala antes de volver a comprobar."
           }
         }
       }
@@ -9163,6 +9383,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marcar decisión"
+          }
+        }
+      }
+    },
+    "Mark done": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar hecho"
+          }
+        }
+      }
+    },
+    "Mark this commitment done locally to match the closed issue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marca este compromiso como completado en este Mac para igualar el issue cerrado"
           }
         }
       }
@@ -11343,6 +11583,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abrir borrador de email"
+          }
+        }
+      }
+    },
+    "Open issue in browser": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir issue en el navegador"
           }
         }
       }
@@ -18614,6 +18864,16 @@
         }
       }
     },
+    "Tracked follow-ups": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguimientos vinculados"
+          }
+        }
+      }
+    },
     "Tracking began %@; earlier activity is not covered.": {
       "localizations": {
         "es": {
@@ -19041,6 +19301,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deshaz la corrección de texto o hablante antes de cambiar la estructura de esta línea."
+          }
+        }
+      }
+    },
+    "Unexpected status response for %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respuesta de estado inesperada para %@."
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desconocido"
           }
         }
       }

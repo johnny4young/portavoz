@@ -436,6 +436,31 @@ final class MeetingSkillAppAdapterTests: XCTestCase {
             idempotencyKeyPrefix: "\(GitHubIssueCreateSkill.id):")
         XCTAssertEqual(records.count, 1)
         XCTAssertEqual(records.first?.state, .succeeded)
+
+        // Confirmed publication persisted the exported issue link for Radar & Brief follow-ups.
+        let persistedLinks = try await services.store.exportedIssueLinks(
+            forMeetingID: fixture.meeting.id)
+        XCTAssertEqual(persistedLinks.count, 1)
+        XCTAssertEqual(persistedLinks.first?.provider, .github)
+        XCTAssertEqual(persistedLinks.first?.externalRef, "portavoz/demo#42")
+        XCTAssertEqual(persistedLinks.first?.remoteState, .open)
+        XCTAssertNil(persistedLinks.first?.remoteStateCheckedAt)
+
+        // Confirming the action item and explicitly checking status records a status-check receipt.
+        let confirmed = try await services.store.confirmCommitment(
+            CommitmentConfirmation(
+                title: fixture.item.text,
+                assignee: .me,
+                origin: .generatedActionItem(fixture.item.id)))
+        let refresh = try await services.refreshCommitmentExportedIssues([confirmed.commitment.id])
+        XCTAssertEqual(refresh.checkedCount, 1)
+        XCTAssertEqual(refresh.remotelyClosedCount, 1)
+        XCTAssertEqual(refresh.updatedLinks[confirmed.commitment.id]?.first?.remoteState, .closed)
+
+        let postRefreshEgress = try await services.store.dataEgressEvents(for: fixture.meeting.id)
+        XCTAssertEqual(
+            postRefreshEgress.map(\.operation),
+            [.createGitHubIssue, .checkGitHubIssueStatus])
     }
 
     @MainActor
