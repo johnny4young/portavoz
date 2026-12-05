@@ -125,6 +125,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 4, 2026
 
+- **⏱️ Live call timeline & opt-in MCP live window** — copy the chronological call timeline so far (real wall-clock timestamps, speakers, and `[Decision]`/`[Action]`/`[Question]` markers) in one click from the recording More menu or mini panel without interrupting capture, or opt in under Settings › Automations › Command-line tool & MCP so local MCP clients can read a bounded live window of the active call.
 - **⚖️ Fair Source license** — new versions are published under FSL-1.1-MIT: use, change and share Portavoz for anything but a competing product, and each version becomes MIT two years after release; versions through 2.4.0 stay MIT.
 - **↩️ Your fixes survive Re-transcribe too** — a name you change while it runs, voices you merged and lines you moved to another voice are what carry over, and an automatic name keeps its Undo.
 - **✍️ Name a voice in one click** — click S1 to name it: pick from people you already named, invited or remembered as you type, catch a misspelling with "Did you mean…?", and press Listen to hear who it is; click the voice's strip to play the turn there.

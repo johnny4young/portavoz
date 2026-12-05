@@ -388,6 +388,9 @@ extension MeetingStore {
             updatedAt: timestamp,
             deletedAt: nil)
         try meetingRecord.update(db)
+        try db.execute(
+            sql: "DELETE FROM liveRecordingCaption WHERE meetingID = ?",
+            arguments: [existingRecord.id])
         for asset in snapshot.assets {
             var record = AudioAssetRecord(asset)
             record.updatedAt = timestamp

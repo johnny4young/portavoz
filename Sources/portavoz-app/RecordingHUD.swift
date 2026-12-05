@@ -137,7 +137,15 @@ struct RecordingHUDView: View {
     /// or a new speaker starts a fresh coalesced line, resetting it to one.
     private let captionLineCap = 6
 
+    private enum TimelineCopyFeedback {
+        case idle
+        case copied
+        case empty
+    }
+
     @State private var showsNote = false
+    @State private var timelineCopyFeedback: TimelineCopyFeedback = .idle
+    @State private var timelineCopyResetTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -164,6 +172,13 @@ struct RecordingHUDView: View {
                     systemImage: "pencil", label: L10n.text("Add a note…"), identifier: "recording-hud-note",
                     fill: showsNote ? PVDesign.line2 : PVDesign.line
                 ) { showsNote.toggle() }
+                hudButton(
+                    systemImage: timelineCopyFeedback == .copied ? "checkmark" : "doc.on.doc",
+                    label: hudTimelineCopyLabel,
+                    identifier: "recording-hud-copy-timeline",
+                    fill: timelineCopyFeedback == .copied ? PVDesign.green.opacity(0.18) : PVDesign.line,
+                    foreground: timelineCopyFeedback == .copied ? PVDesign.green : PVDesign.ink
+                ) { copyHUDTimeline() }
                 hudButton(
                     systemImage: "arrow.up.left.and.arrow.down.right", label: L10n.text("Return to the full window"),
                     identifier: "recording-hud-expand", fill: PVDesign.line, action: onExpand)
@@ -251,6 +266,30 @@ struct RecordingHUDView: View {
             if new > old, controller.drafts.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 showsNote = false
             }
+        }
+        .onDisappear {
+            timelineCopyResetTask?.cancel()
+            timelineCopyResetTask = nil
+        }
+    }
+
+    private var hudTimelineCopyLabel: String {
+        switch timelineCopyFeedback {
+        case .idle: L10n.text("Copy timeline so far")
+        case .copied: L10n.text("Timeline copied")
+        case .empty: L10n.text("Nothing to copy yet")
+        }
+    }
+
+    private func copyHUDTimeline() {
+        let copied = controller.copyLiveTimelineToPasteboard()
+        timelineCopyFeedback = copied ? .copied : .empty
+        timelineCopyResetTask?.cancel()
+        timelineCopyResetTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            timelineCopyFeedback = .idle
+            timelineCopyResetTask = nil
         }
     }
 

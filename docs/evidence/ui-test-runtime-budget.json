@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 170
+    "expectedCaseCount": 172
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -162,6 +162,7 @@
     "UITestStorageUITests/testSharedScratchProtectsOwnershipAndRoundTripsAppFixtures()": 15.0,
     "OnboardingUITests/testModelFailureCanContinueBackAndRetryWithoutDownloading()": 35.0,
     "CommandLineToolUITests/testIntegrationsInstallsAndRemovesTheCommandLineToolLink()": 30.0,
+    "CommandLineToolUITests/testLiveRecordingMCPWindowOptInDefaultsOffAndPersists()": 35.0,
     "CommandLineToolUITests/testABuildWithoutTheToolSaysSo()": 25.0,
     "MeetingDetailUITests/testFamilyControlsShapeCastSuggestionsTabsAndCommitmentCards()": 20.0,
     "MeetingDetailUITests/testMeetingPageReadsLikeADocument()": 20.0,
@@ -184,6 +185,7 @@
     "MeetingDetailUITests/testVoiceStripsRunUpToTheirRowControls()": 20.0,
     "MeetingSpeakerNamingUITests/testClickingAVoiceNamesItFromKnownNamesAndCatchesATypo()": 25.0,
     "MeetingSpeakerNamingUITests/testVoiceStripPlaysTheTurnYouClick()": 20.0,
+    "RecordingStageUITests/testCopyTimelineSoFarCopiesMarkersAndTurnsWithoutInterruptingCapture()": 25.0,
     "RecordingStageUITests/testLiveVoicesLeadWithTheCurrentSpeakerAndFoldTheRest()": 20.0,
     "RecordingStageUITests/testTheFloatingPanelNamesWhoIsSpeakingBesideItsStrip()": 25.0,
     "RecordingStageUITests/testTheStageKeepsStopAndTheTitleApartAtTheMinimumWidth()": 20.0,
