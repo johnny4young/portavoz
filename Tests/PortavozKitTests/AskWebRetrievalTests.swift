@@ -179,6 +179,24 @@ final class AskWebRetrievalTests: XCTestCase {
         }
     }
 
+    func testFixtureDateHeaderIsNotTrustedFromServers() async throws {
+        let url = try XCTUnwrap(URL(string: "https://example.com/article"))
+        let gateway = CapturingWebGateway(response: DataEgressResponse(
+            data: Data("<p>Evidence.</p>".utf8),
+            statusCode: 200,
+            headers: [
+                "content-type": "text/html",
+                "x-portavoz-fixture-published-at": "2026-08-22T14:00:00Z",
+            ]))
+
+        let citation = try await URLSessionAskWebSourceRetrieval(
+            gateway: gateway
+        ).retrieve(url)
+
+        XCTAssertNil(citation.observedDate)
+        XCTAssertEqual(citation.observedDateKind, .unavailable)
+    }
+
     func testWebPromptEscapesHostileBoundariesAndCarriesNoMeetingIdentity() throws {
         let url = try XCTUnwrap(URL(string: "https://example.com/source"))
         let prompt = try RAGWebAnswerPrompt.make(

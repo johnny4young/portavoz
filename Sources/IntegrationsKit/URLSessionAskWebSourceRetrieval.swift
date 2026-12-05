@@ -109,10 +109,6 @@ public struct URLSessionAskWebSourceRetrieval: AskWebSourceRetrieving {
         headers: [String: String],
         document: AskWebParsedDocument
     ) -> (date: Date?, kind: AskWebObservedDateKind) {
-        if let raw = headers["x-portavoz-fixture-published-at"],
-           let date = ISO8601DateFormatter().date(from: raw) {
-            return (date, .published)
-        }
         if let date = document.observedDate {
             return (date, .published)
         }
