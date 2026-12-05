@@ -135,11 +135,18 @@ public struct ProcessAudioImports: ApplicationUseCase {
             do {
                 _ = try await store.heartbeatProcessingJob(
                     job.id, owner: owner, progress: 0.1, leaseDuration: leaseDuration, at: now())
-            } catch {
+            } catch let error as StorageError where error.isAudioImportLeaseLoss {
                 // Required content can finish before best-effort summary.
                 // Re-read durable success instead of racing an in-memory flag.
                 if try await currentJob(job)?.state == .succeeded { return }
                 throw error
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // A transient store failure (a busy database) must not spend
+                // this attempt on a healthy model run; the next beat retries
+                // well before the lease expires.
+                continue
             }
             // The lease itself ignores tombstones. A trashed import stops its
             // file/model work here instead of finishing work that publication
@@ -203,4 +210,13 @@ public struct ProcessAudioImports: ApplicationUseCase {
 
 private enum AudioImportWorkerInterruption: Error {
     case meetingRemoved
+}
+
+private extension StorageError {
+    var isAudioImportLeaseLoss: Bool {
+        switch self {
+        case .processingJobLeaseLost, .processingJobNotFound: true
+        default: false
+        }
+    }
 }
