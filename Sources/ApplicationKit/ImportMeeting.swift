@@ -208,6 +208,7 @@ public struct ImportMeeting: ApplicationUseCase {
                    !TranscriptContentPolicy.retainLexicalSegments(content.segments).isEmpty {
                     await saveSummaryIfPossible(
                         meetingID: meetingID,
+                        meetingDate: startedAt,
                         sourceTranscriptRevision: installedRevision,
                         content: content,
                         preferences: sampledPreferences,
@@ -268,6 +269,7 @@ public struct ImportMeeting: ApplicationUseCase {
 
     private func summaryRequest(
         meetingID: MeetingID,
+        meetingDate: Date,
         content: ImportedMeetingContent,
         preferences: ImportMeetingPreferencesSnapshot
     ) -> SummaryRequest {
@@ -281,18 +283,21 @@ public struct ImportMeeting: ApplicationUseCase {
             recipe: .general,
             targetLanguage: language.identifier,
             glossary: preferences.vocabulary,
-            meetingDate: now())
+            // Relative deadlines ("by Friday") resolve against the recording, not the import.
+            meetingDate: meetingDate)
     }
 
     private func saveSummaryIfPossible(
         meetingID: MeetingID,
+        meetingDate: Date,
         sourceTranscriptRevision: Int,
         content: ImportedMeetingContent,
         preferences: ImportMeetingPreferencesSnapshot,
         progress: ImportMeetingProgressHandler
     ) async {
         await progress(.generatingSummary)
-        let request = summaryRequest(meetingID: meetingID, content: content, preferences: preferences)
+        let request = summaryRequest(
+            meetingID: meetingID, meetingDate: meetingDate, content: content, preferences: preferences)
         guard case .available(let provider) =
             await summaryProviders.resolveImportMeetingSummaryProvider()
         else { return }
