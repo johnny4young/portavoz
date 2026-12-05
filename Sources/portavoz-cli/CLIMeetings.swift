@@ -77,8 +77,7 @@ enum MeetingsCommand {
                 print("No meetings yet. Save one with: portavoz-cli summarize --file x.wav --save")
                 return CLIExitStatus.success
             }
-            let formatter = DateFormatter()
-            formatter.dateFormat = "yyyy-MM-dd HH:mm"
+            let formatter = listingDateFormatter()
             for meeting in meetings {
                 let language = meeting.language.map { " · \($0)" } ?? ""
                 print("\(meeting.id.rawValue.uuidString)  \(formatter.string(from: meeting.startedAt))\(language)  \(meeting.title)")
@@ -87,6 +86,15 @@ enum MeetingsCommand {
         } catch {
             return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
+    }
+
+    static func listingDateFormatter() -> DateFormatter {
+        // Fixed digits and calendar; the local time zone stays for human display.
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
     }
 
     private static func show(_ id: MeetingID, library: QueryMeetingLibrary) async throws -> Int32 {

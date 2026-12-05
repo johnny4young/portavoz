@@ -43,4 +43,11 @@ final class CLIArgumentParsingTests: XCTestCase {
         XCTAssertEqual(pdf.out, "a.pdf")
         XCTAssertFalse(pdf.gist)
     }
+
+    func testMeetingListDatesIgnoreTheUserCalendarAndLocale() {
+        let formatter = MeetingsCommand.listingDateFormatter()
+        XCTAssertEqual(formatter.locale.identifier, "en_US_POSIX")
+        XCTAssertEqual(formatter.calendar.identifier, .gregorian)
+        XCTAssertTrue(formatter.string(from: Date(timeIntervalSince1970: 1_780_000_000)).hasPrefix("2026-"))
+    }
 }
