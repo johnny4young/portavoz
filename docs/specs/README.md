@@ -19,7 +19,7 @@ Portavoz **as-built** documentation: it describes what the code does TODAY, veri
 - **Apuntador** — Spanish for "prompter": the opt-in live assistant cards shown while recording.
 - **Privacy receipt / egress gateway** — the content-free record written before any meeting-content network request, and the shared `DataEgressGateway` every such request crosses.
 - **Characterization test** — a test that pins current behavior before a refactor. **Strangler slice** — one incremental move of a behavior behind `ApplicationKit`.
-- **Ratchet** — a check that only lets a count go down (for example `scripts/dictation_ratchet.mjs`).
+- **Ratchet** — a check that only lets a count go down (a baseline file records the allowed count).
 - **Canaries / `scope-unknown`** — the small UI-test set every PR runs, and the selector's report for a changed path with no known owner (see `AGENTS.md`).
 - **`-use-temp-store` / `-seed-demo` / `-seed-showcase`** — app launch flags for a disposable library with fictional data.
 
