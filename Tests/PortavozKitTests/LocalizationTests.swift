@@ -135,6 +135,43 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    /// `Text("Starts in \(minutes) min")` looks up "Starts in %lld min": the
+    /// literal scan above cannot see it, so match its shape against the keys.
+    func testInterpolatedAppProseHasACatalogKey() throws {
+        let keys = try Self.catalog(at: "Resources/Localization/Portavoz/Localizable.xcstrings").strings.keys
+        let appDir = Self.repoRoot.appendingPathComponent("Sources/portavoz-app")
+        let interpolation = #"\\\((?:[^()"]|\((?:[^()"]|\([^()"]*\))*\))*\)"#
+        let literal = #""((?:[^"\\\n]|\#(interpolation))+)""#
+        let callSites = try [
+            #"(?:Text|Label|Button|Toggle|Menu|Section|Picker|TextField|SecureField|LabeledContent|ContentUnavailableView)\(\s*"#,
+            #"\.(?:navigationTitle|alert|confirmationDialog|help)\(\s*"#,
+            #"L10n\.(?:text|format)\(\s*"#
+        ].map { try NSRegularExpression(pattern: $0 + literal) }
+        let placeholder = #"%(?:\d+\$)?(?:\.\d+)?(?:lld|ld|llu|lu|lf|[@dDfFsScCuUxXo])"#
+
+        var missing: [String] = []
+        for file in try FileManager.default.subpathsOfDirectory(atPath: appDir.path) where file.hasSuffix(".swift") {
+            let source = try String(contentsOf: appDir.appendingPathComponent(file), encoding: .utf8)
+            for regex in callSites {
+                for match in regex.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+                    guard let range = Range(match.range(at: 1), in: source) else { continue }
+                    let text = String(source[range])
+                    guard text.contains(#"\("#) else { continue }
+                    let fixed = text.replacingOccurrences(
+                        of: interpolation, with: "\u{0}", options: .regularExpression
+                    ).split(separator: "\u{0}", omittingEmptySubsequences: false)
+                    guard fixed.joined().contains(where: \.isLetter) else { continue }
+                    let shape = "^" + fixed.map { NSRegularExpression.escapedPattern(for: String($0)) }
+                        .joined(separator: placeholder) + "$"
+                    if !keys.contains(where: { $0.range(of: shape, options: .regularExpression) != nil }) {
+                        missing.append("Sources/portavoz-app/\(file): '\(text)'")
+                    }
+                }
+            }
+        }
+        XCTAssertTrue(missing.isEmpty, "No catalog key for:\n" + missing.joined(separator: "\n"))
+    }
+
     func testAppKitPanelChromeUsesExplicitLocalization() throws {
         let appDir = Self.repoRoot.appendingPathComponent("Sources/portavoz-app")
         let files = try FileManager.default.subpathsOfDirectory(atPath: appDir.path)

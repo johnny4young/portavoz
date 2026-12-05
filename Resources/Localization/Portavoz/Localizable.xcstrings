@@ -229,6 +229,16 @@
         }
       }
     },
+    "%@ — e.g. %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — p. ej. %@"
+          }
+        }
+      }
+    },
     "%@ — no meetings": {
       "localizations": {
         "es": {
@@ -6148,6 +6158,16 @@
         }
       }
     },
+    "e.g. %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "p. ej. %@"
+          }
+        }
+      }
+    },
     "Each view shows up to %d matching runs on this Mac.": {
       "localizations": {
         "es": {
@@ -8982,6 +9002,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Solo señales locales · sin modelo, solicitud Web ni acción automática"
+          }
+        }
+      }
+    },
+    "Looks like a %@. Restructure the summary with one click.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parece una reunión de tipo %@. Reestructura el resumen con un clic."
           }
         }
       }
@@ -15784,6 +15814,16 @@
         }
       }
     },
+    "Source: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuente: %@"
+          }
+        }
+      }
+    },
     "Source: %d recent closed turns · %@": {
       "localizations": {
         "es": {
@@ -16138,6 +16178,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inicia una nueva grabación de reunión en Portavoz."
+          }
+        }
+      }
+    },
+    "Starts in %lld min": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empieza en %lld min"
           }
         }
       }
