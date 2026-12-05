@@ -2,8 +2,8 @@ import ApplicationKit
 import Foundation
 
 /// `portavoz-cli summarize --file <wav> [--out-language es] [--glossary a,b,c]
-///                         [--language en] [--recipe general] [--models-dir <dir>]
-///                         [--byok <endpoint> --byok-model <model>]`
+///                         [--language en] [--models-dir <dir>]
+///                         [--byok <endpoint> --byok-model <model>] [--save] [--db <path>]`
 ///
 /// The whole M4 pipeline: transcribe → diarize → attribute → structured
 /// summary. Default provider is Apple Foundation Models (on-device, D8);

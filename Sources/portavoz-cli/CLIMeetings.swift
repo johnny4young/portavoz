@@ -3,7 +3,7 @@ import Foundation
 import IntelligenceKit
 import PortavozCore
 
-/// `portavoz-cli meetings <list|show <id>|search <query>> [--db <path>]`
+/// `portavoz-cli meetings <list|show <id>|search <query>|refine <id>> [--db <path>]`
 /// Browses the local library (SQLite + FTS5).
 enum MeetingsCommand {
     // CLI de desarrollo: el parser de flags es un switch inherentemente largo.
@@ -121,6 +121,8 @@ enum MeetingsCommand {
               portavoz-cli meetings list [--db <path>]
               portavoz-cli meetings show <meeting-uuid> [--db <path>]
               portavoz-cli meetings search <query> [--db <path>]
+              portavoz-cli meetings refine <meeting-uuid> [--file <wav>] [--language es] [--vocab a,b,c]
+                                           [--threshold t] [--db <path>] [--models-dir <dir>]
             """
         )
     }

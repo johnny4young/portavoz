@@ -107,7 +107,9 @@ public enum PortavozCLI {
               portavoz-cli devices
               portavoz-cli record [--seconds N] [--mic <name-or-uid>] [--pid <pid> ...] [--system]
                                   [--out <dir>] [--transcribe] [--language es] [--models-dir <dir>]
-              portavoz-cli transcribe --file <wav> [--language es] [--models-dir <dir>]
+                                  [--aec | --no-aec]
+              portavoz-cli transcribe --file <wav> [--engine parakeet|whisper] [--vocab a,b,c]
+                                      [--language es] [--models-dir <dir>]
               portavoz-cli bench-live --file <wav|caf>
                                       [--engine parakeet|speech|nemotron-latin-1120]
                                       [--seconds N] [--language es] [--reference <txt>]
@@ -148,18 +150,28 @@ public enum PortavozCLI {
               portavoz-cli bench-private-commitment-link-similarity --fixture <json> --output <json>
                                                                     --build <id> --commit <sha>
                                                                     [--asset-download never|if-needed]
-              portavoz-cli diarize --file <wav> [--attribute] [--language es] [--models-dir <dir>]
-              portavoz-cli summarize --file <wav> [--out-language es] [--glossary a,b,c]
+              portavoz-cli diarize --file <wav> [--attribute] [--threshold t] [--language es]
+                                   [--models-dir <dir>]
+              portavoz-cli summarize --file <wav> [--language en] [--out-language es] [--glossary a,b,c]
                                      [--byok <endpoint> --byok-model <model>] [--save] [--db <path>]
+                                     [--models-dir <dir>]
               portavoz-cli meetings <list|show <id>|search <query>> [--db <path>]
-              portavoz-cli export --meeting <uuid> [--format md|pdf|srt|vtt] [--out <path>] [--gist [--public]]
-              portavoz-cli secrets <set-github-token <token>|clear-github-token>
-              portavoz-cli voice <enroll --file <wav>|status|delete>
+              portavoz-cli meetings refine <id> [--file <wav>] [--language es] [--vocab a,b,c]
+                                   [--threshold t] [--db <path>] [--models-dir <dir>]
+              portavoz-cli ask "<question>" [--limit n] [--db <path>]
+              portavoz-cli export --meeting <uuid> [--format md|pdf|srt|vtt] [--out <path>]
+                                  [--correction-provenance] [--gist [--public]] [--db <path>]
+              portavoz-cli issues --meeting <uuid> (--github <owner/repo> | --linear-team <id>) [--db <path>]
+              portavoz-cli secrets <set-github-token|clear-github-token|set-linear-token|clear-linear-token>
+                                   (set-*-token reads the token from stdin)
+              portavoz-cli voice <enroll --file <wav>|status|delete> [--models-dir <dir>]
               portavoz-cli bench-voice-distances --file <wav> [--models-dir <dir>]
-              portavoz-cli der --file <wav> --reference <rttm> [--threshold t]
+              portavoz-cli der --file <wav> --reference <rttm> [--threshold t] [--collar s]
+                               [--models-dir <dir>]
               portavoz-cli mcp [--db <path>]     (register: claude mcp add portavoz -- portavoz-cli mcp)
               portavoz-cli models <download|verify|path> [--models-dir <dir>]
               portavoz-cli bench-m2 --batch-file <wav> [--seconds N] [--mic <name>] [--language es]
+                                    [--models-dir <dir>]
 
             Options:
               --seconds N        Recording length (default 8; bench default 60)
