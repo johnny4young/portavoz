@@ -487,6 +487,39 @@ final class StreamingAudioFileReaderTests: XCTestCase {
         XCTAssertEqual(offsets[2], 20.0, accuracy: 0.001)
     }
 
+    func testFileDiarizationStopsAtTheNextWindowOnceCancelled() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-stream-cancel-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("mono-25s.caf")
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false))
+        try autoreleasepool {
+            let file = try AVAudioFile(forWriting: url, settings: format.settings)
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 400_000))
+            buffer.frameLength = 400_000
+            try XCTUnwrap(buffer.floatChannelData)[0].initialize(repeating: 0.2, count: 400_000)
+            try file.write(from: buffer)
+        }
+
+        let task = Task.detached { () throws -> Int in
+            var windows = 0
+            _ = try PyannoteDiarizer.streamFileWindows(at: url) { _, _ in
+                windows += 1
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+            return windows
+        }
+
+        do {
+            let windows = try await task.value
+            XCTFail("a cancelled pass ran \(windows) windows to the end")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+    }
+
     func testStreamsAndExtractsFilesWithMoreThanTwoChannels() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("portavoz-stream-quad-\(UUID().uuidString)")
