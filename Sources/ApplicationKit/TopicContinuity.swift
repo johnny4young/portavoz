@@ -136,15 +136,3 @@ public struct ConfirmTopicSplit: ApplicationUseCase {
             at: request.timestamp)
     }
 }
-
-public struct LoadTopicEvidence: ApplicationUseCase {
-    private let store: any TopicContinuityStore
-
-    public init(store: any TopicContinuityStore) {
-        self.store = store
-    }
-
-    public func execute(_ topicID: TopicID) async throws -> [TopicMeetingEvidence] {
-        try await store.topicEvidence(for: topicID)
-    }
-}
