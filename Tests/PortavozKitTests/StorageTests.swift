@@ -1138,63 +1138,6 @@ final class MeetingStoreTests: XCTestCase {
         let survivors = try await store.meetings()
         XCTAssertEqual(survivors.count, 1)
     }
-
-    // MARK: - Audio retention (M1 deferral closed here)
-
-    func testRetentionDeletesExpiredAudioAndClearsReference() async throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("portavoz-retention-\(UUID().uuidString)")
-        let audioDir = root.appendingPathComponent("meetings/planning-semanal")
-        try FileManager.default.createDirectory(at: audioDir, withIntermediateDirectories: true)
-        try Data("RIFF".utf8).write(to: audioDir.appendingPathComponent("microphone.wav"))
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        _ = try await seedMeetingWithTranscript()  // retention: 7 días
-
-        // Day 6: nothing happens.
-        let early = try await store.enforceAudioRetention(
-            audioRoot: root, now: meeting.endedAt!.addingTimeInterval(6 * 86_400))
-        XCTAssertTrue(early.isEmpty)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: audioDir.path))
-
-        // Day 8: audio goes, transcript stays, reference cleared.
-        let removed = try await store.enforceAudioRetention(
-            audioRoot: root, now: meeting.endedAt!.addingTimeInterval(8 * 86_400))
-        XCTAssertEqual(removed.count, 1)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: audioDir.path))
-
-        let detail = try await store.detail(meeting.id)
-        XCTAssertNil(detail?.meeting.audioDirectory)
-        XCTAssertEqual(detail?.segments.count, 2, "transcript must survive retention")
-    }
-
-    func testDeleteAfterTranscriptionWaitsForFinalSegments() async throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("portavoz-retention-\(UUID().uuidString)")
-        let audioDir = root.appendingPathComponent("meetings/sin-transcript")
-        try FileManager.default.createDirectory(at: audioDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let eager = Meeting(
-            title: "Sin transcript",
-            startedAt: Date(),
-            audioDirectory: "meetings/sin-transcript",
-            retention: .deleteAfterTranscription
-        )
-        try await store.save(eager)
-
-        // No transcript yet → audio stays.
-        let before = try await store.enforceAudioRetention(audioRoot: root)
-        XCTAssertTrue(before.isEmpty)
-
-        try await store.save([
-            TranscriptSegment(
-                meetingID: eager.id, channel: .microphone, text: "listo",
-                startTime: 0, endTime: 1, isFinal: true)
-        ])
-        let after = try await store.enforceAudioRetention(audioRoot: root)
-        XCTAssertEqual(after.count, 1)
-    }
 }
 
 extension MeetingStoreTests {

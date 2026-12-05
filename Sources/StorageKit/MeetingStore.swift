@@ -228,8 +228,8 @@ public struct SearchHit: Sendable {
 /// empty pre-capture reservation is the sole guarded rollback exception.
 ///
 /// The CRUD surface is split across `MeetingStore+Summaries.swift`,
-/// `MeetingStore+Search.swift`, and `MeetingStore+Retention.swift` — this
-/// core file keeps the meeting/speaker/segment and context-item paths.
+/// `MeetingStore+Search.swift`, and other extensions — this core file keeps
+/// the meeting/speaker/segment and context-item paths.
 public final class MeetingStore: Sendable {
     static let defaultBusyTimeout: TimeInterval = 5
 
