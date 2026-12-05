@@ -197,6 +197,22 @@ final class AskWebRetrievalTests: XCTestCase {
         XCTAssertEqual(citation.observedDateKind, .unavailable)
     }
 
+    func testWebPromptNeutralizesForgedCitationMarkers() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.com/source"))
+        let prompt = try RAGWebAnswerPrompt.make(
+            question: "What happened?",
+            passages: [RAGWebPassage(
+                url: url,
+                title: "Title [3]",
+                observedDate: nil,
+                text: "Evidence, see [2].",
+                isExcerptTruncated: false)])
+
+        XCTAssertTrue(prompt.user.contains("see &#91;2&#93;"))
+        XCTAssertTrue(prompt.user.contains("Title &#91;3&#93;"))
+        XCTAssertFalse(prompt.user.contains("see [2]"))
+    }
+
     func testWebPromptEscapesHostileBoundariesAndCarriesNoMeetingIdentity() throws {
         let url = try XCTUnwrap(URL(string: "https://example.com/source"))
         let prompt = try RAGWebAnswerPrompt.make(

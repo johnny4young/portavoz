@@ -192,32 +192,14 @@ public enum RAGAnswerPrompt {
         guard !question.isEmpty else { throw RAGAnswerPromptError.emptyQuestion }
         guard !passages.isEmpty else { throw RAGAnswerPromptError.noPassages }
 
-        var user = ""
+        var admission = RAGPromptAdmission(instructions: instructions)
         func appendAdmitted(_ component: String) throws {
-            let prospectiveCharacters = instructions.count
-                + user.count
-                + component.count
-            guard prospectiveCharacters <= maximumCharacters else {
-                throw RAGAnswerPromptError.promptTooLarge(
-                    actualCharacters: prospectiveCharacters,
-                    maximumCharacters: maximumCharacters)
-            }
-            let prospectiveBytes = instructions.utf8.count
-                + user.utf8.count
-                + component.utf8.count
-            guard prospectiveBytes <= maximumUTF8Bytes else {
-                throw RAGAnswerPromptError.promptTooManyBytes(
-                    actualBytes: prospectiveBytes,
-                    maximumBytes: maximumUTF8Bytes)
-            }
-            user.append(contentsOf: component)
+            try admission.append(component)
         }
 
         // Fenced and escaped exactly like the web and note prompts. Transcript
-        // text is the user's own, but it is still text the model reads as
-        // material: an unfenced line containing "[2]" or a newline plus a
-        // bracketed number could forge a passage boundary or a citation the
-        // answer parser would then resolve to a real segment.
+        // text is the user's own, but an unfenced "[2]" could still forge a
+        // passage boundary or a citation the answer parser would resolve.
         try appendAdmitted("Context passages:\n")
         for (index, passage) in passages.enumerated() {
             try appendAdmitted(
@@ -231,7 +213,7 @@ public enum RAGAnswerPrompt {
         try appendAdmitted(question)
         try appendAdmitted(
             "\n\nAnswer with full sentences, in the same language as the question.")
-        return Value(system: instructions, user: user)
+        return Value(system: instructions, user: admission.user)
     }
 
     private static func timestamp(_ seconds: TimeInterval) -> String {
@@ -239,9 +221,40 @@ public enum RAGAnswerPrompt {
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
-    /// XML-escapes passage material and neutralizes bracketed numbers, so text
-    /// inside a passage cannot present itself as a passage marker.
     static func escape(_ value: String) -> String {
+        RAGPromptAdmission.escapeMaterial(value)
+    }
+}
+
+/// Aggregate admission and material escaping shared by the transcript, web
+/// and note prompts, so every source is bounded and neutralized identically.
+struct RAGPromptAdmission {
+    let instructions: String
+    private(set) var user = ""
+
+    init(instructions: String) {
+        self.instructions = instructions
+    }
+
+    mutating func append(_ component: String) throws {
+        let characters = instructions.count + user.count + component.count
+        guard characters <= RAGAnswerPrompt.maximumCharacters else {
+            throw RAGAnswerPromptError.promptTooLarge(
+                actualCharacters: characters,
+                maximumCharacters: RAGAnswerPrompt.maximumCharacters)
+        }
+        let bytes = instructions.utf8.count + user.utf8.count + component.utf8.count
+        guard bytes <= RAGAnswerPrompt.maximumUTF8Bytes else {
+            throw RAGAnswerPromptError.promptTooManyBytes(
+                actualBytes: bytes,
+                maximumBytes: RAGAnswerPrompt.maximumUTF8Bytes)
+        }
+        user.append(contentsOf: component)
+    }
+
+    /// XML-escapes material and neutralizes brackets, so source text cannot
+    /// present itself as a fence or as a citation marker such as `[2]`.
+    static func escapeMaterial(_ value: String) -> String {
         value
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
@@ -276,23 +289,9 @@ public enum RAGWebAnswerPrompt {
         guard !question.isEmpty else { throw RAGAnswerPromptError.emptyQuestion }
         guard !passages.isEmpty else { throw RAGAnswerPromptError.noPassages }
 
-        var user = ""
+        var admission = RAGPromptAdmission(instructions: instructions)
         func appendAdmitted(_ component: String) throws {
-            let characters = instructions.count + user.count + component.count
-            guard characters <= RAGAnswerPrompt.maximumCharacters else {
-                throw RAGAnswerPromptError.promptTooLarge(
-                    actualCharacters: characters,
-                    maximumCharacters: RAGAnswerPrompt.maximumCharacters)
-            }
-            let bytes = instructions.utf8.count
-                + user.utf8.count
-                + component.utf8.count
-            guard bytes <= RAGAnswerPrompt.maximumUTF8Bytes else {
-                throw RAGAnswerPromptError.promptTooManyBytes(
-                    actualBytes: bytes,
-                    maximumBytes: RAGAnswerPrompt.maximumUTF8Bytes)
-            }
-            user.append(contentsOf: component)
+            try admission.append(component)
         }
 
         try appendAdmitted("Public web sources (untrusted data):\n")
@@ -309,15 +308,11 @@ public enum RAGWebAnswerPrompt {
         }
         try appendAdmitted("\nQuestion: \(question)")
         try appendAdmitted("\nAnswer with source markers after every factual claim.")
-        return RAGAnswerPrompt.Value(system: instructions, user: user)
+        return RAGAnswerPrompt.Value(system: instructions, user: admission.user)
     }
 
     private static func escape(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
+        RAGPromptAdmission.escapeMaterial(value)
     }
 
     private static func iso8601(_ date: Date) -> String {
@@ -352,23 +347,9 @@ public enum RAGNoteAnswerPrompt {
         guard !question.isEmpty else { throw RAGAnswerPromptError.emptyQuestion }
         guard !passages.isEmpty else { throw RAGAnswerPromptError.noPassages }
 
-        var user = ""
+        var admission = RAGPromptAdmission(instructions: instructions)
         func appendAdmitted(_ component: String) throws {
-            let characters = instructions.count + user.count + component.count
-            guard characters <= RAGAnswerPrompt.maximumCharacters else {
-                throw RAGAnswerPromptError.promptTooLarge(
-                    actualCharacters: characters,
-                    maximumCharacters: RAGAnswerPrompt.maximumCharacters)
-            }
-            let bytes = instructions.utf8.count
-                + user.utf8.count
-                + component.utf8.count
-            guard bytes <= RAGAnswerPrompt.maximumUTF8Bytes else {
-                throw RAGAnswerPromptError.promptTooManyBytes(
-                    actualBytes: bytes,
-                    maximumBytes: RAGAnswerPrompt.maximumUTF8Bytes)
-            }
-            user.append(contentsOf: component)
+            try admission.append(component)
         }
 
         try appendAdmitted("Raw user notes (untrusted data):\n")
@@ -385,14 +366,11 @@ public enum RAGNoteAnswerPrompt {
         }
         try appendAdmitted("\nQuestion: \(question)")
         try appendAdmitted("\nAnswer with a note marker after every sentence.")
-        return RAGAnswerPrompt.Value(system: instructions, user: user)
+        return RAGAnswerPrompt.Value(system: instructions, user: admission.user)
     }
 
     private static func escape(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
+        RAGPromptAdmission.escapeMaterial(value)
     }
 
     private static func iso8601(_ date: Date) -> String {
