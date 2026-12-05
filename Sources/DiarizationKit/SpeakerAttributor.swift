@@ -107,14 +107,29 @@ public enum SpeakerAttributor {
         // Merge back-to-back turns of the same voice so we never split
         // between them.
         var merged: [(label: String, start: TimeInterval, end: TimeInterval)] = []
-        for turn in overlapping {
-            let start = max(turn.startTime, segment.startTime)
-            let end = min(turn.endTime, segment.endTime)
-            if var last = merged.last, last.label == turn.voiceLabel {
+        func append(_ label: String, _ start: TimeInterval, _ end: TimeInterval) {
+            guard end > start else { return }
+            if var last = merged.last, last.label == label {
                 last.end = max(last.end, end)
                 merged[merged.count - 1] = last
             } else {
-                merged.append((turn.voiceLabel, start, end))
+                merged.append((label, start, end))
+            }
+        }
+        for turn in overlapping {
+            let end = min(turn.endTime, segment.endTime)
+            // Starts never move backwards, which keeps every cut below monotonic.
+            let start = max(turn.startTime, segment.startTime, merged.last?.start ?? -.infinity)
+            guard end > start else { continue }
+            if let last = merged.last, end < last.end, last.label != turn.voiceLabel {
+                // Overlap-aware turns nest: the inner voice owns its own stretch
+                // and the outer voice resumes after it.
+                merged.removeLast()
+                append(last.label, last.start, start)
+                append(turn.voiceLabel, start, end)
+                append(last.label, end, last.end)
+            } else {
+                append(turn.voiceLabel, start, end)
             }
         }
 

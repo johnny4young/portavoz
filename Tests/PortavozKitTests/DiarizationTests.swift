@@ -149,6 +149,42 @@ final class SpeakerAttributorTests: XCTestCase {
         XCTAssertEqual(pieces[1].text, "d e f")
     }
 
+    /// Overlap-aware turns can nest: a short voice inside a long one owns its
+    /// own stretch, and pieces never run backwards or overlap.
+    func testNestedTurnsProduceMonotonicPieces() {
+        let source = segment(
+            "uno dos tres cuatro cinco seis siete ocho nueve diez",
+            channel: .system, from: 0, to: 10)
+        for turns in [
+            [
+                SpeakerTurn(voiceLabel: "A", startTime: 0, endTime: 10),
+                SpeakerTurn(voiceLabel: "B", startTime: 4, endTime: 6),
+            ],
+            [
+                SpeakerTurn(voiceLabel: "A", startTime: 0, endTime: 10),
+                SpeakerTurn(voiceLabel: "B", startTime: 4, endTime: 6),
+                SpeakerTurn(voiceLabel: "A", startTime: 7, endTime: 9),
+            ],
+        ] {
+            let pieces = SpeakerAttributor.slice(source, across: turns)
+
+            for (previous, next) in zip(pieces, pieces.dropFirst()) {
+                XCTAssertLessThanOrEqual(previous.startTime, previous.endTime)
+                XCTAssertLessThanOrEqual(previous.endTime, next.startTime)
+            }
+            XCTAssertEqual(pieces.map(\.voiceLabel), ["A", "B", "A"])
+            let voiceB = pieces.first { $0.voiceLabel == "B" }
+            XCTAssertEqual(voiceB?.startTime, 4)
+            XCTAssertEqual(voiceB?.endTime, 6)
+            XCTAssertEqual(voiceB?.text, "cinco seis")
+
+            let attribution = SpeakerAttributor.attribute(
+                segments: [source], turns: turns, meetingID: meeting)
+            XCTAssertEqual(attribution.segments.map(\.id).filter { $0 == source.id }.count, 1)
+            XCTAssertEqual(attribution.segments.first?.id, source.id)
+        }
+    }
+
     func testOverlapMath() {
         let turn = SpeakerTurn(voiceLabel: "S1", startTime: 2, endTime: 6)
         XCTAssertEqual(
