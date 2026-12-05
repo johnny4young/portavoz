@@ -32,7 +32,7 @@ test('documentation, site, and tooling diffs select only checkout readers', () =
     ['README.md', 'site/index.html'],
     ['Tests/Tooling/test_ci_workflow.py', 'docs/specs/08-quality.md'],
     ['LICENSE'],
-    ['.github/workflows/ui-nightly.yml', 'scripts/ui_test_scope.py'],
+    ['.github/workflows/ui-nightly.yml', 'scripts/ui_test_scope.mjs'],
     ['docs/a.md', 'Makefile'],
   ];
   for (const changed of cases) {

@@ -636,8 +636,8 @@ extension ArchitectureDependencyTests {
         let settings = try Self.contents(
             of: "Sources/portavoz-app/CompanionSettingsSection.swift")
         let packager = try Self.contents(of: "scripts/make-app.sh")
-        let scope = try Self.contents(of: "scripts/ui_test_scope.py")
-            + Self.contents(of: "scripts/ui_test_catalog.py")
+        let scope = try Self.contents(of: "scripts/ui_test_scope.mjs")
+            + Self.contents(of: "scripts/ui_test_catalog.mjs")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
         let intelligenceSpec = try Self.contents(

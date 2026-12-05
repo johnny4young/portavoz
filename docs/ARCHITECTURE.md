@@ -5776,7 +5776,7 @@ changes run the canaries and a harness self-test of the app handoffs. A manifest
 or seed-fixture change, a pin without an owner, an unreadable catalogue or lock,
 and unknown non-Swift paths run the same set and report `scope-unknown` with the
 command that dispatches the full run. The test list and its owners live in
-`scripts/ui_test_catalog.py`, the rules in `scripts/ui_test_scope.py`, and editing
+`scripts/ui_test_catalog.mjs`, the rules in `scripts/ui_test_scope.mjs`, and editing
 either selects no UI test; Tooling tests own them. The selection records how many
 cases it defers. The complete English catalogue runs every night on
 `main` in three shards balanced by runtime budget

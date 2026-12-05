@@ -607,8 +607,8 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/AppServices+AskTopicMemoryUITestFixture.swift")
         let uiTest = try Self.contents(
             of: "Tests/PortavozUITests/LibraryUITests.swift")
-        let scope = try Self.contents(of: "scripts/ui_test_scope.py")
-            + Self.contents(of: "scripts/ui_test_catalog.py")
+        let scope = try Self.contents(of: "scripts/ui_test_scope.mjs")
+            + Self.contents(of: "scripts/ui_test_catalog.mjs")
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
         let intelligence = try Self.contents(
             of: "docs/specs/04-intelligence.md")
@@ -674,8 +674,8 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/AppServices+AskTopicMemoryUITestFixture.swift")
         let uiTest = try Self.contents(
             of: "Tests/PortavozUITests/LibraryUITests.swift")
-        let scope = try Self.contents(of: "scripts/ui_test_scope.py")
-            + Self.contents(of: "scripts/ui_test_catalog.py")
+        let scope = try Self.contents(of: "scripts/ui_test_scope.mjs")
+            + Self.contents(of: "scripts/ui_test_catalog.mjs")
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
         let intelligence = try Self.contents(
             of: "docs/specs/04-intelligence.md")
@@ -743,8 +743,8 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/AppServices+AskCommitmentBlockerUITestFixture.swift")
         let uiTest = try Self.contents(
             of: "Tests/PortavozUITests/LibraryUITests.swift")
-        let scope = try Self.contents(of: "scripts/ui_test_scope.py")
-            + Self.contents(of: "scripts/ui_test_catalog.py")
+        let scope = try Self.contents(of: "scripts/ui_test_scope.mjs")
+            + Self.contents(of: "scripts/ui_test_catalog.mjs")
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
         let intelligence = try Self.contents(
             of: "docs/specs/04-intelligence.md")
@@ -825,8 +825,8 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/AppServices+AskTopicMemoryUITestFixture.swift")
         let uiTest = try Self.contents(
             of: "Tests/PortavozUITests/LibraryUITests.swift")
-        let scope = try Self.contents(of: "scripts/ui_test_scope.py")
-            + Self.contents(of: "scripts/ui_test_catalog.py")
+        let scope = try Self.contents(of: "scripts/ui_test_scope.mjs")
+            + Self.contents(of: "scripts/ui_test_catalog.mjs")
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
         let intelligence = try Self.contents(
             of: "docs/specs/04-intelligence.md")

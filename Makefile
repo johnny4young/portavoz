@@ -859,10 +859,10 @@ UI_HEAD ?=
 test-ui-changed:
 	@set -e; \
 	if [ -n "$(UI_HEAD)" ]; then \
-		SELECTOR_OUTPUT="$$(python3 scripts/ui_test_scope.py \
+		SELECTOR_OUTPUT="$$(node scripts/ui_test_scope.mjs \
 			--base "$(UI_BASE)" --head "$(UI_HEAD)" --format shell)"; \
 	else \
-		SELECTOR_OUTPUT="$$(python3 scripts/ui_test_scope.py \
+		SELECTOR_OUTPUT="$$(node scripts/ui_test_scope.mjs \
 			--base "$(UI_BASE)" --working-tree --format shell)"; \
 	fi; \
 	eval "$$SELECTOR_OUTPUT"; \
