@@ -168,6 +168,25 @@ public enum MarkdownVaultExporter {
             return "\(frontmatter)\n\n\(managedBlock)\n"
         }
         let normalized = existing.replacingOccurrences(of: "\r\n", with: "\n")
+        let result = try mergeNormalized(
+            normalized,
+            frontmatter: frontmatter,
+            managedBlock: managedBlock,
+            meetingID: meetingID)
+        // Keep a CRLF note CRLF: the user's bytes stay intact and an unchanged
+        // meeting compares equal, so sync does not rewrite the file every pass.
+        let crlfCount = existing.components(separatedBy: "\r\n").count - 1
+        let lfCount = normalized.components(separatedBy: "\n").count - 1
+        guard crlfCount * 2 > lfCount else { return result }
+        return result.replacingOccurrences(of: "\n", with: "\r\n")
+    }
+
+    private static func mergeNormalized(
+        _ normalized: String,
+        frontmatter: String,
+        managedBlock: String,
+        meetingID: MeetingID?
+    ) throws -> String {
         let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false)
         let startIndices = lines.indices.filter {
             lines[$0].trimmingCharacters(in: .whitespaces) == managedStartMarker

@@ -125,6 +125,37 @@ final class MarkdownVaultExporterTests: XCTestCase {
         XCTAssertTrue(renamedContent.contains("title: \"Renamed Safety Check\""))
     }
 
+    func testCRLFNoteKeepsUserLineEndingsAndResyncIsANoOp() throws {
+        let vault = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-vault-crlf-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: vault) }
+
+        let meeting = Meeting(title: "CRLF Check", startedAt: Date())
+        let segment = TranscriptSegment(
+            meetingID: meeting.id, channel: .microphone, text: "Hello there.",
+            startTime: 1, endTime: 2, isFinal: true)
+        let first = try MarkdownVaultExporter.export(
+            meeting: meeting, speakers: [], segments: [segment], summary: nil, to: vault)
+        let generated = try String(contentsOf: first.fileURL, encoding: .utf8)
+        let userPrefix = "My Windows note\r\nSecond line\r\n\r\n"
+        let crlfFile = generated
+            .replacingOccurrences(
+                of: MarkdownVaultExporter.managedStartMarker,
+                with: userPrefix + MarkdownVaultExporter.managedStartMarker)
+            .replacingOccurrences(of: "\n", with: "\r\n")
+            .replacingOccurrences(of: "\r\r\n", with: "\r\n")
+        try Data(crlfFile.utf8).write(to: first.fileURL)
+
+        let second = try MarkdownVaultExporter.export(
+            meeting: meeting, speakers: [], segments: [segment], summary: nil, to: vault)
+
+        XCTAssertFalse(second.wroteChanges)
+        let content = try String(contentsOf: first.fileURL, encoding: .utf8)
+        XCTAssertEqual(content, crlfFile)
+        XCTAssertTrue(content.contains(userPrefix))
+    }
+
     func testDanglingSymlinkDestinationIsRejected() throws {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("portavoz-vault-dangling-\(UUID().uuidString)", isDirectory: true)
