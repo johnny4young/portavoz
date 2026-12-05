@@ -6475,6 +6475,7 @@ or rewrite the host's persistent Apuntador opt-in.
 11. Evidence is typed, same-meeting, revision-fenced, and fail-closed.
 12. Human identity and feedback require explicit gestures and remain distinct
     from generated output.
+    Exception: deterministic voice or one-to-one calendar naming records its source and stays undoable.
 13. Meeting-content network transport crosses one content-free policy gateway.
 14. Support evidence is bounded and redacted by construction.
 15. Selected providers and capabilities never change silently.
