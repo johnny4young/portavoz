@@ -554,7 +554,8 @@ public struct MLXRAGAnswerer: RAGTextAnswering {
             try await runtime.respond(
                 system: prompt.system,
                 user: prompt.user,
-                directory: modelDirectory)
+                directory: modelDirectory,
+                tuning: .freeText(maxTokens: RAGAnswerPrompt.maximumResponseTokens))
         }
     }
 
@@ -569,7 +570,8 @@ public struct MLXRAGAnswerer: RAGTextAnswering {
             try await runtime.respond(
                 system: prompt.system,
                 user: prompt.user,
-                directory: modelDirectory)
+                directory: modelDirectory,
+                tuning: .freeText(maxTokens: RAGAnswerPrompt.maximumResponseTokens))
         }
     }
 
@@ -584,7 +586,8 @@ public struct MLXRAGAnswerer: RAGTextAnswering {
             try await runtime.respond(
                 system: prompt.system,
                 user: prompt.user,
-                directory: modelDirectory)
+                directory: modelDirectory,
+                tuning: .freeText(maxTokens: RAGAnswerPrompt.maximumResponseTokens))
         }
     }
 
@@ -603,7 +606,8 @@ public struct MLXRAGAnswerer: RAGTextAnswering {
             try await runtime.respond(
                 system: prompt.system,
                 user: prompt.user,
-                directory: modelDirectory)
+                directory: modelDirectory,
+                tuning: .freeText(maxTokens: RAGFollowUpPrompt.maximumResponseTokens))
         }
         return RAGFollowUpPrompt.lines(of: text)
     }

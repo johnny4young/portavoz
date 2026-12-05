@@ -188,7 +188,8 @@ public protocol MLXSummaryRuntimeClient: Sendable {
 }
 
 extension MLXSummaryRuntimeClient {
-    /// Free-text features (Ask, Apuntador, speaker names) keep the general profile.
+    /// Speaker naming keeps the uncapped general profile; Ask and Apuntador
+    /// pass their own `freeText` cap.
     public func respond(
         system: String,
         user: String,
@@ -307,6 +308,20 @@ public struct MLXGenerationTuning: Sendable, Equatable {
         repetitionContextSize: 20,
         presencePenalty: nil,
         requiresCompleteOutput: false)
+
+    /// The greedy general profile under a feature's own response cap, so a
+    /// short answer stuck in a loop cannot hold the single MLX lane for minutes.
+    public static func freeText(maxTokens: Int) -> MLXGenerationTuning {
+        MLXGenerationTuning(
+            maxTokens: maxTokens,
+            temperature: general.temperature,
+            topP: general.topP,
+            topK: general.topK,
+            repetitionPenalty: general.repetitionPenalty,
+            repetitionContextSize: general.repetitionContextSize,
+            presencePenalty: general.presencePenalty,
+            requiresCompleteOutput: false)
+    }
 
     /// Model-agnostic profile shared by every embedded model, small dense and large MoE alike.
     public static func structuredSummary(detail: SummaryDetail) -> MLXGenerationTuning {
