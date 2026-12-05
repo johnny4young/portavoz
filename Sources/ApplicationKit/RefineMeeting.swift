@@ -246,12 +246,15 @@ public struct RefineMeeting: ApplicationUseCase {
                 let outcome: GenerationRunOutcome = error is CancellationError
                     ? .cancelled
                     : .failed
-                try? await store.saveRefineGenerationRun(
-                    attempt.finish(
-                        outcome: outcome,
-                        outputLanguage: hints.language,
-                        segments: nil,
-                        at: now()))
+                let run = attempt.finish(
+                    outcome: outcome,
+                    outputLanguage: hints.language,
+                    segments: nil,
+                    at: now())
+                let store = self.store
+                await persistDetachedFromCancellation {
+                    try await store.saveRefineGenerationRun(run)
+                }
             }
             throw error
         }

@@ -341,13 +341,11 @@ public struct ImportMeeting: ApplicationUseCase {
                 draft: generatedDraft,
                 failureCategory: category,
                 at: finishedAt)
-            // Provenance remains best effort; detach cancellation writes so GRDB
-            // does not abort persisting `.cancelled` under a cancelled parent task.
             if outcome == .cancelled {
                 let store = self.store
-                await Task.detached(priority: .utility) {
-                    try? await store.saveImportedSummaryRun(run)
-                }.value
+                await persistDetachedFromCancellation {
+                    try await store.saveImportedSummaryRun(run)
+                }
             } else {
                 try? await store.saveImportedSummaryRun(run)
             }

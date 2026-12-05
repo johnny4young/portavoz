@@ -1324,7 +1324,9 @@ private actor RefineDependencies:
             generationRun: generationRun)
     }
 
-    func saveRefineGenerationRun(_ run: GenerationRun) {
+    func saveRefineGenerationRun(_ run: GenerationRun) throws {
+        // Mirrors GRDB, which refuses a write under a cancelled caller task.
+        try Task.checkCancellation()
         events.append("save-generation-run")
         standaloneRuns.append(run)
     }

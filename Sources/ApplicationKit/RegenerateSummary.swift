@@ -408,7 +408,10 @@ public struct RegenerateSummary: ApplicationUseCase {
             finishedAt: finishedAt)
         // Provenance persistence is intentionally best effort because the
         // released generation-failure presentation must remain unchanged.
-        try? await store.saveRegenerationRun(run)
+        let store = self.store
+        await persistDetachedFromCancellation {
+            try await store.saveRegenerationRun(run)
+        }
     }
 
     private func generationRun(
