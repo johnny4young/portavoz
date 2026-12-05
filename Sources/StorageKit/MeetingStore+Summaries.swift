@@ -606,21 +606,27 @@ extension MeetingStore {
             byMeeting[row["meetingID"]] = (row["transcript"] ?? "", nil, 0)
         }
 
-        // The newest summary per meeting, and its action-item count.
+        // The newest summary per meeting, by the same rule as
+        // `mostRecentSummarySnapshot` (versions count per recipe), and its
+        // action-item count.
         let summaries = try Row.fetchAll(
             database,
             sql: """
-                SELECT s.meetingID AS meetingID, s.markdown AS markdown,
+                SELECT newest.meetingID AS meetingID, newest.markdown AS markdown,
                        (SELECT COUNT(*) FROM actionItem ai
-                        WHERE ai.summaryID = s.id AND ai.deletedAt IS NULL) AS items
-                FROM summary s
-                JOIN meeting ON meeting.id = s.meetingID
-                    AND meeting.deletedAt IS NULL
-                WHERE s.deletedAt IS NULL
-                  AND s.meetingID IN (\(placeholders))
-                  AND s.version = (
-                      SELECT MAX(l.version) FROM summary l
-                      WHERE l.meetingID = s.meetingID AND l.deletedAt IS NULL)
+                        WHERE ai.summaryID = newest.id AND ai.deletedAt IS NULL) AS items
+                FROM (
+                    SELECT s.id, s.meetingID, s.markdown,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY s.meetingID
+                               ORDER BY s.createdAt DESC, s.rowid DESC) AS rank
+                    FROM summary s
+                    JOIN meeting ON meeting.id = s.meetingID
+                        AND meeting.deletedAt IS NULL
+                    WHERE s.deletedAt IS NULL
+                      AND s.meetingID IN (\(placeholders))
+                ) AS newest
+                WHERE newest.rank = 1
                 """,
             arguments: StatementArguments(meetingKeys))
         for row in summaries {
