@@ -2,6 +2,24 @@
 
 Lightweight ADR format: each entry is a decision made, its context, and its rationale. The decisions here are binding until a later entry explicitly supersedes them.
 
+## How to use this log
+
+- Find a decision by searching for `## D<number> `. Entries are roughly chronological, not strictly numeric. Each spec lists the decisions it implements in its status line.
+- A later entry that supersedes an earlier one adds a "Superseded by Dnnn" note to the earlier entry; the newest entry wins.
+- Numbers D262, D519, D524 and D525 were never assigned.
+
+| Area | Start with |
+|---|---|
+| Foundations and license | D1, D3 → D703 |
+| Persistence contract | D4, D19, D36–D39 |
+| Capture | D5, D6, D24, D27 |
+| Transcription models | D7, D15, D16, D25, D516 |
+| Speakers and names | D17, D21, D105–D107, D611 → D694 |
+| Summaries, Ask, Apuntador | D8, D18, D22, D26, D32 |
+| Privacy and egress | D67–D69, D76 |
+| Distribution and sandbox | D10, D20, D23, D78 |
+| Docs and public truth | D34, D119, D289 |
+
 ## D1 — 100% Swift rewrite, without reusing the reference Rust core
 
 **Context:** the conceptual reference implementation (~44K LOC Rust + ~30K TS on Tauri; see the competitive map in PRODUCT.md) informs the scope. Its core is mostly FFI into Apple APIs (`cidre` crate → Core Audio) and models that the community has already ported to CoreML.
