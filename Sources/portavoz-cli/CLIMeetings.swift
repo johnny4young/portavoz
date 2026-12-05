@@ -16,6 +16,9 @@ enum MeetingsCommand {
             return usageError()
         }
         arguments.removeFirst()
+        if action == "refine" {
+            return await RefineCommand.run(arguments, platform: platform)
+        }
 
         var positional: [String] = []
         var dbPath: String?
@@ -28,17 +31,6 @@ enum MeetingsCommand {
                 positional.append(arguments[index])
             }
             index += 1
-        }
-
-        if action == "refine" {
-            guard let raw = positional.first else {
-                return CLIDiagnostics.usage(
-                    "Usage: portavoz-cli meetings refine <meeting-uuid> [--file <wav>] [--threshold 0.45]")
-            }
-            return await RefineCommand.run(
-                meetingRaw: raw,
-                Array(arguments.dropFirst()),
-                platform: platform)
         }
 
         // Usage errors are settled before the library is opened.

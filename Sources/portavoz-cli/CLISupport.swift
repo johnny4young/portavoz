@@ -140,6 +140,15 @@ enum CLIDiagnostics {
     }
 }
 
+/// A parse failure whose message is printed as-is with the usage status.
+struct CLIUsageError: Error, Equatable {
+    let message: String
+
+    init(_ message: String) {
+        self.message = message
+    }
+}
+
 enum CLIArgumentError: Error, Equatable, LocalizedError, CustomStringConvertible {
     case missingValue(option: String)
     case invalidValue(option: String, value: String, expected: String)
