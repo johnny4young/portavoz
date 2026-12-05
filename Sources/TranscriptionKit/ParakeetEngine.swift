@@ -18,8 +18,8 @@ protocol ParakeetLiveManaging: Actor {
 
 extension SlidingWindowAsrManager: ParakeetLiveManaging {}
 
-/// Parakeet TDT 0.6B v3 (FluidAudio, CoreML/ANE): the default engine for
-/// both live and final transcription in M2.
+/// Parakeet TDT 0.6B v3 (FluidAudio, CoreML/ANE): serves live captions and
+/// the durable first-pass recovery; Whisper serves Refine and Import.
 ///
 /// Live path: FluidAudio's `SlidingWindowAsrManager` with a short-chunk
 /// window layout (see `liveWindowConfig`) — its stock `.streaming` config
