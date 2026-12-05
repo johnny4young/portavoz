@@ -151,144 +151,32 @@ Downloaded on first use and verified against pinned SHA-256 checksums (`portavoz
 
 ## Architecture
 
-Swift 6 (strict concurrency), SwiftUI, modular SPM workspace. Most Kits depend
-on `PortavozCore`; the few verified cross-Kit dependencies are documented in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). As-built behavior lives in
-[docs/specs/](docs/specs/README.md). The completed, feature-parity-preserving
-macOS convergence and its binding trade-offs are recorded in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
-[docs/DECISIONS.md](docs/DECISIONS.md). The package exposes twelve
-implemented library products (`PortavozCore`, ten Kits, and `PortavozCLIKit`);
-speculative package targets are added only with a real vertical use case. Current-SDK diagnostics are closed without broad
-concurrency suppressions; the warning-as-error gate is documented below and in
-the architecture source of truth.
+Swift 6 (strict concurrency), SwiftUI, and a modular SwiftPM package with twelve
+library products (`PortavozCore`, ten Kits, and `PortavozCLIKit`). Most Kits
+depend only on `PortavozCore`; the few cross-Kit edges are listed in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#current-module-graph).
 
 | Module | Responsibility |
 |---|---|
-| `PortavozCore` | Shared domain types (meetings, segments, meeting-local speakers, explicitly confirmed canonical people and aliases, audio, calendar-neutral upcoming events, durable processing jobs, bounded failure categories, privacy-safe generation provenance, content-free data-egress policy, per-meeting privacy receipts, and stable secret identifiers) plus platform-neutral capability ports |
-| `ApplicationKit` | Characterized workflows for lifecycle/trash, explicit canonical-person lookup/linking, provenance-linked summary, refined-transcript, and Apuntador generation, standalone file transcription/diarization/summarization, persisted quality refinement, `.portavoz` aggregate import/export, coherent meeting-document preparation and explicit document/action publishing, confirmed-only Commitment Radar mutations and content-free reminder reconciliation, Meeting Detail playback/waveform/clear-mix preparation plus failure-safe compression and clip export, exact-first local Library semantic augmentation, verified calendar-backed speaker-name suggestions, local voice capture/enrollment/status/deletion, participant voice-memory suggestion/admission/persistence and privacy-safe management, local summary-provider discovery and clean-install selection, microphone discovery, resumable recording-root changes, whole-library Markdown backup with typed partial results, content-minimized publication recovery state, and exact fail-closed relaunch continuation, one shared progressive Ask search/evidence/answer boundary with storage-independent lexical and fused citations, bounded command-library reads, async secret/pinned-model management, first-run eligibility, exact local-data receipts, source-grounded pre-meeting preparation, redacted support diagnostics, durable recording Start/Stop/launch-recovery handoffs and post-capture transcription/diarization/summary execution with stable coded failures, storage-independent Library/Insights/Meeting Detail/menu-bar read contracts, and deterministic product policies over narrow capability ports |
-| `PlatformKit` | Concrete Apple platform/security adapters: device-only Keychain storage, microphone authorization, and regular persistent file bookmarks, injected at executable composition roots |
-| `ModelStoreKit` | Curated model registry; exact-revision SHA-256 downloads, atomic repair, verified-installation evidence, and a serialized shared process lifecycle |
-| `AudioCaptureKit` | Call-safe raw mic capture + per-app Core Audio process taps (macOS 26), crash-safe CAF writer |
-| `TranscriptionKit` | Engine protocol, task-based routing, Parakeet (live + durable first-pass recovery) + Whisper (refine with one-shot CPU load fallback), exact privacy-safe initial/Refine operation fingerprints, scheduler |
+| `PortavozCore` | Shared domain types, content-free egress policy, privacy receipts, and platform-neutral capability ports |
+| `ApplicationKit` | Product workflows and policy: recording, post-capture processing, Ask, summaries, import/export, backup, speaker naming, and read contracts |
+| `PlatformKit` | Apple platform adapters: Keychain, microphone authorization, file bookmarks |
+| `ModelStoreKit` | Curated model registry, SHA-256-pinned downloads, verified installs |
+| `AudioCaptureKit` | Call-safe mic capture plus per-app Core Audio process taps, crash-safe CAF writer |
+| `TranscriptionKit` | Parakeet live and first-pass transcription, Whisper Refine, task routing, scheduler |
 | `DiarizationKit` | Speaker separation (pyannote/CoreML), who-said-what attribution, voice enrollment |
-| `IntelligenceKit` | Summaries (Foundation Models / Ollama / embedded MLX / BYOK), recipes, action items, live Apuntador, exact content-free generation fingerprints, provider/egress traces, and gateway-only OpenAI-compatible summary and Apuntador clients |
-| `AudioPlaybackKit` | Synchronized player, reversible role-aware clear mix, stateless Accelerate-vectorized channel waveform, clip export, AAC transcode |
-| `StorageKit` | GRDB/SQLite schema (migrations listed in [the storage spec](docs/specs/05-storage.md)), FTS5 search, additive canonical people/aliases, typed immutable transcript-correction history, confirmed-only commitment continuity with explicit self/person/unassigned ownership, exact evidence, append-only lifecycle events, a separate due-date-fenced reminder projection/history, immutable content-free first-presentation evidence for commitment field quality, reversible UUID topic continuity with ambiguous aliases and append-only merge/split history, and explicit decision continuity with immutable ordered multimeeting evidence plus named supersede/reverse successors; source-bound dismiss/defer review feedback that never copies generated candidates; source-revision-fenced overview, decision, action-item, and role-separated Apuntador evidence with separate reversible overview feedback; per-meeting transcript translations, voice columns, brief lines, and playback resume position; a content-free generation-fenced per-meeting mutation journal plus exact-generation text-first aggregate projection/atomic remote replay (the separate CloudKit adapter cannot redefine these rules); scoped Library/Insights/Meeting Detail observations; one-read Spotlight and whole-library backup projections; versioned snapshots; atomic recovered/accepted transcripts; summary and Apuntador-card provenance; immutable content-free egress attempts and receipt-coverage boundary; atomic support-safe snapshots; durable leased meeting jobs plus independent derived-maintenance lease/retry ownership; and a compatibility-fenced local vector index |
-| `IntegrationsKit` | Canonical Markdown/PDF and identity-preserving SRT/WebVTT exporters; gateway-only GitHub/Linear/Gist publishers; EventKit calendar; bundle formats; MCP protocol handling; deterministic meeting-sync envelopes; and the private-zone CloudKit boundary: encrypted inline/private-asset records, capability-probed protection metadata over mandatory owner-only durable atomic publication for account/consent/seed and exact delivery/replay state, a thin injected CKSyncEngine delegate, and a manually driven engine with automatic sync disabled. A platform-neutral lifecycle owns explicit enable/seed/retry/pause/remove-device semantics and truthful content-free status. One fail-closed macOS adapter creates the named private container only after explicit consent and signed-capability admission; local/XCUITest builds remain no-cloud. Also owns the policy-checked, receipt-before-transport outbound network adapter |
-| `PortavozCLIKit` | Command parsing, terminal and stdio MCP presentation, benchmark harnesses, and CLI process composition (shared by `portavoz-cli` and the bundled app helper) |
+| `IntelligenceKit` | Summaries (Foundation Models / Ollama / embedded MLX / BYOK), action items, live Apuntador |
+| `AudioPlaybackKit` | Synchronized player, reversible clear mix, waveform, clip export, AAC transcode |
+| `StorageKit` | GRDB/SQLite schema (migrations listed in [the storage spec](docs/specs/05-storage.md)), FTS5, durable jobs, provenance, privacy receipts, scoped read models |
+| `IntegrationsKit` | Markdown/PDF/SRT/WebVTT export, GitHub/Linear/Gist publishing, EventKit, MCP protocol, private iCloud sync, the outbound network gateway |
+| `PortavozCLIKit` | CLI parsing, terminal and stdio MCP presentation, benchmarks, CLI composition |
 
-The macOS app owns per-window `LibraryModel`, `InsightsModel`, and `AskModel`
-state owners plus process-scoped command-palette, first-run, and local-data
-receipt owners.
-SwiftUI views render and present native controls; app composition adapters map
-independent GRDB observations to storage-independent ApplicationKit updates.
-Library observes meeting rows/voice strips, open items, trash, and active FTS;
-Insights observes meeting chronology, participant/commitment facts, talk
-balance, and scope-bounded finding evidence; Meeting Detail observes its
-transcript/cast, newest immutable summary, Apuntador cards, privacy receipt,
-durable processing, notes, and commitment-review reconciliation independently.
-Whole-library backup uses a process-scoped
-model and private document/filesystem adapters. Its admitted run retains opaque
-folder identity, reacquires and releases destination access around each active
-export interval, reserves each exact destination name and digest in a private
-durable journal before publication, and marks successful moves complete before
-advancing. It yields cleanly while recording; closing Settings does not cancel
-it and SwiftUI never coordinates Store or export-format work. Journal mutations
-retry before the actor advances; terminal journal cleanup no longer depends on
-reopening the destination. ApplicationKit can classify an exact pending name as
-missing, matching, or conflicting through no-follow content evidence: missing
-work becomes retryable, cursor-bound matches complete, and unsafe evidence stays
-blocked. Launch catalogs journal ownership before cleanup, reconciles one exact
-operation, adopts only its matching immutable source and durable cursor, then
-reconstructs typed progress before resuming. Ambiguous or unsafe evidence stays
-untouched and blocks a second backup rather than guessing. Full Ask,
-⌘K, CLI, MCP, and briefs share one ApplicationKit search/evidence/answer
-workflow. Full Ask publishes exact citations while semantic refinement and
-optional answer generation continue; stale work is cancelled, the final fused
-evidence is generation-fenced, and every citation retains its meeting
-timestamp. Meeting preparation uses the same evidence, one batched
-current-summary projection, independently loaded open commitments, and only
-source-indexed optional synthesis.
-CLI list/detail/search/open-item and MCP library reads also enter through one
-bounded ApplicationKit query boundary; detail and its latest General summary
-come from one read-consistent SQLite snapshot. Transcription, diarization,
-summarization, persisted Refine, Markdown/PDF/SRT/WebVTT/Gist export, GitHub/Linear action
-publication, local voice identity, and pinned-model commands enter matching
-ApplicationKit workflows; command files retain parsing and terminal output,
-while CLI composition adapters own concrete files, models, Store, providers,
-integrations, and streaming fingerprints. Keychain and microphone access
-live in PlatformKit rather than Core or SwiftUI, and secret consumers receive
-an injected Core port or already-resolved credentials.
-Durable post-capture work follows the same boundary: one ApplicationKit
-workflow owns serial claims, leases, fingerprints, dependencies, retries,
-cancellations, and terminal action timing. The macOS process supervisor only
-coalesces kicks and schedules the next persisted wake; its adapter retains
-recording paths, concrete engines/providers, preferences, Shortcuts, and
-content-free telemetry.
-Meeting Detail Markdown/PDF/SRT/WebVTT preparation and secret-Gist publication
-also load one coherent snapshot through ApplicationKit. Subtitle rendering
-uses the diarized transcript directly and preserves the requested extension;
-it does not build an unrelated Markdown document. The macOS adapter owns
-canonical rendering, post-admission credentials, and gateway-backed
-publication while SwiftUI retains the explicit confirmation, native save
-panel, and localized result.
-Participant voice-memory suggestions and explicit persistence enter a separate
-ApplicationKit workflow; the macOS adapter owns encrypted gallery access,
-recording paths, transient embedding extraction, and model construction while
-the route-owned `MeetingDetailModel` owns one-shot suggestion state and typed
-actions/effects. SwiftUI owns only chips, confirmation, native panels, and
-localized outcomes.
-Transcript/calendar name suggestions also enter ApplicationKit. The workflow
-loads one coherent meeting snapshot, excludes `Me` and already named speakers,
-combines optional calendar candidates with an injected on-device proposer, and
-rejects every proposal whose normalized name does not occur as complete tokens
-in a real transcript line or calendar candidate. It derives typed evidence from
-that local source rather than trusting model-authored prose. The route-owned
-model keeps loading and suggestion state, removes a chip only after persistence
-succeeds, and preserves transcript-versus-calendar provenance; SwiftUI never
-requests EventKit access, constructs the proposer, or applies a name by itself.
-The user's own voice enrollment also enters ApplicationKit. Settings requests
-its fresh echo-cancelled sample and Onboarding either reuses the first-listen
-sample or requests a fresh raw sample; app composition owns microphone lifetime,
-verified diarizer loading, transient extraction, encrypted storage, and cache
-invalidation. SwiftUI never constructs those capabilities, and disposable UI
-tests never inspect the host voice identity. Unusable samples are rejected
-before persistence, and a failed destructive request does not falsely clear the
-enrolled state.
-Local summary-provider discovery follows the same boundary. ApplicationKit
-receives capability-neutral RAM, disk, Apple-model, and Ollama-model facts,
-returns typed recommendation reasons, and configures a clean install only when
-no explicit selection exists. The macOS adapter owns Foundation Models,
-localhost probing, and UserDefaults; Settings and Onboarding render the result
-without importing provider DTOs or recomputing policy.
-Settings device operations follow that boundary too. ApplicationKit exposes
-capability-neutral microphone choices, recording-root inspection and resumable
-updates, and remembered-voice summaries that contain no embedding. The macOS
-adapter owns Core Audio, the recording-root marker and filesystem migration,
-and the encrypted gallery. SwiftUI retains native folder selection and
-localized progress, and destructive gallery failures remain visible.
-Pre-meeting reminders also enter ApplicationKit. The workflow selects the
-earliest due meeting from one sampled time and returns a typed notice; disabled
-reminders do not query the calendar. The macOS adapter retains preferences,
-clock, and EventKit access while the process controller owns only its timer,
-floating banner, session deduplication, and one-click recording route.
-Meeting Detail audio follows the same boundary. The route model owns one-shot
-preparation in an audio-directory-scoped task, playback invalidation,
-compression state, and clip-export effects; independent review revisions cannot
-consume the player load;
-ApplicationKit coordinates current channel resolution, synchronized playback,
-bounded waveform/filter derivation, and failure-safe all-channel compression.
-The macOS adapter owns recording-root lookup and the concrete codec, while
-SwiftUI keeps transport controls, drawing, and the native save panel. A failed
-conversion removes only generated work and keeps every original channel.
-Meeting Detail writes enter its route-owned model through explicit actions and
-a narrow app adapter instead of reaching persistence from SwiftUI. These three
-features no longer consume a global invalidation counter for reads. Spotlight
-uses a process-scoped actor, one consistent StorageKit snapshot, a named
-file-protected local index, bounded batches, compact client state, and retries.
-At 100,000 meetings the exact projection measures 426 ms instead of 22 seconds;
-no cloud service or transcript translation is involved.
+The macOS app and `portavoz-cli` are thin composition roots: SwiftUI views and CLI
+commands enter `ApplicationKit` workflows, which own policy; capability Kits own
+engines, storage, and integrations. For details read, in order:
+[ARCHITECTURE.md § Current module graph](docs/ARCHITECTURE.md#current-module-graph)
+→ the [domain spec](docs/specs/README.md) for the area you touch →
+[DECISIONS.md](docs/DECISIONS.md) for why.
 
 ## Build from source
 
