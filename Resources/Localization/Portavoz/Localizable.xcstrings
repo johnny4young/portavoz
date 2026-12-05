@@ -2347,16 +2347,6 @@
         }
       }
     },
-    "Automatically skip silence during playback": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Omitir automáticamente los silencios al reproducir"
-          }
-        }
-      }
-    },
     "Automations": {
       "localizations": {
         "es": {
@@ -3048,16 +3038,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Buscar actualizaciones…"
-          }
-        }
-      }
-    },
-    "Check the source before adding anything to your commitments.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Revisa la fuente antes de añadir algo a tus compromisos."
           }
         }
       }
@@ -4956,32 +4936,12 @@
         }
       }
     },
-    "Counts how often this speaker interrupted": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuenta cuántas veces interrumpió esta persona"
-          }
-        }
-      }
-    },
     "Counts the questions asked in this meeting": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Cuenta las preguntas hechas en esta reunión"
-          }
-        }
-      }
-    },
-    "Counts the questions this speaker asked": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuenta las preguntas que hizo esta persona"
           }
         }
       }
@@ -5584,16 +5544,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Detectar modelos"
-          }
-        }
-      }
-    },
-    "Detects questions and suggests answers.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detecta preguntas y sugiere respuestas."
           }
         }
       }
@@ -8816,16 +8766,6 @@
         }
       }
     },
-    "Live summary": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resumen en vivo"
-          }
-        }
-      }
-    },
     "Live transcription engine": {
       "localizations": {
         "es": {
@@ -9026,26 +8966,6 @@
         }
       }
     },
-    "Local and advisory only": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local y solo orientativo"
-          }
-        }
-      }
-    },
-    "Local and confirmed by you": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local y confirmado por ti"
-          }
-        }
-      }
-    },
     "Local only": {
       "localizations": {
         "es": {
@@ -9120,32 +9040,12 @@
         }
       }
     },
-    "Mark clip end at the current playhead": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marcar el final del clip en la posición actual"
-          }
-        }
-      }
-    },
     "Mark clip start": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Marcar inicio del clip"
-          }
-        }
-      }
-    },
-    "Mark clip start at the current playhead": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marcar el inicio del clip en la posición actual"
           }
         }
       }
@@ -9284,16 +9184,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Exportación de la reunión"
-          }
-        }
-      }
-    },
-    "Meeting health": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salud de la reunión"
           }
         }
       }
@@ -9841,16 +9731,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mi voz"
-          }
-        }
-      }
-    },
-    "My voice & Apuntador": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mi voz y Apuntador"
           }
         }
       }
@@ -11978,16 +11858,6 @@
         }
       }
     },
-    "Play only your own turns — skips everyone else": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduce solo tus turnos — salta a los demás"
-          }
-        }
-      }
-    },
     "Playback options": {
       "localizations": {
         "es": {
@@ -12604,16 +12474,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Preparando…"
-          }
-        }
-      }
-    },
-    "Press ⌥⌘D in any app, speak, press it again. Needs the Accessibility permission to type.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Presiona ⌥⌘D en cualquier app, habla y presiona de nuevo. Necesita el permiso de Accesibilidad para escribir."
           }
         }
       }
@@ -13563,16 +13423,6 @@
         }
       }
     },
-    "Reduce loudspeaker echo by lowering the microphone outside your turns": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reduce el eco del altavoz bajando el micrófono fuera de tus turnos"
-          }
-        }
-      }
-    },
     "Refresh": {
       "localizations": {
         "es": {
@@ -14073,16 +13923,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quitar objetivo"
-          }
-        }
-      }
-    },
-    "Remove replacement": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quitar reemplazo"
           }
         }
       }
@@ -18047,16 +17887,6 @@
         }
       }
     },
-    "This changes generated summaries only. Transcript language is controlled separately above and is never changed by this setting.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esto solo cambia los resúmenes generados. El idioma de transcripción se controla por separado arriba y este ajuste nunca lo cambia."
-          }
-        }
-      }
-    },
     "This changes generated summaries only. Transcript language is set in Audio & transcription.": {
       "localizations": {
         "es": {
@@ -19299,16 +19129,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "La duración del registro de voz debe estar entre 1 y 60 segundos."
-          }
-        }
-      }
-    },
-    "Voice only": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo voces"
           }
         }
       }

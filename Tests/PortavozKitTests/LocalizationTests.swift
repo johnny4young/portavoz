@@ -87,6 +87,24 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
+    /// A key no source renders still costs a translation in every language.
+    func testCatalogKeysAreReferencedBySource() throws {
+        let keys = try Self.catalog(at: "Resources/Localization/Portavoz/Localizable.xcstrings").strings.keys
+        let source = try Self.joinedSwiftSources()
+        // Both sides of every quote, so an odd quote in a comment cannot hide a literal.
+        let quoted = Set(source.utf8.split(separator: UInt8(ascii: "\"")).map { String(Substring($0)) })
+        let corpus = Array(source.utf8)
+
+        let unused = keys.filter { key in
+            guard !quoted.contains(key) else { return false }
+            let fragments = Self.literalFragments(of: key)
+            return !fragments.isEmpty && !fragments.allSatisfy { Self.contains($0, in: corpus) }
+        }
+        XCTAssertTrue(
+            unused.isEmpty,
+            "Localizable.xcstrings keys no Swift source uses: \(unused.sorted().joined(separator: " | "))")
+    }
+
     func testAppProseLiteralsAreCataloged() throws {
         let localizable = try Self.catalog(at: "Resources/Localization/Portavoz/Localizable.xcstrings")
         let keys = Set(localizable.strings.keys)
@@ -194,6 +212,39 @@ final class LocalizationTests: XCTestCase {
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         let strings = (object?["strings"] as? [String: [String: Any]]) ?? [:]
         return Catalog(path: path, strings: strings)
+    }
+
+    /// Every Swift source as one string, with `"a" + "b"` and `\`-continued
+    /// literals joined and `\"` unescaped so a key reads as it does in the catalog.
+    private static func joinedSwiftSources() throws -> String {
+        let sources = repoRoot.appendingPathComponent("Sources")
+        var joined = try FileManager.default.subpathsOfDirectory(atPath: sources.path)
+            .filter { $0.hasSuffix(".swift") }
+            .map { try String(contentsOf: sources.appendingPathComponent($0), encoding: .utf8) }
+            .joined(separator: "\n")
+        for (pattern, replacement) in [(#""\s*\+\s*""#, ""), (#"\\\n\s*"#, ""), (#"\\""#, "\"")] {
+            joined = joined.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
+        }
+        return joined
+    }
+
+    /// The text between format placeholders: what an interpolated literal
+    /// still shares with its catalog key. Short fragments prove nothing.
+    private static func literalFragments(of key: String) -> [String] {
+        key.replacingOccurrences(
+            of: #"%(?:\d+\$)?(?:\.\d+)?(?:lld|ld|llu|lu|lf|[@dDfFsScCuUxXo])"#,
+            with: "\u{0}", options: .regularExpression
+        )
+        .split(separator: "\u{0}")
+        .map { String($0).replacingOccurrences(of: "%%", with: "%") }
+        .filter { $0.trimmingCharacters(in: .whitespaces).count >= 4 }
+    }
+
+    private static func contains(_ needle: String, in corpus: [UInt8]) -> Bool {
+        let bytes = Array(needle.utf8)
+        return corpus.withUnsafeBytes { haystack in
+            memmem(haystack.baseAddress, haystack.count, bytes, bytes.count) != nil
+        }
     }
 
     private static func stringsTable(at url: URL) throws -> [String: String] {
