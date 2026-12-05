@@ -336,8 +336,8 @@ final class AudioTranscoderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let system = directory.appendingPathComponent("system.wav")
         let microphone = directory.appendingPathComponent("microphone.wav")
-        try writeWAV(to: system, seconds: 2)
-        try writeWAV(to: microphone, seconds: 2)
+        try Self.writeWAV(to: system, seconds: 2)
+        try Self.writeWAV(to: microphone, seconds: 2)
 
         let outputs = try await AudioTranscoder.toAAC(
             sources: [system, microphone],
@@ -358,7 +358,7 @@ final class AudioTranscoderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let system = directory.appendingPathComponent("system.wav")
         let missingMicrophone = directory.appendingPathComponent("microphone.wav")
-        try writeWAV(to: system, seconds: 1)
+        try Self.writeWAV(to: system, seconds: 1)
 
         do {
             _ = try await AudioTranscoder.toAAC(
@@ -384,6 +384,26 @@ final class AudioTranscoderTests: XCTestCase {
         })
     }
 
+    func testTruncatedOutputFailsVerificationAndKeepsTheOriginal() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tc-truncated-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("system.wav")
+        try Self.writeWAV(to: source, seconds: 5)
+
+        do {
+            _ = try await AudioTranscoder.toAAC(
+                sources: [source],
+                encoder: { _, output in try Self.writeWAV(to: output, seconds: 0.1) })
+            XCTFail("a readable but truncated output must not replace the recording")
+        } catch AudioTranscoder.TranscodeError.exportFailed {}
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: directory.appendingPathComponent("system.m4a").path))
+    }
+
     func testTotalBytesReflectsDeletionWhenTheSameURLIsReused() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("tc-size-\(UUID().uuidString).raw")
@@ -401,7 +421,7 @@ final class AudioTranscoderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = directory.appendingPathComponent("system.wav")
         let existing = directory.appendingPathComponent("system.m4a")
-        try writeWAV(to: source, seconds: 1)
+        try Self.writeWAV(to: source, seconds: 1)
         let originalSource = try Data(contentsOf: source)
         let originalOutput = Data("preserve-me".utf8)
         try originalOutput.write(to: existing)
@@ -417,7 +437,7 @@ final class AudioTranscoderTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: existing), originalOutput)
     }
 
-    private func writeWAV(to url: URL, seconds: Double) throws {
+    private static func writeWAV(to url: URL, seconds: Double) throws {
         let rate = 16_000.0
         let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,

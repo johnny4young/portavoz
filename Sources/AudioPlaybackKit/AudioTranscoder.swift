@@ -34,7 +34,7 @@ public enum AudioTranscoder {
 
         do {
             try await encodeAAC(source: source, output: output)
-            try verifyAudio(at: output)
+            try verifyAudio(at: output, matching: source)
         } catch {
             try? FileManager.default.removeItem(at: output)
             throw error
@@ -89,7 +89,7 @@ public enum AudioTranscoder {
             for index in rawSources.indices {
                 try Task.checkCancellation()
                 try await encoder(rawSources[index], outputs[index])
-                try verifyAudio(at: outputs[index])
+                try verifyAudio(at: outputs[index], matching: rawSources[index])
             }
             try Task.checkCancellation()
         } catch {
@@ -129,13 +129,20 @@ public enum AudioTranscoder {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: output.path)
     }
 
-    private static func verifyAudio(at output: URL) throws {
+    /// The original is deleted after this check, so a readable but truncated
+    /// export must fail it: durations agree within encoder padding.
+    private static func verifyAudio(at output: URL, matching source: URL) throws {
         let values = try output.resourceValues(forKeys: [.fileSizeKey])
         guard let fileSize = values.fileSize, fileSize > 0 else {
             throw TranscodeError.exportFailed("output is empty")
         }
-        guard let file = try? AVAudioFile(forReading: output), file.length > 0 else {
+        guard let outputDuration = AudioFileDuration.seconds(of: output), outputDuration > 0 else {
             throw TranscodeError.exportFailed("output is not readable audio")
+        }
+        guard let sourceDuration = AudioFileDuration.seconds(of: source),
+              abs(outputDuration - sourceDuration) <= max(0.5, 0.01 * sourceDuration)
+        else {
+            throw TranscodeError.exportFailed("output duration does not match the original")
         }
     }
 
