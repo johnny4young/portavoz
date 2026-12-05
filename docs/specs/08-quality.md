@@ -1999,8 +1999,8 @@ finding no reader fails, and that the CLI fails closed to the complete suite. A 
 the test targets; a subsequent non-strict `swift test` can therefore miss a
 test-only diagnostic that fails CI. Non-reassigned weak lifetime probes use
 `weak let`, preserving zeroing-weak semantics without artificial mutations or
-warning suppression. The `macos-15`/Xcode 26.3 lane remains the
-oldest supported runtime/toolchain compatibility proof. An
+warning suppression. Hosted CI qualifies only the macOS 26 / Xcode 26.6 pair,
+which is also the deployment floor. An
 architecture characterization preserves the built-in
 vertical scroll coordinate space, supported MLX memory API, narrow
 lock-protected AVAudioConverter input bridge, absence of import-wide
@@ -2011,7 +2011,7 @@ dependency package metadata warnings into product exceptions (D118). Xcode 27
 FoundationModels `GenerationOptions` initializer rename, a weak inner capture
 that differs from an implicitly strong outer capture, and Combine types used
 without the import. The sources compile warning-free under both toolchains
-(D538); hosted CI still pins Xcode 26.6 and 26.3. Xcode 27 also needs its
+(D538); hosted CI pins Xcode 26.6. Xcode 27 also needs its
 separate Metal Toolchain component because `mlx-swift` compiles Metal kernels.
 
 ### Meeting Memory Graph projection recovery (D273/D277)
