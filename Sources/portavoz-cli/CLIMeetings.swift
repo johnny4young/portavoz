@@ -1,5 +1,6 @@
 import ApplicationKit
 import Foundation
+import IntelligenceKit
 import PortavozCore
 
 /// `portavoz-cli meetings <list|show <id>|search <query>> [--db <path>]`
@@ -93,14 +94,10 @@ enum MeetingsCommand {
             return CLIDiagnostics.failure("No such meeting.")
         }
         print("\(detail.meeting.title)")
-        print("speakers: \(detail.speakers.map(\.label).joined(separator: ", "))")
-        let labelsByID = Dictionary(
-            uniqueKeysWithValues: detail.speakers.map { ($0.id, $0.label) })
+        print("speakers: \(detail.speakers.map { $0.displayName ?? $0.label }.joined(separator: ", "))")
         print("")
-        for segment in detail.segments {
-            let label = segment.speakerID.flatMap { labelsByID[$0] } ?? "?"
-            print("[\(CLISupport.timestamp(segment.startTime))] \(label): \(segment.text)")
-        }
+        // The same projection MCP and the app use: assigned names, lexical rows only.
+        print(TranscriptFormatter.format(segments: detail.segments, speakers: detail.speakers))
         if let summary = detail.summary,
            let version = detail.summaryVersion {
             print("\n— summary v\(version) (\(summary.language)) —\n")

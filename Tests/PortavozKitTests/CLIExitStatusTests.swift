@@ -1,6 +1,8 @@
 import Darwin
 import Foundation
 @testable import PortavozCLIKit
+import PortavozCore
+import StorageKit
 import XCTest
 
 /// Every case passes a temporary `--db` so no test opens the real library.
@@ -65,6 +67,28 @@ final class CLIExitStatusTests: XCTestCase {
         XCTAssertEqual(run.status, 0)
         XCTAssertEqual(run.stdout, "No matches.\n")
         XCTAssertEqual(run.stderr, "")
+    }
+
+    func testMeetingsShowUsesAssignedSpeakerNames() async throws {
+        let store = try MeetingStore(databaseURL: URL(fileURLWithPath: dbPath))
+        let meeting = Meeting(title: "Weekly", startedAt: Date(timeIntervalSince1970: 1_780_000_000))
+        let speaker = Speaker(meetingID: meeting.id, label: "Speaker 2", displayName: "Ana")
+        try await store.save(meeting)
+        try await store.save([speaker])
+        try await store.save([TranscriptSegment(
+            meetingID: meeting.id, speakerID: speaker.id, channel: .system,
+            text: "Ship it on Friday.", startTime: 65, endTime: 68, isFinal: true)])
+
+        let run = await capture {
+            await PortavozCLI.dispatch(arguments: [
+                "meetings", "show", meeting.id.rawValue.uuidString, "--db", self.dbPath,
+            ])
+        }
+
+        XCTAssertEqual(run.status, 0)
+        XCTAssertTrue(run.stdout.contains("speakers: Ana\n"), run.stdout)
+        XCTAssertTrue(run.stdout.contains("[01:05] Ana: Ship it on Friday."), run.stdout)
+        XCTAssertFalse(run.stdout.contains("Speaker 2"))
     }
 
     private struct Run {
