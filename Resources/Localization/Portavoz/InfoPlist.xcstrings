@@ -1,12 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "MIT License": {
+    "Copyright © 2026 Johnny Young · FSL-1.1-MIT License": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Licencia MIT"
+            "value": "Copyright © 2026 Johnny Young · Licencia FSL-1.1-MIT"
           }
         }
       }

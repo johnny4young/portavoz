@@ -18,6 +18,9 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 **Decision:** All code is MIT. **Porting code from GPL projects is prohibited** — MacParakeet (GPL-3) in particular, which validates our stack but is look-don't-touch. Humla (MIT) and FluidAudio/WhisperKit (MIT/Apache) do allow reuse with attribution.
 **Rationale:** maximum adoption, compatible with the PRO model and App Store IAP; direct precedent: Humla.
 
+> **License superseded by D703 (4 Dec 2026).** Project code moves to FSL-1.1-MIT;
+> the GPL/AGPL porting ban stands.
+
 ## D4 — Persistence: GRDB (SQLite) + schema contract frozen from v1
 
 **Decision:** GRDB + FTS5 + sqlite-vec (arrives in M1/M5; M0 without dependencies). NO SwiftData.
@@ -24524,3 +24527,23 @@ architecture contract tests, and retire both Python invocations from
 budgeting, execution, runtime, and gate pipeline purely on `.nvmrc` Node LTS with zero
 Python dependencies (leaving only the documented `ci_swift_source_stamps.py` nanosecond
 exception from D696 in active CI).
+
+## D703 — Publish under FSL-1.1-MIT instead of MIT
+
+**Context:** D3 licensed all project code under MIT for maximum adoption. MIT also lets
+anyone rebuild and sell the app, including the PRO capabilities, as a competing product
+the day a version ships, which undercuts the FREE/PRO model in `docs/PRODUCT.md`.
+
+**Decision:** Every version made available after v2.4.0 is published under the
+Functional Source License 1.1 with the MIT future license (`LICENSE`). Anyone may use,
+modify and redistribute it for any purpose except a competing product, and each
+version becomes MIT two years after it is made available. Releases through v2.4.0 stay
+MIT. External contributions come in under an inbound MIT grant (`CONTRIBUTING.md`), so
+the project can keep relicensing outbound. The GPL/AGPL porting ban from D3 is
+unchanged, and dependencies stay MIT/Apache-compatible.
+
+**Consequences:** The project is source-available ("Fair Source"), not OSI open source.
+The README, the site, the app's copyright string and the contributor guide say so, and
+`.github/FUNDING.yml` adds GitHub Sponsors. Earlier MIT releases and the
+announcements written for them keep their wording.
+

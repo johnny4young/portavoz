@@ -18,7 +18,7 @@ CATALOGS = {
 }
 LOCALES = ("en", "es")
 INFO_PLIST_KEYS_BY_SOURCE = {
-    "MIT License": ["NSHumanReadableCopyright"],
+    "Copyright © 2026 Johnny Young · FSL-1.1-MIT License": ["NSHumanReadableCopyright"],
     "Portavoz": ["CFBundleName", "CFBundleDisplayName"],
     "Portavoz can use the macOS speech engine as an on-device transcription fallback.": [
         "NSSpeechRecognitionUsageDescription",
