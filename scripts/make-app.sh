@@ -126,7 +126,7 @@ if [[ -n "$PROVISIONING_PROFILE" ]]; then
   fi
   cp "$PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
   security cms -D -i "$PROVISIONING_PROFILE" > "$PROFILE_PLIST"
-  python3 scripts/materialize-cloudkit-entitlements.py \
+  node scripts/materialize-cloudkit-entitlements.mjs \
     packaging/portavoz.entitlements \
     "$PROFILE_PLIST" \
     dist/.portavoz-production.entitlements \
@@ -320,7 +320,7 @@ if [[ -n "$SOURCE_COMMIT" ]]; then
   plutil -insert PortavozSourceCommit -string "$SOURCE_COMMIT" \
     "$APP/Contents/Info.plist"
 fi
-python3 scripts/export-localizations.py "$APP/Contents/Resources"
+node scripts/export-localizations.mjs "$APP/Contents/Resources"
 
 # Sparkle update feed + signing key. Without assets/sparkle-public-key
 # the app just never finds updates (fine in dev).
