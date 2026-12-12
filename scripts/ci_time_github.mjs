@@ -14,6 +14,16 @@ const validTimestamp = value => typeof value === 'string' &&
 const STABLE_JOB_FIELDS = ['id', 'run_id', 'head_sha', 'run_attempt', 'name',
   'created_at', 'started_at', 'completed_at', 'conclusion', 'runner_id', 'status'];
 
+// GitHub fills a run's pull_requests[].head with the pull request's current head,
+// not the commit the run tested. Once an open pull request gets a newer push, its
+// older runs still list it with the newer SHA. The association stays valid when the
+// run was built from that same branch of that same repository.
+export function pullRequestMatchesRun(pr, run, headSha) {
+  if (pr?.head?.sha === headSha) return true;
+  return typeof pr?.head?.ref === 'string' && pr.head.ref.length > 0 && pr.head.ref === run?.head_branch &&
+    positive(pr.head.repo?.id) && pr.head.repo.id === run?.head_repository?.id;
+}
+
 export async function ghText(path) {
   if (typeof path !== 'string' || !path.startsWith('repos/') || path.includes('..')) {
     throw new TypeError('Invalid GitHub API path');
@@ -63,7 +73,7 @@ export async function readExactRun(get, {repository, runId, headSha, prNumber = 
     value.path === '.github/workflows/ci.yml' && value.event === 'pull_request' &&
     value.status === 'completed' && value.repository?.full_name === repository &&
     positive(value.workflow_id) && Array.isArray(value.pull_requests) &&
-    value.pull_requests.every(pr => positive(pr.number) && pr.head?.sha === headSha) &&
+    value.pull_requests.every(pr => positive(pr.number) && pullRequestMatchesRun(pr, value, headSha)) &&
     new Set(value.pull_requests.map(pr => pr.number)).size === value.pull_requests.length &&
     (prNumber === null || value.pull_requests.length === 0 || value.pull_requests.some(pr => pr.number === prNumber)) &&
     positive(value.run_attempt) && validTimestamp(value.created_at) && validTimestamp(value.updated_at);
