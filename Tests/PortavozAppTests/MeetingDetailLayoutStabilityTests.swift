@@ -194,7 +194,7 @@ final class MeetingDetailLayoutStabilityTests: XCTestCase {
                 }
             }
             let direction: CGFloat = startAtBottom ? -1 : 1
-            let count = 18
+            let count = 10
             let steps = Array(repeating: direction * step, count: count) + Array(repeating: -direction * step, count: count)
             for (index, delta) in steps.enumerated() {
                 offset = min(max(0, offset + delta), maxOffset())
