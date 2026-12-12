@@ -1,0 +1,142 @@
+name: Probe transcript hang
+
+# Temporary diagnostic: reproduces the meeting-detail main-thread hangs seen in
+# Nightly UI since Dec 4 and samples the app while it is stuck. Delete with the branch.
+on:
+  push:
+    branches: [probe/transcript-hang]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-transcript-hang
+  cancel-in-progress: true
+
+jobs:
+  sample:
+    runs-on: macos-26
+    timeout-minutes: 80
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: Record where products go
+        run: |
+          {
+            echo "UI_TEST_PRODUCTS_PATH=$RUNNER_TEMP/ui-products/portavoz-ui.xctestproducts"
+            echo "UI_TEST_BUILD_RECEIPT=$RUNNER_TEMP/ui-products/build-duration-seconds.txt"
+          } >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/verify-ci-toolchain.sh 26 26.6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/portavoz-xcodegen/xcodegen.zip
+          key: xcodegen-zip-2.46.0-4d9e34b62172d645
+      - run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          package-manager-cache: false
+      - id: swift_cache_key
+        run: node scripts/ci_swift_cache_key.mjs --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - id: swift_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: ${{ steps.swift_cache_key.outputs.key }}
+          restore-keys: |
+            ${{ steps.swift_cache_key.outputs.graph_prefix }}
+            ${{ steps.swift_cache_key.outputs.prefix }}
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
+      - if: steps.swift_cache.outputs.cache-matched-key != ''
+        run: |
+          if ! python3 scripts/ci_swift_source_stamps.py restore || ! swift package resolve; then
+            rm -rf .build
+          fi
+      - name: Scroll test against the current transcript (expected to fail or hang)
+        continue-on-error: true
+        run: |
+          set +e
+          cp Sources/portavoz-app/TranscriptSegmentsView.swift "$RUNNER_TEMP/fixed.swift"
+          git show origin/main:Sources/portavoz-app/TranscriptSegmentsView.swift > Sources/portavoz-app/TranscriptSegmentsView.swift 2>/dev/null \
+            || { git fetch -q --depth=1 origin main && git show FETCH_HEAD:Sources/portavoz-app/TranscriptSegmentsView.swift > Sources/portavoz-app/TranscriptSegmentsView.swift; }
+          git diff --stat
+          scripts/run-swift-tests.sh --disable-default-traits --only-use-versions-from-resolved-file \
+            --filter MeetingDetailLayoutStabilityTests > "$RUNNER_TEMP/unit-before.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 10; done
+          if kill -0 "$pid" 2>/dev/null; then echo "STILL RUNNING after 20 min: hung"; kill -TERM "$pid"; sleep 5; fi
+          wait "$pid"; echo "exit=$?"
+          grep -E "Test Case|error:|XCTAssert|Executed" "$RUNNER_TEMP/unit-before.log" | cut -c1-300 | tail -40
+          cp "$RUNNER_TEMP/fixed.swift" Sources/portavoz-app/TranscriptSegmentsView.swift
+          git status --short
+      - name: Unit tests with the fix
+        continue-on-error: true
+        run: |
+          set +e
+          scripts/run-swift-tests.sh --disable-default-traits --only-use-versions-from-resolved-file \
+            --filter MeetingDetailLayoutStabilityTests > "$RUNNER_TEMP/unit-after.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 10; done
+          if kill -0 "$pid" 2>/dev/null; then echo "STILL RUNNING after 20 min: hung"; kill -TERM "$pid"; sleep 5; fi
+          wait "$pid"; echo "exit=$?"
+          grep -E "Test Case|error:|Executed" "$RUNNER_TEMP/unit-after.log" | cut -c1-300 | tail -40
+      - run: make test-ui-host-products
+      - name: Run the hanging tests and sample the stuck app
+        continue-on-error: true
+        env:
+          UI_TESTS: >-
+            PortavozUITests/MeetingMarginNotesUITests/testMarginNotesSitBesideTheLineThatProducedThem
+            PortavozUITests/LibraryUITests/testAskConfirmedMemoryLoadsAllTopicJobsAndExactCitations
+            PortavozUITests/MeetingDetailUITests/testTranscriptReadsAsChaptersAndTurns
+          UI_TEST_LOCALES: en
+          UI_TEST_ENFORCE_RUNTIME_BUDGET: "false"
+        run: |
+          set +e
+          samples=0
+          for round in 1 2 3; do
+            log="$RUNNER_TEMP/run-$round.log"
+            : > "$log"
+            make test-ui-run > "$log" 2>&1 &
+            runner=$!
+            seen=0
+            while kill -0 "$runner" 2>/dev/null; do
+              sleep 10
+              now=$(grep -c "idle notification not received\|main thread busy" "$log")
+              if (( now > seen )); then
+                seen=$now
+                pid=$(pgrep -n -f "Portavoz.app/Contents/MacOS/Portavoz")
+                echo "::group::round $round hang $now pid=${pid:-none}"
+                ps -axo pid,pcpu,comm | grep -i -E "portavoz|uitest" | grep -v grep
+                if [[ -n "$pid" ]]; then
+                  sample "$pid" 4 -mayDie -file "$RUNNER_TEMP/sample-$round-$now.txt" >/dev/null 2>&1
+                  echo "--- test activity before the hang"
+                  grep -E "^ *t = " "$log" | tail -14 | cut -c1-200
+                  echo "--- busiest main-thread frames (app, layout, scroll, geometry, state)"
+                  awk '
+                    /Call graph:/ {cg=1; next}
+                    cg && /Thread_/ { if (inmain) {cg=0; next} if ($0 ~ /com.apple.main-thread/) {inmain=1; next} }
+                    cg && inmain {
+                      n=$0; gsub(/^[ +!:|]*/, "", n);
+                      c=n+0; sub(/^[0-9]+ /, "", n);
+                      lib=n; sub(/^.*\(in /, "", lib); sub(/\).*$/, "", lib);
+                      sym=n; sub(/ +\(in [^)]*\).*$/, "", sym); sym=substr(sym,1,170);
+                      if (lib=="Portavoz" || sym ~ /Layout|Lazy|Geometry|Preference|Scroll|onChange|sizeThatFits|placeSubviews|Transaction|Focus|Accessib|Observ|body/) {
+                        key=lib "  " sym; if (c > best[key]) best[key]=c
+                      }
+                    }
+                    END { for (k in best) printf "%6d  %s\n", best[k], k }
+                  ' "$RUNNER_TEMP/sample-$round-$now.txt" | sort -nr | head -90
+                  echo "--- top of stack"
+                  awk '/Sort by top of stack/ {on=1} on {print substr($0,1,200)} /^$/ && on && ++blank>1 {exit}' "$RUNNER_TEMP/sample-$round-$now.txt" | head -30
+                  samples=$((samples + 1))
+                fi
+                echo "::endgroup::"
+              fi
+            done
+            grep -E "Test Case .*(passed|failed)|error: " "$log" | cut -c1-260
+            (( samples >= 2 )) && break
+          done
+          echo "samples=$samples"
