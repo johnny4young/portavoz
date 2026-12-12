@@ -500,7 +500,8 @@ synchronization performs a start-time upper-bound
 search plus a maximum-end segment-tree lookup, retaining the released overlap
 and gap behavior without scanning up to 20,000 rows every 200 ms. The extracted
 transcript and chapter sections receive only immutable values and explicit seek
-or rename actions. Row rendering remains a single stable-ID `LazyVStack`, now a
+or rename actions. Row rendering is a stable-ID `VStack` for a transcript of at
+most 200 reading items and a single stable-ID `LazyVStack` past that (D704), a
 section of the meeting page's scroll rather than its own viewport (D658); the
 generic focused viewport serves only live captions and keeps reader ownership
 in a separately tested pure policy. Explicit seeks, layout switches, and
@@ -635,10 +636,14 @@ a duration-sized hidden placeholder, and `MeetingPlaybackSession.synchronize()`
 writes observed transport fields only on change so toolbar and player views are
 not invalidated at 5 fps while idle or playing. On a one-column page the same
 cards fold under the line's text, on its edge. Because `MeetingDetailPageLayout`
-no longer passes a concrete height to the transcript, all reading items render in
-one `LazyVStack` instead of stacked lazy runs (which caused `ScrollViewReader`
-deep seeks to cascade through hundreds of synchronous layout passes into an
-AppKit DisplayCycle exception). Row identifiers and `scrollTo` targets are unchanged. A decision card (`margin-decision-<id>`) reads
+no longer passes a concrete height to the transcript, a long transcript renders
+all reading items in one `LazyVStack` instead of stacked lazy runs (which caused
+`ScrollViewReader` deep seeks to cascade through hundreds of synchronous layout
+passes into an AppKit DisplayCycle exception). A short one (at most
+`TranscriptReadingLayout.eagerItemLimit`, 200 reading items) renders in a plain
+`VStack`: a lazy stack estimates the rows it has not built from the few it has,
+so one noted line made the page's height change each time a wheel scroll built
+or dropped a row, and the page re-laid itself out without end (D704). Row identifiers and `scrollTo` targets are unchanged. A decision card (`margin-decision-<id>`) reads
 "✓ Decision", the bullet in SF semibold and the Decisions tab's own
 `DecisionConfirmationControl`: Confirm… (`-confirm`, the decision sheet) or
 Confirmed with its topics (`-confirmed`, a menu that removes a topic);
