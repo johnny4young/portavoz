@@ -3471,8 +3471,8 @@ re-measurement loops; `MeetingDetailPlayerSlotLayout` short-circuits zero-size
 `minSize()` probes so AppKit window-constraint passes never re-measure
 `MeetingPlayerBar`'s nested `ViewThatFits`. Transcript rows are a section of
 that page: a plain `VStack` while the transcript has at most 200 headings and
-lines, so a few rows with tall margin cards never feed a lazy size estimate
-(D704), and one `LazyVStack` past that (with non-animated `scrollTo` on explicit
+lines, so a few rows with tall margin cards never feed a lazy size estimate,
+and one `LazyVStack` past that (with non-animated `scrollTo` on explicit
 or far seeks so deep jumps converge in one layout pass instead of cascading
 across stacked lazy runs). Either way the rows follow playback through the
 page's scroll; no view measures heights to
