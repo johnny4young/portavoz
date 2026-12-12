@@ -21359,6 +21359,66 @@
           }
         }
       }
+    },
+    "Allow MCP clients to read active recording": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir a clientes MCP leer la grabación activa"
+          }
+        }
+      }
+    },
+    "Copy timeline so far": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar línea de tiempo hasta ahora"
+          }
+        }
+      }
+    },
+    "Could not update live recording access for MCP clients.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo actualizar el acceso a grabaciones en vivo para clientes MCP."
+          }
+        }
+      }
+    },
+    "Nothing to copy yet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada para copiar todavía"
+          }
+        }
+      }
+    },
+    "Off by default. Lets local MCP clients read up to the last 30 minutes of unrefined captions and markers while a recording is active. Everything stays on this Mac.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado por defecto. Permite a clientes MCP locales leer hasta los últimos 30 minutos de subtítulos sin refinar y marcadores mientras grabas. Todo permanece en esta Mac."
+          }
+        }
+      }
+    },
+    "Timeline copied": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Línea de tiempo copiada"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

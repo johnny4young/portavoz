@@ -42,7 +42,8 @@ enum McpCommand {
             instructions: MeetingToolbox.serverInstructions,
             tools: MeetingToolbox.tools(
                 library: application.library,
-                ask: application.ask))
+                ask: application.ask,
+                activeMeetingWindow: application.activeMeetingWindow))
         while let line = readLine(strippingNewline: true) {
             if let response = await server.handleLine(line) {
                 print(response)
@@ -79,7 +80,11 @@ enum MeetingToolbox {
         serves the user-corrected transcript when it is safely composable, and \
         `get_summary_v2` / `get_action_items_v2` disclose whether a generated \
         artifact predates the current corrections. Each v2 response opens with \
-        one content-free header line stating what you are reading.
+        one content-free header line stating what you are reading. \
+        `get_active_meeting_snapshot` reads a bounded, unrefined live window \
+        (default 15 minutes, max 30 minutes) of an active recording; it is off \
+        by default and requires explicit user opt-in in Portavoz Settings › \
+        Automations › Command-line tool & MCP.
         """
 
     // MCP tool catalog: one long literal array of definitions,
@@ -87,7 +92,8 @@ enum MeetingToolbox {
     // swiftlint:disable:next function_body_length
     static func tools(
         library: QueryMeetingLibrary,
-        ask: AskMeetings
+        ask: AskMeetings,
+        activeMeetingWindow: ReadActiveMeetingSnapshot = .disabled()
     ) -> [MCPTool] {
         // JSON schemas and one-line tool descriptions (some inside
         // multiline strings): splitting them would break the content.
@@ -277,6 +283,20 @@ enum MeetingToolbox {
                     "- [\($0.isDone ? "x" : " ")] \($0.text)"
                 }.joined(separator: "\n")
                 return header + "\n\n" + items
+            },
+
+            MCPTool(
+                name: "get_active_meeting_snapshot",
+                description: "Read a bounded, unrefined live snapshot (recent confirmed turns and anchored markers) of the active recording. Off by default; requires explicit opt-in in Portavoz Settings › Automations › Command-line tool & MCP.",
+                inputSchema: """
+                    {"type":"object","properties":{"lastMinutes":{"type":"integer","minimum":1,"maximum":30,"description":"Recent minutes to include (1-30, default 15)"},"markersOnly":{"type":"boolean","description":"Return only anchored milestones and notes without spoken turns (default false)"}}}
+                    """
+            ) { data in
+                let args = try decodeActiveMeetingSnapshotArguments(from: data)
+                let result = try await activeMeetingWindow.execute(
+                    lastMinutes: args.lastMinutes,
+                    markersOnly: args.markersOnly)
+                return formatActiveMeetingSnapshot(result)
             }
         ]
         // swiftlint:enable line_length
@@ -285,11 +305,13 @@ enum MeetingToolbox {
     enum ToolboxError: Error, LocalizedError {
         case badMeetingID
         case meetingNotFound
+        case invalidArguments(String)
 
         var errorDescription: String? {
             switch self {
             case .badMeetingID: return "meeting_id must be a UUID"
             case .meetingNotFound: return "no such meeting"
+            case .invalidArguments(let detail): return detail
             }
         }
     }
@@ -445,5 +467,70 @@ enum MeetingToolbox {
     private static func timestamp(_ seconds: TimeInterval) -> String {
         let total = max(0, Int(seconds.rounded()))
         return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+}
+
+extension MeetingToolbox {
+    static func formatActiveMeetingSnapshot(
+        _ result: ActiveMeetingSnapshotResult
+    ) -> String {
+        switch result {
+        case .disabled:
+            return """
+                portavoz-live-window/1 status=disabled
+                Live recording access over MCP is off by default. Enable "Allow MCP clients to read \
+                active recording" in Portavoz Settings › Automations › Command-line tool & MCP to opt in.
+                """
+        case .inactive:
+            return """
+                portavoz-live-window/1 status=inactive
+                No live recording is currently in progress.
+                """
+        case .active(let payload):
+            let header = "portavoz-live-window/1"
+                + " meeting=\(payload.meetingID.rawValue.uuidString)"
+                + " status=recording"
+                + " window_minutes=\(payload.windowMinutes)"
+                + " markers_only=\(payload.markersOnly)"
+                + " entries=\(payload.timeline.entryCount)/\(payload.timeline.totalMatchedCount)"
+                + " truncated=\(payload.timeline.truncated)"
+            let disclosure = "Live, unrefined in-progress recording snapshot. "
+                + "Captions and speaker labels may change after recording stops."
+            if payload.timeline.text.isEmpty {
+                return "\(header)\n\(disclosure)\n\nNo confirmed turns or markers in the requested window yet."
+            }
+            return "\(header)\n\(disclosure)\n\n\(payload.timeline.text)"
+        }
+    }
+
+    /// Strict JSON-object argument decoder that distinguishes integers from
+    /// Foundation bridged booleans (`CFBooleanGetTypeID`).
+    static func decodeActiveMeetingSnapshotArguments(
+        from data: Data
+    ) throws -> (lastMinutes: Int?, markersOnly: Bool) {
+        guard !data.isEmpty else { return (nil, false) }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw ToolboxError.invalidArguments("arguments must be a JSON object")
+        }
+        var lastMinutes: Int?
+        if let rawMinutes = object["lastMinutes"], !(rawMinutes is NSNull) {
+            guard let number = rawMinutes as? NSNumber,
+                  CFGetTypeID(number) != CFBooleanGetTypeID(),
+                  Double(number.intValue) == number.doubleValue
+            else {
+                throw ToolboxError.invalidArguments("lastMinutes must be an integer")
+            }
+            lastMinutes = number.intValue
+        }
+        var markersOnly = false
+        if let rawMarkers = object["markersOnly"], !(rawMarkers is NSNull) {
+            guard let number = rawMarkers as? NSNumber,
+                  CFGetTypeID(number) == CFBooleanGetTypeID()
+            else {
+                throw ToolboxError.invalidArguments("markersOnly must be a boolean")
+            }
+            markersOnly = number.boolValue
+        }
+        return (lastMinutes, markersOnly)
     }
 }

@@ -25,7 +25,10 @@ final class MeetingToolboxTests: XCTestCase {
             ])
         XCTAssertEqual(
             Array(tools.map(\.name).dropFirst(6)),
-            ["get_transcript_v2", "get_summary_v2", "get_action_items_v2"])
+            [
+                "get_transcript_v2", "get_summary_v2", "get_action_items_v2",
+                "get_active_meeting_snapshot"
+            ])
         for tool in tools {
             let schema = try XCTUnwrap(
                 try JSONSerialization.jsonObject(
@@ -40,6 +43,7 @@ final class MeetingToolboxTests: XCTestCase {
         XCTAssertTrue(
             MeetingToolbox.serverInstructions.contains("nothing here can create"))
         XCTAssertTrue(MeetingToolbox.serverInstructions.contains("paginated"))
+        XCTAssertTrue(MeetingToolbox.serverInstructions.contains("get_active_meeting_snapshot"))
     }
 
     func testTranscriptPaginationDescribesItselfAndNeverOverlaps() {

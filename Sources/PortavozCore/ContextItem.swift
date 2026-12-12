@@ -4,7 +4,7 @@ import Foundation
 /// typed note, a pasted stack trace, a handwritten note (iPad). Items are
 /// timestamped so they interleave with the transcript and enrich the
 /// summary: notes carry intent, the transcript carries facts.
-public struct ContextItem: Codable, Sendable, Identifiable {
+public struct ContextItem: Codable, Equatable, Sendable, Identifiable {
     public enum Kind: String, Codable, Sendable {
         case note
         case link
@@ -35,6 +35,25 @@ public struct ContextItem: Codable, Sendable, Identifiable {
 
         public static func matches(_ content: String) -> Bool {
             allCases.contains { content.hasPrefix($0.prefix) }
+        }
+
+        /// Parses a canonical marker prefix (`[Decision]`, `[Action]`, `[Question]`)
+        /// followed by optional body text, returning `nil` for unmarked notes.
+        public static func parse(_ content: String) -> (marker: NoteMarker, body: String)? {
+            let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+            for marker in allCases {
+                if trimmed == marker.prefix {
+                    return (marker, "")
+                }
+                if trimmed.hasPrefix(marker.prefix) {
+                    let remainder = trimmed.dropFirst(marker.prefix.count)
+                    if let first = remainder.first, first.isWhitespace || first.isNewline {
+                        let body = String(remainder).trimmingCharacters(in: .whitespacesAndNewlines)
+                        return (marker, body)
+                    }
+                }
+            }
+            return nil
         }
     }
 
