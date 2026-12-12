@@ -3469,10 +3469,13 @@ starves for the margin. `placeSubviews` reuses the cached frames and proposes
 `height: nil` so lazy transcript stacks never trigger `StackLayout.prioritize`
 re-measurement loops; `MeetingDetailPlayerSlotLayout` short-circuits zero-size
 `minSize()` probes so AppKit window-constraint passes never re-measure
-`MeetingPlayerBar`'s nested `ViewThatFits`. Transcript rows are one `LazyVStack`
-section of that page (with non-animated `scrollTo` on explicit or far seeks so
-deep jumps converge in one layout pass instead of cascading across stacked lazy
-runs) and follow playback through the page's scroll; no view measures heights to
+`MeetingPlayerBar`'s nested `ViewThatFits`. Transcript rows are a section of
+that page: a plain `VStack` while the transcript has at most 200 headings and
+lines, so a few rows with tall margin cards never feed a lazy size estimate,
+and one `LazyVStack` past that (with non-animated `scrollTo` on explicit
+or far seeks so deep jumps converge in one layout pass instead of cascading
+across stacked lazy runs). Either way the rows follow playback through the
+page's scroll; no view measures heights to
 allocate panes, and no route or storage state knows about layout. A transcript holding
 margin notes says so through a layout value, and the layout starts it below a
 taller rail so cards never meet it; lazy rows keep no layout state. Margin notes come

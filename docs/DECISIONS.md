@@ -24417,7 +24417,7 @@ and `MeetingPlaybackSession.synchronize()` writes transport fields only when the
 **Consequences:** Replaces the run split of D669; the cards, margin geometry and row
 identifiers are unchanged. `MeetingDetailLayoutStabilityTests` pins the settle behaviour
 with four stacked cards at 880 pt and 1,112 pt, so a return of the alternating lazy size
-fails there before it reaches a user.
+fails there before it reaches a user. D704 lays short transcripts out eagerly.
 
 ## D698 — Refine carries confirmed names by speech overlap and owes a naming pass
 
@@ -24547,3 +24547,27 @@ The README, the site, the app's copyright string and the contributor guide say s
 `.github/FUNDING.yml` adds GitHub Sponsors. Earlier MIT releases and the
 announcements written for them keep their wording.
 
+## D704 — A short transcript lays out whole; a long one stays one lazy stack
+
+**Context:** After D697 put every reading item in one `LazyVStack`, Meeting Detail
+sometimes froze for good after a wheel scroll toward the transcript, or after a
+citation opened the meeting and jumped into it: the main thread stayed busy in
+SwiftUI transactions that re-measured the page, the lazy stack's estimates and its
+item phases, and never reached idle. Nightly UI hit it in about one run in three
+on the seeded meeting, four lines of which two hold cards, on a wide page. A lazy
+stack sizes the rows it has not built from the ones it has; with so few measured
+rows, building or dropping one noted line swung that estimate and the page height,
+which moved the rows in and out of view again. D669's run split fixed the scroll
+but brought back D697's deep-seek cascade in `MeetingDetailLayoutStabilityTests`.
+
+**Decision:** `TranscriptSegmentsView` lays the transcript out in a plain `VStack`
+while it has at most `TranscriptReadingLayout.eagerItemLimit` (200) headings and
+lines, and in one `LazyVStack` past that, as D697 decided. Row identifiers,
+`scrollTo` targets and the page layout are unchanged.
+
+**Consequences:** Short transcripts have exact heights, so neither a scroll nor a
+seek can make them re-estimate. Long ones keep single-pass deep seeks; with
+hundreds of measured rows a noted line barely moves the estimate.
+`MeetingDetailLayoutStabilityTests` scrolls a four-line transcript with cards and a
+230-line one past its last cards a wheel step at a time, and seeks inside a
+150-line one, and each must settle.
