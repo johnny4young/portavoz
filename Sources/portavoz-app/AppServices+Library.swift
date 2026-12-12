@@ -232,7 +232,8 @@ extension AppServices: LibraryModelClient {
         name: String
     ) async throws -> RenameMeetingSpeakerResult {
         // Today only offers unnamed speakers, so the row showed a bare label.
-        let result = try await RenameMeetingSpeaker.local(store: store, candidates: automaticNameCandidates).execute(.init(
+        let rename = RenameMeetingSpeaker.local(store: store, candidates: automaticNameCandidates)
+        let result = try await rename.execute(.init(
             meetingID: meetingID,
             speakerID: speakerID,
             expectedLabel: expectedLabel,
