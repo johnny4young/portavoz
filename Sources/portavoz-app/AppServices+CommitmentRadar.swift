@@ -76,4 +76,19 @@ extension AppServices: CommitmentRadarModelClient {
     func loadCommitmentFieldQuality() async throws -> CommitmentFieldQualityScorecard {
         try await LoadCommitmentFieldQuality(repository: store).execute(())
     }
+
+    func loadCommitmentExportedIssues(
+        _ commitmentIDs: [CommitmentID]
+    ) async throws -> [CommitmentID: [ExportedIssueLink]] {
+        try await LoadCommitmentExportedIssues(repository: store).execute(commitmentIDs)
+    }
+
+    func refreshCommitmentExportedIssues(
+        _ commitmentIDs: [CommitmentID]
+    ) async throws -> RefreshExportedIssueStatusesResult {
+        try await RefreshExportedIssueStatuses(
+            repository: store,
+            fetcher: makeExportedIssueStatusFetcher()
+        ).execute(RefreshExportedIssueStatusesRequest(commitmentIDs: commitmentIDs))
+    }
 }

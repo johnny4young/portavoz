@@ -129,6 +129,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 4, 2026
 
+- **🔁 Closed-loop issue follow-ups** — GitHub and Linear issues exported from Portavoz stay linked to your confirmed commitments in Radar with remote status badges, an on-demand **Check issue status** button logged in your local privacy activity ledger (never auto-polling), one-click **Mark done** when an issue closes remotely, and open, overdue, or recently closed follow-ups surfaced in your Pre-Meeting Brief with a jump to the exact transcript moment.
 - **⚖️ Fair Source license** — new versions are published under FSL-1.1-MIT: use, change and share Portavoz for anything but a competing product, and each version becomes MIT two years after release; versions through 2.4.0 stay MIT.
 - **↩️ Your fixes survive Re-transcribe too** — a name you change while it runs, voices you merged and lines you moved to another voice are what carry over, and an automatic name keeps its Undo.
 - **✍️ Name a voice in one click** — click S1 to name it: pick from people you already named, invited or remembered as you type, catch a misspelling with "Did you mean…?", and press Listen to hear who it is; click the voice's strip to play the turn there.

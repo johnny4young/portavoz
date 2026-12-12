@@ -26,6 +26,19 @@ struct AppMeetingBriefLibraryReader: MeetingBriefLibraryReading {
                 text: open.item.text)
         }
     }
+
+    func exportedFollowUpsForMeetingBrief(
+        attendees: [String],
+        relatedMeetingIDs: [MeetingID],
+        before date: Date,
+        limit: Int
+    ) async throws -> [MeetingBrief.ExportedFollowUp] {
+        try await store.exportedFollowUpsForMeetingBrief(
+            attendees: attendees,
+            relatedMeetingIDs: relatedMeetingIDs,
+            before: date,
+            limit: limit)
+    }
 }
 
 extension AppMeetingBriefLibraryReader: MeetingBriefSourceRecording {

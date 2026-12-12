@@ -48,6 +48,8 @@ public enum DataEgressOperation: String, Codable, Sendable {
     case publishGitHubGist = "publish-github-gist"
     case createGitHubIssue = "create-github-issue"
     case createLinearIssue = "create-linear-issue"
+    case checkGitHubIssueStatus = "check-github-issue-status"
+    case checkLinearIssueStatus = "check-linear-issue-status"
     /// Retired with dictation (D640): decodes 1.x receipts; the gateway and store refuse new ones.
     case dictationPolish = "dictation-polish"
 }
@@ -71,6 +73,9 @@ public enum DataEgressClassification: String, Codable, Sendable {
     case meetingExportDocument = "meeting-export-document"
     /// One meeting-derived action item plus its attribution context.
     case meetingActionItem = "meeting-action-item"
+    /// Only the previously exported issue identifier/URL needed to read status;
+    /// meeting text, transcripts, and secrets never leave the device.
+    case exportedIssueReference = "exported-issue-reference"
     /// Retired with dictation (D640): one dictated text on a 1.x receipt.
     case dictationText = "dictation-text"
 }
@@ -92,6 +97,8 @@ public enum DataEgressConsentSource: String, Codable, Sendable {
     case explicitGitHubIssuePublish = "explicit-github-issue-publish"
     /// The user explicitly invoked Linear Issue publication.
     case explicitLinearIssuePublish = "explicit-linear-issue-publish"
+    /// The user explicitly triggered an on-demand issue status refresh.
+    case explicitIssueStatusCheck = "explicit-issue-status-check"
     /// Retired with dictation (D640): the 1.x Polish dictation mode.
     case dictationPolishMode = "dictation-polish-mode"
 }
