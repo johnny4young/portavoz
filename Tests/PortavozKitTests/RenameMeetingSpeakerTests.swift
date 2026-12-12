@@ -105,6 +105,36 @@ final class RenameMeetingSpeakerTests: XCTestCase {
         XCTAssertEqual(result.summary, .failed)
     }
 
+    func testRenamingAShortNameLeavesALongerNameOfAnotherSpeakerWhole() async throws {
+        let fixture = try await makeFixture(summary: "José opened the review and José Luis agreed.")
+        let jose = Speaker(meetingID: meetingID, label: "S3", displayName: "José")
+        let joseLuis = Speaker(meetingID: meetingID, label: "S4", displayName: "José Luis")
+        try await fixture.store.save([jose, joseLuis])
+
+        let result = try await RenameMeetingSpeaker.local(store: fixture.store)
+            .execute(request(jose, name: "José Pérez", shown: "José"))
+
+        guard case .updated = result.summary else { return XCTFail("\(result.summary)") }
+        let detail = try await QueryMeetingLibrary.local(store: fixture.store).detail(meetingID)
+        XCTAssertEqual(
+            detail?.summary?.markdown, "José Pérez opened the review and José Luis agreed.",
+            "the other speaker's full name is not rewritten into José Pérez Luis")
+    }
+
+    func testRenamingAShortNameLeavesAnInviteesLongerNameWhole() async throws {
+        let fixture = try await makeFixture(summary: "Ana shared the plan with Ana María.")
+        let ana = Speaker(meetingID: meetingID, label: "S3", displayName: "Ana")
+        try await fixture.store.save([ana])
+
+        let result = try await RenameMeetingSpeaker.local(
+            store: fixture.store, candidates: InviteesFake(names: ["Ana María"])
+        ).execute(request(ana, name: "Ana Gómez", shown: "Ana"))
+
+        guard case .updated = result.summary else { return XCTFail("\(result.summary)") }
+        let detail = try await QueryMeetingLibrary.local(store: fixture.store).detail(meetingID)
+        XCTAssertEqual(detail?.summary?.markdown, "Ana Gómez shared the plan with Ana María.")
+    }
+
     // MARK: - Fixture
 
     private struct Fixture {
@@ -130,13 +160,14 @@ final class RenameMeetingSpeakerTests: XCTestCase {
     private func request(
         _ speaker: Speaker,
         name: String,
-        owner: String? = nil
+        owner: String? = nil,
+        shown displayName: String? = nil
     ) -> RenameMeetingSpeakerRequest {
         RenameMeetingSpeakerRequest(
             meetingID: meetingID,
             speakerID: speaker.id,
             expectedLabel: speaker.label,
-            expectedDisplayName: nil,
+            expectedDisplayName: displayName,
             newName: name,
             ownerName: owner)
     }
@@ -164,5 +195,13 @@ private struct FailingSummaryRewriteStore: SummaryRewriteStore {
         _ rewrite: @escaping @Sendable (SummaryDraft) -> SummaryDraft?
     ) async throws -> Int? {
         throw Failure()
+    }
+}
+
+private struct InviteesFake: MeetingNameCandidateProviding {
+    let names: [String]
+
+    func candidates(around date: Date) async -> MeetingNameCandidates {
+        MeetingNameCandidates(events: names.isEmpty ? [] : [names])
     }
 }

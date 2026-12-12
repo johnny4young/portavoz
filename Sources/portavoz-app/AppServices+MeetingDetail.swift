@@ -109,8 +109,16 @@ extension AppServices: MeetingDetailModelClient {
     func applyMeetingDetailSpeakerRenameToSummary(
         meetingID: MeetingID, from oldName: String, to newName: String
     ) async throws -> Int? {
-        try await ApplySpeakerRenameToSummary(store: store)
-            .execute(meetingID: meetingID, from: oldName, to: newName)
+        // "Ana" inside "Ana Lucia" belongs to someone else, so it stays.
+        var longerNames: [String] = []
+        if let detail = try await QueryMeetingLibrary.local(store: store).detail(meetingID) {
+            longerNames = await SummarySpeakerRename.knownNames(
+                in: detail,
+                candidates: automaticNameCandidates,
+                ownerName: RecordingController.companionOwnerName())
+        }
+        return try await ApplySpeakerRenameToSummary(store: store)
+            .execute(meetingID: meetingID, from: oldName, to: newName, sparing: longerNames)
     }
 
     func correctMeetingDetailTranscript(
