@@ -100,8 +100,8 @@ public enum SummarySpeakerRename {
 
     /// Every name the summary may also carry: the meeting's speakers, the
     /// people invited around its start and the device owner. `renamed` spares
-    /// only the ones that contain the old name, so renaming "José" keeps
-    /// "José Luis" whole.
+    /// only the ones that contain the old name, so renaming "Ana" keeps
+    /// "Ana Lucia" whole.
     public static func knownNames(
         in detail: MeetingLibraryDetail,
         candidates: (any MeetingNameCandidateProviding)?,

@@ -175,7 +175,7 @@ public struct RenameMeetingSpeaker: ApplicationUseCase {
         ownerName: String?
     ) async -> SpeakerRenameSummaryOutcome {
         guard oldName != newName else { return .unchanged }
-        // "José" inside "José Luis" belongs to someone else, so it stays.
+        // "Ana" inside "Ana Lucia" belongs to someone else, so it stays.
         let longerNames = await SummarySpeakerRename.knownNames(
             in: detail, candidates: candidates, ownerName: ownerName)
         do {
