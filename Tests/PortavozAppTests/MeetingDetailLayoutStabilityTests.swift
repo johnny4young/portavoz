@@ -58,6 +58,42 @@ final class MeetingDetailLayoutStabilityTests: XCTestCase {
         }
     }
 
+    /// The seeded meeting's shape: a handful of lines, two of them holding
+    /// stacked cards, read on a wide page. Scrolling it a step at a time to the
+    /// bottom and back settles after every step; in a lazy stack the few
+    /// measured rows made one noted line swing the estimate far enough that the
+    /// page never stopped laying out.
+    func testScrollingAShortTranscriptWithNotesSettlesAfterEveryStep() async throws {
+        try await assertScrollingSettles(rowCount: 4, notedRows: [1, 3], step: 53)
+    }
+
+    /// Just past the eager limit the transcript is lazy again; cards near its
+    /// end, where a reader scrolls to the bottom, still let the page settle.
+    func testScrollingALongTranscriptPastItsLastNotesSettlesAfterEveryStep() async throws {
+        try await assertScrollingSettles(
+            rowCount: 230, notedRows: [205, 214, 226], step: 211, startAtBottom: true)
+    }
+
+    /// A transcript under the eager limit has every row laid out, so a deep
+    /// seek lands in one pass too.
+    func testDeepSeekInAShortTranscriptSettles() async {
+        let model = DeepSeekHostModel(rowCount: 150, stackTallCardsAt: [0, 12, 48, 95, 140])
+        let counter = LayoutPassCounter()
+        let window = makeWindow(width: 1_112, model: model, counter: counter)
+        await settle(window)
+        for target in [12, 70, 140, 0, 95] {
+            let beforePage = counter.pageLayouts
+            model.seek(toRowIndex: target)
+            await settle(window, rounds: 5)
+            let duringPage = counter.pageLayouts - beforePage
+            let postStart = counter.pageLayouts
+            await settle(window, rounds: 4)
+            XCTAssertEqual(counter.pageLayouts - postStart, 0, "target \(target): layout kept going after settle")
+            XCTAssertLessThan(duringPage, 15, "target \(target): seek took \(duringPage) page layouts")
+        }
+        XCTAssertFalse(window.isVisible, "unit tests must not open real host windows")
+    }
+
     func testMeetingDetailPlayerSlotSkipsZeroMinSizeProbe() async {
         let counter = LayoutPassCounter()
         let view = MeetingDetailPlayerSlotLayout {
@@ -106,6 +142,80 @@ final class MeetingDetailLayoutStabilityTests: XCTestCase {
             counter.transcriptMeasures,
             1,
             "expected cached single-pass measurement, saw \(counter.transcriptMeasures) transcript measures")
+    }
+
+    private func makeWindow(width: CGFloat, model: DeepSeekHostModel, counter: LayoutPassCounter) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: width, height: 863),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: DeepSeekHostView(model: model, counter: counter))
+        hosting.sizingOptions = [.minSize]
+        window.contentView = hosting
+        return window
+    }
+
+    /// Scrolls the page's clip view a wheel step at a time to one end and back,
+    /// the way a reader reaches the transcript, and checks each step settles.
+    private func assertScrollingSettles(
+        rowCount: Int,
+        notedRows: [Int],
+        step: CGFloat,
+        startAtBottom: Bool = false,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        for width in [CGFloat(1_112), CGFloat(1_440)] {
+            let model = DeepSeekHostModel(rowCount: rowCount, stackTallCardsAt: notedRows)
+            let counter = LayoutPassCounter()
+            let window = makeWindow(width: width, model: model, counter: counter)
+            await settle(window)
+            let hosting = try XCTUnwrap(window.contentView, file: file, line: line)
+            let scrollView = try XCTUnwrap(
+                hosting.firstDescendant(of: NSScrollView.self), "the page scroll is an NSScrollView",
+                file: file, line: line)
+            let clip = scrollView.contentView
+            func maxOffset() -> CGFloat {
+                max(0, (scrollView.documentView?.frame.height ?? 0) - clip.bounds.height)
+            }
+            func scroll(to offset: CGFloat) {
+                clip.scroll(to: NSPoint(x: clip.bounds.minX, y: offset))
+                scrollView.reflectScrolledClipView(clip)
+            }
+            var offset: CGFloat = 0
+            if startAtBottom {
+                // Reach the end in a few jumps, letting the lazy stack measure on the way.
+                for _ in 0..<6 {
+                    offset = maxOffset()
+                    scroll(to: offset)
+                    await settle(window, rounds: 3)
+                }
+            }
+            let direction: CGFloat = startAtBottom ? -1 : 1
+            let count = 18
+            let steps = Array(repeating: direction * step, count: count) + Array(repeating: -direction * step, count: count)
+            for (index, delta) in steps.enumerated() {
+                offset = min(max(0, offset + delta), maxOffset())
+                scroll(to: offset)
+                let beforePage = counter.pageLayouts
+                await settle(window, rounds: 4)
+                let duringPage = counter.pageLayouts - beforePage
+                let postStart = counter.pageLayouts
+                await settle(window, rounds: 4)
+                let postPage = counter.pageLayouts - postStart
+                XCTAssertEqual(
+                    postPage, 0,
+                    "width \(width) step \(index) offset \(offset): the page kept laying out after the scroll (\(postPage) more; \(duringPage) while scrolling)",
+                    file: file, line: line)
+                XCTAssertLessThan(
+                    duringPage, 15,
+                    "width \(width) step \(index) offset \(offset): one wheel step took \(duringPage) page layouts",
+                    file: file, line: line)
+            }
+            XCTAssertFalse(window.isVisible, "unit tests must not open real host windows", file: file, line: line)
+        }
     }
 
     private func settle(_ window: NSWindow, rounds: Int = 4) async {
@@ -159,7 +269,7 @@ private final class DeepSeekHostModel {
     var focusedRowID: UUID?
     var revealCount = 0
 
-    init(stackTallCardsAt notedRows: [Int] = [12, 48, 95, 150, 210, 260]) {
+    init(rowCount: Int = 320, stackTallCardsAt notedRows: [Int] = [12, 48, 95, 150, 210, 260]) {
         let meetingID = MeetingID()
         let me = Speaker(meetingID: meetingID, label: "S1", displayName: "Me", isMe: true)
         let s2 = Speaker(meetingID: meetingID, label: "S2", displayName: nil, isMe: false)
@@ -172,7 +282,7 @@ private final class DeepSeekHostModel {
         ).joined(separator: " ")
 
         var segments: [TranscriptSegment] = []
-        for index in 0..<320 {
+        for index in 0..<rowCount {
             let speaker: Speaker
             if index % 9 == 0 {
                 speaker = s2
@@ -216,7 +326,7 @@ private final class DeepSeekHostModel {
         var byRow: [UUID: [MeetingMarginNote]] = [:]
         for rowIndex in notedRows {
             let row = content.rows[rowIndex]
-            let count = (rowIndex == 0 || rowIndex == 12) ? 4 : 1
+            let count = (rowIndex == 0 || rowIndex == 12 || rowCount < 20) ? 4 : 1
             byRow[row.id] = (0..<count).map { cardIndex in
                 let item = ContextItem(
                     meetingID: meetingID,
@@ -285,5 +395,14 @@ private struct DeepSeekHostView: View {
                 .meetingPageColumn()
             }
         }
+    }
+}
+
+private extension NSView {
+    func firstDescendant<Match: NSView>(of type: Match.Type) -> Match? {
+        for subview in subviews {
+            if let match = subview as? Match ?? subview.firstDescendant(of: type) { return match }
+        }
+        return nil
     }
 }
