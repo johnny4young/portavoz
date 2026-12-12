@@ -98,19 +98,27 @@ public struct RenameMeetingSpeaker: ApplicationUseCase {
     private let library: QueryMeetingLibrary
     private let speakers: any MeetingSpeakerRenaming
     private let summaries: any SummaryRewriteStore
+    /// The people invited around the meeting, whose full names the summary
+    /// may carry next to the renamed speaker's.
+    private let candidates: (any MeetingNameCandidateProviding)?
 
     public init(
         library: QueryMeetingLibrary,
         speakers: any MeetingSpeakerRenaming,
-        summaries: any SummaryRewriteStore
+        summaries: any SummaryRewriteStore,
+        candidates: (any MeetingNameCandidateProviding)? = nil
     ) {
         self.library = library
         self.speakers = speakers
         self.summaries = summaries
+        self.candidates = candidates
     }
 
-    public static func local(store: MeetingStore) -> Self {
-        Self(library: .local(store: store), speakers: store, summaries: store)
+    public static func local(
+        store: MeetingStore,
+        candidates: (any MeetingNameCandidateProviding)? = nil
+    ) -> Self {
+        Self(library: .local(store: store), speakers: store, summaries: store, candidates: candidates)
     }
 
     public func execute(
@@ -154,18 +162,25 @@ public struct RenameMeetingSpeaker: ApplicationUseCase {
             ?? request.expectedLabel
         return RenameMeetingSpeakerResult(
             speaker: renamed,
-            summary: await carryIntoSummary(meetingID: request.meetingID, from: oldName, to: name))
+            summary: await carryIntoSummary(
+                meetingID: request.meetingID, detail: detail,
+                from: oldName, to: name, ownerName: request.ownerName))
     }
 
     private func carryIntoSummary(
         meetingID: MeetingID,
+        detail: MeetingLibraryDetail,
         from oldName: String,
-        to newName: String
+        to newName: String,
+        ownerName: String?
     ) async -> SpeakerRenameSummaryOutcome {
         guard oldName != newName else { return .unchanged }
+        // "José" inside "José Luis" belongs to someone else, so it stays.
+        let longerNames = await SummarySpeakerRename.knownNames(
+            in: detail, candidates: candidates, ownerName: ownerName)
         do {
-            let version = try await ApplySpeakerRenameToSummary(store: summaries)
-                .execute(meetingID: meetingID, from: oldName, to: newName)
+            let version = try await ApplySpeakerRenameToSummary(store: summaries).execute(
+                meetingID: meetingID, from: oldName, to: newName, sparing: longerNames)
             return version.map { .updated(version: $0) } ?? .unchanged
         } catch {
             return .failed

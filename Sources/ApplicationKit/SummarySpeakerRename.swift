@@ -98,6 +98,21 @@ public enum SummarySpeakerRename {
         return ranges
     }
 
+    /// Every name the summary may also carry: the meeting's speakers, the
+    /// people invited around its start and the device owner. `renamed` spares
+    /// only the ones that contain the old name, so renaming "José" keeps
+    /// "José Luis" whole.
+    public static func knownNames(
+        in detail: MeetingLibraryDetail,
+        candidates: (any MeetingNameCandidateProviding)?,
+        ownerName: String?
+    ) async -> [String] {
+        var names = detail.speakers.compactMap(\.displayName)
+        if let candidates { names += await candidates.candidates(around: detail.meeting.startedAt).names }
+        if let ownerName { names.append(ownerName) }
+        return names
+    }
+
     /// True when the name is part of a longer name someone in the meeting may
     /// carry, so the summary text cannot tell the two apart.
     public static func isPartOfAnotherName(_ name: String, among names: [String]) -> Bool {
