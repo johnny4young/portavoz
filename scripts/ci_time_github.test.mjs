@@ -141,6 +141,19 @@ test('rejects a mismatched repository, PR or workflow identity', async () => {
   }
 });
 
+test('accepts a PR whose head moved past this run on the same branch, and only that', async () => {
+  const branch = {head_branch: 'feat/x', head_repository: {id: 1}};
+  const moved = sha2 => ({...run, ...branch, pull_requests: [{number: 238, head: {sha: sha2, ref: 'feat/x', repo: {id: 1}}}]});
+  const read = body => readExactRun(async path => path.endsWith('/actions/runs/7') || path.endsWith('/attempts/1')
+    ? body : api()(path), identity);
+  assert.equal((await read(moved('b'.repeat(40)))).prAssociation.status, 'verified');
+  for (const pr of [{number: 238, head: {sha: 'b'.repeat(40), ref: 'feat/y', repo: {id: 1}}},
+    {number: 238, head: {sha: 'b'.repeat(40), ref: 'feat/x', repo: {id: 2}}},
+    {number: 238, head: {sha: 'b'.repeat(40)}}]) {
+    await assert.rejects(read({...run, ...branch, pull_requests: [pr]}), /identity or state/);
+  }
+});
+
 const gateEnv = ['env:', '  EVENT_NAME: pull_request', '  SCOPE_RESULT: success', '  IOS_REQUIRED: false',
   '  IOS_RESULT: skipped', '  UI_REQUIRED: true', '  UI_RESULT: success', '  CONTROLS_REQUIRED: false',
   '  CONTROLS_RESULT: skipped', '##[endgroup]'].join('\n');

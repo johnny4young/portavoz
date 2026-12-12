@@ -52,6 +52,13 @@ test('keeps unknown PR linkage instead of inventing a number', async () => {
   const r = await collect(api([run(1, a, 1, {pull_requests: []})]).get);
   assert.deepEqual(r.heads[0].runs[0].prNumbers, []);
 });
+test('keeps a PR that moved past this run on the same branch and repository', async () => {
+  // GitHub lists an open PR on its older runs with the PR's current head SHA.
+  const moved = {head_branch: 'feat/x', head_repository: {id: 1},
+    pull_requests: [{number: 9, head: {sha: b, ref: 'feat/x', repo: {id: 1}}}]};
+  const r = await collect(api([run(1, a, 1, moved)]).get);
+  assert.deepEqual(r.heads[0].runs[0].prNumbers, [9]);
+});
 test('an empty window is explicit and never establishes acceptance', async () => {
   const r = await collect(api([]).get);
   assert.equal(r.selectedHeads, 0); assert.equal(r.runCount, 0);
@@ -106,6 +113,10 @@ for (const [label, patch] of Object.entries({
   status: {status: 'mystery'}, conclusion: {conclusion: 'unknown'},
   pendingConclusion: {status: 'queued', conclusion: 'success'}, noAssociations: {pull_requests: null},
   wrongPRHead: {pull_requests: [{number: 9, head: {sha: b}}]},
+  otherBranchPRHead: {head_branch: 'feat/x', head_repository: {id: 1},
+    pull_requests: [{number: 9, head: {sha: b, ref: 'feat/y', repo: {id: 1}}}]},
+  otherRepositoryPRHead: {head_branch: 'feat/x', head_repository: {id: 1},
+    pull_requests: [{number: 9, head: {sha: b, ref: 'feat/x', repo: {id: 2}}}]},
   duplicatePR: {pull_requests: [{number: 9, head: {sha: a}}, {number: 9, head: {sha: a}}]},
 })) test(`rejects malformed ${label} evidence`, async () => {
   await assert.rejects(collect(api([run(1, a, 1, patch)]).get), /mismatch|association/);
