@@ -1,3 +1,4 @@
+import DiarizationKit
 import Foundation
 import PortavozCore
 import TranscriptionKit
@@ -152,6 +153,39 @@ final class ModelIdleReleaseTests: XCTestCase {
         }
         services.liveSpeechRuntimeLoad = nil
         XCTAssertTrue(services.modelResidencyLedger.failLoad(ticket))
+    }
+
+    func testLateLoadProgressCannotOverwriteASettledModelsState() async throws {
+        let services = try services(scheduler: AppModelIdleReleaseScheduler(sleep: { _ in }))
+        let speechTicket = try XCTUnwrap(services.modelResidencyLedger.beginLoad(.liveSpeech))
+        let speechLoad = UUID()
+        services.liveSpeechRuntimeLoad = .init(
+            generation: speechLoad, ticket: speechTicket,
+            task: Task<ParakeetEngine, Error> { throw CancellationError() })
+        services.reportLiveSpeechLoadProgress(generation: speechLoad, percent: 40)
+        XCTAssertEqual(services.modelsState, .downloading("Downloading transcription model… 40%"))
+        services.liveSpeechRuntimeLoad = nil
+        XCTAssertTrue(services.modelResidencyLedger.failLoad(speechTicket))
+
+        services.modelsState = .ready
+        services.reportLiveSpeechLoadProgress(generation: speechLoad, percent: 99)
+        XCTAssertEqual(services.modelsState, .ready, "a settled speech load must not report progress")
+
+        let diarizationTicket = try XCTUnwrap(services.modelResidencyLedger.beginLoad(.speakerDiarization))
+        let diarizationLoad = UUID()
+        services.diarizationRuntimeLoad = .init(
+            generation: diarizationLoad, ticket: diarizationTicket,
+            task: Task<PyannoteDiarizationRuntime, Error> { throw CancellationError() })
+        services.reportDiarizationLoadProgress(generation: diarizationLoad, percent: 10)
+        XCTAssertEqual(services.modelsState, .downloading("Downloading diarization model… 10%"))
+        services.diarizationRuntimeLoad = nil
+        XCTAssertTrue(services.modelResidencyLedger.failLoad(diarizationTicket))
+
+        services.modelsState = .failed("synthetic failure")
+        services.reportDiarizationLoadProgress(generation: diarizationLoad, percent: 99)
+        XCTAssertEqual(
+            services.modelsState, .failed("synthetic failure"),
+            "a settled diarization load must not report progress")
     }
 
     func testMLXAcquisitionWaitsForAnAcceptedReleaseInsteadOfFailing() async throws {

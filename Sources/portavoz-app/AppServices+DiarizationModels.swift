@@ -35,6 +35,7 @@ extension AppServices {
         }
         let telemetry = workloadTelemetry
         let store = modelStore
+        let generation = UUID()
         let task = Task { @MainActor [weak self] in
             try await telemetry.measure(ResourceWorkloadDescriptor(
                 workloadClass: workloadClass,
@@ -46,21 +47,26 @@ extension AppServices {
                 ) { progress in
                     let percent = Int(progress.fraction * 100)
                     Task { @MainActor in
-                        self?.modelsState = .downloading(
-                            L10n.format(
-                                "Downloading diarization model… %d%%",
-                                percent))
+                        self?.reportDiarizationLoadProgress(generation: generation, percent: percent)
                     }
                 }
             }
         }
         let load = DiarizationRuntimeLoad(
-            generation: UUID(),
+            generation: generation,
             ticket: ticket,
             task: task)
         diarizationRuntimeLoad = load
         let runtime = try await finishDiarizationRuntimeLoad(load)
         return try checkedDiarizationRuntime(runtime)
+    }
+
+    /// A progress hop can land after its load settled; it must not put a
+    /// ready or failed state back to "Downloading…".
+    func reportDiarizationLoadProgress(generation: UUID, percent: Int) {
+        guard diarizationRuntimeLoad?.generation == generation else { return }
+        modelsState = .downloading(
+            L10n.format("Downloading diarization model… %d%%", percent))
     }
 
     func makeDiarizer(
