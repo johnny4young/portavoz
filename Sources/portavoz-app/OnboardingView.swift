@@ -397,6 +397,7 @@ struct OnboardingView: View {
                 Button(actionLabel, action: action)
                     .buttonStyle(.pvSecondary)
                     .controlSize(.small)
+                    .accessibilityIdentifier("onboarding-permission-action-\(icon)")
             }
         }
         .padding(10)

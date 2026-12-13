@@ -115,11 +115,13 @@ struct ReminderBannerView: View {
             }
             .buttonStyle(.pvPrimary)
             .controlSize(.small)
+            .accessibilityIdentifier("meeting-reminder-record")
             Button(action: onDismiss) {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.ink3)
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("meeting-reminder-dismiss")
             .help("Dismiss this reminder for this meeting")
         }
         .padding(.horizontal, 14)
