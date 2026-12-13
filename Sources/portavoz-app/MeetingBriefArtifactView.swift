@@ -8,6 +8,7 @@ import SwiftUI
 struct MeetingBriefArtifactView: View {
     let brief: MeetingBrief
     let openMeeting: (@MainActor (MeetingID) -> Void)?
+    var openMeetingMoment: (@MainActor (MeetingID, TimeInterval?) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -18,6 +19,7 @@ struct MeetingBriefArtifactView: View {
                     .foregroundStyle(.ink3)
             }
             knowledge
+            exportedFollowUps
             relatedMeetings
             openItems
         }
@@ -69,6 +71,119 @@ struct MeetingBriefArtifactView: View {
                     identifier: "brief-related-\(related.meetingID.rawValue.uuidString)")
             }
         }
+    }
+
+    @ViewBuilder private var exportedFollowUps: some View {
+        if !brief.exportedFollowUps.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("Tracked follow-ups")
+                ForEach(brief.exportedFollowUps) { followUp in
+                    followUpRow(followUp)
+                }
+            }
+        }
+    }
+
+    private func followUpRow(_ followUp: MeetingBrief.ExportedFollowUp) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: followUpSymbol(followUp))
+                    .font(.caption)
+                    .foregroundStyle(followUpTint(followUp))
+                Text(verbatim: followUp.title)
+                    .font(.callout.weight(.medium))
+                    .lineLimit(2)
+            }
+            HStack(spacing: 6) {
+                Text(verbatim: followUpBadgeText(followUp))
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(followUpTint(followUp))
+                    .pvPill(followUpTint(followUp).opacity(0.12))
+                if followUp.isOverdue {
+                    Text("Overdue")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(PVDesign.caution)
+                        .pvPill(PVDesign.caution.opacity(0.12))
+                }
+                if let owner = followUp.ownerName, !owner.isEmpty {
+                    Text(verbatim: owner)
+                        .font(.caption2)
+                        .foregroundStyle(.ink3)
+                        .lineLimit(1)
+                }
+            }
+            followUpMomentControl(followUp)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("brief-followup-\(followUp.commitmentID.rawValue.uuidString)")
+    }
+
+    @ViewBuilder
+    private func followUpMomentControl(
+        _ followUp: MeetingBrief.ExportedFollowUp
+    ) -> some View {
+        let labelText = followUpMomentText(followUp)
+        if let open = openMeetingMoment ?? openMeeting.map({ handler in { id, _ in handler(id) } }) {
+            Button {
+                open(followUp.sourceMeetingID, followUp.evidenceTimestamp)
+            } label: {
+                Label(labelText, systemImage: "play.circle")
+                    .font(.caption2)
+            }
+            .buttonStyle(.pvLink)
+            .help("Open the meeting at this moment")
+            .accessibilityIdentifier(
+                "brief-followup-moment-\(followUp.commitmentID.rawValue.uuidString)")
+        } else {
+            Text(verbatim: labelText)
+                .font(.caption2)
+                .foregroundStyle(.ink3)
+                .accessibilityIdentifier(
+                    "brief-followup-moment-\(followUp.commitmentID.rawValue.uuidString)")
+        }
+    }
+
+    private func followUpMomentText(_ followUp: MeetingBrief.ExportedFollowUp) -> String {
+        guard let timestamp = followUp.evidenceTimestamp else {
+            return followUp.sourceMeetingTitle
+        }
+        let clock = ClockFormat.mmss(timestamp, locale: AppLanguage.current.locale)
+        return "\(followUp.sourceMeetingTitle) · \(clock)"
+    }
+
+    private func followUpBadgeText(_ followUp: MeetingBrief.ExportedFollowUp) -> String {
+        let providerName = followUp.provider == .github ? "GitHub" : "Linear"
+        let state: String = switch followUp.remoteState {
+        case .open: L10n.text("Open")
+        case .closed: L10n.text("Closed")
+        case .completed: L10n.text("Completed")
+        case .canceled: L10n.text("Canceled")
+        case .unknown: L10n.text("Unknown")
+        }
+        return "\(providerName) \(followUp.shortRef) · \(state)"
+    }
+
+    private func followUpSymbol(_ followUp: MeetingBrief.ExportedFollowUp) -> String {
+        if followUp.isDoneLocally || followUp.remoteState.isRemotelyClosed {
+            return PVSymbol.success
+        }
+        if followUp.isOverdue {
+            return PVSymbol.warning
+        }
+        return "circle.dotted"
+    }
+
+    private func followUpTint(_ followUp: MeetingBrief.ExportedFollowUp) -> Color {
+        if followUp.isDoneLocally || followUp.remoteState.isRemotelyClosed {
+            return PVDesign.green
+        }
+        if followUp.isOverdue {
+            return PVDesign.caution
+        }
+        return PVDesign.accent
     }
 
     @ViewBuilder private var openItems: some View {

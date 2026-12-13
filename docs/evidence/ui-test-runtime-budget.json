@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 170
+    "expectedCaseCount": 171
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -192,6 +192,7 @@
     "CommitmentRadarUITests/testSuggestionSaysWhoSaidItAndConfirmsWithoutLeavingRadar()": 25.0,
     "CommitmentRadarUITests/testNarrowDarkSuggestionKeepsEveryDecisionWhole()": 20.0,
     "CommitmentRadarUITests/testDueBoardPutsWorkUnderItsDayAndAChipOpensIt()": 20.0,
+    "CommitmentRadarUITests/testClosedLoopIssueStatusSyncAndBriefFollowUps()": 25.0,
     "WindowNavigationUITests/testBackAndForwardWalkEverySection()": 20.0,
     "WindowNavigationUITests/testArrowKeysMoveTheSegmentedSelection()": 20.0
   }

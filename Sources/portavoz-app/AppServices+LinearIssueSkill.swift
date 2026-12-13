@@ -100,8 +100,28 @@ extension AppServices {
             return .retryableFailure(L10n.text(
                 "Linear rejected the API key. Enter a valid key and try again."))
         }
+        return await linearIssueResult(
+            outcome: outcome,
+            draft: currentDraft,
+            outputURL: outputURL)
+    }
+
+    private func linearIssueResult(
+        outcome: SkillExecutionOutcome,
+        draft: LinearIssueDraft,
+        outputURL: URL?
+    ) async -> MeetingDetailSkillExecutionResult {
         switch outcome {
-        case .performed, .alreadySettled(.succeeded):
+        case .performed:
+            if let outputURL {
+                await recordExportedIssueLinkAfterPublish(
+                    meetingID: draft.meetingID,
+                    actionItemID: draft.actionItemID,
+                    provider: .linear,
+                    issueURL: outputURL)
+            }
+            return .succeeded(outputURL: outputURL)
+        case .alreadySettled(.succeeded):
             return .succeeded(outputURL: outputURL)
         case .failed(.recoverable):
             return .retryableFailure(L10n.text(

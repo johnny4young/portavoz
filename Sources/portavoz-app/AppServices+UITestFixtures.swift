@@ -476,6 +476,11 @@ extension AppServices {
                 personID: canonicalPersonID,
                 old: old)
             try await seedDueBoardIfRequested(meetingID: meetingID, now: now)
+            try await seedExportedIssuesIfRequested(
+                meetingID: meetingID,
+                firstCommitmentID: Self.radarCommitmentID(1),
+                secondCommitmentID: Self.radarCommitmentID(2),
+                now: now)
         } catch {
             assertionFailure("Could not seed Commitment Radar: \(error)")
         }

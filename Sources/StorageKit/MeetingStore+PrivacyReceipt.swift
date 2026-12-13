@@ -193,7 +193,9 @@ extension MeetingStore: DataEgressEventRecorder {
              .summaryGeneration,
              .publishGitHubGist,
              .createGitHubIssue,
-             .createLinearIssue:
+             .createLinearIssue,
+             .checkGitHubIssueStatus,
+             .checkLinearIssueStatus:
             throw StorageError.invalidDataEgressEvent(
                 "global receipts reject meeting-owned operations")
         }
