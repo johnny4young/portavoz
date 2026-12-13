@@ -18,13 +18,15 @@ struct CLIComposition {
 
     static func open(
         dbPath: String?,
-        platform: CLIPlatformDependencies
+        platform: CLIPlatformDependencies,
+        readOnly: Bool = false
     ) throws -> Self {
+        let mode: MeetingStore.OpenMode = readOnly ? .readOnly : .readWrite()
         let store: MeetingStore
         if let dbPath {
-            store = try MeetingStore(databaseURL: URL(fileURLWithPath: dbPath))
+            store = try MeetingStore(databaseURL: URL(fileURLWithPath: dbPath), mode: mode)
         } else {
-            store = try MeetingStore(databaseURL: MeetingStore.defaultDatabaseURL)
+            store = try MeetingStore(databaseURL: MeetingStore.defaultDatabaseURL, mode: mode)
         }
         let semanticRuntime = CLISemanticEmbeddingRuntime()
         return Self(
