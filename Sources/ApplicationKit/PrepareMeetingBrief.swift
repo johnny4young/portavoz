@@ -3,21 +3,46 @@ import PortavozCore
 
 /// Storage- and model-independent material shown before an upcoming meeting.
 public struct MeetingBrief: Codable, Equatable, Sendable {
+    public typealias ExportedFollowUp = ExportedMeetingFollowUp
+
     public let event: UpcomingEvent
     public let related: [RelatedMeeting]
     public let openItems: [OpenItem]
     public let whatToKnow: [KnowPoint]
+    public let exportedFollowUps: [ExportedFollowUp]
 
     public init(
         event: UpcomingEvent,
         related: [RelatedMeeting],
         openItems: [OpenItem],
-        whatToKnow: [KnowPoint]
+        whatToKnow: [KnowPoint],
+        exportedFollowUps: [ExportedFollowUp] = []
     ) {
         self.event = event
         self.related = related
         self.openItems = openItems
         self.whatToKnow = whatToKnow
+        self.exportedFollowUps = exportedFollowUps
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case event
+        case related
+        case openItems
+        case whatToKnow
+        case exportedFollowUps
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            event: try container.decode(UpcomingEvent.self, forKey: .event),
+            related: try container.decode([RelatedMeeting].self, forKey: .related),
+            openItems: try container.decode([OpenItem].self, forKey: .openItems),
+            whatToKnow: try container.decode([KnowPoint].self, forKey: .whatToKnow),
+            exportedFollowUps: try container.decodeIfPresent(
+                [ExportedFollowUp].self,
+                forKey: .exportedFollowUps) ?? [])
     }
 
     public struct RelatedMeeting:
@@ -114,6 +139,23 @@ public protocol MeetingBriefLibraryReading: Sendable {
         for meetingIDs: [MeetingID]
     ) async throws -> [MeetingID: String]
     func openMeetingBriefItems(limit: Int) async throws -> [MeetingBrief.OpenItem]
+    func exportedFollowUpsForMeetingBrief(
+        attendees: [String],
+        relatedMeetingIDs: [MeetingID],
+        before date: Date,
+        limit: Int
+    ) async throws -> [MeetingBrief.ExportedFollowUp]
+}
+
+public extension MeetingBriefLibraryReading {
+    func exportedFollowUpsForMeetingBrief(
+        attendees: [String],
+        relatedMeetingIDs: [MeetingID],
+        before date: Date,
+        limit: Int
+    ) async throws -> [MeetingBrief.ExportedFollowUp] {
+        []
+    }
 }
 
 /// Remembers which past meeting an upcoming event continues.
@@ -187,16 +229,7 @@ public struct PrepareMeetingBrief: ApplicationUseCase {
         }
 
         let loadedSummaries = try await summaryMarkdowns
-        let summaries = loadedSummaries ?? [:]
-        let related = ranked.compactMap { candidate -> MeetingBrief.RelatedMeeting? in
-            guard let markdown = summaries[candidate.meetingID] else { return nil }
-            return MeetingBrief.RelatedMeeting(
-                meetingID: candidate.meetingID,
-                title: candidate.title,
-                overview: Self.overview(from: markdown),
-                matchedTerms: candidate.matchedTerms,
-                snippet: String(candidate.snippet.prefix(90)))
-        }
+        let related = Self.relatedMeetings(ranked: ranked, summaries: loadedSummaries ?? [:])
 
         // A previous occurrence wins over the best related meeting.
         let sourceMeetingID: MeetingID?? = switch try await previousOccurrence {
@@ -213,11 +246,10 @@ public struct PrepareMeetingBrief: ApplicationUseCase {
         }
 
         let relatedIDs = Set(related.map(\.meetingID))
-        let allOpenItems = try await pendingOpenItems
-        let openItems = Array(allOpenItems
+        let openItems = Array((try await pendingOpenItems)
             .filter { relatedIDs.contains($0.meetingID) }
             .prefix(8))
-
+        async let exportedFollowUps = loadExportedFollowUps(for: event, relatedIDs: relatedIDs)
         let whatToKnow = try await knowPoints(for: event, related: related)
 
         try await recordedSource
@@ -225,7 +257,36 @@ public struct PrepareMeetingBrief: ApplicationUseCase {
             event: event,
             related: related,
             openItems: openItems,
-            whatToKnow: whatToKnow)
+            whatToKnow: whatToKnow,
+            exportedFollowUps: try await exportedFollowUps)
+    }
+
+    private static func relatedMeetings(
+        ranked: [BriefRelevance.Related],
+        summaries: [MeetingID: String]
+    ) -> [MeetingBrief.RelatedMeeting] {
+        ranked.compactMap { candidate in
+            guard let markdown = summaries[candidate.meetingID] else { return nil }
+            return MeetingBrief.RelatedMeeting(
+                meetingID: candidate.meetingID,
+                title: candidate.title,
+                overview: overview(from: markdown),
+                matchedTerms: candidate.matchedTerms,
+                snippet: String(candidate.snippet.prefix(90)))
+        }
+    }
+
+    private func loadExportedFollowUps(
+        for event: UpcomingEvent,
+        relatedIDs: Set<MeetingID>
+    ) async throws -> [MeetingBrief.ExportedFollowUp] {
+        try await degrade(to: []) {
+            try await library.exportedFollowUpsForMeetingBrief(
+                attendees: event.attendees,
+                relatedMeetingIDs: Array(relatedIDs),
+                before: event.startDate,
+                limit: 8)
+        }
     }
 
     private func knowPoints(

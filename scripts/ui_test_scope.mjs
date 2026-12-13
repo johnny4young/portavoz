@@ -518,7 +518,8 @@ function hasAnyToken(text, tokens) {
 
 export function appFeatures(filename) {
   const lowered = filename.toLowerCase();
-  if (lowered.includes('commandlinetool') || lowered === 'byoksettingssection.swift') {
+  if (lowered.includes('commandlinetool') || lowered === 'byoksettingssection.swift' ||
+    lowered === 'mcplivewindowmodel.swift') {
     return new Set(['settings-integrations']);
   }
   if (lowered.includes('liveassistvalidation')) return new Set(['live-assist']);
@@ -642,7 +643,12 @@ export function appFeatures(filename) {
   if (lowered.includes('recordingtoolbar')) {
     return new Set(['automation-entry', 'recording-interview', 'recording-recovery', 'recording-stage']);
   }
-  if (hasAnyToken(lowered, ['recordingstage', 'recordinglivevoices', 'livevoicesuitestfixture'])) {
+  if (hasAnyToken(lowered, [
+    'recordingstage',
+    'recordinglivevoices',
+    'livevoicesuitestfixture',
+    'recordingcontroller+livetimeline',
+  ])) {
     return new Set(['automation-entry', 'recording-recovery', 'recording-stage']);
   }
   if (lowered.includes('companionsettingssection')) return new Set(['live-assist']);

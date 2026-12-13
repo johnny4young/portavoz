@@ -84,7 +84,16 @@ extension AppServices {
         }
         let outputURL = await publisher.outputURL()
         switch outcome {
-        case .performed, .alreadySettled(.succeeded):
+        case .performed:
+            if let outputURL {
+                await recordExportedIssueLinkAfterPublish(
+                    meetingID: currentDraft.meetingID,
+                    actionItemID: currentDraft.actionItemID,
+                    provider: .github,
+                    issueURL: outputURL)
+            }
+            return .succeeded(outputURL: outputURL)
+        case .alreadySettled(.succeeded):
             return .succeeded(outputURL: outputURL)
         case .failed(.external), .alreadySettled(.executing),
              .alreadySettled(.failed):

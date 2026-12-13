@@ -235,8 +235,15 @@ File-write and process maintenance helpers (`SupportDiagnosticsSection`,
 `CommandLineToolModel`, `LifecycleMeetingSyncClient`, and `MeetingPlayer`) also
 perform disk I/O off `@MainActor`.
 Meeting Detail supports review-first issue creation for both GitHub and Linear
-(`LinearIssueCreateSkill`), and Settings › Your data includes opt-in automatic
-Markdown vault sync (`MarkdownVaultAutoSyncModel`) for Obsidian/Logseq folders.
+(`LinearIssueCreateSkill`), persisting each confirmed link in `exportedIssueLink`
+for closed-loop follow-up. Commitment Radar renders cached remote issue status
+badges with an explicit on-demand **Check issue status** control
+(`radar-check-issue-status`, never auto-polling, receipted in `dataEgressEvent`)
+and offers one-click local completion when an issue closes remotely, while
+Pre-Meeting Briefs surface open, overdue, and recently closed tracked follow-ups
+with jumps to their exact transcript moment. Settings › Your data includes opt-in
+automatic Markdown vault sync (`MarkdownVaultAutoSyncModel`) for Obsidian/Logseq
+folders.
 A note that uses CRLF line endings keeps them byte-for-byte, so an unchanged
 meeting merges to the same bytes and the note is not rewritten.
 An automatic sync requested while a pass is running keeps its recent-meetings
@@ -5164,3 +5171,21 @@ without the tool says so (`settings-cli-unavailable`). `CommandLineToolLink`
 alone. Disposable launches use a scratch directory, and `-seed-command-line-tool`
 adds a stand-in tool so the install journey runs without touching the home
 directory.
+
+The same section exposes the opt-in toggle **Allow MCP clients to read active
+recording** (`settings-mcp-live-window-toggle`, off by default), persisted in
+SQLite (`mcpLiveWindowPolicy`) via `MCPLiveWindowModel` so `portavoz-app` and
+`portavoz-cli mcp` always agree and disposable launches stay isolated. While
+enabled during capture, `RecordingController` mirrors a bounded tail of
+confirmed captions into `liveRecordingCaption` on a coalesced background
+cadence; turning it off atomically erases every live caption row.
+
+### Live call timeline copy
+
+`RecordingMoreMenu` (`RecordingToolbar.swift`) exposes **Copy timeline so far**
+(`recording-copy-timeline-so-far`), and `RecordingHUDView` exposes a compact
+copy button (`recording-hud-copy-timeline`). Both format the active session's
+confirmed turns and anchored markers/notes via `PortavozCore.LiveTimelineFormatter`
+with real wall-clock `HH:mm` timestamps, copy via `PasteboardCopy` without
+interrupting capture or live transcription cadence, and show a brief confirmation
+only after the pasteboard write succeeds.

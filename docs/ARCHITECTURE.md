@@ -1631,7 +1631,23 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 68. Version 68 adds `speakerNameProposal`, one
+The current schema version is 70. Version 70 adds `mcpLiveWindowPolicy`
+(a device-local singleton row defaulting `allowLiveRecordingRead` to off) and
+`liveRecordingCaption` (an ephemeral, non-synced bounded mirror of confirmed
+live turns written only while recording and opted in, erased atomically on
+opt-out, stop, or capture recovery) so `portavoz-cli mcp` can serve the
+opt-in read-only `get_active_meeting_snapshot` tool without touching the
+finalized `segment` table. Version 69 adds `exportedIssueLink` (linking
+exported GitHub and Linear issues back to their source action item and confirmed
+commitment with cached remote state and check timestamp) and expands
+`dataEgressEvent` CHECK constraints to admit explicit on-demand
+`check-github-issue-status` and `check-linear-issue-status` receipts under the
+`exported-issue-reference` classification and `explicit-issue-status-check`
+consent source. Remote status checks run only when explicitly triggered by the
+user from Commitment Radar (`RefreshExportedIssueStatuses`), never auto-poll,
+never upload meeting text or secrets, and never silently overwrite local
+confirmed commitment status; cached states and transcript-moment links also
+surface in Pre-Meeting Briefs (`MeetingBrief.exportedFollowUps`). Version 68 adds `speakerNameProposal`, one
 row per meeting speaker for names applied after capture or suggested,
 validated against the current cast when read; `speakerNameDeclined`, the
 names undone or dismissed per meeting, which outlive re-diarized speaker IDs;

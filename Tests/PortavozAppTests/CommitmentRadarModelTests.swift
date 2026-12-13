@@ -33,6 +33,56 @@ final class CommitmentRadarModelTests: XCTestCase {
         XCTAssertEqual(client.requests[3].activity, .activity(.reopened))
     }
 
+    func testExportedIssuesLoadLocallyAndOnlyRefreshOnExplicitCheck() async throws {
+        let page = Self.page(title: "Ship telemetry guard")
+        let commitmentID = page.items[0].id
+        let link = ExportedIssueLink(
+            meetingID: MeetingID(),
+            actionItemID: UUID(),
+            commitmentID: commitmentID,
+            provider: .github,
+            externalRef: "acme/app#42",
+            issueURL: try XCTUnwrap(URL(string: "https://github.com/acme/app/issues/42")),
+            remoteState: .open,
+            remoteStateCheckedAt: nil,
+            exportedAt: Date(timeIntervalSince1970: 1_785_000_000))
+        let closedLink = ExportedIssueLink(
+            id: link.id,
+            meetingID: link.meetingID,
+            actionItemID: link.actionItemID,
+            commitmentID: commitmentID,
+            provider: .github,
+            externalRef: link.externalRef,
+            issueURL: link.issueURL,
+            remoteState: .closed,
+            remoteStateCheckedAt: Date(timeIntervalSince1970: 1_785_000_600),
+            exportedAt: link.exportedAt,
+            updatedAt: Date(timeIntervalSince1970: 1_785_000_600))
+        let client = CommitmentRadarModelClientFake(
+            responses: [.success(page)],
+            mutationResponses: [])
+        client.exportedIssuesByCommitment = [commitmentID: [link]]
+        client.refreshResponses = [
+            .success(RefreshExportedIssueStatusesResult(
+                checkedCount: 1,
+                remotelyClosedCount: 1,
+                updatedLinks: [commitmentID: [closedLink]],
+                problems: [],
+                checkedAt: Date(timeIntervalSince1970: 1_785_000_600)))
+        ]
+        let model = CommitmentRadarModel(client: client)
+
+        await model.send(.load)
+        XCTAssertEqual(model.state.exportedIssues[commitmentID]?.first?.remoteState, .open)
+        XCTAssertTrue(client.refreshRequests.isEmpty, "load must never auto-poll remote issue trackers")
+
+        await model.send(.checkIssueStatuses)
+        XCTAssertEqual(client.refreshRequests, [[commitmentID]])
+        XCTAssertEqual(model.state.exportedIssues[commitmentID]?.first?.remoteState, .closed)
+        XCTAssertEqual(model.state.issueStatusResult?.remotelyClosedCount, 1)
+        XCTAssertFalse(model.state.isCheckingIssueStatus)
+    }
+
     func testGroupingIsPresentationOnlyAndDoesNotReloadStorage() async {
         let client = CommitmentRadarModelClientFake(
             responses: [],
@@ -671,6 +721,9 @@ private final class CommitmentRadarModelClientFake: CommitmentRadarModelClient {
     var reviewMutationResponses: [Result<Void, Failure>]
     var qualityResponses: [Result<CommitmentFieldQualityScorecard, Failure>]
     var presentationResponses: [Result<Void, Failure>]
+    var exportedIssuesByCommitment: [CommitmentID: [ExportedIssueLink]] = [:]
+    var refreshResponses: [Result<RefreshExportedIssueStatusesResult, Failure>] = []
+    var refreshRequests: [[CommitmentID]] = []
     var confirmResponses: [Result<Void, Failure>] = []
     var voicesResponses: [Result<CommitmentReviewVoices, Failure>] = []
     /// The due board's reads stay off `events`; an empty board when unset.
@@ -802,5 +855,26 @@ private final class CommitmentRadarModelClientFake: CommitmentRadarModelClient {
             await withCheckedContinuation { heldQualityResponses.append($0) }
         }
         return try qualityResponses.removeFirst().get()
+    }
+
+    func loadCommitmentExportedIssues(
+        _ commitmentIDs: [CommitmentID]
+    ) async throws -> [CommitmentID: [ExportedIssueLink]] {
+        exportedIssuesByCommitment.filter { commitmentIDs.contains($0.key) }
+    }
+
+    func refreshCommitmentExportedIssues(
+        _ commitmentIDs: [CommitmentID]
+    ) async throws -> RefreshExportedIssueStatusesResult {
+        refreshRequests.append(commitmentIDs)
+        guard !refreshResponses.isEmpty else {
+            return RefreshExportedIssueStatusesResult(
+                checkedCount: 0,
+                remotelyClosedCount: 0,
+                updatedLinks: exportedIssuesByCommitment,
+                problems: [],
+                checkedAt: Date())
+        }
+        return try refreshResponses.removeFirst().get()
     }
 }
