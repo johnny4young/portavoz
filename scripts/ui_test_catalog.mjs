@@ -50,6 +50,7 @@ export const FEATURE_TESTS = Object.freeze({
   ]),
   'meeting-brief': Object.freeze([
     testId('LibraryUITests', 'testUpcomingMeetingBriefShowsRelatedEvidenceAndOpenCommitment'),
+    testId('CommitmentRadarUITests', 'testClosedLoopIssueStatusSyncAndBriefFollowUps'),
   ]),
   'menu-bar-brief': Object.freeze([
     testId('MenuBarUITests', 'testPreMeetingBriefMovesFromExactProposalToDurableReceipt'),
@@ -92,6 +93,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('InsightsUITests', 'testInsightsShowsCompleteLocalDashboard'),
   ]),
   'commitment-radar': Object.freeze([
+    testId('CommitmentRadarUITests', 'testClosedLoopIssueStatusSyncAndBriefFollowUps'),
     testId('CommitmentRadarUITests', 'testReminderAlertOpensCommitmentRadar'),
     testId('CommitmentRadarUITests', 'testReviewThenConfirmedWorkKeepTheirFiltersAndOpenExactSources'),
     testId('CommitmentRadarUITests', 'testSuggestionSaysWhoSaidItAndConfirmsWithoutLeavingRadar'),
@@ -350,6 +352,7 @@ export const DEPENDENCY_FEATURES = Object.freeze({
 // Journeys outside the meeting features that also open Meeting Detail.
 export const MEETING_DETAIL_EXTRA_JOURNEYS = Object.freeze([
   testId('AudioImportUITests', 'testSingleMeetingBundleReachesDetailWithoutChangingTheOriginal'),
+  testId('CommitmentRadarUITests', 'testClosedLoopIssueStatusSyncAndBriefFollowUps'),
   testId('CommitmentRadarUITests', 'testReviewThenConfirmedWorkKeepTheirFiltersAndOpenExactSources'),
   testId('HomeUITests', 'testUnnamedSpeakerInTodayCanBeRenamedInline'),
   testId('LibraryUITests', 'testActiveRecordingRemainsReachableAfterBrowsingTheLibrary'),

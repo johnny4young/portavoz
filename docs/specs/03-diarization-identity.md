@@ -297,6 +297,11 @@ Field request: remember a participant's voice across meetings to autosuggest the
   `unchanged` or `failed` instead of swallowing the rewrite. Meeting detail
   keeps its own rename actions for now (manual, suggestion and voice paths,
   clearing a name, and the remember-person/voice offers that follow them).
+  Every rename carried into the summary, from either path, spares the same
+  known longer names as Undo (`SummarySpeakerRename.knownNames`: the
+  meeting's speakers, its calendar invitees and the owner), so renaming
+  "José" to "José Pérez" leaves "José Luis" whole instead of writing
+  "José Pérez Luis".
 
 ## Known names for naming (D699)
 

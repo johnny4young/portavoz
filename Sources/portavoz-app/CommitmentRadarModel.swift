@@ -40,6 +40,14 @@ protocol CommitmentRadarModelClient: AnyObject {
     ) async throws
 
     func loadCommitmentFieldQuality() async throws -> CommitmentFieldQualityScorecard
+
+    func loadCommitmentExportedIssues(
+        _ commitmentIDs: [CommitmentID]
+    ) async throws -> [CommitmentID: [ExportedIssueLink]]
+
+    func refreshCommitmentExportedIssues(
+        _ commitmentIDs: [CommitmentID]
+    ) async throws -> RefreshExportedIssueStatusesResult
 }
 
 @MainActor
@@ -150,6 +158,13 @@ final class CommitmentRadarModel {
         fileprivate(set) var recordedPresentationIDs: Set<UUID> = []
         fileprivate(set) var qualityPhase: LoadPhase = .idle
         fileprivate(set) var qualityScorecard: CommitmentFieldQualityScorecard?
+        /// Cached local links for confirmed commitments; never triggers network on load.
+        fileprivate(set) var exportedIssues: [CommitmentID: [ExportedIssueLink]] = [:]
+        fileprivate(set) var isCheckingIssueStatus = false
+        fileprivate(set) var issueStatusResult: RefreshExportedIssueStatusesResult?
+        fileprivate(set) var issueStatusRefreshFailed = false
+
+        var hasExportedIssues: Bool { !exportedIssues.isEmpty }
     }
 
     enum Action {
@@ -165,6 +180,8 @@ final class CommitmentRadarModel {
         case reopen(CommitmentID)
         case reschedule(CommitmentID, Date?)
         case dismissMutationFailure
+        case checkIssueStatuses
+        case dismissIssueStatusFeedback
         case dismissReview(meetingID: MeetingID, actionItemID: UUID)
         case deferReview(meetingID: MeetingID, actionItemID: UUID, revisitAt: Date)
         case dismissReviewMutationFailure
@@ -280,6 +297,11 @@ private extension CommitmentRadarModel {
             await mutate(commitmentID, mutation: .reschedule(dueAt))
         case .dismissMutationFailure:
             state.mutationFailed = false
+        case .checkIssueStatuses:
+            await refreshIssueStatuses()
+        case .dismissIssueStatusFeedback:
+            state.issueStatusResult = nil
+            state.issueStatusRefreshFailed = false
         default:
             return false
         }
@@ -340,6 +362,7 @@ private extension CommitmentRadarModel {
             else { return }
             state.page = page
             state.phase = page.items.isEmpty ? .empty : .loaded
+            await loadExportedIssues(for: page, requestID: currentRequestID)
         } catch is CancellationError {
             // A newer route/filter task owns presentation now.
         } catch {
@@ -348,7 +371,56 @@ private extension CommitmentRadarModel {
                   !Task.isCancelled
             else { return }
             state.page = nil
+            state.exportedIssues = [:]
             state.phase = .failed
+        }
+    }
+
+    func loadExportedIssues(
+        for page: CommitmentRadarPage,
+        requestID: UUID
+    ) async {
+        guard !page.items.isEmpty else {
+            state.exportedIssues = [:]
+            return
+        }
+        let ids = page.items.map(\.id)
+        let loaded = (try? await client.loadCommitmentExportedIssues(ids)) ?? [:]
+        guard radarRequestID == requestID,
+              state.mode == .confirmed,
+              !Task.isCancelled
+        else { return }
+        state.exportedIssues = loaded
+    }
+
+    func refreshIssueStatuses() async {
+        guard !state.isCheckingIssueStatus,
+              let page = state.page,
+              !page.items.isEmpty,
+              state.hasExportedIssues
+        else { return }
+        let currentRequestID = radarRequestID
+        state.isCheckingIssueStatus = true
+        state.issueStatusResult = nil
+        state.issueStatusRefreshFailed = false
+        defer { state.isCheckingIssueStatus = false }
+        do {
+            let result = try await client.refreshCommitmentExportedIssues(
+                page.items.map(\.id))
+            guard !Task.isCancelled,
+                  state.mode == .confirmed,
+                  radarRequestID == currentRequestID
+            else { return }
+            state.exportedIssues = result.updatedLinks
+            state.issueStatusResult = result
+        } catch is CancellationError {
+            // Route teardown owns cancellation.
+        } catch {
+            guard !Task.isCancelled,
+                  state.mode == .confirmed,
+                  radarRequestID == currentRequestID
+            else { return }
+            state.issueStatusRefreshFailed = true
         }
     }
 

@@ -156,10 +156,10 @@ final class CLIMcpLiveSnapshotTests: XCTestCase {
         XCTAssertEqual(badMarkers["isError"] as? Bool, true)
     }
 
-    func testMigrationFromV68ToV69CreatesPolicyDefaultOffAndCaptionIndex() throws {
+    func testMigrationFromV69ToV70CreatesPolicyDefaultOffAndCaptionIndex() throws {
         let database = try DatabaseQueue()
-        try StorageSchema.migrator().migrate(database, upTo: "v68")
         try StorageSchema.migrator().migrate(database, upTo: "v69")
+        try StorageSchema.migrator().migrate(database, upTo: "v70")
 
         try database.read { db in
             let allow = try Bool.fetchOne(

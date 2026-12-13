@@ -402,10 +402,95 @@ final class CommitmentRadarUITests: PortavozUITestCase {
         XCTAssertTrue(app.control(withIdentifier: "commitment-radar-due-\(Self.dueTodayCommitmentID)").exists)
     }
 
+    @MainActor
+    func testClosedLoopIssueStatusSyncAndBriefFollowUps() throws {
+        let app = try XCUIApplication.portavoz(
+            seedDemo: true,
+            seedBrief: true,
+            seedCommitmentRadar: true)
+        app.launchArguments += ["-seed-exported-issues", "-seed-light-appearance"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        let radar = app.buttons["library-commitment-radar-button"]
+        XCTAssertTrue(radar.waitForExistenceFast(timeout: 10))
+        radar.click()
+
+        let ghBadge = app.control(withIdentifier: "commitment-radar-issue-\(Self.gitHubIssueLinkID)")
+        let linBadge = app.control(withIdentifier: "commitment-radar-issue-\(Self.linearIssueLinkID)")
+        XCTAssertTrue(ghBadge.waitForExistenceFast(timeout: 10), "exported GitHub issue badge must appear")
+        XCTAssertTrue(linBadge.waitForExistenceFast(timeout: 5), "exported Linear issue badge must appear")
+
+        // Before clicking Check issue status, neither item is remotely closed yet.
+        XCTAssertFalse(
+            app.control(withIdentifier: "commitment-radar-sync-complete-\(Self.firstCommitmentID)").exists,
+            "Radar must never auto-poll remote issue status on load")
+
+        let checkButton = app.control(withIdentifier: "radar-check-issue-status")
+        XCTAssertTrue(checkButton.waitForStableFrame(timeout: 10))
+        checkButton.click()
+
+        let banner = app.control(withIdentifier: "radar-issue-status-banner")
+        XCTAssertTrue(
+            banner.waitForExistenceFast(timeout: 10),
+            "on-demand status check must publish a clear summary banner")
+        let syncComplete = app.control(
+            withIdentifier: "commitment-radar-sync-complete-\(Self.firstCommitmentID)")
+        XCTAssertTrue(
+            syncComplete.waitForExistenceFast(timeout: 10),
+            "remotely closed issue must offer one-click local completion")
+        attachScreenshot(of: app, named: "pr-radar-issue-status")
+
+        syncComplete.click()
+        XCTAssertTrue(
+            app.control(withIdentifier: "commitment-radar-reopen-\(Self.firstCommitmentID)")
+                .waitForExistenceFast(timeout: 10),
+            "one-click Mark done must complete the commitment locally")
+
+        // Open Today → Pre-Meeting Brief and verify Tracked follow-ups + exact moment jump.
+        let today = app.buttons["library-home-button"]
+        XCTAssertTrue(today.waitForStableFrame(timeout: 10))
+        today.click()
+
+        let upcoming = app.buttons["home-upcoming-brief-ui-test-upcoming-rollout"]
+        XCTAssertTrue(upcoming.waitForStableFrame(timeout: 10))
+        upcoming.click()
+
+        XCTAssertTrue(app.control(withIdentifier: "brief-title").waitForExistenceFast(timeout: 10))
+        let firstFollowUp = app.control(
+            withIdentifier: "brief-followup-\(Self.firstCommitmentID)")
+        let overdueFollowUp = app.control(
+            withIdentifier: "brief-followup-\(Self.overdueCommitmentID)")
+        XCTAssertTrue(
+            firstFollowUp.waitForExistenceFast(timeout: 10),
+            "brief must surface recently closed exported follow-up")
+        XCTAssertTrue(
+            overdueFollowUp.waitForExistenceFast(timeout: 5),
+            "brief must surface overdue exported follow-up")
+        attachScreenshot(of: app, named: "pr-brief-tracked-followups")
+
+        let moment = app.control(
+            withIdentifier: "brief-followup-moment-\(Self.firstCommitmentID)")
+        XCTAssertTrue(moment.waitForStableFrame(timeout: 5))
+        moment.click()
+
+        XCTAssertTrue(
+            app.control(withIdentifier: "detail-header-section")
+                .waitForExistenceFast(timeout: 10),
+            "follow-up moment must open the source meeting")
+        XCTAssertTrue(
+            app.control(withIdentifier: "player-current-time").waitForValue("0:03", timeout: 10),
+            "follow-up moment must seek to the persisted transcript timestamp")
+    }
+
     private static let reviewID = "B5E00000-0000-4000-8000-000000000002"
     private static let putOffSuggestionID = "B5E00000-0000-4000-8000-000000000005"
+    private static let firstCommitmentID = "B5D10000-0000-4000-8000-000000000001"
     private static let overdueCommitmentID = "B5D10000-0000-4000-8000-000000000002"
     private static let dueTodayCommitmentID = "B5D50000-0000-4000-8000-000000000001"
+    private static let gitHubIssueLinkID = "B5D60000-0000-4000-8000-000000000001"
+    private static let linearIssueLinkID = "B5D60000-0000-4000-8000-000000000002"
 
     @MainActor
     private func openReview(in app: XCUIApplication) {

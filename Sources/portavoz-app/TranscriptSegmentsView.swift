@@ -2,13 +2,13 @@ import ApplicationKit
 import PortavozCore
 import SwiftUI
 
-/// Synchronized transcript rows inside the meeting page's scroll, lazy except
-/// for the lines that carry notes. While audio plays and the transcript is on
-/// screen, the page follows the active row; an explicit seek or citation brings
-/// its row into view. Playback never pulls the page away from the header or
-/// summary the reader is on. On a page wide enough for the margin, a line's
-/// decisions, commitments, notes and voice matches sit beside it; otherwise
-/// they fold under it.
+/// Synchronized transcript rows inside the meeting page's scroll, laid out
+/// whole while the transcript is short and in one lazy stack once it is long.
+/// While audio plays and the transcript is on screen, the page follows the
+/// active row; an explicit seek or citation brings its row into view. Playback
+/// never pulls the page away from the header or summary the reader is on. On a
+/// page wide enough for the margin, a line's decisions, commitments, notes and
+/// voice matches sit beside it; otherwise they fold under it.
 struct TranscriptSegmentsView: View {
     let content: MeetingTranscriptContent
     let speakers: [Speaker]
@@ -36,11 +36,24 @@ struct TranscriptSegmentsView: View {
     var body: some View {
         let activeRowID = activeRowID
         ScrollViewReader { proxy in
-            // One lazy stack lets ScrollView jump straight to deep targets in a
-            // single pass; splitting across stacked LazyVStacks forces dozens to
-            // hundreds of convergence layouts on deep seeks.
-            LazyVStack(alignment: .leading, spacing: 6) {
-                rows(content.readingItems[...], activeRowID: activeRowID)
+            Group {
+                if content.readingItems.count <= TranscriptReadingLayout.eagerItemLimit {
+                    // A lazy stack sizes the rows it has not built from the ones it
+                    // has. With only a few rows, one line with notes swings that
+                    // estimate so far that each scroll building or dropping a row
+                    // changes the page's height, and the page never settles. A
+                    // short transcript is cheap to lay out whole, with exact heights.
+                    VStack(alignment: .leading, spacing: 6) {
+                        rows(content.readingItems[...], activeRowID: activeRowID)
+                    }
+                } else {
+                    // One lazy stack lets ScrollView jump straight to deep targets in a
+                    // single pass; splitting across stacked LazyVStacks forces dozens to
+                    // hundreds of convergence layouts on deep seeks.
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        rows(content.readingItems[...], activeRowID: activeRowID)
+                    }
+                }
             }
             // Rows inset for the active outline; the stack gives that back so
             // turn text shares the standfirst's edge.
@@ -242,6 +255,10 @@ private enum TranscriptReadingLayout {
     /// The summary's gutter and gap, so turn text and the standfirst align.
     static let marginGap: CGFloat = 22
     static let outlineOverhang: CGFloat = 12
+    /// Up to this many headings and lines the transcript lays out eagerly.
+    /// Past it, the lazy stack has measured enough rows that a line with notes
+    /// barely moves its estimate, and building every row would cost more.
+    static let eagerItemLimit = 200
     /// Where turn text starts when the speaker sits in the left margin.
     static let textIndent: CGFloat = marginWidth + marginGap
     /// Room kept for the correction pencil at the row's trailing edge.
