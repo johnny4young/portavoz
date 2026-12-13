@@ -5,6 +5,8 @@ import {lstatSync, readFileSync} from 'node:fs';
 import {basename} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {isEntryPoint} from './entry_point.mjs';
+
 export const SPARKLE_NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle";
 export const MAXIMUM_APPCAST_BYTES = 1_048_576;
 // Must match LSMinimumSystemVersion, so Sparkle never offers the update to an older Mac.
@@ -13,6 +15,10 @@ export const MINIMUM_SYSTEM_VERSION = "26.0";
 export class AppcastValidationError extends Error {}
 
 function decodeXmlEntities(text) {
+  const stray = /&(?!(?:#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);)/.exec(text);
+  if (stray) {
+    throw new Error(`Bare '&' or undefined entity near: ${text.slice(stray.index, stray.index + 12)}`);
+  }
   return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_m, entity) => {
     if (entity === 'amp') return '&';
     if (entity === 'lt') return '<';
@@ -22,11 +28,19 @@ function decodeXmlEntities(text) {
     const codePoint = entity.startsWith('#x')
       ? Number.parseInt(entity.slice(2), 16)
       : Number.parseInt(entity.slice(1), 10);
-    if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff) {
+    if (!isXmlChar(codePoint)) {
       throw new Error(`Invalid numeric entity: &${entity};`);
     }
     return String.fromCodePoint(codePoint);
   });
+}
+
+function isXmlChar(codePoint) {
+  return Number.isInteger(codePoint) && (
+    codePoint === 0x9 || codePoint === 0xa || codePoint === 0xd
+    || (codePoint >= 0x20 && codePoint <= 0xd7ff)
+    || (codePoint >= 0xe000 && codePoint <= 0xfffd)
+    || (codePoint >= 0x10000 && codePoint <= 0x10ffff));
 }
 
 function splitQName(name) {
@@ -92,6 +106,9 @@ function parseAttributes(raw) {
     }
     attrs.push([name, value]);
     pos = end + 1;
+    if (pos < raw.length && !/\s/.test(raw[pos])) {
+      throw new Error(`Missing whitespace after attribute ${name}`);
+    }
   }
   return attrs;
 }
@@ -129,6 +146,9 @@ export function parseXml(xmlText) {
     if (text.startsWith('<!--', lt)) {
       const end = text.indexOf('-->', lt + 4);
       if (end === -1) throw new Error('Unterminated XML comment');
+      if (text.slice(lt + 4, end).includes('--') || (end > lt + 4 && text[end - 1] === '-')) {
+        throw new Error("'--' is not allowed inside an XML comment");
+      }
       pos = end + 3;
       continue;
     }
@@ -145,6 +165,9 @@ export function parseXml(xmlText) {
     if (text.startsWith('<?', lt)) {
       const end = text.indexOf('?>', lt + 2);
       if (end === -1) throw new Error('Unterminated processing instruction');
+      if (/^<\?xml(?:\s|\?>)/i.test(text.slice(lt, end + 2)) && lt !== 0) {
+        throw new Error('XML declaration must start the document');
+      }
       pos = end + 2;
       continue;
     }
@@ -220,6 +243,9 @@ export function parseXml(xmlText) {
       const key = resolved.namespace
         ? `{${resolved.namespace}}${resolved.localName}`
         : resolved.localName;
+      if (attributes.has(key)) {
+        throw new Error(`Duplicate expanded attribute: ${key}`);
+      }
       attributes.set(key, attrValue);
     }
 
@@ -434,6 +460,6 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
   process.exit(main());
 }

@@ -17,6 +17,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {isEntryPoint} from './entry_point.mjs';
+
 export const COARSE_HOP_MS = 5;
 export const FINE_HOP_MS = 1;
 // ScreenCaptureKit takes ~2.4s to deliver its first system-audio buffer, so
@@ -48,7 +50,8 @@ export function parseWavBuffer(buffer, label = 'audio.wav') {
     const chunkId = buffer.subarray(offset, offset + 4).toString('ascii');
     const chunkSize = buffer.readUInt32LE(offset + 4);
     const dataStart = offset + 8;
-    const dataEnd = dataStart + chunkSize;
+    // Like Python's wave module, read the samples a short data chunk holds.
+    const dataEnd = chunkId === 'data' ? Math.min(dataStart + chunkSize, buffer.length) : dataStart + chunkSize;
     if (dataEnd > buffer.length) {
       throw new DriftVerificationError(`${label}: truncated ${chunkId} chunk`);
     }
@@ -107,6 +110,9 @@ export function readMonoWav(filePath) {
 
 export function envelope(samples, rate, hopMs, startS, lengthS) {
   const hop = Math.trunc((rate * hopMs) / 1000);
+  if (hop < 1) {
+    throw new DriftVerificationError(`sample rate ${rate} Hz is too low for a ${hopMs} ms hop`);
+  }
   const begin = Math.trunc(startS * rate);
   const end = Math.min(begin + Math.trunc(lengthS * rate), samples.length);
   const count = hop > 0 && end - hop > begin ? Math.ceil((end - hop - begin) / hop) : 0;
@@ -295,6 +301,6 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
   process.exit(main());
 }

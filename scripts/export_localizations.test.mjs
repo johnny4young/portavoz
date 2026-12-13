@@ -87,3 +87,23 @@ test('writeTable fails when InfoPlist catalog omits a mapped source string', () 
     rmSync(dir, {recursive: true, force: true});
   }
 });
+
+test('writeTable ignores prototype-named keys and sorts by code point like Python', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'export-l10n-order-'));
+  try {
+    const info = join(dir, 'InfoPlist.xcstrings');
+    const strings = Object.fromEntries(Object.keys(INFO_PLIST_KEYS_BY_SOURCE).map(key => [key, {}]));
+    strings.constructor = {};
+    writeFileSync(info, JSON.stringify({strings}), 'utf8');
+    writeTable('InfoPlist', info, join(dir, 'out'));
+    assert.doesNotMatch(readFileSync(join(dir, 'out', 'en.lproj', 'InfoPlist.strings'), 'utf8'), /constructor/);
+
+    const localizable = join(dir, 'Localizable.xcstrings');
+    writeFileSync(localizable, JSON.stringify({strings: {'\u{1F600}': {}, '！': {}}}), 'utf8');
+    writeTable('Localizable', localizable, join(dir, 'out'));
+    const body = readFileSync(join(dir, 'out', 'en.lproj', 'Localizable.strings'), 'utf8');
+    assert.ok(body.indexOf('！') < body.indexOf('\u{1F600}'), body);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});

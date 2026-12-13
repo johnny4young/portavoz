@@ -127,3 +127,16 @@ test('rejects recordings shorter than 6 seconds', () => {
     /recording too short/,
   );
 });
+
+test('parseWavBuffer reads the samples a short data chunk holds, like Python wave', () => {
+  const wav = encodeWav([1, 2, 3, 4]);
+  wav.writeUInt32LE(0xffffffff, 40);
+  assert.deepEqual(Array.from(parseWavBuffer(wav, 'short.wav').samples), [1, 2, 3, 4]);
+});
+
+test('analyzeDrift rejects a sample rate too low for its hop instead of spinning', () => {
+  const samples = new Array(500 * 60).fill(0);
+  const wav = encodeWav(samples, {rate: 500});
+  const data = parseWavBuffer(wav, 'low.wav');
+  assert.throws(() => analyzeDrift(data, data, () => {}), DriftVerificationError);
+});

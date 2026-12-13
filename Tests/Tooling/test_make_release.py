@@ -217,6 +217,7 @@ class MakeReleaseTests(unittest.TestCase):
         )
         shutil.copy2(SCRIPT, scripts / SCRIPT.name)
         shutil.copy2(REPOSITORY / "scripts" / "release_notes.mjs", scripts / "release_notes.mjs")
+        shutil.copy2(REPOSITORY / "scripts" / "entry_point.mjs", scripts / "entry_point.mjs")
         shutil.copy2(REPOSITORY / "scripts" / "render-cask.sh", scripts / "render-cask.sh")
         shutil.copy2(
             REPOSITORY / "scripts" / "verify_release_appcast.mjs",

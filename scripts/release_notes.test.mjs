@@ -129,3 +129,8 @@ test('an unwritable output exits with an error line', () => {
 test('a version never matches a longer one or a dot wildcard', () => {
   assert.throws(() => render('## 1x4x0 — May 2, 2026\n\n- x\n', '1.4.0'), ReleaseNotesError);
 });
+
+test('inline markup spans a line separator the way Python does', () => {
+  const rendered = render('## 1.0.0 — May 2, 2026\n\n- **Bold split** and `co de`\n', '1.0.0');
+  assert.equal(rendered, '<ul>\n<li><strong>Bold split</strong> and <code>co de</code></li>\n</ul>\n');
+});

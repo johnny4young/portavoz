@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
   AppcastValidationError,
+  MAXIMUM_APPCAST_BYTES,
   MINIMUM_SYSTEM_VERSION,
   SPARKLE_NAMESPACE,
   parseXml,
@@ -134,4 +135,79 @@ test('parseXml rejects undeclared prefixes and unclosed tags', () => {
   assert.throws(() => parseXml('<rss><sparkle:version>1</sparkle:version></rss>'), /Undeclared/);
   assert.throws(() => parseXml('<rss><channel></rss>'), /Mismatched/);
   assert.throws(() => parseXml('<rss><channel>'), /Unclosed/);
+});
+
+test('parseXml rejects what an XML parser would, and accepts an empty comment', () => {
+  for (const [xml, pattern] of [
+    ['<rss><t>R&D</t></rss>', /Bare '&'/],
+    ['<rss><t>&nbsp;</t></rss>', /undefined entity/],
+    ['<rss><t>&#0;</t></rss>', /Invalid numeric entity/],
+    ['\n<?xml version="1.0"?><rss/>', /declaration must start/],
+    [`<rss xmlns:a="${SPARKLE_NAMESPACE}" xmlns:b="${SPARKLE_NAMESPACE}"><e a:s="1" b:s="2"/></rss>`, /Duplicate expanded/],
+    ['<rss><e x="1"y="2"/></rss>', /Missing whitespace/],
+    ['<rss><!-- a -- b --></rss>', /'--' is not allowed/],
+  ]) {
+    assert.throws(() => parseXml(xml), pattern, xml);
+  }
+  assert.equal(parseXml('<?xml version="1.0"?><rss><!----></rss>').localName, 'rss');
+});
+
+test('rejects an appcast whose structure or size the release must not ship', () => {
+  const rewrite = (fx, transform) => writeFileSync(fx.appcastPath, transform(readFileSync(fx.appcastPath, 'utf8')));
+  const cases = [
+    [fx => rewrite(fx, xml => xml.replace(/<item>[\s\S]*<\/item>/, match => match + match)), /exactly one item/],
+    [fx => rewrite(fx, xml => xml.replace(/<enclosure[^>]*\/>/, match => match + match)), /exactly one enclosure/],
+    [fx => rewrite(fx, xml => xml.replace('<item>', '<group><item>').replace('</item>', '</item></group>')), /exactly one item/],
+    [fx => rewrite(fx, xml => xml.replace(SPARKLE_NAMESPACE, 'http://example.com/not-sparkle')), /version\/build does not match/],
+    [fx => writeFileSync(fx.appcastPath, ''), /invalid byte size/],
+    [fx => writeFileSync(fx.appcastPath, Buffer.alloc(MAXIMUM_APPCAST_BYTES + 1, 0x20)), /invalid byte size/],
+  ];
+  for (const [mutate, pattern] of cases) {
+    const fx = buildFixture();
+    try {
+      mutate(fx);
+      assert.throws(
+        () => validateAppcast(fx.appcastPath, fx.version, fx.build, fx.dmgPath, fx.notesPath),
+        error => error instanceof AppcastValidationError && pattern.test(error.message),
+        String(pattern),
+      );
+    } finally {
+      rmSync(fx.dir, {recursive: true, force: true});
+    }
+  }
+  for (const [overrides, pattern] of [
+    [{notesText: '', description: '<description></description>'}, /does not embed the release notes/],
+    [{signature: Buffer.alloc(65, 0x73).toString('base64')}, /malformed EdDSA signature/],
+  ]) {
+    const fx = buildFixture(overrides);
+    try {
+      assert.throws(
+        () => validateAppcast(fx.appcastPath, fx.version, fx.build, fx.dmgPath, fx.notesPath),
+        error => error instanceof AppcastValidationError && pattern.test(error.message),
+      );
+    } finally {
+      rmSync(fx.dir, {recursive: true, force: true});
+    }
+  }
+});
+
+test('release scripts run their main when started through a symlinked path', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'release-entry-'));
+  try {
+    const link = join(dir, 'scripts');
+    symlinkSync(join(ROOT, 'scripts'), link);
+    for (const script of [
+      'verify_release_appcast.mjs',
+      'release_notes.mjs',
+      'export-localizations.mjs',
+      'materialize-cloudkit-entitlements.mjs',
+      'verify_drift.mjs',
+    ]) {
+      // With no arguments and no catalogs in cwd, every script must fail, never exit 0 silently.
+      const result = spawnSync(process.execPath, [join(link, script)], {cwd: dir, encoding: 'utf8'});
+      assert.notEqual(result.status, 0, `${script} exited 0 without running`);
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
 });

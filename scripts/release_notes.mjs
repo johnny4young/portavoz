@@ -4,6 +4,8 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
+import {isEntryPoint} from './entry_point.mjs';
+
 // Everything else would reach the update window as raw text or end the list early.
 export const UNSUPPORTED = /^(?:#|\s+\S)|\]\(/;
 
@@ -39,8 +41,8 @@ export function section(changelog, version) {
 
 export function inline(text) {
   let escaped = escapeHtml(text);
-  escaped = escaped.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  return escaped.replace(/`(.+?)`/g, '<code>$1</code>');
+  escaped = escaped.replace(/\*\*([^\n]+?)\*\*/g, '<strong>$1</strong>');
+  return escaped.replace(/`([^\n]+?)`/g, '<code>$1</code>');
 }
 
 export function render(changelog, version) {
@@ -120,6 +122,6 @@ export function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
   process.exit(main());
 }

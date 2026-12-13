@@ -6,6 +6,7 @@ import {closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeF
 import {basename, dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {dumpPlistXml, loadPlist} from './ui_host.mjs';
+import {isEntryPoint} from './entry_point.mjs';
 
 export const APPLICATION_IDENTIFIER_KEYS = Object.freeze([
   'com.apple.application-identifier',
@@ -171,6 +172,6 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
   process.exit(main());
 }

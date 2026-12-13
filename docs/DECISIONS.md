@@ -24574,7 +24574,7 @@ hundreds of measured rows a noted line barely moves the estimate.
 
 ## D705 — Migrate build, release, and drift scripts to Node.js (Wave 2)
 
-**Context:** After Wave 1B-2 (D701), all active CI and UI pipeline scripts ran on Node.js
+**Context:** After Wave 1B-2 (D702), all active CI and UI pipeline scripts ran on Node.js
 (except the documented `ci_swift_source_stamps.py` nanosecond exception from D696), while
 five self-contained build, release, and audio-drift scripts (`export-localizations.py`,
 `materialize-cloudkit-entitlements.py`, `release_notes.py`, `verify_release_appcast.py`,
@@ -24591,7 +24591,10 @@ materialization, validate Sparkle appcast XML and EdDSA signatures with a strict
 namespace-aware XML parser, update `scripts/make-app.sh`, `scripts/make-ui-host.sh`,
 `scripts/make-release.sh`, `Tests/PortavozKitTests/LocalizationTests.swift`,
 architecture contract tests, and tooling tests, and retire `Tests.Tooling.test_release_notes`
-from `scripts/check-legacy-tooling.sh` (63 → 62).
+from `scripts/check-legacy-tooling.sh` (63 → 62). The appcast and plist parsers fail closed
+on input expat rejects (a bare `&`, undefined entities, a late XML declaration, duplicate
+expanded attributes, unsupported markup), and each script finds its entry point through
+`scripts/entry_point.mjs`, so a symlinked path cannot skip `main` and exit 0.
 
 **Consequences:** Local app packaging (`make-app.sh`, `make-ui-host.sh`), release assembly
 (`make-release.sh`), localization export, CloudKit entitlements materialization, Sparkle

@@ -9,6 +9,8 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {isEntryPoint} from './entry_point.mjs';
+
 export const CATALOG_DIR = 'Resources/Localization/Portavoz';
 export const CATALOGS = Object.freeze({
   Localizable: posix.join(CATALOG_DIR, 'Localizable.xcstrings'),
@@ -43,8 +45,14 @@ export const INFO_PLIST_KEYS_BY_SOURCE = Object.freeze({
   ],
 });
 
+// Python sorts by code point; JavaScript's < compares UTF-16 code units.
 function compareCodePoint(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
+  const left = Array.from(a, ch => ch.codePointAt(0));
+  const right = Array.from(b, ch => ch.codePointAt(0));
+  for (let i = 0; i < Math.min(left.length, right.length); i += 1) {
+    if (left[i] !== right[i]) return left[i] - right[i];
+  }
+  return left.length - right.length;
 }
 
 export function escapeStringsValue(value) {
@@ -82,7 +90,7 @@ export function writeTable(table, catalogPath, destination, headerPath = catalog
     for (const key of sortedKeys) {
       const value = localizedValue(strings[key], locale, key);
       if (table === 'InfoPlist') {
-        const plistKeys = INFO_PLIST_KEYS_BY_SOURCE[key] ?? [];
+        const plistKeys = Object.hasOwn(INFO_PLIST_KEYS_BY_SOURCE, key) ? INFO_PLIST_KEYS_BY_SOURCE[key] : [];
         for (const plistKey of plistKeys) {
           items.push([plistKey, value]);
         }
@@ -111,6 +119,6 @@ export function main(argv = process.argv.slice(2), catalogs = CATALOGS) {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
   process.exit(main());
 }
