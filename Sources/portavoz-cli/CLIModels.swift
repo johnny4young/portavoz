@@ -58,6 +58,8 @@ enum ModelsCommand {
                         print("  all sha256 hashes match the pinned registry ✓")
                     }
                 }
+                // Scripts chain on the status, so a damaged store must not exit 0.
+                guard reports.allSatisfy(\.isComplete) else { return CLIExitStatus.failure }
             } catch {
                 return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }

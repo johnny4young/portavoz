@@ -44,6 +44,18 @@ final class CLIArgumentParsingTests: XCTestCase {
         XCTAssertFalse(pdf.gist)
     }
 
+    func testModelsVerifyFailsWhenArtifactsAreMissing() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-cli-models-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let status = await ModelsCommand.run(
+            ["verify", "--models-dir", directory.path], platform: CLIPlatformDependencies())
+
+        XCTAssertEqual(status, CLIExitStatus.failure)
+    }
+
     func testMeetingListDatesIgnoreTheUserCalendarAndLocale() {
         let formatter = MeetingsCommand.listingDateFormatter()
         XCTAssertEqual(formatter.locale.identifier, "en_US_POSIX")
