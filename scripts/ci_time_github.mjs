@@ -19,8 +19,9 @@ const STABLE_JOB_FIELDS = ['id', 'run_id', 'head_sha', 'run_attempt', 'name',
 // older runs still list it with the newer SHA. The association stays valid when the
 // run was built from that same branch of that same repository.
 export function pullRequestMatchesRun(pr, run, headSha) {
-  if (pr?.head?.sha === headSha) return true;
-  return typeof pr?.head?.ref === 'string' && pr.head.ref.length > 0 && pr.head.ref === run?.head_branch &&
+  if (!SHA.test(headSha) || !SHA.test(pr?.head?.sha)) return false;
+  if (pr.head.sha === headSha) return true;
+  return typeof pr.head.ref === 'string' && pr.head.ref.length > 0 && pr.head.ref === run?.head_branch &&
     positive(pr.head.repo?.id) && pr.head.repo.id === run?.head_repository?.id;
 }
 
@@ -65,8 +66,12 @@ export async function readExactRun(get, {repository, runId, headSha, prNumber = 
   if (!REPOSITORY.test(repository) || repository.includes('..') || !positive(runId) || !SHA.test(headSha) || (prNumber !== null && !positive(prNumber))) {
     throw new TypeError('Invalid repository, run ID, or head SHA');
   }
-  const associationIdentity = value => JSON.stringify(value.pull_requests.map(pr =>
-    [pr.number, pr.head.sha]).sort((a, b) => a[0] - b[0]));
+  const associationIdentity = value => JSON.stringify([
+    value.head_branch ?? null,
+    value.head_repository?.id ?? null,
+    value.pull_requests.map(pr =>
+      [pr.number, pr.head.sha, pr.head.ref ?? null, pr.head.repo?.id ?? null]).sort((a, b) => a[0] - b[0]),
+  ]);
   const root = `repos/${repository}/actions/runs/${runId}`;
   const run = await get(root);
   const valid = value => value?.id === runId && value.head_sha === headSha &&

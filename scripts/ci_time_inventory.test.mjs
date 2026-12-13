@@ -117,6 +117,10 @@ for (const [label, patch] of Object.entries({
     pull_requests: [{number: 9, head: {sha: b, ref: 'feat/y', repo: {id: 1}}}]},
   otherRepositoryPRHead: {head_branch: 'feat/x', head_repository: {id: 1},
     pull_requests: [{number: 9, head: {sha: b, ref: 'feat/x', repo: {id: 2}}}]},
+  missingPRHeadSha: {head_branch: 'feat/x', head_repository: {id: 1},
+    pull_requests: [{number: 9, head: {ref: 'feat/x', repo: {id: 1}}}]},
+  invalidPRHeadSha: {head_branch: 'feat/x', head_repository: {id: 1},
+    pull_requests: [{number: 9, head: {sha: 'bad', ref: 'feat/x', repo: {id: 1}}}]},
   duplicatePR: {pull_requests: [{number: 9, head: {sha: a}}, {number: 9, head: {sha: a}}]},
 })) test(`rejects malformed ${label} evidence`, async () => {
   await assert.rejects(collect(api([run(1, a, 1, patch)]).get), /mismatch|association/);

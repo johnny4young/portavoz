@@ -147,11 +147,36 @@ test('accepts a PR whose head moved past this run on the same branch, and only t
   const read = body => readExactRun(async path => path.endsWith('/actions/runs/7') || path.endsWith('/attempts/1')
     ? body : api()(path), identity);
   assert.equal((await read(moved('b'.repeat(40)))).prAssociation.status, 'verified');
-  for (const pr of [{number: 238, head: {sha: 'b'.repeat(40), ref: 'feat/y', repo: {id: 1}}},
-    {number: 238, head: {sha: 'b'.repeat(40), ref: 'feat/x', repo: {id: 2}}},
-    {number: 238, head: {sha: 'b'.repeat(40)}}]) {
-    await assert.rejects(read({...run, ...branch, pull_requests: [pr]}), /identity or state/);
+  // A fork PR whose head moved on the same fork repository is accepted too.
+  assert.equal((await read({...run, head_branch: 'feat/x', head_repository: {id: 2},
+    pull_requests: [{number: 238, head: {sha: 'b'.repeat(40), ref: 'feat/x', repo: {id: 2}}}]})).prAssociation.status, 'verified');
+  for (const patch of [
+    {...branch, pull_requests: [{number: 238, head: {sha: 'b'.repeat(40), ref: 'feat/y', repo: {id: 1}}}]},
+    {...branch, pull_requests: [{number: 238, head: {sha: 'b'.repeat(40), ref: 'feat/x', repo: {id: 2}}}]},
+    {...branch, pull_requests: [{number: 238, head: {sha: 'b'.repeat(40)}}]},
+    {...branch, pull_requests: [{number: 238, head: {ref: 'feat/x', repo: {id: 1}}}]},
+    {...branch, pull_requests: [{number: 238, head: {sha: 'not-a-sha', ref: 'feat/x', repo: {id: 1}}}]},
+    {head_branch: '', head_repository: {id: 1}, pull_requests: [{number: 238, head: {sha: 'b'.repeat(40), ref: '', repo: {id: 1}}}]},
+    {head_branch: 'feat/x', head_repository: null, pull_requests: [{number: 238, head: {sha: 'b'.repeat(40), ref: 'feat/x', repo: null}}]},
+    {...branch, pull_requests: [
+      {number: 238, head: {sha: 'b'.repeat(40), ref: 'feat/x', repo: {id: 1}}},
+      {number: 239, head: {sha: 'c'.repeat(40), ref: 'feat/y', repo: {id: 1}}},
+    ]},
+  ]) {
+    await assert.rejects(read({...run, ...patch}), /identity or state/);
   }
+  // Mutating the branch association between reads must fail collection.
+  let rootReads = 0;
+  const drifting = async path => {
+    if (path.endsWith('/actions/runs/7')) {
+      const ref = ++rootReads === 1 ? 'feat/x' : 'feat/y';
+      return {...run, head_branch: ref, head_repository: {id: 1},
+        pull_requests: [{number: 238, head: {sha: 'b'.repeat(40), ref, repo: {id: 1}}}]};
+    }
+    if (path.endsWith('/attempts/1')) return moved('b'.repeat(40));
+    return api()(path);
+  };
+  await assert.rejects(readExactRun(drifting, identity), /changed during collection/);
 });
 
 const gateEnv = ['env:', '  EVENT_NAME: pull_request', '  SCOPE_RESULT: success', '  IOS_REQUIRED: false',
