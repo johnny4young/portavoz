@@ -3,6 +3,7 @@ import PortavozCore
 import StorageKit
 import XCTest
 
+@testable import PortavozTestSupport
 @testable import portavoz_app
 
 @MainActor
@@ -15,11 +16,9 @@ final class MarkdownVaultAutoSyncModelTests: XCTestCase {
                 startedAt: Date(timeIntervalSince1970: TimeInterval(index * 100)),
                 lifecycleState: .ready))
         }
-        let suiteName = "MarkdownVaultAutoSyncModelTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = makeIsolatedDefaults().defaults
         let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(suiteName, isDirectory: true)
+            .appendingPathComponent("MarkdownVaultAutoSyncModelTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
 
