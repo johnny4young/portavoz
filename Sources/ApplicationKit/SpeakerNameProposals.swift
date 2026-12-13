@@ -199,21 +199,18 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
             $0.speakerID == request.speakerID && $0.state == .applied
         }) else { throw ResolveAutomaticSpeakerNameError.nothingToUndo }
         let longerNames = await longerNames(containing: pending, in: detail)
-        if detail.summary != nil, !longerNames.isEmpty, let regeneration {
-            _ = try await clear(request, summaryRewrite: nil)
-            do {
-                if try await regeneration.requeueSummary(for: request.meetingID) { return .regenerating }
-                // Nothing can write it again: carry the label into the text instead.
-                let version = try await ApplySpeakerRenameToSummary(store: summaries).execute(
-                    meetingID: request.meetingID, from: pending.name, to: pending.speakerLabel,
-                    sparing: longerNames)
-                return version.map { .updated(version: $0) } ?? .unchanged
-            } catch {
-                return .failed
-            }
-        }
         let version = try await clear(request) { draft, applied in
-            SummarySpeakerRename.renamed(draft, from: applied.name, to: applied.speakerLabel, sparing: longerNames)
+            SummarySpeakerRename.renamed(
+                draft, from: applied.name, to: applied.speakerLabel, sparing: longerNames)
+        }
+        if version != nil, !longerNames.isEmpty, let regeneration {
+            // The sparing rewrite already removed standalone occurrences atomically
+            // with the cast update; still requeue a fresh summary to polish wording
+            // around the longer name, without leaving the undone name behind if
+            // requeueing throws, the app quits, or the job fails to publish.
+            if (try? await regeneration.requeueSummary(for: request.meetingID)) == true {
+                return .regenerating
+            }
         }
         return version.map { .updated(version: $0) } ?? .unchanged
     }

@@ -81,7 +81,11 @@ public enum SummarySpeakerRename {
         guard tokens.count > 1 else { return [] }
         let joined = (0..<(tokens.count - 1)).map { index in
             let between = text[tokens[index].range.upperBound..<tokens[index + 1].range.lowerBound]
-            return !between.isEmpty && between.allSatisfy { $0.isWhitespace || $0 == "\u{00A0}" || $0 == "-" }
+            guard !between.isEmpty else { return false }
+            if between == "-" || between == "'" || between == "\u{2019}" {
+                return true
+            }
+            return between.allSatisfy { ($0.isWhitespace && !$0.isNewline) || $0 == "\u{00A0}" }
         }
         var ranges: [NSRange] = []
         for target in spared where target.count <= tokens.count {

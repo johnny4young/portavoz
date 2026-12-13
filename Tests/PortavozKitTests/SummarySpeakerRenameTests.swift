@@ -89,4 +89,18 @@ final class SummarySpeakerRenameTests: XCTestCase {
         let open = try await store.openActionItems()
         XCTAssertTrue(open.isEmpty)
     }
+
+    func testSparingDoesNotBridgeAcrossNewlinesOrBulletsAndPreservesApostropheNames() throws {
+        let bulleted = draft(markdown: "- Asked Ana\n- María will follow up\n- Ana María reviewed the plan")
+        let renamedBulleted = try XCTUnwrap(
+            SummarySpeakerRename.renamed(bulleted, from: "Ana", to: "S1", sparing: ["Ana María"]))
+        XCTAssertEqual(
+            renamedBulleted.markdown,
+            "- Asked S1\n- María will follow up\n- Ana María reviewed the plan")
+
+        let apostrophe = draft(markdown: "O'Connor and Connor agreed.")
+        let renamedApostrophe = try XCTUnwrap(
+            SummarySpeakerRename.renamed(apostrophe, from: "Connor", to: "S1", sparing: ["O'Connor"]))
+        XCTAssertEqual(renamedApostrophe.markdown, "O'Connor and S1 agreed.")
+    }
 }
