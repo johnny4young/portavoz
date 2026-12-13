@@ -394,7 +394,9 @@ cannot establish a p95. Synthetic validation runs with
 The existing Python collector remains unchanged. Canonical hygiene additionally
 runs the Node diagnostic and hygiene regression suites, using the newest
 patch of the `.nvmrc` LTS line in hosted CI. A failing diagnostic test stops hygiene;
-no existing check or threshold is removed.
+no existing check or threshold is removed. The website deploy (`pages.yml`)
+runs wrangler on the same `.nvmrc` line, and the cask bump (`update-cask.yml`)
+fails without pushing when the tap's README sync fails.
 
 ### Compatible Swift build reuse, not test-result reuse (D557, D596, D618)
 
@@ -542,9 +544,10 @@ CI, `make test-ui-release` and candidate automation select the `en` locale,
 and the physical VoiceOver/Voice Control cells run English only. Spanish is a
 unit-test property of the string catalogs in `LocalizationTests`: every key
 has a translated, non-empty Spanish value with the same placeholders, every
-visible SwiftUI/AppKit literal (single words included) is cataloged, Spanish
-equals English only for an explicit list of untranslatable terms, and no key
-is stale. `SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch`
+visible SwiftUI/AppKit literal (single words and interpolated prose included)
+is cataloged, Spanish equals English only for an explicit list of
+untranslatable terms, no key is stale, and every key is used by some Swift
+source. `SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch`
 still switches the running app to Spanish inside the English run.
 `make test-ui-es` remains a manual pass that no gate requires. Earlier
 bilingual receipts below are history.
@@ -576,7 +579,7 @@ late build runs the canaries alone and never cuts one. When even they cannot end
 14-minute timeout (`UI_JOB_CEILING_MINUTES`, D641) less teardown, the fit fails with a
 `ui-late-build` error instead of letting the timeout kill a test; a manual `full_ui` run passes its
 90 minutes. Canaries over a nominal 300 seconds fail the selection, and `--budget` dry-runs that figure. `docs/evidence/ui-test-hosted-seconds.json` comes from
-`scripts/ui_test_hosted_seconds.mjs` over nightly logs; a case without one counts at its ceiling. `scripts/ui_host.mjs` makes this lane
+`scripts/ui_test_hosted_seconds.mjs` over nightly logs, which exits 65 instead of writing an empty map when the logs hold no cases; a case without one counts at its ceiling. `scripts/ui_host.mjs` makes this lane
 capture screenshots instead of video (D625); nightly and local project runs keep their video. A local `make test-ui-changed`
 does not cut. `testCleanStopReachesAReadyMeetingWithItsTranscriptAndPlayer` proves a
 clean Stop through the production Stop and post-capture adapters, with a disposable
@@ -7598,7 +7601,7 @@ owner in 15.222/14.612 seconds for English/Spanish. First replacement-head
 hosted authority remains required.
 
 **Real recording fragments.** `make test-ui-real-audio` drives the player
-journeys (skip, only-my-voice, clip export, evidence seek) against a scratch
+journeys (evidence seek and clear-mix playback) against a scratch
 COPY of a real recording: point `PORTAVOZ_TEST_AUDIO_ROOT` at a folder shaped
 `Audio/<uuid>/…` and the seeded meeting adopts that audio instead of the
 synthetic two-tone clip. The target refuses paths that look like the release
@@ -9203,35 +9206,6 @@ GitHub evaluated. Required scope, selector semantics, continue-on-error policy,
 executed/deferred receipts, cache, ordinary cohort and p95 remain unverified.
 Historical source bytes are evidence for that next review, not permission to
 execute them or replace missing timings.
-
-### Compact UI receipt reconciliation
-
-`scripts/ci_time_receipts.mjs` exports pure `bindUIArtifact` and
-`reconcileUIReceipts` helpers. The former binds supplied artifact metadata to
-the base and head repository IDs, run ID, head SHA, UI origin attempt and computed archive
-SHA-256. Expired, oversized or mismatched artifacts are rejected. Callers own
-independent API retrieval, bounded archive reading and freshness checks. A UI
-artifact from a fork requires its independently supplied head repository ID;
-the helper does not assume that it equals the base repository. A UI
-job carried from an earlier attempt must retain that origin; the gate's later
-attempt does not relabel its receipt.
-
-The latter checks the four English compact records against one head/attempt,
-maps exact method selectors to runtime identifiers, rejects duplicates and
-requires lane/runtime agreement on case identities, results and durations.
-Equal counts with different selected methods cannot establish coverage.
-Missing selected cases must be named exactly in `notExecuted`; partial, empty,
-failed and evidence-failure execution never becomes a functional acceptance.
-Reported runtime-budget drift remains distinct from functional case results.
-
-An optional pre-fit list must equal selected plus budget-cut methods. An
-optional catalogue must contain every selected/cut method and its complement
-must match the declared deferred count. Budget cuts are only a subset of all
-deferrals. Without a catalogue, deferred names stay null. These comparisons
-validate supplied lists, not historical selector/catalogue provenance or
-nightly discharge. The helper does not validate the full runtime budget or
-adjustment contract and does not replace the hosted gate. Required jobs,
-ordinary cohort, controlled cold samples and p95 acceptance remain unknown.
 
 ### Nightly compact evidence retention
 
