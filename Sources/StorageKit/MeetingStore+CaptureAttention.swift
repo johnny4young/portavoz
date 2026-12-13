@@ -36,6 +36,9 @@ extension MeetingStore {
             if record.lifecycleState == MeetingLifecycleState.recording.rawValue {
                 let recoveredEnd = max(endedAt ?? record.startedAt, record.startedAt)
                 record.endedAt = record.endedAt ?? recoveredEnd
+                try db.execute(
+                    sql: "DELETE FROM liveRecordingCaption WHERE meetingID = ?",
+                    arguments: [key])
             }
             let reportData = try captureReport.map(MeetingRecord.encodeCaptureReport)
             let alreadyMarked =

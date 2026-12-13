@@ -670,8 +670,11 @@ final class MeetingDetailUITests: PortavozUITestCase {
         let pillShowsMarta = { "\(pill.label) \(pill.value as? String ?? "")".contains("Marta") }
 
         let chip = app.control(withIdentifier: "detail-voice-auto-S1")
+        // The chip sits in the margin beside its line, and the transcript is one
+        // lazy stack (D697), so it exists only once the transcript is in view.
+        XCTAssertTrue(app.revealMeetingDetailSection(.transcript))
         XCTAssertTrue(chip.waitForExistenceFast(timeout: 20), "a name applied after capture offers its Undo")
-        XCTAssertTrue(app.revealMeetingDetailSection(.transcript) && chip.revealVertically(
+        XCTAssertTrue(chip.revealVertically(
             in: app.control(withIdentifier: "detail-page-scroll"), maxScrolls: 12, maximumStep: 600))
         attachScreenshot(of: app, named: "pr-margin-voice-match")
         XCTAssertTrue(waitForUITestCondition(timeout: 10, pillShowsMarta), "the cast shows the recognized name")

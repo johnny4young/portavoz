@@ -254,6 +254,7 @@ final class RecordingController {
     /// finished turn, and the receipt of the last speculative detection.
     var turnEndpointTask: Task<Void, Never>?
     var speculativeTurnMark: SpeculativeTurnMark?
+    @ObservationIgnored var liveWindowSync = RecordingLiveWindowSyncState()
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -297,6 +298,7 @@ final class RecordingController {
         recordingShell = nil
         reservedAssets = []
         failureContext = nil
+        cancelLiveWindowSync(clearingStore: false)
     }
 
     /// Enters the application-owned recording-start workflow. Concrete audio
@@ -443,6 +445,7 @@ final class RecordingController {
             phase = .recording
             activateCompanionDetectionAfterRecordingStart()
             startRollingSummaryIfAvailable()
+            scheduleLiveWindowSyncIfNeeded(immediate: true)
         case .preparationFailed(let failure):
             diarizerFeed.finish()
             levelRelay?.cancel()
@@ -572,14 +575,14 @@ final class RecordingController {
             break
         }
     }
+}
 
+extension RecordingController {
     private var isFailed: Bool {
         if case .failed = phase { return true }
         return false
     }
-}
 
-extension RecordingController {
     private func presentStartFailure(_ failure: StartRecordingFailure) {
         let message: String
         let recovery: RecordingFailureRecovery
@@ -667,6 +670,7 @@ extension RecordingController {
         detectClosedRow()
         armTurnEndpointDeadline()
         liveTranslationWakeHub.signal()
+        scheduleLiveWindowSyncIfNeeded()
     }
 
     /// Keeps live translation, rolling summary, and live speaker labels aligned
@@ -725,6 +729,7 @@ extension RecordingController {
         cancelCompanionGeneration()
         turnEndpointTask?.cancel()
         turnEndpointTask = nil
+        cancelLiveWindowSync(clearingStore: true)
         phase = .processing(L10n.text("Closing the recording…"))
 
         let capture = await session.stop()
@@ -1360,6 +1365,7 @@ extension RecordingController {
         liveSpeakerLabels = result.labels
         requestLiveSummaryRefresh()
         liveTranslationWakeHub.signal()
+        scheduleLiveWindowSyncIfNeeded()
     }
 }
 

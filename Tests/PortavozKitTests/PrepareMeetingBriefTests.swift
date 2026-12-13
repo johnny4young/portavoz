@@ -43,6 +43,51 @@ final class PrepareMeetingBriefTests: XCTestCase {
         XCTAssertEqual(brief.whatToKnow[0].meetingID, relatedID)
     }
 
+    func testIncludesExportedFollowUpsAndDecodesLegacyBriefWithoutFollowUpsField() async throws {
+        let meetingID = MeetingID()
+        let commitmentID = CommitmentID()
+        let followUp = MeetingBrief.ExportedFollowUp(
+            commitmentID: commitmentID,
+            title: "Ship telemetry guard",
+            isDoneLocally: false,
+            dueAt: event.startDate.addingTimeInterval(-3_600),
+            isOverdue: true,
+            ownerName: "Ana",
+            sourceMeetingID: meetingID,
+            sourceMeetingTitle: "Budget",
+            evidenceTimestamp: 95,
+            provider: .github,
+            externalRef: "acme/app#42",
+            issueURL: try XCTUnwrap(URL(string: "https://github.com/acme/app/issues/42")),
+            remoteState: .closed,
+            remoteStateCheckedAt: event.startDate.addingTimeInterval(-600))
+
+        let useCase = PrepareMeetingBrief(
+            ask: AskMeetings(
+                retrieval: BriefRetrievalFake(scenario: .citations([
+                    citation(meetingID, title: "Budget", text: "Ana approved the budget rollout")
+                ])),
+                answering: BriefAnsweringFake()),
+            library: BriefLibraryFake(
+                summaries: [meetingID: "# Summary\nShip Friday."],
+                items: [],
+                exportedFollowUps: [followUp]),
+            synthesizer: BriefSynthesizerFake(points: []),
+            sources: BriefSourceRecorderFake(occurrence: nil))
+
+        let brief = try await useCase(event)
+        XCTAssertEqual(brief.exportedFollowUps, [followUp])
+
+        // Legacy persisted JSON without `exportedFollowUps` decodes cleanly with an empty array.
+        let encoded = try JSONEncoder().encode(brief)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        json.removeValue(forKey: "exportedFollowUps")
+        let legacyData = try JSONSerialization.data(withJSONObject: json)
+        let decoded = try JSONDecoder().decode(MeetingBrief.self, from: legacyData)
+        XCTAssertTrue(decoded.exportedFollowUps.isEmpty)
+        XCTAssertEqual(decoded.related, brief.related)
+    }
+
     func testWeakEvidenceAndMissingSummaryProduceAnEmptyBrief() async throws {
         let weakID = MeetingID()
         let strongWithoutSummary = MeetingID()
@@ -296,6 +341,7 @@ private struct BriefAnsweringFake: AskMeetingAnswering {
 private struct BriefLibraryFake: MeetingBriefLibraryReading {
     let summaries: [MeetingID: String]
     let items: [MeetingBrief.OpenItem]
+    var exportedFollowUps: [MeetingBrief.ExportedFollowUp] = []
     var failItems = false
 
     func meetingBriefSummaryMarkdowns(
@@ -307,6 +353,16 @@ private struct BriefLibraryFake: MeetingBriefLibraryReading {
     func openMeetingBriefItems(limit: Int) async throws -> [MeetingBrief.OpenItem] {
         if failItems { throw BriefFakeError.expected }
         return Array(items.prefix(limit))
+    }
+
+    func exportedFollowUpsForMeetingBrief(
+        attendees: [String],
+        relatedMeetingIDs: [MeetingID],
+        before date: Date,
+        limit: Int
+    ) async throws -> [MeetingBrief.ExportedFollowUp] {
+        if failItems { throw BriefFakeError.expected }
+        return Array(exportedFollowUps.prefix(limit))
     }
 }
 

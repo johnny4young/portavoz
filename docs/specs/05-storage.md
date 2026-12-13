@@ -202,7 +202,7 @@ hidden stage. A main-file or WAL size/modification change across the private
 copy also fails closed rather than publishing a mixed point in time. The source is never opened through `MeetingStore`, so no
 migration/configuration write can occur, and it is never renamed or deleted.
 
-### Schema (`v1`–`v68` migrations registered in `Sources/StorageKit/Schema.swift`)
+### Schema (`v1`–`v70` migrations registered in `Sources/StorageKit/Schema.swift`)
 
 Singular camelCase tables, 1:1 with Codable records:
 
@@ -218,6 +218,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `summary` | id, meetingID, recipeID, language, markdown, **version** (UNIQUE meetingID+recipeID+version — immutable snapshots), **fingerprint** (v4, D25 — language-independent material identity; NULL in old snapshots = never match), generationRunID? (v6) |
 | `actionItem` | id, summaryID (FK CASCADE), meetingID, text, ownerSpeakerID?, isDone (the MUTABLE exception), tombstone |
 | `contextItem` (v3) | id, meetingID (FK CASCADE), kind (note/link/codeSnippet/file), content, timestamp (seconds from start), tombstone — user notes (D28) |
+| `mcpLiveWindowPolicy` / `liveRecordingCaption` (v70) | singleton local-only opt-in policy (`id = 1`, `allowLiveRecordingRead` defaulting OFF) and bounded ephemeral live caption mirror (FK CASCADE on `meeting`, cleared on opt-out and recording stop) |
 | `contextItemSearch` (v45) | FTS5 external-content projection over `contextItem.content`, synchronized by insert/update/delete triggers; product note search joins the live source and owner, structurally admits only raw `kind = note` rows, and never indexes `enhancedNote` (D389) |
 | `companionCard` (v5) | id, meetingID (FK CASCADE), question, answer, kind, source, directed, askedAt, generationRunID? (v6), createdAt/updatedAt/deletedAt — reviewable Apuntador snapshot (D26) |
 | `audioAsset` (v6) | id, meetingID, channel, role, unique relativePath, optional finalized media metadata/checksum/levels, healthStatus, sourceAssetID lineage, createdAt/updatedAt/supersededAt/deletedAt |
@@ -253,6 +254,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `speakerNamingPending` (v68) | meetingID primary key FK cascade; transcriptRevision (>= 0), deferrals (>= 0, passes the resource governor held back), createdAt. Written in the transaction that publishes a diarization and deleted when its naming pass finishes, so a pass lost to a quit is resumed and a meeting without one is never named automatically |
 | `summaryNameReadmission` (v68) | meetingID primary key FK cascade; readmissions (>= 0), updatedAt. How many summaries a meeting got back because its speakers' names changed, capped by `MeetingStore.maxSummaryNameReadmissions` |
 | `speakerNameDeclined` (v68) | meetingID FK cascade, nameKey (folded name), primary key meeting + nameKey; name, source, declinedAt. Names undone or dismissed in a meeting, whichever speaker carried them |
+| `exportedIssueLink` (v69) | id primary key, meetingID FK cascade (indexed), actionItemID (indexed), commitmentID FK setNull (indexed), provider (`github`, `linear`), externalRef, issueURL (`https://...`), remoteState (`open`, `closed`, `completed`, `canceled`, `unknown`), remoteStateCheckedAt (nullable), exportedAt, updatedAt; UNIQUE `(actionItemID, provider, issueURL)` with upsert preserving cached remote state. `v69` also expands `dataEgressEvent` CHECK constraints for `check-github-issue-status` / `check-linear-issue-status` receipts |
 | `transcriptStructuralSearchRow` (v38) | resultID (TEXT PK), indexed meetingID/correctionID FK cascade, baseTranscriptRevision, checked split/merge kind, non-empty text, optional language, start/end time, updatedAt, optional embedding BLOB and embeddingFingerprint; disposable current structural retrieval units keyed by split-part UUID or merge-correction UUID (D334) |
 | `transcriptStructuralSearchSource` (v38) | resultID (FK cascade), ordered accepted segmentID (indexed FK cascade), composite PK and unique result+source; exact immutable provenance for each structural retrieval unit |
 | `transcriptStructuralSearch` (v38) | FTS5 external-content over transcriptStructuralSearchRow.text, synchronized by GRDB triggers |
@@ -1608,7 +1610,7 @@ selection, ordering, tombstone scope, and strict decoding therefore remain
 identical. The app maps these StorageKit edge values into storage-independent
 ApplicationKit review updates.
 
-File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v68 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
+File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v70 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
 added no migration; 3H adds only the schema-v7 receipt tables, while 3I adds no
 schema and leaves all existing rows and query behavior unchanged.
 

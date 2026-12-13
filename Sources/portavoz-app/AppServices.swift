@@ -160,6 +160,9 @@ final class AppServices {
     let libraryMarkdownBackup: LibraryMarkdownBackupModel
     /// Opt-in background Markdown vault sync for Obsidian / Logseq folders.
     let markdownVaultAutoSync: MarkdownVaultAutoSyncModel
+    /// Opt-in local MCP live recording window policy and caption mirror.
+    @ObservationIgnored let mcpLiveWindow: ManageMCPLiveWindow
+    let mcpLiveWindowModel: MCPLiveWindowModel
     /// Process-scoped opt-in CloudKit policy and wakeup owner. The XCUITest
     /// composition is an explicit in-memory fake and production construction
     /// remains CKContainer-free until prior consent or Enable.
@@ -397,6 +400,12 @@ final class AppServices {
         markdownVaultAutoSync = MarkdownVaultAutoSyncModel(
             store: store,
             usesTemporaryStore: usesTemporaryStore)
+        let mcpLiveWindow = ManageMCPLiveWindow.local(store: store)
+        self.mcpLiveWindow = mcpLiveWindow
+        let recordingController = recording
+        mcpLiveWindowModel = MCPLiveWindowModel(manage: mcpLiveWindow) { enabled in
+            recordingController.setMCPLiveWindowEnabled(enabled)
+        }
         spotlightIndexer = SpotlightIndexer(
             store: store,
             enabled: !usesTemporaryStore && SpotlightIndexer.indexingAvailable,
@@ -407,6 +416,7 @@ final class AppServices {
                     retryAt: retryAt)
             })
         installSelectedAskResolver(on: selectedAskAnswering)
+        Task { @MainActor [weak self] in await self?.mcpLiveWindowModel.refresh() }
         scheduleInitialReadinessRefresh(arguments: arguments)
     }
 

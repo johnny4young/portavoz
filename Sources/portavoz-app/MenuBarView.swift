@@ -58,6 +58,7 @@ struct MenuBarContent: View {
                 MenuBarPreparedBriefSheet(
                     brief: brief,
                     openMeeting: openPreparedMeeting,
+                    openMeetingMoment: openPreparedMeetingMoment,
                     record: { recordPreparedBrief(brief) },
                     dismiss: model.closePreparedBrief)
             }
@@ -283,8 +284,18 @@ struct MenuBarContent: View {
     }
 
     private func openPreparedMeeting(_ meetingID: MeetingID) {
+        openPreparedMeetingMoment(meetingID, at: nil)
+    }
+
+    private func openPreparedMeetingMoment(
+        _ meetingID: MeetingID,
+        at timestamp: TimeInterval?
+    ) {
         model.closePreparedBrief()
         openMainWindow()
+        if let timestamp {
+            services.requestMeetingSeek(meetingID: meetingID, timestamp: timestamp)
+        }
         services.pendingRoute = .meeting(meetingID)
     }
 

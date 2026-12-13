@@ -113,12 +113,20 @@ final class MeetingMarginNotesUITests: PortavozUITestCase {
         XCTAssertTrue(notes.descendants(matching: .any)["detail-enhance-notes"].exists)
         XCTAssertFalse(notes.staticTexts["revisar budget Q3"].exists, "an anchored note shows in one place")
 
+        // The transcript is one lazy stack (D697): a card beside a line exists
+        // only once that line nears the viewport, so reveal the transcript first.
+        let page = app.control(withIdentifier: "detail-page-scroll")
+        XCTAssertTrue(app.revealMeetingDetailSection(.transcript))
         let noteCard = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'margin-note-'")).firstMatch
         XCTAssertTrue(noteCard.waitForExistenceFast(timeout: 5), "your note becomes a card anchored to its time")
+        XCTAssertTrue(noteCard.revealVertically(in: page, maxScrolls: 12, maximumStep: 600))
         XCTAssertTrue(noteCard.staticTexts["revisar budget Q3"].exists)
         XCTAssertEqual(noteCard.frame.minX, rail.frame.minX, accuracy: 4, "the note card sits in the margin column")
+        attachScreenshot(of: app, named: "pr-margin-tabs-note")
 
+        XCTAssertTrue(app.revealMeetingDetailSection(.summary))
+        XCTAssertTrue(rail.buttons["detail-rail-tab-apuntador"].waitForHittable(timeout: 5))
         rail.buttons["detail-rail-tab-apuntador"].click()
         XCTAssertTrue(
             rail.descendants(matching: .any)["apuntador-card-6"].waitForExistenceFast(timeout: 5),
@@ -127,11 +135,6 @@ final class MeetingMarginNotesUITests: PortavozUITestCase {
         XCTAssertTrue(
             rail.descendants(matching: .any)["detail-rail-empty-people"].waitForExistenceFast(timeout: 5),
             "with every voice named, People has nothing to confirm")
-
-        XCTAssertTrue(app.revealMeetingDetailSection(.transcript))
-        XCTAssertTrue(noteCard.revealVertically(
-            in: app.control(withIdentifier: "detail-page-scroll"), maxScrolls: 12, maximumStep: 600))
-        attachScreenshot(of: app, named: "pr-margin-tabs-note")
     }
 
     @MainActor

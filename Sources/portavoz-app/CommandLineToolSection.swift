@@ -3,6 +3,7 @@ import SwiftUI
 /// Settings › Automations: put the bundled `portavoz-cli` on the shell path
 /// and copy what Claude Code or another MCP client needs to reach this Mac.
 struct CommandLineToolSection: View {
+    @Environment(AppServices.self) private var services
     @State private var model = CommandLineToolModel.forCurrentLaunch()
     @State private var confirmingInstall = false
     @State private var copied: String?
@@ -13,7 +14,10 @@ struct CommandLineToolSection: View {
             Text(L10n.text(Self.explanationKey))
                 .font(.caption)
                 .foregroundStyle(.ink3)
-                .task { await model.refreshAsync() }
+                .task {
+                    await model.refreshAsync()
+                    await services.mcpLiveWindowModel.refresh()
+                }
             if model.toolAvailable {
                 installRow
                 commandRows
@@ -27,6 +31,33 @@ struct CommandLineToolSection: View {
                     .cautionText()
                     .accessibilityIdentifier("settings-cli-error")
             }
+            liveWindowRow
+        }
+    }
+
+    @ViewBuilder private var liveWindowRow: some View {
+        let liveWindow = services.mcpLiveWindowModel
+        Toggle(
+            "Allow MCP clients to read active recording",
+            isOn: Binding(
+                get: { liveWindow.isEnabled },
+                set: { enabled in
+                    Task { @MainActor in
+                        await liveWindow.setEnabled(enabled)
+                    }
+                })
+        )
+        .disabled(liveWindow.isUpdating)
+        .accessibilityIdentifier("settings-mcp-live-window-toggle")
+        Text(L10n.text(Self.liveWindowExplanationKey))
+            .font(.caption)
+            .foregroundStyle(.ink3)
+            .accessibilityIdentifier("settings-mcp-live-window-help")
+        if let failure = liveWindow.failure {
+            Text(failure)
+                .font(.caption)
+                .cautionText()
+                .accessibilityIdentifier("settings-mcp-live-window-error")
         }
     }
 
@@ -90,6 +121,9 @@ struct CommandLineToolSection: View {
 
     private static let explanationKey = "Local AI tools such as Claude Code can read your meetings "
         + "through Portavoz's MCP server. It runs only on this Mac."
+    private static let liveWindowExplanationKey = "Off by default. Lets local MCP clients read up to "
+        + "the last 30 minutes of unrefined captions and markers while a recording is active. "
+        + "Everything stays on this Mac."
     private static let confirmationKey = "Portavoz will create a link at ~/.local/bin/portavoz-cli "
         + "to the tool inside this app. Your shell settings aren't changed."
 
