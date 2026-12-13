@@ -321,15 +321,9 @@ private enum CommitmentRadarBenchmark {
         store: MeetingStore,
         query: CommitmentRadarQuery
     ) async throws -> Int {
-        let counter = CommitmentRadarBenchmarkStatementCounter()
-        try await store.database.write { database in
-            database.trace(options: .statement) { counter.record($0) }
-        }
-        _ = try await store.commitmentRadar(query)
-        try await store.database.write { database in
-            database.trace(options: [])
-        }
-        return counter.readStatementCount
+        try await SQLReadStatementCounter.measure(store.database) {
+            try await store.commitmentRadar(query)
+        }.readStatements
     }
 
     private static func milliseconds(since start: ContinuousClock.Instant) -> Double {
@@ -354,22 +348,6 @@ private enum CommitmentRadarBenchmark {
 #else
         "release"
 #endif
-    }
-}
-
-private final class CommitmentRadarBenchmarkStatementCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var statements = 0
-
-    var readStatementCount: Int {
-        lock.withLock { statements }
-    }
-
-    func record(_ event: Database.TraceEvent) {
-        guard case .statement(let statement) = event else { return }
-        let sql = statement.sql.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard sql.hasPrefix("SELECT") || sql.hasPrefix("WITH") else { return }
-        lock.withLock { statements += 1 }
     }
 }
 
