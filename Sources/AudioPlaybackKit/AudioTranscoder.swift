@@ -108,7 +108,8 @@ public enum AudioTranscoder {
     }
 
     /// The original is deleted after this check, so a readable but truncated
-    /// export must fail it: durations agree within encoder padding.
+    /// export must fail it. Encoder padding is a few AAC frames whatever the
+    /// length, so the tolerance is fixed rather than a share of the duration.
     private static func verifyAudio(at output: URL, matching source: URL) throws {
         let values = try output.resourceValues(forKeys: [.fileSizeKey])
         guard let fileSize = values.fileSize, fileSize > 0 else {
@@ -118,7 +119,7 @@ public enum AudioTranscoder {
             throw TranscodeError.exportFailed("output is not readable audio")
         }
         guard let sourceDuration = AudioFileDuration.seconds(of: source),
-              abs(outputDuration - sourceDuration) <= max(0.5, 0.01 * sourceDuration)
+              abs(outputDuration - sourceDuration) <= 0.5
         else {
             throw TranscodeError.exportFailed("output duration does not match the original")
         }

@@ -416,6 +416,24 @@ final class AudioTranscoderTests: XCTestCase {
             atPath: directory.appendingPathComponent("system.m4a").path))
     }
 
+    func testLongRecordingMissingItsLastSecondFailsVerification() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tc-long-truncated-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("system.wav")
+        try Self.writeWAV(to: source, seconds: 100)
+
+        do {
+            _ = try await AudioTranscoder.toAAC(
+                sources: [source],
+                encoder: { _, output in try Self.writeWAV(to: output, seconds: 99.2) })
+            XCTFail("losing the tail of a long recording must not replace the original")
+        } catch AudioTranscoder.TranscodeError.exportFailed {}
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+    }
+
     func testTotalBytesReflectsDeletionWhenTheSameURLIsReused() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("tc-size-\(UUID().uuidString).raw")
