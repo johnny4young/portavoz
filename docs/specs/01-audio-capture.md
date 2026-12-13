@@ -211,7 +211,10 @@ children, the use case first marks it with canonical
 `capture.publication.failed`, then installs only the validated asset evidence in
 the same launch pass. StorageKit derives `ready` when that existing transcript
 and the complete published assets satisfy the aggregate invariant; a second
-restart is not part of the recovery protocol (D127).
+restart is not part of the recovery protocol (D127). A `needsAttention`
+`capture.*` meeting that already holds transcript segments and no pending
+asset skips capture-shell recovery and goes to lifecycle reconciliation, so
+launch no longer re-labels it or forces a Library refresh every time.
 
 `ApplicationKit.StopRecording` installs `captured`, finalized/missing assets,
 provisional live cast/transcript, notes, Apuntador cards with optional
@@ -286,7 +289,7 @@ capture types or enumerate devices directly.
      not be used to dismiss call-coexistence failures.
 2. ~~Crash safety~~ — **RESOLVED**: CAF container verified against kill -9 (above).
 3. **No "room" channel** yet (iPhone as a room mic through Continuity — planned, PRODUCT).
-4. PCM = ~126 MB per channel per 22 min (CAF, same bitrate as WAV); **AAC transcode resolved in M11/D112** through the ApplicationKit "Comprimir audio" workflow. It verifies every channel before removing any raw original and fails closed when a canonical output already exists.
+4. PCM = ~126 MB per channel per 22 min (CAF, same bitrate as WAV); **AAC transcode resolved in M11/D112** through the ApplicationKit "Comprimir audio" workflow. It verifies every channel, including that its duration matches the raw original within encoder padding, before removing any raw original and fails closed when a canonical output already exists.
 
 ## Durable post-capture handoff (D43)
 
