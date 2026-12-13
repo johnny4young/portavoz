@@ -21,6 +21,10 @@ final class ModelsOnThisMacUITests: PortavozUITestCase {
         XCTAssertTrue(row.revealVertically(in: form, maxScrolls: 24, maximumStep: 240))
         attachScreenshot(of: app, named: "pr-models-on-this-mac")
 
+        let creditSource = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH 'settings-model-credit-' AND identifier ENDSWITH '-source'")).firstMatch
+        XCTAssertTrue(creditSource.waitForExistenceFast(timeout: 5), "each model credit links its source")
+
         // The bundled display typeface is credited at the end of the same pane.
         let typeface = app.control(withIdentifier: "settings-typeface-credit")
         XCTAssertTrue(typeface.waitForExistenceFast(timeout: 5))

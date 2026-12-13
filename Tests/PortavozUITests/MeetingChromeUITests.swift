@@ -56,6 +56,16 @@ final class MeetingChromeUITests: PortavozUITestCase {
         XCTAssertLessThan(crumb.frame.maxX, actions.frame.minX, "the breadcrumb never runs under the actions")
         attachScreenshot(of: app, named: "pr-meeting-chrome-dark")
 
+        app.control(withIdentifier: "detail-more-menu").click()
+        let rename = app.menuItems["detail-rename"]
+        XCTAssertTrue(rename.waitForExistenceFast(timeout: 5))
+        rename.click()
+        let renameField = app.control(withIdentifier: "rename-meeting-field")
+        XCTAssertTrue(renameField.waitForExistenceFast(timeout: 5), "Rename opens its sheet")
+        XCTAssertTrue(app.control(withIdentifier: "rename-meeting-save").exists)
+        app.control(withIdentifier: "rename-meeting-cancel").click()
+        XCTAssertTrue(renameField.waitForDisappearance(timeout: 5), "Cancel leaves the title as it was")
+
         let origin = app.buttons["detail-breadcrumb-origin"]
         XCTAssertTrue(origin.waitForStableFrame(timeout: 5))
         origin.click()

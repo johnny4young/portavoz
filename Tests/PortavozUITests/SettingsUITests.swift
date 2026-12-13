@@ -461,6 +461,9 @@ final class SettingsUITests: PortavozUITestCase {
         for identifier in ["settings-byok-model", "settings-byok-key", "settings-byok-save", "settings-byok-enabled"] {
             XCTAssertTrue(app.control(withIdentifier: identifier).exists, identifier)
         }
+        for identifier in ["settings-github-token", "settings-github-save"] {
+            XCTAssertTrue(app.control(withIdentifier: identifier).waitForExistenceFast(timeout: 5), identifier)
+        }
         let settingsWindow = app.windows.containing(
             .any, identifier: "settings-category-list"
         ).firstMatch
