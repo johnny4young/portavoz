@@ -700,7 +700,7 @@ final class StopRecordingUseCaseTests: XCTestCase {
     }
 }
 
-private struct StopRecordingFixture {
+struct StopRecordingFixture {
     let meetingID = MeetingID(rawValue: UUID(
         uuidString: "81818181-8181-8181-8181-818181818181")!)
     let startedAt = Date(timeIntervalSince1970: 1_783_695_600)
@@ -820,7 +820,7 @@ private struct StopRecordingFixture {
     }
 }
 
-private enum StopRecordingDependencyError: Error, LocalizedError {
+enum StopRecordingDependencyError: Error, LocalizedError {
     case discard
     case install
     case mark
@@ -828,7 +828,7 @@ private enum StopRecordingDependencyError: Error, LocalizedError {
     var errorDescription: String? { "Stop recording fixture dependency failed: \(self)" }
 }
 
-private actor StopRecordingDependencies:
+actor StopRecordingDependencies:
     StopRecordingAudioFiles,
     StopRecordingStore,
     StopRecordingLifecycle {

@@ -1330,7 +1330,7 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     }
 }
 
-private actor WorkflowCapabilitiesFake:
+actor WorkflowCapabilitiesFake:
     PostCaptureAudioProcessing,
     PostCaptureSummaryConfiguration,
     PostCaptureCompletionActions {
@@ -1450,7 +1450,7 @@ private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
     func observations() -> [Observation] { observed }
 }
 
-private actor RecordingSummaryProvider: SummaryProvider {
+actor RecordingSummaryProvider: SummaryProvider {
     private let providerID: String
     private var recorded: [SummaryRequest] = []
     private var whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)?
@@ -1509,7 +1509,7 @@ private actor EventRecorder {
     func snapshot() -> [PostCaptureProcessingEvent] { events }
 }
 
-private struct OneOnOneCalendarFake: MeetingNameCandidateProviding {
+struct OneOnOneCalendarFake: MeetingNameCandidateProviding {
     func candidates(around date: Date) async -> MeetingNameCandidates {
         MeetingNameCandidates(events: [["Ana"]])
     }
