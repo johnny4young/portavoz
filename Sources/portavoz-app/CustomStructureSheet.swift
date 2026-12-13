@@ -18,9 +18,14 @@ struct CustomStructureSheet: View {
         self.onSave = onSave
         _name = State(initialValue: existing?.displayName ?? "")
         _sectionsText = State(
-            initialValue: (existing?.sections ?? ["Overview", "Highlights", "Next Steps"])
+            initialValue: (existing?.sections ?? Self.defaultSections)
                 .joined(separator: "\n"))
         _instructions = State(initialValue: existing?.instructions ?? "")
+    }
+
+    /// Prefilled in the app language, since the sections are saved as typed.
+    static var defaultSections: [String] {
+        [L10n.text("Overview"), L10n.text("Highlights"), L10n.text("Next Steps")]
     }
 
     private var canSave: Bool {
