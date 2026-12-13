@@ -19523,16 +19523,6 @@
         }
       }
     },
-    "Voices you chose to remember, used to suggest names. Right-click a name to forget it.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voces que decidiste recordar, usadas para sugerir nombres. Clic derecho en un nombre para olvidarla."
-          }
-        }
-      }
-    },
     "Wait for processing to finish before removing silence.": {
       "localizations": {
         "es": {
@@ -21606,6 +21596,136 @@
           "stringUnit": {
             "state": "translated",
             "value": "Línea de tiempo copiada"
+          }
+        }
+      }
+    },
+    "Name speakers automatically by voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrar hablantes automáticamente por voz"
+          }
+        }
+      }
+    },
+    "When off, remembered voices appear only as name suggestions. Right-click a voice to forget it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si está desactivado, las voces recordadas aparecen solo como sugerencias. Haz clic derecho en una voz para olvidarla."
+          }
+        }
+      }
+    },
+    "Consent not recorded": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consentimiento sin registrar"
+          }
+        }
+      }
+    },
+    "Confirm consent": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar consentimiento"
+          }
+        }
+      }
+    },
+    "Expires soon (%@)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caduca pronto (%@)"
+          }
+        }
+      }
+    },
+    "Expires %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caduca el %@"
+          }
+        }
+      }
+    },
+    "Remember %@’s voice?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Recordar la voz de %@?"
+          }
+        }
+      }
+    },
+    "This person knows their voice will be saved on this Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta persona sabe que su voz se guardará en esta Mac"
+          }
+        }
+      }
+    },
+    "Keep voice for": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conservar voz durante"
+          }
+        }
+      }
+    },
+    "6 months": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 meses"
+          }
+        }
+      }
+    },
+    "12 months": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12 meses"
+          }
+        }
+      }
+    },
+    "No expiry": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin caducidad"
+          }
+        }
+      }
+    },
+    "Remember voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordar voz"
           }
         }
       }

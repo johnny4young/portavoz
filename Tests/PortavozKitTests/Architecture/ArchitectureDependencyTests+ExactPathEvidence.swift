@@ -1137,7 +1137,7 @@ extension ArchitectureDependencyTests {
         XCTAssertEqual(
             gallery.components(separatedBy:
                 "VoiceIdentityStorageTransaction.withExclusiveAccess").count - 1,
-            4)
+            5)
         XCTAssertEqual(
             voiceprint.components(separatedBy:
                 "VoiceIdentityStorageTransaction.withExclusiveAccess").count - 1,

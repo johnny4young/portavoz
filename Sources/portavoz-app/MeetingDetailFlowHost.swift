@@ -62,6 +62,7 @@ struct MeetingDetailFlowValues {
 struct MeetingDetailFlowActions {
     let renameMeeting: @MainActor (String) -> Void
     let renameSpeaker: @MainActor (Speaker, String) -> Void
+    let rememberVoice: @MainActor (Speaker, Date?, Date?) -> Void
     let speakerNameCandidates: @MainActor () async -> [SpeakerNameCandidate]
     let listenToSpeaker: @MainActor (Speaker) -> Void
     let createStructure: @MainActor (Recipe) -> Void
@@ -183,40 +184,13 @@ struct MeetingDetailFlowHost<Content: View>: View {
         case .renameMeeting:
             renameSheet
         case .recap:
-            if let summary = values.summary {
-                MeetingRecapSheet(
-                    meeting: values.detail.meeting,
-                    speakers: values.detail.speakers,
-                    summary: summary.draft,
-                    dismiss: { flow.sheet = nil })
-            }
+            recapSheet
         case .newStructure:
             CustomStructureSheet(existing: nil, onSave: actions.createStructure)
         case .confirmDecision:
-            if let target = flow.decisionConfirmTarget {
-                DecisionConfirmSheet(
-                    target: target,
-                    topics: actions.linkableTopics,
-                    confirm: { choice in
-                        await actions.confirmDecision(target, choice)
-                    },
-                    dismiss: {
-                        flow.decisionConfirmTarget = nil
-                        flow.sheet = nil
-                    })
-            }
+            confirmDecisionSheet
         case .confirmSkill:
-            if let target = flow.skillConfirmTarget {
-                SkillConfirmSheet(
-                    target: target,
-                    confirm: { await actions.confirmSkill(target) },
-                    copyText: actions.copyText,
-                    openURL: actions.openURL,
-                    dismiss: {
-                        flow.skillConfirmTarget = nil
-                        flow.sheet = nil
-                    })
-            }
+            confirmSkillSheet
         case .githubIssueSkill:
             githubIssueSheet
         case .linearIssueSkill:
@@ -225,6 +199,63 @@ struct MeetingDetailFlowHost<Content: View>: View {
             transcriptCorrectionSheet
         case .renameSpeaker:
             speakerRenameSheet
+        case .rememberVoiceConsent:
+            rememberVoiceConsentSheet
+        }
+    }
+
+    @ViewBuilder
+    private var recapSheet: some View {
+        if let summary = values.summary {
+            MeetingRecapSheet(
+                meeting: values.detail.meeting,
+                speakers: values.detail.speakers,
+                summary: summary.draft,
+                dismiss: { flow.sheet = nil })
+        }
+    }
+
+    @ViewBuilder
+    private var confirmDecisionSheet: some View {
+        if let target = flow.decisionConfirmTarget {
+            DecisionConfirmSheet(
+                target: target,
+                topics: actions.linkableTopics,
+                confirm: { choice in
+                    await actions.confirmDecision(target, choice)
+                },
+                dismiss: {
+                    flow.decisionConfirmTarget = nil
+                    flow.sheet = nil
+                })
+        }
+    }
+
+    @ViewBuilder
+    private var confirmSkillSheet: some View {
+        if let target = flow.skillConfirmTarget {
+            SkillConfirmSheet(
+                target: target,
+                confirm: { await actions.confirmSkill(target) },
+                copyText: actions.copyText,
+                openURL: actions.openURL,
+                dismiss: {
+                    flow.skillConfirmTarget = nil
+                    flow.sheet = nil
+                })
+        }
+    }
+
+    @ViewBuilder
+    private var rememberVoiceConsentSheet: some View {
+        if let speaker = flow.pendingVoiceConsentSpeaker, let name = speaker.displayName {
+            RememberVoiceConsentSheet(
+                name: name,
+                confirm: { consentedAt, expiresAt in
+                    actions.rememberVoice(speaker, consentedAt, expiresAt)
+                },
+                cancel: { flow.sheet = nil })
+                .id(speaker.id)
         }
     }
 

@@ -37,8 +37,31 @@ extension AppServices {
         meetingID: MeetingID,
         speakerID: SpeakerID
     ) async throws -> ManageMeetingVoiceMemoryResult {
-        try await meetingVoiceMemory.execute(.init(
-            action: .remember(meetingID: meetingID, speakerID: speakerID)))
+        try await rememberMeetingDetailVoice(
+            meetingID: meetingID,
+            speakerID: speakerID,
+            consentedAt: nil,
+            consentNote: nil,
+            expiresAt: nil)
+    }
+
+    func rememberMeetingDetailVoice(
+        meetingID: MeetingID,
+        speakerID: SpeakerID,
+        consentedAt: Date?,
+        consentNote: String?,
+        expiresAt: Date?
+    ) async throws -> ManageMeetingVoiceMemoryResult {
+        if !usesTemporaryMeetingStore {
+            VoiceAutoNamingPreference.latchIfUnset(existingVoiceGalleryExists: voiceGallery.exists)
+        }
+        return try await meetingVoiceMemory.execute(.init(
+            action: .remember(
+                meetingID: meetingID,
+                speakerID: speakerID,
+                consentedAt: consentedAt,
+                consentNote: consentNote,
+                expiresAt: expiresAt)))
     }
 
     var meetingVoiceMemory: ManageMeetingVoiceMemory {

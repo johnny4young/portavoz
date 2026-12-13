@@ -84,7 +84,7 @@ extension MeetingDetailModel {
         case trimTrailingSilence
         case exportAudioClip(ClosedRange<TimeInterval>, to: URL)
         case checkVoiceMemoryOffer(name: String)
-        case rememberVoice(SpeakerID)
+        case rememberVoice(SpeakerID, consentedAt: Date?, expiresAt: Date?)
     }
 
     enum ReviewAction {
@@ -299,8 +299,15 @@ extension MeetingDetailModel {
             .review(.audio(.checkVoiceMemoryOffer(name: name)))
         }
 
-        static func rememberVoice(_ speakerID: SpeakerID) -> Self {
-            .review(.audio(.rememberVoice(speakerID)))
+        static func rememberVoice(
+            _ speakerID: SpeakerID,
+            consentedAt: Date? = nil,
+            expiresAt: Date? = nil
+        ) -> Self {
+            .review(.audio(.rememberVoice(
+                speakerID,
+                consentedAt: consentedAt,
+                expiresAt: expiresAt)))
         }
     }
 

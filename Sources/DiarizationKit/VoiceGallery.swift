@@ -3,18 +3,53 @@ import Foundation
 import PortavozCore
 
 /// A voice the user explicitly asked Portavoz to remember, so future
-/// meetings can suggest the participant's name from their voice alone.
+/// meetings can recognize the participant's name from their voice.
 public struct RememberedVoice: Codable, Sendable, Identifiable {
     public let id: UUID
     public let name: String
     public let embedding: [Float]
     public let createdAt: Date
+    /// When the user confirmed the participant knows their voice is saved.
+    /// `nil` for legacy entries saved before consent tracking existed.
+    public let consentedAt: Date?
+    /// Optional free-text note describing consent context.
+    public let consentNote: String?
+    /// Optional expiry date after which the voiceprint is purged on load.
+    public let expiresAt: Date?
 
-    public init(id: UUID = UUID(), name: String, embedding: [Float], createdAt: Date = Date()) {
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        embedding: [Float],
+        createdAt: Date = Date(),
+        consentedAt: Date? = nil,
+        consentNote: String? = nil,
+        expiresAt: Date? = nil
+    ) {
         self.id = id
         self.name = name
         self.embedding = embedding
         self.createdAt = createdAt
+        self.consentedAt = consentedAt
+        self.consentNote = consentNote
+        self.expiresAt = expiresAt
+    }
+
+    public var hasRecordedConsent: Bool {
+        consentedAt != nil
+    }
+
+    public func isExpired(at now: Date = Date()) -> Bool {
+        guard let expiresAt else { return false }
+        return expiresAt <= now
+    }
+
+    public func isExpiringSoon(
+        at now: Date = Date(),
+        within window: TimeInterval = 30 * 24 * 60 * 60
+    ) -> Bool {
+        guard let expiresAt, expiresAt > now else { return false }
+        return expiresAt.timeIntervalSince(now) <= window
     }
 }
 
@@ -22,11 +57,14 @@ public struct RememberedVoice: Codable, Sendable, Identifiable {
 /// Third-party voice embeddings are more sensitive than the user's own
 /// (D8), so the rules are stricter than `VoiceprintStore`'s:
 /// - a voice enters the gallery ONLY through an explicit user gesture
-///   ("Remember this voice") — never automatically;
+///   ("Remember this voice") with consent confirmation and optional expiry;
 /// - encrypted at rest (AES-GCM, key only in the Keychain), never synced;
+/// - expired voices are purged automatically when the gallery is opened;
 /// - each voice is individually removable, and `deleteAll()` destroys the
 ///   file and the key in one action;
-/// - matches are SUGGESTIONS in the UI — a name is never applied by itself.
+/// - matches appear as suggestions in the UI by default, and are applied
+///   automatically before summary only when the user opts into automatic
+///   voice naming in Settings.
 public struct VoiceGallery: Sendable {
     private let secrets: any SecretStoring
     private let keyIdentifier: SecretIdentifier
@@ -49,10 +87,25 @@ public struct VoiceGallery: Sendable {
         fileExists
     }
 
-    public func voices() throws -> [RememberedVoice] {
+    /// Reads all active remembered voices and purges any whose `expiresAt`
+    /// has passed at `now`.
+    public func voices(now: Date = Date()) throws -> [RememberedVoice] {
         guard fileExists else { return [] }
         return try VoiceIdentityStorageTransaction.withExclusiveAccess(to: fileURL) {
-            try readWithoutLock()
+            let all = try readWithoutLock()
+            let active = all.filter { !$0.isExpired(at: now) }
+            if active.count != all.count {
+                // Keep returning valid non-expired entries even if persisting
+                // the purge fails; the next read will retry the rewrite.
+                do {
+                    if active.isEmpty {
+                        try deleteAllWithoutLock()
+                    } else {
+                        try writeWithoutLock(active)
+                    }
+                } catch {}
+            }
+            return active
         }
     }
 
@@ -71,13 +124,39 @@ public struct VoiceGallery: Sendable {
     /// Adds (or replaces, matching by name case-insensitively) a voice.
     /// Replacing keeps the gallery one-embedding-per-person: re-remembering
     /// someone refreshes their voice rather than accumulating stale ones.
-    public func remember(_ voice: RememberedVoice) throws {
+    public func remember(_ voice: RememberedVoice, now: Date = Date()) throws {
         try VoiceIdentityStorageTransaction.withExclusiveAccess(to: fileURL) {
             var all = try readWithoutLock()
             all.removeAll {
-                $0.name.compare(voice.name, options: .caseInsensitive) == .orderedSame
+                $0.isExpired(at: now)
+                    || $0.name.compare(voice.name, options: .caseInsensitive) == .orderedSame
             }
             all.append(voice)
+            try writeWithoutLock(all)
+        }
+    }
+
+    /// Records explicit consent and retention expiry for an existing legacy
+    /// voice entry without re-extracting its embedding.
+    public func confirmConsent(
+        id: UUID,
+        consentedAt: Date = Date(),
+        consentNote: String? = nil,
+        expiresAt: Date? = nil,
+        now: Date = Date()
+    ) throws {
+        try VoiceIdentityStorageTransaction.withExclusiveAccess(to: fileURL) {
+            var all = try readWithoutLock().filter { !$0.isExpired(at: now) }
+            guard let index = all.firstIndex(where: { $0.id == id }) else { return }
+            let current = all[index]
+            all[index] = RememberedVoice(
+                id: current.id,
+                name: current.name,
+                embedding: current.embedding,
+                createdAt: current.createdAt,
+                consentedAt: consentedAt,
+                consentNote: consentNote ?? current.consentNote,
+                expiresAt: expiresAt)
             try writeWithoutLock(all)
         }
     }

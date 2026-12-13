@@ -102,6 +102,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     private let clock: AskAnswerClock
     private let now: @Sendable () -> Date
     private let isDeferred: @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool
+    private let autoNameByVoiceEnabled: @Sendable () -> Bool
     private let onReport: @Sendable (AutomaticSpeakerNamingReport) -> Void
 
     public init(
@@ -114,12 +115,14 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         budget: Budget = .standard,
         now: @escaping @Sendable () -> Date = { Date() },
         isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false },
+        autoNameByVoiceEnabled: @escaping @Sendable () -> Bool = { true },
         onReport: @escaping @Sendable (AutomaticSpeakerNamingReport) -> Void = { _ in }
     ) {
         self.init(
             library: library, voices: voices, candidates: candidates, proposer: proposer,
             proposals: proposals, ownerName: ownerName, budget: budget,
-            clock: .continuous, now: now, isDeferred: isDeferred, onReport: onReport)
+            clock: .continuous, now: now, isDeferred: isDeferred,
+            autoNameByVoiceEnabled: autoNameByVoiceEnabled, onReport: onReport)
     }
 
     init(
@@ -133,6 +136,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         clock: AskAnswerClock,
         now: @escaping @Sendable () -> Date,
         isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false },
+        autoNameByVoiceEnabled: @escaping @Sendable () -> Bool = { true },
         onReport: @escaping @Sendable (AutomaticSpeakerNamingReport) -> Void
     ) {
         self.library = library
@@ -145,6 +149,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         self.clock = clock
         self.now = now
         self.isDeferred = isDeferred
+        self.autoNameByVoiceEnabled = autoNameByVoiceEnabled
         self.onReport = onReport
     }
 
@@ -210,7 +215,7 @@ private extension NameSpeakersBeforeSummary {
         pass: Pass,
         report: inout AutomaticSpeakerNamingReport
     ) async {
-        guard let voices else { return }
+        guard let voices, autoNameByVoiceEnabled() else { return }
         let unnamed = Self.unnamedRemote(detail.speakers)
         let matches: [MeetingVoiceSuggestion]
         do {

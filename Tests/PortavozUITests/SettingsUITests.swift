@@ -548,6 +548,22 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.control(withIdentifier: "settings-voice-enroll")
                 .waitForExistenceFast(timeout: 5))
+        finishUITestApplication(app)
+
+        let consentApp = try XCUIApplication.portavoz(openSettings: true)
+        consentApp.launchArguments.append("-simulate-remembered-voices")
+        consentApp.launchPortavoz()
+        defer { finishUITestApplication(consentApp) }
+
+        openCategory(
+            "settings-category-intelligence",
+            revealing: "settings-remembered-voices-auto-name",
+            in: consentApp)
+        XCTAssertTrue(consentApp.control(withIdentifier: "settings-remembered-voices-auto-name").exists)
+        XCTAssertTrue(consentApp.staticTexts["settings-remembered-voice-unconsented-Ana"].exists)
+        XCTAssertTrue(consentApp.buttons["settings-remembered-voice-confirm-Ana"].exists)
+        XCTAssertTrue(consentApp.staticTexts["settings-remembered-voice-expiring-Carlos"].exists)
+        attachScreenshot(of: consentApp, named: "pr-remembered-voices-consent")
     }
 
     @MainActor

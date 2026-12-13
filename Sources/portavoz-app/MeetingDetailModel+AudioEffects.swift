@@ -25,11 +25,18 @@ extension MeetingDetailModel {
         }
     }
 
-    func rememberVoice(_ speakerID: SpeakerID) async -> Effect {
+    func rememberVoice(
+        _ speakerID: SpeakerID,
+        consentedAt: Date? = nil,
+        expiresAt: Date? = nil
+    ) async -> Effect {
         do {
             switch try await client.rememberMeetingDetailVoice(
                 meetingID: meetingID,
-                speakerID: speakerID) {
+                speakerID: speakerID,
+                consentedAt: consentedAt,
+                consentNote: nil,
+                expiresAt: expiresAt) {
             case .remembered:
                 return .voiceRemembered
             case .insufficientAudio:

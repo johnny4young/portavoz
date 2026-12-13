@@ -59,7 +59,12 @@ public enum ManageMeetingVoiceMemoryAction: Sendable {
     case suggestions(meetingID: MeetingID)
     case mergeSuggestions(meetingID: MeetingID)
     case canRemember(name: String)
-    case remember(meetingID: MeetingID, speakerID: SpeakerID)
+    case remember(
+        meetingID: MeetingID,
+        speakerID: SpeakerID,
+        consentedAt: Date? = nil,
+        consentNote: String? = nil,
+        expiresAt: Date? = nil)
 }
 
 public struct ManageMeetingVoiceMemoryRequest: Sendable {
@@ -127,8 +132,13 @@ public struct ManageMeetingVoiceMemory: ApplicationUseCase {
             return .canRemember(!voices.contains {
                 $0.name.compare(name, options: .caseInsensitive) == .orderedSame
             })
-        case .remember(let meetingID, let speakerID):
-            return try await remember(meetingID: meetingID, speakerID: speakerID)
+        case .remember(let meetingID, let speakerID, let consentedAt, let consentNote, let expiresAt):
+            return try await remember(
+                meetingID: meetingID,
+                speakerID: speakerID,
+                consentedAt: consentedAt,
+                consentNote: consentNote,
+                expiresAt: expiresAt)
         }
     }
 }
@@ -243,7 +253,10 @@ private extension ManageMeetingVoiceMemory {
 
     func remember(
         meetingID: MeetingID,
-        speakerID: SpeakerID
+        speakerID: SpeakerID,
+        consentedAt: Date?,
+        consentNote: String?,
+        expiresAt: Date?
     ) async throws -> ManageMeetingVoiceMemoryResult {
         guard let detail = try await library.detail(meetingID) else {
             throw ManageMeetingVoiceMemoryError.meetingNotFound
@@ -261,7 +274,10 @@ private extension ManageMeetingVoiceMemory {
 
         try await memory.rememberVoice(RememberedVoice(
             name: name,
-            embedding: voiceprint.embedding))
+            embedding: voiceprint.embedding,
+            consentedAt: consentedAt,
+            consentNote: consentNote,
+            expiresAt: expiresAt))
         return .remembered
     }
 }

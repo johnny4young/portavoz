@@ -157,16 +157,60 @@ public struct ManageRecordingStorage: ApplicationUseCase {
     }
 }
 
+/// Retention window chosen when the user explicitly remembers another
+/// participant's voiceprint.
+public enum VoiceConsentRetention: String, CaseIterable, Sendable {
+    case sixMonths
+    case twelveMonths
+    case noExpiry
+
+    public func expiryDate(from date: Date = Date(), calendar: Calendar = .current) -> Date? {
+        switch self {
+        case .sixMonths:
+            calendar.date(byAdding: .month, value: 6, to: date)
+        case .twelveMonths:
+            calendar.date(byAdding: .month, value: 12, to: date)
+        case .noExpiry:
+            nil
+        }
+    }
+}
+
 /// Safe projection for Settings. Voice embeddings never enter presentation.
 public struct RememberedVoiceSummary: Identifiable, Equatable, Sendable {
     public let id: UUID
     public let name: String
     public let createdAt: Date
+    public let consentedAt: Date?
+    public let consentNote: String?
+    public let expiresAt: Date?
 
-    public init(id: UUID, name: String, createdAt: Date) {
+    public init(
+        id: UUID,
+        name: String,
+        createdAt: Date,
+        consentedAt: Date? = nil,
+        consentNote: String? = nil,
+        expiresAt: Date? = nil
+    ) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
+        self.consentedAt = consentedAt
+        self.consentNote = consentNote
+        self.expiresAt = expiresAt
+    }
+
+    public var hasRecordedConsent: Bool {
+        consentedAt != nil
+    }
+
+    public func isExpiringSoon(
+        at now: Date = Date(),
+        within window: TimeInterval = 30 * 24 * 60 * 60
+    ) -> Bool {
+        guard let expiresAt, expiresAt > now else { return false }
+        return expiresAt.timeIntervalSince(now) <= window
     }
 }
 
@@ -174,17 +218,24 @@ public protocol RememberedVoiceCatalogManaging: Sendable {
     func rememberedVoiceSummaries() async throws -> [RememberedVoiceSummary]
     func removeRememberedVoice(id: UUID) async throws
     func removeAllRememberedVoices() async throws
+    func confirmRememberedVoiceConsent(id: UUID, expiresAt: Date?) async throws
+}
+
+public extension RememberedVoiceCatalogManaging {
+    func confirmRememberedVoiceConsent(id: UUID, expiresAt: Date?) async throws {}
 }
 
 public enum ManageRememberedVoicesRequest: Sendable {
     case list
     case remove(UUID)
     case removeAll
+    case confirmConsent(UUID, expiresAt: Date?)
 }
 
 public enum ManageRememberedVoicesResult: Equatable, Sendable {
     case voices([RememberedVoiceSummary])
     case removed
+    case updated
 }
 
 /// Keeps encrypted gallery reads and destructive writes behind one explicit
@@ -208,6 +259,9 @@ public struct ManageRememberedVoices: ApplicationUseCase {
         case .removeAll:
             try await catalog.removeAllRememberedVoices()
             return .removed
+        case .confirmConsent(let id, let expiresAt):
+            try await catalog.confirmRememberedVoiceConsent(id: id, expiresAt: expiresAt)
+            return .updated
         }
     }
 }

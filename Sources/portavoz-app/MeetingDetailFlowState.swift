@@ -33,6 +33,7 @@ final class MeetingDetailFlowState {
         case linearIssueSkill
         case correctTranscript
         case renameSpeaker
+        case rememberVoiceConsent
 
         var id: String { rawValue }
     }
@@ -161,6 +162,9 @@ final class MeetingDetailFlowState {
             if sheet != .renameSpeaker {
                 renamingSpeaker = nil
             }
+            if sheet != .rememberVoiceConsent {
+                pendingVoiceConsentSpeaker = nil
+            }
         }
     }
     var dialog: DialogRoute?
@@ -179,6 +183,7 @@ final class MeetingDetailFlowState {
     var githubIssueTarget: GitHubIssueTarget?
     var linearIssueTarget: LinearIssueTarget?
     var renamingSpeaker: Speaker?
+    var pendingVoiceConsentSpeaker: Speaker?
     var isRegenerating = false
     /// Accepting or dismissing the thin-summary chip retires it for this visit.
     var thinSummarySuggestionSpent = false
@@ -204,6 +209,11 @@ final class MeetingDetailFlowState {
     func presentRenameSpeaker(_ speaker: Speaker) {
         renamingSpeaker = speaker
         sheet = .renameSpeaker
+    }
+
+    func presentRememberVoiceConsent(_ speaker: Speaker) {
+        pendingVoiceConsentSpeaker = speaker
+        sheet = .rememberVoiceConsent
     }
 
     func presentTranscriptCorrection(

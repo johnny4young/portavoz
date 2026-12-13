@@ -395,6 +395,7 @@ private extension MeetingDetailView {
         MeetingDetailFlowActions(
             renameMeeting: { coordinator.renameMeeting(detail.meeting, title: $0) },
             renameSpeaker: coordinator.renameSpeaker,
+            rememberVoice: coordinator.rememberVoice,
             speakerNameCandidates: sceneActions.speakerNameCandidates,
             listenToSpeaker: {
                 playbackNavigation.stepThroughTurns(
@@ -431,10 +432,7 @@ private extension MeetingDetailView {
             restructureTranscript: coordinator.restructureTranscript)
     }
 
-    private func summaryLanguage(
-        _ stored: String? = nil,
-        in detail: MeetingReviewReadModel
-    ) -> LanguageCode {
+    private func summaryLanguage(_ stored: String? = nil, in detail: MeetingReviewReadModel) -> LanguageCode {
         coordinator.summaryLanguage(stored, spokenLanguage: detail.meeting.language)
     }
 
