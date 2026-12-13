@@ -248,10 +248,18 @@ private struct RecordingLevelMeterFill: View {
 /// opt-in flags, so caption updates that re-render the bar never rebuild it
 /// under the pointer, and its switches show their state plainly.
 private struct RecordingMoreMenu: View {
+    private enum TimelineCopyFeedback {
+        case idle
+        case copied
+        case empty
+    }
+
     let controller: RecordingController
     let onCompact: () -> Void
 
     @State private var showsPanel = false
+    @State private var timelineCopyFeedback: TimelineCopyFeedback = .idle
+    @State private var feedbackResetTask: Task<Void, Never>?
 
     var body: some View {
         Button {
@@ -284,6 +292,12 @@ private struct RecordingMoreMenu: View {
                 }
                 .accessibilityIdentifier("recording-next-question")
                 Button {
+                    copyTimelineSoFar()
+                } label: {
+                    Label(timelineCopyLabel, systemImage: timelineCopySymbol)
+                }
+                .accessibilityIdentifier("recording-copy-timeline-so-far")
+                Button {
                     showsPanel = false
                     onCompact()
                 } label: {
@@ -297,6 +311,47 @@ private struct RecordingMoreMenu: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("recording-more-panel")
         }
+        .onChange(of: showsPanel) { _, presented in
+            if !presented {
+                resetCopyFeedback()
+            }
+        }
+        .onDisappear {
+            resetCopyFeedback()
+        }
+    }
+
+    private var timelineCopyLabel: String {
+        switch timelineCopyFeedback {
+        case .idle: L10n.text("Copy timeline so far")
+        case .copied: L10n.text("Timeline copied")
+        case .empty: L10n.text("Nothing to copy yet")
+        }
+    }
+
+    private var timelineCopySymbol: String {
+        switch timelineCopyFeedback {
+        case .idle, .empty: "doc.on.doc"
+        case .copied: "checkmark"
+        }
+    }
+
+    private func copyTimelineSoFar() {
+        let copied = controller.copyLiveTimelineToPasteboard()
+        timelineCopyFeedback = copied ? .copied : .empty
+        feedbackResetTask?.cancel()
+        feedbackResetTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            timelineCopyFeedback = .idle
+            feedbackResetTask = nil
+        }
+    }
+
+    private func resetCopyFeedback() {
+        feedbackResetTask?.cancel()
+        feedbackResetTask = nil
+        timelineCopyFeedback = .idle
     }
 
     private var interviewAssistBinding: Binding<Bool> {

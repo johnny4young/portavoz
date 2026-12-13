@@ -1602,7 +1602,13 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 69. Version 69 adds `exportedIssueLink` (linking
+The current schema version is 70. Version 70 adds `mcpLiveWindowPolicy`
+(a device-local singleton row defaulting `allowLiveRecordingRead` to off) and
+`liveRecordingCaption` (an ephemeral, non-synced bounded mirror of confirmed
+live turns written only while recording and opted in, erased atomically on
+opt-out, stop, or capture recovery) so `portavoz-cli mcp` can serve the
+opt-in read-only `get_active_meeting_snapshot` tool without touching the
+finalized `segment` table. Version 69 adds `exportedIssueLink` (linking
 exported GitHub and Linear issues back to their source action item and confirmed
 commitment with cached remote state and check timestamp) and expands
 `dataEgressEvent` CHECK constraints to admit explicit on-demand

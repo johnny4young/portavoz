@@ -67,6 +67,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('LibraryUITests', 'testLiveTranscriptYieldsFollowWhileReadingHistory'),
   ]),
   'recording-stage': Object.freeze([
+    testId('RecordingStageUITests', 'testCopyTimelineSoFarCopiesMarkersAndTurnsWithoutInterruptingCapture'),
     testId('RecordingStageUITests', 'testLiveVoicesLeadWithTheCurrentSpeakerAndFoldTheRest'),
     testId('RecordingStageUITests', 'testTheFloatingPanelNamesWhoIsSpeakingBesideItsStrip'),
     testId('RecordingStageUITests', 'testTheStageKeepsStopAndTheTitleApartAtTheMinimumWidth'),
@@ -194,6 +195,7 @@ export const FEATURE_TESTS = Object.freeze({
   ]),
   'settings-integrations': Object.freeze([
     testId('CommandLineToolUITests', 'testIntegrationsInstallsAndRemovesTheCommandLineToolLink'),
+    testId('CommandLineToolUITests', 'testLiveRecordingMCPWindowOptInDefaultsOffAndPersists'),
     testId('SettingsUITests', 'testIntegrationsFlagsAPlainHTTPRemoteBYOKEndpoint'),
   ]),
   'settings-skills': Object.freeze([
