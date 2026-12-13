@@ -67,6 +67,53 @@ final class CLIArgumentParsingTests: XCTestCase {
         XCTAssertEqual(mode, 0o600)
     }
 
+    func testExportThroughASymlinkUpdatesTheDestinationAndKeepsTheLink() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-cli-link-\(UUID().uuidString)", isDirectory: true)
+        let vault = directory.appendingPathComponent("vault", isDirectory: true)
+        try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let destination = vault.appendingPathComponent("note.md")
+        try Data("previous export".utf8).write(to: destination)
+        let link = directory.appendingPathComponent("note.md")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: destination)
+
+        try await CLIFileAdapter().write(Data("new export".utf8), to: link)
+
+        XCTAssertEqual(
+            try FileManager.default.destinationOfSymbolicLink(atPath: link.path), destination.path)
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "new export")
+        let mode = try FileManager.default.attributesOfItem(
+            atPath: destination.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+    }
+
+    func testExportToACharacterDeviceWritesInPlace() async throws {
+        try await CLIFileAdapter().write(Data("discarded".utf8), to: URL(fileURLWithPath: "/dev/null"))
+    }
+
+    func testExportToAFIFOWritesInPlace() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-cli-fifo-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fifo = directory.appendingPathComponent("pipe")
+        XCTAssertEqual(mkfifo(fifo.path, S_IRUSR | S_IWUSR), 0)
+        // A non-blocking reader lets the writer open the FIFO without a thread.
+        let reader = open(fifo.path, O_RDONLY | O_NONBLOCK)
+        XCTAssertGreaterThanOrEqual(reader, 0)
+        defer { close(reader) }
+
+        try await CLIFileAdapter().write(Data("piped export".utf8), to: fifo)
+
+        var buffer = [UInt8](repeating: 0, count: 64)
+        let count = read(reader, &buffer, buffer.count)
+        XCTAssertEqual(String(decoding: buffer.prefix(max(count, 0)), as: UTF8.self), "piped export")
+        var status = stat()
+        XCTAssertEqual(lstat(fifo.path, &status), 0)
+        XCTAssertEqual(status.st_mode & S_IFMT, S_IFIFO)
+    }
+
     func testSecretsReadTheTokenFromStdinUnlessGivenOnTheCommandLine() {
         let piped = SecretsCommand.token(from: ["set-github-token"]) { "  ghp_example \n" }
         XCTAssertEqual(piped?.value, "ghp_example")

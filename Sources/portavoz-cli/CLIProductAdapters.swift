@@ -35,25 +35,45 @@ struct CLIFileAdapter: ApplicationInputFileAccess, ApplicationOutputFileWriting 
 
     /// Exports are meeting content: written owner-only to a sibling temp file
     /// and renamed over the target, so a failed write keeps the previous file.
+    /// A symlink is followed so the link survives; a device or FIFO such as
+    /// `/dev/stdout` cannot be renamed over and is written in place.
     func write(_ data: Data, to url: URL) async throws {
         try await Task.detached(priority: .utility) {
-            let temporary = url.deletingLastPathComponent()
-                .appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
-            let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
-            guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-            do {
-                try handle.write(contentsOf: data)
-                try handle.synchronize()
-                try handle.close()
-                guard rename(temporary.path, url.path) == 0 else {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                }
-            } catch {
-                try? FileManager.default.removeItem(at: temporary)
-                throw error
+            let target = url.resolvingSymlinksInPath()
+            var status = stat()
+            if lstat(target.path, &status) == 0, status.st_mode & S_IFMT != S_IFREG {
+                try Self.writeInPlace(data, to: target)
+            } else {
+                try Self.replaceAtomically(data, at: target)
             }
         }.value
+    }
+
+    private static func writeInPlace(_ data: Data, to url: URL) throws {
+        let descriptor = open(url.path, O_WRONLY)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        try handle.write(contentsOf: data)
+        try handle.close()
+    }
+
+    private static func replaceAtomically(_ data: Data, at url: URL) throws {
+        let temporary = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+            try handle.close()
+            guard rename(temporary.path, url.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
     }
 }
 
