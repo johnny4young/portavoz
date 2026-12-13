@@ -8,6 +8,7 @@ import PortavozCore
 struct RecordingLiveWindowSyncState {
     var isEnabled = false
     var task: Task<Void, Never>?
+    var clearTask: Task<Void, Never>?
     var isDirty = false
 }
 
@@ -98,18 +99,29 @@ extension RecordingController {
     }
 
     func cancelLiveWindowSync(clearingStore: Bool) {
-        liveWindowSync.task?.cancel()
+        let inFlight = liveWindowSync.task
+        inFlight?.cancel()
         liveWindowSync.task = nil
         liveWindowSync.isDirty = false
         guard clearingStore, let manager = services?.mcpLiveWindow else { return }
         let targetID = meetingID
-        Task {
+        let previousClear = liveWindowSync.clearTask
+        // Serialize behind any in-flight sync so a cancelled write cannot
+        // repopulate live captions after Stop or opt-out.
+        liveWindowSync.clearTask = Task {
+            await previousClear?.value
+            await inFlight?.value
             try? await manager.clearCaptions(for: targetID)
         }
     }
 
     private func flushLiveWindowSnapshot() async {
-        guard phase == .recording, liveWindowSync.isEnabled,
+        let pendingClear = liveWindowSync.clearTask
+        if let pendingClear {
+            liveWindowSync.clearTask = nil
+            await pendingClear.value
+        }
+        guard !Task.isCancelled, phase == .recording, liveWindowSync.isEnabled,
               let manager = services?.mcpLiveWindow
         else {
             liveWindowSync.task = nil

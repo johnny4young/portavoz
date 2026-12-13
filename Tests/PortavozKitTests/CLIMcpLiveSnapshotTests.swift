@@ -208,6 +208,43 @@ final class CLIMcpLiveSnapshotTests: XCTestCase {
         return meetingID
     }
 
+    func testCombiningMarkSpeakerLabelRespectsSQLiteUnicodeScalarLimit() async throws {
+        let store = try MeetingStore.inMemory()
+        try await store.setMCPLiveWindowEnabled(true)
+        let meetingID = try await seedActiveRecording(in: store, title: "Unicode Check")
+
+        // 150 grapheme clusters = 300 Unicode scalars; SQLite length() counts scalars.
+        let longLabel = String(repeating: "e\u{0301}", count: 150)
+        try await store.syncLiveRecordingCaptions(
+            [LiveTimelineTurn(startTime: 10, speakerLabel: longLabel, text: "Still stored cleanly.")],
+            for: meetingID)
+
+        let window = try await store.activeMeetingLiveWindow()
+        guard case .active(let snapshot) = window else {
+            return XCTFail("expected active window")
+        }
+        XCTAssertEqual(snapshot.turns.count, 1)
+        XCTAssertLessThanOrEqual(snapshot.turns[0].speakerLabel.unicodeScalars.count, 200)
+    }
+
+    func testMcpCommandRejectsMalformedFlagsAndExitsOneOnUnreadableDatabase() async {
+        XCTAssertThrowsError(try McpCommand.parseDatabasePath(["--db"]))
+        XCTAssertThrowsError(try McpCommand.parseDatabasePath(["--db", ""]))
+        XCTAssertThrowsError(try McpCommand.parseDatabasePath(["--bogus"]))
+        XCTAssertEqual(try? McpCommand.parseDatabasePath(["--db", "/tmp/a.sqlite"]), "/tmp/a.sqlite")
+
+        let platform = CLIPlatformDependencies()
+        let usageStatus = await McpCommand.execute(["--db"], platform: platform)
+        XCTAssertEqual(usageStatus, 64)
+
+        let unknownStatus = await McpCommand.execute(["--bogus"], platform: platform)
+        XCTAssertEqual(unknownStatus, 64)
+
+        let openFailureStatus = await McpCommand.execute(
+            ["--db", "/dev/null/unreadable.sqlite"], platform: platform)
+        XCTAssertEqual(openFailureStatus, 1)
+    }
+
     private func makeServer(store: MeetingStore, now: Date) -> MCPServer {
         let reader = ReadActiveMeetingSnapshot.local(
             store: store,

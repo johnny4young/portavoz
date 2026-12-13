@@ -14,18 +14,47 @@ import PortavozCore
 /// Everything stays on this machine — the server only speaks through the
 /// pipes of the process that launched it.
 enum McpCommand {
+    static func parseDatabasePath(_ arguments: [String]) throws -> String? {
+        var dbPath: String?
+        var index = 0
+        while index < arguments.count {
+            switch arguments[index] {
+            case "--db":
+                dbPath = try CLIOptionValue.string(
+                    arguments,
+                    index: &index,
+                    option: "--db")
+            default:
+                throw CLIArgumentError.invalidValue(
+                    option: arguments[index],
+                    value: arguments[index],
+                    expected: "--db <path>")
+            }
+            index += 1
+        }
+        return dbPath
+    }
+
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
     ) async {
-        var dbPath: String?
-        var index = 0
-        while index < arguments.count {
-            if arguments[index] == "--db", index + 1 < arguments.count {
-                dbPath = arguments[index + 1]
-                index += 1
-            }
-            index += 1
+        let status = await execute(arguments, platform: platform)
+        if status != 0 {
+            Foundation.exit(status)
+        }
+    }
+
+    static func execute(
+        _ arguments: [String],
+        platform: CLIPlatformDependencies
+    ) async -> Int32 {
+        let dbPath: String?
+        do {
+            dbPath = try parseDatabasePath(arguments)
+        } catch {
+            try? FileHandle.standardError.write(contentsOf: Data("error: \(error.localizedDescription)\n".utf8))
+            return 64
         }
 
         let application: CLIComposition
@@ -34,8 +63,8 @@ enum McpCommand {
                 dbPath: dbPath,
                 platform: platform)
         } catch {
-            FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8))
-            return
+            try? FileHandle.standardError.write(contentsOf: Data("error: \(error.localizedDescription)\n".utf8))
+            return 1
         }
 
         let server = MCPServer(
@@ -50,6 +79,7 @@ enum McpCommand {
                 fflush(stdout)
             }
         }
+        return 0
     }
 }
 

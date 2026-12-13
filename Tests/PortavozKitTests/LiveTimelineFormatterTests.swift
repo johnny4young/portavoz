@@ -135,6 +135,14 @@ final class LiveTimelineFormatterTests: XCTestCase {
         XCTAssertEqual(snapshot.entryCount, 1)
         XCTAssertFalse(snapshot.text.contains("Early opening remark"))
         XCTAssertTrue(snapshot.text.contains("14:20 · S1: Recent milestone update."))
+
+        // Direct formatter callers passing very large windows must not overflow Int * 60.
+        let unbounded = LiveTimelineFormatter.format(
+            meetingStartedAt: startedAt,
+            turns: turns,
+            contextItems: [],
+            options: LiveTimelineOptions(lastMinutes: .max, timeZone: utc))
+        XCTAssertEqual(unbounded.entryCount, 2)
     }
 
     func testBoundedTruncationKeepsNewestEntriesAndRespectsCharacterCap() {

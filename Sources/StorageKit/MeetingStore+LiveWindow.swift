@@ -89,6 +89,7 @@ extension MeetingStore {
     ) async throws {
         let key = meetingID.rawValue.uuidString
         let bounded = Self.sanitizedLiveCaptionTurns(turns)
+        try Task.checkCancellation()
         try await database.write { db in
             guard try Self.readMCPLiveWindowEnabled(in: db) else {
                 try db.execute(sql: "DELETE FROM liveRecordingCaption")
@@ -227,7 +228,10 @@ extension MeetingStore {
             let text = turn.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { continue }
             let rawSpeaker = turn.speakerLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-            let speaker = rawSpeaker.isEmpty ? "Speaker" : String(rawSpeaker.prefix(200))
+            // SQLite length(trim(speakerLabel)) counts Unicode scalars, not grapheme clusters.
+            let scalarBounded = String(rawSpeaker.unicodeScalars.prefix(200))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let speaker = scalarBounded.isEmpty ? "Speaker" : scalarBounded
             valid.append(LiveTimelineTurn(
                 id: turn.id,
                 startTime: turn.startTime,

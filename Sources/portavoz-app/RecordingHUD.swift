@@ -17,7 +17,7 @@ final class RecordingHUDController {
 
     var isVisible: Bool { panel != nil }
 
-    static let width: CGFloat = 400
+    static let width: CGFloat = 448
     private static let baseHeight: CGFloat = 88
     private static let maxHeight: CGFloat = 340
 

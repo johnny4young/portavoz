@@ -25,16 +25,17 @@ final class MCPLiveWindowModel {
     }
 
     func refresh() async {
+        guard !isUpdating else { return }
         generation &+= 1
         let requestGeneration = generation
         do {
             let enabled = try await manage.isEnabled()
-            guard generation == requestGeneration else { return }
+            guard !isUpdating, generation == requestGeneration else { return }
             isEnabled = enabled
             failure = nil
             onPolicyChanged(enabled)
         } catch {
-            guard generation == requestGeneration else { return }
+            guard !isUpdating, generation == requestGeneration else { return }
             isEnabled = false
             onPolicyChanged(false)
         }
@@ -44,13 +45,16 @@ final class MCPLiveWindowModel {
         guard !isUpdating else { return }
         isUpdating = true
         generation &+= 1
+        let requestGeneration = generation
         defer { isUpdating = false }
         do {
             try await manage.setEnabled(enabled)
+            guard generation == requestGeneration else { return }
             isEnabled = enabled
             failure = nil
             onPolicyChanged(enabled)
         } catch {
+            guard generation == requestGeneration else { return }
             failure = L10n.text("Could not update live recording access for MCP clients.")
         }
     }

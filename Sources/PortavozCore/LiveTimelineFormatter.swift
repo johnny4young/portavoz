@@ -250,7 +250,7 @@ public enum LiveTimelineFormatter: Sendable {
         options: LiveTimelineOptions
     ) -> [Entry] {
         guard let minutes = options.lastMinutes else { return entries }
-        let windowSeconds = TimeInterval(max(1, minutes) * 60)
+        let windowSeconds = TimeInterval(max(1, minutes)) * 60
         let maxTimestamp = entries.map(\.timestamp).max() ?? 0
         let reference = options.referenceElapsed.map(sanitizedOffset) ?? 0
         let anchor = max(reference, maxTimestamp)
