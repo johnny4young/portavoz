@@ -87,8 +87,9 @@ this migration.
 - Multi-turn segments are split at turn boundaries with proportional word
   distribution. The first non-empty child retains the source segment ID and
   later children receive fresh IDs, preserving provenance and consumer
-  identity without conflating the new pieces. No turn → unattributed (honest,
-  editable in the UI).
+  identity without conflating the new pieces. A turn nested inside another
+  voice's longer turn gets its own piece, and the outer voice resumes after it.
+  No turn → unattributed (honest, editable in the UI).
 - Turns labeled "Me" (voiceprint on the system channel) are merged with the user's identity.
 - Segments resolve against a `TurnIndex` — the turns sorted once with a running
   maximum-end prefix — so each segment inspects only the turns that can
@@ -224,8 +225,8 @@ Field request: remember a participant's voice across meetings to autosuggest the
 
 - `SpeakerNamer.suggestNames`: proposes label→name candidates for explicit
   review. `NamingExcerpt` builds the context: first 3 substantial interventions
-  (≥25 chars) per speaker + lines that mention calendar candidates,
-  chronological, capped at 2000 chars (a blind prefix overflowed the 4096
+  (≥25 chars) per speaker + lines that mention calendar candidates (whole
+  name tokens, so "Ana" does not match "mañana"), chronological, capped at 2000 chars (a blind prefix overflowed the 4096
   window and saw only the beginning). Retry with an excerpt half the size if it
   still overflows.
 - **Application workflow:** `SuggestMeetingSpeakerNames` loads one coherent
@@ -431,7 +432,9 @@ diarization job, keeps its lease alive, and checks the identity again. It asks
 the app capability adapter to process only finalized system audio longer than
 one second. Silent or absent remote audio produces no turns. Model
 load/inference failure retains the released best-effort behavior and publishes
-honest unattributed system segments; a finalized audio path that has
+honest unattributed system segments; cancellation of runtime acquisition or
+inference propagates and suspends the job instead of committing "no speakers",
+and file diarization stops at the next window once its task is cancelled; a finalized audio path that has
 disappeared is a durable retryable failure. `SpeakerAttributor` output,
 homogeneous language, transcript revision increment, job success, and the exact
 dependent summary enqueue share one StorageKit transaction. The application
