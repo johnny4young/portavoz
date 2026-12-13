@@ -363,8 +363,7 @@ private extension MeetingDetailView {
                 export: { coordinator.handleExportAction($0, detail: detail) },
                 renameMeeting: { flow.presentRenameMeeting(title: detail.meeting.title) },
                 toggleSpotlightExclusion: {
-                    let excluded = !detail.meeting.excludeFromSystemIndex
-                    Task { await sceneActions.setExcludeFromSpotlight(excluded) }
+                    Task { await sceneActions.setExcludeFromSpotlight(!detail.meeting.excludeFromSystemIndex) }
                 },
                 askToTrimSilence: { flow.dialog = .trimSilence },
                 compressAudio: { changeAudio(coordinator.compressAudio) },
@@ -436,10 +435,7 @@ private extension MeetingDetailView {
             restructureTranscript: coordinator.restructureTranscript)
     }
 
-    private func summaryLanguage(
-        _ stored: String? = nil,
-        in detail: MeetingReviewReadModel
-    ) -> LanguageCode {
+    private func summaryLanguage(_ stored: String? = nil, in detail: MeetingReviewReadModel) -> LanguageCode {
         coordinator.summaryLanguage(stored, spokenLanguage: detail.meeting.language)
     }
 
@@ -472,9 +468,7 @@ private extension MeetingDetailView {
         guard !Task.isCancelled else { return }
         deliverPendingMeetingSeekIfPossible()
         playbackNavigation.applyPendingSeek(to: player)
-        playbackNavigation.runPerformanceSeekIfRequested(
-            profile: sceneValues.performanceProfile,
-            player: player)
+        playbackNavigation.runPerformanceSeekIfRequested(profile: sceneValues.performanceProfile, player: player)
         guard !Task.isCancelled else { return }
         await coordinator.refreshAudioCompressionPermission()
     }
@@ -494,10 +488,8 @@ private extension MeetingDetailView {
     private var mirrorTaskID: MeetingID? { sceneValues.justRecorded }
 
     private func loadMirrorAverageIfNeeded() async {
-        guard sceneValues.mirrorAfterMeeting,
-              sceneValues.justRecorded == meetingID,
-              flow.mirrorAverageLoadedFor != meetingID
-        else { return }
+        guard sceneValues.mirrorAfterMeeting, sceneValues.justRecorded == meetingID,
+              flow.mirrorAverageLoadedFor != meetingID else { return }
         flow.mirrorAverageLoadedFor = meetingID
         flow.mirrorAverageShare = await sceneActions.averageMyShare()
     }

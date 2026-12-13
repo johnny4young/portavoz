@@ -25,7 +25,7 @@ enum PersistedIdentity {
     }
 }
 
-struct MeetingRecord: Codable, FetchableRecord, PersistableRecord {
+struct MeetingRecord: FetchableRecord, PersistableRecord {
     static let databaseTableName = "meeting"
 
     var id: String
