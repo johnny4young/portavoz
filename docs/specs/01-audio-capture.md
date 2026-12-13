@@ -289,7 +289,7 @@ capture types or enumerate devices directly.
      not be used to dismiss call-coexistence failures.
 2. ~~Crash safety~~ — **RESOLVED**: CAF container verified against kill -9 (above).
 3. **No "room" channel** yet (iPhone as a room mic through Continuity — planned, PRODUCT).
-4. PCM = ~126 MB per channel per 22 min (CAF, same bitrate as WAV); **AAC transcode resolved in M11/D112** through the ApplicationKit "Comprimir audio" workflow. It verifies every channel, including that its duration matches the raw original within encoder padding, before removing any raw original and fails closed when a canonical output already exists.
+4. PCM = ~126 MB per channel per 22 min (CAF, same bitrate as WAV); **AAC transcode resolved in M11/D112** through the ApplicationKit "Comprimir audio" workflow. It verifies every channel, including that its duration is within a fixed 0.5 s of the raw original, before removing any raw original and fails closed when a canonical output already exists.
 
 ## Durable post-capture handoff (D43)
 

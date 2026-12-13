@@ -106,7 +106,7 @@ finish so the reported concurrent-load measurement remains comparable.
 | `diarize` | `--file <wav> [--attribute] [--threshold t] [--language es] [--models-dir <dir>]` |
 | `summarize` | `--file <wav> [--language en] [--out-language es] [--glossary a,b,c] [--byok <endpoint> --byok-model <model>] [--save] [--db <path>] [--models-dir <dir>]` — full wav→transcript→diarization→summary pipeline |
 | `meetings` | `<list\|show <id>\|search <query>> [--db <path>]`; `refine <id> [--file <wav>] [--language es] [--vocab a,b,c] [--threshold t] [--db <path>] [--models-dir <dir>]` — `show` prints assigned speaker names; `list` prints dates as `yyyy-MM-dd HH:mm` (Gregorian, POSIX locale, local time zone); `refine` accepts its options before or after the id |
-| `export` | `--meeting <uuid> [--format md\|pdf\|srt\|vtt] [--out <path>] [--correction-provenance] [--gist [--public]] [--db <path>]` — Markdown may print to stdout; PDF and subtitle formats require an output path, written atomically and owner-only. `--gist` with a non-Markdown `--format` or with `--out`, and `--public` without `--gist`, are usage errors |
+| `export` | `--meeting <uuid> [--format md\|pdf\|srt\|vtt] [--out <path>] [--correction-provenance] [--gist [--public]] [--db <path>]` — Markdown may print to stdout; PDF and subtitle formats require an output path, written atomically and owner-only; a symlink at the output path is replaced, not followed, and `/dev` stream targets are written in place. An option given without its value is a usage error. `--gist` with a non-Markdown `--format` or with `--out`, and `--public` without `--gist`, are usage errors |
 | `secrets` | `<set-github-token\|clear-github-token\|set-linear-token\|clear-linear-token>` (Keychain) — `set-*-token` reads the token from stdin; a positional token still works but prints a warning |
 | `voice` | `<enroll --file <wav>\|status\|delete> [--models-dir <dir>]` |
 | `der` | `--file <wav> --reference <rttm> [--threshold t] [--collar s] [--models-dir <dir>]` — DER harness |
@@ -114,7 +114,7 @@ finish so the reported concurrent-load measurement remains comparable.
 | `mcp` | `[--db <path>]` — MCP server over stdio (see below) |
 | `ask` | `"<question>" [--limit n] [--db <path>]` — local RAG with citations |
 | `issues` | `--meeting <uuid> (--github <owner/repo> \| --linear-team <id>) [--db <path>]` |
-| `models` | `<download\|verify\|path> [--models-dir <dir>]` — complete sha256 catalog |
+| `models` | `<download\|verify\|path> [--models-dir <dir>]` — complete sha256 catalog; `verify` exits 1 when an artifact is missing or corrupted |
 | `bench-m2` | `--batch-file <wav> [--seconds N] [--mic <name>] [--language es] [--models-dir <dir>]` — M2 acceptance harness (live lag + concurrent batch) |
 | `bench-fts` | `[--meetings N] [--segments-per-meeting N]` — legacy disposable FTS harness |
 | `bench-scale` | `[--library-sizes 1000,10000,50000,100000] [--meeting-minutes 30,120,480] [--runs 20] [--output <json>]` — Release-only tracked scale matrix over throwaway databases; lexical timing calls the exact ApplicationKit candidate policy without loading embeddings (D79/D81) |

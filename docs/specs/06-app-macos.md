@@ -2586,7 +2586,7 @@ uses the existing explicit action-error mutation on failure.
 Caller composition, clear-mix range, output replacement and cleanup stay local
 to the exporter; compression still verifies every output before removing sources:
 an output must be readable audio whose duration matches its raw original within
-encoder padding (the larger of 0.5 s and 1%), so a truncated export never
+encoder padding (a fixed 0.5 s), so a truncated export never
 deletes the only raw capture.
 The bridge neither removes files nor changes the existing cancellation policy.
 

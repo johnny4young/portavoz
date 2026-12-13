@@ -88,7 +88,8 @@ this migration.
   distribution. The first non-empty child retains the source segment ID and
   later children receive fresh IDs, preserving provenance and consumer
   identity without conflating the new pieces. A turn nested inside another
-  voice's longer turn gets its own piece, and the outer voice resumes after it.
+  voice's longer turn gets its own piece, and the outer voice resumes after it;
+  pieces stay time-ordered and non-overlapping however many voices overlap.
   No turn → unattributed (honest, editable in the UI).
 - Turns labeled "Me" (voiceprint on the system channel) are merged with the user's identity.
 - Segments resolve against a `TurnIndex` — the turns sorted once with a running

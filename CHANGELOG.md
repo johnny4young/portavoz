@@ -135,7 +135,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **📁 Lighter folder sync** — automatic Markdown-folder sync no longer re-exports the whole library, leaves unchanged notes alone, and keeps Windows line endings.
 - **🔑 Honest failures** — a key the Keychain refuses to delete is reported instead of shown as removed, Export all meetings is disabled while a backup recovery is unresolved, and a failed Remove of the command-line tool says so.
 - **🇪🇸 More of the app in Spanish** — five leftover English phrases are translated, the next meeting's time on Today follows the app language, and new custom summary structures start with section names in your language.
-- **⌨️ A CLI scripts can rely on** — `portavoz-cli` exits 64 on a usage mistake and 1 on a failure with the reason on stderr, answers `--help`, reads tracker tokens from stdin, writes exports atomically and owner-only, and `meetings show` prints the names you gave each voice.
+- **⌨️ A CLI scripts can rely on** — `portavoz-cli` exits 64 on a usage mistake and 1 on a failure with the reason on stderr, answers `--help`, rejects an option left without its value, reads tracker tokens from stdin, writes exports atomically and owner-only, fails `models verify` on a damaged model, and `meetings show` prints the names you gave each voice.
 - **🔗 Sturdier links and sources** — GitHub issue links match whatever casing the repository uses, and Web sources in Ask decode symbols and accents correctly.
 
 ## December 11, 2026
