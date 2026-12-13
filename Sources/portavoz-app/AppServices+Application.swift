@@ -92,6 +92,31 @@ extension AppServices {
             gateway: dataEgressGateway)
     }
 
+    /// Queries the provider's read-only `GET /models` catalog on explicit user
+    /// demand. Disposable UI-test runs stay offline with a synthetic catalog.
+    /// The stored Keychain API key is attached only when `endpoint`'s host
+    /// matches the host for which the key was saved, preventing accidental
+    /// credential leaks to a newly typed endpoint.
+    func listBYOKModels(endpoint: URL, apiKeyOverride: String?) async throws -> [String] {
+        if usesTemporaryMeetingStore {
+            return ["chat-standard", "reasoning-preview"]
+        }
+        let apiKey: String?
+        if let apiKeyOverride, !apiKeyOverride.isEmpty {
+            apiKey = apiKeyOverride
+        } else {
+            let savedKeyHost = defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey)
+                ?? BYOKSettings.endpointURL(
+                    from: defaults.string(forKey: BYOKSettings.endpointKey) ?? "")?.host
+            if BYOKSettings.canAttachStoredKey(to: endpoint, savedKeyHost: savedKeyHost) {
+                apiKey = try await secrets.value(for: .byokAPIKey)
+            } else {
+                apiKey = nil
+            }
+        }
+        return try await BYOKModelDiscovery.listModels(endpoint: endpoint, apiKey: apiKey)
+    }
+
     /// Local Ollama or embedded MLX answerer for Apuntador when Apple
     /// Intelligence is unavailable. Never touches remote endpoints.
     func localCompanionAnswerer() async -> (any LocalCompanionAnswering)? {
