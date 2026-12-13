@@ -21609,6 +21609,16 @@
           }
         }
       }
+    },
+    "Capture all system audio": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturar todo el audio del sistema"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

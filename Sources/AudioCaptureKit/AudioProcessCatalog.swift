@@ -68,21 +68,27 @@ public enum AudioProcessCatalog {
     }
 
     /// Resolves `candidate` to its matching parent bundle ID in `allowed`.
-    /// Accepts an exact match, a dot-delimited child (`.helper`), or a
-    /// delimited `-helper` / `_helper` suffix — never a lookalike prefix
-    /// (`com.example.MeetingEvil` or `com.example.Meeting-helperspy`).
+    /// Accepts an exact match, a dot-delimited child (`.helper`), a
+    /// delimited `-helper` / `_helper` suffix, or `com.apple.WebKit.GPU` for
+    /// Safari — never a lookalike prefix.
     public static func canonicalBundleID(
         for candidate: String,
         in allowed: Set<String>
     ) -> String? {
         let value = candidate.lowercased()
-        return allowed.first { bundleID in
+        if let direct = allowed.first(where: { bundleID in
             let root = bundleID.lowercased()
             if value == root || value.hasPrefix(root + ".") {
                 return true
             }
             return hasHelperSuffix(value, root: root)
+        }) {
+            return direct
         }
+        if value == "com.apple.webkit.gpu" || value.hasPrefix("com.apple.webkit.gpu.") {
+            return allowed.first { $0.lowercased() == "com.apple.safari" }
+        }
+        return nil
     }
 
     /// Pure matcher kept internal for deterministic tests.

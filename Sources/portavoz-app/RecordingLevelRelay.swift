@@ -206,6 +206,12 @@ struct RecordingLevelBuffer {
         callEndDetector.keepRecording()
         snapshot.callEnd = callEndDetector.state
     }
+
+    mutating func resetSystemAudioMissing() {
+        systemChunks = 0
+        smoothedSystemRMS = 0
+        snapshot.systemAudioIsMissing = false
+    }
 }
 
 /// Thread-safe producer boundary for high-rate persisted signal evidence.
@@ -261,6 +267,12 @@ final class RecordingLevelRelay: @unchecked Sendable {
     func keepRecording() {
         lock.lock()
         buffer.keepRecording()
+        lock.unlock()
+    }
+
+    func resetSystemAudioMissing() {
+        lock.lock()
+        buffer.resetSystemAudioMissing()
         lock.unlock()
     }
 

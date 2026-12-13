@@ -407,48 +407,71 @@ final class LibraryUITests: PortavozUITestCase {
 
     @MainActor
     func testRecordingWarnsWhenRemoteAudioCallbacksStop() throws {
-        let app = try XCUIApplication.portavoz(simulateSystemCaptureStall: true)
-        app.launchPortavoz()
-        defer { finishUITestApplication(app) }
+        do {
+            let app = try XCUIApplication.portavoz(simulateSystemCaptureStall: true)
+            app.launchPortavoz()
+            defer { finishUITestApplication(app) }
 
-        let record = app.buttons["library-new-recording-button"]
-        XCTAssertTrue(record.waitForExistenceFast(timeout: 15))
-        let isSpanish = record.label == "Nueva grabación"
-        record.click()
+            let record = app.buttons["library-new-recording-button"]
+            XCTAssertTrue(record.waitForExistenceFast(timeout: 15))
+            let isSpanish = record.label == "Nueva grabación"
+            record.click()
 
-        let warning = app.control(withIdentifier: "recording-system-capture-health")
-        XCTAssertTrue(
-            warning.waitForExistenceFast(timeout: 10),
-            "callback death must become visible while microphone capture continues")
-        let stop = app.buttons["recording-stop-after-remote-outage"]
-        XCTAssertTrue(
-            stop.waitForExistenceFast(timeout: 5),
-            "a prolonged outage must make Stop explicit without ending capture automatically")
-        let expected = isSpanish
-            ? "El audio remoto no está disponible desde hace dos minutos. Si la llamada terminó, detén esta grabación."
-            : "Remote audio has been unavailable for two minutes. If the call ended, stop this recording."
-        XCTAssertTrue(app.staticTexts[expected].exists)
-        attachScreenshot(of: app, named: "recording-remote-audio-recovery")
+            let warning = app.control(withIdentifier: "recording-system-capture-health")
+            XCTAssertTrue(
+                warning.waitForExistenceFast(timeout: 10),
+                "callback death must become visible while microphone capture continues")
+            let stop = app.buttons["recording-stop-after-remote-outage"]
+            XCTAssertTrue(
+                stop.waitForExistenceFast(timeout: 5),
+                "a prolonged outage must make Stop explicit without ending capture automatically")
+            let expected = isSpanish
+                ? "El audio remoto no está disponible desde hace dos minutos. Si la llamada terminó, detén esta grabación."
+                : "Remote audio has been unavailable for two minutes. If the call ended, stop this recording."
+            XCTAssertTrue(app.staticTexts[expected].exists)
+            attachScreenshot(of: app, named: "recording-remote-audio-recovery")
 
-        stop.click()
+            stop.click()
+            XCTAssertTrue(
+                app.control(withIdentifier: "recording-failure").waitForExistenceFast(timeout: 10),
+                "Stop must leave active capture and surface the fixture's explicit no-audio outcome")
+            XCTAssertFalse(stop.exists, "Stop must not remain actionable after capture closes")
+            let reference = app.control(withIdentifier: "recording-failure-reference")
+            XCTAssertTrue(reference.waitForExistenceFast(timeout: 3))
+            let expectedFailure = isSpanish
+                ? "No se capturó audio. Revisa los permisos de micrófono y grabación de audio del sistema de Portavoz."
+                : "No audio was captured. Check Portavoz microphone and system audio recording permissions."
+            XCTAssertTrue(app.staticTexts[expectedFailure].exists)
+            let expectedReference = isSpanish
+                ? "Referencia del error: recording.stop.no-audio"
+                : "Error reference: recording.stop.no-audio"
+            XCTAssertTrue(
+                app.staticTexts[expectedReference].exists,
+                "the empty fixture must use the guarded no-audio result")
+            XCTAssertTrue(app.control(withIdentifier: "recording-retry").exists)
+            attachScreenshot(of: app, named: "recording-remote-audio-stop-recovery")
+        }
+
+        let silenceApp = try XCUIApplication.portavoz()
+        silenceApp.launchArguments.append("-simulate-per-app-silence")
+        silenceApp.launchPortavoz()
+        defer { finishUITestApplication(silenceApp) }
+
+        let silenceRecord = silenceApp.buttons["library-new-recording-button"]
+        XCTAssertTrue(silenceRecord.waitForExistenceFast(timeout: 15))
+        silenceRecord.click()
+
+        let missingNotice = silenceApp.control(withIdentifier: "recording-system-audio-missing")
         XCTAssertTrue(
-            app.control(withIdentifier: "recording-failure").waitForExistenceFast(timeout: 10),
-            "Stop must leave active capture and surface the fixture's explicit no-audio outcome")
-        XCTAssertFalse(stop.exists, "Stop must not remain actionable after capture closes")
-        let reference = app.control(withIdentifier: "recording-failure-reference")
-        XCTAssertTrue(reference.waitForExistenceFast(timeout: 3))
-        let expectedFailure = isSpanish
-            ? "No se capturó audio. Revisa los permisos de micrófono y grabación de audio del sistema de Portavoz."
-            : "No audio was captured. Check Portavoz microphone and system audio recording permissions."
-        XCTAssertTrue(app.staticTexts[expectedFailure].exists)
-        let expectedReference = isSpanish
-            ? "Referencia del error: recording.stop.no-audio"
-            : "Error reference: recording.stop.no-audio"
+            missingNotice.waitForExistenceFast(timeout: 10),
+            "silent per-app system tap must surface the missing-audio warning")
+        let fallbackButton = silenceApp.buttons["recording-switch-global-capture"]
         XCTAssertTrue(
-            app.staticTexts[expectedReference].exists,
-            "the empty fixture must use the guarded no-audio result")
-        XCTAssertTrue(app.control(withIdentifier: "recording-retry").exists)
-        attachScreenshot(of: app, named: "recording-remote-audio-stop-recovery")
+            fallbackButton.waitForExistenceFast(timeout: 5),
+            "per-app silence warning must offer switching to global system audio")
+        attachScreenshot(of: silenceApp, named: "pr-per-app-global-fallback")
+        fallbackButton.click()
+        XCTAssertFalse(missingNotice.waitForExistenceFast(timeout: 2))
     }
 
     @MainActor

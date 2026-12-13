@@ -100,13 +100,31 @@ enum MeetingAppDetector {
         let processIDs: [pid_t]
         let appNames: [String]
         let excludedProcessIDs: [pid_t]
+        /// Chat-app PIDs to exclude if the user switches a per-app tap to global capture mid-call.
+        let fallbackExcludedProcessIDs: [pid_t]
+        let tappedBundleIDs: Set<String>
+
+        init(
+            processIDs: [pid_t],
+            appNames: [String],
+            excludedProcessIDs: [pid_t],
+            fallbackExcludedProcessIDs: [pid_t] = [],
+            tappedBundleIDs: Set<String> = []
+        ) {
+            self.processIDs = processIDs
+            self.appNames = appNames
+            self.excludedProcessIDs = excludedProcessIDs
+            self.fallbackExcludedProcessIDs = fallbackExcludedProcessIDs
+            self.tappedBundleIDs = tappedBundleIDs
+        }
     }
 
     /// Chooses what the per-app tap captures from one Core Audio snapshot.
     /// Meeting-first apps and browsers are tapped while they run; a
     /// messaging-first app only while any of its processes uses the
     /// microphone, so its notifications and voice notes stay out of "Them".
-    /// Output-producing helpers of each tapped app join it.
+    /// Idle helpers of selected apps join at start so a call joined seconds
+    /// later is not missed; `com.apple.WebKit.GPU` joins Safari only while in a call.
     static func tapSelection(
         running apps: [App],
         audioProcesses: [ActiveAudioProcess]
@@ -131,16 +149,16 @@ enum MeetingAppDetector {
         }
         let tappedIDs = Set(tapped.compactMap { catalogBundleID(for: $0.bundleID) })
         let helperPIDs = audioProcesses.compactMap { process -> pid_t? in
-            guard process.isRunningOutput,
-                  let canonical = canonicalBundleID(for: process.bundleID),
+            guard let canonical = canonicalBundleID(for: process.bundleID),
                   tappedIDs.contains(canonical)
             else { return nil }
+            let lowered = process.bundleID.lowercased()
+            if lowered == "com.apple.webkit.gpu" || lowered.hasPrefix("com.apple.webkit.gpu.") {
+                guard process.isRunningInput || process.isRunningOutput || inCall.contains(canonical) else {
+                    return nil
+                }
+            }
             return process.pid
-        }
-        let processIDs = Array(Set(tapped.map(\.pid) + helperPIDs)).sorted()
-        guard processIDs.isEmpty else {
-            return TapSelection(
-                processIDs: processIDs, appNames: tapped.map(\.name), excludedProcessIDs: [])
         }
         let skippedIDs = Set(skipped.compactMap { catalogBundleID(for: $0.bundleID) })
         let skippedHelpers = audioProcesses.compactMap { process -> pid_t? in
@@ -149,18 +167,57 @@ enum MeetingAppDetector {
             else { return nil }
             return process.pid
         }
+        let excludedPIDs = Array(Set(skipped.map(\.pid) + skippedHelpers)).sorted()
+        let processIDs = Array(Set(tapped.map(\.pid) + helperPIDs)).sorted()
+        guard processIDs.isEmpty else {
+            return TapSelection(
+                processIDs: processIDs,
+                appNames: tapped.map(\.name),
+                excludedProcessIDs: [],
+                fallbackExcludedProcessIDs: excludedPIDs,
+                tappedBundleIDs: tappedIDs)
+        }
         return TapSelection(
             processIDs: [],
             appNames: [],
-            excludedProcessIDs: Array(Set(skipped.map(\.pid) + skippedHelpers)).sorted())
+            excludedProcessIDs: excludedPIDs,
+            fallbackExcludedProcessIDs: excludedPIDs,
+            tappedBundleIDs: [])
     }
 
-    /// The system tap for a selection: per-app when anything qualifies,
+    /// The system tap for a selection: per-app when anything qualifies (with
+    /// dynamic Core Audio discovery for helpers spawned mid-session),
     /// otherwise global without the chat apps that were left out.
     static func tapSource(for selection: TapSelection) -> ProcessTapSource {
-        selection.processIDs.isEmpty
-            ? ProcessTapSource(globalExcludingProcessIDs: selection.excludedProcessIDs)
-            : ProcessTapSource(processIDs: selection.processIDs)
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        let fallbackExcluded = Array(Set(selection.fallbackExcludedProcessIDs + [selfPID])).sorted()
+        guard !selection.processIDs.isEmpty else {
+            let globalExcluded = Array(Set(selection.excludedProcessIDs + [selfPID])).sorted()
+            return ProcessTapSource(globalExcludingProcessIDs: globalExcluded)
+        }
+        let watchedBundleIDs = selection.tappedBundleIDs
+        let discovery: (@Sendable () -> [pid_t])? = watchedBundleIDs.isEmpty ? nil : { @Sendable in
+            let processes = AudioProcessCatalog.activeAudioProcesses(
+                excluding: selfPID,
+                matchingBundleIDs: watchedBundleIDs,
+                includingIdle: true)
+            let safariInCall = processes.contains {
+                $0.isRunningInput && canonicalBundleID(for: $0.bundleID) == "com.apple.Safari"
+            }
+            return processes.compactMap { process -> pid_t? in
+                let lowered = process.bundleID.lowercased()
+                if lowered == "com.apple.webkit.gpu" || lowered.hasPrefix("com.apple.webkit.gpu.") {
+                    guard process.isRunningInput || safariInCall else {
+                        return nil
+                    }
+                }
+                return process.pid
+            }
+        }
+        return ProcessTapSource(
+            processIDs: selection.processIDs,
+            excludedProcessIDs: fallbackExcluded,
+            processDiscovery: discovery)
     }
 
     /// Passive Core Audio snapshot of meeting apps and browsers currently
@@ -182,6 +239,12 @@ enum MeetingAppDetector {
         var byCanonical: [String: ActiveCallSignal] = [:]
         for process in processes {
             guard let canonical = canonicalBundleID(for: process.bundleID) else { continue }
+            let loweredProcess = process.bundleID.lowercased()
+            let isWebKitGPU = loweredProcess == "com.apple.webkit.gpu"
+                || loweredProcess.hasPrefix("com.apple.webkit.gpu.")
+            if isWebKitGPU, runningNames[canonical.lowercased()] == nil {
+                continue
+            }
             let appName = runningNames[canonical.lowercased()]
                 ?? catalog[canonical]?.name
                 ?? canonical

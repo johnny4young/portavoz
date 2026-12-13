@@ -427,14 +427,24 @@ extension RecordingView {
                     "Live captions could not start. Audio is safe; Stop will create the complete transcript.")))
         }
         if controller.systemAudioMissing && !systemWarningDismissed {
+            var actions: [RecordingNotice.Action] = []
+            if !controller.tappedMeetingApps.isEmpty {
+                actions.append(RecordingNotice.Action(
+                    title: L10n.text("Capture all system audio"),
+                    identifier: "recording-switch-global-capture",
+                    prominent: true) {
+                    controller.switchSystemCaptureToGlobal()
+                })
+            }
+            actions.append(dismissAction("recording-system-audio-missing-dismiss") {
+                systemWarningDismissed = true
+            })
             list.append(RecordingNotice(
                 id: "recording-system-audio-missing",
                 severity: .warning,
                 message: L10n.text("Can't hear the others. Check your output device."),
                 symbol: "speaker.slash.fill",
-                actions: [dismissAction("recording-system-audio-missing-dismiss") {
-                    systemWarningDismissed = true
-                }]))
+                actions: actions))
         }
         if controller.systemAudioClipping && !clippingWarningDismissed {
             list.append(RecordingNotice(

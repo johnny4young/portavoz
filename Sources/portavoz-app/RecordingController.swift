@@ -1249,6 +1249,18 @@ extension RecordingController {
         session.setMicrophoneMuted(value)
     }
 
+    /// Switches an active per-app system tap to global capture (preserving
+    /// excluded chat apps) without stopping the recording.
+    func switchSystemCaptureToGlobal() {
+        guard let activeSession = session, !tappedMeetingApps.isEmpty else { return }
+        tappedMeetingApps = []
+        systemAudioMissing = false
+        levelRelay?.resetSystemAudioMissing()
+        Task {
+            await activeSession.switchSystemCaptureToGlobal()
+        }
+    }
+
     func dismissCompanionCard(_ id: UUID) {
         companionCards.removeAll { $0.id == id }
         companionArtifactsByCardID[id] = nil
