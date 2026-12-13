@@ -43,6 +43,7 @@ final class MeetingSyncModel {
     private let client: any MeetingSyncModelClient
     private let journalDebounce: Duration
     private let journalRestartDelay: Duration
+    private let journalRestartSleep: @MainActor @Sendable (Duration) async -> Void
     private let telemetry: ResourceWorkloadTelemetry
     private var didStart = false
     private var remoteNotificationsEnabled = false
@@ -50,6 +51,9 @@ final class MeetingSyncModel {
     private var accountRefreshRequested = false
     private var queuedActions: [Action] = []
     private var journalRestartAttempts = 0
+    /// Bumped whenever the journal slot changes hands, so a task that lost
+    /// the slot (Pause, then Enable, while it awaited) cannot overwrite it.
+    @ObservationIgnored private var journalGeneration = 0
     @ObservationIgnored private var journalTask: Task<Void, Never>?
     @ObservationIgnored private var accountTask: Task<Void, Never>?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
@@ -59,11 +63,15 @@ final class MeetingSyncModel {
         client: any MeetingSyncModelClient,
         journalDebounce: Duration = .milliseconds(750),
         journalRestartDelay: Duration = .seconds(1),
+        journalRestartSleep: @escaping @MainActor @Sendable (Duration) async -> Void = {
+            try? await Task.sleep(for: $0)
+        },
         telemetry: ResourceWorkloadTelemetry = .disabled
     ) {
         self.client = client
         self.journalDebounce = journalDebounce
         self.journalRestartDelay = journalRestartDelay
+        self.journalRestartSleep = journalRestartSleep
         self.telemetry = telemetry
     }
 
@@ -220,6 +228,8 @@ private extension MeetingSyncModel {
 
     func startJournalObserverIfNeeded() {
         guard journalTask == nil else { return }
+        journalGeneration += 1
+        let generation = journalGeneration
         journalTask = Task { @MainActor [weak self, client] in
             let stream = await client.observeJournal()
             var isInitialSnapshot = true
@@ -240,11 +250,13 @@ private extension MeetingSyncModel {
                     }
                 }
                 guard !Task.isCancelled, let self else { return }
-                self.restartJournalObserverAfterBackoff()
+                self.restartJournalObserverAfterBackoff(replacing: generation)
             } catch {
                 guard !Task.isCancelled, let self else { return }
-                self.status = await client.currentStatus()
-                self.restartJournalObserverAfterBackoff()
+                let status = await client.currentStatus()
+                guard !Task.isCancelled, self.journalGeneration == generation else { return }
+                self.status = status
+                self.restartJournalObserverAfterBackoff(replacing: generation)
             }
         }
     }
@@ -252,13 +264,16 @@ private extension MeetingSyncModel {
     /// An ended or failing journal stream is reopened, but never at once: a
     /// stream that ends immediately would otherwise spin the main actor.
     /// The wait occupies the observer slot, so `stopObservers` cancels it.
-    func restartJournalObserverAfterBackoff() {
+    func restartJournalObserverAfterBackoff(replacing generation: Int) {
+        guard journalGeneration == generation else { return }
         journalRestartAttempts += 1
         let exponent = min(journalRestartAttempts - 1, 6)
         let delay = journalRestartDelay * (1 << exponent)
-        journalTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled, let self else { return }
+        journalGeneration += 1
+        let backoffGeneration = journalGeneration
+        journalTask = Task { @MainActor [weak self, journalRestartSleep] in
+            await journalRestartSleep(delay)
+            guard !Task.isCancelled, let self, self.journalGeneration == backoffGeneration else { return }
             self.journalTask = nil
             self.reconcileObservers()
         }
@@ -288,6 +303,7 @@ private extension MeetingSyncModel {
 
     func stopObservers() {
         journalTask?.cancel()
+        journalGeneration += 1
         accountTask?.cancel()
         debounceTask?.cancel()
         retryTask?.cancel()

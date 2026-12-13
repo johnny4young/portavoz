@@ -183,6 +183,65 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertLessThanOrEqual(client.journalObservationCount, 2)
     }
 
+    func testPauseThenEnableWhileAFailedObserverAwaitsStatusLeavesOneObservation() async throws {
+        let client = TestMeetingSyncModelClient()
+        let model = MeetingSyncModel(client: client, journalRestartSleep: { _ in })
+        await model.start()
+        await model.send(.enable)
+        try await waitUntil { client.liveJournalObservations == 1 }
+
+        client.suspendCurrentStatus = true
+        client.failJournal()
+        try await waitUntil { client.currentStatusContinuation != nil }
+        await model.send(.pause)
+        await model.send(.enable)
+        try await waitUntil { client.journalObservationCount == 2 }
+        client.resumeCurrentStatus()
+        for _ in 0..<200 { await Task.yield() }
+
+        XCTAssertEqual(client.liveJournalObservations, 1)
+        await model.send(.pause)
+        try await waitUntil { client.liveJournalObservations == 0 }
+    }
+
+    func testEndedJournalReopensOnlyAfterTheBackoffDelay() async throws {
+        let client = TestMeetingSyncModelClient()
+        let gate = RestartSleepGate()
+        let model = MeetingSyncModel(
+            client: client,
+            journalRestartDelay: .seconds(3),
+            journalRestartSleep: gate.sleep)
+        await model.start()
+        await model.send(.enable)
+        try await waitUntil { client.liveJournalObservations == 1 }
+
+        client.finishJournal()
+        try await waitUntil { gate.requestedDelays == [.seconds(3)] }
+        XCTAssertEqual(client.journalObservationCount, 1)
+
+        gate.release()
+        try await waitUntil { client.journalObservationCount == 2 }
+        XCTAssertEqual(client.liveJournalObservations, 1)
+    }
+
+    func testPauseDuringTheBackoffKeepsTheJournalClosed() async throws {
+        let client = TestMeetingSyncModelClient()
+        let gate = RestartSleepGate()
+        let model = MeetingSyncModel(client: client, journalRestartSleep: gate.sleep)
+        await model.start()
+        await model.send(.enable)
+        try await waitUntil { client.liveJournalObservations == 1 }
+
+        client.finishJournal()
+        try await waitUntil { gate.requestedDelays.count == 1 }
+        await model.send(.pause)
+        gate.release()
+        for _ in 0..<200 { await Task.yield() }
+
+        XCTAssertEqual(client.journalObservationCount, 1)
+        XCTAssertEqual(client.liveJournalObservations, 0)
+    }
+
     func testTelemetryDistinguishesAutomaticResumeFromExplicitSync() async {
         let client = TestMeetingSyncModelClient()
         let recorder = ResourceWorkloadEventRecorder()
@@ -227,6 +286,30 @@ final class MeetingSyncModelTests: XCTestCase {
     }
 }
 
+private enum TestJournalError: Error {
+    case streamFailed
+}
+
+/// Holds each backoff wait until the test releases it, so no test sleeps.
+@MainActor
+private final class RestartSleepGate {
+    private(set) var requestedDelays: [Duration] = []
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+
+    var sleep: @MainActor @Sendable (Duration) async -> Void {
+        { [self] delay in
+            requestedDelays.append(delay)
+            await withCheckedContinuation { continuations.append($0) }
+        }
+    }
+
+    func release() {
+        let pending = continuations
+        continuations = []
+        pending.forEach { $0.resume() }
+    }
+}
+
 @MainActor
 private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
     var resumeCount = 0
@@ -235,11 +318,14 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
     var accountChangeCount = 0
     var pauseCount = 0
     var journalObservationCount = 0
+    var liveJournalObservations = 0
     var accountObservationCount = 0
     var remoteNotificationValues: [Bool] = []
     var suspendEnable = false
     var suspendSynchronization = false
     var finishJournalImmediately = false
+    var suspendCurrentStatus = false
+    var currentStatusContinuation: CheckedContinuation<Void, Never>?
     var enableContinuation: CheckedContinuation<Void, Never>?
     var synchronizationContinuation: CheckedContinuation<Void, Never>?
     var accountChangeResult = CloudMeetingSyncStatus.readyForTests
@@ -293,14 +379,27 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
         return status
     }
 
-    func currentStatus() async -> CloudMeetingSyncStatus { status }
+    func currentStatus() async -> CloudMeetingSyncStatus {
+        if suspendCurrentStatus {
+            await withCheckedContinuation { continuation in
+                currentStatusContinuation = continuation
+            }
+        }
+        return status
+    }
 
     func observeJournal() async -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {
         journalObservationCount += 1
         if finishJournalImmediately {
             return AsyncThrowingStream { $0.finish() }
         }
-        return AsyncThrowingStream { journalContinuation = $0 }
+        return AsyncThrowingStream { continuation in
+            journalContinuation = continuation
+            liveJournalObservations += 1
+            continuation.onTermination = { [weak self] _ in
+                Task { @MainActor in self?.liveJournalObservations -= 1 }
+            }
+        }
     }
 
     func observeAccountChanges() -> AsyncStream<Void> {
@@ -315,6 +414,21 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
     func yieldJournal() {
         journalContinuation?.yield(
             MeetingSyncJournalStatus(pendingCount: 1, newestChangeAt: Date()))
+    }
+
+    func finishJournal() {
+        journalContinuation?.finish()
+    }
+
+    func failJournal() {
+        journalContinuation?.finish(throwing: TestJournalError.streamFailed)
+    }
+
+    func resumeCurrentStatus() {
+        suspendCurrentStatus = false
+        let continuation = currentStatusContinuation
+        currentStatusContinuation = nil
+        continuation?.resume()
     }
 
     func yieldAccountChange() {
