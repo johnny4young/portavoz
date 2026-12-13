@@ -26,6 +26,9 @@ export const HOST_IN_PRODUCTS = 'Binaries/0/Debug/Portavoz.app';
 // --- Pure-JS Apple XML1 plist parser & serializer (macOS + Linux safe) ---
 
 function decodeXmlEntities(text) {
+  if (/&(?!(?:#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);)/.test(text)) {
+    throw new Error('Bare \'&\' or undefined entity in plist');
+  }
   return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_m, entity) => {
     if (entity === 'amp') return '&';
     if (entity === 'lt') return '<';
@@ -46,12 +49,18 @@ function encodeXmlText(text) {
 
 export function parsePlistXml(xmlText) {
   const cleaned = xmlText
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_m, raw) => encodeXmlText(raw))
     .replace(/<\?[\s\S]*?\?>/g, '')
     .replace(/<!DOCTYPE[\s\S]*?>/g, '')
     .replace(/<!--[\s\S]*?-->/g, '');
   const tokenPattern = /<(\/?)([A-Za-z0-9_:-]+)(?:\s+[^>]*)?(\/?)>|([^<]+)/g;
   const tokens = [];
+  let covered = 0;
   for (const match of cleaned.matchAll(tokenPattern)) {
+    if (match.index !== covered) {
+      throw new Error(`Unsupported plist markup near: ${cleaned.slice(covered, covered + 20)}`);
+    }
+    covered += match[0].length;
     if (match[4] !== undefined) {
       tokens.push({kind: 'text', value: match[4]});
     } else if (match[3] === '/') {
@@ -61,6 +70,9 @@ export function parsePlistXml(xmlText) {
     } else {
       tokens.push({kind: 'open', name: match[2]});
     }
+  }
+  if (covered !== cleaned.length) {
+    throw new Error(`Unsupported plist markup near: ${cleaned.slice(covered, covered + 20)}`);
   }
 
   let index = 0;
@@ -133,7 +145,8 @@ export function parsePlistXml(xmlText) {
         } else {
           throw new Error(`Expected <key> in <dict>, got ${JSON.stringify(keyToken)}`);
         }
-        obj[key] = parseValue();
+        // defineProperty keeps a `__proto__` key as data instead of a prototype swap.
+        Object.defineProperty(obj, key, {value: parseValue(), enumerable: true, writable: true, configurable: true});
       }
     }
     if (token.name === 'array') {
@@ -149,14 +162,26 @@ export function parsePlistXml(xmlText) {
       }
     }
     if (token.name === 'string') return readTextUntil('string');
-    if (token.name === 'integer') return Number.parseInt(readTextUntil('integer').trim(), 10);
+    if (token.name === 'integer') {
+      const raw = readTextUntil('integer').trim();
+      const value = Number(raw);
+      if (!/^[+-]?\d+$/.test(raw) || !Number.isSafeInteger(value)) {
+        throw new Error(`Unsupported plist integer: ${raw}`);
+      }
+      return value;
+    }
     if (token.name === 'real') return Number.parseFloat(readTextUntil('real').trim());
     if (token.name === 'date') return new Date(readTextUntil('date').trim());
     if (token.name === 'data') return Buffer.from(readTextUntil('data').replace(/\s+/g, ''), 'base64');
     throw new Error(`Unsupported plist tag <${token.name}>`);
   }
 
-  return parseValue();
+  const value = parseValue();
+  skipWhitespace();
+  if (index !== tokens.length) {
+    throw new Error('Unexpected content after the plist root');
+  }
+  return value;
 }
 
 export function loadPlist(buffer) {

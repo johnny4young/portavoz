@@ -24571,3 +24571,32 @@ hundreds of measured rows a noted line barely moves the estimate.
 `MeetingDetailLayoutStabilityTests` scrolls a four-line transcript with cards and a
 230-line one past its last cards a wheel step at a time, and seeks inside a
 150-line one, and each must settle.
+
+## D705 — Migrate build, release, and drift scripts to Node.js (Wave 2)
+
+**Context:** After Wave 1B-2 (D702), all active CI and UI pipeline scripts ran on Node.js
+(except the documented `ci_swift_source_stamps.py` nanosecond exception from D696), while
+five self-contained build, release, and audio-drift scripts (`export-localizations.py`,
+`materialize-cloudkit-entitlements.py`, `release_notes.py`, `verify_release_appcast.py`,
+and `verify_drift.py`) still ran on Python. `scripts/release_reliability.py` is imported
+by four offline Python qualification harnesses and stays grouped with them for Wave 3 to
+keep a single schema source of truth.
+
+**Decision:** Migrate all five self-contained scripts to zero-dependency Node.js ESM
+(`scripts/export-localizations.mjs`, `scripts/materialize-cloudkit-entitlements.mjs`,
+`scripts/release_notes.mjs`, `scripts/verify_release_appcast.mjs`, `scripts/verify_drift.mjs`)
+with dedicated `node --test` suites wired into `scripts/check-repository-hygiene.sh`.
+Reuse `loadPlist` and `dumpPlistXml` from `scripts/ui_host.mjs` for CloudKit entitlements
+materialization, validate Sparkle appcast XML and EdDSA signatures with a strict pure-JS
+namespace-aware XML parser, update `scripts/make-app.sh`, `scripts/make-ui-host.sh`,
+`scripts/make-release.sh`, `Tests/PortavozKitTests/LocalizationTests.swift`,
+architecture contract tests, and tooling tests, and retire `Tests.Tooling.test_release_notes`
+from `scripts/check-legacy-tooling.sh` (63 → 62). The appcast and plist parsers fail closed
+on input expat rejects (a bare `&`, undefined entities, a late XML declaration, duplicate
+expanded attributes, unsupported markup), and each script finds its entry point through
+`scripts/entry_point.mjs`, so a symlinked path cannot skip `main` and exit 0.
+
+**Consequences:** Local app packaging (`make-app.sh`, `make-ui-host.sh`), release assembly
+(`make-release.sh`), localization export, CloudKit entitlements materialization, Sparkle
+appcast verification, and audio clock-drift verification now run on `.nvmrc` Node LTS with
+zero Python dependencies.

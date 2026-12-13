@@ -43,7 +43,7 @@ require_exact_source_checkout "preflight"
 # Before the long build, because a release with no notes would stop only after notarizing.
 NOTES_DRAFT="$(mktemp)"
 trap 'rm -f "$NOTES_DRAFT"' EXIT
-scripts/release_notes.py --changelog CHANGELOG.md --version "$VERSION" --output "$NOTES_DRAFT"
+node scripts/release_notes.mjs --changelog CHANGELOG.md --version "$VERSION" --output "$NOTES_DRAFT"
 
 : "${PORTAVOZ_PROVISIONING_PROFILE:?A release requires the Developer ID CloudKit provisioning profile}"
 : "${PORTAVOZ_SIGN_IDENTITY:?A release requires a Developer ID Application identity}"
@@ -81,7 +81,7 @@ cp "$NOTES_DRAFT" "$NOTES"
 
 # Sparkle appcast (EdDSA-signed with the 'portavoz' Keychain key).
 "$GENERATE_APPCAST" --account portavoz --embed-release-notes "$RELEASE_DIR"
-scripts/verify_release_appcast.py \
+node scripts/verify_release_appcast.mjs \
   --appcast "$RELEASE_DIR/appcast.xml" \
   --version "$VERSION" \
   --build "$BUILD" \

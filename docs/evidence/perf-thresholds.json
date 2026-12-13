@@ -362,7 +362,7 @@
       "harness": "manual",
       "unit": "ms",
       "budgetMaximum": 50,
-      "source": "python3 scripts/verify_drift.py microphone.wav system.wav"
+      "source": "node scripts/verify_drift.mjs microphone.wav system.wav"
     },
     {
       "id": "diarization.der",

@@ -143,8 +143,8 @@ final class LocalizationTests: XCTestCase {
 
         let process = Process()
         process.currentDirectoryURL = Self.repoRoot
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = ["scripts/export-localizations.py", destination.path]
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["node", "scripts/export-localizations.mjs", destination.path]
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0)

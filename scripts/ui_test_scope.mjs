@@ -13,10 +13,12 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
+import { isEntryPoint } from './entry_point.mjs';
 
 import {
   ALL_FEATURES,
@@ -318,15 +320,7 @@ function readUtf8(path) {
   return STRICT_UTF8.decode(readFileSync(path));
 }
 
-/** True when `argv1` names `file`, through any symlink in either path. */
-export function isEntryPoint(argv1, file) {
-  if (!argv1) return false;
-  try {
-    return realpathSync(resolve(argv1)) === realpathSync(file);
-  } catch {
-    return false;
-  }
-}
+export { isEntryPoint };
 
 // Python's format rounds an exact tie to the even digit; toFixed rounds it up.
 export function pythonFixed(value, digits) {
