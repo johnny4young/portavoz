@@ -34,6 +34,23 @@ struct ModelStoreSharedTests {
         #expect(fixture.storeIsEmpty, "the download source was there and the check did not use it")
     }
 
+    @Test func aDamagedLegacyInstallIsHashedOnceUntilItChanges() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let checkedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        try fixture.writeLegacy(.sameSizeDamage, modifiedAt: checkedAt)
+        let store = fixture.store(Self.portavoz, legacy: true)
+        #expect(await !store.verify(fixture.descriptor).isComplete)
+
+        // Good bytes behind an unchanged date: a check that re-hashed the seed would adopt them.
+        try fixture.writeLegacy(modifiedAt: checkedAt)
+        #expect(await !store.verify(fixture.descriptor).isComplete)
+        #expect(await store.verifiedInstallation(fixture.descriptor) == nil)
+
+        try fixture.writeLegacy(modifiedAt: checkedAt.addingTimeInterval(60))
+        #expect(await store.verify(fixture.descriptor).isComplete)
+    }
+
     @Test func aPartialLegacyInstallNeverStartsADownloadFromACheck() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
@@ -320,7 +337,7 @@ struct ModelStoreSharedTests {
 
         enum LegacyState { case complete, sameSizeDamage, truncated }
 
-        func writeLegacy(_ state: LegacyState = .complete) throws {
+        func writeLegacy(_ state: LegacyState = .complete, modifiedAt: Date? = nil) throws {
             try FileManager.default.createDirectory(
                 at: legacyFile.deletingLastPathComponent(), withIntermediateDirectories: true)
             let bytes: Data
@@ -330,6 +347,9 @@ struct ModelStoreSharedTests {
             case .truncated: bytes = Self.bytes.prefix(3)
             }
             try bytes.write(to: legacyFile)
+            if let modifiedAt {
+                try FileManager.default.setAttributes([.modificationDate: modifiedAt], ofItemAtPath: legacyFile.path)
+            }
         }
 
         func remove() {

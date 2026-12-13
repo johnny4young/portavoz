@@ -346,15 +346,18 @@ struct MeetingDetailFlowHost<Content: View>: View {
                 text: Binding(
                     get: { flow.renameMeetingTitle },
                     set: { flow.renameMeetingTitle = $0 }),
+                identifier: "rename-meeting-field",
                 onSubmit: { actions.renameMeeting(flow.renameMeetingTitle) })
                 .frame(width: 340, height: 22)
             HStack {
                 Spacer()
                 Button("Cancel") { flow.sheet = nil }
                     .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("rename-meeting-cancel")
                 Button("Save") { actions.renameMeeting(flow.renameMeetingTitle) }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.pvPrimary)
+                    .accessibilityIdentifier("rename-meeting-save")
             }
         }
         .padding(20)

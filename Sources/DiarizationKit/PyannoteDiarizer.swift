@@ -229,11 +229,7 @@ public actor PyannoteDiarizer: Diarizer {
     /// while keeping PCM memory bounded to one window on multi-hour recordings.
     public func diarizeFile(at url: URL) throws -> [SpeakerTurn] {
         var turns: [SpeakerTurn] = []
-        let duration = try StreamingAudioFileReader.streamMonoWindows(
-            url: url,
-            targetSampleRate: Self.modelSampleRate,
-            windowSeconds: Self.windowSeconds
-        ) { window, offset in
+        let duration = try Self.streamFileWindows(at: url) { window, offset in
             let result = try manager.performCompleteDiarization(
                 window,
                 sampleRate: Self.modelSampleRate,
@@ -243,6 +239,22 @@ public actor PyannoteDiarizer: Diarizer {
         return Self.renumberedByFirstAppearance(
             Self.mergeMicroClusters(
                 Self.sanitizeTurns(turns, audioDuration: duration)))
+    }
+
+    /// Inference here is synchronous, so a multi-hour file stops at the next
+    /// window boundary once its task is cancelled instead of running to the end.
+    static func streamFileWindows(
+        at url: URL,
+        onWindow: (_ samples: [Float], _ offset: TimeInterval) throws -> Void
+    ) throws -> TimeInterval {
+        try StreamingAudioFileReader.streamMonoWindows(
+            url: url,
+            targetSampleRate: modelSampleRate,
+            windowSeconds: windowSeconds
+        ) { window, offset in
+            try Task.checkCancellation()
+            try onWindow(window, offset)
+        }
     }
 
     /// Cluster ids are creation order across every window, so survivors of

@@ -110,8 +110,7 @@ public enum AudioTailTrimmer {
     }
 
     private static func duration(of file: URL) -> TimeInterval {
-        guard let audio = try? AVAudioFile(forReading: file) else { return .infinity }
-        return Double(audio.length) / audio.processingFormat.sampleRate
+        AudioFileDuration.seconds(of: file) ?? .infinity
     }
 
     private static func verify(_ file: URL, expectedDuration: TimeInterval) throws {

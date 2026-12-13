@@ -149,6 +149,138 @@ final class SpeakerAttributorTests: XCTestCase {
         XCTAssertEqual(pieces[1].text, "d e f")
     }
 
+    /// Overlap-aware turns can nest: a short voice inside a long one owns its
+    /// own stretch, and pieces never run backwards or overlap.
+    func testNestedTurnsProduceMonotonicPieces() {
+        let source = segment(
+            "uno dos tres cuatro cinco seis siete ocho nueve diez",
+            channel: .system, from: 0, to: 10)
+        for turns in [
+            [
+                SpeakerTurn(voiceLabel: "A", startTime: 0, endTime: 10),
+                SpeakerTurn(voiceLabel: "B", startTime: 4, endTime: 6),
+            ],
+            [
+                SpeakerTurn(voiceLabel: "A", startTime: 0, endTime: 10),
+                SpeakerTurn(voiceLabel: "B", startTime: 4, endTime: 6),
+                SpeakerTurn(voiceLabel: "A", startTime: 7, endTime: 9),
+            ],
+        ] {
+            let pieces = SpeakerAttributor.slice(source, across: turns)
+
+            for (previous, next) in zip(pieces, pieces.dropFirst()) {
+                XCTAssertLessThanOrEqual(previous.startTime, previous.endTime)
+                XCTAssertLessThanOrEqual(previous.endTime, next.startTime)
+            }
+            XCTAssertEqual(pieces.map(\.voiceLabel), ["A", "B", "A"])
+            let voiceB = pieces.first { $0.voiceLabel == "B" }
+            XCTAssertEqual(voiceB?.startTime, 4)
+            XCTAssertEqual(voiceB?.endTime, 6)
+            XCTAssertEqual(voiceB?.text, "cinco seis")
+
+            let attribution = SpeakerAttributor.attribute(
+                segments: [source], turns: turns, meetingID: meeting)
+            XCTAssertEqual(attribution.segments.map(\.id).filter { $0 == source.id }.count, 1)
+            XCTAssertEqual(attribution.segments.first?.id, source.id)
+        }
+    }
+
+    /// Three overlapping voices: an earlier turn that outlasts a later one
+    /// must not pull a cut past the pieces that follow it.
+    func testThreeOverlappingVoicesProduceOrderedPieces() {
+        let source = segment(
+            "uno dos tres cuatro cinco seis siete ocho nueve diez once doce",
+            channel: .system, from: 0, to: 12)
+        let turns = [
+            SpeakerTurn(voiceLabel: "A", startTime: 0, endTime: 10),
+            SpeakerTurn(voiceLabel: "B", startTime: 2, endTime: 12),
+            SpeakerTurn(voiceLabel: "C", startTime: 3, endTime: 5),
+        ]
+
+        let pieces = SpeakerAttributor.slice(source, across: turns)
+
+        assertPiecesTile(pieces, segment: source, turns: turns)
+        let voiceC = pieces.first { $0.voiceLabel == "C" }
+        XCTAssertEqual(voiceC?.startTime, 3)
+        XCTAssertEqual(voiceC?.endTime, 5)
+    }
+
+    func testDoublyNestedTurnsKeepEveryInnerVoice() {
+        let source = segment(
+            "uno dos tres cuatro cinco seis siete ocho nueve diez",
+            channel: .system, from: 0, to: 10)
+        let nested = [
+            SpeakerTurn(voiceLabel: "A", startTime: 0, endTime: 10),
+            SpeakerTurn(voiceLabel: "B", startTime: 2, endTime: 8),
+            SpeakerTurn(voiceLabel: "C", startTime: 4, endTime: 6),
+        ]
+
+        let nestedPieces = SpeakerAttributor.slice(source, across: nested)
+
+        assertPiecesTile(nestedPieces, segment: source, turns: nested)
+        XCTAssertEqual(nestedPieces.map(\.voiceLabel), ["A", "B", "C", "B", "A"])
+        let voiceC = nestedPieces.first { $0.voiceLabel == "C" }
+        XCTAssertEqual(voiceC?.startTime, 4)
+        XCTAssertEqual(voiceC?.endTime, 6)
+
+        let spanning = [
+            SpeakerTurn(voiceLabel: "A", startTime: 0, endTime: 10),
+            SpeakerTurn(voiceLabel: "B", startTime: 2, endTime: 8),
+            SpeakerTurn(voiceLabel: "C", startTime: 4, endTime: 9),
+        ]
+
+        let spanningPieces = SpeakerAttributor.slice(source, across: spanning)
+
+        assertPiecesTile(spanningPieces, segment: source, turns: spanning)
+        XCTAssertEqual(spanningPieces.map(\.voiceLabel), ["A", "B", "C", "A"])
+        XCTAssertEqual(spanningPieces[2].startTime, 6)
+        XCTAssertEqual(spanningPieces[2].endTime, 9)
+    }
+
+    /// Any set of turns yields ordered, non-overlapping pieces that cover the
+    /// segment and deal every word exactly once.
+    func testSlicePiecesTileTheSegmentForGeneratedTurns() {
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func next(_ bound: Int) -> Int {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((state >> 33) % UInt64(bound))
+        }
+        let words = (1...20).map { "w\($0)" }.joined(separator: " ")
+        let source = segment(words, channel: .system, from: 0, to: 20)
+        for _ in 0..<500 {
+            let turns = (0..<(1 + next(5))).map { _ -> SpeakerTurn in
+                let start = Double(next(24)) - 2
+                return SpeakerTurn(
+                    voiceLabel: ["A", "B", "C"][next(3)],
+                    startTime: start,
+                    endTime: start + 0.5 + Double(next(16)))
+            }
+            assertPiecesTile(
+                SpeakerAttributor.slice(source, across: turns), segment: source, turns: turns)
+        }
+    }
+
+    private func assertPiecesTile(
+        _ pieces: [SpeakerAttributor.Piece],
+        segment source: TranscriptSegment,
+        turns: [SpeakerTurn],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let context = "turns: \(turns.map { "\($0.voiceLabel)[\($0.startTime),\($0.endTime)]" })"
+        XCTAssertEqual(pieces.first?.startTime, source.startTime, context, file: file, line: line)
+        XCTAssertEqual(pieces.last?.endTime, source.endTime, context, file: file, line: line)
+        for piece in pieces {
+            XCTAssertLessThanOrEqual(piece.startTime, piece.endTime, context, file: file, line: line)
+        }
+        for (previous, next) in zip(pieces, pieces.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(
+                next.startTime, previous.endTime, context, file: file, line: line)
+        }
+        let dealt = pieces.map(\.text).filter { !$0.isEmpty }.joined(separator: " ")
+        XCTAssertEqual(dealt, source.text, context, file: file, line: line)
+    }
+
     func testOverlapMath() {
         let turn = SpeakerTurn(voiceLabel: "S1", startTime: 2, endTime: 6)
         XCTAssertEqual(
@@ -485,6 +617,39 @@ final class StreamingAudioFileReaderTests: XCTestCase {
         XCTAssertEqual(offsets[0], 0.0, accuracy: 0.001)
         XCTAssertEqual(offsets[1], 10.0, accuracy: 0.001)
         XCTAssertEqual(offsets[2], 20.0, accuracy: 0.001)
+    }
+
+    func testFileDiarizationStopsAtTheNextWindowOnceCancelled() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-stream-cancel-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("mono-25s.caf")
+        let format = try XCTUnwrap(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false))
+        try autoreleasepool {
+            let file = try AVAudioFile(forWriting: url, settings: format.settings)
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 400_000))
+            buffer.frameLength = 400_000
+            try XCTUnwrap(buffer.floatChannelData)[0].initialize(repeating: 0.2, count: 400_000)
+            try file.write(from: buffer)
+        }
+
+        let task = Task.detached { () throws -> Int in
+            var windows = 0
+            _ = try PyannoteDiarizer.streamFileWindows(at: url) { _, _ in
+                windows += 1
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+            return windows
+        }
+
+        do {
+            let windows = try await task.value
+            XCTFail("a cancelled pass ran \(windows) windows to the end")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
     }
 
     func testStreamsAndExtractsFilesWithMoreThanTwoChannels() throws {

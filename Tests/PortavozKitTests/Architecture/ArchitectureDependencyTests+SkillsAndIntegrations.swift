@@ -1158,9 +1158,9 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(githubExporter.contains(
             "guard let repository = GitHubRepository(repository)"))
         XCTAssertTrue(githubExporter.contains(
-            "url.pathComponents[1] == expectedRepository.owner"))
+            "url.pathComponents[1].caseInsensitiveCompare(expectedRepository.owner) == .orderedSame"))
         XCTAssertTrue(githubExporter.contains(
-            "url.pathComponents[2] == expectedRepository.name"))
+            "url.pathComponents[2].caseInsensitiveCompare(expectedRepository.name) == .orderedSame"))
         XCTAssertTrue(githubExporter.contains(
             "UInt64(url.pathComponents[4]).map({ $0 > 0 }) == true"))
         XCTAssertFalse(githubExporter.contains("request.url!"))
@@ -1643,10 +1643,10 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(appDocuments.contains("GistPublisher(token: token, gateway: gateway)"))
         XCTAssertTrue(applicationDocuments.contains("struct PrepareMeetingDocument"))
         XCTAssertTrue(cliExport.contains("application.exportMeetingDocument("))
-        XCTAssertTrue(cliExport.contains("meetingID: meetingID"))
+        XCTAssertTrue(cliExport.contains("meetingID: options.meetingID"))
         XCTAssertTrue(cliExport.contains("md|pdf|srt|vtt"))
         XCTAssertTrue(cliExport.contains("MeetingDocumentFormat("))
-        XCTAssertTrue(cliExport.contains("fileExtension: gist ? \"md\" : format"))
+        XCTAssertTrue(cliExport.contains("MeetingDocumentFormat(fileExtension: name)"))
         XCTAssertTrue(cliIssues.contains("application.publishMeetingActionItems("))
         XCTAssertTrue(cliIssues.contains("meetingID: meetingID"))
         XCTAssertTrue(cliComposition.contains(

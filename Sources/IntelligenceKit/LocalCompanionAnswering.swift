@@ -21,6 +21,11 @@ public protocol LocalCompanionAnswering: Sendable {
     ) async throws -> String
 }
 
+/// One response cap for Apuntador knowledge answers on every local engine.
+enum LocalCompanionResponseCap {
+    static let knowledgeTokens = 260
+}
+
 /// Loopback-only Ollama adapter for Apuntador answers.
 public struct OllamaCompanionAnswerer: LocalCompanionAnswering {
     public let providerID: String
@@ -53,7 +58,7 @@ public struct OllamaCompanionAnswerer: LocalCompanionAnswering {
             user: question,
             meetingID: meetingID,
             dataClassification: .meetingAnswerMaterial,
-            maximumResponseTokens: 260)
+            maximumResponseTokens: LocalCompanionResponseCap.knowledgeTokens)
     }
 
     public func answerContext(
@@ -108,7 +113,8 @@ public struct MLXCompanionAnswerer: LocalCompanionAnswering {
             try await runtime.respond(
                 system: instructions,
                 user: question,
-                directory: modelDirectory)
+                directory: modelDirectory,
+                tuning: .freeText(maxTokens: LocalCompanionResponseCap.knowledgeTokens))
         }
     }
 

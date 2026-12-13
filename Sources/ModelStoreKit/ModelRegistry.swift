@@ -11,7 +11,6 @@ public enum ModelTask: String, Codable, Sendable, CaseIterable {
     case diarization
     case voiceActivity
     case summarization
-    case embedding
 }
 
 /// One file inside a model distribution. CoreML models ship as `.mlmodelc`
@@ -123,7 +122,7 @@ public enum ModelCatalog {
             return whisperLargeV3Turbo
         case .diarization:
             return speakerDiarization
-        case .voiceActivity, .summarization, .embedding:
+        case .voiceActivity, .summarization:
             return nil
         }
     }

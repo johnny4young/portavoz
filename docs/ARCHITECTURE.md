@@ -15,6 +15,34 @@ in `docs/specs/`; binding trade-offs belong in `docs/DECISIONS.md`; remaining
 limitations and field validation belong in `docs/GAPS.md`, with deferred Apple
 platform work in `docs/IOS.md`.
 
+## Contents
+
+1. [Architectural style](#architectural-style)
+2. [Current module graph](#current-module-graph)
+3. [Module responsibilities](#module-responsibilities)
+4. [Application boundary](#application-boundary)
+5. [Presentation and state ownership](#presentation-and-state-ownership)
+6. [Verified model lifecycle](#verified-model-lifecycle)
+7. [Persistence and aggregate integrity](#persistence-and-aggregate-integrity)
+8. [Durable recording lifecycle](#durable-recording-lifecycle)
+9. [Audio, transcription, and attribution](#audio-transcription-and-attribution)
+10. [Generated intelligence and evidence](#generated-intelligence-and-evidence)
+11. [Search, playback, and derived indexes](#search-playback-and-derived-indexes)
+12. [Open-format export and backup](#open-format-export-and-backup)
+13. [Privacy and network boundaries](#privacy-and-network-boundaries)
+14. [Private text sync](#private-text-sync)
+15. [Concurrency and failure handling](#concurrency-and-failure-handling)
+16. [Packaging and platform operation](#packaging-and-platform-operation)
+17. [Enforced engineering rules](#enforced-engineering-rules)
+18. [Reviewed speech-engine dependency](#reviewed-speech-engine-dependency)
+19. [Runtime composition facts](#runtime-composition-facts)
+20. [Quality evidence](#quality-evidence)
+21. [Portable preference transfer contracts](#portable-preference-transfer-contracts)
+22. [Documentation maintenance](#documentation-maintenance)
+23. [Inference preparation evidence](#inference-preparation-evidence)
+
+New here? Read the first three sections and Enforced engineering rules, then the domain spec for your area.
+
 ## Architectural style
 
 Portavoz is a modular monolith distributed as one macOS application and one
@@ -141,6 +169,7 @@ dependencies are limited to three declared edges: `TranscriptionKit` and
 `IntegrationsKit` uses StorageKit for persisted sync state plus
 IntelligenceKit values for issue-export formatting. `AudioPlaybackKit` is
 self-contained over system frameworks and carries no module dependency.
+The test-only research targets `CSQLiteVecResearch` and `SQLiteVecResearchKit` (which uses StorageKit) belong to no product.
 
 Package tests live in two targets: `PortavozKitTests` never depends on the app
 module, and `PortavozAppTests` holds the tests that do. Both import
@@ -2126,6 +2155,8 @@ Microphone and system/process audio remain separate through capture,
 transcription, diarization, playback, and refinement. The microphone channel is
 structurally the local user; system audio requires speaker attribution.
 
+### Capture passivity and audio routes
+
 Meeting capture obeys an observational passivity invariant: production
 recording never enables AVAudioEngine voice processing,
 other-audio ducking, or a system mute/volume mutation. The conferencing app
@@ -2194,6 +2225,8 @@ flowchart LR
     REFINE --> ATTRIBUTE
 ```
 
+### Scheduling and inference ownership
+
 Live transcription and batch work use separate scheduler capacity. One model
 role cannot block another. A recording creates bounded per-channel live feeds
 before it starts writing. A resident Parakeet attaches immediately; otherwise
@@ -2251,6 +2284,8 @@ interval remains in parallel for its benchmark. AudioCaptureKit contains no
 resource instrumentation, so capture callbacks never log, lock this telemetry,
 or wait for it. Measurement currently changes no admission, queueing,
 priority, eviction, residency, or concurrency policy.
+
+### Meeting Detail presentation boundary
 
 Meeting Detail decomposition is also preceded by a frozen presentation
 boundary. A generated contract inventories 371 interaction signals across
@@ -2329,6 +2364,8 @@ semantics. SwiftUI receives only the snapshot and explicit actions; the generic
 focused viewport owns its pure live-versus-playback follow policy, never
 correction authority.
 
+### Transcript correction contract
+
 Schema v19 persists that correction contract as immutable typed events instead
 of opaque JSON. `PortavozCore` owns the portable event, payload, canonical
 ordering, strict history validation, and transport-neutral format-1 envelope.
@@ -2344,6 +2381,8 @@ deliberately have no segment foreign key because later Refine replacement or
 source retirement must not erase what the correction originally addressed.
 Every schema v1-v18 library migrates through the empty additive v19 tables, and
 legacy meetings remain valid without synthetic corrections.
+
+### Commitment continuity and review
 
 Schema v20 adds a separate confirmed-continuity aggregate without promoting
 generated tasks. `commitment` stores only `confirmed`, `done`, or `dismissed`
@@ -2526,6 +2565,8 @@ explicit. The UI labels every number local, private, rolling 90-day, and
 advisory; it owns no threshold and cannot confirm, dismiss, remind, or automate
 anything. No private fixture receipt, accepted quality floor,
 diagnostic/bundle/sync/export surface, CLI, or MCP exposure is implemented yet.
+
+### Meeting Memory Graph
 
 Meeting Memory Graph work begins with a query contract rather than a storage
 shape. The canonical public-synthetic corpus contains 36 isolated cases:
@@ -3043,6 +3084,8 @@ snapshot. They emit typed blocked, cleared, and reopened facts. A separate
 bounded active-blocker read filters current state and requires an active blocker
 with confirmed live endpoints; topology never substitutes for serving state.
 
+### Commitment Radar and reminders
+
 The library-global Commitment Radar is a separate bounded read model over only
 confirmed continuity. `LoadCommitmentRadar` owns the injected calendar and
 clock that define start-of-day, the seven-day due-soon interval, and the
@@ -3192,6 +3235,8 @@ respectively. The runner emits aggregate schema-v1 JSON only; it never opens a
 user library or records commitment, source, event, meeting, text, or path
 identity. This gate measures the StorageKit read, not UI rendering, candidate
 quality, or cross-meeting continuity inference.
+
+### Cross-meeting links and transcript correction adoption
 
 Cross-meeting continuity now has one explicit append boundary below any future
 ranking. `ManageMeetingCommitmentInbox` accepts a typed link confirmation for
@@ -3431,6 +3476,8 @@ rendering or correction-heavy search cost. Replacement text now has FTS and
 background-maintained semantic lanes, while structural composed output remains
 excluded until it has a shared result-identity contract.
 
+### Meeting Detail layout
+
 The complete docked playback surface, which spans the detail width under the
 page scroll, enters SwiftUI through `MeetingDetailPlayerSection`. The section receives the current application-
 prepared playback session, immutable waveform buckets, compression state, and
@@ -3522,6 +3569,8 @@ Dynamic recording objectives publish their stable identifier and exact text on
 the containing accessibility element while retaining toggle and removal
 controls as children. This presentation/validation rule changes no correction,
 commitment, interview, storage, or egress authority.
+
+### Resource admission and model residency
 
 Core also owns one pure resource-admission policy, separate from both
 measurement and runtime scheduling. Its immutable snapshot contains the
@@ -3721,6 +3770,8 @@ Architecture ratchets keep `VerifiedModelLifecycle`, model stores, Whisper,
 MLX, and their release owners outside `AudioCaptureKit`; capture callbacks
 continue to write audio without model I/O or waits.
 
+### Bounded live pipelines
+
 Bounded persisted-level presentation is the first bounded live-pipeline
 boundary. After a writer accepts one PCM chunk, `RecordingSession` computes its
 peak and RMS in the same scan that accumulates final media-health evidence. It
@@ -3817,6 +3868,8 @@ cannot roll the cursor back or recreate an outage poll. Reset, next-session,
 and Stop cancel the same worker.
 Durable captions, audio, final post-capture summaries, and Stop never depend on
 this optional live intelligence.
+
+### Resource evidence
 
 Resource evidence has a separate fail-closed boundary. One tracked contract
 requires idle, recording, Stop, Refine, summary, Ask, indexing,
@@ -4021,6 +4074,8 @@ cold-backfill receipts remain historical and are not comparable with schema 2.
 These reports remain benchmark evidence only; product scheduling and storage
 never read them.
 
+### Ask quality and semantic indexing evidence
+
 A separate adapter-neutral Ask quality boundary owns versioned canonical
 tracked public-synthetic corpora with exactly 240 judged queries each: 60 Spanish-to-Spanish,
 60 English-to-English, 40 English-to-Spanish, 40 Spanish-to-English, 20
@@ -4114,6 +4169,8 @@ The runner never launches or changes `/Applications/Portavoz.app`. All nine
 scenarios now have reproducible collectors, but no host receipt is accepted.
 The pure categorical policy contract exists; measured thresholds and runtime
 enforcement remain blocked.
+
+### Live transcript admission and language
 
 The live merged projection performs bounded cross-channel admission: a new
 microphone row is compared with the newest twelve direct system/room captions,
@@ -6491,6 +6548,7 @@ or rewrite the host's persistent Apuntador opt-in.
 11. Evidence is typed, same-meeting, revision-fenced, and fail-closed.
 12. Human identity and feedback require explicit gestures and remain distinct
     from generated output.
+    Exception: deterministic voice or one-to-one calendar naming records its source and stays undoable.
 13. Meeting-content network transport crosses one content-free policy gateway.
 14. Support evidence is bounded and redacted by construction.
 15. Selected providers and capabilities never change silently.
@@ -6805,6 +6863,14 @@ UserDefaults writes do not claim the crash-atomic durability of a SQLite transac
 - `docs/IOS.md` records deferred iOS platform constraints and direction.
 - `README.md` is public product and contributor truth.
 - `CHANGELOG.md` contains user-visible benefits, not internal restructuring.
+- `docs/PRODUCT.md` records vision, competitive map, and FREE/PRO scope.
+- `docs/RELEASING.md` is the release recipe.
+- `docs/FIELD-VALIDATION.md` and `docs/ASSISTIVE-VALIDATION.md` are manual
+  field and assistive-technology evidence protocols.
+- `docs/evidence/*.json` holds machine-read baselines and budgets that tests
+  and scripts parse.
+- `docs/design/ds/` holds the design tokens mirrored by `PVDesign` and checked
+  against the site.
 
 The repository delivery ledger and completed migration execution ledger are
 local maintainer state. `docs/ROADMAP.md` consolidates them, remains on

@@ -16,7 +16,7 @@ extension AppServices {
             + learned.map(\.wrong)
             + VocabularyPrompt.parse(
                 UserDefaults.standard.string(forKey: "vocabularyRejectedSuggestions") ?? "")
-        let recent = ((try? await store.meetings()) ?? []).prefix(12)
+        let recent = (try? await store.meetings(limit: 12)) ?? []
         var texts: [String] = []
         for meeting in recent {
             guard let detail = try? await store.detail(meeting.id) else { continue }

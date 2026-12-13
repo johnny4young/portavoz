@@ -244,6 +244,10 @@ Pre-Meeting Briefs surface open, overdue, and recently closed tracked follow-ups
 with jumps to their exact transcript moment. Settings › Your data includes opt-in
 automatic Markdown vault sync (`MarkdownVaultAutoSyncModel`) for Obsidian/Logseq
 folders.
+A note that uses CRLF line endings keeps them byte-for-byte, so an unchanged
+meeting merges to the same bytes and the note is not rewritten.
+An automatic sync requested while a pass is running keeps its recent-meetings
+limit, so it never turns into a full-library export.
 
 The database-unavailable view is one bilingual, keyboard-accessible SwiftUI
 surface available on every supported macOS version. Its stable
@@ -1263,7 +1267,9 @@ fully drained.
 
 `ProcessMeetingMemoryGraphMaintenance` recovers expired leases, admits the
 current profile/source generation, claims one kind-wide owner, heartbeats the
-run, and delegates bounded transactions to `ProjectMeetingMemoryGraph`.
+run, and delegates bounded transactions to `ProjectMeetingMemoryGraph`. The
+heartbeat stops only on cancellation or lease loss; a transient store error is
+retried at the next beat.
 Capture or governor pressure suspends only between committed batches and
 refunds the attempt. Relaunch resumes the remaining cursor. The app does not
 yet read this projection for Ask, Meeting Detail, Insights, or Library; GRAPH-4
@@ -1661,7 +1667,9 @@ scheduling a permanent MainActor poll. The live routing policy examines the
 newest 60 rows and sends at most eight chronological rows per framework call.
 Successful calls drain the next bounded batch immediately, while actual
 preparation and execution errors retain bounded retry backoff. Pair fencing and
-source-revision checks reject obsolete responses. Every controller mutation
+source-revision checks reject obsolete responses; an answer dropped because the
+open caption grew or disappeared is settled, not a failure, so it never shows
+the paused-after-an-error state or starts the backoff. Every controller mutation
 also rejects a cancelled caller, including a late framework callback after
 same-pair reselection. Preparation failure revokes consent only from an active
 caller for the current pair; a cancelled task cannot clear a newer approval.
@@ -2074,7 +2082,9 @@ serializes manual lifecycle work, preserves explicit actions FIFO while an
 operation is suspended (including draining past actions made inapplicable by an
 earlier Pause), and coalesces content-free StorageKit journal,
 `CKAccountChanged`, retry-clock, and silent-push wakeups into the same bounded
-cycle. It registers for remote notifications only while sync is enabled.
+cycle. A journal observation that ends or fails reopens after a wait that
+doubles from 1 s up to 64 s, never immediately. It registers for remote
+notifications only while sync is enabled.
 Temporary-store/XCUITest composition injects a deterministic in-memory client,
 never probes the host signature/account/APNs/transport root, and exercises the
 same bilingual Settings states and actions.
@@ -2552,7 +2562,9 @@ length, Export and discard below the transport. The waveform policy
 admits 600 buckets by default and never publishes more than 2,000. The
 AudioPlaybackKit worker reads the complete finalized channels, propagates route
 cancellation into its detached task, and checks cancellation between 65,536-
-frame chunks. Cancellation publishes no partial waveform and never edits,
+frame chunks. Both channels are bucketed over one shared timeline, the longer
+channel's duration, so a channel that stopped early ends early on the scrubber,
+as it does in playback. Cancellation publishes no partial waveform and never edits,
 truncates, or caches the authoritative audio. If both channel roles load, the
 default `Clear playback` mix leaves direct system audio unchanged and admits
 the microphone only around merged transcript-confirmed local turns. The toggle
@@ -2576,10 +2588,13 @@ refresh from enabling compression or resurrecting an invalidated session.
 The model's read-only skill-preview request lives in a focused extension and
 uses the existing explicit action-error mutation on failure.
 
-Both `AudioClipExporter` overloads and `AudioTranscoder` call
+`AudioClipExporter` and `AudioTranscoder` call
 `AVAssetExportSession.export(to:as:)` and propagate its original errors.
 Caller composition, clear-mix range, output replacement and cleanup stay local
-to the exporter; compression still verifies every output before removing sources.
+to the exporter; compression still verifies every output before removing sources:
+an output must be readable audio whose duration matches its raw original within
+encoder padding (a fixed 0.5 s), so a truncated export never
+deletes the only raw capture.
 The bridge neither removes files nor changes the existing cancellation policy.
 
 SwiftPM and the XcodeGen UI-test project link `ApplicationKit`. It exposes the
@@ -2629,7 +2644,8 @@ end, so it starts that date minus the audio duration; skipping
 summary generation for empty or zero-duration recordings, and detaching
 `.cancelled` summary-run provenance writes so GRDB persists cancellation under
 a cancelled parent task. Lease heartbeat and execution are structured
-children; explicit cancellation rejects late output, while process interruption
+children; a transient store error during a heartbeat is retried at the next
+beat instead of ending a healthy attempt. Explicit cancellation rejects late output, while process interruption
 awaits uncancelled storage cleanup and returns work to pending. A failed source
 does not prepare models; a failed transcription keeps copied audio for retry and
 does not prevent the next queued file from running. Trashing a meeting while
@@ -2748,7 +2764,9 @@ so assistive technology receives the same evidence as the visual card.
 creator, its license and a link to the pinned repository Portavoz downloads it
 from, derived from the descriptor (`ModelDescriptor.sourcePage`), so the link
 cannot drift from the pin (`settings-model-credit-<descriptor id>` and its `-license` line). Names and licenses are data and are
-not translated.
+not translated. A unit test compares the credits with the whole catalog minus
+explicit research-only exclusions, so a new downloadable pin cannot ship
+without attribution.
 
 D76/D123 compose one `ExportSupportDiagnostics` use case above StorageKit's atomic
 support projection. `AppServices` contributes app/build/OS identity and
@@ -3188,7 +3206,7 @@ keeps declaring `DictationOwnershipProtocol` 1.
 
 ## Design system in app (Jul 2026) — tokens + voices B + accent
 
-Font: `docs/design/ds/` (authored in Claude Design, pine project). (1) `PVDesign` (app): Swift mirror of `tokens/*.css` — spacing 12/16/24, radios 8/10/12/14, tints 0.14/0.08, brand amber/violet/slate (palette superseded by D643: ink on paper, amber `#F2B33D`, no violet or slate). When a value changes in the DS, it changes THERE and nowhere else. (2) **Voice B direction «el color ES la voz»**: `VoiceHue.index` (ApplicationKit, pure, FNV-1a — Swift hashValue is randomized by launch and DOESN'T work; 3 tests) assigns stable hue: named by hash of normalized name (same person = same color in all meetings), S-labels by appearance order; `VoicePalette` (app) maps to DS light/dark colors. Applied in: SpeakerPill (Me = solid amber + amber-contrast text; others hue 0.26), MeetingHealth bars (0.85), transcript pills, mic channel of waveform player (amber) and live recording labels. Indigo reserved for interaction (chips ✦, links, selection) — superseded by D643: chrome is ink and ✦ chips ride the green tint; the hue-by-label rule is superseded by D647 (only named voices have a hue). (3) **App accent** (superseded by D643: the AccentColor is ink `#14201E`/`#EEEBE2`, see **Accent** below): `assets/Assets.xcassets/AccentColor` (indigo #5856D6/#5E5CE6) compiled with `xcrun actool` in make-app.sh + `NSAccentColorName` — resolves system-accent debt for multicolor users (macOS gives priority to user who chose explicit color). **DS batch Jul 11 (2nd night — pull 9f11623 + implementation)**: (1) **Icon**: superseded by the three-strand mark (D645) — `PortavozMark` geometry, `scripts/make-icons.sh`, Icon Composer `assets/AppIcon.icon` and the runtime-drawn `MenuBarIcon`. (2) **Chips by evidence** (tokens --chip-* new): ChipLabel.swift (ai/voice/offer) + dynamic light/dark tokens in PVDesign (NSColor(name:dynamicProvider:)) — AI = violet tint + spark ✦ AMBER, voice = cyan + waveform, offer = neutral (superseded by D643/D646: ✦ and voice-match chips use the green tint, offers ink 2 on a neutral tint); applied to suggested title, S→name, voice matches, «Summarize as X?» and voice reminder offer. CONTROLS ✦ (Suggest names) follow indigo — deliberate distinction suggestion≠button (superseded by D646: buttons are ink `PVButtonStyle`). (3) **Settings 2a**: NavigationSplitView with 7 categories (SettingsCategories.swift) + search (.searchable filters by title and keyword bags EN/ES — ES live in catalog because EnglishSourceTests scans strings in code) + banner «100% local» → ledger; LedgerSection = real numbers (du of recordings root in Task.detached, count of meetings, enrolled+recorded voices) + honesty line of what actually goes out. gitHubSection extracted to GitHubSection.swift (file_length 700). (4) **Live lyrics 4a**: captionRow with colored voice pills (hash of label — S1/S2 stable, names = canonical hue), active line .title3, YOUR card in amber (me 0.12 + ring 0.35); FocusedTranscriptView already had fade/shrink/blur cylinder. **DS batch Jul 11 (3rd — pull 35264fb: Settings/Menubar/Dictation.jsx + menu bar implementation + mix)**: (1) **Menu bar 2b**: MenuBarContent rewritten as panel `.menuBarExtraStyle(.window)` (previously flat menu) — status header (mini waveform with amber/red peak when recording + a green local-first/opt-in-transfer policy), quick actions grid (Record red / Ask), next meeting card (only if calendar access — never prompt here) with «grabar al empezar» → route .recording(event), recent with relative dates, footer (Open / Launch at login / Quit). Panel closes only on focus loss (opening window closes it). (2) **Voice mix in sidebar** (kit signature): `MeetingStore.voiceMixes(for:)` (StorageKit) — ONE added query that sums segment durations by (meeting, speaker), normalizes to assigned voice of each meeting and returns ordered slices by talk-time (isMe/displayName/fraction/order); 3 tests (fractions sum to 1 + order, empty input, meeting without attributed speech absent). `VoiceMixBar` under each meeting row colors each slice with `VoicePalette.color(for slice:)` — amber = you, stable hue by name, order for S-labels. Meetings without attributed segments simply don't show bar (honest). Superseded by the voice strip (D649).
+Font: `docs/design/ds/` (authored in Claude Design, pine project). (1) `PVDesign` (app): Swift mirror of `tokens/*.css` — spacing 12/16/24, radii 8/10/12/14, tints 0.14/0.08, brand amber/violet/slate (palette superseded by D643: ink on paper, amber `#F2B33D`, no violet or slate). When a value changes in the DS, it changes THERE and nowhere else. (2) **Voice B direction ("the color is the voice")**: `VoiceHue.index` (ApplicationKit, pure, FNV-1a — Swift hashValue is randomized by launch and DOESN'T work; 3 tests) assigns stable hue: named by hash of normalized name (same person = same color in all meetings), S-labels by appearance order; `VoicePalette` (app) maps to DS light/dark colors. Applied in: SpeakerPill (Me = solid amber + amber-contrast text; others hue 0.26), MeetingHealth bars (0.85), transcript pills, mic channel of waveform player (amber) and live recording labels. Indigo reserved for interaction (chips ✦, links, selection) — superseded by D643: chrome is ink and ✦ chips ride the green tint; the hue-by-label rule is superseded by D647 (only named voices have a hue). (3) **App accent** (superseded by D643: the AccentColor is ink `#14201E`/`#EEEBE2`, see **Accent** below): `assets/Assets.xcassets/AccentColor` (indigo #5856D6/#5E5CE6) compiled with `xcrun actool` in make-app.sh + `NSAccentColorName` — resolves system-accent debt for multicolor users (macOS gives priority to user who chose explicit color). **DS batch Jul 11 (2nd night — pull 9f11623 + implementation)**: (1) **Icon**: superseded by the three-strand mark (D645) — `PortavozMark` geometry, `scripts/make-icons.sh`, Icon Composer `assets/AppIcon.icon` and the runtime-drawn `MenuBarIcon`. (2) **Chips by evidence** (tokens --chip-* new): ChipLabel.swift (ai/voice/offer) + dynamic light/dark tokens in PVDesign (NSColor(name:dynamicProvider:)) — AI = violet tint + spark ✦ AMBER, voice = cyan + waveform, offer = neutral (superseded by D643/D646: ✦ and voice-match chips use the green tint, offers ink 2 on a neutral tint); applied to suggested title, S→name, voice matches, «Summarize as X?» and voice reminder offer. CONTROLS ✦ (Suggest names) follow indigo — deliberate distinction suggestion≠button (superseded by D646: buttons are ink `PVButtonStyle`). (3) **Settings 2a**: NavigationSplitView with 7 categories (SettingsCategories.swift) + search (.searchable filters by title and keyword bags EN/ES — ES live in catalog because EnglishSourceTests scans strings in code) + banner «100% local» → ledger; LedgerSection = real numbers (du of recordings root in Task.detached, count of meetings, enrolled+recorded voices) + honesty line of what actually goes out. gitHubSection extracted to GitHubSection.swift (file_length 700). (4) **Live lyrics 4a**: captionRow with colored voice pills (hash of label — S1/S2 stable, names = canonical hue), active line .title3, YOUR card in amber (me 0.12 + ring 0.35); FocusedTranscriptView already had fade/shrink/blur cylinder. **DS batch Jul 11 (3rd — pull 35264fb: Settings/Menubar/Dictation.jsx + menu bar implementation + mix)**: (1) **Menu bar 2b**: MenuBarContent rewritten as panel `.menuBarExtraStyle(.window)` (previously flat menu) — status header (mini waveform with amber/red peak when recording + a green local-first/opt-in-transfer policy), quick actions grid (Record red / Ask), next meeting card (only if calendar access — never prompt here) with a "Record" action → route .recording(event), recent with relative dates, footer (Open / Launch at login / Quit). Panel closes only on focus loss (opening window closes it). (2) **Voice mix in sidebar** (kit signature): `MeetingStore.voiceMixes(for:)` (StorageKit) — ONE added query that sums segment durations by (meeting, speaker), normalizes to assigned voice of each meeting and returns ordered slices by talk-time (isMe/displayName/fraction/order); 3 tests (fractions sum to 1 + order, empty input, meeting without attributed speech absent). `VoiceMixBar` under each meeting row colors each slice with `VoicePalette.color(for slice:)` — amber = you, stable hue by name, order for S-labels. Meetings without attributed segments simply don't show bar (honest). Superseded by the voice strip (D649).
 
 **Catch me up (Jul 2026)**: a standing pull control in the recording bar (`recording-catch-up`) on EVERY platform. With the on-device model available it renders a 2-4 bullet recap of the last five minutes of CLOSED captions (`CatchUpPolicy.clip` — window and minimum rows pinned by tests; the growing coalescer row is excluded) via `FoundationModelSummaryProvider.catchUp` at interactive priority with the injection guard; the formatted clip keeps its TAIL when over budget because newest speech wins. Without Apple Intelligence the same button answers with the honest capability explanation ("Catch-up needs Apple Intelligence. Summaries at Stop still work with your configured engine.") — visible and truthful, never a hidden control. The card (`recording-catch-up-panel`) never persists anywhere; dismiss cancels any in-flight generation, and Stop synchronously cancels and clears the ephemeral card before capture crosses the durable boundary.
 
@@ -3696,7 +3714,7 @@ frames at launch so a collapsed sidebar never carries into the next test.
    **CaptionCoalescer**. A no-file startup failure rolls back only the empty
    shell; staging or published evidence preserves it as `needsAttention`
    (D37/D49).
-2. Live: captions in LazyVStack with **reader-owned live follow** (direct scroll pauses indefinitely; incoming rows preserve the reader position and remain fully sharp; only the identified "Jump to live" action resumes follow); **live voice pills** (S1/S2 — streaming diarization with dedicated instance + `LiveSpeakerLabeler`, spec 03: closed rows split/label by voice as each 10 s window arrives; the first child preserves the source ID, later children are fresh; "Others" ("Otros") while no coverage; the microphone and voiceprint matches read "You" ("Tú")); translation picker →es/→en (Translation framework, macOS 15+; only translates closed rows); **signal-driven rolling monotonic summary** (one 40-second-minimum coordinator; ≤32 oldest unseen closed rows and ≤6,000 characters per cycle → stack → collapse >6,000 characters → atomic render; never shrinks — `LiveSummaryPolicy`) using the independent summary-output policy, never the transcript hint. D120 callback health crosses the same application callback boundary: if remote frames stop while mic frames continue, the full view and compact HUD show a non-dismissible reconnecting warning, the tap rebuilds in place without stopping the microphone, and a recovered confirmation clears after five seconds. D123 promotes a localized Stop action only after two continuous stalled/recovering outage minutes because the call may have ended, and the outage itself never stops capture (only D604's quiet-call countdown does); a terminal tap failure instead tells the user to stop and start a new recording on both surfaces. D121 adds dynamic preparing/available/failure state: a cold model hot-attaches during the same recording, then enables captions and speaker hints without replaying an unbounded backlog. D131/D142 keep the live merged projection clean when speaker output returns through the mic: within a bounded twelve-row window, direct system/room speech replaces matching microphone bleed in either callback order; one-word and sequential acknowledgements remain, while overlapping exact two-word and contiguous rolling-edge copies are rejected. D174 makes the separate presentation-only projector own a 150-source-row tail before it forms readable paragraphs for microphone or stable same-voice rows, but never generic `Them`; raw IDs and downstream consumers remain unchanged, and the controller still retains the complete transcript through Stop. D133 keeps split lineage stable for Companion evidence, translation caches, and rolling-summary admission. Live translation exposes waiting, deliberate-download, unsupported-pair, and execution-failure states; the waiting banner yields to the terminal live-caption failure banner when captions cannot arrive, execution errors stay visible during the automatic retry backoff, and late framework responses are fenced to the task's full source-target pair. D128 resolves every closed row to an explicit source-target pair from persisted per-turn language or a conservative local fallback, leaves target-language and uncertain rows as spoken, never asks Apple Translation to auto-detect the source, scopes consent to the pair, and clears all target-dependent state on a picker change.
+2. Live: captions in LazyVStack with **reader-owned live follow** (direct scroll pauses indefinitely; incoming rows preserve the reader position and remain fully sharp; only the identified "Jump to live" action resumes follow); **live voice pills** (S1/S2 — streaming diarization with dedicated instance + `LiveSpeakerLabeler`, spec 03: closed rows split/label by voice as each 10 s window arrives; the first child preserves the source ID, later children are fresh; "Others" ("Otros") while no coverage; the microphone and voiceprint matches read "You" ("Tú")); translation picker →es/→en (Translation framework; translates closed rows, and the open row once it has enough language evidence); **signal-driven rolling monotonic summary** (one 40-second-minimum coordinator; ≤32 oldest unseen closed rows and ≤6,000 characters per cycle → stack → collapse >6,000 characters → atomic render; never shrinks — `LiveSummaryPolicy`) using the independent summary-output policy, never the transcript hint. D120 callback health crosses the same application callback boundary: if remote frames stop while mic frames continue, the full view and compact HUD show a non-dismissible reconnecting warning, the tap rebuilds in place without stopping the microphone, and a recovered confirmation clears after five seconds. D123 promotes a localized Stop action only after two continuous stalled/recovering outage minutes because the call may have ended, and the outage itself never stops capture (only D604's quiet-call countdown does); a terminal tap failure instead tells the user to stop and start a new recording on both surfaces. D121 adds dynamic preparing/available/failure state: a cold model hot-attaches during the same recording, then enables captions and speaker hints without replaying an unbounded backlog. D131/D142 keep the live merged projection clean when speaker output returns through the mic: within a bounded twelve-row window, direct system/room speech replaces matching microphone bleed in either callback order; one-word and sequential acknowledgements remain, while overlapping exact two-word and contiguous rolling-edge copies are rejected. D174 makes the separate presentation-only projector own a 150-source-row tail before it forms readable paragraphs for microphone or stable same-voice rows, but never generic `Them`; raw IDs and downstream consumers remain unchanged, and the controller still retains the complete transcript through Stop. D133 keeps split lineage stable for Companion evidence, translation caches, and rolling-summary admission. Live translation exposes waiting, deliberate-download, unsupported-pair, and execution-failure states; the waiting banner yields to the terminal live-caption failure banner when captions cannot arrive, execution errors stay visible during the automatic retry backoff, and late framework responses are fenced to the task's full source-target pair. D128 resolves every closed row to an explicit source-target pair from persisted per-turn language or a conservative local fallback, leaves target-language and uncertain rows as spoken, never asks Apple Translation to auto-detect the source, scopes consent to the pair, and clears all target-dependent state on a picker change.
    SwiftUI scroll phases are the reader-intent signal; programmatic recentering
    does not emit it. Unsupported translation
    lanes remain original-language handled passthrough, so later supported lanes
@@ -3744,7 +3762,9 @@ also repairs a stale content-bearing `recording` shell in one pass: it marks the
 shell with canonical `capture.publication.failed`, installs only validated
 asset evidence, and lets StorageKit derive `ready` when the existing transcript
 and complete assets satisfy the aggregate invariant. It never replaces that
-transcript or waits for a second launch (D127). The coordinator
+transcript or waits for a second launch (D127). A preserved `capture.*`
+meeting that already holds transcript segments and no pending asset goes to
+lifecycle reconciliation instead of capture-shell recovery. The coordinator
 maps typed issues to OSLog and one broad invalidation. Only after the awaited pass does `PostCaptureProcessingSupervisor` invoke
 `ApplicationKit.ProcessPostCaptureJobs`. The workflow serially owns
 transcription, diarization, and summary claims; lease heartbeats; exact input
@@ -4148,8 +4168,10 @@ baseline. An optional `-scale-auto-summary-update` writes summary revision 2
 after three seconds through the normal scoped Store observation.
 
 `MeetingDetailModel` starts the content-free `Meeting Detail First Content`
-`OSSignposter` interval at model creation; the loaded view ends it once on its
-first appearance. The signpost contains no meeting identity, title, transcript,
+`OSSignposter` interval on the detail's first observation, not at model
+creation, because SwiftUI may build and drop models it never shows; the loaded
+view ends it once on its first appearance, and leaving before content appears
+closes it as cancelled. The signpost contains no meeting identity, title, transcript,
 speaker, path, or generated text. `scripts/run-detail-ui-baseline.sh` refuses
 the notarized `/Applications/Portavoz.app`, launches only Portavoz Dev with the
 disposable fixture, and records Logging plus SwiftUI/Time Profiler/Hangs. The

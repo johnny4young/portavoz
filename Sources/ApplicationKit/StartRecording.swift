@@ -537,19 +537,28 @@ public struct StartRecording: ApplicationUseCase {
 
     private func hasCaptureFile(for reservation: StartRecordingReservation) async -> Bool {
         guard let directory = reservation.meeting.audioDirectory else { return false }
-        for asset in reservation.assets {
-            if await audioFiles.captureFileExists(relativePath: asset.relativePath) {
-                return true
-            }
-            if await audioFiles.captureFileExists(
-                relativePath: AudioCapturePath.publishedRelativePath(
-                    directory: directory,
-                    channel: asset.channel)) {
-                return true
-            }
+        let audioFiles = self.audioFiles
+        return await anyCaptureFileExists(for: reservation.assets, directory: directory) {
+            await audioFiles.captureFileExists(relativePath: $0)
         }
-        return false
     }
+}
+
+/// True when any reservation left a file at its staging or published path;
+/// Start and Stop both decide between discard and preservation on it.
+func anyCaptureFileExists(
+    for assets: [AudioAsset],
+    directory: String,
+    exists: (String) async -> Bool
+) async -> Bool {
+    for asset in assets {
+        if await exists(asset.relativePath) { return true }
+        let published = AudioCapturePath.publishedRelativePath(
+            directory: directory,
+            channel: asset.channel)
+        if await exists(published) { return true }
+    }
+    return false
 }
 
 private struct StartRecordingReconciliation: Sendable {

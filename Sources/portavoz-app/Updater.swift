@@ -18,8 +18,6 @@ final class Updater {
         )
     }
 
-    var canCheck: Bool { controller.updater.canCheckForUpdates }
-
     func checkForUpdates() {
         controller.checkForUpdates(nil)
     }

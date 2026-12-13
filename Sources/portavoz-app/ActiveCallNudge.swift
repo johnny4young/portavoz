@@ -40,9 +40,14 @@ final class ActiveCallNudgeController {
     private var shownNudge: ActiveCallNudge?
     private weak var services: AppServices?
     private let signalSource: @MainActor () -> [ActiveCallSignal]
+    private let autoDismissDelay: @Sendable () async throws -> Void
 
-    init(signalSource: @escaping @MainActor () -> [ActiveCallSignal] = MeetingAppDetector.activeCallSignals) {
+    init(
+        signalSource: @escaping @MainActor () -> [ActiveCallSignal] = MeetingAppDetector.activeCallSignals,
+        autoDismissDelay: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(120)) }
+    ) {
         self.signalSource = signalSource
+        self.autoDismissDelay = autoDismissDelay
     }
 
     func start(services: AppServices) {
@@ -146,12 +151,22 @@ final class ActiveCallNudgeController {
         }
         panel.orderFrontRegardless()
         self.panel = panel
+        armAutoDismiss(for: panel)
+    }
 
+    /// Dismisses only the banner it was armed for. A cancelled timer means the
+    /// banner was hidden or replaced, which must not silence the call.
+    @discardableResult
+    func armAutoDismiss(for panel: AnyObject) -> Task<Void, Never> {
         autoDismissTask?.cancel()
-        autoDismissTask = Task { [weak self, weak panel] in
-            try? await Task.sleep(for: .seconds(120))
-            if let self, self.panel === panel { self.dismiss(at: Date()) }
+        let delay = autoDismissDelay
+        let task = Task { [weak self, weak panel] in
+            do { try await delay() } catch { return }
+            guard !Task.isCancelled, let self, let panel, self.panel === panel else { return }
+            self.dismiss(at: Date())
         }
+        autoDismissTask = task
+        return task
     }
 
     private func close() {
@@ -239,6 +254,7 @@ struct SettingsAgendaSection: View {
                 Text("5 minutes before").tag(5)
                 Text("10 minutes before").tag(10)
             }
+            .accessibilityIdentifier("settings-meeting-reminder")
             Text(
                 // One-line UI help text.
                 // swiftlint:disable:next line_length

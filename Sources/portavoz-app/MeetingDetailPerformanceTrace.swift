@@ -23,11 +23,11 @@ final class MeetingDetailFirstContentTrace {
                 operation: .execute))
     }
 
-    func finish() {
+    func finish(outcome: ResourceWorkloadOutcome = .completed) {
         guard !didFinish else { return }
         didFinish = true
         Self.signposter.endInterval("Meeting Detail First Content", interval)
-        workloadTelemetry.finish(workloadSpan, outcome: .completed)
+        workloadTelemetry.finish(workloadSpan, outcome: outcome)
     }
 }
 

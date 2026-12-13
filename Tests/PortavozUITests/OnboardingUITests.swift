@@ -81,6 +81,12 @@ final class OnboardingUITests: PortavozUITestCase {
             next.click()
             let landmark = app.control(withIdentifier: identifier)
             XCTAssertTrue(landmark.waitForExistenceFast(timeout: 5), "\(name) must render")
+            if name == "permissions" {
+                // Calendar starts unconnected on every launch; the mic row depends on TCC.
+                XCTAssertTrue(
+                    app.control(withIdentifier: "onboarding-permission-action-calendar").exists,
+                    "the optional calendar permission offers Connect")
+            }
             XCTAssertTrue(next.waitForStableFrame(timeout: 5, stableFor: 0.3))
             attachScreenshot(of: app, named: "pr-onboarding-step-\(name)")
         }

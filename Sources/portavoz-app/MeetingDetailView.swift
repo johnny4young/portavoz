@@ -55,7 +55,7 @@ struct MeetingDetailView: View {
             guard !new.isSubset(of: old), detail.flatMap(MeetingDetailTrustValues.make) == nil else { return }
             railTab = .people
         }
-        .onDisappear { model.invalidatePlayback() }
+        .onDisappear { model.didDisappear() }
     }
 }
 

@@ -9,7 +9,7 @@ enum AskCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var positional: [String] = []
         var dbPath: String?
         var limit = 6
@@ -31,22 +31,19 @@ enum AskCommand {
                         range: CLIOptionBounds.askLimit)
                 default:
                     guard !arguments[index].hasPrefix("--") else {
-                        print("Unknown option: \(arguments[index])")
-                        return
+                        return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                     }
                     positional.append(arguments[index])
                 }
                 index += 1
             }
         } catch {
-            print("error: \(error.localizedDescription)")
-            return
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         }
 
         let question = positional.joined(separator: " ")
         guard !question.isEmpty else {
-            print("Usage: portavoz-cli ask \"<pregunta>\" [--db <path>] [--limit n]")
-            return
+            return CLIDiagnostics.usage("Usage: portavoz-cli ask \"<pregunta>\" [--db <path>] [--limit n]")
         }
 
         do {
@@ -59,7 +56,7 @@ enum AskCommand {
                 limit: limit)
             guard !result.citations.isEmpty else {
                 print("No encuentro nada relacionado en tus reuniones.")
-                return
+                return CLIExitStatus.success
             }
 
             if let answer = result.generatedText {
@@ -71,8 +68,9 @@ enum AskCommand {
             for (index, citation) in result.citations.enumerated() {
                 print("  [\(index + 1)] \(citation.meetingTitle) · \(CLISupport.timestamp(citation.timestamp)) · \(citation.text.prefix(90))")
             }
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 }

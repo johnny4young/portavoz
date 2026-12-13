@@ -83,15 +83,3 @@ public struct ConfirmDecisionRelationship: ApplicationUseCase {
         try await store.confirmDecisionRelationship(confirmation)
     }
 }
-
-public struct LoadDecisionContinuity: ApplicationUseCase {
-    private let store: any DecisionContinuityStore
-
-    public init(store: any DecisionContinuityStore) {
-        self.store = store
-    }
-
-    public func execute(_ decisionID: DecisionID) async throws -> DecisionContinuity {
-        try await store.decisionContinuity(for: decisionID)
-    }
-}

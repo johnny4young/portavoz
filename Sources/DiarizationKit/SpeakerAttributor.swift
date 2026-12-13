@@ -103,20 +103,7 @@ public enum SpeakerAttributor {
         let overlapping = turns
             .filter { overlap($0, segment) > 0 }
             .sorted { $0.startTime < $1.startTime }
-
-        // Merge back-to-back turns of the same voice so we never split
-        // between them.
-        var merged: [(label: String, start: TimeInterval, end: TimeInterval)] = []
-        for turn in overlapping {
-            let start = max(turn.startTime, segment.startTime)
-            let end = min(turn.endTime, segment.endTime)
-            if var last = merged.last, last.label == turn.voiceLabel {
-                last.end = max(last.end, end)
-                merged[merged.count - 1] = last
-            } else {
-                merged.append((turn.voiceLabel, start, end))
-            }
-        }
+        let merged = mergedStretches(from: overlapping, within: segment)
 
         guard merged.count > 1, segment.endTime > segment.startTime else {
             return [
@@ -129,10 +116,13 @@ public enum SpeakerAttributor {
         }
 
         // Cut midway through the space between consecutive turns (also the
-        // right answer when turns overlap: the midpoint of the overlap).
+        // right answer when turns overlap: the midpoint of the overlap). A cut
+        // never passes the next entry's end nor falls behind the previous cut,
+        // so pieces stay ordered when three voices overlap.
         var cuts: [TimeInterval] = [segment.startTime]
         for index in 0..<(merged.count - 1) {
-            cuts.append((merged[index].end + merged[index + 1].start) / 2)
+            let midpoint = (merged[index].end + merged[index + 1].start) / 2
+            cuts.append(max(cuts[index], min(midpoint, merged[index + 1].end)))
         }
         cuts.append(segment.endTime)
 
@@ -152,6 +142,80 @@ public enum SpeakerAttributor {
                 Piece(voiceLabel: merged[index].label, startTime: start, endTime: end, text: text))
         }
         return pieces
+    }
+
+    private typealias Stretch = (label: String, start: TimeInterval, end: TimeInterval)
+
+    /// Builds an ordered timeline of voice stretches. Overlap-aware turns can
+    /// nest several levels deep, so each turn splits or joins the stretch
+    /// enclosing its start while keeping trailing outer pieces ordered.
+    private static func mergedStretches(
+        from overlapping: [SpeakerTurn],
+        within segment: TranscriptSegment
+    ) -> [Stretch] {
+        var merged: [Stretch] = []
+        for turn in overlapping {
+            let start = max(turn.startTime, segment.startTime)
+            let end = min(turn.endTime, segment.endTime)
+            guard end > start else { continue }
+            insert((turn.voiceLabel, start, end), into: &merged)
+        }
+        return compactAdjacent(merged)
+    }
+
+    private static func insert(_ stretch: Stretch, into merged: inout [Stretch]) {
+        guard let hostIndex = merged.lastIndex(where: { $0.start <= stretch.start }) else {
+            merged.append(stretch)
+            return
+        }
+        let host = merged[hostIndex]
+        if stretch.end < host.end {
+            guard host.label != stretch.label else { return }
+            var replacement: [Stretch] = []
+            if stretch.start > host.start {
+                replacement.append((host.label, host.start, stretch.start))
+            }
+            replacement.append(stretch)
+            replacement.append((host.label, stretch.end, host.end))
+            merged.replaceSubrange(hostIndex...hostIndex, with: replacement)
+            return
+        }
+        let targetIndex: Int
+        if host.label == stretch.label {
+            merged[hostIndex].end = max(host.end, stretch.end)
+            targetIndex = hostIndex
+        } else {
+            targetIndex = hostIndex + 1
+            merged.insert(stretch, at: targetIndex)
+        }
+        trimTrailing(after: targetIndex, in: &merged)
+    }
+
+    private static func trimTrailing(after targetIndex: Int, in merged: inout [Stretch]) {
+        let after = targetIndex + 1
+        while after < merged.count, merged[after].end <= merged[targetIndex].end {
+            merged.remove(at: after)
+        }
+        guard after < merged.count, merged[after].start < merged[targetIndex].end else { return }
+        if merged[after].label == merged[targetIndex].label {
+            merged[targetIndex].end = max(merged[targetIndex].end, merged[after].end)
+            merged.remove(at: after)
+        } else {
+            merged[after].start = merged[targetIndex].end
+        }
+    }
+
+    private static func compactAdjacent(_ stretches: [Stretch]) -> [Stretch] {
+        var compacted: [Stretch] = []
+        for entry in stretches {
+            if var last = compacted.last, last.label == entry.label {
+                last.end = max(last.end, entry.end)
+                compacted[compacted.count - 1] = last
+            } else {
+                compacted.append(entry)
+            }
+        }
+        return compacted
     }
 
     static func overlap(_ turn: SpeakerTurn, _ segment: TranscriptSegment) -> TimeInterval {

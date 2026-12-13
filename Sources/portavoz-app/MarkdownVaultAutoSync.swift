@@ -17,6 +17,7 @@ final class MarkdownVaultAutoSyncModel {
     private let store: MeetingStore
     private let defaults: UserDefaults
     private let allowsAutomaticHostWrites: Bool
+    private let onPassStarted: (@MainActor () async -> Void)?
 
     var isEnabled: Bool {
         didSet {
@@ -46,11 +47,13 @@ final class MarkdownVaultAutoSyncModel {
     init(
         store: MeetingStore,
         defaults: UserDefaults = .standard,
-        usesTemporaryStore: Bool = false
+        usesTemporaryStore: Bool = false,
+        onPassStarted: (@MainActor () async -> Void)? = nil
     ) {
         self.store = store
         self.defaults = defaults
         self.allowsAutomaticHostWrites = !usesTemporaryStore
+        self.onPassStarted = onPassStarted
         if usesTemporaryStore {
             self.isEnabled = false
             self.folderPath = nil
@@ -100,10 +103,16 @@ final class MarkdownVaultAutoSyncModel {
 
     private func syncMeetings(folderURL: URL, limit: Int?) async {
         if isSyncing {
+            // `nil` means a caller asked for the whole library; the first
+            // queued request sets the limit and later ones widen it.
+            if pendingResync {
+                pendingResyncLimit = pendingResyncLimit.flatMap { pending in
+                    limit.map { max(pending, $0) }
+                }
+            } else {
+                pendingResyncLimit = limit
+            }
             pendingResync = true
-            pendingResyncLimit = (pendingResyncLimit == nil || limit == nil)
-                ? nil
-                : max(pendingResyncLimit ?? 0, limit ?? 0)
             return
         }
         isSyncing = true
@@ -113,8 +122,10 @@ final class MarkdownVaultAutoSyncModel {
         while true {
             pendingResync = false
             pendingResyncLimit = nil
+            await onPassStarted?()
             await runSingleSyncPass(folderURL: folderURL, limit: nextLimit)
-            guard pendingResync, let currentFolder = self.folderURL, isEnabled || nextLimit == nil else {
+            // The queued request decides: an automatic one needs auto-sync still on.
+            guard pendingResync, let currentFolder = self.folderURL, isEnabled || pendingResyncLimit == nil else {
                 break
             }
             if currentFolder != folderURL { break }

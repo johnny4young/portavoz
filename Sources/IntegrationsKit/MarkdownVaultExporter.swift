@@ -1,7 +1,6 @@
 import Darwin
 import Foundation
 import PortavozCore
-import StorageKit
 
 public struct MarkdownVaultExportResult: Equatable, Sendable {
     public let fileURL: URL
@@ -168,6 +167,25 @@ public enum MarkdownVaultExporter {
             return "\(frontmatter)\n\n\(managedBlock)\n"
         }
         let normalized = existing.replacingOccurrences(of: "\r\n", with: "\n")
+        let result = try mergeNormalized(
+            normalized,
+            frontmatter: frontmatter,
+            managedBlock: managedBlock,
+            meetingID: meetingID)
+        // Keep a CRLF note CRLF: the user's bytes stay intact and an unchanged
+        // meeting compares equal, so sync does not rewrite the file every pass.
+        let crlfCount = existing.components(separatedBy: "\r\n").count - 1
+        let lfCount = normalized.components(separatedBy: "\n").count - 1
+        guard crlfCount * 2 > lfCount else { return result }
+        return result.replacingOccurrences(of: "\n", with: "\r\n")
+    }
+
+    private static func mergeNormalized(
+        _ normalized: String,
+        frontmatter: String,
+        managedBlock: String,
+        meetingID: MeetingID?
+    ) throws -> String {
         let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false)
         let startIndices = lines.indices.filter {
             lines[$0].trimmingCharacters(in: .whitespaces) == managedStartMarker
@@ -282,45 +300,6 @@ public enum MarkdownVaultExporter {
             fileURL: destination,
             created: !existingState.exists,
             wroteChanges: true)
-    }
-
-    /// Exports one meeting from `store` using raw segments if no corrected lines
-    /// are provided; app-level callers pass composed corrected transcript rows.
-    public static func syncMeeting(
-        _ id: MeetingID,
-        store: MeetingStore,
-        to vaultDirectory: URL,
-        correctedLines: [MarkdownVaultTranscriptLine]? = nil,
-        summaryOverride: SummaryDraft?? = nil
-    ) async throws -> MarkdownVaultExportResult {
-        guard let detail = try await store.detail(id) else {
-            throw MarkdownVaultExportError.meetingNotFound
-        }
-        let summaryToExport: SummaryDraft?
-        if let summaryOverride {
-            summaryToExport = summaryOverride
-        } else if let info = detail.summaries.first {
-            summaryToExport = try await store.summary(
-                id,
-                recipeID: info.recipeID,
-                version: info.version)?.draft
-        } else {
-            summaryToExport = nil
-        }
-        if let correctedLines {
-            return try export(
-                meeting: detail.meeting,
-                speakers: detail.speakers,
-                transcriptLines: correctedLines,
-                summary: summaryToExport,
-                to: vaultDirectory)
-        }
-        return try export(
-            meeting: detail.meeting,
-            speakers: detail.speakers,
-            segments: detail.segments,
-            summary: summaryToExport,
-            to: vaultDirectory)
     }
 }
 

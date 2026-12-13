@@ -4,8 +4,6 @@ import Synchronization
 
 @MainActor
 extension AppServices {
-    static let selectedMLXModelIDKey = MLXModelSelectionStore.activeKey
-
     /// The model summaries use; a pending choice never replaces it until verified.
     var selectedMLXProfile: MLXSummaryProfile { mlxModels.summaryProfile }
 

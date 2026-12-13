@@ -1,8 +1,9 @@
 import ApplicationKit
 import Foundation
+import IntelligenceKit
 import PortavozCore
 
-/// `portavoz-cli meetings <list|show <id>|search <query>> [--db <path>]`
+/// `portavoz-cli meetings <list|show <id>|search <query>|refine <id>> [--db <path>]`
 /// Browses the local library (SQLite + FTS5).
 enum MeetingsCommand {
     // CLI de desarrollo: el parser de flags es un switch inherentemente largo.
@@ -10,114 +11,127 @@ enum MeetingsCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var arguments = arguments
         guard let action = arguments.first else {
-            printUsage()
-            return
+            return usageError()
         }
         arguments.removeFirst()
+        if action == "refine" {
+            return await RefineCommand.run(arguments, platform: platform)
+        }
 
         var positional: [String] = []
         var dbPath: String?
-        var index = 0
-        while index < arguments.count {
-            if arguments[index] == "--db", index + 1 < arguments.count {
-                dbPath = arguments[index + 1]
+        do {
+            var index = 0
+            while index < arguments.count {
+                switch arguments[index] {
+                case "--db":
+                    dbPath = try CLIOptionValue.required(arguments, index: &index, option: "--db")
+                default:
+                    guard !arguments[index].hasPrefix("--") else {
+                        return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
+                    }
+                    positional.append(arguments[index])
+                }
                 index += 1
-            } else {
-                positional.append(arguments[index])
             }
-            index += 1
+        } catch {
+            return CLIDiagnostics.usage(error.message)
         }
 
-        if action == "refine" {
-            guard let raw = positional.first else {
-                print("Usage: portavoz-cli meetings refine <meeting-uuid> [--file <wav>] [--threshold 0.45]")
-                return
+        // Usage errors are settled before the library is opened.
+        var showID: MeetingID?
+        switch action {
+        case "list":
+            guard positional.isEmpty else {
+                return CLIDiagnostics.usage("Usage: portavoz-cli meetings list [--db <path>]")
             }
-            await RefineCommand.run(
-                meetingRaw: raw,
-                Array(arguments.dropFirst()),
-                platform: platform)
-            return
+        case "show":
+            guard positional.count == 1, let raw = positional.first, let uuid = UUID(uuidString: raw) else {
+                return CLIDiagnostics.usage("Usage: portavoz-cli meetings show <meeting-uuid> [--db <path>]")
+            }
+            showID = MeetingID(rawValue: uuid)
+        case "search":
+            guard !positional.isEmpty else {
+                return CLIDiagnostics.usage("Usage: portavoz-cli meetings search <query> [--db <path>]")
+            }
+        default:
+            return usageError()
         }
 
         do {
             let application = try CLIComposition.open(
                 dbPath: dbPath,
                 platform: platform)
-            switch action {
-            case "list":
-                let meetings = try await application.library.meetings()
-                if meetings.isEmpty {
-                    print("No meetings yet. Save one with: portavoz-cli summarize --file x.wav --save")
-                    return
-                }
-                let formatter = DateFormatter()
-                formatter.dateFormat = "yyyy-MM-dd HH:mm"
-                for meeting in meetings {
-                    let language = meeting.language.map { " · \($0)" } ?? ""
-                    print("\(meeting.id.rawValue.uuidString)  \(formatter.string(from: meeting.startedAt))\(language)  \(meeting.title)")
-                }
-
-            case "show":
-                guard let raw = positional.first, let uuid = UUID(uuidString: raw) else {
-                    print("Usage: portavoz-cli meetings show <meeting-uuid> [--db <path>]")
-                    return
-                }
-                guard let detail = try await application.library.detail(
-                    MeetingID(rawValue: uuid))
-                else {
-                    print("No such meeting.")
-                    return
-                }
-                print("\(detail.meeting.title)")
-                print("speakers: \(detail.speakers.map(\.label).joined(separator: ", "))")
-                let labelsByID = Dictionary(
-                    uniqueKeysWithValues: detail.speakers.map { ($0.id, $0.label) })
-                print("")
-                for segment in detail.segments {
-                    let label = segment.speakerID.flatMap { labelsByID[$0] } ?? "?"
-                    print("[\(CLISupport.timestamp(segment.startTime))] \(label): \(segment.text)")
-                }
-                if let summary = detail.summary,
-                   let version = detail.summaryVersion {
-                    print("\n— summary v\(version) (\(summary.language)) —\n")
-                    print(summary.markdown)
-                }
-
-            case "search":
-                guard !positional.isEmpty else {
-                    print("Usage: portavoz-cli meetings search <query> [--db <path>]")
-                    return
-                }
+            if let showID {
+                return try await show(showID, library: application.library)
+            }
+            if action == "search" {
                 let hits = try await application.library.search(
                     positional.joined(separator: " "))
                 if hits.isEmpty {
                     print("No matches.")
-                    return
+                    return CLIExitStatus.success
                 }
                 for hit in hits {
                     print("[\(CLISupport.timestamp(hit.startTime))] \(hit.meetingTitle): \(hit.snippet)")
                     print("    meeting \(hit.meetingID.rawValue.uuidString)")
                 }
-
-            default:
-                printUsage()
+                return CLIExitStatus.success
             }
+            let meetings = try await application.library.meetings()
+            if meetings.isEmpty {
+                print("No meetings yet. Save one with: portavoz-cli summarize --file x.wav --save")
+                return CLIExitStatus.success
+            }
+            let formatter = listingDateFormatter()
+            for meeting in meetings {
+                let language = meeting.language.map { " · \($0)" } ?? ""
+                print("\(meeting.id.rawValue.uuidString)  \(formatter.string(from: meeting.startedAt))\(language)  \(meeting.title)")
+            }
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 
-    static func printUsage() {
-        print(
+    static func listingDateFormatter() -> DateFormatter {
+        // Fixed digits and calendar; the local time zone stays for human display.
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }
+
+    private static func show(_ id: MeetingID, library: QueryMeetingLibrary) async throws -> Int32 {
+        guard let detail = try await library.detail(id) else {
+            return CLIDiagnostics.failure("No such meeting.")
+        }
+        print("\(detail.meeting.title)")
+        print("speakers: \(detail.speakers.map { $0.displayName ?? $0.label }.joined(separator: ", "))")
+        print("")
+        // The same projection MCP and the app use: assigned names, lexical rows only.
+        print(TranscriptFormatter.format(segments: detail.segments, speakers: detail.speakers))
+        if let summary = detail.summary,
+           let version = detail.summaryVersion {
+            print("\n— summary v\(version) (\(summary.language)) —\n")
+            print(summary.markdown)
+        }
+        return CLIExitStatus.success
+    }
+
+    static func usageError() -> Int32 {
+        CLIDiagnostics.usage(
             """
             Usage:
               portavoz-cli meetings list [--db <path>]
               portavoz-cli meetings show <meeting-uuid> [--db <path>]
               portavoz-cli meetings search <query> [--db <path>]
+              portavoz-cli meetings refine <meeting-uuid> [--file <wav>] [--language es] [--vocab a,b,c]
+                                           [--threshold t] [--db <path>] [--models-dir <dir>]
             """
         )
     }

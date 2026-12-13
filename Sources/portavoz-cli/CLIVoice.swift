@@ -12,30 +12,31 @@ enum VoiceCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var arguments = arguments
         guard let action = arguments.first else {
-            printUsage()
-            return
+            return usageError()
         }
         arguments.removeFirst()
 
         var file: String?
         var modelsDir: String?
-        var index = 0
-        while index < arguments.count {
-            switch arguments[index] {
-            case "--file":
+        do {
+            var index = 0
+            while index < arguments.count {
+                switch arguments[index] {
+                case "--file":
+                    file = try CLIOptionValue.required(arguments, index: &index, option: "--file")
+                case "--models-dir":
+                    modelsDir = try CLIOptionValue.required(
+                        arguments, index: &index, option: "--models-dir")
+                default:
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
+                }
                 index += 1
-                if index < arguments.count { file = arguments[index] }
-            case "--models-dir":
-                index += 1
-                if index < arguments.count { modelsDir = arguments[index] }
-            default:
-                print("Unknown option: \(arguments[index])")
-                return
             }
-            index += 1
+        } catch {
+            return CLIDiagnostics.usage(error.message)
         }
 
         let workflow = platform.voiceIdentity(modelsDirectory: modelsDir)
@@ -43,20 +44,20 @@ enum VoiceCommand {
             switch action {
             case "enroll":
                 guard let file else {
-                    print("Usage: portavoz-cli voice enroll --file <wav-solo-tu-voz>")
-                    print("Tip: record it with `portavoz-cli record --seconds 15` while speaking alone.")
-                    return
+                    return CLIDiagnostics.usage(
+                        "Usage: portavoz-cli voice enroll --file <wav-solo-tu-voz>\n"
+                            + "Tip: record it with `portavoz-cli record --seconds 15` while speaking alone.")
                 }
                 let url = URL(fileURLWithPath: file)
                 guard case .enrolled(let voiceprint) = try await workflow.execute(
                     .enroll(fileURL: url))
-                else { return }
+                else { return CLIExitStatus.failure }
                 print("Voice enrolled ✓ (embedding de \(voiceprint.embedding.count) dims, encrypted on disk, key in Keychain).")
                 print("Desde ahora tus intervenciones en el canal system se etiquetan como \"Me\".")
 
             case "status":
                 guard case .status(let voiceprint) = try await workflow.execute(.status)
-                else { return }
+                else { return CLIExitStatus.failure }
                 if let voiceprint {
                     print("Voice enrolled on \(voiceprint.createdAt.formatted(date: .abbreviated, time: .shortened)) (\(voiceprint.embedding.count) dims).")
                 } else {
@@ -68,15 +69,16 @@ enum VoiceCommand {
                 print("Voiceprint y llave eliminados.")
 
             default:
-                printUsage()
+                return usageError()
             }
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 
-    static func printUsage() {
-        print(
+    static func usageError() -> Int32 {
+        CLIDiagnostics.usage(
             """
             Usage:
               portavoz-cli voice enroll --file <wav> [--models-dir <dir>]

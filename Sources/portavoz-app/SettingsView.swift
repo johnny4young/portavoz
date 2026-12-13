@@ -448,12 +448,14 @@ extension SettingsView {
                     .buttonStyle(.pvSecondary)
                     .controlSize(.small)
                     .help("\(item.hint) — e.g. \(item.example)")
+                    .accessibilityIdentifier("settings-title-token-\(item.token.dropFirst().dropLast())")
                 }
                 Spacer()
                 Button("Reset") { titleTemplate = TitleTemplate.defaultTemplate }
                     .buttonStyle(.borderless)
                     .controlSize(.small)
                     .disabled(titleTemplate == TitleTemplate.defaultTemplate)
+                    .accessibilityIdentifier("settings-title-reset")
             }
             LabeledContent(
                 "Preview",
@@ -525,8 +527,10 @@ extension SettingsView {
                 TextField("Add term (QVTL, Ilarion…)", text: $newTerm)
                     .onSubmit(addTerm)
                     .focused($termFieldFocused)
+                    .accessibilityIdentifier("settings-vocabulary-field")
                 Button("Add", action: addTerm)
                     .disabled(newTerm.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("settings-vocabulary-add")
             }
             if !suggestedTerms.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {

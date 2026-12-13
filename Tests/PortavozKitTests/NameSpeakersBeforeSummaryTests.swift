@@ -170,10 +170,12 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
     func testAPassTheGovernorHeldBackStaysOwedForAFewTries() async throws {
         let fixture = try await NamingFixture.make(remote: [nil])
         try await fixture.owePass()
-        let held = VoiceMatchesFake([Self.clearMatch]) { try await Task.sleep(for: .seconds(5)) }
+        let clock = AskManualClock()
+        let held = VoiceMatchesFake([Self.clearMatch]) { clock.advance(by: .seconds(5)) }
         let naming = fixture.naming(
             voices: held,
             budget: .init(deterministic: .milliseconds(20), model: .seconds(1)),
+            clock: clock,
             isDeferred: { $0 == .voice })
 
         for attempt in 1...NameSpeakersBeforeSummary.maxDeferredPasses {
@@ -193,10 +195,11 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
     func testAPassThatTimedOutOnItsOwnWorkIsNotRetried() async throws {
         let fixture = try await NamingFixture.make(remote: [nil])
         try await fixture.owePass()
-        let slow = VoiceMatchesFake([Self.clearMatch]) { try await Task.sleep(for: .seconds(5)) }
+        let clock = AskManualClock()
+        let slow = VoiceMatchesFake([Self.clearMatch]) { clock.advance(by: .seconds(5)) }
 
         let report = await fixture.naming(
-            voices: slow, budget: .init(deterministic: .milliseconds(20), model: .seconds(1))
+            voices: slow, budget: .init(deterministic: .milliseconds(20), model: .seconds(1)), clock: clock
         ).execute(fixture.meeting.id)
 
         XCTAssertEqual(report.skips, [.timedOut(.voice)])
@@ -238,12 +241,14 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
 
     func testALockedGalleryAndASlowModelAreSkippedNotFatal() async throws {
         let fixture = try await NamingFixture.make(remote: [nil, nil])
-        let proposer = ProposerFake(.init(label: "S1", name: "Carolina"), hangs: true)
+        let clock = AskManualClock()
+        let proposer = ProposerFake(.init(label: "S1", name: "Carolina")) { clock.advance(by: .seconds(60)) }
 
         let report = await fixture.naming(
             voices: VoiceMatchesFake(failing: true),
             proposer: proposer,
-            budget: .init(deterministic: .seconds(5), model: .milliseconds(50))
+            budget: .init(deterministic: .seconds(5), model: .milliseconds(50)),
+            clock: clock
         ).execute(fixture.meeting.id)
 
         XCTAssertEqual(report.skips, [.failed(.voice), .timedOut(.model)])
@@ -254,12 +259,13 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
 
     func testTheVoiceWaitGrowsWithTheVoicesToMatch() async throws {
         let fixture = try await NamingFixture.make(remote: [nil, nil, nil])
-        let slow = VoiceMatchesFake([Self.clearMatch]) { try await Task.sleep(for: .milliseconds(200)) }
+        let clock = AskManualClock()
+        let slow = VoiceMatchesFake([Self.clearMatch]) { clock.advance(by: .milliseconds(200)) }
         let budget = NameSpeakersBeforeSummary.Budget(
             deterministic: .milliseconds(50), voicePerSpeaker: .milliseconds(150),
             voiceCap: .seconds(1), model: .seconds(1))
 
-        let report = await fixture.naming(voices: slow, budget: budget).execute(fixture.meeting.id)
+        let report = await fixture.naming(voices: slow, budget: budget, clock: clock).execute(fixture.meeting.id)
 
         XCTAssertEqual(report.applied.map(\.name), ["Ana"], "three voices get 50 + 3 × 150 ms")
         XCTAssertEqual(budget.voice(unnamedVoices: 100), .seconds(1))
@@ -310,6 +316,7 @@ private struct NamingFixture {
         proposer: ProposerFake? = nil,
         owner: String? = nil,
         budget: NameSpeakersBeforeSummary.Budget = .standard,
+        clock: AskManualClock = AskManualClock(),
         isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false }
     ) -> NameSpeakersBeforeSummary {
         NameSpeakersBeforeSummary(
@@ -320,7 +327,7 @@ private struct NamingFixture {
             proposals: store,
             ownerName: { owner },
             budget: budget,
-            clock: .continuous,
+            clock: clock.clock,
             now: { Date(timeIntervalSince1970: 1_784_337_600) },
             isDeferred: isDeferred,
             onReport: { _ in })
@@ -384,12 +391,12 @@ private actor CalendarFake: MeetingNameCandidateProviding {
 
 private actor ProposerFake: MeetingSpeakerNameProposing {
     private let proposals: [MeetingNameProposal]
-    private let hangs: Bool
+    private let beforeReturning: (@Sendable () async throws -> Void)?
     private(set) var calls = 0
 
-    init(_ proposals: MeetingNameProposal..., hangs: Bool = false) {
+    init(_ proposals: MeetingNameProposal..., beforeReturning: (@Sendable () async throws -> Void)? = nil) {
         self.proposals = proposals
-        self.hangs = hangs
+        self.beforeReturning = beforeReturning
     }
 
     func proposeNames(
@@ -398,7 +405,7 @@ private actor ProposerFake: MeetingSpeakerNameProposing {
         attendeeCandidates: [String]
     ) async throws -> [MeetingNameProposal] {
         calls += 1
-        if hangs { try await Task.sleep(for: .seconds(60)) }
+        try await beforeReturning?()
         return proposals
     }
 }

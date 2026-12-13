@@ -36,12 +36,6 @@ final class CommandLineToolModel {
         return String(bytes: data, encoding: .utf8) ?? ""
     }
 
-    func refresh() {
-        generation &+= 1
-        toolAvailable = link.toolExists
-        state = link.state()
-    }
-
     func refreshAsync() async {
         generation &+= 1
         let requestGeneration = generation
@@ -54,37 +48,24 @@ final class CommandLineToolModel {
         state = snapshot.state
     }
 
-    func install() {
-        perform { try link.install() }
-    }
-
     func installAsync() async {
         let link = self.link
-        await performAsync { try link.install() }
-    }
-
-    func remove() {
-        perform { try link.remove() }
+        await performAsync(
+            failure: L10n.text("The command-line tool could not be installed.")
+        ) { try link.install() }
     }
 
     func removeAsync() async {
         let link = self.link
-        await performAsync { try link.remove() }
+        await performAsync(
+            failure: L10n.text("The command-line tool could not be removed.")
+        ) { try link.remove() }
     }
 
-    private func perform(_ operation: () throws -> Void) {
-        do {
-            try operation()
-            failure = nil
-        } catch CommandLineToolLink.LinkError.destinationBlocked {
-            failure = L10n.text("A file Portavoz didn't create is already at ~/.local/bin/portavoz-cli.")
-        } catch {
-            failure = L10n.text("The command-line tool could not be installed.")
-        }
-        refresh()
-    }
-
-    private func performAsync(_ operation: @escaping @Sendable () throws -> Void) async {
+    private func performAsync(
+        failure message: String,
+        _ operation: @escaping @Sendable () throws -> Void
+    ) async {
         guard !isUpdating else { return }
         isUpdating = true
         generation &+= 1
@@ -97,7 +78,7 @@ final class CommandLineToolModel {
         } catch CommandLineToolLink.LinkError.destinationBlocked {
             failure = L10n.text("A file Portavoz didn't create is already at ~/.local/bin/portavoz-cli.")
         } catch {
-            failure = L10n.text("The command-line tool could not be installed.")
+            failure = message
         }
         await refreshAsync()
     }

@@ -133,6 +133,56 @@ final class LibraryMarkdownBackupModelTests: XCTestCase {
 
         XCTAssertEqual(model.phase, .failed(.unexpected))
         XCTAssertEqual(client.calls, 0)
+        XCTAssertFalse(model.canStartExport)
+    }
+
+    func testReopeningTheDataPaneRetriesAFailedLaunchRecovery() async {
+        let client = LibraryMarkdownBackupModelClientFake()
+        client.recoveryError = LibraryMarkdownBackupLaunchRecoveryError.recoveryUnavailable
+        let model = LibraryMarkdownBackupModel(client: client)
+        await model.recoverAtLaunch()
+        XCTAssertFalse(model.canStartExport)
+
+        client.recoveryError = nil
+        await model.retryFailedLaunchRecovery()
+
+        XCTAssertEqual(client.recoveryCalls, 2)
+        XCTAssertEqual(model.phase, .idle)
+        XCTAssertTrue(model.canStartExport)
+    }
+
+    func testReopeningTheDataPaneLeavesASuspendedRecoveryToItsWake() async {
+        let client = LibraryMarkdownBackupModelClientFake()
+        client.recoveryExecutions = [.suspended, .none]
+        let model = LibraryMarkdownBackupModel(client: client)
+        await model.recoverAtLaunch()
+
+        await model.retryFailedLaunchRecovery()
+
+        XCTAssertEqual(client.recoveryCalls, 1)
+        XCTAssertEqual(model.phase, .running(.preparing))
+    }
+
+    func testClosingTheDataPaneDoesNotCancelARetriedLaunchRecovery() async {
+        let result = LibraryMarkdownBackupResult(
+            totalMeetings: 1,
+            exportedFileNames: ["Recovered.md"],
+            failures: [])
+        let client = ControlledRecoveryBackupModelClient(result: result)
+        let model = LibraryMarkdownBackupModel(client: client)
+
+        await model.recoverAtLaunch()
+        XCTAssertFalse(model.canStartExport)
+
+        let viewTask = Task { await model.retryFailedLaunchRecovery() }
+        await waitUntil { client.retryStarted }
+        viewTask.cancel()
+        client.releaseRetry()
+        await viewTask.value
+
+        XCTAssertEqual(client.recoveryCalls, 2)
+        XCTAssertEqual(model.phase, .completed(result))
+        XCTAssertTrue(model.canStartExport)
     }
 
     func testTerminalLaunchFailureAllowsASeparateNewBackup() async {
@@ -151,6 +201,7 @@ final class LibraryMarkdownBackupModelTests: XCTestCase {
                 exportedFileNames: [],
                 failures: [])))
         XCTAssertEqual(client.calls, 1)
+        XCTAssertTrue(model.canStartExport)
     }
 }
 
@@ -257,6 +308,46 @@ private final class ControlledLibraryMarkdownBackupModelClient:
     func releaseFirstCall() {
         firstCallContinuation?.resume()
         firstCallContinuation = nil
+    }
+}
+
+@MainActor
+private final class ControlledRecoveryBackupModelClient:
+    LibraryMarkdownBackupModelClient {
+    let result: LibraryMarkdownBackupResult
+    private(set) var recoveryCalls = 0
+    private(set) var retryStarted = false
+    private var retryContinuation: CheckedContinuation<Void, Never>?
+
+    init(result: LibraryMarkdownBackupResult) {
+        self.result = result
+    }
+
+    func recoverLibraryMarkdownBackup(
+        progress: @escaping LibraryMarkdownBackupProgressHandler
+    ) async throws -> LibraryMarkdownBackupRecoveryExecution {
+        recoveryCalls += 1
+        if recoveryCalls == 1 {
+            throw LibraryMarkdownBackupLaunchRecoveryError.recoveryUnavailable
+        }
+        retryStarted = true
+        await withCheckedContinuation { continuation in
+            retryContinuation = continuation
+        }
+        try Task.checkCancellation()
+        return .completed(result)
+    }
+
+    func exportLibraryMarkdownBackup(
+        to directory: URL,
+        progress: @escaping LibraryMarkdownBackupProgressHandler
+    ) async throws -> LibraryMarkdownBackupExecution {
+        .completed(result)
+    }
+
+    func releaseRetry() {
+        retryContinuation?.resume()
+        retryContinuation = nil
     }
 }
 

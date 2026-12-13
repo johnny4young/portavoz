@@ -671,7 +671,9 @@ internal extension Error {
 
 private extension StorageError {
     var isPostCaptureLeaseLoss: Bool {
-        if case .processingJobLeaseLost = self { return true }
-        return false
+        switch self {
+        case .processingJobLeaseLost, .processingJobNotFound: true
+        default: false
+        }
     }
 }

@@ -252,19 +252,12 @@ final class CommitmentFieldQualityStorageTests: XCTestCase {
                 meetingID: fixture.meeting.id,
                 at: now.addingTimeInterval(Double(index - 20)))
         }
-        let counter = CommitmentFieldQualityStatementCounter()
-        try await store.database.write { database in
-            database.trace(options: .statement) { counter.record($0) }
+        let measured = try await SQLReadStatementCounter.measure(store.database) {
+            try await store.commitmentFieldQualityObservations(endingAt: now)
         }
 
-        let observations = try await store.commitmentFieldQualityObservations(
-            endingAt: now)
-
-        try await store.database.write { database in
-            database.trace(options: [])
-        }
-        XCTAssertEqual(observations.count, 12)
-        XCTAssertEqual(counter.readStatementCount, 1)
+        XCTAssertEqual(measured.value.count, 12)
+        XCTAssertEqual(measured.readStatements, 1)
     }
 }
 
@@ -340,21 +333,5 @@ private extension CommitmentFieldQualityStorageTests {
                     try XCTUnwrap(UUID(uuidString: observationID)))
             })
         }
-    }
-}
-
-private final class CommitmentFieldQualityStatementCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var statements = 0
-
-    var readStatementCount: Int {
-        lock.withLock { statements }
-    }
-
-    func record(_ event: Database.TraceEvent) {
-        guard case .statement(let statement) = event else { return }
-        let sql = statement.sql.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard sql.hasPrefix("SELECT") || sql.hasPrefix("WITH") else { return }
-        lock.withLock { statements += 1 }
     }
 }

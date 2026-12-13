@@ -710,15 +710,7 @@ struct MeetingMemoryGraphScaleHarness {
     private func selectStatements(
         of run: () async throws -> MeetingMemoryGraphQueryResult
     ) async throws -> Int {
-        let counter = GraphScaleSelectCounter()
-        try await store.database.write { database in
-            database.trace(options: .statement) { counter.record($0) }
-        }
-        _ = try await run()
-        try await store.database.write { database in
-            database.trace(options: [])
-        }
-        return counter.count
+        try await SQLReadStatementCounter.measure(store.database, during: run).readStatements
     }
 
     private func oldestDecisionKey() async throws -> String {
@@ -776,21 +768,5 @@ struct MeetingMemoryGraphScaleHarness {
         }
         guard result == KERN_SUCCESS else { return 0 }
         return Int(info.phys_footprint)
-    }
-}
-
-private final class GraphScaleSelectCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var statements = 0
-
-    var count: Int {
-        lock.withLock { statements }
-    }
-
-    func record(_ event: Database.TraceEvent) {
-        guard case .statement(let statement) = event else { return }
-        let sql = statement.sql.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard sql.hasPrefix("SELECT") || sql.hasPrefix("WITH") else { return }
-        lock.withLock { statements += 1 }
     }
 }

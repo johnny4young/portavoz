@@ -23,7 +23,7 @@ struct BackupSection: View {
             } label: {
                 Label("Export all meetings (Markdown)…", systemImage: "externaldrive")
             }
-            .disabled(model.isRunning)
+            .disabled(!model.canStartExport)
             .accessibilityIdentifier("settings-export-all-button")
 
             progressView
@@ -87,6 +87,7 @@ struct BackupSection: View {
             .font(.caption)
             .foregroundStyle(.ink3)
         }
+        .task { await model.retryFailedLaunchRecovery() }
     }
 
     private var vaultSyncEnabledBinding: Binding<Bool> {

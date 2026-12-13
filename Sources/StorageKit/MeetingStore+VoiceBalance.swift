@@ -59,9 +59,10 @@ extension MeetingStore {
                 GROUP BY segment.meetingID, segment.speakerID
                 """)
 
-        // Per meeting: your seconds, and each named person's seconds.
+        // Per meeting: your seconds, and each named person's seconds. Two
+        // voices sharing a name in one meeting are one person there.
         var mineByMeeting: [String: Double] = [:]
-        var namedByMeeting: [String: [(key: String, name: String, seconds: Double)]] = [:]
+        var namedByMeeting: [String: [String: (name: String, seconds: Double)]] = [:]
         var overallMine = 0.0
         var overallTotal = 0.0
         for row in rows {
@@ -75,8 +76,7 @@ extension MeetingStore {
             } else if let raw = row["displayName"] as String?,
                 !raw.trimmingCharacters(in: .whitespaces).isEmpty {
                 let key = raw.trimmingCharacters(in: .whitespaces).lowercased()
-                namedByMeeting[meetingID, default: []].append(
-                    (key: key, name: raw, seconds: seconds))
+                namedByMeeting[meetingID, default: [:]][key, default: (raw, 0)].seconds += seconds
             }
         }
 
@@ -91,19 +91,19 @@ extension MeetingStore {
         var byPerson: [String: Acc] = [:]
         for (meetingID, people) in namedByMeeting {
             let mine = mineByMeeting[meetingID] ?? 0
-            for person in people {
-                var acc = byPerson[person.key] ?? Acc(name: person.name)
+            for (key, person) in people {
+                var acc = byPerson[key] ?? Acc(name: person.name)
                 acc.meetings += 1
                 acc.theirs += person.seconds
                 acc.mineWith += mine
-                byPerson[person.key] = acc
+                byPerson[key] = acc
             }
         }
 
-        let participants = byPerson.values
-            .sorted { $0.theirs > $1.theirs }
+        let participants = byPerson
+            .sorted { ($0.value.theirs, $1.key) > ($1.value.theirs, $0.key) }
             .prefix(topLimit)
-            .map { acc -> ParticipantVoice in
+            .map { _, acc -> ParticipantVoice in
                 let denominator = acc.mineWith + acc.theirs
                 return ParticipantVoice(
                     name: acc.name,

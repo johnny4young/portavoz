@@ -9,22 +9,18 @@ enum ModelsCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var arguments = arguments
         guard let action = arguments.first else {
-            print("Usage: portavoz-cli models <download|verify|path> [--models-dir <dir>]")
-            return
+            return CLIDiagnostics.usage("Usage: portavoz-cli models <download|verify|path> [--models-dir <dir>]")
         }
         arguments.removeFirst()
 
-        var modelsDir: String?
-        var index = 0
-        while index < arguments.count {
-            if arguments[index] == "--models-dir", index + 1 < arguments.count {
-                modelsDir = arguments[index + 1]
-                index += 1
-            }
-            index += 1
+        let modelsDir: String?
+        do {
+            modelsDir = try parseModelsDirectory(arguments)
+        } catch {
+            return CLIDiagnostics.usage(error.message)
         }
 
         let workflow = platform.localModels(modelsDirectory: modelsDir)
@@ -34,7 +30,7 @@ enum ModelsCommand {
             do {
                 guard case .inspected(let reports) = try await workflow.execute(.init(
                     action: .paths))
-                else { return }
+                else { return CLIExitStatus.failure }
                 for report in reports {
                     print("\(report.descriptor.displayName)")
                     print("  revision:  \(report.descriptor.revision)")
@@ -42,14 +38,14 @@ enum ModelsCommand {
                     print("  status:    \(report.isComplete ? "installed & verified" : "not installed")")
                 }
             } catch {
-                print("error: \(error.localizedDescription)")
+                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
 
         case "verify":
             do {
                 guard case .inspected(let reports) = try await workflow.execute(.init(
                     action: .verify))
-                else { return }
+                else { return CLIExitStatus.failure }
                 for report in reports {
                     let descriptor = report.descriptor
                     print("\(descriptor.displayName): \(report.verifiedArtifactCount)/\(descriptor.artifactCount) artifacts verified")
@@ -59,8 +55,10 @@ enum ModelsCommand {
                         print("  all sha256 hashes match the pinned registry ✓")
                     }
                 }
+                // Scripts chain on the status, so a damaged store must not exit 0.
+                guard reports.allSatisfy(\.isComplete) else { return CLIExitStatus.failure }
             } catch {
-                print("error: \(error.localizedDescription)")
+                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
 
         case "download":
@@ -69,12 +67,29 @@ enum ModelsCommand {
                     Self.printProgress(progress)
                 })
             } catch {
-                print("error: \(error.localizedDescription)")
+                return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }
 
         default:
-            print("Unknown models action: \(action)")
+            return CLIDiagnostics.usage("Unknown models action: \(action)")
         }
+        return CLIExitStatus.success
+    }
+
+    private static func parseModelsDirectory(_ arguments: [String]) throws(CLIUsageError) -> String? {
+        var modelsDir: String?
+        var index = 0
+        while index < arguments.count {
+            switch arguments[index] {
+            case "--models-dir":
+                modelsDir = try CLIOptionValue.required(
+                    arguments, index: &index, option: "--models-dir")
+            default:
+                throw CLIUsageError("Unknown option: \(arguments[index])")
+            }
+            index += 1
+        }
+        return modelsDir
     }
 
     private static func printProgress(_ progress: AudioAnalysisProgress) {

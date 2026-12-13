@@ -46,31 +46,3 @@ public struct ManageDecisionCommitmentBlocker: ApplicationUseCase {
         try await store.applyDecisionCommitmentBlockerTransition(confirmation)
     }
 }
-
-public struct LoadDecisionCommitmentBlocker: ApplicationUseCase {
-    private let store: any DecisionCommitmentBlockerStore
-
-    public init(store: any DecisionCommitmentBlockerStore) {
-        self.store = store
-    }
-
-    public func execute(
-        _ blockerID: DecisionCommitmentBlockerID
-    ) async throws -> DecisionCommitmentBlockerContinuity {
-        try await store.decisionCommitmentBlockerContinuity(for: blockerID)
-    }
-}
-
-public struct LoadActiveCommitmentBlockers: ApplicationUseCase {
-    private let store: any DecisionCommitmentBlockerStore
-
-    public init(store: any DecisionCommitmentBlockerStore) {
-        self.store = store
-    }
-
-    public func execute(
-        _ commitmentID: CommitmentID
-    ) async throws -> [DecisionCommitmentBlockerContinuity] {
-        try await store.activeDecisionCommitmentBlockers(for: commitmentID)
-    }
-}

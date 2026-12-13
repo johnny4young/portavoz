@@ -29,14 +29,23 @@ final class IntelligenceSchedulerTests: XCTestCase {
         }
     }
 
+    private struct ConditionNeverHeld: Error {}
+
+    /// The scheduler exposes no event to await, so this polls; a timeout fails
+    /// the test, because the steps after it assume the queue reached that state.
     private func waitUntil(
-        _ timeout: TimeInterval = 2, _ condition: @escaping () async -> Bool
-    ) async {
+        _ timeout: TimeInterval = 10,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: @escaping () async -> Bool
+    ) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(10))
+            try await Task.sleep(for: .milliseconds(10))
         }
+        XCTFail("the scheduler never reached the awaited state", file: file, line: line)
+        throw ConditionNeverHeld()
     }
 
     func testSingleFlightSerializesJobs() async throws {
@@ -50,14 +59,14 @@ final class IntelligenceSchedulerTests: XCTestCase {
                 await log.append("first")
             }
         }
-        await waitUntil { await scheduler.pendingCount == 1 }
+        try await waitUntil { await scheduler.pendingCount == 1 }
 
         let second = Task {
             try await scheduler.run(.background) {
                 await log.append("second")
             }
         }
-        await waitUntil { await scheduler.pendingCount == 2 }
+        try await waitUntil { await scheduler.pendingCount == 2 }
 
         // Second cannot run while first holds the slot.
         let entriesBefore = await log.entries
@@ -78,16 +87,16 @@ final class IntelligenceSchedulerTests: XCTestCase {
         let running = Task {
             try await scheduler.run(.background) { await gate.wait() }
         }
-        await waitUntil { await scheduler.pendingCount == 1 }
+        try await waitUntil { await scheduler.pendingCount == 1 }
 
         let queuedBackground = Task {
             try await scheduler.run(.background) { await log.append("background") }
         }
-        await waitUntil { await scheduler.pendingCount == 2 }
+        try await waitUntil { await scheduler.pendingCount == 2 }
         let interactive = Task {
             try await scheduler.run(.interactive) { await log.append("interactive") }
         }
-        await waitUntil { await scheduler.pendingCount == 3 }
+        try await waitUntil { await scheduler.pendingCount == 3 }
 
         await gate.open()
         _ = try await running.value
@@ -105,7 +114,7 @@ final class IntelligenceSchedulerTests: XCTestCase {
         let running = Task {
             try await scheduler.run(.background) { await gate.wait() }
         }
-        await waitUntil { await scheduler.pendingCount == 1 }
+        try await waitUntil { await scheduler.pendingCount == 1 }
 
         var queued: [Task<Void, Error>] = []
         for index in 0..<3 {
@@ -113,7 +122,7 @@ final class IntelligenceSchedulerTests: XCTestCase {
                 Task {
                     try await scheduler.run(.live) { await log.append("job\(index)") }
                 })
-            await waitUntil { await scheduler.pendingCount == 2 + index }
+            try await waitUntil { await scheduler.pendingCount == 2 + index }
         }
 
         await gate.open()
@@ -131,16 +140,16 @@ final class IntelligenceSchedulerTests: XCTestCase {
         let running = Task {
             try await scheduler.run(.background) { await gate.wait() }
         }
-        await waitUntil { await scheduler.pendingCount == 1 }
+        try await waitUntil { await scheduler.pendingCount == 1 }
 
         let stale = Task {
             try await scheduler.run(.live, key: "detect") { await log.append("stale") }
         }
-        await waitUntil { await scheduler.pendingCount == 2 }
+        try await waitUntil { await scheduler.pendingCount == 2 }
         let fresh = Task {
             try await scheduler.run(.live, key: "detect") { await log.append("fresh") }
         }
-        await waitUntil { await scheduler.pendingCount == 2 }  // replaced, not added
+        try await waitUntil { await scheduler.pendingCount == 2 }  // replaced, not added
 
         do {
             _ = try await stale.value
@@ -163,12 +172,12 @@ final class IntelligenceSchedulerTests: XCTestCase {
         let running = Task {
             try await scheduler.run(.background) { await gate.wait() }
         }
-        await waitUntil { await scheduler.pendingCount == 1 }
+        try await waitUntil { await scheduler.pendingCount == 1 }
 
         let cancelled = Task {
             try await scheduler.run(.interactive) { XCTFail("must never run") }
         }
-        await waitUntil { await scheduler.pendingCount == 2 }
+        try await waitUntil { await scheduler.pendingCount == 2 }
         cancelled.cancel()
 
         do {
@@ -176,7 +185,7 @@ final class IntelligenceSchedulerTests: XCTestCase {
             XCTFail("expected CancellationError")
         } catch is CancellationError {}
 
-        await waitUntil { await scheduler.pendingCount == 1 }
+        try await waitUntil { await scheduler.pendingCount == 1 }
         await gate.open()
         _ = try await running.value
         let pending = await scheduler.pendingCount
@@ -192,7 +201,7 @@ final class IntelligenceSchedulerTests: XCTestCase {
                 return "late value"
             }
         }
-        await waitUntil { await scheduler.pendingCount == 1 }
+        try await waitUntil { await scheduler.pendingCount == 1 }
 
         task.cancel()
         await gate.open()
@@ -239,12 +248,12 @@ final class IntelligenceSchedulerTests: XCTestCase {
             }
             try await scheduler.run(.background) { await log.append("step2") }
         }
-        await waitUntil { await scheduler.pendingCount >= 1 }
+        try await waitUntil { await scheduler.pendingCount >= 1 }
 
         let interactive = Task {
             try await scheduler.run(.interactive) { await log.append("answer") }
         }
-        await waitUntil { await scheduler.pendingCount == 2 }
+        try await waitUntil { await scheduler.pendingCount == 2 }
 
         await stepGate.open()
         _ = try await interactive.value

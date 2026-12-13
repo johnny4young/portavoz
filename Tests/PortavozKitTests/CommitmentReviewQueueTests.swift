@@ -166,18 +166,11 @@ final class CommitmentReviewQueueStorageTests: XCTestCase {
 
     func testQueueUsesTwoSelectsIndependentOfRootCount() async throws {
         let fixture = try await makeQueueFixture()
-        let counter = CommitmentReviewQueueStatementCounter()
-        try await fixture.store.database.write { database in
-            database.trace(options: .statement) { counter.record($0) }
+        let measured = try await SQLReadStatementCounter.measure(fixture.store.database) {
+            try await fixture.store.commitmentReviewQueue(CommitmentReviewQueueQuery(reviewAt: now))
         }
 
-        _ = try await fixture.store.commitmentReviewQueue(
-            CommitmentReviewQueueQuery(reviewAt: now))
-
-        try await fixture.store.database.write { database in
-            database.trace(options: [])
-        }
-        XCTAssertEqual(counter.readStatementCount, 2)
+        XCTAssertEqual(measured.readStatements, 2)
     }
 
     private func makeQueueFixture() async throws -> CommitmentReviewQueueFixture {
@@ -337,21 +330,5 @@ private actor CommitmentReviewQueueRepositoryFake: CommitmentReviewQueueReading 
     ) -> CommitmentReviewQueuePage {
         queries.append(query)
         return CommitmentReviewQueuePage(items: [], totalCount: 0)
-    }
-}
-
-private final class CommitmentReviewQueueStatementCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var statements = 0
-
-    var readStatementCount: Int {
-        lock.withLock { statements }
-    }
-
-    func record(_ event: Database.TraceEvent) {
-        guard case .statement(let statement) = event else { return }
-        let sql = statement.sql.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard sql.hasPrefix("SELECT") || sql.hasPrefix("WITH") else { return }
-        lock.withLock { statements += 1 }
     }
 }

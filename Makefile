@@ -17,6 +17,7 @@ PORTAVOZ_LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Framewo
 	test-live-assist-validation live-assist-baseline live-assist-bundled-question \
 	live-assist-foundation-models test-apuntador-leak-baseline \
 	apuntador-leak-baseline ask-quality-pair \
+	test-meeting-memory-graph-quality \
 	test-meeting-memory-graph-query-receipt meeting-memory-graph-query-receipt \
 	test-retrieval-chunk-evidence retrieval-chunk-evidence \
 	test-commitment-quality commitment-quality-deterministic \
@@ -82,8 +83,9 @@ MODEL_GATED_TEST_CLASSES = DiarizationIntegrationTests \
 ## Drive the player journeys against a COPY of a real recording fragment
 ## (a folder shaped Audio/<uuid>/…). Point PORTAVOZ_TEST_AUDIO_ROOT at the
 ## scratch copy — NEVER at the release app's live data. The seeded meeting
-## adopts that audio, so skip/only-my-voice/clip/evidence-seek run over real
-## waveforms instead of the synthetic two-tone clip.
+## adopts that audio, so evidence seek and the clear-mix playback run over real
+## waveforms instead of the synthetic two-tone clip. The merged clip/voice
+## journey pins the six-second fixture, so it stays out of this lane.
 test-ui-real-audio:
 	@test -n "$(PORTAVOZ_TEST_AUDIO_ROOT)" || \
 		(echo "PORTAVOZ_TEST_AUDIO_ROOT is required: a scratch COPY of a real recording" >&2; exit 64)
@@ -93,9 +95,7 @@ test-ui-real-audio:
 			exit 64 ;; \
 	esac
 	@$(MAKE) --no-print-directory test-ui-scoped \
-		UI_TESTS="PortavozUITests/MeetingDetailUITests/testPlayerExposesSkipAndOnlyMyVoice \
-			PortavozUITests/MeetingDetailUITests/testClipMarkingRevealsExport \
-			PortavozUITests/MeetingDetailUITests/testEvidenceSourcesJumpToTheirExactTranscriptAndAudio \
+		UI_TESTS="PortavozUITests/MeetingDetailUITests/testEvidenceSourcesJumpToTheirExactTranscriptAndAudio \
 			PortavozUITests/MeetingDetailUITests/testAISuggestionsCanBeIgnoredAndPlaybackOffersClearMix" \
 		UI_TEST_LOCALES="en"
 

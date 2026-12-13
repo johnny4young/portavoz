@@ -1,5 +1,6 @@
 import ApplicationKit
 import Foundation
+import GRDB
 import PortavozCore
 import XCTest
 
@@ -494,6 +495,30 @@ final class MeetingSkillOfferTests: XCTestCase {
         XCTAssertTrue(
             wildcard.isEmpty,
             "a literal % prefix must not act as a wildcard")
+        let otherCase = try await store.skillExecutions(idempotencyKeyPrefix: key.uppercased())
+        XCTAssertTrue(otherCase.isEmpty, "keys match exactly, as the exact-key lookup does")
+    }
+
+    /// Meeting Detail runs this read three times per load over a table that is
+    /// never pruned, so it must seek the unique key index instead of scanning.
+    func testReceiptPrefixReadSeeksTheIdempotencyKeyIndex() async throws {
+        let store = try MeetingStore.inMemory()
+        let plan = try await store.database.read { database in
+            let statement = try MeetingStore
+                .skillExecutionsRequest(idempotencyKeyPrefix: "meeting-package-export:x:")
+                .makePreparedRequest(database).statement
+            return try Row.fetchAll(
+                database, sql: "EXPLAIN QUERY PLAN \(statement.sql)",
+                arguments: statement.arguments
+            ).map { $0["detail"] as String }.joined(separator: "\n")
+        }
+        XCTAssertTrue(plan.contains("SEARCH skillExecutionState USING INDEX"), plan)
+        XCTAssertTrue(plan.contains("idempotencyKey>? AND idempotencyKey<?"), plan)
+        XCTAssertFalse(plan.contains("SCAN skillExecutionState"), plan)
+        XCTAssertEqual(MeetingStore.prefixUpperBound("recap-draft:"), "recap-draft;")
+        XCTAssertEqual(MeetingStore.prefixUpperBound("a\u{10FFFF}"), "b")
+        XCTAssertEqual(MeetingStore.prefixUpperBound("\u{D7FF}"), "\u{E000}")
+        XCTAssertNil(MeetingStore.prefixUpperBound("\u{10FFFF}"))
     }
 
     private func saveMeeting(

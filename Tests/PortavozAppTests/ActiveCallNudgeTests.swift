@@ -373,6 +373,22 @@ final class ActiveCallNudgeControllerTests: XCTestCase {
         XCTAssertNil(controller.poll(enabled: true, isRecording: false, canOffer: true, at: at(60)))
         XCTAssertNotNil(controller.poll(enabled: true, isRecording: false, canOffer: true, at: at(64)))
     }
+    func testCancelledAutoDismissOfAHiddenBannerDoesNotSilenceTheCall() async {
+        let controller = ActiveCallNudgeController(
+            signalSource: { [zoom] in [zoom] },
+            autoDismissDelay: { try await Task.sleep(for: .seconds(3600)) })
+        confirmedNudge(controller)
+        // The banner is hidden (calendar banner up, or Record cannot start):
+        // its panel is gone and the timer is cancelled.
+        let timer = controller.armAutoDismiss(for: NSObject())
+        timer.cancel()
+        await timer.value
+
+        XCTAssertNotNil(
+            controller.poll(enabled: true, isRecording: false, canOffer: true, at: at(7)),
+            "hiding the banner must not dismiss the call")
+    }
+
     func testNudgeStaysHiddenWhileRecordCannotStartAndReturnsAfterward() async {
         let controller = ActiveCallNudgeController(signalSource: { [zoom] in [zoom] })
         XCTAssertNil(controller.poll(enabled: true, isRecording: false, canOffer: false, at: at(0)))

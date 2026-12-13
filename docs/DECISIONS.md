@@ -2,6 +2,24 @@
 
 Lightweight ADR format: each entry is a decision made, its context, and its rationale. The decisions here are binding until a later entry explicitly supersedes them.
 
+## How to use this log
+
+- Find a decision by searching for `## D<number> `. Entries are roughly chronological, not strictly numeric. Each spec lists the decisions it implements in its status line.
+- A later entry that supersedes an earlier one adds a "Superseded by Dnnn" note to the earlier entry; the newest entry wins.
+- Numbers D262, D519, D524 and D525 were never assigned.
+
+| Area | Start with |
+|---|---|
+| Foundations and license | D1, D3 → D703 |
+| Persistence contract | D4, D19, D36–D39 |
+| Capture | D5, D6, D24, D27 |
+| Transcription models | D7, D15, D16, D25, D516 |
+| Speakers and names | D17, D21, D105–D107, D611 → D694 |
+| Summaries, Ask, Apuntador | D8, D18, D22, D26, D32 |
+| Privacy and egress | D67–D69, D76 |
+| Distribution and sandbox | D10, D20, D23, D78 |
+| Docs and public truth | D34, D119, D289 |
+
 ## D1 — 100% Swift rewrite, without reusing the reference Rust core
 
 **Context:** the conceptual reference implementation (~44K LOC Rust + ~30K TS on Tauri; see the competitive map in PRODUCT.md) informs the scope. Its core is mostly FFI into Apple APIs (`cidre` crate → Core Audio) and models that the community has already ported to CoreML.
@@ -116,7 +134,7 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 ## D19 — M5 StorageKit: the D4 contract implemented in GRDB 7 + FTS5
 
 **Context:** first real persistence code; D4 established the contract in M0.
-**Decision:** GRDB 7 (`upToNextMajor(from: 7.11.1)`). Singular camelCase tables (`meeting`, `speaker`, `segment`, `summary`, `actionItem`) aligned 1:1 with Codable records. Implementing D4: UUID string PKs everywhere; `updatedAt` on every write (with `createdAt` preserved in upserts) + `deletedAt` tombstone (never hard delete — `delete()` marks, queries filter); summaries are **insert-only** with an autoincrementing `version` per (meeting, recipe) and unique key — **action items are the deliberate mutable exception** (the user marks them done) and live in their own table referencing the snapshot; relative `audioDirectory`, rejecting absolute paths and `..` when saving; `visibility` reserved with default "private". FTS5 in an external table (`segmentSearch`) synchronized by GRDB triggers; user MATCH is sanitized by quoting each token (hostile input covered by tests). `AudioRetentionPolicy` is persisted as JSON, and **`enforceAudioRetention` closes the M1 debt**: it deletes expired audio under the root (with an anti-path-traversal guard), clears the reference, and never touches the transcript. Domain types moved to Core to avoid Kit↔Kit deps: `Meeting` (new), `AudioRetentionPolicy` (from AudioCaptureKit, compatibility typealias), `Recipe`/`SummaryDraft`/`ActionItem` (from IntelligenceKit).
+**Decision:** GRDB 7 (`upToNextMajor(from: 7.11.1)`). Singular camelCase tables (`meeting`, `speaker`, `segment`, `summary`, `actionItem`) aligned 1:1 with Codable records. Implementing D4: UUID string PKs everywhere; `updatedAt` on every write (with `createdAt` preserved in upserts) + `deletedAt` tombstone (never hard delete — `delete()` marks, queries filter); summaries are **insert-only** with an autoincrementing `version` per (meeting, recipe) and unique key — **action items are the deliberate mutable exception** (the user marks them done) and live in their own table referencing the snapshot; relative `audioDirectory`, rejecting absolute paths and `..` when saving; `visibility` reserved with default "private". FTS5 in an external table (`segmentSearch`) synchronized by GRDB triggers; user MATCH is sanitized by quoting each token (hostile input covered by tests). `AudioRetentionPolicy` is persisted as JSON, and **`enforceAudioRetention` closes the M1 debt**: it deletes expired audio under the root (with an anti-path-traversal guard), clears the reference, and never touches the transcript (the sweep was later removed because it had no caller: every recording stores a `keep` policy; the `retention` column stays). Domain types moved to Core to avoid Kit↔Kit deps: `Meeting` (new), `AudioRetentionPolicy` (from AudioCaptureKit, compatibility typealias), `Recipe`/`SummaryDraft`/`ActionItem` (from IntelligenceKit).
 **Explicitly deferred:** sqlite-vec waits until M8 (C extension; nothing before RAG reads vectors).
 **Rationale:** validated in production by MacParakeet/Humla (D4); the schema remains sharing-ready without a painful migration, and the CLI already persists/searches real meetings (`summarize --save`, `meetings list|show|search`).
 

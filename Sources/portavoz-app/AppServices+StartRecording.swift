@@ -48,7 +48,7 @@ extension AppServices {
         }
         return StartRecording(
             preferences: AppStartRecordingPreferences(),
-            audioFiles: AppStartRecordingAudioFiles(root: Self.audioRoot),
+            audioFiles: AppRecordingAudioFiles(root: Self.audioRoot),
             store: store,
             runtime: runtime,
             telemetry: workloadTelemetry)
@@ -476,17 +476,6 @@ private struct AppStartRecordingPreferences: StartRecordingPreferences {
             vocabulary: LearnedVocabularyStore.mergedVocabulary(defaults: defaults),
             preferredInputDeviceID: preferredInput,
             captureMode: mode)
-    }
-}
-
-private struct AppStartRecordingAudioFiles: StartRecordingAudioFiles {
-    let root: URL
-
-    func captureFileExists(relativePath: String) async -> Bool {
-        let fileURL = root.appendingPathComponent(relativePath)
-        return await Task.detached(priority: .utility) {
-            FileManager.default.fileExists(atPath: fileURL.path)
-        }.value
     }
 }
 

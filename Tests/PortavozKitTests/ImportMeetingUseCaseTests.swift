@@ -512,6 +512,10 @@ final class ImportMeetingUseCaseTests: XCTestCase {
             recordedAt.addingTimeInterval(-fixture.spanishTranscription.audioDuration),
             "a modification date marks the end of the recording")
         XCTAssertEqual(state.installed?.meeting.endedAt, recordedAt)
+        XCTAssertEqual(
+            state.summaryRequest?.meetingDate,
+            state.installed?.meeting.startedAt,
+            "relative deadlines resolve against the recording, not the import")
     }
 
     func testSilentOrZeroDurationAudioSkipsSummaryGeneration() async throws {

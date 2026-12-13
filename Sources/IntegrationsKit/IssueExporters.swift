@@ -6,7 +6,6 @@ import PortavozCore
 /// (D8); callers inject tokens from the platform secret adapter.
 public enum IssueExporterError: Error, LocalizedError {
     case invalidRepository
-    case authenticationFailed
     case graphQLError(String)
     case requestFailed(status: Int, body: String)
     case malformedResponse
@@ -15,8 +14,6 @@ public enum IssueExporterError: Error, LocalizedError {
         switch self {
         case .invalidRepository:
             return "invalid GitHub repository; use owner/name"
-        case .authenticationFailed:
-            return "the tracker rejected the API key"
         case .graphQLError(let message):
             return "the tracker rejected the request: \(message)"
         case .requestFailed(let status, let body):
@@ -161,9 +158,11 @@ public struct GitHubIssuesExporter: Sendable {
             url.pathComponents[3] == "issues",
             UInt64(url.pathComponents[4]).map({ $0 > 0 }) == true
         else { throw IssueExporterError.malformedResponse }
+        // GitHub resolves owner/name case-insensitively and answers with its
+        // canonical casing, so an exact match would hide a created issue.
         if let expectedRepository {
-            guard url.pathComponents[1] == expectedRepository.owner,
-                  url.pathComponents[2] == expectedRepository.name
+            guard url.pathComponents[1].caseInsensitiveCompare(expectedRepository.owner) == .orderedSame,
+                  url.pathComponents[2].caseInsensitiveCompare(expectedRepository.name) == .orderedSame
             else { throw IssueExporterError.malformedResponse }
         }
         return url

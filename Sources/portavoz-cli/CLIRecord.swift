@@ -12,7 +12,7 @@ import TranscriptionKit
 enum RecordCommand {
     // CLI de desarrollo: el parser de flags es un switch inherentemente largo.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
         var seconds = 8
         var pids: [pid_t] = []
         var captureSystem = false
@@ -63,14 +63,12 @@ enum RecordCommand {
                     // CLI. Raw, call-safe capture is now already the default.
                     voiceProcessing = false
                 default:
-                    print("Unknown option: \(arguments[index])")
-                    return
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
                 index += 1
             }
         } catch {
-            print("error: \(error.localizedDescription)")
-            return
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         }
 
         var sources: [any AudioCaptureSource] = [
@@ -92,8 +90,7 @@ enum RecordCommand {
                 let store = CLISupport.modelStore(fromModelsDir: modelsDir)
                 engine = try await CLISupport.loadEngine(store: store)
             } catch {
-                print("error loading transcription model: \(error.localizedDescription)")
-                return
+                return CLIDiagnostics.failure("error loading transcription model: \(error.localizedDescription)")
             }
         }
 
@@ -164,7 +161,8 @@ enum RecordCommand {
                 print("  ⚠️ \(channel.rawValue) failed: \(message)")
             }
             if summary.files.isEmpty {
-                print("  no audio captured — check microphone/audio permissions for your terminal")
+                return CLIDiagnostics.failure(
+                    "  no audio captured — check microphone/audio permissions for your terminal")
             } else if let systemPeak = summary.peaks[.system], systemPeak == 0 {
                 print(
                     """
@@ -175,13 +173,14 @@ enum RecordCommand {
                     """
                 )
             }
+            return CLIExitStatus.success
         } catch {
             _ = await session.stop()
             _ = await finishLiveJobs(
                 channelFeeds,
                 jobs: liveJobs,
                 cancel: true)
-            print("error: \(error)")
+            return CLIDiagnostics.failure("error: \(error)")
         }
     }
 

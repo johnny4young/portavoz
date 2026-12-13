@@ -1253,7 +1253,11 @@ assets exist before the runtime source-start callback (D49).
 `installCapturedSnapshot(_:enqueue:at:)` is the D38/D43 Unit of Work for the
 first durable post-capture projection and optional initial jobs; it accepts
 only an untouched `recording` shell with the exact pending reservation set and
-at least one published healthy, silent, or clipped channel. Recovery uses
+at least one published healthy, silent, or clipped channel. The snapshot is
+either `captured` or `needsAttention` under one of the codes Stop preserves a
+capture with (`transcription.empty`, `transcription.recovery.unavailable`,
+`processing.enqueue.failed`, `capture.*`), so partial captions survive when the
+finalized audio admits no recovery transcription. Recovery uses
 `installRecoveredCaptureAssets(_:for:at:)`, the same captured Unit of Work for
 an interrupted `capture.*` shell, and
 `markMeetingNeedsAttention(_:errorCode:endedAt:at:)`; these operations protect
@@ -1383,7 +1387,7 @@ ApplicationKit port with a PlatformKit macOS adapter; bookmark identity never
 enters the database stage or StorageKit.
 
 The existing aggregate API remains:
-`save(meeting/speakers/segments/contextItems)`, `contextItems(for:)`, `deleteContextItem(_:)` (tombstone), `save(companionCards:for:)` (preserves an existing run link and transactionally replaces optional typed evidence), `companionCards(for:)`, `deleteCompanionCard(_:)`, fixed-workflow `savePostRefineCompanionGenerationRun` / `saveReviewedCompanionGenerationRun` entry points for current-revision failed/cancelled attempts, `replaceCompanionCards(_:generated:for:)` (fixed post-Refine workflow), and `replaceReviewedCompanionCards(_:for:)` (fixed explicit-review workflow; both use current transcript/correction atomic card/run/evidence replacement with tombstones), `meetings(includeDeleted:)`, `detail(id)` (live meeting+speakers+segments), `delete(id)` (tombstone), `saveSummary(draft)` (auto-incrementing version per meeting+recipe; never touches previous snapshots; persists the D25 fingerprint and rejects user feedback), `setSummaryClaimFeedback(_:for:meetingID:)` (newest-claim-fenced replace/clear), `summary(id:recipeID:version:)` (recipe-specific snapshot, General by default), `mostRecentSummary(id)` (newest live snapshot across recipes by creation/insertion order for Meeting Detail), `latestSummary(id:recipeID:fingerprint:language:)` (D25 — with `language`, it is the exact recipe-scoped cache hit; without it, returns that recipe's translation pivot in any language), `search(text, requireAll:)` (FTS5 with snippets — hostile input sanitized), `searchSemantic(_:profile:limit:)`, `hasSemanticCorpusRows()`, `semanticIndexRequiresMaintenance(for:)`, `invalidateSemanticEmbeddings(incompatibleWith:)`, `segmentsNeedingEmbeddings`/`storeEmbeddings(_:for:profile:)`, `openActionItems`/`setActionItem(done:)`, `replaceCast(for:speakers:segments:)` (legacy/general atomic cast replacement), `applyRefinedCast(for:expectedTranscriptRevision:language:speakers:segments:generationRun:)` (validated, revision-fenced refined aggregate replacement with optional accepted-transcript provenance — D47/D65), `enforceAudioRetention(audioRoot:)` (deletes ONLY expired audio according to the meeting's policy, never the transcript; anti-path-escape guard).
+`save(meeting/speakers/segments/contextItems)`, `contextItems(for:)`, `deleteContextItem(_:)` (tombstone), `save(companionCards:for:)` (preserves an existing run link and transactionally replaces optional typed evidence), `companionCards(for:)`, `deleteCompanionCard(_:)`, fixed-workflow `savePostRefineCompanionGenerationRun` / `saveReviewedCompanionGenerationRun` entry points for current-revision failed/cancelled attempts, `replaceCompanionCards(_:generated:for:)` (fixed post-Refine workflow), and `replaceReviewedCompanionCards(_:for:)` (fixed explicit-review workflow; both use current transcript/correction atomic card/run/evidence replacement with tombstones), `meetings(includeDeleted:)`, `detail(id)` (live meeting+speakers+segments), `delete(id)` (tombstone), `saveSummary(draft)` (auto-incrementing version per meeting+recipe; never touches previous snapshots; persists the D25 fingerprint and rejects user feedback), `setSummaryClaimFeedback(_:for:meetingID:)` (newest-claim-fenced replace/clear), `summary(id:recipeID:version:)` (recipe-specific snapshot, General by default), `mostRecentSummary(id)` (newest live snapshot across recipes by creation/insertion order for Meeting Detail), `latestSummary(id:recipeID:fingerprint:language:)` (D25 — with `language`, it is the exact recipe-scoped cache hit; without it, returns that recipe's translation pivot in any language), `search(text, requireAll:)` (FTS5 with snippets — hostile input sanitized), `searchSemantic(_:profile:limit:)`, `hasSemanticCorpusRows()`, `semanticIndexRequiresMaintenance(for:)`, `invalidateSemanticEmbeddings(incompatibleWith:)`, `segmentsNeedingEmbeddings`/`storeEmbeddings(_:for:profile:)`, `openActionItems`/`setActionItem(done:)`, `replaceCast(for:speakers:segments:)` (legacy/general atomic cast replacement), `applyRefinedCast(for:expectedTranscriptRevision:language:speakers:segments:generationRun:)` (validated, revision-fenced refined aggregate replacement with optional accepted-transcript provenance — D47/D65). There is no audio-retention sweep: every recording stores a `keep` policy, and the `retention` column stays for that stored value.
 
 `detail(id)` orders summary metadata by creation time, then version, recipe,
 and identity. The explicit tie-break keeps the newest immutable version first
@@ -1407,7 +1411,9 @@ validating D329 summary provenance; active correction history or sparse state
 selects the correction-aware CTEs in the same SQLite snapshot. Both set-based
 paths select every live meeting, its newest eligible summary across all recipes,
 and its first 40 current text rows ordered by start time, rowid, and result
-identity; neither performs per-meeting reads. The correction-aware union serves
+identity; neither performs per-meeting reads. Those rows are fetched in rank
+order and joined in Swift, because SQLite does not promise that `GROUP_CONCAT`
+follows a subquery's order. The correction-aware union serves
 unaffected accepted rows, current-revision replacements, split parts, and merges
 together; speaker-only changes retain text, suppress remains omitted, and
 restore reactivates accepted text. Direct/legacy summaries serve only for an accepted reading, while a
@@ -1587,7 +1593,10 @@ observes `meeting`; confirmed participant and commitment facts observe
 `meeting`, `speaker`, and `segment`; finding evidence observes `meeting`,
 `segment`, `summary`, and `actionItem`. Finding keys are selected from the 60
 newest live meetings inside the active `DateInterval` before transcript,
-newest-summary, and action-item evidence is assembled. A scope change creates a
+newest-summary, and action-item evidence is assembled. The newest summary is
+picked by the same rule as Meeting Detail (newest creation, then insertion,
+across recipes), not by the highest version. Voice balance counts each
+(meeting, speaker name) once and breaks talk-time ties by name. A scope change creates a
 new observation. Facts, voice balance, and finding inputs share their fetch
 helpers with the existing one-shot APIs, so live-root scope, ordering, and
 degradable optional-row behavior cannot drift. The app maps these projections
@@ -2267,7 +2276,8 @@ meeting and fingerprint, the current `transcriptRevision`, and the current
 correction revision, then replaces that language's translation and succeeds the
 job in one transaction. `reconcileProcessingLifecycle` ignores translation jobs.
 `observeTranscriptTranslations` feeds Meeting Detail; a tombstoned meeting exposes
-none.
+none. It tracks `meeting` only for liveness, and every job transition touches
+that row, so the observation drops unchanged values.
 
 ### Voice strip columns (schema v61, D648)
 

@@ -614,6 +614,42 @@ final class StopRecordingUseCaseTests: XCTestCase {
         XCTAssertEqual(jobs.map(\.kind), [.diarization])
     }
 
+    /// The fake store accepts any code; only the real one proves the
+    /// needs-attention aggregate and its partial captions actually persist.
+    func testRealStoreKeepsPartialCaptionsWhenRecoveryIsUnavailable() async throws {
+        let fixture = StopRecordingFixture()
+        let store = try MeetingStore.inMemory()
+        let dependencies = StopRecordingDependencies(shell: fixture.shell)
+        let reservedAssets = fixture.assets
+        try await store.beginRecording(fixture.shell, assets: reservedAssets)
+        let useCase = StopRecording(
+            audioFiles: dependencies,
+            store: store,
+            lifecycle: dependencies,
+            now: { fixture.now })
+
+        let result = await useCase.execute(fixture.request(
+            assets: reservedAssets,
+            captions: [fixture.captions[0]],
+            capture: StopRecordingCapture(
+                publishedFiles: [.system: fixture.publishedFile(healthStatus: .silent)],
+                transcriptRequiresRecovery: true)))
+
+        guard case .processingFailed(.processingInputInvalid, let fallback) = result else {
+            return XCTFail("an unrecoverable transcript must not complete as if it were whole")
+        }
+        XCTAssertNotNil(fallback, "the store rejected the needs-attention aggregate")
+        let loadedDetail = try await store.detail(fixture.meetingID)
+        let detail = try XCTUnwrap(loadedDetail)
+        let contextItems = try await store.contextItems(for: fixture.meetingID)
+        let jobs = try await store.processingJobs(for: fixture.meetingID)
+        XCTAssertEqual(detail.meeting.lifecycleState, .needsAttention)
+        XCTAssertEqual(detail.meeting.lastProcessingError, "transcription.recovery.unavailable")
+        XCTAssertEqual(detail.segments.map(\.text), [fixture.captions[0].text])
+        XCTAssertEqual(contextItems.map(\.content), ["Ship locally"])
+        XCTAssertTrue(jobs.isEmpty)
+    }
+
     func testRealStoreDropsInvalidCompanionTerminalRunWithoutLosingCoreCapture() async throws {
         let fixture = StopRecordingFixture()
         let store = try MeetingStore.inMemory()
@@ -664,7 +700,7 @@ final class StopRecordingUseCaseTests: XCTestCase {
     }
 }
 
-private struct StopRecordingFixture {
+struct StopRecordingFixture {
     let meetingID = MeetingID(rawValue: UUID(
         uuidString: "81818181-8181-8181-8181-818181818181")!)
     let startedAt = Date(timeIntervalSince1970: 1_783_695_600)
@@ -784,7 +820,7 @@ private struct StopRecordingFixture {
     }
 }
 
-private enum StopRecordingDependencyError: Error, LocalizedError {
+enum StopRecordingDependencyError: Error, LocalizedError {
     case discard
     case install
     case mark
@@ -792,7 +828,7 @@ private enum StopRecordingDependencyError: Error, LocalizedError {
     var errorDescription: String? { "Stop recording fixture dependency failed: \(self)" }
 }
 
-private actor StopRecordingDependencies:
+actor StopRecordingDependencies:
     StopRecordingAudioFiles,
     StopRecordingStore,
     StopRecordingLifecycle {

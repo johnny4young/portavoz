@@ -56,6 +56,7 @@ extension AppServices {
         }
         let telemetry = workloadTelemetry
         let store = modelStore
+        let generation = UUID()
         let task = Task { @MainActor [weak self] in
             try await telemetry.measure(ResourceWorkloadDescriptor(
                 workloadClass: workloadClass,
@@ -65,20 +66,25 @@ extension AppServices {
                 try await ParakeetEngine.loadRecommended(store: store) { progress in
                     let percent = Int(progress.fraction * 100)
                     Task { @MainActor in
-                        self?.modelsState = .downloading(
-                            L10n.format(
-                                "Downloading transcription model… %d%%",
-                                percent))
+                        self?.reportLiveSpeechLoadProgress(generation: generation, percent: percent)
                     }
                 }
             }
         }
         let load = LiveSpeechRuntimeLoad(
-            generation: UUID(),
+            generation: generation,
             ticket: ticket,
             task: task)
         liveSpeechRuntimeLoad = load
         return load
+    }
+
+    /// A progress hop can land after its load settled; it must not put a
+    /// ready or failed state back to "Downloading…".
+    func reportLiveSpeechLoadProgress(generation: UUID, percent: Int) {
+        guard liveSpeechRuntimeLoad?.generation == generation else { return }
+        modelsState = .downloading(
+            L10n.format("Downloading transcription model… %d%%", percent))
     }
 
     /// Claims a hot runtime without starting model preparation. Recording
