@@ -30,7 +30,8 @@ enum AskEvidencePresentation {
 
         var id: Int { number }
 
-        /// "Sprint Demo · today", worked out when drawn so the day word never goes stale.
+        /// "Sprint Demo · today", worked out when drawn rather than stored; a page
+        /// left open past midnight keeps the old day word until it next redraws.
         func meeting(now: Date = Date(), calendar: Calendar = .current) -> String {
             guard let startedAt else { return title }
             return "\(title) · \(AskEvidencePresentation.day(startedAt, now: now, calendar: calendar))"
