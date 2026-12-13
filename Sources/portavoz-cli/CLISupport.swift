@@ -184,6 +184,20 @@ enum CLIOptionValue {
         return raw
     }
 
+    /// The value after `option` for parsers that report usage errors; a
+    /// missing value must never fall back to a default such as the library.
+    static func required(
+        _ arguments: [String],
+        index: inout Int,
+        option: String
+    ) throws(CLIUsageError) -> String {
+        do {
+            return try rawValue(arguments, index: &index, option: option)
+        } catch {
+            throw CLIUsageError("error: \(option) needs a value")
+        }
+    }
+
     static func integer(
         _ arguments: [String],
         index: inout Int,

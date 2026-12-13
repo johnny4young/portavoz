@@ -34,14 +34,11 @@ enum ExportCommand {
             while index < arguments.count {
                 switch arguments[index] {
                 case "--meeting":
-                    index += 1
-                    if index < arguments.count { meetingRaw = arguments[index] }
+                    meetingRaw = try CLIOptionValue.required(arguments, index: &index, option: "--meeting")
                 case "--format":
-                    index += 1
-                    if index < arguments.count { formatName = arguments[index] }
+                    formatName = try CLIOptionValue.required(arguments, index: &index, option: "--format")
                 case "--out":
-                    index += 1
-                    if index < arguments.count { out = arguments[index] }
+                    out = try CLIOptionValue.required(arguments, index: &index, option: "--out")
                 case "--gist":
                     gist = true
                 case "--public":
@@ -49,8 +46,7 @@ enum ExportCommand {
                 case "--correction-provenance":
                     includeCorrectionProvenance = true
                 case "--db":
-                    index += 1
-                    if index < arguments.count { dbPath = arguments[index] }
+                    dbPath = try CLIOptionValue.required(arguments, index: &index, option: "--db")
                 default:
                     throw CLIUsageError("Unknown option: \(arguments[index])")
                 }

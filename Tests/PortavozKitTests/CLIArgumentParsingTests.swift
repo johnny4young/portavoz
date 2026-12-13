@@ -44,6 +44,23 @@ final class CLIArgumentParsingTests: XCTestCase {
         XCTAssertFalse(pdf.gist)
     }
 
+    func testATrailingOptionWithoutItsValueIsAUsageError() {
+        for option in ["--file", "--language", "--vocab", "--db", "--models-dir"] {
+            XCTAssertThrowsError(
+                try RefineCommand.Options.parse([uuid.uuidString, option]), option
+            ) { error in
+                XCTAssertEqual(error as? CLIUsageError, CLIUsageError("error: \(option) needs a value"))
+            }
+        }
+        let meeting = ["--meeting", uuid.uuidString]
+        for option in ["--format", "--out", "--db"] {
+            XCTAssertThrowsError(try ExportCommand.Options.parse(meeting + [option]), option) { error in
+                XCTAssertEqual(error as? CLIUsageError, CLIUsageError("error: \(option) needs a value"))
+            }
+        }
+        XCTAssertThrowsError(try ExportCommand.Options.parse(["--meeting"]))
+    }
+
     func testModelsVerifyFailsWhenArtifactsAreMissing() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("portavoz-cli-models-\(UUID().uuidString)", isDirectory: true)

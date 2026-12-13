@@ -24,7 +24,6 @@ enum RefineCommand {
 
         // `arguments` follows `meetings refine`; the meeting UUID may sit
         // anywhere among the options.
-        // swiftlint:disable:next cyclomatic_complexity
         static func parse(_ arguments: [String]) throws(CLIUsageError) -> Options {
             var meetingRaw: String?
             var file: String?
@@ -38,25 +37,18 @@ enum RefineCommand {
             while index < arguments.count {
                 switch arguments[index] {
                 case "--file":
-                    index += 1
-                    if index < arguments.count { file = arguments[index] }
+                    file = try CLIOptionValue.required(arguments, index: &index, option: "--file")
                 case "--language":
-                    index += 1
-                    if index < arguments.count { language = arguments[index] }
+                    language = try CLIOptionValue.required(arguments, index: &index, option: "--language")
                 case "--vocab":
-                    index += 1
-                    if index < arguments.count {
-                        vocabulary = arguments[index]
-                            .split(separator: ",")
-                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                    }
+                    vocabulary = try CLIOptionValue.required(arguments, index: &index, option: "--vocab")
+                        .split(separator: ",")
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .filter { !$0.isEmpty }
                 case "--db":
-                    index += 1
-                    if index < arguments.count { dbPath = arguments[index] }
+                    dbPath = try CLIOptionValue.required(arguments, index: &index, option: "--db")
                 case "--models-dir":
-                    index += 1
-                    if index < arguments.count { modelsDir = arguments[index] }
+                    modelsDir = try CLIOptionValue.required(arguments, index: &index, option: "--models-dir")
                 case "--threshold":
                     index += 1
                     guard index < arguments.count,
