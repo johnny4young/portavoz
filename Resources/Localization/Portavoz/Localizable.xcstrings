@@ -21609,6 +21609,56 @@
           }
         }
       }
+    },
+    "There is no space left on the disk. Stop to keep what was recorded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No queda espacio en el disco. Detén la grabación para conservar lo grabado."
+          }
+        }
+      }
+    },
+    "There is no space left on the disk. Free up space or stop now to keep what was recorded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No queda espacio en el disco. Libera espacio o detén ahora para conservar lo grabado."
+          }
+        }
+      }
+    },
+    "Disk space is running low for recording.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queda poco espacio en el disco para seguir grabando."
+          }
+        }
+      }
+    },
+    "Open Storage": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir almacenamiento"
+          }
+        }
+      }
+    },
+    "Show folder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar carpeta"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
