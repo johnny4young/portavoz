@@ -400,6 +400,9 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.textFields["structure-name"].waitForExistenceFast(timeout: 5),
             "Add structure must open the editor sheet with a name field")
+        XCTAssertTrue(app.control(withIdentifier: "structure-instructions").exists)
+        XCTAssertTrue(app.control(withIdentifier: "structure-cancel").exists)
+        XCTAssertTrue(app.control(withIdentifier: "structure-save").exists)
     }
 
     @MainActor
@@ -455,6 +458,9 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             warning.waitForExistenceFast(timeout: 5),
             "a saved remote http:// endpoint must say why BYOK is off")
+        for identifier in ["settings-byok-model", "settings-byok-key", "settings-byok-save", "settings-byok-enabled"] {
+            XCTAssertTrue(app.control(withIdentifier: identifier).exists, identifier)
+        }
         let settingsWindow = app.windows.containing(
             .any, identifier: "settings-category-list"
         ).firstMatch

@@ -13,6 +13,7 @@ struct GitHubSection: View {
     var body: some View {
         Section("GitHub") {
             SecureField("Personal token", text: $token)
+                .accessibilityIdentifier("settings-github-token")
             HStack {
                 Button("Save in Keychain") {
                     let value = token
@@ -28,6 +29,7 @@ struct GitHubSection: View {
                     }
                 }
                 .disabled(token.isEmpty)
+                .accessibilityIdentifier("settings-github-save")
                 if hasStoredToken {
                     Button("Delete token", role: .destructive) {
                         Task {
@@ -40,6 +42,7 @@ struct GitHubSection: View {
                             tokenMessage = L10n.text("Token deleted.")
                         }
                     }
+                    .accessibilityIdentifier("settings-github-delete")
                 }
             }
             Text(tokenExplanation)

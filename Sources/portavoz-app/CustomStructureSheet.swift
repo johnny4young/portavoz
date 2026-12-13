@@ -61,16 +61,19 @@ struct CustomStructureSheet: View {
                 )
                 .lineLimit(2...4)
                 .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("structure-instructions")
             }
 
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("structure-cancel")
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.pvPrimary)
                     .disabled(!canSave)
+                    .accessibilityIdentifier("structure-save")
             }
         }
         .padding(20)

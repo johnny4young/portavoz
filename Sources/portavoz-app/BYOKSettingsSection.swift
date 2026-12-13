@@ -48,16 +48,20 @@ struct BYOKSettingsSection: View {
             }
             TextField("Model", text: $model, prompt: Text("gpt-4o-mini"))
                 .autocorrectionDisabled()
+                .accessibilityIdentifier("settings-byok-model")
             SecureField("API key", text: $key)
+                .accessibilityIdentifier("settings-byok-key")
             HStack {
                 Button("Save key in Keychain") {
                     saveKey()
                 }
                 .disabled(key.isEmpty)
+                .accessibilityIdentifier("settings-byok-save")
                 if hasStoredKey {
                     Button("Delete key", role: .destructive) {
                         deleteKey()
                     }
+                    .accessibilityIdentifier("settings-byok-delete")
                 }
             }
             Toggle(
@@ -65,6 +69,7 @@ struct BYOKSettingsSection: View {
                 isOn: $isEnabled
             )
             .disabled(!isReady || !companionAvailable)
+            .accessibilityIdentifier("settings-byok-enabled")
             HStack(spacing: 10) {
                 Text("Sends only the detected question, never audio or meeting text.")
                     .font(.caption)
