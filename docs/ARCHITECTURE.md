@@ -1631,7 +1631,7 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 70. Version 70 adds `mcpLiveWindowPolicy`
+The current schema version is 71. Version 71 adds `excludeFromSystemIndex` on `meeting` so individual meetings stay out of Spotlight and Siri indexing; version 70 adds `mcpLiveWindowPolicy`
 (a device-local singleton row defaulting `allowLiveRecordingRead` to off) and
 `liveRecordingCaption` (an ephemeral, non-synced bounded mirror of confirmed
 live turns written only while recording and opted in, erased atomically on

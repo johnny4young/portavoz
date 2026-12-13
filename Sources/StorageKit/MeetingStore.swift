@@ -362,9 +362,12 @@ public final class MeetingStore: Sendable {
             let now = Date()
             let existing = try MeetingRecord.fetchOne(
                 db, key: meeting.id.rawValue.uuidString)
-            let record = try MeetingRecord(
+            var record = try MeetingRecord(
                 meeting, createdAt: existing?.createdAt ?? now, updatedAt: now,
                 deletedAt: existing?.deletedAt)
+            if let existing {
+                record.excludeFromSystemIndex = existing.excludeFromSystemIndex
+            }
             try record.save(db)
         }
     }

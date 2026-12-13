@@ -409,6 +409,7 @@ final class AppServices {
         spotlightIndexer = SpotlightIndexer(
             store: store,
             enabled: !usesTemporaryStore && SpotlightIndexer.indexingAvailable,
+            indexingLevel: { SpotlightIndexingPreference.current() },
             telemetry: workloadTelemetry,
             statusChanged: { [weak backgroundWork] status, retryAt in
                 await backgroundWork?.receiveSpotlight(

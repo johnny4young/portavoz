@@ -21609,6 +21609,106 @@
           }
         }
       }
+    },
+    "Spotlight & Siri": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri"
+          }
+        }
+      }
+    },
+    "What Spotlight and Siri see": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué ven Spotlight y Siri"
+          }
+        }
+      }
+    },
+    "Title and date only": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo título y fecha"
+          }
+        }
+      }
+    },
+    "Title and summary": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título y resumen"
+          }
+        }
+      }
+    },
+    "Summary and transcript": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resumen y transcripción"
+          }
+        }
+      }
+    },
+    "Only meeting titles and dates are shared with Spotlight and Siri.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo los títulos y fechas de las reuniones se comparten con Spotlight y Siri."
+          }
+        }
+      }
+    },
+    "Meeting titles, dates, and summaries are indexed. Transcript lines stay out of Spotlight.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se indexan los títulos, fechas y resúmenes. La transcripción queda fuera de Spotlight."
+          }
+        }
+      }
+    },
+    "Meeting titles, summaries, and the opening transcript lines are indexed in Spotlight.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se indexan los títulos, resúmenes y las primeras líneas de la transcripción en Spotlight."
+          }
+        }
+      }
+    },
+    "Exclude from Spotlight": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluir de Spotlight"
+          }
+        }
+      }
+    },
+    "Include in Spotlight": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluir en Spotlight"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

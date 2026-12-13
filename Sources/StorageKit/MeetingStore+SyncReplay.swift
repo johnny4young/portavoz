@@ -5,6 +5,7 @@ import PortavozCore
 struct MeetingSyncLocalState {
     let audioDirectory: String?
     let captureReport: CaptureReport?
+    let excludeFromSystemIndex: Bool
     let peopleBySpeakerID: [String: String]
     let segmentsByID: [String: SegmentRecord]
     let summariesByID: [String: SummaryRecord]
@@ -246,6 +247,7 @@ extension MeetingStore {
         return try MeetingSyncLocalState(
             audioDirectory: localMeeting?.audioDirectory,
             captureReport: localMeeting?.meeting.captureReport,
+            excludeFromSystemIndex: localMeeting?.excludeFromSystemIndex ?? false,
             peopleBySpeakerID: Dictionary(uniqueKeysWithValues: people),
             segmentsByID: dictionary(
                 of: SegmentRecord.self,
@@ -323,6 +325,7 @@ extension MeetingStore {
     ) throws {
         var meeting = synced.value
         meeting.audioDirectory = local.audioDirectory
+        meeting.excludeFromSystemIndex = local.excludeFromSystemIndex
         if let previous = local.captureReport {
             guard meeting.captureReport == nil || meeting.captureReport == previous else {
                 throw StorageError.invalidSyncState("immutable capture evidence conflicts")

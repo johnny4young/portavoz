@@ -7,6 +7,36 @@ import XCTest
 @testable import PortavozTestSupport
 
 final class SpotlightIndexerTests: XCTestCase {
+    func testExcludingMeetingDeletesItsSpotlightEntityAndReindexes() async throws {
+        let store = try await seededStore()
+        let meetings = try await store.meetings()
+        let meetingID = try XCTUnwrap(meetings.first?.id)
+        let backend = SpotlightBackendSpy()
+        let indexer = SpotlightIndexer(
+            store: store,
+            enabled: true,
+            backend: backend,
+            legacyCleanupState: SpotlightLegacyCleanupStateSpy(),
+            indexingLevel: { .titleAndDate },
+            debounce: .zero,
+            retryDelays: [],
+            sleep: { _ in })
+
+        await indexer.requestReindex()
+        await indexer.waitUntilIdle()
+        var snapshot = await backend.snapshot()
+        XCTAssertEqual(snapshot.meetingCounts, [1])
+        XCTAssertEqual(snapshot.meetingContentDescriptions, [[""]])
+
+        try await store.setExcludeFromSystemIndex(true, for: meetingID)
+        await indexer.deleteMeetingEntity(meetingID)
+        await indexer.waitUntilIdle()
+
+        snapshot = await backend.snapshot()
+        XCTAssertEqual(snapshot.deletedMeetingIDs, [meetingID])
+        XCTAssertEqual(snapshot.meetingCounts.last, 0)
+    }
+
     func testBurstRequestsCoalesceIntoOneProtectedReplacement() async throws {
         let store = try await seededStore()
         let backend = SpotlightBackendSpy()
@@ -490,6 +520,7 @@ private actor SpotlightBackendSpy: SpotlightIndexBackend {
         let commitmentCounts: [Int]
         let meetingContentDescriptions: [[String]]
         let legacyRemovals: Int
+        let deletedMeetingIDs: [MeetingID]
     }
 
     private var clientState: Data?
@@ -501,6 +532,7 @@ private actor SpotlightBackendSpy: SpotlightIndexBackend {
     private var commitmentCounts: [Int] = []
     private var meetingContentDescriptions: [[String]] = []
     private var legacyRemovalCount = 0
+    private var deletedMeetingIDs: [MeetingID] = []
 
     init(
         clientState: Data? = nil,
@@ -527,6 +559,10 @@ private actor SpotlightBackendSpy: SpotlightIndexBackend {
         self.clientState = clientState
     }
 
+    func deleteMeetingItems(ids: [MeetingID]) async throws {
+        deletedMeetingIDs.append(contentsOf: ids)
+    }
+
     func removeLegacyItems() async throws {
         legacyRemovalCount += 1
         if remainingLegacyRemovalFailures > 0 {
@@ -542,7 +578,8 @@ private actor SpotlightBackendSpy: SpotlightIndexBackend {
             personCounts: personCounts,
             commitmentCounts: commitmentCounts,
             meetingContentDescriptions: meetingContentDescriptions,
-            legacyRemovals: legacyRemovalCount)
+            legacyRemovals: legacyRemovalCount,
+            deletedMeetingIDs: deletedMeetingIDs)
     }
 }
 

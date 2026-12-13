@@ -352,7 +352,8 @@ private extension MeetingDetailView {
                 hasCorrections: !detail.correctionRevision.isAccepted,
                 includeCorrectionProvenance: flow.includeCorrectionProvenance,
                 exportTranslation: flow.exportTranslation(for: detail),
-                skillOffers: model.state.skillOffers),
+                skillOffers: model.state.skillOffers,
+                excludeFromSystemIndex: detail.meeting.excludeFromSystemIndex),
             actions: MeetingDetailActionActions(
                 startRefine: { coordinator.startRefine(detail) },
                 startSpanishRefine: { coordinator.startRefine(detail, languagePolicy: .fixed(.spanish)) },
@@ -361,6 +362,10 @@ private extension MeetingDetailView {
                 setIncludeCorrectionProvenance: { flow.includeCorrectionProvenance = $0 },
                 export: { coordinator.handleExportAction($0, detail: detail) },
                 renameMeeting: { flow.presentRenameMeeting(title: detail.meeting.title) },
+                toggleSpotlightExclusion: {
+                    let excluded = !detail.meeting.excludeFromSystemIndex
+                    Task { await sceneActions.setExcludeFromSpotlight(excluded) }
+                },
                 askToTrimSilence: { flow.dialog = .trimSilence },
                 compressAudio: { changeAudio(coordinator.compressAudio) },
                 deleteMeeting: { Task { await deleteMeeting() } },

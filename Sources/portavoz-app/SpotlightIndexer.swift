@@ -5,7 +5,34 @@ import Foundation
 import OSLog
 import PortavozCore
 import StorageKit
+import SwiftUI
 import UniformTypeIdentifiers
+
+/// Persists how much meeting content Portavoz shares with Spotlight and Siri.
+/// Defaults to `.titleAndSummary` on fresh installations while preserving
+/// `.summaryAndTranscript` on existing installations that already indexed data.
+enum SpotlightIndexingPreference {
+    static let key = "spotlightIndexingLevel"
+    static let legacyCleanupMarkerKey = "spotlightLegacyIndexesV3CleanupComplete"
+
+    static func current(defaults: UserDefaults = .standard) -> SpotlightIndexingLevel {
+        if let raw = defaults.string(forKey: key) {
+            // Fail closed if a future/unknown level is stored.
+            return SpotlightIndexingLevel(rawValue: raw) ?? .titleAndDate
+        }
+        // Latch once on first evaluation before legacy cleanup marks itself
+        // complete, so fresh installs stay at `.titleAndSummary` on launch 2+.
+        let resolved: SpotlightIndexingLevel = defaults.bool(forKey: legacyCleanupMarkerKey)
+            ? .summaryAndTranscript
+            : .titleAndSummary
+        defaults.set(resolved.rawValue, forKey: key)
+        return resolved
+    }
+
+    static func set(_ level: SpotlightIndexingLevel, defaults: UserDefaults = .standard) {
+        defaults.set(level.rawValue, forKey: key)
+    }
+}
 
 /// Process-scoped Spotlight reconciliation. Requests coalesce, projection is
 /// one consistent SQLite snapshot, and a named protected index keeps crash
@@ -32,6 +59,7 @@ actor SpotlightIndexer {
     private let store: MeetingStore
     private let backend: any SpotlightIndexBackend
     private let legacyCleanupState: any SpotlightLegacyCleanupState
+    private let indexingLevel: @Sendable () -> SpotlightIndexingLevel
     private let enabled: Bool
     private let debounce: Duration
     private let retryDelays: [Duration]
@@ -43,6 +71,7 @@ actor SpotlightIndexer {
 
     private var generation = 0
     private var worker: Task<Void, Never>?
+    private var forceNextReplace = false
     /// Both pre-v3 indexes are migration concerns, not recurring library
     /// work. Retain retry-on-failure, then stop waking Core Spotlight.
     private var legacyCleanupComplete = false
@@ -53,6 +82,9 @@ actor SpotlightIndexer {
         enabled: Bool,
         backend: (any SpotlightIndexBackend)? = nil,
         legacyCleanupState: (any SpotlightLegacyCleanupState)? = nil,
+        indexingLevel: @escaping @Sendable () -> SpotlightIndexingLevel = {
+            .summaryAndTranscript
+        },
         debounce: Duration = .milliseconds(250),
         retryDelays: [Duration] = [.seconds(1), .seconds(5)],
         telemetry: ResourceWorkloadTelemetry = .disabled,
@@ -67,6 +99,7 @@ actor SpotlightIndexer {
         self.backend = backend ?? Self.productionBackend()
         self.legacyCleanupState =
             legacyCleanupState ?? UserDefaultsSpotlightLegacyCleanupState()
+        self.indexingLevel = indexingLevel
         self.debounce = debounce
         self.retryDelays = retryDelays
         self.telemetry = telemetry
@@ -80,6 +113,21 @@ actor SpotlightIndexer {
         generation += 1
         guard worker == nil else { return }
         worker = Task { await runWorker() }
+    }
+
+    /// Immediately deletes an excluded meeting's entity from Core Spotlight
+    /// and schedules a reconciliation so client state stays consistent.
+    func deleteMeetingEntity(_ meetingID: MeetingID) async {
+        guard enabled else { return }
+        // Force the next reconcile to replace even if the user re-includes
+        // before debounce commits and the client-state digest matches again.
+        forceNextReplace = true
+        do {
+            try await backend.deleteMeetingItems(ids: [meetingID])
+        } catch {
+            logger.error("Spotlight meeting deletion failed; falling back to reindex")
+        }
+        requestReindex()
     }
 
     /// Deterministic synchronization point for unit tests and benchmarks.
@@ -148,11 +196,19 @@ actor SpotlightIndexer {
 
     private func reconcile() async throws {
         await publish(.projecting)
-        let snapshot = try await store.spotlightIndexSnapshot()
-        let clientState = Self.clientState(for: snapshot)
+        let level = indexingLevel()
+        let snapshot = try await store.spotlightIndexSnapshot(level: level)
+        let clientState = Self.clientState(for: snapshot, level: level)
         await publish(.publishing)
-        if try await backend.lastClientState() != clientState {
+        let shouldReplace: Bool
+        if forceNextReplace {
+            shouldReplace = true
+        } else {
+            shouldReplace = try await backend.lastClientState() != clientState
+        }
+        if shouldReplace {
             try await backend.replace(snapshot, clientState: clientState)
+            forceNextReplace = false
         }
         // Cleanup runs only after v3 is ready. A durable marker prevents later
         // reconciliations and future launches from repeating the migration.
@@ -176,9 +232,13 @@ actor SpotlightIndexer {
         await statusChanged(status, retryAt)
     }
 
-    static func clientState(for snapshot: SpotlightIndexSnapshot) -> Data {
+    static func clientState(
+        for snapshot: SpotlightIndexSnapshot,
+        level: SpotlightIndexingLevel = .summaryAndTranscript
+    ) -> Data {
         var hasher = SHA256()
         update(&hasher, string: indexFormat)
+        update(&hasher, string: level.rawValue)
         for document in snapshot.meetings {
             update(&hasher, string: document.meetingID.rawValue.uuidString)
             update(&hasher, string: document.title)
@@ -234,7 +294,14 @@ actor SpotlightIndexer {
 protocol SpotlightIndexBackend: Sendable {
     func lastClientState() async throws -> Data?
     func replace(_ snapshot: SpotlightIndexSnapshot, clientState: Data) async throws
+    func deleteMeetingItems(ids: [MeetingID]) async throws
     func removeLegacyItems() async throws
+}
+
+extension SpotlightIndexBackend {
+    func deleteMeetingItems(ids: [MeetingID]) async throws {
+        _ = ids
+    }
 }
 
 protocol SpotlightLegacyCleanupState: Sendable {
@@ -295,6 +362,16 @@ private actor CoreSpotlightAppEntityIndexBackend: SpotlightIndexBackend {
             throw error
         }
         try await index.endBatch(withClientState: clientState)
+    }
+
+    func deleteMeetingItems(ids: [MeetingID]) async throws {
+        guard !ids.isEmpty else { return }
+        let index = CSSearchableIndex(
+            name: SpotlightIndexer.indexName,
+            protectionClass: .complete)
+        try await index.deleteAppEntities(
+            identifiedBy: ids.map { $0.rawValue.uuidString },
+            ofType: PortavozMeetingEntity.self)
     }
 
     func removeLegacyItems() async throws {
@@ -361,6 +438,66 @@ private extension Array {
     func batches(of size: Int) -> [ArraySlice<Element>] {
         stride(from: 0, to: count, by: size).map { start in
             self[start..<Swift.min(start + size, count)]
+        }
+    }
+}
+
+extension AppServices {
+    func setMeetingExcludedFromSpotlight(_ excluded: Bool, meetingID: MeetingID) async {
+        do {
+            try await store.setExcludeFromSystemIndex(excluded, for: meetingID)
+            if excluded {
+                await spotlightIndexer.deleteMeetingEntity(meetingID)
+            } else {
+                await spotlightIndexer.requestReindex()
+            }
+        } catch {
+            Logger(subsystem: "app.portavoz", category: "Spotlight")
+                .error("Failed to update Spotlight exclusion flag for meeting")
+        }
+    }
+}
+
+/// Settings › Data & privacy control for what Portavoz shares with macOS
+/// Spotlight and Siri. Changing the level triggers an immediate reindex.
+struct SpotlightPrivacySection: View {
+    @Environment(AppServices.self) private var services
+    @State private var level = SpotlightIndexingPreference.current()
+
+    var body: some View {
+        Section("Spotlight & Siri") {
+            Picker("What Spotlight and Siri see", selection: levelBinding) {
+                Text("Title and date only").tag(SpotlightIndexingLevel.titleAndDate)
+                Text("Title and summary").tag(SpotlightIndexingLevel.titleAndSummary)
+                Text("Summary and transcript").tag(SpotlightIndexingLevel.summaryAndTranscript)
+            }
+            .accessibilityIdentifier("settings-spotlight-level-picker")
+            Text(levelDescription)
+                .font(.caption)
+                .foregroundStyle(.ink3)
+                .accessibilityIdentifier("settings-spotlight-level-description")
+        }
+    }
+
+    private var levelBinding: Binding<SpotlightIndexingLevel> {
+        Binding(
+            get: { level },
+            set: { newLevel in
+                level = newLevel
+                SpotlightIndexingPreference.set(newLevel)
+                let indexer = services.spotlightIndexer
+                Task { await indexer.requestReindex() }
+            })
+    }
+
+    private var levelDescription: String {
+        switch level {
+        case .titleAndDate:
+            L10n.text("Only meeting titles and dates are shared with Spotlight and Siri.")
+        case .titleAndSummary:
+            L10n.text("Meeting titles, dates, and summaries are indexed. Transcript lines stay out of Spotlight.")
+        case .summaryAndTranscript:
+            L10n.text("Meeting titles, summaries, and the opening transcript lines are indexed in Spotlight.")
         }
     }
 }

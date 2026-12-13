@@ -40,6 +40,7 @@ struct MeetingRecord: Codable, FetchableRecord, PersistableRecord {
     var transcriptRevision: Int
     var lastProcessingError: String?
     var captureReport: Data?
+    var excludeFromSystemIndex: Bool
     var createdAt: Date
     var updatedAt: Date
     var deletedAt: Date?
@@ -57,6 +58,7 @@ struct MeetingRecord: Codable, FetchableRecord, PersistableRecord {
         self.transcriptRevision = meeting.transcriptRevision
         self.lastProcessingError = meeting.lastProcessingError
         self.captureReport = try meeting.captureReport.map(Self.encodeCaptureReport)
+        self.excludeFromSystemIndex = meeting.excludeFromSystemIndex
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.deletedAt = deletedAt
@@ -83,7 +85,8 @@ struct MeetingRecord: Codable, FetchableRecord, PersistableRecord {
                 lifecycleState: lifecycleState,
                 transcriptRevision: transcriptRevision,
                 lastProcessingError: lastProcessingError,
-                captureReport: try captureReport.map { try JSONDecoder().decode(CaptureReport.self, from: $0) }
+                captureReport: try captureReport.map { try JSONDecoder().decode(CaptureReport.self, from: $0) },
+                excludeFromSystemIndex: excludeFromSystemIndex
             )
         }
     }

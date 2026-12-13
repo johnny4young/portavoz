@@ -26,6 +26,7 @@ extension MeetingStore {
                         SELECT *
                         FROM meeting
                         WHERE deletedAt IS NULL
+                          AND excludeFromSystemIndex = 0
                           AND id IN (\(databaseQuestionMarks(count: keys.count)))
                         """,
                     arguments: StatementArguments(keys))
@@ -44,6 +45,7 @@ extension MeetingStore {
                     SELECT *
                     FROM meeting
                     WHERE deletedAt IS NULL
+                      AND excludeFromSystemIndex = 0
                       \(predicate)
                     ORDER BY startedAt DESC, id
                     LIMIT :limit
@@ -75,6 +77,7 @@ extension MeetingStore {
                         SELECT *
                         FROM person
                         WHERE deletedAt IS NULL
+                          AND \(Self.spotlightVisiblePersonPredicate)
                           AND id IN (\(databaseQuestionMarks(count: keys.count)))
                         """,
                     arguments: StatementArguments(keys))
@@ -93,6 +96,7 @@ extension MeetingStore {
                     SELECT *
                     FROM person
                     WHERE deletedAt IS NULL
+                      AND \(Self.spotlightVisiblePersonPredicate)
                       \(predicate)
                     ORDER BY preferredName COLLATE NOCASE, createdAt, id
                     LIMIT :limit
@@ -125,6 +129,14 @@ extension MeetingStore {
                         FROM commitment
                         WHERE deletedAt IS NULL
                           AND status != 'dismissed'
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM commitmentSource
+                              JOIN meeting
+                                ON meeting.id = commitmentSource.meetingID
+                              WHERE commitmentSource.commitmentID = commitment.id
+                                AND meeting.excludeFromSystemIndex = 1
+                          )
                           AND id IN (\(databaseQuestionMarks(count: keys.count)))
                         """,
                     arguments: StatementArguments(keys))
@@ -145,6 +157,14 @@ extension MeetingStore {
                     FROM commitment
                     WHERE deletedAt IS NULL
                       AND status != 'dismissed'
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM commitmentSource
+                          JOIN meeting
+                            ON meeting.id = commitmentSource.meetingID
+                          WHERE commitmentSource.commitmentID = commitment.id
+                            AND meeting.excludeFromSystemIndex = 1
+                      )
                       \(predicate)
                     ORDER BY updatedAt DESC, id
                     LIMIT :limit

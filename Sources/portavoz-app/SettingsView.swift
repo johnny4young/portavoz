@@ -134,6 +134,7 @@ struct SettingsView: View {
                     CommandLineToolSection()
                 case .data:
                     LedgerSection(model: services.localDataLedger)
+                    SpotlightPrivacySection()
                     LegacyDictationDataSection(model: services.legacyDictation)
                     MeetingSyncSettingsSection()
                     BackgroundWorkCenterSection(

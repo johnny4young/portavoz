@@ -129,6 +129,9 @@ struct MeetingDetailScene: View {
             },
             speakerNameCandidates: {
                 await services.speakerNameCandidates(meetingID)
+            },
+            setExcludeFromSpotlight: { excluded in
+                await services.setMeetingExcludedFromSpotlight(excluded, meetingID: meetingID)
             })
     }
 }
@@ -175,4 +178,5 @@ struct MeetingDetailSceneActions {
     let translateTranscript: @MainActor (MeetingReviewCore, String) -> Void
     let cancelTranscriptTranslation: @MainActor () -> Void
     let speakerNameCandidates: @MainActor () async -> [SpeakerNameCandidate]
+    let setExcludeFromSpotlight: @MainActor (Bool) async -> Void
 }
