@@ -262,6 +262,10 @@ final class SettingsUITests: PortavozUITestCase {
                 "General settings must expose the passive active-call nudge toggle")
             XCTAssertTrue(app.control(withIdentifier: "settings-menu-bar").exists)
             XCTAssertTrue(app.control(withIdentifier: "settings-meeting-reminder").exists)
+            for token in ["date", "time", "seq", "weekday"] {
+                XCTAssertTrue(app.control(withIdentifier: "settings-title-token-\(token)").exists, token)
+            }
+            XCTAssertTrue(app.control(withIdentifier: "settings-title-reset").exists)
             attachElementScreenshot(of: window, named: "pr-settings-general-\(style.lowercased())")
             finishUITestApplication(app)
         }

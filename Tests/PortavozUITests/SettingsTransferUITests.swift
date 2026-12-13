@@ -69,6 +69,8 @@ final class SettingsTransferUITests: PortavozUITestCase {
         XCTAssertTrue(app.openSettingsCategory(
             "settings-category-audio", revealing: "settings-vocabulary-remove-Cóndor"),
             "each imported vocabulary term must expose its own remove control")
+        XCTAssertTrue(app.textFields["settings-vocabulary-field"].exists)
+        XCTAssertTrue(app.buttons["settings-vocabulary-add"].exists)
     }
 
     @MainActor
