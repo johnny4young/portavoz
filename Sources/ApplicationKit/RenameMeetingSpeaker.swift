@@ -160,11 +160,12 @@ public struct RenameMeetingSpeaker: ApplicationUseCase {
 
         let oldName = request.expectedDisplayName.flatMap(PersonAliasNormalizer.displayName)
             ?? request.expectedLabel
+        let targetName = renamed.displayName.flatMap(PersonAliasNormalizer.displayName) ?? name
         return RenameMeetingSpeakerResult(
             speaker: renamed,
             summary: await carryIntoSummary(
                 meetingID: request.meetingID, detail: detail,
-                from: oldName, to: name, ownerName: request.ownerName))
+                from: oldName, to: targetName, ownerName: request.ownerName))
     }
 
     private func carryIntoSummary(

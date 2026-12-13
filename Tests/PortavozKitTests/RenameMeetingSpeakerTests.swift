@@ -135,6 +135,33 @@ final class RenameMeetingSpeakerTests: XCTestCase {
         XCTAssertEqual(detail?.summary?.markdown, "Ana Gómez shared the plan with Ana María.")
     }
 
+    func testRenamingAShortNameLeavesTheOwnersLongerNameWhole() async throws {
+        let fixture = try await makeFixture(summary: "Ana shared the plan with Ana Sofía.")
+        let ana = Speaker(meetingID: meetingID, label: "S3", displayName: "Ana")
+        try await fixture.store.save([ana])
+
+        let result = try await RenameMeetingSpeaker.local(store: fixture.store)
+            .execute(request(ana, name: "Ana Gómez", owner: "Ana Sofía", shown: "Ana"))
+
+        guard case .updated = result.summary else { return XCTFail("\(result.summary)") }
+        let detail = try await QueryMeetingLibrary.local(store: fixture.store).detail(meetingID)
+        XCTAssertEqual(detail?.summary?.markdown, "Ana Gómez shared the plan with Ana Sofía.")
+    }
+
+    func testIdempotentRenameWithDifferentCasingCarriesStoredSpeakerCasingIntoSummary() async throws {
+        let fixture = try await makeFixture(summary: "S1 opened the review.")
+        let speaker = Speaker(meetingID: meetingID, label: "S1", displayName: "Elena")
+        try await fixture.store.save([speaker])
+
+        let result = try await RenameMeetingSpeaker.local(store: fixture.store)
+            .execute(request(speaker, name: "elena"))
+
+        XCTAssertEqual(result.speaker.displayName, "Elena")
+        guard case .updated = result.summary else { return XCTFail("\(result.summary)") }
+        let detail = try await QueryMeetingLibrary.local(store: fixture.store).detail(meetingID)
+        XCTAssertEqual(detail?.summary?.markdown, "Elena opened the review.")
+    }
+
     // MARK: - Fixture
 
     private struct Fixture {
