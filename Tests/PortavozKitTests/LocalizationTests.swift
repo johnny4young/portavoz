@@ -141,28 +141,38 @@ final class LocalizationTests: XCTestCase {
         let keys = try Self.catalog(at: "Resources/Localization/Portavoz/Localizable.xcstrings").strings.keys
         let appDir = Self.repoRoot.appendingPathComponent("Sources/portavoz-app")
         let interpolation = #"\\\((?:[^()"]|\((?:[^()"]|\([^()"]*\))*\))*\)"#
-        let literal = #""((?:[^"\\\n]|\#(interpolation))+)""#
-        let callSites = try [
+        let literal = #""((?:[^"\\\n]|\\[^(\n]|\#(interpolation))+)""#
+        let localizedCallSites = try [
             #"(?:Text|Label|Button|Toggle|Menu|Section|Picker|TextField|SecureField|LabeledContent|ContentUnavailableView)\(\s*"#,
-            #"\.(?:navigationTitle|alert|confirmationDialog|help)\(\s*"#,
-            #"L10n\.(?:text|format)\(\s*"#
+            #"\.(?:navigationTitle|alert|confirmationDialog|help)\(\s*"#
         ].map { try NSRegularExpression(pattern: $0 + literal) }
-        let placeholder = #"%(?:\d+\$)?(?:\.\d+)?(?:lld|ld|llu|lu|lf|[@dDfFsScCuUxXo])"#
+        // L10n interpolates before the lookup, so no catalog key can ever match.
+        let l10nCallSite = try NSRegularExpression(pattern: #"L10n\.(?:text|format)\(\s*"# + literal)
 
         var missing: [String] = []
         for file in try FileManager.default.subpathsOfDirectory(atPath: appDir.path) where file.hasSuffix(".swift") {
             let source = try String(contentsOf: appDir.appendingPathComponent(file), encoding: .utf8)
-            for regex in callSites {
-                for match in regex.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+            let whole = NSRange(source.startIndex..., in: source)
+            for match in l10nCallSite.matches(in: source, range: whole) {
+                guard let range = Range(match.range(at: 1), in: source) else { continue }
+                let text = String(source[range])
+                if text.contains(#"\("#) {
+                    missing.append("Sources/portavoz-app/\(file): '\(text)' interpolates before L10n looks it up")
+                }
+            }
+            for regex in localizedCallSites {
+                for match in regex.matches(in: source, range: whole) {
                     guard let range = Range(match.range(at: 1), in: source) else { continue }
                     let text = String(source[range])
                     guard text.contains(#"\("#) else { continue }
-                    let fixed = text.replacingOccurrences(
-                        of: interpolation, with: "\u{0}", options: .regularExpression
-                    ).split(separator: "\u{0}", omittingEmptySubsequences: false)
+                    let pieces = Self.split(text, at: interpolation)
+                    let fixed = pieces.fixed.map(Self.unescaped)
                     guard fixed.joined().contains(where: \.isLetter) else { continue }
-                    let shape = "^" + fixed.map { NSRegularExpression.escapedPattern(for: String($0)) }
-                        .joined(separator: placeholder) + "$"
+                    var shape = "^" + NSRegularExpression.escapedPattern(for: fixed[0])
+                    for (value, tail) in zip(pieces.values, fixed.dropFirst()) {
+                        shape += Self.placeholderPattern(for: value) + NSRegularExpression.escapedPattern(for: tail)
+                    }
+                    shape += "$"
                     if !keys.contains(where: { $0.range(of: shape, options: .regularExpression) != nil }) {
                         missing.append("Sources/portavoz-app/\(file): '\(text)'")
                     }
@@ -170,6 +180,53 @@ final class LocalizationTests: XCTestCase {
             }
         }
         XCTAssertTrue(missing.isEmpty, "No catalog key for:\n" + missing.joined(separator: "\n"))
+    }
+
+    /// The literal text around each `\(…)`, and the interpolated expressions.
+    private static func split(_ text: String, at interpolation: String) -> (fixed: [String], values: [String]) {
+        let regex = try? NSRegularExpression(pattern: interpolation)
+        var fixed: [String] = []
+        var values: [String] = []
+        var cursor = text.startIndex
+        for match in regex?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? [] {
+            guard let range = Range(match.range, in: text) else { continue }
+            fixed.append(String(text[cursor..<range.lowerBound]))
+            values.append(String(text[range]))
+            cursor = range.upperBound
+        }
+        fixed.append(String(text[cursor...]))
+        return (fixed, values)
+    }
+
+    /// The catalog stores the literal's characters, not its Swift escapes.
+    private static func unescaped(_ literal: String) -> String {
+        let escapes: [Character: String] = ["n": "\n", "t": "\t", "\"": "\"", "'": "'", "\\": "\\"]
+        var result = ""
+        var pendingBackslash = false
+        for character in literal {
+            if pendingBackslash {
+                result += escapes[character] ?? "\\\(character)"
+                pendingBackslash = false
+            } else if character == "\\" {
+                pendingBackslash = true
+            } else {
+                result.append(character)
+            }
+        }
+        return result
+    }
+
+    /// SwiftUI picks the placeholder from the value's type: a count looks up an
+    /// integer placeholder and formatted text `%@`, so a key of the wrong kind misses.
+    private static func placeholderPattern(for value: String) -> String {
+        let position = #"%(?:\d+\$)?"#
+        if value.range(of: #"(?:\.count|Count)\)$"#, options: .regularExpression) != nil {
+            return position + "(?:lld|ld|d|llu|lu|u)"
+        }
+        if value.range(of: #"\.formatted\(|, format:|^\\\((?:String|L10n\.)"#, options: .regularExpression) != nil {
+            return position + "@"
+        }
+        return position + #"(?:\.\d+)?(?:lld|ld|llu|lu|lf|[@dDfFsScCuUxXo])"#
     }
 
     func testAppKitPanelChromeUsesExplicitLocalization() throws {

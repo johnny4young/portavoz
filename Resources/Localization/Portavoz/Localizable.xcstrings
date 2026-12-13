@@ -12835,6 +12835,16 @@
         }
       }
     },
+    "Put \"%@\" in the field to review — fix the spelling if it was misheard, then Add": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pon \"%@\" en el campo para revisarlo — corrige la ortografía si se escuchó mal y luego haz clic en Agregar"
+          }
+        }
+      }
+    },
     "Quality": {
       "localizations": {
         "es": {
