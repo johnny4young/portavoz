@@ -469,7 +469,7 @@ final class LibraryUITests: PortavozUITestCase {
         XCTAssertTrue(
             fallbackButton.waitForExistenceFast(timeout: 5),
             "per-app silence warning must offer switching to global system audio")
-        attachScreenshot(of: silenceApp, named: "pr-per-app-global-fallback")
+        attachScreenshot(of: silenceApp, named: "pr-capture-global-fallback")
         fallbackButton.click()
         XCTAssertFalse(missingNotice.waitForExistenceFast(timeout: 2))
     }
