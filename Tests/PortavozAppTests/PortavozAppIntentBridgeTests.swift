@@ -171,11 +171,32 @@ final class PortavozAppIntentBridgeTests: XCTestCase {
     func testStartRecordingIntentHandsOffExactlyOnceInsideItsOwningProcess() async throws {
         // Drain any request left by a failed test before proving one-shot
         // delivery. The bridge is process-scoped by design.
+        let savedServices = PortavozAppDelegate.services
+        PortavozAppDelegate.services = nil
+        PortavozAppIntentBridge.markDatabaseAvailable()
         _ = PortavozAppIntentBridge.consumeStartRecordingRequest()
+        var consumptions = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: PortavozAppIntentBridge.startRecordingRequested,
+            object: nil,
+            queue: nil
+        ) { _ in
+            MainActor.assumeIsolated {
+                if PortavozAppIntentBridge.consumeStartRecordingRequest(as: .accepted) {
+                    consumptions += 1
+                }
+            }
+        }
+        defer {
+            NotificationCenter.default.removeObserver(observer)
+            PortavozAppIntentBridge.markDatabaseAvailable()
+            _ = PortavozAppIntentBridge.consumeStartRecordingRequest()
+            PortavozAppDelegate.services = savedServices
+        }
 
         _ = try await StartRecordingIntent().perform()
 
-        XCTAssertTrue(PortavozAppIntentBridge.consumeStartRecordingRequest())
+        XCTAssertEqual(consumptions, 1)
         XCTAssertFalse(
             PortavozAppIntentBridge.consumeStartRecordingRequest(),
             "one invocation must not start a second recording later")
@@ -273,6 +294,186 @@ final class PortavozAppIntentBridgeTests: XCTestCase {
             "the in-flight fence must win before another stop can schedule")
     }
 
+
+    @MainActor
+    func testStartRecordingExpiresAtLifetimeBoundaryAndIsNotConsumed() async {
+        let savedServices = PortavozAppDelegate.services
+        PortavozAppDelegate.services = nil
+        PortavozAppIntentBridge.markDatabaseAvailable()
+        _ = PortavozAppIntentBridge.consumeStartRecordingRequest()
+        let t0: TimeInterval = 10_000
+        let ttl = PortavozAppIntentBridge.startRequestLifetime
+
+        var deliveries = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: PortavozAppIntentBridge.startRecordingRequested,
+            object: nil,
+            queue: nil
+        ) { _ in
+            MainActor.assumeIsolated { deliveries += 1 }
+        }
+        defer {
+            NotificationCenter.default.removeObserver(observer)
+            PortavozAppIntentBridge.markDatabaseAvailable()
+            _ = PortavozAppIntentBridge.consumeStartRecordingRequest()
+            PortavozAppDelegate.services = savedServices
+        }
+
+        XCTAssertEqual(PortavozAppIntentBridge.requestStartRecording(uptime: t0), .queued)
+        XCTAssertFalse(
+            PortavozAppIntentBridge.consumeStartRecordingRequest(
+                as: .accepted,
+                uptime: t0 + ttl),
+            "a start request at the exact TTL boundary must expire")
+
+        deliveries = 0
+        XCTAssertEqual(PortavozAppIntentBridge.requestStartRecording(uptime: t0), .queued)
+        XCTAssertEqual(deliveries, 1)
+        PortavozAppIntentBridge.notifyPendingStartRecordingRequest(uptime: t0 + ttl + 1)
+        XCTAssertEqual(deliveries, 1, "expired start must not republish")
+        XCTAssertFalse(PortavozAppIntentBridge.consumeStartRecordingRequest(uptime: t0 + ttl + 1))
+    }
+
+    @MainActor
+    func testStartAndStopRequestsCancelEachOtherSoLatestWins() async {
+        let savedServices = PortavozAppDelegate.services
+        PortavozAppDelegate.services = nil
+        PortavozAppIntentBridge.markDatabaseAvailable()
+        _ = PortavozAppIntentBridge.consumeStartRecordingRequest()
+        _ = PortavozAppIntentBridge.consumeStopRecordingRequest(as: .queued)
+        defer {
+            PortavozAppIntentBridge.markDatabaseAvailable()
+            _ = PortavozAppIntentBridge.consumeStartRecordingRequest()
+            _ = PortavozAppIntentBridge.consumeStopRecordingRequest(as: .queued)
+            PortavozAppDelegate.services = savedServices
+        }
+
+        let t0: TimeInterval = 10_000
+        XCTAssertEqual(PortavozAppIntentBridge.requestStartRecording(uptime: t0), .queued)
+        XCTAssertEqual(PortavozAppIntentBridge.requestStopRecording(), .queued)
+        XCTAssertFalse(
+            PortavozAppIntentBridge.consumeStartRecordingRequest(uptime: t0),
+            "stop must cancel a pending start")
+        XCTAssertTrue(PortavozAppIntentBridge.consumeStopRecordingRequest(as: .accepted))
+
+        XCTAssertEqual(PortavozAppIntentBridge.requestStopRecording(), .queued)
+        XCTAssertEqual(PortavozAppIntentBridge.requestStartRecording(uptime: t0), .queued)
+        XCTAssertFalse(
+            PortavozAppIntentBridge.consumeStopRecordingRequest(as: .accepted),
+            "start must cancel a pending stop")
+        XCTAssertTrue(PortavozAppIntentBridge.consumeStartRecordingRequest(uptime: t0))
+
+        // A Start rejected for databaseUnavailable must not cancel an already pending Stop.
+        XCTAssertEqual(PortavozAppIntentBridge.requestStopRecording(), .queued)
+        PortavozAppIntentBridge.markDatabaseUnavailable()
+        XCTAssertEqual(
+            PortavozAppIntentBridge.requestStartRecording(uptime: t0),
+            .databaseUnavailable)
+        XCTAssertTrue(
+            PortavozAppIntentBridge.consumeStopRecordingRequest(as: .accepted),
+            "a rejected start must not clear a pending stop")
+    }
+
+    @MainActor
+    func testDatabaseUnavailableClearsAndRejectsStartRecording() async {
+        let savedServices = PortavozAppDelegate.services
+        PortavozAppDelegate.services = nil
+        PortavozAppIntentBridge.markDatabaseAvailable()
+        defer {
+            PortavozAppIntentBridge.markDatabaseAvailable()
+            _ = PortavozAppIntentBridge.consumeStartRecordingRequest()
+            PortavozAppDelegate.services = savedServices
+        }
+
+        let t0: TimeInterval = 10_000
+        XCTAssertEqual(PortavozAppIntentBridge.requestStartRecording(uptime: t0), .queued)
+        PortavozAppIntentBridge.markDatabaseUnavailable()
+        XCTAssertFalse(
+            PortavozAppIntentBridge.consumeStartRecordingRequest(uptime: t0),
+            "a failed database open must clear any queued start request")
+        XCTAssertEqual(
+            PortavozAppIntentBridge.requestStartRecording(uptime: t0),
+            .databaseUnavailable)
+        XCTAssertFalse(PortavozAppIntentBridge.consumeStartRecordingRequest(uptime: t0))
+
+        PortavozAppIntentBridge.markDatabaseAvailable()
+        XCTAssertFalse(
+            PortavozAppIntentBridge.consumeStartRecordingRequest(uptime: t0),
+            "retrying open later must not trigger an earlier rejected start")
+    }
+
+    @MainActor
+    func testWaitForStartRecordingResolutionReportsConsumeDatabaseFailureStopAndExpiry() async {
+        let savedServices = PortavozAppDelegate.services
+        PortavozAppDelegate.services = nil
+        PortavozAppIntentBridge.markDatabaseAvailable()
+        defer {
+            PortavozAppIntentBridge.markDatabaseAvailable()
+            _ = PortavozAppIntentBridge.consumeStartRecordingRequest()
+            _ = PortavozAppIntentBridge.consumeStopRecordingRequest(as: .queued)
+            PortavozAppDelegate.services = savedServices
+        }
+
+        // 1. Cold-launch consumption reports actual disposition.
+        XCTAssertEqual(PortavozAppIntentBridge.requestStartRecording(), .queued)
+        let consumeTask = Task { @MainActor in
+            await PortavozAppIntentBridge.waitForStartRecordingResolution(timeout: .seconds(5))
+        }
+        await Task.yield()
+        XCTAssertTrue(PortavozAppIntentBridge.consumeStartRecordingRequest(as: .recoveryRequired))
+        let consumedDisposition = await consumeTask.value
+        XCTAssertEqual(consumedDisposition, .recoveryRequired)
+
+        // 2. Cold-launch database failure resolves immediately with .databaseUnavailable.
+        XCTAssertEqual(PortavozAppIntentBridge.requestStartRecording(), .queued)
+        let dbFailTask = Task { @MainActor in
+            await PortavozAppIntentBridge.waitForStartRecordingResolution(timeout: .seconds(5))
+        }
+        await Task.yield()
+        PortavozAppIntentBridge.markDatabaseUnavailable()
+        let dbFailDisposition = await dbFailTask.value
+        XCTAssertEqual(dbFailDisposition, .databaseUnavailable)
+        PortavozAppIntentBridge.markDatabaseAvailable()
+
+        // 3. Timeout expires the buffered Start and resolves with .expired.
+        XCTAssertEqual(PortavozAppIntentBridge.requestStartRecording(), .queued)
+        let expiredDisposition = await PortavozAppIntentBridge.waitForStartRecordingResolution(
+            timeout: .milliseconds(30))
+        XCTAssertEqual(expiredDisposition, .expired)
+        XCTAssertFalse(PortavozAppIntentBridge.consumeStartRecordingRequest())
+    }
+
+    @MainActor
+    func testStartRecordingDispositionNamesEveryLifecycleState() async {
+        XCTAssertEqual(
+            PortavozAppDelegate.startRecordingIntentDisposition(
+                for: .idle, stopTaskIsRunning: false),
+            .accepted)
+        XCTAssertEqual(
+            PortavozAppDelegate.startRecordingIntentDisposition(
+                for: .done(MeetingID()), stopTaskIsRunning: false),
+            .accepted)
+        XCTAssertEqual(
+            PortavozAppDelegate.startRecordingIntentDisposition(
+                for: .preparing, stopTaskIsRunning: false),
+            .alreadyRecording)
+        XCTAssertEqual(
+            PortavozAppDelegate.startRecordingIntentDisposition(
+                for: .recording, stopTaskIsRunning: false),
+            .alreadyRecording)
+        XCTAssertEqual(
+            PortavozAppDelegate.startRecordingIntentDisposition(
+                for: .processing("Saving"), stopTaskIsRunning: false),
+            .alreadyStopping)
+        XCTAssertEqual(
+            PortavozAppDelegate.startRecordingIntentDisposition(
+                for: .failed("Failed"), stopTaskIsRunning: false),
+            .recoveryRequired)
+        XCTAssertEqual(
+            PortavozAppDelegate.startRecordingIntentDisposition(
+                for: .idle, stopTaskIsRunning: true),
+            .alreadyStopping)
+    }
 
     @MainActor
     func testEntityQueriesDuringLaunchWaitForTheOpenedLibrary() async throws {
