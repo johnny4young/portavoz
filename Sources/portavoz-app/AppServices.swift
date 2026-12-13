@@ -76,6 +76,9 @@ final class AppServices {
     @ObservationIgnored let workloadTelemetry: ResourceWorkloadTelemetry
     /// The narrow platform bridge for pressure-driven idle model release.
     @ObservationIgnored var resourcePressureMonitor: AppResourcePressureMonitor?
+    /// Observes cross-process CLI database writes (Darwin notification + data_version).
+    @ObservationIgnored var externalDatabaseChangeMonitor: ExternalDatabaseChangeMonitor?
+    @ObservationIgnored var externalDatabaseForegroundObserver: AnyObject?
     /// Content-free recording phase readable from non-MainActor residency
     /// callbacks without reaching into the observable controller.
     @ObservationIgnored let resourceCaptureState: AppResourceCaptureState

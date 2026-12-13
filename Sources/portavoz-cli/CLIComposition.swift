@@ -26,6 +26,9 @@ struct CLIComposition {
         } else {
             store = try MeetingStore(databaseURL: MeetingStore.defaultDatabaseURL)
         }
+        if dbPath == nil {
+            store.enableExternalChangePosting()
+        }
         let semanticRuntime = CLISemanticEmbeddingRuntime()
         return Self(
             platform: platform,
