@@ -129,6 +129,45 @@ final class CLIExitStatusTests: XCTestCase {
         XCTAssertEqual(run.stderr, "")
     }
 
+    func testSummarizeBYOKWithoutModelExitsSixtyFourWhenNoSavedModelExists() async {
+        let run = await capture {
+            await SummarizeCommand.run(
+                ["--file", "meeting.wav", "--byok", "https://api.example.com/v1"],
+                platform: CLIPlatformDependencies(),
+                savedBYOKModel: { nil })
+        }
+
+        XCTAssertEqual(run.status, 64)
+        XCTAssertEqual(run.stdout, "")
+        XCTAssertTrue(run.stderr.contains("--byok-model"), run.stderr)
+    }
+
+    func testSummarizeBYOKRejectsExplicitEmptyModelWithoutFallingBack() async {
+        let run = await capture {
+            await SummarizeCommand.run(
+                ["--file", "meeting.wav", "--byok", "https://api.example.com/v1", "--byok-model", "   "],
+                platform: CLIPlatformDependencies(),
+                savedBYOKModel: { "custom-saved-model" })
+        }
+
+        XCTAssertEqual(run.status, 64)
+        XCTAssertEqual(run.stdout, "")
+        XCTAssertTrue(run.stderr.contains("--byok-model"), run.stderr)
+    }
+
+    func testSummarizeBYOKFallsBackToSavedModelBeforeCheckingAPIKey() async {
+        let run = await capture {
+            await SummarizeCommand.run(
+                ["--file", "meeting.wav", "--byok", "https://api.example.com/v1"],
+                platform: CLIPlatformDependencies(),
+                savedBYOKModel: { "custom-saved-model" })
+        }
+
+        // Saved model passes model resolution and proceeds to the API key check.
+        XCTAssertNotEqual(run.status, 64)
+        XCTAssertFalse(run.stderr.contains("--byok-model"), run.stderr)
+    }
+
     private struct Run {
         let status: Int32
         let stdout: String
