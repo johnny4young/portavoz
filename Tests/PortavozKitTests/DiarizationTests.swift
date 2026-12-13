@@ -185,6 +185,70 @@ final class SpeakerAttributorTests: XCTestCase {
         }
     }
 
+    /// Three overlapping voices: an earlier turn that outlasts a later one
+    /// must not pull a cut past the pieces that follow it.
+    func testThreeOverlappingVoicesProduceOrderedPieces() {
+        let source = segment(
+            "uno dos tres cuatro cinco seis siete ocho nueve diez once doce",
+            channel: .system, from: 0, to: 12)
+        let turns = [
+            SpeakerTurn(voiceLabel: "A", startTime: 0, endTime: 10),
+            SpeakerTurn(voiceLabel: "B", startTime: 2, endTime: 12),
+            SpeakerTurn(voiceLabel: "C", startTime: 3, endTime: 5),
+        ]
+
+        let pieces = SpeakerAttributor.slice(source, across: turns)
+
+        assertPiecesTile(pieces, segment: source, turns: turns)
+        let voiceC = pieces.first { $0.voiceLabel == "C" }
+        XCTAssertEqual(voiceC?.startTime, 3)
+        XCTAssertEqual(voiceC?.endTime, 5)
+    }
+
+    /// Any set of turns yields ordered, non-overlapping pieces that cover the
+    /// segment and deal every word exactly once.
+    func testSlicePiecesTileTheSegmentForGeneratedTurns() {
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func next(_ bound: Int) -> Int {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((state >> 33) % UInt64(bound))
+        }
+        let words = (1...20).map { "w\($0)" }.joined(separator: " ")
+        let source = segment(words, channel: .system, from: 0, to: 20)
+        for _ in 0..<500 {
+            let turns = (0..<(1 + next(5))).map { _ -> SpeakerTurn in
+                let start = Double(next(24)) - 2
+                return SpeakerTurn(
+                    voiceLabel: ["A", "B", "C"][next(3)],
+                    startTime: start,
+                    endTime: start + 0.5 + Double(next(16)))
+            }
+            assertPiecesTile(
+                SpeakerAttributor.slice(source, across: turns), segment: source, turns: turns)
+        }
+    }
+
+    private func assertPiecesTile(
+        _ pieces: [SpeakerAttributor.Piece],
+        segment source: TranscriptSegment,
+        turns: [SpeakerTurn],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let context = "turns: \(turns.map { "\($0.voiceLabel)[\($0.startTime),\($0.endTime)]" })"
+        XCTAssertEqual(pieces.first?.startTime, source.startTime, context, file: file, line: line)
+        XCTAssertEqual(pieces.last?.endTime, source.endTime, context, file: file, line: line)
+        for piece in pieces {
+            XCTAssertLessThanOrEqual(piece.startTime, piece.endTime, context, file: file, line: line)
+        }
+        for (previous, next) in zip(pieces, pieces.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(
+                next.startTime, previous.endTime, context, file: file, line: line)
+        }
+        let dealt = pieces.map(\.text).filter { !$0.isEmpty }.joined(separator: " ")
+        XCTAssertEqual(dealt, source.text, context, file: file, line: line)
+    }
+
     func testOverlapMath() {
         let turn = SpeakerTurn(voiceLabel: "S1", startTime: 2, endTime: 6)
         XCTAssertEqual(

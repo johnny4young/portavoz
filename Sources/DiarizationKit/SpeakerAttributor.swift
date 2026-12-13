@@ -118,7 +118,8 @@ public enum SpeakerAttributor {
         }
         for turn in overlapping {
             let end = min(turn.endTime, segment.endTime)
-            // Starts never move backwards, which keeps every cut below monotonic.
+            // Starts never move backwards; an earlier, longer turn can still
+            // outlast later entries, which the cuts below clamp for.
             let start = max(turn.startTime, segment.startTime, merged.last?.start ?? -.infinity)
             guard end > start else { continue }
             if let last = merged.last, end < last.end, last.label != turn.voiceLabel {
@@ -144,10 +145,13 @@ public enum SpeakerAttributor {
         }
 
         // Cut midway through the space between consecutive turns (also the
-        // right answer when turns overlap: the midpoint of the overlap).
+        // right answer when turns overlap: the midpoint of the overlap). A cut
+        // never passes the next entry's end nor falls behind the previous cut,
+        // so pieces stay ordered when three voices overlap.
         var cuts: [TimeInterval] = [segment.startTime]
         for index in 0..<(merged.count - 1) {
-            cuts.append((merged[index].end + merged[index + 1].start) / 2)
+            let midpoint = (merged[index].end + merged[index + 1].start) / 2
+            cuts.append(max(cuts[index], min(midpoint, merged[index + 1].end)))
         }
         cuts.append(segment.endTime)
 
