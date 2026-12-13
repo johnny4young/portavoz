@@ -126,7 +126,8 @@ private struct AppDisposableExportedIssueStatusFetcher: ExportedIssueRemoteStatu
     ) async throws -> ExportedIssueStatusFetchOutcome {
         let gateway = AppDisposableIssueStatusEgressGateway(
             store: store,
-            provider: link.provider)
+            provider: link.provider,
+            linearIdentifier: link.linearIdentifier)
         do {
             let state: ExportedIssueRemoteState
             switch link.provider {
@@ -151,11 +152,13 @@ private struct AppDisposableExportedIssueStatusFetcher: ExportedIssueRemoteStatu
 private struct AppDisposableIssueStatusEgressGateway: DataEgressGateway {
     let store: MeetingStore
     let provider: ExportedIssueProvider
+    let linearIdentifier: String?
 
     func perform(
         _ networkRequest: URLRequest,
         metadata: DataEgressRequest
     ) async throws -> DataEgressResponse {
+        try URLSessionDataEgressGateway.validate(networkRequest, metadata: metadata)
         try await store.recordDataEgressEvent(DataEgressEvent(
             request: metadata,
             attemptedAt: Date()))
@@ -164,8 +167,9 @@ private struct AppDisposableIssueStatusEgressGateway: DataEgressGateway {
             let body = Data(#"{"state":"closed","state_reason":"completed"}"#.utf8)
             return DataEgressResponse(data: body, statusCode: 200)
         case .linear:
+            let identifier = linearIdentifier ?? "POR-42"
             let body = Data(
-                #"{"data":{"issue":{"identifier":"POR-42","state":{"name":"Done","type":"completed"}}}}"#.utf8)
+                #"{"data":{"issue":{"identifier":"\#(identifier)","state":{"name":"Done","type":"completed"}}}}"#.utf8)
             return DataEgressResponse(data: body, statusCode: 200)
         }
     }

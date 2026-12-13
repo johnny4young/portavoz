@@ -122,7 +122,11 @@ extension CommitmentRadarView {
     ) -> (text: String, status: PVStatus) {
         if let firstProblem = result.problems.first {
             let problemText = describeIssueStatusProblem(firstProblem)
-            if result.checkedCount > 0 {
+            if result.checkedCount == 1 {
+                let summary = L10n.format("Checked 1 issue. %@", problemText)
+                return (summary, .warning)
+            }
+            if result.checkedCount > 1 {
                 let summary = L10n.format(
                     "Checked %d issues. %@",
                     result.checkedCount,
@@ -132,14 +136,19 @@ extension CommitmentRadarView {
             return (problemText, .warning)
         }
         if result.remotelyClosedCount > 0 {
-            let text = result.remotelyClosedCount == 1
-                ? L10n.format(
+            let text: String
+            if result.checkedCount == 1 {
+                text = L10n.text("Checked 1 issue · closed remotely.")
+            } else if result.remotelyClosedCount == 1 {
+                text = L10n.format(
                     "Checked %d issues · 1 closed remotely.",
                     result.checkedCount)
-                : L10n.format(
+            } else {
+                text = L10n.format(
                     "Checked %d issues · %d closed remotely.",
                     result.checkedCount,
                     result.remotelyClosedCount)
+            }
             return (text, .success)
         }
         let text = result.checkedCount == 1

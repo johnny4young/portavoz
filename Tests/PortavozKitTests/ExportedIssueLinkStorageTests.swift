@@ -72,9 +72,9 @@ final class ExportedIssueLinkStorageTests: XCTestCase {
                 Row.fetchAll(db, sql: "PRAGMA index_list(exportedIssueLink)")
                     .map { $0["name"] as String })
             XCTAssertTrue(indexes.contains("exportedIssueLink_on_meetingID"))
-            XCTAssertTrue(indexes.contains("exportedIssueLink_on_actionItemID"))
             XCTAssertTrue(indexes.contains("exportedIssueLink_on_commitmentID"))
-            XCTAssertTrue(indexes.contains("exportedIssueLink_on_provider_updatedAt"))
+            XCTAssertFalse(indexes.contains("exportedIssueLink_on_actionItemID"))
+            XCTAssertFalse(indexes.contains("exportedIssueLink_on_provider_updatedAt"))
             XCTAssertTrue(try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").isEmpty)
         }
 

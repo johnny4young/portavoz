@@ -80,9 +80,9 @@ public struct GitHubIssueStatusChecker: Sendable {
         case 401:
             throw IssueStatusCheckError.authenticationFailed(status: 401)
         case 403:
-            if response.headers["x-ratelimit-remaining"] == "0" {
-                throw IssueStatusCheckError.rateLimited(
-                    retryAfterSeconds: retryAfterSeconds(from: response.headers))
+            let retryAfter = retryAfterSeconds(from: response.headers)
+            if response.headers["x-ratelimit-remaining"] == "0" || retryAfter != nil {
+                throw IssueStatusCheckError.rateLimited(retryAfterSeconds: retryAfter)
             }
             throw IssueStatusCheckError.authenticationFailed(status: 403)
         case 404, 410:
@@ -194,10 +194,16 @@ public struct LinearIssueStatusChecker: Sendable {
         switch response.statusCode {
         case 200..<300:
             return try parsePayload(response.data)
+        case 400:
+            if let parsed = try? JSONDecoder().decode(GraphQLResponse.self, from: response.data),
+               let firstError = parsed.errors?.first {
+                throw classifyGraphQLError(firstError)
+            }
+            throw IssueStatusCheckError.requestFailed(status: 400)
         case 401, 403:
             throw IssueStatusCheckError.authenticationFailed(status: response.statusCode)
         case 429:
-            let retry = response.headers["retry-after"].flatMap(Int.init)
+            let retry = response.headers["retry-after"].flatMap(Int.init).flatMap { $0 >= 0 ? $0 : nil }
             throw IssueStatusCheckError.rateLimited(retryAfterSeconds: retry)
         default:
             throw IssueStatusCheckError.requestFailed(status: response.statusCode)

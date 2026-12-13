@@ -66,7 +66,7 @@ public struct URLSessionDataEgressGateway: DataEgressGateway {
             headers: Self.headers(from: http))
     }
 
-    static func validate(
+    public static func validate(
         _ networkRequest: URLRequest,
         metadata: DataEgressRequest
     ) throws {

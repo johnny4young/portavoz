@@ -187,6 +187,26 @@ final class IssueStatusCheckerTests: XCTestCase {
             XCTAssertEqual($0 as? IssueStatusCheckError, .authenticationFailed(status: 401))
         }
         XCTAssertThrowsError(try LinearIssueStatusChecker.parseResponse(
+            DataEgressResponse(
+                data: Data(#"{"errors":[{"message":"Bad key","extensions":{"code":"AUTHENTICATION_ERROR"}}]}"#.utf8),
+                statusCode: 400))) {
+            XCTAssertEqual($0 as? IssueStatusCheckError, .authenticationFailed(status: 401))
+        }
+        XCTAssertThrowsError(try LinearIssueStatusChecker.parseResponse(
+            DataEgressResponse(
+                data: Data(),
+                statusCode: 429,
+                headers: ["retry-after": "-5"]))) {
+            XCTAssertEqual($0 as? IssueStatusCheckError, .rateLimited(retryAfterSeconds: nil))
+        }
+        XCTAssertThrowsError(try GitHubIssueStatusChecker.parseResponse(
+            DataEgressResponse(
+                data: Data(),
+                statusCode: 403,
+                headers: ["retry-after": "60", "x-ratelimit-remaining": "4999"]))) {
+            XCTAssertEqual($0 as? IssueStatusCheckError, .rateLimited(retryAfterSeconds: 60))
+        }
+        XCTAssertThrowsError(try LinearIssueStatusChecker.parseResponse(
             DataEgressResponse(data: Data(#"{"data":{"issue":{"state":{}}}}"#.utf8), statusCode: 200))) {
             XCTAssertEqual($0 as? IssueStatusCheckError, .malformedResponse)
         }

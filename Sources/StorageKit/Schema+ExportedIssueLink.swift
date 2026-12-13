@@ -49,17 +49,9 @@ extension StorageSchema {
             on: "exportedIssueLink",
             columns: ["meetingID"])
         try database.create(
-            index: "exportedIssueLink_on_actionItemID",
-            on: "exportedIssueLink",
-            columns: ["actionItemID"])
-        try database.create(
             index: "exportedIssueLink_on_commitmentID",
             on: "exportedIssueLink",
             columns: ["commitmentID"])
-        try database.create(
-            index: "exportedIssueLink_on_provider_updatedAt",
-            on: "exportedIssueLink",
-            columns: ["provider", "updatedAt"])
     }
 
     /// Expands `dataEgressEvent` CHECK constraints to admit explicit on-demand

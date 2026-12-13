@@ -3152,12 +3152,32 @@
         }
       }
     },
+    "Checked 1 issue · closed remotely.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobó 1 issue · cerrado en remoto."
+          }
+        }
+      }
+    },
     "Checked 1 issue · still open.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Se comprobó 1 issue · sigue abierto."
+          }
+        }
+      }
+    },
+    "Checked 1 issue. %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobó 1 issue. %@"
           }
         }
       }
