@@ -120,7 +120,8 @@ final class MarkdownVaultAutoSyncModel {
             pendingResync = false
             pendingResyncLimit = nil
             await runSingleSyncPass(folderURL: folderURL, limit: nextLimit)
-            guard pendingResync, let currentFolder = self.folderURL, isEnabled || nextLimit == nil else {
+            // The queued request decides: an automatic one needs auto-sync still on.
+            guard pendingResync, let currentFolder = self.folderURL, isEnabled || pendingResyncLimit == nil else {
                 break
             }
             if currentFolder != folderURL { break }
