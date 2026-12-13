@@ -42,12 +42,14 @@ final class MeetingSyncModel {
 
     private let client: any MeetingSyncModelClient
     private let journalDebounce: Duration
+    private let journalRestartDelay: Duration
     private let telemetry: ResourceWorkloadTelemetry
     private var didStart = false
     private var remoteNotificationsEnabled = false
     private var synchronizationRequested = false
     private var accountRefreshRequested = false
     private var queuedActions: [Action] = []
+    private var journalRestartAttempts = 0
     @ObservationIgnored private var journalTask: Task<Void, Never>?
     @ObservationIgnored private var accountTask: Task<Void, Never>?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
@@ -56,10 +58,12 @@ final class MeetingSyncModel {
     init(
         client: any MeetingSyncModelClient,
         journalDebounce: Duration = .milliseconds(750),
+        journalRestartDelay: Duration = .seconds(1),
         telemetry: ResourceWorkloadTelemetry = .disabled
     ) {
         self.client = client
         self.journalDebounce = journalDebounce
+        self.journalRestartDelay = journalRestartDelay
         self.telemetry = telemetry
     }
 
@@ -226,6 +230,7 @@ private extension MeetingSyncModel {
                         isInitialSnapshot = false
                         continue
                     }
+                    self.journalRestartAttempts = 0
                     self.debounceTask?.cancel()
                     self.debounceTask = Task { @MainActor [weak self] in
                         guard let self else { return }
@@ -234,17 +239,28 @@ private extension MeetingSyncModel {
                         await self.requestSynchronization()
                     }
                 }
-                // The stream ended: release the slot so reconciliation can
-                // start a fresh observer instead of finding this finished one.
                 guard !Task.isCancelled, let self else { return }
-                self.journalTask = nil
-                self.reconcileObservers()
+                self.restartJournalObserverAfterBackoff()
             } catch {
                 guard !Task.isCancelled, let self else { return }
-                self.journalTask = nil
                 self.status = await client.currentStatus()
-                self.reconcileObservers()
+                self.restartJournalObserverAfterBackoff()
             }
+        }
+    }
+
+    /// An ended or failing journal stream is reopened, but never at once: a
+    /// stream that ends immediately would otherwise spin the main actor.
+    /// The wait occupies the observer slot, so `stopObservers` cancels it.
+    func restartJournalObserverAfterBackoff() {
+        journalRestartAttempts += 1
+        let exponent = min(journalRestartAttempts - 1, 6)
+        let delay = journalRestartDelay * (1 << exponent)
+        journalTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.journalTask = nil
+            self.reconcileObservers()
         }
     }
 
@@ -279,6 +295,7 @@ private extension MeetingSyncModel {
         accountTask = nil
         debounceTask = nil
         retryTask = nil
+        journalRestartAttempts = 0
         synchronizationRequested = false
         accountRefreshRequested = false
         if remoteNotificationsEnabled {
@@ -436,6 +453,7 @@ final class LifecycleMeetingSyncClient: MeetingSyncModelClient {
 @MainActor
 final class UITestMeetingSyncClient: MeetingSyncModelClient {
     private var status = CloudMeetingSyncStatus.localOnly
+    private var journalContinuations: [AsyncThrowingStream<MeetingSyncJournalStatus, Error>.Continuation] = []
 
     func resumeIfConsented() async -> CloudMeetingSyncStatus { status }
 
@@ -455,18 +473,28 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
 
     func pause() async -> CloudMeetingSyncStatus {
         status = .localOnly
+        finishJournals()
         return status
     }
 
     func removeThisDevice() async -> CloudMeetingSyncStatus {
         status = .localOnly
+        finishJournals()
         return status
     }
 
     func currentStatus() async -> CloudMeetingSyncStatus { status }
 
+    /// Stays open like the real journal so the model never sees an ended stream.
     func observeJournal() async -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {
-        AsyncThrowingStream { $0.finish() }
+        let (stream, continuation) = AsyncThrowingStream<MeetingSyncJournalStatus, Error>.makeStream()
+        journalContinuations.append(continuation)
+        return stream
+    }
+
+    private func finishJournals() {
+        journalContinuations.forEach { $0.finish() }
+        journalContinuations.removeAll()
     }
 
     func observeAccountChanges() -> AsyncStream<Void> {

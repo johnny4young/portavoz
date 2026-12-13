@@ -170,6 +170,19 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertEqual(model.status.phase, .synchronized)
     }
 
+    func testJournalStreamThatFinishesAtOnceDoesNotRestartInAHotLoop() async {
+        let client = TestMeetingSyncModelClient()
+        client.finishJournalImmediately = true
+        let model = MeetingSyncModel(client: client)
+        await model.start()
+
+        await model.send(.enable)
+        for _ in 0..<200 { await Task.yield() }
+
+        XCTAssertGreaterThanOrEqual(client.journalObservationCount, 1)
+        XCTAssertLessThanOrEqual(client.journalObservationCount, 2)
+    }
+
     func testTelemetryDistinguishesAutomaticResumeFromExplicitSync() async {
         let client = TestMeetingSyncModelClient()
         let recorder = ResourceWorkloadEventRecorder()
@@ -226,6 +239,7 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
     var remoteNotificationValues: [Bool] = []
     var suspendEnable = false
     var suspendSynchronization = false
+    var finishJournalImmediately = false
     var enableContinuation: CheckedContinuation<Void, Never>?
     var synchronizationContinuation: CheckedContinuation<Void, Never>?
     var accountChangeResult = CloudMeetingSyncStatus.readyForTests
@@ -283,6 +297,9 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
 
     func observeJournal() async -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {
         journalObservationCount += 1
+        if finishJournalImmediately {
+            return AsyncThrowingStream { $0.finish() }
+        }
         return AsyncThrowingStream { journalContinuation = $0 }
     }
 
