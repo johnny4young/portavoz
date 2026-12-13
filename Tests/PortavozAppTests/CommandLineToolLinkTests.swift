@@ -82,7 +82,7 @@ final class CommandLineToolLinkTests: XCTestCase {
         XCTAssertEqual(model.commandPath, link.tool.path)
         XCTAssertEqual(model.claudeCommand, "claude mcp add portavoz -- \"\(link.tool.path)\" mcp")
 
-        model.install()
+        await model.installAsync()
         XCTAssertEqual(model.state, .installed)
         XCTAssertEqual(model.commandPath, link.destination.path)
         let json = try XCTUnwrap(
@@ -90,5 +90,14 @@ final class CommandLineToolLinkTests: XCTestCase {
         XCTAssertEqual(json["mcpServers"]?["portavoz"]?["command"] as? String, link.destination.path)
         XCTAssertEqual(json["mcpServers"]?["portavoz"]?["args"] as? [String], ["mcp"])
         XCTAssertNil(model.failure)
+    }
+
+    @MainActor
+    func testFailedRemoveSaysRemoveNotInstall() async {
+        let model = CommandLineToolModel(link: link)
+
+        await model.removeAsync()
+
+        XCTAssertEqual(model.failure, "The command-line tool could not be removed.")
     }
 }
