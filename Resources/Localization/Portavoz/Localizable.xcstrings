@@ -21609,6 +21609,16 @@
           }
         }
       }
+    },
+    "Some audio channels could not be read and were omitted from the exported file.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron leer algunos canales de audio y se omitieron del archivo exportado."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

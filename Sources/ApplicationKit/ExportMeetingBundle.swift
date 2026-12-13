@@ -42,6 +42,55 @@ public struct ExportMeetingBundleContent: Sendable {
     }
 }
 
+/// Streaming-ready audio file reference on disk, paired with any channels
+/// whose file existed on disk but could not be opened/read.
+public struct ExportMeetingBundleFileAttachment: Equatable, Sendable {
+    public let channel: AudioChannel
+    public let fileExtension: String
+    public let sourceURL: URL
+
+    public init?(
+        channel: AudioChannel,
+        fileExtension: String,
+        sourceURL: URL
+    ) {
+        guard channel == .system || channel == .microphone else { return nil }
+        let normalizedExtension = fileExtension.lowercased()
+        guard MeetingAudioLayout.channelExtensions.contains(normalizedExtension) else {
+            return nil
+        }
+        self.channel = channel
+        self.fileExtension = normalizedExtension
+        self.sourceURL = sourceURL
+    }
+}
+
+/// Distinguishes missing channels from channels that exist on disk but could
+/// not be read, so export can warn instead of silently omitting them.
+public struct ExportMeetingBundleAudioScan: Equatable, Sendable {
+    public let readableFiles: [ExportMeetingBundleFileAttachment]
+    public let unreadableChannels: [AudioChannel]
+
+    public init(
+        readableFiles: [ExportMeetingBundleFileAttachment] = [],
+        unreadableChannels: [AudioChannel] = []
+    ) {
+        self.readableFiles = readableFiles
+        self.unreadableChannels = unreadableChannels
+    }
+}
+
+/// Outcome of streaming a `.portavoz` archive to disk.
+public struct ExportMeetingBundleArchiveOutcome: Equatable, Sendable {
+    public let fileURL: URL
+    public let skippedUnreadableChannels: [AudioChannel]
+
+    public init(fileURL: URL, skippedUnreadableChannels: [AudioChannel] = []) {
+        self.fileURL = fileURL
+        self.skippedUnreadableChannels = skippedUnreadableChannels
+    }
+}
+
 /// Canonical audio bytes admitted to the export document boundary.
 public struct ExportMeetingBundleAttachment: Equatable, Sendable {
     public let channel: AudioChannel
@@ -115,12 +164,24 @@ extension MeetingStore: ExportMeetingBundleStore {
     }
 }
 
-/// Best-effort canonical channel reader. Missing or unreadable channels are
-/// omitted exactly as in the released exporter.
+/// Best-effort canonical channel reader. Missing channels are omitted;
+/// unreadable channels are surfaced explicitly through `scanBundleAudio`.
 public protocol ExportMeetingBundleFiles: Sendable {
     func readBundleAudio(
         from relativeDirectory: String
     ) async -> [ExportMeetingBundleAttachment]
+
+    func scanBundleAudio(
+        from relativeDirectory: String
+    ) async -> ExportMeetingBundleAudioScan
+}
+
+public extension ExportMeetingBundleFiles {
+    func scanBundleAudio(
+        from relativeDirectory: String
+    ) async -> ExportMeetingBundleAudioScan {
+        ExportMeetingBundleAudioScan()
+    }
 }
 
 /// External-format encoder. IntegrationsKit remains behind its app adapter.
@@ -128,6 +189,22 @@ public protocol ExportMeetingBundleDocuments: Sendable {
     func encodeMeetingBundle(
         _ document: ExportMeetingBundleDocument
     ) async throws -> Data
+
+    func writeMeetingBundleArchive(
+        content: ExportMeetingBundleContent,
+        audioFiles: [ExportMeetingBundleFileAttachment],
+        to destinationURL: URL
+    ) async throws
+}
+
+public extension ExportMeetingBundleDocuments {
+    func writeMeetingBundleArchive(
+        content: ExportMeetingBundleContent,
+        audioFiles: [ExportMeetingBundleFileAttachment],
+        to destinationURL: URL
+    ) async throws {
+        _ = (content, audioFiles, destinationURL)
+    }
 }
 
 public struct ExportMeetingBundleRequest: Sendable {
@@ -185,5 +262,48 @@ public struct ExportMeetingBundle: ApplicationUseCase {
             try ExportMeetingBundleDocument(
                 content: content,
                 attachments: attachments))
+    }
+
+    /// Streams one `.portavoz` v2 archive directly to `destinationURL` without
+    /// loading audio channels into memory, and reports any channels that
+    /// existed on disk but could not be read.
+    public func exportArchive(
+        _ request: ExportMeetingBundleRequest,
+        to destinationURL: URL
+    ) async throws -> ExportMeetingBundleArchiveOutcome {
+        guard var content = try await store.meetingBundleExportContent(
+            for: request.meetingID)
+        else {
+            throw ExportMeetingBundleError.meetingNotFound(request.meetingID)
+        }
+
+        let relativeDirectory = content.meeting.audioDirectory
+        var sharedMeeting = content.meeting
+        sharedMeeting.audioDirectory = nil
+        content = ExportMeetingBundleContent(
+            meeting: sharedMeeting,
+            speakers: content.speakers,
+            segments: content.segments,
+            summary: content.summary,
+            contextItems: content.contextItems,
+            companionCards: content.companionCards)
+
+        let scan: ExportMeetingBundleAudioScan
+        if request.includeAudio, let relativeDirectory {
+            scan = await files.scanBundleAudio(from: relativeDirectory)
+        } else {
+            scan = ExportMeetingBundleAudioScan()
+        }
+        var channels = Set<AudioChannel>()
+        for attachment in scan.readableFiles where !channels.insert(attachment.channel).inserted {
+            throw ExportMeetingBundleError.duplicateAudioChannel(attachment.channel)
+        }
+        try await documents.writeMeetingBundleArchive(
+            content: content,
+            audioFiles: scan.readableFiles,
+            to: destinationURL)
+        return ExportMeetingBundleArchiveOutcome(
+            fileURL: destinationURL,
+            skippedUnreadableChannels: scan.unreadableChannels)
     }
 }

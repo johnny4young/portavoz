@@ -12,20 +12,34 @@ extension UTType {
         conformingTo: .plainText) ?? .plainText
 }
 
-/// Write-only wrapper so `fileExporter` can save bytes we already built.
+/// Write-only wrapper so `fileExporter` can save either in-memory bytes or a
+/// staged file on disk without loading large archives into memory.
 struct ExportDocument: FileDocument {
     static let readableContentTypes: [UTType] = [
         .plainText, .pdf, .meetingBundle, .portavozSRT, .portavozVTT
     ]
-    let data: Data
+    let data: Data?
+    let fileURL: URL?
 
-    init(data: Data) { self.data = data }
+    init(data: Data) {
+        self.data = data
+        self.fileURL = nil
+    }
+
+    init(fileURL: URL) {
+        self.data = nil
+        self.fileURL = fileURL
+    }
 
     init(configuration: ReadConfiguration) throws {
         data = configuration.file.regularFileContents ?? Data()
+        fileURL = nil
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+        if let fileURL {
+            return try FileWrapper(url: fileURL, options: [])
+        }
+        return FileWrapper(regularFileWithContents: data ?? Data())
     }
 }

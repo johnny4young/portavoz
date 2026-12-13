@@ -123,6 +123,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 13, 2026
+
+- **📦 Streaming `.portavoz` v2 bundles & safer WebVTT** — `.portavoz` exports with audio now stream binary audio files in chunks instead of loading base64 JSON into memory (while keeping v1 import with a size guard), warn when an audio channel can't be read, and escape `&`, `<`, and `>` in WebVTT subtitles.
+
 ## December 12, 2026
 
 - **🛟 Recordings keep what they captured** — when a transcript can't be rebuilt after you stop, the live captions and notes you already had stay with the meeting; the raw recording is deleted only once its compressed copy has the same length; and a preserved recording is no longer flagged again at every launch.

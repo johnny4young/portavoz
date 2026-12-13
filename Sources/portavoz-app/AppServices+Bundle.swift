@@ -29,6 +29,22 @@ extension AppServices {
             store: store)
     }
 
+    /// Streams one `.portavoz` archive to a private temporary file (v2 when
+    /// audio is included, keeping memory bounded by chunk size) and returns
+    /// any channels that existed on disk but could not be read.
+    func exportMeetingBundleArchive(
+        meetingID: MeetingID,
+        includeAudio: Bool
+    ) async throws -> ExportMeetingBundleArchiveOutcome {
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-export-\(UUID().uuidString).portavoz")
+        return try await exportMeetingBundleUseCase.exportArchive(
+            ExportMeetingBundleRequest(
+                meetingID: meetingID,
+                includeAudio: includeAudio),
+            to: destination)
+    }
+
     /// Builds one `.portavoz` payload. SwiftUI retains only the native save
     /// panel and its localized presentation state.
     func exportMeetingBundle(
@@ -70,6 +86,38 @@ private struct AppExportMeetingBundleFiles: ExportMeetingBundleFiles {
             }
         }.value
     }
+    func scanBundleAudio(
+        from relativeDirectory: String
+    ) async -> ExportMeetingBundleAudioScan {
+        let directory = location.resolve(relativeDirectory)
+        return await Task.detached(priority: .utility) {
+            var readable: [ExportMeetingBundleFileAttachment] = []
+            var unreadable: [AudioChannel] = []
+            for channel in [AudioChannel.system, .microphone] {
+                guard let url = MeetingAudioLayout.channelFile(
+                    named: channel.rawValue,
+                    in: directory)
+                else { continue }
+                do {
+                    let handle = try FileHandle(forReadingFrom: url)
+                    try? handle.close()
+                    if let attachment = ExportMeetingBundleFileAttachment(
+                        channel: channel,
+                        fileExtension: url.pathExtension,
+                        sourceURL: url) {
+                        readable.append(attachment)
+                    } else {
+                        unreadable.append(channel)
+                    }
+                } catch {
+                    unreadable.append(channel)
+                }
+            }
+            return ExportMeetingBundleAudioScan(
+                readableFiles: readable,
+                unreadableChannels: unreadable)
+        }.value
+    }
 }
 
 private struct AppExportMeetingBundleDocuments: ExportMeetingBundleDocuments {
@@ -94,6 +142,39 @@ private struct AppExportMeetingBundleDocuments: ExportMeetingBundleDocuments {
                 .encoded()
         }.value
     }
+
+    func writeMeetingBundleArchive(
+        content: ExportMeetingBundleContent,
+        audioFiles: [ExportMeetingBundleFileAttachment],
+        to destinationURL: URL
+    ) async throws {
+        try await Task.detached(priority: .utility) {
+            let bundle = MeetingBundle(
+                meeting: content.meeting,
+                speakers: content.speakers,
+                segments: content.segments,
+                summary: content.summary,
+                contextItems: content.contextItems,
+                companionCards: content.companionCards)
+            if audioFiles.isEmpty {
+                let data = try bundle.encoded()
+                try data.write(to: destinationURL, options: .atomic)
+                try? FileManager.default.setAttributes(
+                    [.posixPermissions: 0o600], ofItemAtPath: destinationURL.path)
+            } else {
+                let sources = audioFiles.map {
+                    MeetingBundleArchive.SourceAudioFile(
+                        name: $0.channel.rawValue,
+                        fileExtension: $0.fileExtension,
+                        sourceURL: $0.sourceURL)
+                }
+                try MeetingBundleArchive.writeV2(
+                    bundle: bundle,
+                    audioFiles: sources,
+                    to: destinationURL)
+            }
+        }.value
+    }
 }
 
 private struct AppImportMeetingBundleDocuments: ImportMeetingBundleDocuments {
@@ -101,22 +182,43 @@ private struct AppImportMeetingBundleDocuments: ImportMeetingBundleDocuments {
         from source: URL
     ) async throws -> ImportedMeetingBundleDocument {
         try await Task.detached(priority: .utility) {
-            let data = try Data(contentsOf: source, options: .mappedIfSafe)
-            let bundle = try MeetingBundle.decode(data).remappedForImport()
-            let attachments = try (bundle.audioFiles ?? []).map {
-                try ImportedMeetingBundleAttachment(
-                    name: $0.name,
-                    fileExtension: $0.fileExtension,
-                    data: $0.data)
+            let stageDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("portavoz-import-stage-\(UUID().uuidString)", isDirectory: true)
+            do {
+                let result = try MeetingBundleArchive.readBundle(
+                    from: source,
+                    extractAudioTo: stageDir)
+                let bundle = result.bundle.remappedForImport()
+                let attachments: [ImportedMeetingBundleAttachment]
+                if !result.extractedAudio.isEmpty {
+                    attachments = try result.extractedAudio.map {
+                        try ImportedMeetingBundleAttachment(
+                            name: $0.name,
+                            fileExtension: $0.fileExtension,
+                            data: Data(),
+                            stagedFileURL: $0.fileURL)
+                    }
+                } else {
+                    try? FileManager.default.removeItem(at: stageDir)
+                    attachments = try (bundle.audioFiles ?? []).map {
+                        try ImportedMeetingBundleAttachment(
+                            name: $0.name,
+                            fileExtension: $0.fileExtension,
+                            data: $0.data)
+                    }
+                }
+                return try ImportedMeetingBundleDocument(
+                    meeting: bundle.meeting,
+                    speakers: bundle.speakers,
+                    segments: bundle.segments,
+                    summary: bundle.summary,
+                    contextItems: bundle.contextItems,
+                    companionCards: bundle.companionCards ?? [],
+                    attachments: attachments)
+            } catch {
+                try? FileManager.default.removeItem(at: stageDir)
+                throw error
             }
-            return try ImportedMeetingBundleDocument(
-                meeting: bundle.meeting,
-                speakers: bundle.speakers,
-                segments: bundle.segments,
-                summary: bundle.summary,
-                contextItems: bundle.contextItems,
-                companionCards: bundle.companionCards ?? [],
-                attachments: attachments)
         }.value
     }
 }
@@ -135,6 +237,12 @@ private struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
                 relativeDirectory,
                 isDirectory: true)
             let files = FileManager.default
+            let stageDirs = Set(attachments.compactMap { $0.stagedFileURL?.deletingLastPathComponent() })
+            defer {
+                for dir in stageDirs {
+                    try? files.removeItem(at: dir)
+                }
+            }
             guard !files.fileExists(atPath: directory.path) else {
                 throw ImportMeetingBundleError.audioDirectoryAlreadyExists(
                     relativeDirectory)
@@ -148,7 +256,11 @@ private struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
                     let filename =
                         "\(attachment.channel.rawValue).\(attachment.fileExtension)"
                     let file = directory.appendingPathComponent(filename)
-                    try attachment.data.write(to: file, options: .atomic)
+                    if let stagedURL = attachment.stagedFileURL {
+                        try files.moveItem(at: stagedURL, to: file)
+                    } else {
+                        try attachment.data.write(to: file, options: .atomic)
+                    }
                     try? files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
                 }
                 return ImportedMeetingBundleAudio(

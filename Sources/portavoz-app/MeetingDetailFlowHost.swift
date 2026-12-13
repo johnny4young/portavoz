@@ -157,7 +157,11 @@ struct MeetingDetailFlowHost<Content: View>: View {
                 contentType: flow.export?.contentType ?? .plainText,
                 defaultFilename: flow.export?.defaultFilename ?? "reunion"
             ) { _ in
+                let stagedURL = flow.export?.document.fileURL
                 flow.export = nil
+                if let stagedURL {
+                    try? FileManager.default.removeItem(at: stagedURL)
+                }
             }
             .confirmationDialog(
                 dialogTitle,

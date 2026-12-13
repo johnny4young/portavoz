@@ -367,12 +367,16 @@ extension MeetingDetailCoordinator {
         _ detail: MeetingReviewReadModel,
         includeAudio: Bool
     ) async {
-        guard let data = try? await sceneActions.exportBundle(includeAudio) else {
+        guard let outcome = try? await sceneActions.exportBundle(includeAudio) else {
             flow.alert = .failure(L10n.text("Could not encode the meeting file."))
             return
         }
+        if !outcome.skippedUnreadableChannels.isEmpty {
+            flow.alert = .failure(L10n.text(
+                "Some audio channels could not be read and were omitted from the exported file."))
+        }
         flow.export = MeetingDetailExportRoute(
-            document: ExportDocument(data: data),
+            document: ExportDocument(fileURL: outcome.fileURL),
             contentType: .meetingBundle,
             defaultFilename: "\(detail.meeting.title).portavoz")
     }
