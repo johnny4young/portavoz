@@ -9,7 +9,7 @@ extension AppServices {
     /// recording controller.
     var stopRecording: StopRecording {
         StopRecording(
-            audioFiles: AppStopRecordingAudioFiles(root: Self.audioRoot),
+            audioFiles: AppRecordingAudioFiles(root: Self.audioRoot),
             store: store,
             lifecycle: AppStopRecordingLifecycle(services: self),
             telemetry: workloadTelemetry)
@@ -40,7 +40,8 @@ extension StopRecordingCapture {
     }
 }
 
-private struct AppStopRecordingAudioFiles: StopRecordingAudioFiles {
+/// Start and Stop ask the same question of the same audio root.
+struct AppRecordingAudioFiles: StartRecordingAudioFiles, StopRecordingAudioFiles {
     let root: URL
 
     func captureFileExists(relativePath: String) async -> Bool {
