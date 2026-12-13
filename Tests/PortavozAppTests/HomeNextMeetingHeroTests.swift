@@ -53,14 +53,15 @@ final class HomeNextMeetingHeroTests: XCTestCase {
         XCTAssertNil(last.next(), "nothing ticks once the meeting has started")
     }
 
-    func testStartTimeFollowsTheAppLanguage() {
-        let spanish = Locale(identifier: "es")
+    func testStartTimeFollowsTheAppLanguage() throws {
+        let utc = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let afternoon = start.addingTimeInterval(7 * 3600 + 5 * 60) // 15:05 UTC
         XCTAssertEqual(
-            HomeNextMeetingHero.startTime(start, locale: spanish),
-            start.formatted(.dateTime.hour().minute().locale(spanish)))
+            HomeNextMeetingHero.startTime(afternoon, locale: AppLanguage.spanish.locale, timeZone: utc),
+            "15:05")
         XCTAssertEqual(
-            HomeNextMeetingHero.startTime(start, locale: posix),
-            start.formatted(.dateTime.hour().minute().locale(posix)))
+            HomeNextMeetingHero.startTime(afternoon, locale: AppLanguage.english.locale, timeZone: utc),
+            "3:05\u{202F}PM")
     }
 
     func testSwitchesToNowAtTheStart() {

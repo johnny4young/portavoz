@@ -175,8 +175,12 @@ struct HomeNextMeetingHero: View {
     }
 
     /// Start time in the app's chosen language, not the system's.
-    nonisolated static func startTime(_ date: Date, locale: Locale) -> String {
-        date.formatted(.dateTime.hour().minute().locale(locale))
+    nonisolated static func startTime(
+        _ date: Date, locale: Locale, timeZone: TimeZone = .autoupdatingCurrent
+    ) -> String {
+        var style = Date.FormatStyle.dateTime.hour().minute().locale(locale)
+        style.timeZone = timeZone
+        return date.formatted(style)
     }
 
     /// Platform · duration · recurrence, keeping only what the calendar gave.
