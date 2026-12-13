@@ -53,6 +53,16 @@ final class HomeNextMeetingHeroTests: XCTestCase {
         XCTAssertNil(last.next(), "nothing ticks once the meeting has started")
     }
 
+    func testStartTimeFollowsTheAppLanguage() {
+        let spanish = Locale(identifier: "es")
+        XCTAssertEqual(
+            HomeNextMeetingHero.startTime(start, locale: spanish),
+            start.formatted(.dateTime.hour().minute().locale(spanish)))
+        XCTAssertEqual(
+            HomeNextMeetingHero.startTime(start, locale: posix),
+            start.formatted(.dateTime.hour().minute().locale(posix)))
+    }
+
     func testSwitchesToNowAtTheStart() {
         XCTAssertEqual(NextMeetingCountdown(start: start, at: start), .now)
         XCTAssertEqual(NextMeetingCountdown(start: start, at: start.addingTimeInterval(600)), .now)

@@ -88,7 +88,7 @@ struct HomeNextMeetingHero: View {
                     lead: L10n.text("Next meeting"),
                     detail: L10n.format(
                         "Tomorrow · %@",
-                        event.startDate.formatted(.dateTime.hour().minute())))
+                        Self.startTime(event.startDate, locale: AppLanguage.current.locale)))
             }
             Text(event.title)
                 .pvDisplay(.title)
@@ -174,6 +174,11 @@ struct HomeNextMeetingHero: View {
         }
     }
 
+    /// Start time in the app's chosen language, not the system's.
+    nonisolated static func startTime(_ date: Date, locale: Locale) -> String {
+        date.formatted(.dateTime.hour().minute().locale(locale))
+    }
+
     /// Platform · duration · recurrence, keeping only what the calendar gave.
     nonisolated static func facts(_ event: UpcomingEvent) -> String? {
         let parts = [
@@ -252,7 +257,7 @@ struct HomeCountdown: View {
     }
 
     private var startTime: String {
-        start.formatted(.dateTime.hour().minute())
+        HomeNextMeetingHero.startTime(start, locale: AppLanguage.current.locale)
     }
 
     private func kicker(_ countdown: NextMeetingCountdown) -> some View {
