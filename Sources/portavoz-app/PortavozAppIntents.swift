@@ -658,8 +658,12 @@ enum PortavozAppIntentBridge {
         }
     }
 
+    static func notifyPendingStartRecordingRequest() {
+        notifyPendingStartRecordingRequest(uptime: ProcessInfo.processInfo.systemUptime)
+    }
+
     static func notifyPendingStartRecordingRequest(
-        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+        uptime: TimeInterval
     ) {
         guard let pending = pendingStartRecording else { return }
         if isExpired(pending, at: uptime) {
