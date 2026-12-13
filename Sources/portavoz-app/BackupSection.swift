@@ -87,6 +87,7 @@ struct BackupSection: View {
             .font(.caption)
             .foregroundStyle(.ink3)
         }
+        .task { await model.retryFailedLaunchRecovery() }
     }
 
     private var vaultSyncEnabledBinding: Binding<Bool> {

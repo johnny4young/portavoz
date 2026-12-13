@@ -63,6 +63,13 @@ final class LibraryMarkdownBackupModel {
         await continueLaunchRecovery()
     }
 
+    /// A recovery that failed without terminating would otherwise keep Export
+    /// disabled until the next capture stops; reopening the Data pane retries it.
+    func retryFailedLaunchRecovery() async {
+        guard hasPendingLaunchRecovery, case .failed = phase else { return }
+        await continueLaunchRecovery()
+    }
+
     func export(to directory: URL) async {
         guard !isRunning, !hasPendingLaunchRecovery else { return }
         pendingDirectory = directory
