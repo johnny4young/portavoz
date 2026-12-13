@@ -237,6 +237,8 @@ perform disk I/O off `@MainActor`.
 Meeting Detail supports review-first issue creation for both GitHub and Linear
 (`LinearIssueCreateSkill`), and Settings › Your data includes opt-in automatic
 Markdown vault sync (`MarkdownVaultAutoSyncModel`) for Obsidian/Logseq folders.
+A note that uses CRLF line endings keeps them byte-for-byte, so an unchanged
+meeting merges to the same bytes and the note is not rewritten.
 
 The database-unavailable view is one bilingual, keyboard-accessible SwiftUI
 surface available on every supported macOS version. Its stable
@@ -1256,7 +1258,9 @@ fully drained.
 
 `ProcessMeetingMemoryGraphMaintenance` recovers expired leases, admits the
 current profile/source generation, claims one kind-wide owner, heartbeats the
-run, and delegates bounded transactions to `ProjectMeetingMemoryGraph`.
+run, and delegates bounded transactions to `ProjectMeetingMemoryGraph`. The
+heartbeat stops only on cancellation or lease loss; a transient store error is
+retried at the next beat.
 Capture or governor pressure suspends only between committed batches and
 refunds the attempt. Relaunch resumes the remaining cursor. The app does not
 yet read this projection for Ask, Meeting Detail, Insights, or Library; GRAPH-4
@@ -2545,7 +2549,9 @@ length, Export and discard below the transport. The waveform policy
 admits 600 buckets by default and never publishes more than 2,000. The
 AudioPlaybackKit worker reads the complete finalized channels, propagates route
 cancellation into its detached task, and checks cancellation between 65,536-
-frame chunks. Cancellation publishes no partial waveform and never edits,
+frame chunks. Both channels are bucketed over one shared timeline, the longer
+channel's duration, so a channel that stopped early ends early on the scrubber,
+as it does in playback. Cancellation publishes no partial waveform and never edits,
 truncates, or caches the authoritative audio. If both channel roles load, the
 default `Clear playback` mix leaves direct system audio unchanged and admits
 the microphone only around merged transcript-confirmed local turns. The toggle
@@ -2569,10 +2575,13 @@ refresh from enabling compression or resurrecting an invalidated session.
 The model's read-only skill-preview request lives in a focused extension and
 uses the existing explicit action-error mutation on failure.
 
-Both `AudioClipExporter` overloads and `AudioTranscoder` call
+`AudioClipExporter` and `AudioTranscoder` call
 `AVAssetExportSession.export(to:as:)` and propagate its original errors.
 Caller composition, clear-mix range, output replacement and cleanup stay local
-to the exporter; compression still verifies every output before removing sources.
+to the exporter; compression still verifies every output before removing sources:
+an output must be readable audio whose duration matches its raw original within
+encoder padding (the larger of 0.5 s and 1%), so a truncated export never
+deletes the only raw capture.
 The bridge neither removes files nor changes the existing cancellation policy.
 
 SwiftPM and the XcodeGen UI-test project link `ApplicationKit`. It exposes the
@@ -2622,7 +2631,8 @@ end, so it starts that date minus the audio duration; skipping
 summary generation for empty or zero-duration recordings, and detaching
 `.cancelled` summary-run provenance writes so GRDB persists cancellation under
 a cancelled parent task. Lease heartbeat and execution are structured
-children; explicit cancellation rejects late output, while process interruption
+children; a transient store error during a heartbeat is retried at the next
+beat instead of ending a healthy attempt. Explicit cancellation rejects late output, while process interruption
 awaits uncancelled storage cleanup and returns work to pending. A failed source
 does not prepare models; a failed transcription keeps copied audio for retry and
 does not prevent the next queued file from running. Trashing a meeting while
@@ -2741,7 +2751,9 @@ so assistive technology receives the same evidence as the visual card.
 creator, its license and a link to the pinned repository Portavoz downloads it
 from, derived from the descriptor (`ModelDescriptor.sourcePage`), so the link
 cannot drift from the pin (`settings-model-credit-<descriptor id>` and its `-license` line). Names and licenses are data and are
-not translated.
+not translated. A unit test compares the credits with the whole catalog minus
+explicit research-only exclusions, so a new downloadable pin cannot ship
+without attribution.
 
 D76/D123 compose one `ExportSupportDiagnostics` use case above StorageKit's atomic
 support projection. `AppServices` contributes app/build/OS identity and
@@ -3737,7 +3749,9 @@ also repairs a stale content-bearing `recording` shell in one pass: it marks the
 shell with canonical `capture.publication.failed`, installs only validated
 asset evidence, and lets StorageKit derive `ready` when the existing transcript
 and complete assets satisfy the aggregate invariant. It never replaces that
-transcript or waits for a second launch (D127). The coordinator
+transcript or waits for a second launch (D127). A preserved `capture.*`
+meeting that already holds transcript segments and no pending asset goes to
+lifecycle reconciliation instead of capture-shell recovery. The coordinator
 maps typed issues to OSLog and one broad invalidation. Only after the awaited pass does `PostCaptureProcessingSupervisor` invoke
 `ApplicationKit.ProcessPostCaptureJobs`. The workflow serially owns
 transcription, diarization, and summary claims; lease heartbeats; exact input
