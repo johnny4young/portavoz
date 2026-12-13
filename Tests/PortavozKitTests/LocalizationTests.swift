@@ -357,7 +357,7 @@ final class LocalizationTests: XCTestCase {
     }
 
     private static func placeholders(in text: String) -> [String] {
-        let pattern = #"%(\d+\$)?[@dDfFsScCuUxXo%]"#
+        let pattern = #"(?:%%|%(?:\d+\$)?(?:\.\d+)?(?:lld|ld|llu|lu|lf|[@dDfFsScCuUxXo]))"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
         return regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
             .compactMap { Range($0.range, in: text).map { String(text[$0]) } }

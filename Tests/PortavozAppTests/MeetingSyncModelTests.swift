@@ -242,6 +242,27 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertEqual(client.liveJournalObservations, 0)
     }
 
+    func testFailedJournalWithDisabledStatusDisarmsObserversImmediatelyAndAllowsReEnable() async throws {
+        let client = TestMeetingSyncModelClient()
+        let gate = RestartSleepGate()
+        let model = MeetingSyncModel(client: client, journalRestartSleep: gate.sleep)
+        await model.start()
+        await model.send(.enable)
+        try await waitUntil { client.liveJournalObservations == 1 }
+
+        client.setStatus(.localOnly)
+        client.failJournal()
+        try await waitUntil { model.status.phase == .localOnly }
+        for _ in 0..<50 { await Task.yield() }
+
+        XCTAssertTrue(gate.requestedDelays.isEmpty)
+        XCTAssertEqual(client.remoteNotificationValues, [true, false])
+
+        await model.send(.enable)
+        try await waitUntil { client.journalObservationCount == 2 }
+        XCTAssertEqual(client.liveJournalObservations, 1)
+    }
+
     func testTelemetryDistinguishesAutomaticResumeFromExplicitSync() async {
         let client = TestMeetingSyncModelClient()
         let recorder = ResourceWorkloadEventRecorder()

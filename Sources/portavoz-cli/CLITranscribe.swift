@@ -16,33 +16,32 @@ enum TranscribeCommand {
         var engineName = "parakeet"
         var vocabulary: [String] = []
 
-        var index = 0
-        while index < arguments.count {
-            switch arguments[index] {
-            case "--file":
-                index += 1
-                if index < arguments.count { file = arguments[index] }
-            case "--engine":
-                index += 1
-                if index < arguments.count { engineName = arguments[index] }
-            case "--vocab":
-                index += 1
-                if index < arguments.count {
-                    vocabulary = arguments[index]
+        do {
+            var index = 0
+            while index < arguments.count {
+                switch arguments[index] {
+                case "--file":
+                    file = try CLIOptionValue.required(arguments, index: &index, option: "--file")
+                case "--engine":
+                    engineName = try CLIOptionValue.required(arguments, index: &index, option: "--engine")
+                case "--vocab":
+                    let raw = try CLIOptionValue.required(arguments, index: &index, option: "--vocab")
+                    vocabulary = raw
                         .split(separator: ",")
                         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                         .filter { !$0.isEmpty }
+                case "--language":
+                    language = try CLIOptionValue.required(arguments, index: &index, option: "--language")
+                case "--models-dir":
+                    modelsDir = try CLIOptionValue.required(
+                        arguments, index: &index, option: "--models-dir")
+                default:
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
-            case "--language":
                 index += 1
-                if index < arguments.count { language = arguments[index] }
-            case "--models-dir":
-                index += 1
-                if index < arguments.count { modelsDir = arguments[index] }
-            default:
-                return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
             }
-            index += 1
+        } catch {
+            return CLIDiagnostics.usage(error.message)
         }
 
         guard let file else {

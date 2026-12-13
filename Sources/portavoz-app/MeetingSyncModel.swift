@@ -249,13 +249,23 @@ private extension MeetingSyncModel {
                         await self.requestSynchronization()
                     }
                 }
-                guard !Task.isCancelled, let self else { return }
+                guard !Task.isCancelled, let self, self.journalGeneration == generation else { return }
+                guard self.status.isEnabled else {
+                    self.journalTask = nil
+                    self.reconcileObservers()
+                    return
+                }
                 self.restartJournalObserverAfterBackoff(replacing: generation)
             } catch {
                 guard !Task.isCancelled, let self else { return }
                 let status = await client.currentStatus()
                 guard !Task.isCancelled, self.journalGeneration == generation else { return }
                 self.status = status
+                guard status.isEnabled else {
+                    self.journalTask = nil
+                    self.reconcileObservers()
+                    return
+                }
                 self.restartJournalObserverAfterBackoff(replacing: generation)
             }
         }

@@ -60,6 +60,11 @@ struct CLIFileAdapter: ApplicationInputFileAccess, ApplicationOutputFileWriting 
         }.value
     }
 
+    static func writesToStandardOutput(path: String) -> Bool {
+        let standardized = URL(fileURLWithPath: path).standardizedFileURL.path
+        return standardized == "/dev/stdout" || standardized == "/dev/fd/1"
+    }
+
     /// Re-checks the opened descriptor so a swap after `lstat` cannot
     /// redirect the write onto something else.
     private static func stream(
@@ -70,6 +75,7 @@ struct CLIFileAdapter: ApplicationInputFileAccess, ApplicationOutputFileWriting 
     ) throws {
         let descriptor = open(url.path, flags)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        _ = fcntl(descriptor, F_SETNOSIGPIPE, 1)
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         var status = stat()
         guard fstat(descriptor, &status) == 0, types.contains(status.st_mode & S_IFMT) else {

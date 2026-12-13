@@ -33,6 +33,9 @@ struct CLIModelStoreTests {
         let directory = try await store.directory(for: ModelCatalog.sileroVAD)
 
         #expect(directory.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path + "/"))
+        #expect(CLISupport.collectionStoreIfValid(arguments: ["--file", "a.wav", "--models-dir"]) == nil)
+        #expect(CLISupport.collectionStoreIfValid(arguments: ["--models-dir", "--file", "a.wav"]) == nil)
+        #expect(CLISupport.collectionStoreIfValid(arguments: ["--models-dir", ""]) == nil)
     }
 
     @Test func onlyModelCommandsCollectUnusedModels() {

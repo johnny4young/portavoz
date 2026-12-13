@@ -16,14 +16,11 @@ enum ModelsCommand {
         }
         arguments.removeFirst()
 
-        var modelsDir: String?
-        var index = 0
-        while index < arguments.count {
-            if arguments[index] == "--models-dir", index + 1 < arguments.count {
-                modelsDir = arguments[index + 1]
-                index += 1
-            }
-            index += 1
+        let modelsDir: String?
+        do {
+            modelsDir = try parseModelsDirectory(arguments)
+        } catch {
+            return CLIDiagnostics.usage(error.message)
         }
 
         let workflow = platform.localModels(modelsDirectory: modelsDir)
@@ -77,6 +74,22 @@ enum ModelsCommand {
             return CLIDiagnostics.usage("Unknown models action: \(action)")
         }
         return CLIExitStatus.success
+    }
+
+    private static func parseModelsDirectory(_ arguments: [String]) throws(CLIUsageError) -> String? {
+        var modelsDir: String?
+        var index = 0
+        while index < arguments.count {
+            switch arguments[index] {
+            case "--models-dir":
+                modelsDir = try CLIOptionValue.required(
+                    arguments, index: &index, option: "--models-dir")
+            default:
+                throw CLIUsageError("Unknown option: \(arguments[index])")
+            }
+            index += 1
+        }
+        return modelsDir
     }
 
     private static func printProgress(_ progress: AudioAnalysisProgress) {

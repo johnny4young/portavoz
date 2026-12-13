@@ -206,7 +206,25 @@
     {
       "path": "Sources/portavoz-app/CustomStructureSheet.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"structure-cancel\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CustomStructureSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"structure-instructions\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CustomStructureSheet.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"structure-name\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CustomStructureSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"structure-save\")",
       "occurrences": 1
     },
     {
@@ -1322,6 +1340,18 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"rename-meeting-cancel\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"rename-meeting-save\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"transcript-correction-unavailable\")",
       "occurrences": 1
     },
@@ -2097,6 +2127,42 @@
       "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"summary-badge\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-email\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-markdown\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-menu\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-notion\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-plain-text\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-slack\")",
       "occurrences": 1
     },
     {

@@ -495,6 +495,32 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertNil(state.standaloneRuns.first?.metricsJSON)
     }
 
+    func testDiarizationErrorWhileCancelledPropagatesCancellationInsteadOfDegrading() async throws {
+        let fixture = RefineFixture()
+        let dependencies = RefineDependencies(
+            audio: RefineMeetingAudio(system: fixture.audio.system, microphone: nil),
+            systemTranscription: fixture.systemTranscription,
+            microphoneTranscription: fixture.microphoneTranscription,
+            turns: [],
+            failures: [.cancelAndFailDiarization])
+        let task = Task {
+            try await fixture.useCase(dependencies)(fixture.request(dependencies))
+        }
+        await dependencies.waitForDiarizationStart()
+
+        task.cancel()
+        await dependencies.releaseDiarization()
+
+        do {
+            _ = try await task.value
+            XCTFail("a diarization error after cancellation must propagate CancellationError")
+        } catch is CancellationError {
+            // Expected.
+        }
+        let state = await dependencies.state()
+        XCTAssertEqual(state.standaloneRuns.map(\.outcome), [.cancelled])
+    }
+
     func testApplyUsesRevisionFenceAndSkipsUnavailableCompanion() async throws {
         let fixture = RefineFixture()
         let dependencies = RefineDependencies(
@@ -1132,6 +1158,7 @@ private enum RefineFailure: Hashable, Sendable {
     case transcription
     case suspendTranscription
     case diarization
+    case cancelAndFailDiarization
     case apply
     case companionPersistence
 }
@@ -1188,6 +1215,9 @@ private actor RefineDependencies:
     private var standaloneRuns: [GenerationRun] = []
     private var transcriptionStarted = false
     private var transcriptionWaiters: [CheckedContinuation<Void, Never>] = []
+    private var diarizationStarted = false
+    private var diarizationWaiters: [CheckedContinuation<Void, Never>] = []
+    private var diarizationRelease: CheckedContinuation<Void, Never>?
 
     init(
         preferences: RefineMeetingPreferencesSnapshot = .init(
@@ -1290,10 +1320,33 @@ private actor RefineDependencies:
         return channel == .system ? systemTranscription : microphoneTranscription
     }
 
-    func diarize(fileURL: URL) throws -> [SpeakerTurn] {
+    func diarize(fileURL: URL) async throws -> [SpeakerTurn] {
         events.append("diarize")
+        diarizationStarted = true
+        let waiters = diarizationWaiters
+        diarizationWaiters.removeAll()
+        waiters.forEach { $0.resume() }
+        if failures.contains(.cancelAndFailDiarization) {
+            await withCheckedContinuation { continuation in
+                diarizationRelease = continuation
+            }
+            throw RefineDependencyError()
+        }
         if failures.contains(.diarization) { throw RefineDependencyError() }
         return turns
+    }
+
+    func waitForDiarizationStart() async {
+        if diarizationStarted { return }
+        await withCheckedContinuation { continuation in
+            diarizationWaiters.append(continuation)
+        }
+    }
+
+    func releaseDiarization() {
+        let release = diarizationRelease
+        diarizationRelease = nil
+        release?.resume()
     }
 
     func microphoneEchoProfile(microphone: URL, system: URL) -> MicrophoneEchoProfile? {

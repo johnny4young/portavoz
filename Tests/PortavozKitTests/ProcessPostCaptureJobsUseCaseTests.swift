@@ -974,7 +974,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         let preservationStore = WorkflowStoreFake(
             jobs: [job],
             details: [fixture.meeting.id: fixture.detail(segments: [segment])],
-            failurePreservationError: .preservationFailed)
+            failurePreservationError: WorkflowFakeError.preservationFailed)
         let preservationWorkflow = ProcessPostCaptureJobs(
             store: preservationStore,
             capabilities: capabilities,
@@ -985,6 +985,19 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             preservation.issues.first?.stage,
             .failurePreservation(.summary))
         XCTAssertFalse(preservation.durableStateChanged)
+
+        let purgedStore = WorkflowStoreFake(
+            jobs: [job],
+            details: [fixture.meeting.id: fixture.detail(segments: [segment])],
+            failurePreservationError: StorageError.processingJobNotFound(job.id))
+        let purgedWorkflow = ProcessPostCaptureJobs(
+            store: purgedStore,
+            capabilities: capabilities,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+        let purged = await purgedWorkflow.execute(.init(owner: "test-owner"))
+        XCTAssertTrue(purged.issues.isEmpty)
+        XCTAssertFalse(purged.durableStateChanged)
     }
 
     func testNextScheduledDateUsesSupportedKindsAndInjectedClock() async throws {
@@ -1135,7 +1148,7 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     private let assets: [MeetingID: [AudioAsset]]
     private let claimError: WorkflowFakeError?
     private let summaryPublicationError: SummaryPublicationError?
-    private let failurePreservationError: WorkflowFakeError?
+    private let failurePreservationError: (any Error & Sendable)?
     private let nextScheduledDate: Date?
     private var claimed: [ProcessingJobID: ProcessingJob] = [:]
     private var publishedTranscription: TranscriptionPublication?
@@ -1151,7 +1164,7 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
         assets: [MeetingID: [AudioAsset]] = [:],
         claimError: WorkflowFakeError? = nil,
         summaryPublicationError: SummaryPublicationError? = nil,
-        failurePreservationError: WorkflowFakeError? = nil,
+        failurePreservationError: (any Error & Sendable)? = nil,
         nextScheduledDate: Date? = nil
     ) {
         self.jobs = jobs

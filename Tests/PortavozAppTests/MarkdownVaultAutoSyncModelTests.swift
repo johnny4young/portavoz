@@ -22,13 +22,19 @@ final class MarkdownVaultAutoSyncModelTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
 
-        let model = MarkdownVaultAutoSyncModel(store: store, defaults: defaults)
+        let gate = SyncPassGate()
+        let model = MarkdownVaultAutoSyncModel(
+            store: store,
+            defaults: defaults,
+            onPassStarted: gate.pauseFirstPass)
         model.chooseFolder(folder)
         model.isEnabled = true
 
         let firstPass = Task { await model.syncRecentCompletedMeetings(limit: 2) }
-        await waitUntilSyncing(model)
+        await gate.waitUntilPaused()
+        XCTAssertTrue(model.isSyncing)
         await model.syncRecentCompletedMeetings(limit: 3)
+        gate.release()
         await firstPass.value
 
         // The queued pass ran (3, not the first pass's 2) and stayed limited (not 8).
@@ -50,31 +56,59 @@ final class MarkdownVaultAutoSyncModelTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
 
-        let model = MarkdownVaultAutoSyncModel(store: store, defaults: defaults)
+        let gate = SyncPassGate()
+        let model = MarkdownVaultAutoSyncModel(
+            store: store,
+            defaults: defaults,
+            onPassStarted: gate.pauseFirstPass)
         model.chooseFolder(folder)
         model.isEnabled = true
 
         let syncNow = Task { await model.syncNow() }
-        await waitUntilSyncing(model)
+        await gate.waitUntilPaused()
+        XCTAssertTrue(model.isSyncing)
         await model.syncRecentCompletedMeetings(limit: 5)
         model.isEnabled = false
+        gate.release()
         await syncNow.value
 
         XCTAssertEqual(model.lastSyncedCount, 8, "the queued automatic pass must not run")
-    }
-
-    private func waitUntilSyncing(_ model: MarkdownVaultAutoSyncModel) async {
-        var yields = 0
-        while !model.isSyncing, yields < 1_000 {
-            await Task.yield()
-            yields += 1
-        }
-        XCTAssertTrue(model.isSyncing)
     }
 
     private func exportedFileCount(in folder: URL) throws -> Int {
         try FileManager.default.contentsOfDirectory(atPath: folder.path)
             .filter { $0.hasSuffix(".md") }
             .count
+    }
+}
+
+@MainActor
+private final class SyncPassGate {
+    private var paused = false
+    private var hasPausedOnce = false
+    private var pauseWaiter: CheckedContinuation<Void, Never>?
+    private var releaseWaiter: CheckedContinuation<Void, Never>?
+
+    func pauseFirstPass() async {
+        guard !hasPausedOnce else { return }
+        hasPausedOnce = true
+        paused = true
+        pauseWaiter?.resume()
+        pauseWaiter = nil
+        await withCheckedContinuation { continuation in
+            releaseWaiter = continuation
+        }
+    }
+
+    func waitUntilPaused() async {
+        if paused { return }
+        await withCheckedContinuation { continuation in
+            pauseWaiter = continuation
+        }
+    }
+
+    func release() {
+        releaseWaiter?.resume()
+        releaseWaiter = nil
     }
 }

@@ -405,6 +405,7 @@ public struct RefineMeeting: ApplicationUseCase {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            if Task.isCancelled { throw CancellationError() }
             return []
         }
     }

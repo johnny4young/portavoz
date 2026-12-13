@@ -29,10 +29,25 @@ final class CLIExitStatusTests: XCTestCase {
             ["export", "--db", dbPath],
             ["export", "--meeting", UUID().uuidString, "--bogus"],
             ["meetings", "show", "not-a-uuid", "--db", dbPath],
+            ["meetings", "list", "--db"],
+            ["meetings", "list", "--bogus"],
+            ["meetings", "show", UUID().uuidString, "--db"],
+            ["meetings", "search", "budget", "--db"],
             ["meetings", "nope", "--db", dbPath],
+            ["models", "verify", "--models-dir"],
+            ["models", "path", "--bogus"],
+            ["export", "--meeting", UUID().uuidString, "--db", ""],
+            ["export", "--meeting", UUID().uuidString, "--format", "pdf", "--db", dbPath],
+            ["export", "--meeting", UUID().uuidString, "--format", "srt", "--db", dbPath],
             ["ask", "--db", dbPath],
             ["transcribe"],
+            ["transcribe", "--file", "a.wav", "--models-dir"],
+            ["summarize", "--file", "a.wav", "--save", "--db"],
+            ["voice", "enroll", "--file"],
+            ["voice", "status", "--models-dir"],
             ["issues", "--db", dbPath],
+            ["issues", "--meeting", UUID().uuidString, "--github", "o/r", "--db"],
+            ["issues", "--meeting", UUID().uuidString, "--github", "o/r", "--linear-team", "ENG"],
             ["secrets"],
         ]
         for arguments in cases {
@@ -89,6 +104,29 @@ final class CLIExitStatusTests: XCTestCase {
         XCTAssertTrue(run.stdout.contains("speakers: Ana\n"), run.stdout)
         XCTAssertTrue(run.stdout.contains("[01:05] Ana: Ship it on Friday."), run.stdout)
         XCTAssertFalse(run.stdout.contains("Speaker 2"))
+    }
+
+    func testExportToDevStdoutWritesOnlyTheExportedDocument() async throws {
+        let store = try MeetingStore(databaseURL: URL(fileURLWithPath: dbPath))
+        let meeting = Meeting(title: "Weekly", startedAt: Date(timeIntervalSince1970: 1_780_000_000))
+        let speaker = Speaker(meetingID: meeting.id, label: "Speaker 1", displayName: "Ana")
+        try await store.save(meeting)
+        try await store.save([speaker])
+        try await store.save([TranscriptSegment(
+            meetingID: meeting.id, speakerID: speaker.id, channel: .system,
+            text: "Ship it on Friday.", startTime: 0, endTime: 3, isFinal: true)])
+
+        let run = await capture {
+            await PortavozCLI.dispatch(arguments: [
+                "export", "--meeting", meeting.id.rawValue.uuidString,
+                "--format", "srt", "--out", "/dev/stdout", "--db", self.dbPath,
+            ])
+        }
+
+        XCTAssertEqual(run.status, 0)
+        XCTAssertTrue(run.stdout.contains("Ship it on Friday."), run.stdout)
+        XCTAssertFalse(run.stdout.contains("OK →"), run.stdout)
+        XCTAssertEqual(run.stderr, "")
     }
 
     private struct Run {

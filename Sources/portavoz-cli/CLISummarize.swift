@@ -26,43 +26,41 @@ enum SummarizeCommand {
         var save = false
         var dbPath: String?
 
-        var index = 0
-        while index < arguments.count {
-            switch arguments[index] {
-            case "--file":
-                index += 1
-                if index < arguments.count { file = arguments[index] }
-            case "--out-language":
-                index += 1
-                if index < arguments.count { outLanguage = arguments[index] }
-            case "--glossary":
-                index += 1
-                if index < arguments.count {
-                    glossary = arguments[index].split(separator: ",").map {
+        do {
+            var index = 0
+            while index < arguments.count {
+                switch arguments[index] {
+                case "--file":
+                    file = try CLIOptionValue.required(arguments, index: &index, option: "--file")
+                case "--out-language":
+                    outLanguage = try CLIOptionValue.required(
+                        arguments, index: &index, option: "--out-language")
+                case "--glossary":
+                    let raw = try CLIOptionValue.required(arguments, index: &index, option: "--glossary")
+                    glossary = raw.split(separator: ",").map {
                         $0.trimmingCharacters(in: .whitespaces)
                     }
+                case "--language":
+                    language = try CLIOptionValue.required(arguments, index: &index, option: "--language")
+                case "--models-dir":
+                    modelsDir = try CLIOptionValue.required(
+                        arguments, index: &index, option: "--models-dir")
+                case "--byok":
+                    byokEndpoint = try CLIOptionValue.required(arguments, index: &index, option: "--byok")
+                case "--byok-model":
+                    byokModel = try CLIOptionValue.required(
+                        arguments, index: &index, option: "--byok-model")
+                case "--save":
+                    save = true
+                case "--db":
+                    dbPath = try CLIOptionValue.required(arguments, index: &index, option: "--db")
+                default:
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
-            case "--language":
                 index += 1
-                if index < arguments.count { language = arguments[index] }
-            case "--models-dir":
-                index += 1
-                if index < arguments.count { modelsDir = arguments[index] }
-            case "--byok":
-                index += 1
-                if index < arguments.count { byokEndpoint = arguments[index] }
-            case "--byok-model":
-                index += 1
-                if index < arguments.count { byokModel = arguments[index] }
-            case "--save":
-                save = true
-            case "--db":
-                index += 1
-                if index < arguments.count { dbPath = arguments[index] }
-            default:
-                return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
             }
-            index += 1
+        } catch {
+            return CLIDiagnostics.usage(error.message)
         }
 
         guard let file else {

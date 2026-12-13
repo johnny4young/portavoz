@@ -23,24 +23,33 @@ enum MeetingsCommand {
 
         var positional: [String] = []
         var dbPath: String?
-        var index = 0
-        while index < arguments.count {
-            if arguments[index] == "--db", index + 1 < arguments.count {
-                dbPath = arguments[index + 1]
+        do {
+            var index = 0
+            while index < arguments.count {
+                switch arguments[index] {
+                case "--db":
+                    dbPath = try CLIOptionValue.required(arguments, index: &index, option: "--db")
+                default:
+                    guard !arguments[index].hasPrefix("--") else {
+                        return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
+                    }
+                    positional.append(arguments[index])
+                }
                 index += 1
-            } else {
-                positional.append(arguments[index])
             }
-            index += 1
+        } catch {
+            return CLIDiagnostics.usage(error.message)
         }
 
         // Usage errors are settled before the library is opened.
         var showID: MeetingID?
         switch action {
         case "list":
-            break
+            guard positional.isEmpty else {
+                return CLIDiagnostics.usage("Usage: portavoz-cli meetings list [--db <path>]")
+            }
         case "show":
-            guard let raw = positional.first, let uuid = UUID(uuidString: raw) else {
+            guard positional.count == 1, let raw = positional.first, let uuid = UUID(uuidString: raw) else {
                 return CLIDiagnostics.usage("Usage: portavoz-cli meetings show <meeting-uuid> [--db <path>]")
             }
             showID = MeetingID(rawValue: uuid)

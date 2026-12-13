@@ -74,6 +74,9 @@ enum ExportCommand {
             guard let format = MeetingDocumentFormat(fileExtension: name) else {
                 throw CLIUsageError("error: unknown format \(name) (md|pdf|srt|vtt)")
             }
+            if !gist, format != .markdown, out == nil {
+                throw CLIUsageError("error: --format \(name) requires --out <path>")
+            }
             return Options(
                 meetingID: MeetingID(rawValue: uuid),
                 format: format,
@@ -125,6 +128,9 @@ enum ExportCommand {
             case .markdown(let markdown):
                 print(markdown)
             case .written(_, let bytes):
+                if let out, CLIFileAdapter.writesToStandardOutput(path: out) {
+                    break
+                }
                 if documentFormat == .pdf {
                     print("OK → \(out ?? "") (\(bytes / 1024) KB)")
                 } else {
@@ -219,7 +225,9 @@ enum SecretsCommand {
         readToken: () -> String?
     ) -> (value: String, fromArguments: Bool)? {
         if arguments.count > 1, arguments[1] != "-" {
-            return (arguments[1], true)
+            let value = arguments[1].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty else { return nil }
+            return (value, true)
         }
         guard let value = readToken()?.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty

@@ -16,20 +16,27 @@ enum IssuesCommand {
         var linearTeam: String?
         var dbPath: String?
 
-        static func parse(_ arguments: [String]) -> Self? {
+        static func parse(_ arguments: [String]) throws(CLIUsageError) -> Self {
             var options = Self()
             var index = 0
             while index < arguments.count {
                 let option = arguments[index]
-                guard options.accepts(option) else {
-                    CLIDiagnostics.write("Unknown option: \(option)")
-                    return nil
+                switch option {
+                case "--meeting":
+                    options.meetingRaw = try CLIOptionValue.required(arguments, index: &index, option: option)
+                case "--github":
+                    options.githubRepo = try CLIOptionValue.required(arguments, index: &index, option: option)
+                case "--linear-team":
+                    options.linearTeam = try CLIOptionValue.required(arguments, index: &index, option: option)
+                case "--db":
+                    options.dbPath = try CLIOptionValue.required(arguments, index: &index, option: option)
+                default:
+                    throw CLIUsageError("Unknown option: \(option)")
                 }
-                let value = arguments.indices.contains(index + 1)
-                    ? arguments[index + 1]
-                    : nil
-                options.set(value, for: option)
-                index += 2
+                index += 1
+            }
+            if options.githubRepo != nil, options.linearTeam != nil {
+                throw CLIUsageError("error: choose either --github or --linear-team, not both")
             }
             return options
         }
@@ -49,37 +56,18 @@ enum IssuesCommand {
             }
             return nil
         }
-
-        private func accepts(_ option: String) -> Bool {
-            switch option {
-            case "--meeting", "--github", "--linear-team", "--db":
-                true
-            default:
-                false
-            }
-        }
-
-        private mutating func set(_ value: String?, for option: String) {
-            switch option {
-            case "--meeting":
-                meetingRaw = value
-            case "--github":
-                githubRepo = value
-            case "--linear-team":
-                linearTeam = value
-            case "--db":
-                dbPath = value
-            default:
-                break
-            }
-        }
     }
 
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
     ) async -> Int32 {
-        guard let options = Options.parse(arguments) else { return CLIExitStatus.usage }
+        let options: Options
+        do {
+            options = try Options.parse(arguments)
+        } catch {
+            return CLIDiagnostics.usage(error.message)
+        }
         guard let meetingID = options.meetingID,
               let destination = options.destination
         else {

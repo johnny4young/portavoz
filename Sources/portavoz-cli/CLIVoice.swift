@@ -21,19 +21,22 @@ enum VoiceCommand {
 
         var file: String?
         var modelsDir: String?
-        var index = 0
-        while index < arguments.count {
-            switch arguments[index] {
-            case "--file":
+        do {
+            var index = 0
+            while index < arguments.count {
+                switch arguments[index] {
+                case "--file":
+                    file = try CLIOptionValue.required(arguments, index: &index, option: "--file")
+                case "--models-dir":
+                    modelsDir = try CLIOptionValue.required(
+                        arguments, index: &index, option: "--models-dir")
+                default:
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
+                }
                 index += 1
-                if index < arguments.count { file = arguments[index] }
-            case "--models-dir":
-                index += 1
-                if index < arguments.count { modelsDir = arguments[index] }
-            default:
-                return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
             }
-            index += 1
+        } catch {
+            return CLIDiagnostics.usage(error.message)
         }
 
         let workflow = platform.voiceIdentity(modelsDirectory: modelsDir)

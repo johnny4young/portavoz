@@ -205,6 +205,38 @@ final class SpeakerAttributorTests: XCTestCase {
         XCTAssertEqual(voiceC?.endTime, 5)
     }
 
+    func testDoublyNestedTurnsKeepEveryInnerVoice() {
+        let source = segment(
+            "uno dos tres cuatro cinco seis siete ocho nueve diez",
+            channel: .system, from: 0, to: 10)
+        let nested = [
+            SpeakerTurn(voiceLabel: "A", startTime: 0, endTime: 10),
+            SpeakerTurn(voiceLabel: "B", startTime: 2, endTime: 8),
+            SpeakerTurn(voiceLabel: "C", startTime: 4, endTime: 6),
+        ]
+
+        let nestedPieces = SpeakerAttributor.slice(source, across: nested)
+
+        assertPiecesTile(nestedPieces, segment: source, turns: nested)
+        XCTAssertEqual(nestedPieces.map(\.voiceLabel), ["A", "B", "C", "B", "A"])
+        let voiceC = nestedPieces.first { $0.voiceLabel == "C" }
+        XCTAssertEqual(voiceC?.startTime, 4)
+        XCTAssertEqual(voiceC?.endTime, 6)
+
+        let spanning = [
+            SpeakerTurn(voiceLabel: "A", startTime: 0, endTime: 10),
+            SpeakerTurn(voiceLabel: "B", startTime: 2, endTime: 8),
+            SpeakerTurn(voiceLabel: "C", startTime: 4, endTime: 9),
+        ]
+
+        let spanningPieces = SpeakerAttributor.slice(source, across: spanning)
+
+        assertPiecesTile(spanningPieces, segment: source, turns: spanning)
+        XCTAssertEqual(spanningPieces.map(\.voiceLabel), ["A", "B", "C", "A"])
+        XCTAssertEqual(spanningPieces[2].startTime, 6)
+        XCTAssertEqual(spanningPieces[2].endTime, 9)
+    }
+
     /// Any set of turns yields ordered, non-overlapping pieces that cover the
     /// segment and deal every word exactly once.
     func testSlicePiecesTileTheSegmentForGeneratedTurns() {

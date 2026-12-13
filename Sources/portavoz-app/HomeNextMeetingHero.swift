@@ -65,6 +65,7 @@ struct CountdownSchedule: TimelineSchedule {
 /// The next meeting as the page hero: when it starts, a large countdown,
 /// who is invited, how it runs, and the two things to do about it.
 struct HomeNextMeetingHero: View {
+    @Environment(\.locale) private var locale
     let event: UpcomingEvent
     /// Invitees with you last, in the day's hues when known.
     let cast: VoiceCast
@@ -88,7 +89,7 @@ struct HomeNextMeetingHero: View {
                     lead: L10n.text("Next meeting"),
                     detail: L10n.format(
                         "Tomorrow · %@",
-                        Self.startTime(event.startDate, locale: AppLanguage.current.locale)))
+                        Self.startTime(event.startDate, locale: locale)))
             }
             Text(event.title)
                 .pvDisplay(.title)
@@ -235,6 +236,7 @@ struct HomeHeroKicker: View {
 /// Only this view re-renders every second. Digits sit in equal cells, so the
 /// numeral keeps its width while it counts and nothing around it moves.
 struct HomeCountdown: View {
+    @Environment(\.locale) private var locale
     let start: Date
     var compact = false
 
@@ -242,7 +244,6 @@ struct HomeCountdown: View {
     private var trailStyle: PVDisplayStyle { compact ? .countdownTrailCompact : .countdownTrail }
 
     var body: some View {
-        let locale = AppLanguage.current.locale
         // The numeral's side bearing and line gap, trimmed in proportion to its size.
         let trim = leadStyle.size / PVDisplayStyle.countdown.size
         TimelineView(CountdownSchedule(start: start)) { context in
@@ -261,7 +262,7 @@ struct HomeCountdown: View {
     }
 
     private var startTime: String {
-        HomeNextMeetingHero.startTime(start, locale: AppLanguage.current.locale)
+        HomeNextMeetingHero.startTime(start, locale: locale)
     }
 
     private func kicker(_ countdown: NextMeetingCountdown) -> some View {

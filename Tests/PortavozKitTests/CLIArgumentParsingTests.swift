@@ -57,8 +57,16 @@ final class CLIArgumentParsingTests: XCTestCase {
             XCTAssertThrowsError(try ExportCommand.Options.parse(meeting + [option]), option) { error in
                 XCTAssertEqual(error as? CLIUsageError, CLIUsageError("error: \(option) needs a value"))
             }
+            XCTAssertThrowsError(try ExportCommand.Options.parse(meeting + [option, ""]), option) { error in
+                XCTAssertEqual(error as? CLIUsageError, CLIUsageError("error: \(option) needs a value"))
+            }
         }
         XCTAssertThrowsError(try ExportCommand.Options.parse(["--meeting"]))
+        for format in ["pdf", "srt", "vtt"] {
+            XCTAssertThrowsError(
+                try ExportCommand.Options.parse(meeting + ["--format", format]),
+                format)
+        }
     }
 
     func testModelsVerifyFailsWhenArtifactsAreMissing() async throws {
@@ -159,6 +167,41 @@ final class CLIArgumentParsingTests: XCTestCase {
         XCTAssertEqual(status.st_mode & S_IFMT, S_IFIFO)
     }
 
+    func testExportToAClosedPipeReturnsBrokenPipeInsteadOfTerminating() async throws {
+        var descriptors: [Int32] = [0, 0]
+        XCTAssertEqual(pipe(&descriptors), 0)
+        close(descriptors[0])
+        defer { close(descriptors[1]) }
+
+        do {
+            try await CLIFileAdapter().write(
+                Data("broken pipe".utf8),
+                to: URL(fileURLWithPath: "/dev/fd/\(descriptors[1])"))
+            XCTFail("writing to a closed pipe must throw EPIPE")
+        } catch let error as NSError {
+            let underlying = (error.userInfo[NSUnderlyingErrorKey] as? NSError) ?? error
+            XCTAssertEqual(underlying.domain, NSPOSIXErrorDomain)
+            XCTAssertEqual(underlying.code, Int(EPIPE))
+        }
+    }
+
+    func testDiagnosticsWriteIgnoresABrokenStderrPipe() {
+        var descriptors: [Int32] = [0, 0]
+        XCTAssertEqual(pipe(&descriptors), 0)
+        close(descriptors[0])
+        _ = fcntl(descriptors[1], F_SETNOSIGPIPE, 1)
+        let savedErr = dup(STDERR_FILENO)
+        XCTAssertGreaterThanOrEqual(savedErr, 0)
+        dup2(descriptors[1], STDERR_FILENO)
+        defer {
+            dup2(savedErr, STDERR_FILENO)
+            close(savedErr)
+            close(descriptors[1])
+        }
+
+        CLIDiagnostics.write("broken stderr")
+    }
+
     func testSecretsReadTheTokenFromStdinUnlessGivenOnTheCommandLine() {
         let piped = SecretsCommand.token(from: ["set-github-token"]) { "  ghp_example \n" }
         XCTAssertEqual(piped?.value, "ghp_example")
@@ -175,5 +218,7 @@ final class CLIArgumentParsingTests: XCTestCase {
         }
         XCTAssertEqual(positional?.value, "ghp_argv")
         XCTAssertEqual(positional?.fromArguments, true)
+        XCTAssertNil(SecretsCommand.token(from: ["set-github-token", ""]) { nil })
+        XCTAssertNil(SecretsCommand.token(from: ["set-github-token", "   \n"]) { nil })
     }
 }

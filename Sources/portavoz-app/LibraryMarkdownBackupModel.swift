@@ -64,10 +64,13 @@ final class LibraryMarkdownBackupModel {
     }
 
     /// A recovery that failed without terminating would otherwise keep Export
-    /// disabled until the next capture stops; reopening the Data pane retries it.
+    /// disabled until the next capture stops; reopening the Data pane retries it
+    /// in an unstructured task so closing Settings cannot cancel recovery.
     func retryFailedLaunchRecovery() async {
         guard hasPendingLaunchRecovery, case .failed = phase else { return }
-        await continueLaunchRecovery()
+        await Task { @MainActor [weak self] in
+            await self?.continueLaunchRecovery()
+        }.value
     }
 
     func export(to directory: URL) async {

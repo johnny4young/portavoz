@@ -16,7 +16,8 @@ enum CLISupport {
 
     /// The app does this for its own claims; nothing else would for the CLI's.
     static func collectUnusedModels(arguments: [String]) async {
-        try? await collectionStore(arguments: arguments).collectUnused(keeping: ModelCatalog.all)
+        guard let store = collectionStoreIfValid(arguments: arguments) else { return }
+        try? await store.collectUnused(keeping: ModelCatalog.all)
     }
 
     /// Collection runs only where models load, so library, export, secrets
@@ -33,8 +34,18 @@ enum CLISupport {
 
     /// A run pointed at its own folder must leave the shared store alone.
     static func collectionStore(arguments: [String]) -> ModelStore {
-        let flag = arguments.firstIndex(of: "--models-dir")
-        let path = flag.flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+        collectionStoreIfValid(arguments: arguments) ?? modelStore(fromModelsDir: nil)
+    }
+
+    /// Returns `nil` when `--models-dir` is malformed so pre-parse cleanup
+    /// never touches the user's shared library before the parser rejects it.
+    static func collectionStoreIfValid(arguments: [String]) -> ModelStore? {
+        guard let flag = arguments.firstIndex(of: "--models-dir") else {
+            return modelStore(fromModelsDir: nil)
+        }
+        guard arguments.indices.contains(flag + 1) else { return nil }
+        let path = arguments[flag + 1]
+        guard !path.isEmpty, !path.hasPrefix("--") else { return nil }
         return modelStore(fromModelsDir: path)
     }
 
@@ -136,7 +147,7 @@ enum CLIDiagnostics {
     }
 
     static func write(_ message: String) {
-        FileHandle.standardError.write(Data((message + "\n").utf8))
+        try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
     }
 }
 
@@ -192,7 +203,13 @@ enum CLIOptionValue {
         option: String
     ) throws(CLIUsageError) -> String {
         do {
-            return try rawValue(arguments, index: &index, option: option)
+            let value = try rawValue(arguments, index: &index, option: option)
+            guard !value.isEmpty else {
+                throw CLIUsageError("error: \(option) needs a value")
+            }
+            return value
+        } catch let error as CLIUsageError {
+            throw error
         } catch {
             throw CLIUsageError("error: \(option) needs a value")
         }

@@ -17,6 +17,7 @@ final class MarkdownVaultAutoSyncModel {
     private let store: MeetingStore
     private let defaults: UserDefaults
     private let allowsAutomaticHostWrites: Bool
+    private let onPassStarted: (@MainActor () async -> Void)?
 
     var isEnabled: Bool {
         didSet {
@@ -46,11 +47,13 @@ final class MarkdownVaultAutoSyncModel {
     init(
         store: MeetingStore,
         defaults: UserDefaults = .standard,
-        usesTemporaryStore: Bool = false
+        usesTemporaryStore: Bool = false,
+        onPassStarted: (@MainActor () async -> Void)? = nil
     ) {
         self.store = store
         self.defaults = defaults
         self.allowsAutomaticHostWrites = !usesTemporaryStore
+        self.onPassStarted = onPassStarted
         if usesTemporaryStore {
             self.isEnabled = false
             self.folderPath = nil
@@ -119,6 +122,7 @@ final class MarkdownVaultAutoSyncModel {
         while true {
             pendingResync = false
             pendingResyncLimit = nil
+            await onPassStarted?()
             await runSingleSyncPass(folderURL: folderURL, limit: nextLimit)
             // The queued request decides: an automatic one needs auto-sync still on.
             guard pendingResync, let currentFolder = self.folderURL, isEnabled || pendingResyncLimit == nil else {
