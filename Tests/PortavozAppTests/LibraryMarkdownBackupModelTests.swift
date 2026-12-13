@@ -133,6 +133,7 @@ final class LibraryMarkdownBackupModelTests: XCTestCase {
 
         XCTAssertEqual(model.phase, .failed(.unexpected))
         XCTAssertEqual(client.calls, 0)
+        XCTAssertFalse(model.canStartExport)
     }
 
     func testTerminalLaunchFailureAllowsASeparateNewBackup() async {
@@ -151,6 +152,7 @@ final class LibraryMarkdownBackupModelTests: XCTestCase {
                 exportedFileNames: [],
                 failures: [])))
         XCTAssertEqual(client.calls, 1)
+        XCTAssertTrue(model.canStartExport)
     }
 }
 

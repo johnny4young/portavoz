@@ -23,7 +23,7 @@ struct BackupSection: View {
             } label: {
                 Label("Export all meetings (Markdown)…", systemImage: "externaldrive")
             }
-            .disabled(model.isRunning)
+            .disabled(!model.canStartExport)
             .accessibilityIdentifier("settings-export-all-button")
 
             progressView

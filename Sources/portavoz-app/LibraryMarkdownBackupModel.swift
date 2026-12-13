@@ -50,6 +50,11 @@ final class LibraryMarkdownBackupModel {
         return false
     }
 
+    /// The export button's gate: an unresolved launch recovery refuses a new backup.
+    var canStartExport: Bool {
+        !isRunning && !hasPendingLaunchRecovery
+    }
+
     func recoverAtLaunch() async {
         guard !didRecoverAtLaunch else { return }
         didRecoverAtLaunch = true
