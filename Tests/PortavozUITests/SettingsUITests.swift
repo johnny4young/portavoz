@@ -284,7 +284,7 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.control(withIdentifier: "settings-spotlight-level-picker").waitForExistenceFast(timeout: 5),
             "Data & privacy must offer the Spotlight indexing level picker")
-        attachScreenshot(of: app, named: "pr-spotlight-indexing-level")
+        attachScreenshot(of: app, named: "pr-app-spotlight-privacy")
 
         openCategory(
             "settings-category-data",
