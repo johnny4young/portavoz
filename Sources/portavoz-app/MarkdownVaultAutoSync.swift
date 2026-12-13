@@ -100,10 +100,16 @@ final class MarkdownVaultAutoSyncModel {
 
     private func syncMeetings(folderURL: URL, limit: Int?) async {
         if isSyncing {
+            // `nil` means a caller asked for the whole library; the first
+            // queued request sets the limit and later ones widen it.
+            if pendingResync {
+                pendingResyncLimit = pendingResyncLimit.flatMap { pending in
+                    limit.map { max(pending, $0) }
+                }
+            } else {
+                pendingResyncLimit = limit
+            }
             pendingResync = true
-            pendingResyncLimit = (pendingResyncLimit == nil || limit == nil)
-                ? nil
-                : max(pendingResyncLimit ?? 0, limit ?? 0)
             return
         }
         isSyncing = true
