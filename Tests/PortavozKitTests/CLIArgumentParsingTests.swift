@@ -96,25 +96,41 @@ final class CLIArgumentParsingTests: XCTestCase {
         XCTAssertEqual(mode, 0o600)
     }
 
-    func testExportThroughASymlinkUpdatesTheDestinationAndKeepsTheLink() async throws {
+    /// Following a planted link would redirect meeting content onto another
+    /// file, so the link itself is replaced, as an atomic `Data.write` does.
+    func testExportOverASymlinkReplacesTheLinkAndLeavesItsDestination() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("portavoz-cli-link-\(UUID().uuidString)", isDirectory: true)
-        let vault = directory.appendingPathComponent("vault", isDirectory: true)
-        try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
+        let elsewhere = directory.appendingPathComponent("elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let destination = vault.appendingPathComponent("note.md")
-        try Data("previous export".utf8).write(to: destination)
+        let destination = elsewhere.appendingPathComponent("note.md")
+        try Data("untouched".utf8).write(to: destination)
         let link = directory.appendingPathComponent("note.md")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: destination)
 
         try await CLIFileAdapter().write(Data("new export".utf8), to: link)
 
-        XCTAssertEqual(
-            try FileManager.default.destinationOfSymbolicLink(atPath: link.path), destination.path)
-        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "new export")
-        let mode = try FileManager.default.attributesOfItem(
-            atPath: destination.path)[.posixPermissions] as? Int
-        XCTAssertEqual(mode, 0o600)
+        let attributes = try FileManager.default.attributesOfItem(atPath: link.path)
+        XCTAssertEqual(attributes[.type] as? FileAttributeType, .typeRegular)
+        XCTAssertEqual(attributes[.posixPermissions] as? Int, 0o600)
+        XCTAssertEqual(try String(contentsOf: link, encoding: .utf8), "new export")
+        XCTAssertEqual(try String(contentsOf: destination, encoding: .utf8), "untouched")
+    }
+
+    func testExportToADirectoryFailsWithoutWriting() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-cli-dir-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        do {
+            try await CLIFileAdapter().write(Data("export".utf8), to: directory)
+            XCTFail("a directory is not an export target")
+        } catch let error as CLIProductAdapterError {
+            XCTAssertTrue(error.localizedDescription.contains(directory.lastPathComponent))
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [])
     }
 
     func testExportToACharacterDeviceWritesInPlace() async throws {

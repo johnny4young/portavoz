@@ -34,25 +34,47 @@ struct CLIFileAdapter: ApplicationInputFileAccess, ApplicationOutputFileWriting 
     }
 
     /// Exports are meeting content: written owner-only to a sibling temp file
-    /// and renamed over the target, so a failed write keeps the previous file.
-    /// A symlink is followed so the link survives; a device or FIFO such as
-    /// `/dev/stdout` cannot be renamed over and is written in place.
+    /// renamed over the path as given, so a symlink there is replaced, never
+    /// followed. Only `/dev` paths, FIFOs and character devices are streamed.
     func write(_ data: Data, to url: URL) async throws {
         try await Task.detached(priority: .utility) {
-            let target = url.resolvingSymlinksInPath()
+            if url.standardizedFileURL.path.hasPrefix("/dev/") {
+                // Root-owned; /dev/stdout and /dev/fd/N resolve inside it.
+                try Self.stream(data, to: url, flags: O_WRONLY, accepting: [S_IFIFO, S_IFCHR, S_IFREG])
+                return
+            }
             var status = stat()
-            if lstat(target.path, &status) == 0, status.st_mode & S_IFMT != S_IFREG {
-                try Self.writeInPlace(data, to: target)
-            } else {
-                try Self.replaceAtomically(data, at: target)
+            guard lstat(url.path, &status) == 0 else {
+                guard errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                try Self.replaceAtomically(data, at: url)
+                return
+            }
+            switch status.st_mode & S_IFMT {
+            case S_IFREG, S_IFLNK:
+                try Self.replaceAtomically(data, at: url)
+            case S_IFIFO, S_IFCHR:
+                try Self.stream(data, to: url, flags: O_WRONLY | O_NOFOLLOW, accepting: [S_IFIFO, S_IFCHR])
+            default:
+                throw CLIProductAdapterError.unwritableOutput(url.path)
             }
         }.value
     }
 
-    private static func writeInPlace(_ data: Data, to url: URL) throws {
-        let descriptor = open(url.path, O_WRONLY)
+    /// Re-checks the opened descriptor so a swap after `lstat` cannot
+    /// redirect the write onto something else.
+    private static func stream(
+        _ data: Data,
+        to url: URL,
+        flags: Int32,
+        accepting types: Set<mode_t>
+    ) throws {
+        let descriptor = open(url.path, flags)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var status = stat()
+        guard fstat(descriptor, &status) == 0, types.contains(status.st_mode & S_IFMT) else {
+            throw CLIProductAdapterError.unwritableOutput(url.path)
+        }
         try handle.write(contentsOf: data)
         try handle.close()
     }
@@ -706,6 +728,7 @@ enum CLIProductAdapterError: Error, LocalizedError {
     case missingGitHubTokenSpanish
     case missingLinearTokenSpanish
     case unknownModel(String)
+    case unwritableOutput(String)
 
     var errorDescription: String? {
         switch self {
@@ -720,6 +743,8 @@ enum CLIProductAdapterError: Error, LocalizedError {
             "sin token de GitHub — `portavoz-cli secrets set-github-token <t>`"
         case .missingLinearTokenSpanish:
             "sin token de Linear — `portavoz-cli secrets set-linear-token <t>`"
+        case .unwritableOutput(let path):
+            "cannot write the export to \(path): it is not a file, FIFO or terminal"
         case .unknownModel(let id):
             "unknown model \(id)"
         }
