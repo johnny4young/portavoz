@@ -31,7 +31,11 @@ struct GitHubSection: View {
                 if hasStoredToken {
                     Button("Delete token", role: .destructive) {
                         Task {
-                            try? await services.secrets.delete(.gitHubToken)
+                            if let failure = await StoredSecretDeletion.delete(
+                                .gitHubToken, from: services.secrets) {
+                                tokenMessage = failure
+                                return
+                            }
                             hasStoredToken = false
                             tokenMessage = L10n.text("Token deleted.")
                         }

@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import IntelligenceKit
+import PortavozCore
 import SwiftUI
 
 /// External intelligence credentials stay behind the application secret
@@ -96,11 +97,31 @@ struct BYOKSettingsSection: View {
 
     private func deleteKey() {
         Task {
-            try? await secrets.delete(.byokAPIKey)
+            if let failure = await StoredSecretDeletion.delete(.byokAPIKey, from: secrets) {
+                message = failure
+                return
+            }
             hasStoredKey = false
             isEnabled = false
             message = L10n.text(
                 "Key deleted. Apuntador goes back to answering only on-device.")
+        }
+    }
+}
+
+/// Keychain deletion for Settings credential rows. A failed delete keeps the
+/// stored state so the row never claims a key is gone while it remains.
+enum StoredSecretDeletion {
+    /// Returns nil when the secret is gone, otherwise the message to show.
+    static func delete(
+        _ identifier: SecretIdentifier,
+        from secrets: ManageSecrets
+    ) async -> String? {
+        do {
+            try await secrets.delete(identifier)
+            return nil
+        } catch {
+            return error.localizedDescription
         }
     }
 }
