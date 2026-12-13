@@ -6,6 +6,7 @@ import XCTest
 import Testing
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 extension MeetingDetailModelTests {
     func testTranscriptPresentationPreservesBothApplicationReadingsAndLineage() async throws {
@@ -140,6 +141,37 @@ extension MeetingDetailModelTests {
 
 @MainActor
 final class MeetingDetailModelTests: XCTestCase {
+    func testFirstContentTraceBeginsOnObserveAndClosesWhenContentNeverAppears() async {
+        let fixture = MeetingDetailModelFixture()
+        let recorder = ResourceWorkloadEventRecorder()
+        let telemetry = ResourceWorkloadTelemetry(receiver: recorder.receive)
+        // SwiftUI may build and drop models it never shows; those must not open spans.
+        _ = MeetingDetailModel(
+            meetingID: fixture.meeting.id,
+            client: MeetingDetailModelClientFake(updates: []),
+            workloadTelemetry: telemetry)
+        let model = MeetingDetailModel(
+            meetingID: fixture.meeting.id,
+            client: MeetingDetailModelClientFake(updates: []),
+            workloadTelemetry: telemetry)
+        XCTAssertTrue(recorder.events.isEmpty)
+
+        await model.observe()
+        await model.observe()
+        model.abandonFirstContent()
+
+        let started = recorder.events.compactMap { event -> ResourceWorkloadSpan? in
+            guard case .started(let span) = event else { return nil }
+            return span
+        }
+        let finished = recorder.events.compactMap { event -> ResourceWorkloadOutcome? in
+            guard case .finished(let span, let outcome) = event, started.contains(span) else { return nil }
+            return outcome
+        }
+        XCTAssertEqual(started.count, 1)
+        XCTAssertEqual(finished, [.cancelled])
+    }
+
     func testObservationPublishesOneCompleteReviewProjection() async throws {
         let fixture = MeetingDetailModelFixture()
         let client = MeetingDetailModelClientFake(updates: fixture.updates)

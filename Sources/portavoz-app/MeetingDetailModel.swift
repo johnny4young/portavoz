@@ -50,7 +50,9 @@ final class MeetingDetailModel {
     let meetingID: MeetingID
 
     let client: any MeetingDetailModelClient
-    private let firstContentTrace: MeetingDetailFirstContentTrace
+    private let workloadTelemetry: ResourceWorkloadTelemetry
+    private var firstContentTrace: MeetingDetailFirstContentTrace?
+    private var didBeginFirstContentTrace = false
     private var reviewAccumulator = MeetingDetailReviewAccumulator()
     private var metadataSuggestionState = MeetingDetailMetadataSuggestionState()
     private var playbackDirectoryAttempt: String?
@@ -64,14 +66,18 @@ final class MeetingDetailModel {
     ) {
         self.meetingID = meetingID
         self.client = client
-        firstContentTrace = MeetingDetailFirstContentTrace(
-            workloadTelemetry: workloadTelemetry)
+        self.workloadTelemetry = workloadTelemetry
     }
 
     /// Ends the content-free navigation interval when SwiftUI mounts the
     /// first real Meeting Detail projection. Repeated appearances are ignored.
     func firstContentDidAppear() {
-        firstContentTrace.finish()
+        firstContentTrace?.finish()
+    }
+
+    /// Leaving before any content appeared closes the interval as cancelled.
+    func abandonFirstContent() {
+        firstContentTrace?.finish(outcome: .cancelled)
     }
 
     /// Any explicit summary regeneration supersedes the optional recipe chip.
@@ -91,6 +97,12 @@ final class MeetingDetailModel {
 
     func recordLastActionError(_ error: String?) { state.lastActionError = error }
 
+    /// Leaving the detail closes an unfinished first-content interval and playback.
+    func didDisappear() {
+        abandonFirstContent()
+        invalidatePlayback()
+    }
+
     /// The route owns the AVFoundation observer lifetime. Leaving the detail
     /// invalidates the application playback facade and allows a clean reload
     /// if this route instance appears again.
@@ -102,6 +114,12 @@ final class MeetingDetailModel {
     }
 
     func observe() async {
+        // Begun here, not in init: SwiftUI builds and drops route models it
+        // never shows, and those must not leave open spans behind.
+        if !didBeginFirstContentTrace {
+            didBeginFirstContentTrace = true
+            firstContentTrace = MeetingDetailFirstContentTrace(workloadTelemetry: workloadTelemetry)
+        }
         let currentID = reviewAccumulator.beginObservation()
         state.phase = .loading
 
