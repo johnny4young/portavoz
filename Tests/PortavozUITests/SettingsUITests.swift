@@ -562,7 +562,17 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(consentApp.control(withIdentifier: "settings-remembered-voices-auto-name").exists)
         XCTAssertTrue(consentApp.staticTexts["settings-remembered-voice-unconsented-Ana"].exists)
         XCTAssertTrue(consentApp.buttons["settings-remembered-voice-confirm-Ana"].exists)
-        XCTAssertTrue(consentApp.staticTexts["settings-remembered-voice-expiring-Carlos"].exists)
+        let expiringLabel = consentApp.staticTexts["settings-remembered-voice-expiring-Carlos"]
+        XCTAssertTrue(expiringLabel.exists)
+        let settingsWindow = consentApp.windows.containing(
+            .any, identifier: "settings-category-list"
+        ).firstMatch
+        let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        XCTAssertTrue(
+            expiringLabel.revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "remembered voices consent controls must be scrolled into view before capturing UI evidence")
         attachScreenshot(of: consentApp, named: "pr-consent-remembered-voices")
     }
 

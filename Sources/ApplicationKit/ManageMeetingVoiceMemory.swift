@@ -59,12 +59,8 @@ public enum ManageMeetingVoiceMemoryAction: Sendable {
     case suggestions(meetingID: MeetingID)
     case mergeSuggestions(meetingID: MeetingID)
     case canRemember(name: String)
-    case remember(
-        meetingID: MeetingID,
-        speakerID: SpeakerID,
-        consentedAt: Date? = nil,
-        consentNote: String? = nil,
-        expiresAt: Date? = nil)
+    case remember(meetingID: MeetingID, speakerID: SpeakerID,
+                  consentedAt: Date? = nil, consentNote: String? = nil, expiresAt: Date? = nil)
 }
 
 public struct ManageMeetingVoiceMemoryRequest: Sendable {
