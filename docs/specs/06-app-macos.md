@@ -239,6 +239,8 @@ Meeting Detail supports review-first issue creation for both GitHub and Linear
 Markdown vault sync (`MarkdownVaultAutoSyncModel`) for Obsidian/Logseq folders.
 A note that uses CRLF line endings keeps them byte-for-byte, so an unchanged
 meeting merges to the same bytes and the note is not rewritten.
+An automatic sync requested while a pass is running keeps its recent-meetings
+limit, so it never turns into a full-library export.
 
 The database-unavailable view is one bilingual, keyboard-accessible SwiftUI
 surface available on every supported macOS version. Its stable
@@ -1658,7 +1660,9 @@ scheduling a permanent MainActor poll. The live routing policy examines the
 newest 60 rows and sends at most eight chronological rows per framework call.
 Successful calls drain the next bounded batch immediately, while actual
 preparation and execution errors retain bounded retry backoff. Pair fencing and
-source-revision checks reject obsolete responses. Every controller mutation
+source-revision checks reject obsolete responses; an answer dropped because the
+open caption grew or disappeared is settled, not a failure, so it never shows
+the paused-after-an-error state or starts the backoff. Every controller mutation
 also rejects a cancelled caller, including a late framework callback after
 same-pair reselection. Preparation failure revokes consent only from an active
 caller for the current pair; a cancelled task cannot clear a newer approval.
@@ -2071,7 +2075,9 @@ serializes manual lifecycle work, preserves explicit actions FIFO while an
 operation is suspended (including draining past actions made inapplicable by an
 earlier Pause), and coalesces content-free StorageKit journal,
 `CKAccountChanged`, retry-clock, and silent-push wakeups into the same bounded
-cycle. It registers for remote notifications only while sync is enabled.
+cycle. A journal observation that ends or fails reopens after a wait that
+doubles from 1 s up to 64 s, never immediately. It registers for remote
+notifications only while sync is enabled.
 Temporary-store/XCUITest composition injects a deterministic in-memory client,
 never probes the host signature/account/APNs/transport root, and exercises the
 same bilingual Settings states and actions.
@@ -4155,8 +4161,10 @@ baseline. An optional `-scale-auto-summary-update` writes summary revision 2
 after three seconds through the normal scoped Store observation.
 
 `MeetingDetailModel` starts the content-free `Meeting Detail First Content`
-`OSSignposter` interval at model creation; the loaded view ends it once on its
-first appearance. The signpost contains no meeting identity, title, transcript,
+`OSSignposter` interval on the detail's first observation, not at model
+creation, because SwiftUI may build and drop models it never shows; the loaded
+view ends it once on its first appearance, and leaving before content appears
+closes it as cancelled. The signpost contains no meeting identity, title, transcript,
 speaker, path, or generated text. `scripts/run-detail-ui-baseline.sh` refuses
 the notarized `/Applications/Portavoz.app`, launches only Portavoz Dev with the
 disposable fixture, and records Logging plus SwiftUI/Time Profiler/Hangs. The

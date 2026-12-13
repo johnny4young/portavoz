@@ -16836,6 +16836,16 @@
         }
       }
     },
+    "The command-line tool could not be removed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo quitar la herramienta de línea de comandos."
+          }
+        }
+      }
+    },
     "The Gist preview could not be verified. Review a fresh proposal.": {
       "localizations": {
         "es": {

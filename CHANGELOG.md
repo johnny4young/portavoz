@@ -123,6 +123,21 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 12, 2026
+
+- **🛟 Recordings keep what they captured** — when a transcript can't be rebuilt after you stop, the live captions and notes you already had stay with the meeting; the raw recording is deleted only once its compressed copy has the same length; and a preserved recording is no longer flagged again at every launch.
+- **🌐 Live translation stays on** — a caption that keeps growing no longer pauses translation with an error.
+- **📞 The call banner comes back** — a banner hidden for a moment no longer goes quiet for the rest of the call.
+- **🗣️ Truer speakers** — a short reply inside someone else's turn gets its own line, cancelling Re-transcribe no longer saves "no speakers", and the waveform lines up both sides of the call on one timeline.
+- **🧠 Snappier local answers** — built-in models stop Ask, follow-up and Apuntador answers at each feature's length, and "Downloading…" no longer reappears after a model is ready.
+- **📊 Insights that match the meeting** — Insights reads the same newest summary as the meeting page, and voice balance counts each person once per meeting.
+- **📥 Imports with the right dates** — a "by Friday" in an imported recording resolves against the day it was recorded, not the day you imported it.
+- **📁 Lighter folder sync** — automatic Markdown-folder sync no longer re-exports the whole library, leaves unchanged notes alone, and keeps Windows line endings.
+- **🔑 Honest failures** — a key the Keychain refuses to delete is reported instead of shown as removed, Export all meetings is disabled while a backup recovery is unresolved, and a failed Remove of the command-line tool says so.
+- **🇪🇸 More of the app in Spanish** — five leftover English phrases are translated, the next meeting's time on Today follows the app language, and new custom summary structures start with section names in your language.
+- **⌨️ A CLI scripts can rely on** — `portavoz-cli` exits 64 on a usage mistake and 1 on a failure with the reason on stderr, answers `--help`, reads tracker tokens from stdin, writes exports atomically and owner-only, and `meetings show` prints the names you gave each voice.
+- **🔗 Sturdier links and sources** — GitHub issue links match whatever casing the repository uses, and Web sources in Ask decode symbols and accents correctly.
+
 ## December 11, 2026
 
 - **🧊 No more frozen meeting page** — scrolling down to the transcript, or opening a meeting from an Ask citation, no longer leaves the window stuck on a meeting whose lines carry notes or decisions.
