@@ -27,6 +27,7 @@ struct MenuBarSection: View {
     var body: some View {
         Section("Menu bar") {
             Toggle("Show Portavoz in the menu bar", isOn: $menuBarEnabled)
+                .accessibilityIdentifier("settings-menu-bar")
             Text(
                 // One-line UI help text.
                 "Recording state at a glance and one-click start/stop — Portavoz keeps working with the window closed."

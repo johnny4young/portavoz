@@ -254,6 +254,7 @@ struct SettingsAgendaSection: View {
                 Text("5 minutes before").tag(5)
                 Text("10 minutes before").tag(10)
             }
+            .accessibilityIdentifier("settings-meeting-reminder")
             Text(
                 // One-line UI help text.
                 // swiftlint:disable:next line_length
