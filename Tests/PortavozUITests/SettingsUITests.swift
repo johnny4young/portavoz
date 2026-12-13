@@ -563,7 +563,7 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(consentApp.staticTexts["settings-remembered-voice-unconsented-Ana"].exists)
         XCTAssertTrue(consentApp.buttons["settings-remembered-voice-confirm-Ana"].exists)
         XCTAssertTrue(consentApp.staticTexts["settings-remembered-voice-expiring-Carlos"].exists)
-        attachScreenshot(of: consentApp, named: "pr-remembered-voices-consent")
+        attachScreenshot(of: consentApp, named: "pr-consent-remembered-voices")
     }
 
     @MainActor
