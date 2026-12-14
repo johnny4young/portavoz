@@ -12,13 +12,15 @@ public enum RecordingCaptureHealthEvent: Equatable, Sendable {
     )
     case recovered(channel: AudioChannel, outageSeconds: TimeInterval)
     case streamFailed(channel: AudioChannel)
+    case diskFull(channel: AudioChannel)
 
     public var channel: AudioChannel {
         switch self {
         case .stalled(let channel, _),
              .recoveryRequested(let channel, _, _),
              .recovered(let channel, _),
-             .streamFailed(let channel):
+             .streamFailed(let channel),
+             .diskFull(let channel):
             channel
         }
     }
