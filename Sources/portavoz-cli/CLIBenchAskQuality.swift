@@ -8,16 +8,22 @@ import StorageKit
 /// does not run a generative answer model; answer quality stays explicitly
 /// unevaluated until a separate, versioned judge supplies that evidence.
 enum BenchAskQualityCommand {
-    static func run(_ arguments: [String], attribution: Bool = false) async {
+    static func run(_ arguments: [String], attribution: Bool = false) async -> Int32 {
+        let command = attribution ? "bench-ask-attribution" : "bench-ask-quality"
+        let options: AskQualityBenchmarkOptions
         do {
-            let options = try AskQualityBenchmarkOptions(arguments: arguments)
+            options = try AskQualityBenchmarkOptions(arguments: arguments)
+        } catch {
+            return CLIDiagnostics.usage("\(command) error: \(error.localizedDescription)")
+        }
+        do {
             let fixture = try AskQualityFixture.load(from: options.fixture)
             if attribution {
                 let document = try await AskQualityAttributionBenchmark.run(
                     fixture: fixture, options: options)
                 try CLIPrivateJSONWriter.write(document, to: options.output)
                 print("Ask stage attribution: \(options.output.path)")
-                return
+                return CLIExitStatus.success
             }
             let observations = try await AskQualityProductionBenchmark.run(
                 fixture: fixture,
@@ -29,15 +35,27 @@ enum BenchAskQualityCommand {
                 observations,
                 to: options.output)
             print("Ask quality observations: \(options.output.path)")
+            return CLIExitStatus.success
+        } catch AskQualityAttributionError.downloadsForbidden {
+            return CLIDiagnostics.usage(
+                "\(command) error: \(AskQualityAttributionError.downloadsForbidden.localizedDescription)")
+        } catch let error as AskQualityBenchmarkError where isInputError(error) {
+            return CLIDiagnostics.input("\(command) error: \(error.localizedDescription)")
         } catch {
-            let command = attribution ? "bench-ask-attribution" : "bench-ask-quality"
             // Attribution never exports arbitrary provider/storage error payloads.
             let detail = attribution
                 ? (error as? AskQualityAttributionError)?.localizedDescription ?? "diagnostic failed"
                 : error.localizedDescription
-            FileHandle.standardError.write(
-                Data("\(command) error: \(detail)\n".utf8))
-            Foundation.exit(64)
+            return CLIDiagnostics.failure("\(command) error: \(detail)")
+        }
+    }
+
+    private static func isInputError(_ error: AskQualityBenchmarkError) -> Bool {
+        switch error {
+        case .invalidFixture, .invalidTimestamp:
+            return true
+        default:
+            return false
         }
     }
 }

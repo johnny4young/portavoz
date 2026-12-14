@@ -38,11 +38,8 @@ enum McpCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
-        let status = await execute(arguments, platform: platform)
-        if status != 0 {
-            Foundation.exit(status)
-        }
+    ) async -> Int32 {
+        await execute(arguments, platform: platform)
     }
 
     static func execute(
@@ -53,8 +50,7 @@ enum McpCommand {
         do {
             dbPath = try parseDatabasePath(arguments)
         } catch {
-            try? FileHandle.standardError.write(contentsOf: Data("error: \(error.localizedDescription)\n".utf8))
-            return 64
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         }
 
         let application: CLIComposition
@@ -64,8 +60,7 @@ enum McpCommand {
                 platform: platform,
                 readOnly: true)
         } catch {
-            try? FileHandle.standardError.write(contentsOf: Data("error: \(error.localizedDescription)\n".utf8))
-            return 1
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
 
         let server = MCPServer(

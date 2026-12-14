@@ -56,7 +56,9 @@ enum ModelsCommand {
                     }
                 }
                 // Scripts chain on the status, so a damaged store must not exit 0.
-                guard reports.allSatisfy(\.isComplete) else { return CLIExitStatus.failure }
+                guard reports.allSatisfy(\.isComplete) else {
+                    return CLIDiagnostics.failure("error: model store verification failed")
+                }
             } catch {
                 return CLIDiagnostics.failure("error: \(error.localizedDescription)")
             }

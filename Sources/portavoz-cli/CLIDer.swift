@@ -57,12 +57,15 @@ enum DerCommand {
             return CLIDiagnostics.usage(
                 "Usage: portavoz-cli der --file <wav> --reference <rttm> [--threshold t] [--collar s]")
         }
+        if let inputStatus = validateInputs(file: file, reference: reference) {
+            return inputStatus
+        }
 
         do {
             let referenceTurns = DiarizationEvaluation.parseRTTM(
                 try String(contentsOfFile: reference, encoding: .utf8))
             guard !referenceTurns.isEmpty else {
-                return CLIDiagnostics.failure("error: no SPEAKER records in \(reference)")
+                return CLIDiagnostics.input("error: no SPEAKER records in \(reference)")
             }
 
             let store = CLISupport.modelStore(fromModelsDir: modelsDir)
@@ -89,5 +92,15 @@ enum DerCommand {
         } catch {
             return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
+    }
+
+    private static func validateInputs(file: String, reference: String) -> Int32? {
+        guard CLISupport.isReadableRegularFile(atPath: file) else {
+            return CLIDiagnostics.input("error: cannot read audio file: \(file)")
+        }
+        guard CLISupport.isReadableRegularFile(atPath: reference) else {
+            return CLIDiagnostics.input("error: cannot read RTTM file: \(reference)")
+        }
+        return nil
     }
 }

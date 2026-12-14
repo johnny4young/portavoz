@@ -5,9 +5,15 @@ import PortavozCore
 import StorageKit
 
 enum BenchCommitmentLinkQualityCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
+        let options: CommitmentLinkQualityBenchmarkOptions
         do {
-            let options = try CommitmentLinkQualityBenchmarkOptions(arguments: arguments)
+            options = try CommitmentLinkQualityBenchmarkOptions(arguments: arguments)
+        } catch {
+            return CLIDiagnostics.usage(
+                "bench-commitment-link-quality error: \(error.localizedDescription)")
+        }
+        do {
             let fixture = try CommitmentLinkQualityFixture.load(from: options.fixture)
             let observations = try await CommitmentLinkQualityProductBenchmark.run(
                 fixture: fixture,
@@ -17,10 +23,13 @@ enum BenchCommitmentLinkQualityCommand {
                 observations,
                 to: options.output)
             print("Commitment-link observations: \(options.output.path)")
+            return CLIExitStatus.success
+        } catch CommitmentLinkQualityBenchmarkError.invalidFixture(let reason) {
+            return CLIDiagnostics.input(
+                "bench-commitment-link-quality error: invalid fixture: \(reason)")
         } catch {
-            FileHandle.standardError.write(
-                Data("bench-commitment-link-quality error: \(error.localizedDescription)\n".utf8))
-            Foundation.exit(64)
+            return CLIDiagnostics.failure(
+                "bench-commitment-link-quality error: \(error.localizedDescription)")
         }
     }
 }
@@ -29,10 +38,15 @@ enum BenchCommitmentLinkQualityCommand {
 /// This command is deliberately separate from the stable unscored observation
 /// schema: it cannot evaluate, approve, or serve a link suggestion.
 enum BenchCommitmentLinkSimilarityCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
+        let options: CommitmentLinkSimilarityBenchmarkOptions
         do {
-            let options = try CommitmentLinkSimilarityBenchmarkOptions(
-                arguments: arguments)
+            options = try CommitmentLinkSimilarityBenchmarkOptions(arguments: arguments)
+        } catch {
+            return CLIDiagnostics.usage(
+                "bench-commitment-link-similarity error: \(error.localizedDescription)")
+        }
+        do {
             let fixture = try CommitmentLinkQualityFixture.load(from: options.fixture)
             let observations = try await CommitmentLinkQualityProductBenchmark
                 .runSimilarity(
@@ -45,12 +59,13 @@ enum BenchCommitmentLinkSimilarityCommand {
                 observations,
                 to: options.output)
             print("Commitment-link similarity observations: \(options.output.path)")
+            return CLIExitStatus.success
+        } catch CommitmentLinkQualityBenchmarkError.invalidFixture(let reason) {
+            return CLIDiagnostics.input(
+                "bench-commitment-link-similarity error: invalid fixture: \(reason)")
         } catch {
-            FileHandle.standardError.write(
-                Data(
-                    "bench-commitment-link-similarity error: \(error.localizedDescription)\n"
-                        .utf8))
-            Foundation.exit(64)
+            return CLIDiagnostics.failure(
+                "bench-commitment-link-similarity error: \(error.localizedDescription)")
         }
     }
 }
@@ -60,10 +75,15 @@ enum BenchCommitmentLinkSimilarityCommand {
 /// receipt kind so private field evidence cannot be mistaken for the public
 /// synthetic authority.
 enum BenchPrivateLinkSimilarityCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
+        let options: CommitmentLinkSimilarityBenchmarkOptions
         do {
-            let options = try CommitmentLinkSimilarityBenchmarkOptions(
-                arguments: arguments)
+            options = try CommitmentLinkSimilarityBenchmarkOptions(arguments: arguments)
+        } catch {
+            return CLIDiagnostics.usage(
+                "bench-private-commitment-link-similarity error: \(error.localizedDescription)")
+        }
+        do {
             let fixture = try CommitmentLinkPrivateQualityFixture.load(
                 from: options.fixture)
             let observations = try await CommitmentLinkQualityProductBenchmark
@@ -77,12 +97,13 @@ enum BenchPrivateLinkSimilarityCommand {
                 observations,
                 to: options.output)
             print("Private commitment-link similarity observations: \(options.output.path)")
+            return CLIExitStatus.success
+        } catch CommitmentLinkQualityBenchmarkError.invalidFixture(let reason) {
+            return CLIDiagnostics.input(
+                "bench-private-commitment-link-similarity error: invalid fixture: \(reason)")
         } catch {
-            FileHandle.standardError.write(
-                Data(
-                    "bench-private-commitment-link-similarity error: \(error.localizedDescription)\n"
-                        .utf8))
-            Foundation.exit(64)
+            return CLIDiagnostics.failure(
+                "bench-private-commitment-link-similarity error: \(error.localizedDescription)")
         }
     }
 }
