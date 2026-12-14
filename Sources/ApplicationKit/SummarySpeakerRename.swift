@@ -66,7 +66,7 @@ public enum SummarySpeakerRename {
     }
 
     /// Finds occurrences of known multi-word names in prose regardless of case
-    /// or diacritics, whole or shortened ("Ana María" for "Ana María López").
+    /// or diacritics, whole or shortened ("Ana Lee" for "Ana Lee Smith").
     private static func protectedRanges(
         in text: String,
         of name: [String],
@@ -99,8 +99,8 @@ public enum SummarySpeakerRename {
                 }
             }
         }
-        // A neighbor from the same longer name is enough, if written as a name:
-        // "María del equipo" is not "María del Carmen".
+        // A neighbor from the same longer name is enough, if capitalized: a
+        // lowercase particle ("de", "van") is also an ordinary word.
         let otherKeys = Set(spared.joined()).subtracting(name)
         func isOtherPart(_ index: Int) -> Bool {
             guard let key = tokens[index].key, otherKeys.contains(key) else { return false }
