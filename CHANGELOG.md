@@ -125,7 +125,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 13, 2026
 
-- **🎧 Smarter per-app call capture** — Bluetooth and per-app recording now include idle helpers of your meeting apps, capture Safari calls via `com.apple.WebKit.GPU`, automatically pick up helpers that start after you hit Record, and offer a one-click switch to full system audio if the remote side stays silent.
+- **🎧 Calls you join after Record** — with Bluetooth headphones or Meeting apps mode, Portavoz now picks up a call that starts after you hit Record, Safari calls included, and offers one click to capture all system audio when it can't hear the others.
 - **💾 Disk-full protection while recording** — Portavoz checks free space on your recordings volume before and during capture, preserves already-written audio if the disk fills up, and shows a clear warning with shortcuts to Storage settings and your recordings folder instead of a generic capture error.
 - **🛡️ Database upgrade & downgrade safety** — Portavoz now refuses to write to a library created by a newer app version with a clear update notice, backs up your library into `pre-migration/` before applying schema upgrades, and keeps read-only `portavoz-cli` / MCP commands strictly read-only.
 - **🎙️ Safer Shortcuts recording handoff** — **Start recording** from Shortcuts and Siri now expires after 30 seconds if Portavoz hasn't finished opening, cancels when you trigger **Stop recording** or when the library cannot open, and reports its real status back in a dialog.

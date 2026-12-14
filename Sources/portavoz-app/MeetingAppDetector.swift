@@ -93,30 +93,14 @@ enum MeetingAppDetector {
         }
     }
 
-    /// Processes and names a per-app system tap should capture. When nothing
-    /// qualifies, `excludedProcessIDs` lists the chat apps left out, so the
-    /// global fallback tap can still leave them out.
+    /// Processes and names a per-app system tap should capture.
+    /// `excludedProcessIDs` lists the chat apps left out, so a global tap can
+    /// leave them out too.
     struct TapSelection: Equatable {
         let processIDs: [pid_t]
         let appNames: [String]
         let excludedProcessIDs: [pid_t]
-        /// Chat-app PIDs to exclude if the user switches a per-app tap to global capture mid-call.
-        let fallbackExcludedProcessIDs: [pid_t]
         let tappedBundleIDs: Set<String>
-
-        init(
-            processIDs: [pid_t],
-            appNames: [String],
-            excludedProcessIDs: [pid_t],
-            fallbackExcludedProcessIDs: [pid_t] = [],
-            tappedBundleIDs: Set<String> = []
-        ) {
-            self.processIDs = processIDs
-            self.appNames = appNames
-            self.excludedProcessIDs = excludedProcessIDs
-            self.fallbackExcludedProcessIDs = fallbackExcludedProcessIDs
-            self.tappedBundleIDs = tappedBundleIDs
-        }
     }
 
     /// Chooses what the per-app tap captures from one Core Audio snapshot.
@@ -124,7 +108,7 @@ enum MeetingAppDetector {
     /// messaging-first app only while any of its processes uses the
     /// microphone, so its notifications and voice notes stay out of "Them".
     /// Idle helpers of selected apps join at start so a call joined seconds
-    /// later is not missed; `com.apple.WebKit.GPU` joins Safari only while in a call.
+    /// later is not missed.
     static func tapSelection(
         running apps: [App],
         audioProcesses: [ActiveAudioProcess]
@@ -152,12 +136,6 @@ enum MeetingAppDetector {
             guard let canonical = canonicalBundleID(for: process.bundleID),
                   tappedIDs.contains(canonical)
             else { return nil }
-            let lowered = process.bundleID.lowercased()
-            if lowered == "com.apple.webkit.gpu" || lowered.hasPrefix("com.apple.webkit.gpu.") {
-                guard process.isRunningInput || process.isRunningOutput || inCall.contains(canonical) else {
-                    return nil
-                }
-            }
             return process.pid
         }
         let skippedIDs = Set(skipped.compactMap { catalogBundleID(for: $0.bundleID) })
@@ -167,57 +145,49 @@ enum MeetingAppDetector {
             else { return nil }
             return process.pid
         }
-        let excludedPIDs = Array(Set(skipped.map(\.pid) + skippedHelpers)).sorted()
-        let processIDs = Array(Set(tapped.map(\.pid) + helperPIDs)).sorted()
-        guard processIDs.isEmpty else {
-            return TapSelection(
-                processIDs: processIDs,
-                appNames: tapped.map(\.name),
-                excludedProcessIDs: [],
-                fallbackExcludedProcessIDs: excludedPIDs,
-                tappedBundleIDs: tappedIDs)
-        }
         return TapSelection(
-            processIDs: [],
-            appNames: [],
-            excludedProcessIDs: excludedPIDs,
-            fallbackExcludedProcessIDs: excludedPIDs,
-            tappedBundleIDs: [])
+            processIDs: Array(Set(tapped.map(\.pid) + helperPIDs)).sorted(),
+            appNames: tapped.map(\.name),
+            excludedProcessIDs: Array(Set(skipped.map(\.pid) + skippedHelpers)).sorted(),
+            tappedBundleIDs: tappedIDs)
     }
 
-    /// The system tap for a selection: per-app when anything qualifies (with
-    /// dynamic Core Audio discovery for helpers spawned mid-session),
-    /// otherwise global without the chat apps that were left out.
-    static func tapSource(for selection: TapSelection) -> ProcessTapSource {
+    /// The selection for the apps running right now.
+    static func currentTapSelection() async -> TapSelection {
+        let apps = running()
         let selfPID = ProcessInfo.processInfo.processIdentifier
-        let fallbackExcluded = Array(Set(selection.fallbackExcludedProcessIDs + [selfPID])).sorted()
+        let allowedBundleIDs = Set(apps.map(\.bundleID))
+        // Idle processes too: a silent chat helper must still be excluded from
+        // a global tap before it plays a notification.
+        let audioProcesses = await Task.detached {
+            AudioProcessCatalog.activeAudioProcesses(
+                excluding: selfPID,
+                matchingBundleIDs: allowedBundleIDs,
+                includingIdle: true)
+        }.value
+        return tapSelection(running: apps, audioProcesses: audioProcesses)
+    }
+
+    /// What a global tap leaves out: chat apps outside a call, and Portavoz.
+    static func globalExclusions(for selection: TapSelection) -> [pid_t] {
+        selection.excludedProcessIDs + [ProcessInfo.processInfo.processIdentifier]
+    }
+
+    /// The system tap for a selection: per-app when anything qualifies, with
+    /// later processes of the same apps joining it; otherwise global without
+    /// the chat apps that were left out.
+    static func tapSource(for selection: TapSelection) -> ProcessTapSource {
         guard !selection.processIDs.isEmpty else {
-            let globalExcluded = Array(Set(selection.excludedProcessIDs + [selfPID])).sorted()
-            return ProcessTapSource(globalExcludingProcessIDs: globalExcluded)
+            return ProcessTapSource(globalExcludingProcessIDs: globalExclusions(for: selection))
         }
+        let selfPID = ProcessInfo.processInfo.processIdentifier
         let watchedBundleIDs = selection.tappedBundleIDs
-        let discovery: (@Sendable () -> [pid_t])? = watchedBundleIDs.isEmpty ? nil : { @Sendable in
-            let processes = AudioProcessCatalog.activeAudioProcesses(
+        return ProcessTapSource(processIDs: selection.processIDs) {
+            AudioProcessCatalog.activeAudioProcesses(
                 excluding: selfPID,
                 matchingBundleIDs: watchedBundleIDs,
-                includingIdle: true)
-            let safariInCall = processes.contains {
-                $0.isRunningInput && canonicalBundleID(for: $0.bundleID) == "com.apple.Safari"
-            }
-            return processes.compactMap { process -> pid_t? in
-                let lowered = process.bundleID.lowercased()
-                if lowered == "com.apple.webkit.gpu" || lowered.hasPrefix("com.apple.webkit.gpu.") {
-                    guard process.isRunningInput || safariInCall else {
-                        return nil
-                    }
-                }
-                return process.pid
-            }
+                includingIdle: true).map(\.pid)
         }
-        return ProcessTapSource(
-            processIDs: selection.processIDs,
-            excludedProcessIDs: fallbackExcluded,
-            processDiscovery: discovery)
     }
 
     /// Passive Core Audio snapshot of meeting apps and browsers currently
@@ -239,12 +209,6 @@ enum MeetingAppDetector {
         var byCanonical: [String: ActiveCallSignal] = [:]
         for process in processes {
             guard let canonical = canonicalBundleID(for: process.bundleID) else { continue }
-            let loweredProcess = process.bundleID.lowercased()
-            let isWebKitGPU = loweredProcess == "com.apple.webkit.gpu"
-                || loweredProcess.hasPrefix("com.apple.webkit.gpu.")
-            if isWebKitGPU, runningNames[canonical.lowercased()] == nil {
-                continue
-            }
             let appName = runningNames[canonical.lowercased()]
                 ?? catalog[canonical]?.name
                 ?? canonical

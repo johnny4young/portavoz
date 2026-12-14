@@ -430,7 +430,7 @@ extension RecordingView {
         }
         if controller.systemAudioMissing && !systemWarningDismissed {
             var actions: [RecordingNotice.Action] = []
-            if !controller.tappedMeetingApps.isEmpty {
+            if !controller.tappedMeetingApps.isEmpty, controller.suggestsGlobalCapture {
                 actions.append(RecordingNotice.Action(
                     title: L10n.text("Capture all system audio"),
                     identifier: "recording-switch-global-capture",

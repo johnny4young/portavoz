@@ -41,6 +41,13 @@ public struct CaptureChannelReport: Codable, Equatable, Sendable {
         self.addedProcessIDs = addedProcessIDs
     }
 
+    var withoutProcessIDs: CaptureChannelReport {
+        CaptureChannelReport(
+            channel: channel, acceptedFrames: acceptedFrames, paddingFrames: paddingFrames,
+            rejectedFrames: rejectedFrames, writtenFrames: writtenFrames, failure: failure,
+            publicationFailed: publicationFailed)
+    }
+
     public var requiresAttention: Bool {
         failure != nil || publicationFailed || (paddingFrames ?? 0) > 0
             || (rejectedFrames ?? 0) > 0
@@ -79,6 +86,12 @@ public struct CaptureReport: Codable, Equatable, Sendable {
     private init(validatedChannels: [CaptureChannelReport]) { channels = validatedChannels }
 
     public var requiresAttention: Bool { channels.contains(where: \.requiresAttention) }
+
+    /// Equality without `addedProcessIDs`, which an older peer drops when it
+    /// sends the same report back.
+    public func hasSameEvidence(as other: CaptureReport) -> Bool {
+        channels.map(\.withoutProcessIDs) == other.channels.map(\.withoutProcessIDs)
+    }
 
     private enum CodingKeys: String, CodingKey { case channels }
     private enum InvalidReport: Error { case invalidChannels }

@@ -28,6 +28,8 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     public let channel: AudioChannel = .system
 
     private var processIDs: [pid_t]
+    /// Read only before Start or from `rebuildQueue`.
+    var capturedProcessIDs: [pid_t] { processIDs }
     private var excludedProcessIDs: [pid_t]
     private let processDiscovery: (@Sendable () -> [pid_t])?
     private let addedProcessIDsLock = OSAllocatedUnfairLock<[Int32]>(initialState: [])
@@ -35,6 +37,9 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     private let rebuildQueue = DispatchQueue(label: "app.portavoz.tap-rebuild")
     private let clock = HostClock()
 
+    /// Process objects the tap holds or is being rebuilt to hold, so each one
+    /// triggers at most one rebuild.
+    private var tappedObjects: Set<AudioObjectID> = []
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
@@ -87,17 +92,14 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     /// - Parameters:
     ///   - processIDs: PIDs whose output to capture. Empty captures every
     ///     process (global tap) — prefer per-app taps in product code.
-    ///   - excludedProcessIDs: PIDs excluded when switching to global capture.
-    ///   - processDiscovery: Optional Core Audio query invoked when
-    ///     `kAudioHardwarePropertyProcessObjectList` changes, allowing new
-    ///     helper processes of selected apps to join mid-recording.
+    ///   - processDiscovery: the selected apps' processes registered with Core
+    ///     Audio right now, so one that registers after Start can join.
     public init(
         processIDs: [pid_t] = [],
-        excludedProcessIDs: [pid_t] = [],
         processDiscovery: (@Sendable () -> [pid_t])? = nil
     ) {
         self.processIDs = processIDs
-        self.excludedProcessIDs = excludedProcessIDs
+        excludedProcessIDs = []
         self.processDiscovery = processDiscovery
     }
 
@@ -175,8 +177,10 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
             resolvedObjects: objects,
             excludedObjects: excludedProcessIDs.compactMap(Self.processObject(for:))) {
         case .global(let excluded):
+            tappedObjects = []
             description = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
         case .processes(let resolved):
+            tappedObjects = Set(resolved)
             description = CATapDescription(stereoMixdownOfProcesses: resolved)
         }
         description.isPrivate = true
@@ -325,9 +329,9 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
         requestRebuild()
     }
 
-    /// Switches a live per-process tap to global system capture (keeping any
-    /// excluded chat-app PIDs) without stopping the recording or microphone.
-    public func switchToGlobalCapture(excluding excluded: [pid_t]? = nil) async {
+    /// Switches a live per-process tap to global system capture, without
+    /// `excluded`, and keeps the recording and the microphone running.
+    public func switchToGlobalCapture(excluding excluded: [pid_t]) async {
         await withCheckedContinuation { done in
             rebuildQueue.async { [weak self] in
                 guard let self else {
@@ -335,9 +339,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
                     return
                 }
                 self.processIDs = []
-                if let excluded {
-                    self.excludedProcessIDs = excluded
-                }
+                self.excludedProcessIDs = excluded
                 self.removeProcessListListener()
                 if self.continuation != nil {
                     self.requestRebuild()
@@ -347,29 +349,32 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
         }
     }
 
-    /// Merges newly discovered PIDs into the current per-process set and
-    /// records them (content-free) for the capture report. Returns only newly
-    /// added PIDs.
-    @discardableResult
-    func applyDiscoveredProcessIDs(_ discovered: [pid_t]) -> [pid_t] {
-        guard !processIDs.isEmpty else { return [] }
-        let existing = Set(processIDs)
-        let added = Array(Set(discovered.filter { $0 > 0 && !existing.contains($0) })).sorted()
-        guard !added.isEmpty else { return [] }
-        processIDs.append(contentsOf: added)
+    /// Makes `discovered` the captured set, which also forgets processes that
+    /// exited before macOS reuses their PID. Returns, and records for the capture
+    /// report, the ones missing from the live tap. Compares Core Audio objects,
+    /// not PIDs: an app open at Start may register with Core Audio only later.
+    func adoptDiscoveredProcesses(
+        _ discovered: [pid_t],
+        object: (pid_t) -> AudioObjectID?
+    ) -> [pid_t] {
+        let current = Set(discovered.filter { $0 > 0 }).sorted()
+        // An empty set would mean a global tap.
+        guard !processIDs.isEmpty, !current.isEmpty else { return [] }
+        processIDs = current
+        let added = current.filter { pid in
+            object(pid).map { tappedObjects.insert($0).inserted } ?? false
+        }
         addedProcessIDsLock.withLock { recorded in
-            for pid in added where !recorded.contains(Int32(pid)) {
-                recorded.append(Int32(pid))
-            }
+            recorded += added.map { Int32($0) }.filter { !recorded.contains($0) }
         }
         return added
     }
 
     private func handleProcessListChanged() {
         guard routeTransitions.isActive, let processDiscovery, !processIDs.isEmpty else { return }
-        let added = applyDiscoveredProcessIDs(processDiscovery())
-        guard !added.isEmpty else { return }
-        requestRebuild()
+        if !adoptDiscoveredProcesses(processDiscovery(), object: Self.processObject(for:)).isEmpty {
+            requestRebuild()
+        }
     }
 
     private func installProcessListListenerIfNeeded() {
