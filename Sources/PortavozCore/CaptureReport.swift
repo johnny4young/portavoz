@@ -21,12 +21,15 @@ public struct CaptureChannelReport: Codable, Equatable, Sendable {
     public let writtenFrames: Int64?
     public let failure: CaptureFailure?
     public let publicationFailed: Bool
+    /// Content-free PIDs added dynamically to a per-process tap mid-session.
+    public let addedProcessIDs: [Int32]?
 
     public init(
         channel: AudioChannel, acceptedFrames: Int64? = nil,
         paddingFrames: Int64? = nil, rejectedFrames: Int64? = nil,
         writtenFrames: Int64? = nil, failure: CaptureFailure? = nil,
-        publicationFailed: Bool = false
+        publicationFailed: Bool = false,
+        addedProcessIDs: [Int32]? = nil
     ) {
         self.channel = channel
         self.acceptedFrames = acceptedFrames
@@ -35,6 +38,14 @@ public struct CaptureChannelReport: Codable, Equatable, Sendable {
         self.writtenFrames = writtenFrames
         self.failure = failure
         self.publicationFailed = publicationFailed
+        self.addedProcessIDs = addedProcessIDs
+    }
+
+    var withoutProcessIDs: CaptureChannelReport {
+        CaptureChannelReport(
+            channel: channel, acceptedFrames: acceptedFrames, paddingFrames: paddingFrames,
+            rejectedFrames: rejectedFrames, writtenFrames: writtenFrames, failure: failure,
+            publicationFailed: publicationFailed)
     }
 
     public var requiresAttention: Bool {
@@ -75,6 +86,12 @@ public struct CaptureReport: Codable, Equatable, Sendable {
     private init(validatedChannels: [CaptureChannelReport]) { channels = validatedChannels }
 
     public var requiresAttention: Bool { channels.contains(where: \.requiresAttention) }
+
+    /// Equality without `addedProcessIDs`, which an older peer drops when it
+    /// sends the same report back.
+    public func hasSameEvidence(as other: CaptureReport) -> Bool {
+        channels.map(\.withoutProcessIDs) == other.channels.map(\.withoutProcessIDs)
+    }
 
     private enum CodingKeys: String, CodingKey { case channels }
     private enum InvalidReport: Error { case invalidChannels }

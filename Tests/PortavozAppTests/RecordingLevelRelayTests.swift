@@ -42,6 +42,23 @@ final class RecordingLevelBufferTests: XCTestCase {
         XCTAssertTrue(snapshot.systemAudioIsMissing)
     }
 
+    func testGlobalCaptureIsSuggestedForAWrongTapButNotForAPause() throws {
+        func snapshot(heardFirst: Bool, silence: TimeInterval) throws -> RecordingLevelSnapshot {
+            var buffer = RecordingLevelBuffer()
+            let generation = try XCTUnwrap(buffer.submit(sample(channel: .microphone, peak: 0.25)))
+            if heardFirst {
+                for _ in 0..<600 { _ = buffer.submit(sample(channel: .system, peak: 0.3, rms: 0.12)) }
+            }
+            for _ in 0..<600 { _ = buffer.submit(sample(channel: .system, rms: 0, duration: silence / 600)) }
+            return try XCTUnwrap(buffer.drain(generation: generation))
+        }
+        XCTAssertTrue(try snapshot(heardFirst: false, silence: 6).suggestsGlobalCapture)
+        let pause = try snapshot(heardFirst: true, silence: 6)
+        XCTAssertTrue(pause.systemAudioIsMissing)
+        XCTAssertFalse(pause.suggestsGlobalCapture)
+        XCTAssertTrue(try snapshot(heardFirst: true, silence: 120).suggestsGlobalCapture)
+    }
+
     func testHardwareMutedZeroBuffersNeverTriggerLowMicrophoneWarning() throws {
         var buffer = RecordingLevelBuffer()
         let generation = try XCTUnwrap(buffer.submit(

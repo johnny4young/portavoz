@@ -347,7 +347,9 @@ public actor RecordingSession {
                 channel: channel, acceptedFrames: producer?.acceptedFrames,
                 paddingFrames: producer?.paddingFrames, rejectedFrames: producer?.rejectedFrames,
                 writtenFrames: failures[channel] == .writerFailed ? nil : frames[channel] ?? 0,
-                failure: failure, publicationFailed: publicationErrors.contains(channel))
+                failure: failure,
+                publicationFailed: publicationErrors.contains(channel),
+                addedProcessIDs: producer?.addedProcessIDs)
         }
         // Reports are constructed from checked native counts, not dependency text.
         do {

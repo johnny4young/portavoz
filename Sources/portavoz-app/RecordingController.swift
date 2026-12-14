@@ -171,6 +171,7 @@ final class RecordingController {
     /// incoming audio isn't reaching the tap (or an in-person meeting, which
     /// the dismissable banner lets you wave off).
     private(set) var systemAudioMissing = false
+    private(set) var suggestsGlobalCapture = false
     /// Repeated full-scale incoming chunks indicate a hard-limited signal that
     /// can lower live-ASR accuracy. This is presentation evidence only: capture
     /// stays raw and no sample is attenuated or rewritten.
@@ -925,6 +926,9 @@ extension RecordingController {
                 speechVolatileByChannel.removeValue(forKey: .system)
             }
         }
+        if suggestsGlobalCapture != snapshot.suggestsGlobalCapture {
+            suggestsGlobalCapture = snapshot.suggestsGlobalCapture
+        }
         if systemAudioClipping != snapshot.systemAudioIsClipping {
             systemAudioClipping = snapshot.systemAudioIsClipping
         }
@@ -1261,6 +1265,18 @@ extension RecordingController {
         session.setMicrophoneMuted(value)
     }
 
+    /// Switches an active per-app system tap to global capture, still without
+    /// chat apps outside a call, and keeps recording.
+    func switchSystemCaptureToGlobal() {
+        guard let activeSession = session, !tappedMeetingApps.isEmpty else { return }
+        tappedMeetingApps = []
+        systemAudioMissing = false
+        levelRelay?.resetSystemAudioMissing()
+        Task {
+            await activeSession.switchSystemCaptureToGlobal()
+        }
+    }
+
     func dismissCompanionCard(_ id: UUID) {
         companionCards.removeAll { $0.id == id }
         companionArtifactsByCardID[id] = nil
@@ -1430,6 +1446,7 @@ extension RecordingController {
         micLevelLow = false
         hasSystemLevelSamples = false
         systemAudioMissing = false
+        suggestsGlobalCapture = false
         systemAudioClipping = false
         systemCaptureHealth = .healthy
         microphoneCaptureHealth = .healthy
