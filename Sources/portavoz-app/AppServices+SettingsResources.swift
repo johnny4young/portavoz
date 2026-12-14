@@ -62,10 +62,28 @@ extension AppServices {
                 gallery: voiceGallery,
                 usesTemporaryStore: usesTemporaryStore,
                 simulateUnavailable: usesTemporaryStore
-                    && arguments.contains("-simulate-voice-storage-unavailable"))
+                    && arguments.contains("-simulate-voice-storage-unavailable"),
+                simulateSampleVoices: usesTemporaryStore
+                    && arguments.contains("-simulate-remembered-voices"))
         ).execute(.list)
         guard case .voices(let voices) = result else { return [] }
         return voices
+    }
+
+    /// False when the voice was no longer there to confirm.
+    func confirmRememberedVoiceConsent(id: UUID, consent: VoiceConsent) async throws -> Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        let usesTemporaryStore = arguments.contains("-use-temp-store")
+        let result = try await ManageRememberedVoices(
+            catalog: AppRememberedVoiceCatalog(
+                gallery: voiceGallery,
+                usesTemporaryStore: usesTemporaryStore,
+                simulateUnavailable: usesTemporaryStore
+                    && arguments.contains("-simulate-voice-storage-unavailable"),
+                simulateSampleVoices: usesTemporaryStore
+                    && arguments.contains("-simulate-remembered-voices"))
+        ).execute(.confirmConsent(id, consent))
+        return result == .updated
     }
 
     func removeRememberedVoice(id: UUID) async throws {
@@ -76,7 +94,9 @@ extension AppServices {
                 gallery: voiceGallery,
                 usesTemporaryStore: usesTemporaryStore,
                 simulateUnavailable: usesTemporaryStore
-                    && arguments.contains("-simulate-voice-storage-unavailable"))
+                    && arguments.contains("-simulate-voice-storage-unavailable"),
+                simulateSampleVoices: usesTemporaryStore
+                    && arguments.contains("-simulate-remembered-voices"))
         ).execute(.remove(id))
     }
 
@@ -88,8 +108,17 @@ extension AppServices {
                 gallery: voiceGallery,
                 usesTemporaryStore: usesTemporaryStore,
                 simulateUnavailable: usesTemporaryStore
-                    && arguments.contains("-simulate-voice-storage-unavailable"))
+                    && arguments.contains("-simulate-voice-storage-unavailable"),
+                simulateSampleVoices: usesTemporaryStore
+                    && arguments.contains("-simulate-remembered-voices"))
         ).execute(.removeAll)
+    }
+
+    /// Runs at launch, before a purge or "Forget all voices" can delete the
+    /// gallery that marks an install as already using automatic naming.
+    func latchVoiceAutoNamingPreference() {
+        guard !usesTemporaryMeetingStore else { return }
+        VoiceAutoNamingPreference.latchIfUnset(existingVoiceGalleryExists: voiceGallery.exists)
     }
 }
 
@@ -189,10 +218,28 @@ private struct AppRememberedVoiceCatalog: RememberedVoiceCatalogManaging {
     let gallery: VoiceGallery
     let usesTemporaryStore: Bool
     let simulateUnavailable: Bool
+    let simulateSampleVoices: Bool
 
     func rememberedVoiceSummaries() async throws -> [RememberedVoiceSummary] {
         if simulateUnavailable {
             throw VoiceprintStore.VoiceprintError.missingKey
+        }
+        if simulateSampleVoices {
+            let now = Date()
+            return [
+                RememberedVoiceSummary(
+                    id: UUID(uuidString: "00000000-0000-0000-0000-000000000438") ?? UUID(),
+                    name: "Ana",
+                    createdAt: now.addingTimeInterval(-90 * 24 * 60 * 60),
+                    consentedAt: nil,
+                    expiresAt: nil),
+                RememberedVoiceSummary(
+                    id: UUID(uuidString: "00000000-0000-0000-0000-000000000439") ?? UUID(),
+                    name: "Carlos",
+                    createdAt: now.addingTimeInterval(-170 * 24 * 60 * 60),
+                    consentedAt: now.addingTimeInterval(-170 * 24 * 60 * 60),
+                    expiresAt: now.addingTimeInterval(10 * 24 * 60 * 60))
+            ]
         }
         guard !usesTemporaryStore else { return [] }
         return try await Task.detached(priority: .utility) {
@@ -200,8 +247,22 @@ private struct AppRememberedVoiceCatalog: RememberedVoiceCatalogManaging {
                 RememberedVoiceSummary(
                     id: $0.id,
                     name: $0.name,
-                    createdAt: $0.createdAt)
+                    createdAt: $0.createdAt,
+                    consentedAt: $0.consentedAt,
+                    consentNote: $0.consentNote,
+                    expiresAt: $0.expiresAt)
             }
+        }.value
+    }
+
+    func confirmRememberedVoiceConsent(id: UUID, consent: VoiceConsent) async throws -> Bool {
+        guard !usesTemporaryStore else { return true }
+        return try await Task.detached(priority: .utility) {
+            try gallery.confirmConsent(
+                id: id,
+                consentedAt: consent.confirmedAt,
+                consentNote: consent.note,
+                expiresAt: consent.expiresAt)
         }.value
     }
 

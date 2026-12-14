@@ -35,10 +35,11 @@ extension AppServices {
 
     func rememberMeetingDetailVoice(
         meetingID: MeetingID,
-        speakerID: SpeakerID
+        speakerID: SpeakerID,
+        consent: VoiceConsent
     ) async throws -> ManageMeetingVoiceMemoryResult {
         try await meetingVoiceMemory.execute(.init(
-            action: .remember(meetingID: meetingID, speakerID: speakerID)))
+            action: .remember(meetingID: meetingID, speakerID: speakerID, consent: consent)))
     }
 
     var meetingVoiceMemory: ManageMeetingVoiceMemory {

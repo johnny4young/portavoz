@@ -1191,7 +1191,7 @@
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
       "category": "presentation",
       "source": "flow.sheet = nil",
-      "occurrences": 1
+      "occurrences": 2
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Skills.swift",
@@ -1449,7 +1449,7 @@
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "presentation",
       "source": "cancel: { flow.sheet = nil })",
-      "occurrences": 1
+      "occurrences": 2
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",

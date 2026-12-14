@@ -397,6 +397,7 @@ private extension MeetingDetailView {
         MeetingDetailFlowActions(
             renameMeeting: { coordinator.renameMeeting(detail.meeting, title: $0) },
             renameSpeaker: coordinator.renameSpeaker,
+            rememberVoice: coordinator.rememberVoice,
             speakerNameCandidates: sceneActions.speakerNameCandidates,
             listenToSpeaker: {
                 playbackNavigation.stepThroughTurns(

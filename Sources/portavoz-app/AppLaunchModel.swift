@@ -196,6 +196,7 @@ final class AppLaunchModel {
         // storage alone would not isolate their resource use.
         guard !runsIsolatedBenchmark else { return }
 
+        services.latchVoiceAutoNamingPreference()
         services.startResourcePressureMonitoring()
         services.startExternalDatabaseChangeMonitoring()
         Task(priority: .utility) { [modelStore = services.modelStore] in

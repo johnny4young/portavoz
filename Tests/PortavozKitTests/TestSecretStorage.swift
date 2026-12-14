@@ -6,6 +6,11 @@ import PortavozCore
 final class TestSecretStorage: SecretStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var values: [SecretIdentifier: String] = [:]
+    private var refusesDeletion = false
+
+    func refuseDeletion(_ refuses: Bool) {
+        lock.withLock { refusesDeletion = refuses }
+    }
 
     func set(_ secret: String, for identifier: SecretIdentifier) throws {
         lock.withLock { values[identifier] = secret }
@@ -16,6 +21,9 @@ final class TestSecretStorage: SecretStoring, @unchecked Sendable {
     }
 
     func delete(_ identifier: SecretIdentifier) throws {
-        lock.withLock { _ = values.removeValue(forKey: identifier) }
+        try lock.withLock {
+            if refusesDeletion { throw CocoaError(.fileWriteNoPermission) }
+            values.removeValue(forKey: identifier)
+        }
     }
 }

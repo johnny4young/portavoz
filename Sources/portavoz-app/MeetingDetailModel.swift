@@ -259,8 +259,8 @@ final class MeetingDetailModel {
         case .checkVoiceMemoryOffer(let name):
             return .voiceMemoryOfferChecked(
                 await client.canRememberMeetingDetailVoice(named: name))
-        case .rememberVoice(let speakerID):
-            return await rememberVoice(speakerID)
+        case .rememberVoice(let speakerID, let consent):
+            return await rememberVoice(speakerID, consent: consent)
         }
     }
 }

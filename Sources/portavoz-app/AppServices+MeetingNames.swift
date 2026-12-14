@@ -69,6 +69,7 @@ extension AppServices {
             isDeferred: { stage in
                 SpeakerNamingWorkload.postCapture.isDeferred(stage, captureState: captureState.current)
             },
+            autoNameByVoiceEnabled: { VoiceAutoNamingPreference.isEnabled() },
             onReport: SpeakerNamingLog.record)
     }
 

@@ -24303,6 +24303,9 @@ new model architecture adds its precompiled kernel families to
 
 ## D694 — Speakers are named before the summary, and the rest are suggested
 
+> **Amended by D706 (14 Dec 2026).** Naming by voice is now a setting, off on
+> new installs. The calendar rule and everything else here still apply.
+
 D611 named a speaker by voice only when Meeting Detail was opened, so the
 summary written after capture still said "S1". Naming now runs inside
 post-capture processing, right after diarization publishes the cast and before
@@ -24618,3 +24621,28 @@ expanded attributes, unsupported markup), and each script finds its entry point 
 (`make-release.sh`), localization export, CloudKit entitlements materialization, Sparkle
 appcast verification, and audio clock-drift verification now run on `.nvmrc` Node LTS with
 zero Python dependencies.
+
+## D706 — Remembered voices record consent and expire, and naming by voice is a choice
+
+A remembered voice is another person's biometric data. It had no record that
+they knew, no end date, and it named them without the user being asked whether
+that should happen.
+
+**Decision:** (1) Remembering a voice requires confirming that the person knows,
+and choosing 6 months, 12 months (preselected) or no expiry. `VoiceConsent` is a
+required value from the sheet to the gallery. Voices saved earlier are kept and
+marked "Consent not recorded", with a way to confirm in Settings. (2) An expired
+voice is never matched, and is deleted the next time the gallery is read; the
+last one takes the key with it. (3) **Name speakers automatically by voice** is
+off on new installs and stays on where a gallery already existed. The value is
+decided once, at the first launch of this version. (4) With it off, a clear
+match is a suggestion, and the calendar rule does not apply a different name
+over it. This amends D694, which applied clear matches without a setting.
+(5) A gallery that holds consent or an expiry is written as a versioned object.
+Earlier releases read a bare array and would write it back without those fields.
+
+**Consequences:** On a new install the first summary can say "S1" until the user
+accepts the suggestion or turns the setting on. While a gallery holds consent, an
+earlier release on the same Mac reports its voices as unreadable and leaves the
+file alone. An expired voice stays on disk, encrypted and unused, until the
+gallery is next read. A clock set forward can purge early.
