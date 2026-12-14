@@ -17216,6 +17216,16 @@
         }
       }
     },
+    "The audio is too large for one meeting file. Compress it, then export again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio es demasiado grande para un solo archivo de reunión. Comprímelo y vuelve a exportar."
+          }
+        }
+      }
+    },
     "The audio was preserved, but Portavoz could not finish saving its transcript. Open the meeting in the Library to recover it.": {
       "localizations": {
         "es": {

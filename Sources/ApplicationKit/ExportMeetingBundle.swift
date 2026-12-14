@@ -84,10 +84,20 @@ public struct ExportMeetingBundleAudioScan: Equatable, Sendable {
 public struct ExportMeetingBundleArchiveOutcome: Equatable, Sendable {
     public let fileURL: URL
     public let skippedUnreadableChannels: [AudioChannel]
+    /// Audio was requested and the meeting has a recording, but no channel
+    /// file was found: a disconnected drive or a removed folder.
+    public let audioMissing: Bool
 
-    public init(fileURL: URL, skippedUnreadableChannels: [AudioChannel] = []) {
+    public var omittedAudio: Bool { audioMissing || !skippedUnreadableChannels.isEmpty }
+
+    public init(
+        fileURL: URL,
+        skippedUnreadableChannels: [AudioChannel] = [],
+        audioMissing: Bool = false
+    ) {
         self.fileURL = fileURL
         self.skippedUnreadableChannels = skippedUnreadableChannels
+        self.audioMissing = audioMissing
     }
 }
 
@@ -304,6 +314,8 @@ public struct ExportMeetingBundle: ApplicationUseCase {
             to: destinationURL)
         return ExportMeetingBundleArchiveOutcome(
             fileURL: destinationURL,
-            skippedUnreadableChannels: scan.unreadableChannels)
+            skippedUnreadableChannels: scan.unreadableChannels,
+            audioMissing: request.includeAudio && relativeDirectory != nil
+                && scan.readableFiles.isEmpty && scan.unreadableChannels.isEmpty)
     }
 }

@@ -168,6 +168,69 @@ final class MeetingBundleArchiveAndWebVTTTests: XCTestCase {
         }
     }
 
+    func testOversizedAudioIsRefusedWithItsOwnError() throws {
+        let audio = directory.appendingPathComponent("system.caf")
+        XCTAssertTrue(FileManager.default.createFile(atPath: audio.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: audio)
+        // Sparse: no disk space is used.
+        try handle.truncate(atOffset: UInt64(UInt32.max))
+        try handle.close()
+        let destination = directory.appendingPathComponent("big.portavoz")
+
+        XCTAssertThrowsError(try MeetingBundleArchive.writeV2(
+            bundle: MeetingBundle(
+                meeting: Meeting(title: "Long", startedAt: Date()), speakers: [], segments: []),
+            audioFiles: [.init(name: "system", fileExtension: "caf", sourceURL: audio)],
+            to: destination)
+        ) { XCTAssertEqual($0 as? MeetingBundle.BundleError, .audioTooLarge) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    func testReleasedBundlesAreBoundedOnlyByThisMacsMemory() {
+        XCTAssertGreaterThan(MeetingBundleArchive.defaultLegacyMaxBytes, 2 << 30)
+    }
+
+    func testSystemUnzipAcceptsTheArchive() throws {
+        let audio = directory.appendingPathComponent("system.caf")
+        try Data(repeating: 7, count: 70_000).write(to: audio)
+        let archive = directory.appendingPathComponent("meeting.portavoz")
+        try MeetingBundleArchive.writeV2(
+            bundle: MeetingBundle(
+                meeting: Meeting(title: "Zip", startedAt: Date()), speakers: [], segments: []),
+            audioFiles: [.init(name: "system", fileExtension: "caf", sourceURL: audio)],
+            to: archive)
+
+        let listing = Pipe()
+        let unzip = Process()
+        unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        unzip.arguments = ["-lqq", archive.path]
+        unzip.standardOutput = listing
+        try unzip.run()
+        let output = String(bytes: listing.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
+        unzip.waitUntilExit()
+        XCTAssertEqual(unzip.terminationStatus, 0)
+        XCTAssertTrue(output?.contains("1980") == true, output ?? "")
+        XCTAssertTrue(output?.contains("audio/system.caf") == true, output ?? "")
+    }
+
+    func testExportArchiveReportsARecordingWhoseFilesAreMissing() async throws {
+        let store = try MeetingStore.inMemory()
+        var meeting = Meeting(title: "Unplugged", startedAt: Date(timeIntervalSince1970: 1_780_000_000))
+        meeting.audioDirectory = "Audio/\(meeting.id.rawValue.uuidString)"
+        try await store.save(meeting)
+        let useCase = ExportMeetingBundle(
+            store: store, files: MissingExportFilesStub(), documents: CapturingArchiveDocumentsStub())
+        let destination = directory.appendingPathComponent("out.portavoz")
+
+        let withAudio = try await useCase.exportArchive(
+            ExportMeetingBundleRequest(meetingID: meeting.id, includeAudio: true), to: destination)
+        XCTAssertTrue(withAudio.omittedAudio)
+
+        let textOnly = try await useCase.exportArchive(
+            ExportMeetingBundleRequest(meetingID: meeting.id, includeAudio: false), to: destination)
+        XCTAssertFalse(textOnly.omittedAudio)
+    }
+
     func testExportArchiveReportsUnreadableChannelWithoutSilentlyDroppingIt() async throws {
         let store = try MeetingStore.inMemory()
         var meeting = Meeting(title: "Export Check", startedAt: Date(timeIntervalSince1970: 1_780_000_000))
@@ -195,6 +258,12 @@ private struct UnreadableChannelExportFilesStub: ExportMeetingBundleFiles {
 
     func scanBundleAudio(from relativeDirectory: String) async -> ExportMeetingBundleAudioScan {
         ExportMeetingBundleAudioScan(readableFiles: [], unreadableChannels: [.system])
+    }
+}
+
+private struct MissingExportFilesStub: ExportMeetingBundleFiles {
+    func readBundleAudio(from relativeDirectory: String) async -> [ExportMeetingBundleAttachment] {
+        []
     }
 }
 

@@ -38,7 +38,10 @@ public enum MeetingBundleArchive {
     }
 
     public static let chunkSize = 64 * 1024
-    public static let defaultLegacyMaxBytes: UInt64 = 1_024 * 1024 * 1024
+    /// Decoding base64 JSON holds the file and its audio in memory. Released
+    /// versions wrote these files without a limit, so only this Mac's memory
+    /// bounds reading them back.
+    public static let defaultLegacyMaxBytes = ProcessInfo.processInfo.physicalMemory / 2
     public static let maxMetadataBytes: UInt64 = 32 * 1024 * 1024
 
     private static let localHeaderSignature: UInt32 = 0x0403_4B50
@@ -196,6 +199,9 @@ public enum MeetingBundleArchive {
 // MARK: - ZIP helpers
 
 private extension MeetingBundleArchive {
+    /// 1 January 1980. Zero would be month 0, which is not a date.
+    static let firstDOSDate: UInt16 = 0x0021
+
     struct ValidatedAudioItem {
         let entryPath: String
         let file: SourceAudioFile
@@ -221,7 +227,7 @@ private extension MeetingBundleArchive {
             let attributes = try manager.attributesOfItem(atPath: resolvedURL.path)
             let byteCount = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
             guard byteCount <= maxUncompressedEntryBytes else {
-                throw MeetingBundle.BundleError.unreadableArchive("audio entry exceeds 4 GiB archive limit")
+                throw MeetingBundle.BundleError.audioTooLarge
             }
             let entryPath = "audio/\(normalizedName).\(normalizedExt)"
             manifest.append(MeetingBundle.AudioManifestEntry(
@@ -233,7 +239,7 @@ private extension MeetingBundleArchive {
         }
         let totalAudio = validated.reduce(UInt64(0)) { $0 &+ $1.size }
         guard totalAudio < maxUncompressedEntryBytes - maxMetadataBytes else {
-            throw MeetingBundle.BundleError.unreadableArchive("archive exceeds 4 GiB ZIP32 limit")
+            throw MeetingBundle.BundleError.audioTooLarge
         }
         return (manifest, validated)
     }
@@ -520,7 +526,7 @@ private extension MeetingBundleArchive {
             appendUInt16LE(&centralData, 0x0800) // UTF-8 filename flag
             appendUInt16LE(&centralData, 0) // store
             appendUInt16LE(&centralData, 0)
-            appendUInt16LE(&centralData, 0)
+            appendUInt16LE(&centralData, firstDOSDate)
             appendUInt32LE(&centralData, record.crc32)
             appendUInt32LE(&centralData, record.size)
             appendUInt32LE(&centralData, record.size)
@@ -555,7 +561,7 @@ private extension MeetingBundleArchive {
         appendUInt16LE(&header, 0x0800)
         appendUInt16LE(&header, 0)
         appendUInt16LE(&header, 0)
-        appendUInt16LE(&header, 0)
+        appendUInt16LE(&header, firstDOSDate)
         appendUInt32LE(&header, crc32)
         appendUInt32LE(&header, size)
         appendUInt32LE(&header, size)

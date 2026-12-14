@@ -99,6 +99,7 @@ public struct MeetingBundle: Codable, Sendable {
     public enum BundleError: Error, LocalizedError, Equatable {
         case unsupportedVersion(Int)
         case legacyBundleTooLarge(bytes: UInt64, limit: UInt64)
+        case audioTooLarge
         case unreadableArchive(String)
 
         public var errorDescription: String? {
@@ -108,7 +109,9 @@ public struct MeetingBundle: Codable, Sendable {
             case .legacyBundleTooLarge(let bytes, let limit):
                 let actualMB = bytes / (1024 * 1024)
                 let limitMB = limit / (1024 * 1024)
-                return "this legacy v1 .portavoz file is \(actualMB) MB (limit \(limitMB) MB); re-export it as v2"
+                return "this .portavoz file is \(actualMB) MB, and this Mac can open older ones up to \(limitMB) MB"
+            case .audioTooLarge:
+                return "the audio exceeds the 4 GiB limit of a .portavoz file"
             case .unreadableArchive(let reason):
                 return "could not read .portavoz archive: \(reason)"
             }

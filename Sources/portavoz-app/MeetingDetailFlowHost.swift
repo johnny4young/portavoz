@@ -157,11 +157,7 @@ struct MeetingDetailFlowHost<Content: View>: View {
                 contentType: flow.export?.contentType ?? .plainText,
                 defaultFilename: flow.export?.defaultFilename ?? "reunion"
             ) { _ in
-                let stagedURL = flow.export?.document.fileURL
                 flow.export = nil
-                if let stagedURL {
-                    try? FileManager.default.removeItem(at: stagedURL)
-                }
             }
             .confirmationDialog(
                 dialogTitle,
@@ -492,7 +488,7 @@ struct MeetingDetailFlowHost<Content: View>: View {
     }
 
     private var alertBinding: Binding<Bool> {
-        Binding(get: { flow.alert != nil }, set: { if !$0 { flow.alert = nil } })
+        Binding(get: { flow.alert != nil }, set: { if !$0 { flow.dismissAlert() } })
     }
 
     private var exportBinding: Binding<Bool> {

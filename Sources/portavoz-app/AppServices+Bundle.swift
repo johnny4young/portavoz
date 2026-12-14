@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 extension UTType {
     /// The `.portavoz` interchange file (declared in Info.plist).
     static let meetingBundle = UTType(
-        exportedAs: MeetingBundle.typeIdentifier, conformingTo: .json)
+        exportedAs: MeetingBundle.typeIdentifier, conformingTo: .data)
 }
 
 extension AppServices {
@@ -37,7 +37,7 @@ extension AppServices {
         includeAudio: Bool
     ) async throws -> ExportMeetingBundleArchiveOutcome {
         let destination = FileManager.default.temporaryDirectory
-            .appendingPathComponent("portavoz-export-\(UUID().uuidString).portavoz")
+            .appendingPathComponent("\(StagedExportFile.filenamePrefix)\(UUID().uuidString).portavoz")
         return try await exportMeetingBundleUseCase.exportArchive(
             ExportMeetingBundleRequest(
                 meetingID: meetingID,
@@ -177,13 +177,15 @@ private struct AppExportMeetingBundleDocuments: ExportMeetingBundleDocuments {
     }
 }
 
+private let stagedImportPrefix = "portavoz-import-stage-"
+
 private struct AppImportMeetingBundleDocuments: ImportMeetingBundleDocuments {
     func readRemappedBundle(
         from source: URL
     ) async throws -> ImportedMeetingBundleDocument {
         try await Task.detached(priority: .utility) {
             let stageDir = FileManager.default.temporaryDirectory
-                .appendingPathComponent("portavoz-import-stage-\(UUID().uuidString)", isDirectory: true)
+                .appendingPathComponent("\(stagedImportPrefix)\(UUID().uuidString)", isDirectory: true)
             do {
                 let result = try MeetingBundleArchive.readBundle(
                     from: source,
@@ -300,8 +302,29 @@ extension AppServices {
     /// Empties tombstones older than 30 days (rows + audio) — called once
     /// at launch. The trash is a safety net, not an archive.
     func purgeExpiredTrash() async {
+        await Self.removeAbandonedBundleStages()
         let cutoff = Date().addingTimeInterval(-30 * 86_400)
         let attempted = (try? await meetingPurge.expired(cutoff)) ?? 0
         if attempted > 0 { requestSearchReconciliation() }
+    }
+
+    /// Deletes meeting copies that a crash left in the temporary folder. The
+    /// day of grace protects a copy another running Portavoz is still using.
+    static func removeAbandonedBundleStages(
+        in directory: URL = FileManager.default.temporaryDirectory,
+        olderThan cutoff: Date = Date().addingTimeInterval(-86_400)
+    ) async {
+        await Task.detached(priority: .utility) {
+            let files = FileManager.default
+            let items = (try? files.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            for item in items
+            where [StagedExportFile.filenamePrefix, stagedImportPrefix].contains(
+                where: item.lastPathComponent.hasPrefix) {
+                let modified = try? item.resourceValues(
+                    forKeys: [.contentModificationDateKey]).contentModificationDate
+                if let modified, modified < cutoff { try? files.removeItem(at: item) }
+            }
+        }.value
     }
 }
