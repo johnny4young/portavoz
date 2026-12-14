@@ -134,12 +134,11 @@ public enum ResolveAutomaticSpeakerNameError: Error, Equatable, LocalizedError, 
 
 /// Keeps or undoes one name applied without a tap. Undo clears the name only
 /// while the speaker still carries it, declines it for the meeting and carries
-/// the label back into the summary text in one transaction. A name that is
-/// part of a longer name in the meeting cannot be told apart in the text, so
-/// the summary is written again instead.
+/// the label back into the summary text in one transaction. When the name is
+/// part of a longer name in the meeting, that rewrite spares the longer name
+/// and the summary is also written again.
 public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
     private let library: QueryMeetingLibrary
-    private let summaries: any SummaryRewriteStore
     private let proposals: any SpeakerNameProposalStore
     private let candidates: (any MeetingNameCandidateProviding)?
     private let regeneration: (any SummaryRegenerationQueueing)?
@@ -148,7 +147,6 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
 
     public init(
         library: QueryMeetingLibrary,
-        summaries: any SummaryRewriteStore,
         proposals: any SpeakerNameProposalStore,
         candidates: (any MeetingNameCandidateProviding)? = nil,
         regeneration: (any SummaryRegenerationQueueing)? = nil,
@@ -156,7 +154,6 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.library = library
-        self.summaries = summaries
         self.proposals = proposals
         self.candidates = candidates
         self.regeneration = regeneration
@@ -171,7 +168,7 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
         ownerName: @escaping @Sendable () async -> String? = { nil }
     ) -> Self {
         Self(
-            library: .local(store: store), summaries: store, proposals: store,
+            library: .local(store: store), proposals: store,
             candidates: candidates, regeneration: regeneration, ownerName: ownerName)
     }
 
@@ -203,14 +200,14 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
             SummarySpeakerRename.renamed(
                 draft, from: applied.name, to: applied.speakerLabel, sparing: longerNames)
         }
-        if version != nil, !longerNames.isEmpty, let regeneration {
-            // The sparing rewrite already removed standalone occurrences atomically
-            // with the cast update; still requeue a fresh summary to polish wording
-            // around the longer name, without leaving the undone name behind if
-            // requeueing throws, the app quits, or the job fails to publish.
-            if (try? await regeneration.requeueSummary(for: request.meetingID)) == true {
-                return .regenerating
-            }
+        if detail.summary != nil, !longerNames.isEmpty, let regeneration {
+            // Even an untouched text may still name the speaker in another spelling
+            // ("Maria", "ANA"), which only a new summary can fix.
+            do {
+                if try await regeneration.requeueSummary(for: request.meetingID) { return .regenerating }
+            } catch where version == nil {
+                return .failed
+            } catch {}
         }
         return version.map { .updated(version: $0) } ?? .unchanged
     }
@@ -218,7 +215,7 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
     /// The name, its decline and the summary text change in one transaction.
     private func clear(
         _ request: ResolveAutomaticSpeakerNameRequest,
-        summaryRewrite: (@Sendable (SummaryDraft, SpeakerNameProposal) -> SummaryDraft?)?
+        summaryRewrite: @escaping @Sendable (SummaryDraft, SpeakerNameProposal) -> SummaryDraft?
     ) async throws -> Int? {
         switch try await proposals.undoAutomaticSpeakerName(
             meetingID: request.meetingID, speakerID: request.speakerID, at: now(),

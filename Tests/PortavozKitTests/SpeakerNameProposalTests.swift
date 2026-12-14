@@ -167,7 +167,7 @@ final class SpeakerNameProposalTests: XCTestCase {
 
         // A separate summary write that never lands must not be what Undo relies on.
         let outcome = try await ResolveAutomaticSpeakerName(
-            library: .local(store: fixture.store), summaries: UnreachableRewriteStore(), proposals: fixture.store
+            library: .local(store: fixture.store), proposals: fixture.store
         ).execute(.init(meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
 
         guard case .updated = outcome else { return XCTFail("\(outcome)") }
@@ -211,7 +211,7 @@ final class SpeakerNameProposalTests: XCTestCase {
             let regeneration = RegenerationFake()
 
             let outcome = try await ResolveAutomaticSpeakerName(
-                library: .local(store: fixture.store), summaries: UnreachableRewriteStore(), proposals: fixture.store,
+                library: .local(store: fixture.store), proposals: fixture.store,
                 candidates: InviteesFake(names: testCase.invitees), regeneration: regeneration
             ).execute(.init(meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
 
@@ -237,7 +237,7 @@ final class SpeakerNameProposalTests: XCTestCase {
             let regeneration = RegenerationFake(mode: mode)
 
             let outcome = try await ResolveAutomaticSpeakerName(
-                library: .local(store: fixture.store), summaries: UnreachableRewriteStore(), proposals: fixture.store,
+                library: .local(store: fixture.store), proposals: fixture.store,
                 candidates: InviteesFake(names: ["María López"]), regeneration: regeneration
             ).execute(.init(meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
 
@@ -255,22 +255,29 @@ final class SpeakerNameProposalTests: XCTestCase {
         }
     }
 
-    func testUndoingANameAppearingOnlyInsideLongerNameSkipsRequeue() async throws {
-        let fixture = try await ProposalFixture.make(summary: "María López reviewed the timeline.")
-        let s1 = fixture.speakers[0]
-        try await apply(proposal(s1, "María", .calendar, .applied), in: fixture)
-        let regeneration = RegenerationFake()
+    func testUndoRequeuesWhenTheSummarySpellsTheNameAnotherWay() async throws {
+        let original = "Maria agreed. María López left."
+        for (mode, expected) in [
+            (RegenerationFake.Mode.queues, SpeakerRenameSummaryOutcome.regenerating),
+            (.declines, .unchanged),
+            (.throwsError, .failed),
+        ] {
+            let fixture = try await ProposalFixture.make(summary: original)
+            let s1 = fixture.speakers[0]
+            try await apply(proposal(s1, "María", .calendar, .applied), in: fixture)
+            let regeneration = RegenerationFake(mode: mode)
 
-        let outcome = try await ResolveAutomaticSpeakerName(
-            library: .local(store: fixture.store), summaries: UnreachableRewriteStore(), proposals: fixture.store,
-            candidates: InviteesFake(names: ["María López"]), regeneration: regeneration
-        ).execute(.init(meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
+            let outcome = try await ResolveAutomaticSpeakerName(
+                library: .local(store: fixture.store), proposals: fixture.store,
+                candidates: InviteesFake(names: ["María López"]), regeneration: regeneration
+            ).execute(.init(meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
 
-        XCTAssertEqual(outcome, .unchanged)
-        let requeued = await regeneration.meetings
-        XCTAssertTrue(requeued.isEmpty)
-        let summary = try await fixture.summary()
-        XCTAssertEqual(summary, "María López reviewed the timeline.")
+            XCTAssertEqual(outcome, expected, "\(mode)")
+            let requeued = await regeneration.meetings
+            XCTAssertEqual(requeued, [fixture.meetingID], "\(mode)")
+            let summary = try await fixture.summary()
+            XCTAssertEqual(summary, original)
+        }
     }
 
     func testKeepRetiresTheUndoAndLeavesTheName() async throws {
@@ -315,7 +322,7 @@ final class SpeakerNameProposalTests: XCTestCase {
 
         // Calendar candidate without accents still spares accented prose in fallback rewrite.
         let outcome = try await ResolveAutomaticSpeakerName(
-            library: .local(store: fixture.store), summaries: fixture.store, proposals: fixture.store,
+            library: .local(store: fixture.store), proposals: fixture.store,
             candidates: InviteesFake(names: ["Maria Lopez"])
         ).execute(.init(meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
         guard case .updated = outcome else { return XCTFail("\(outcome)") }
@@ -430,14 +437,5 @@ private struct InviteesFake: MeetingNameCandidateProviding {
 
     func candidates(around date: Date) async -> MeetingNameCandidates {
         MeetingNameCandidates(events: names.isEmpty ? [] : [names])
-    }
-}
-
-private struct UnreachableRewriteStore: SummaryRewriteStore {
-    func rewriteCurrentSummary(
-        meetingID: MeetingID,
-        _ rewrite: @escaping @Sendable (SummaryDraft) -> SummaryDraft?
-    ) async throws -> Int? {
-        throw CancellationError()
     }
 }
