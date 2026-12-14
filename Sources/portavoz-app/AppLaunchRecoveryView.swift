@@ -13,20 +13,20 @@ struct AppLaunchRecoveryView: View {
                 .accessibilityHidden(true)
 
             VStack(spacing: 8) {
-                Text("Your library couldn't be opened")
+                Text(recoveryTitle)
                     .font(.title.bold())
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("launch-recovery-title")
-                    .accessibilityLabel(Text("Your library couldn't be opened"))
-                Text(
-                    """
-                    Portavoz stopped before starting background work. \
-                    Your original library has not been changed or deleted.
-                    """)
+                    .accessibilityLabel(Text(recoveryTitle))
+                Text(recoveryMessage)
                     .foregroundStyle(.ink3)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 560)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(
+                        isNewerSchemaFailure
+                            ? "launch-recovery-newer-schema-notice"
+                            : "launch-recovery-message")
             }
 
             if case let .databaseUnavailable(failure) = model.phase {
@@ -106,6 +106,32 @@ struct AppLaunchRecoveryView: View {
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var isNewerSchemaFailure: Bool {
+        guard case let .databaseUnavailable(failure) = model.phase else {
+            return false
+        }
+        return failure.evidence.kind == .schemaNewerThanApp
+    }
+
+    private var recoveryTitle: LocalizedStringKey {
+        isNewerSchemaFailure
+            ? "Update Portavoz to open this library"
+            : "Your library couldn't be opened"
+    }
+
+    private var recoveryMessage: LocalizedStringKey {
+        if isNewerSchemaFailure {
+            return """
+                This library was opened by a newer version of Portavoz. \
+                Your original library has not been changed or deleted.
+                """
+        }
+        return """
+            Portavoz stopped before starting background work. \
+            Your original library has not been changed or deleted.
+            """
     }
 
     private var databaseFilePresent: Bool {

@@ -105,7 +105,8 @@ enum ExportCommand {
         do {
             let application = try CLIComposition.open(
                 dbPath: options.dbPath,
-                platform: platform)
+                platform: platform,
+                readOnly: !options.gist)
 
             let workflow = application.exportMeetingDocument(
                 publishGist: options.gist,
