@@ -17222,6 +17222,46 @@
         }
       }
     },
+    "Spotlight and Siri do not see this meeting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri no ven esta reunión."
+          }
+        }
+      }
+    },
+    "Spotlight and Siri see its title and date.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri ven su título y fecha."
+          }
+        }
+      }
+    },
+    "Spotlight and Siri see its title, date and summary, plus names and commitments.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri ven su título, fecha y resumen, además de nombres y compromisos."
+          }
+        }
+      }
+    },
+    "Spotlight and Siri see its title, date, summary and opening transcript lines, plus names and commitments.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri ven su título, fecha, resumen y primeras líneas de la transcripción, además de nombres y compromisos."
+          }
+        }
+      }
+    },
     "Spotlight search": {
       "localizations": {
         "es": {

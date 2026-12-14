@@ -127,6 +127,8 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 - **⭐ Portavoz Pro & 5-meeting Pro taste** — try Live Apuntador, live ES↔EN translation, cross-meeting Ask & Memory Graph, custom Recipes, developer integrations, and iCloud sync across 5 meetings with no credit card, or activate a one-time Polar.sh license key in Settings › Pro with 30-day offline grace while recording, transcription, playback, exact search, basic summaries, and exports stay free forever.
 
+- **🙈 Private from the start** — exclude a recording from Spotlight and Siri while it is still importing, and check in any meeting's privacy receipt what they can see.
+- **📜 Steady transcript scroll during edits** — transcripts near 200 lines now keep the same layout container for the current transcript revision so splitting, hiding, or restoring lines never rebuilds the list or shifts your scroll position.
 - **🛠️ Script-safe CLI exit codes & stderr** — every `portavoz-cli` command (including MCP and benchmark subcommands) now writes errors to `stderr` instead of `stdout` and exits with standard non-zero status codes (`64` usage, `65` unreadable input, `69` unavailable capability, `1` failure), documented in `--help`.
 
 ## December 13, 2026

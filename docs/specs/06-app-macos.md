@@ -654,7 +654,12 @@ passes into an AppKit DisplayCycle exception). A short one (at most
 `TranscriptReadingLayout.eagerItemLimit`, 200 reading items) renders in a plain
 `VStack`: a lazy stack estimates the rows it has not built from the few it has,
 so one noted line made the page's height change each time a wheel scroll built
-or dropped a row, and the page re-laid itself out without end (D704). Row identifiers and `scrollTo` targets are unchanged. A decision card (`margin-decision-<id>`) reads
+or dropped a row, and the page re-laid itself out without end (D704). That eager-vs.-lazy choice locks per `(meetingID, baseTranscriptRevision)`
+(`TranscriptReadingLayout.ContainerModeLock`) once non-empty reading items
+arrive, so hiding, splitting, or restoring lines across 200 items never swaps
+`VStack` and `LazyVStack` mid-session or shifts the reader's scroll position;
+switching to another meeting or replacing the transcript via Refine resets the
+lock. Row identifiers and `scrollTo` targets are unchanged. A decision card (`margin-decision-<id>`) reads
 "✓ Decision", the bullet in SF semibold and the Decisions tab's own
 `DecisionConfirmationControl`: Confirm… (`-confirm`, the decision sheet) or
 Confirmed with its topics (`-confirmed`, a menu that removes a topic);
@@ -2073,7 +2078,11 @@ installs start at title and summary; an install that had already published its
 index keeps summary and transcript; an unknown stored value falls back to title
 and date. Changing it reindexes at once. **Exclude from Spotlight** in a
 meeting's More menu deletes its entity immediately and reindexes; a failed save
-shows an alert.
+shows an alert. Each row of the audio import queue has the same control
+(`import-queue-spotlight-<id>`), so picked and dropped files can be excluded
+before their transcript exists. The privacy receipt states what Spotlight and
+Siri see of that meeting. Commitment reminder notifications never carry meeting
+content, so the exclusion does not affect them.
 
 Meeting bodies are correction-fenced before they reach either backend (D329).
 StorageKit contributes accepted text only when no active text-affecting edit
