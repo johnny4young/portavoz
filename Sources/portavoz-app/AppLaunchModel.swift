@@ -197,6 +197,7 @@ final class AppLaunchModel {
         guard !runsIsolatedBenchmark else { return }
 
         services.startResourcePressureMonitoring()
+        services.startExternalDatabaseChangeMonitoring()
         Task(priority: .utility) { [modelStore = services.modelStore] in
             try? await modelStore.collectUnused(keeping: ModelCatalog.all)
         }
