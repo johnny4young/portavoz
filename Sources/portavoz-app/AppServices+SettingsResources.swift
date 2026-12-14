@@ -70,10 +70,11 @@ extension AppServices {
         return voices
     }
 
-    func confirmRememberedVoiceConsent(id: UUID, expiresAt: Date?) async throws {
+    /// False when the voice was no longer there to confirm.
+    func confirmRememberedVoiceConsent(id: UUID, consent: VoiceConsent) async throws -> Bool {
         let arguments = ProcessInfo.processInfo.arguments
         let usesTemporaryStore = arguments.contains("-use-temp-store")
-        _ = try await ManageRememberedVoices(
+        let result = try await ManageRememberedVoices(
             catalog: AppRememberedVoiceCatalog(
                 gallery: voiceGallery,
                 usesTemporaryStore: usesTemporaryStore,
@@ -81,7 +82,8 @@ extension AppServices {
                     && arguments.contains("-simulate-voice-storage-unavailable"),
                 simulateSampleVoices: usesTemporaryStore
                     && arguments.contains("-simulate-remembered-voices"))
-        ).execute(.confirmConsent(id, expiresAt: expiresAt))
+        ).execute(.confirmConsent(id, consent))
+        return result == .updated
     }
 
     func removeRememberedVoice(id: UUID) async throws {
@@ -112,9 +114,11 @@ extension AppServices {
         ).execute(.removeAll)
     }
 
-    func hasExistingVoiceGallery() -> Bool {
-        guard !usesTemporaryMeetingStore else { return false }
-        return voiceGallery.exists
+    /// Runs at launch, before a purge or "Forget all voices" can delete the
+    /// gallery that marks an install as already using automatic naming.
+    func latchVoiceAutoNamingPreference() {
+        guard !usesTemporaryMeetingStore else { return }
+        VoiceAutoNamingPreference.latchIfUnset(existingVoiceGalleryExists: voiceGallery.exists)
     }
 }
 
@@ -251,10 +255,14 @@ private struct AppRememberedVoiceCatalog: RememberedVoiceCatalogManaging {
         }.value
     }
 
-    func confirmRememberedVoiceConsent(id: UUID, expiresAt: Date?) async throws {
-        guard !usesTemporaryStore else { return }
-        try await Task.detached(priority: .utility) {
-            try gallery.confirmConsent(id: id, expiresAt: expiresAt)
+    func confirmRememberedVoiceConsent(id: UUID, consent: VoiceConsent) async throws -> Bool {
+        guard !usesTemporaryStore else { return true }
+        return try await Task.detached(priority: .utility) {
+            try gallery.confirmConsent(
+                id: id,
+                consentedAt: consent.confirmedAt,
+                consentNote: consent.note,
+                expiresAt: consent.expiresAt)
         }.value
     }
 

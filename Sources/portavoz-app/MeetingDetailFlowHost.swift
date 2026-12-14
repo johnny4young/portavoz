@@ -62,7 +62,7 @@ struct MeetingDetailFlowValues {
 struct MeetingDetailFlowActions {
     let renameMeeting: @MainActor (String) -> Void
     let renameSpeaker: @MainActor (Speaker, String) -> Void
-    let rememberVoice: @MainActor (Speaker, Date?, Date?) -> Void
+    let rememberVoice: @MainActor (Speaker, VoiceConsent) -> Void
     let speakerNameCandidates: @MainActor () async -> [SpeakerNameCandidate]
     let listenToSpeaker: @MainActor (Speaker) -> Void
     let createStructure: @MainActor (Recipe) -> Void
@@ -251,9 +251,7 @@ struct MeetingDetailFlowHost<Content: View>: View {
         if let speaker = flow.pendingVoiceConsentSpeaker, let name = speaker.displayName {
             RememberVoiceConsentSheet(
                 name: name,
-                confirm: { consentedAt, expiresAt in
-                    actions.rememberVoice(speaker, consentedAt, expiresAt)
-                },
+                confirm: { actions.rememberVoice(speaker, $0) },
                 cancel: { flow.sheet = nil })
                 .id(speaker.id)
         }

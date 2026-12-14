@@ -88,10 +88,13 @@ final class ManageMeetingVoiceMemoryUseCaseTests: XCTestCase {
 
         let result = try await useCase.execute(.init(action: .remember(
             meetingID: fixture.meetingID,
-            speakerID: fixture.remoteSpeaker.id)))
+            speakerID: fixture.remoteSpeaker.id,
+            consent: consent)))
 
         XCTAssertEqual(result, .remembered)
         let remembered = await memory.remembered
+        XCTAssertEqual(remembered.map(\.consentedAt), [consent.confirmedAt])
+        XCTAssertEqual(remembered.map(\.expiresAt), [consent.expiresAt])
         XCTAssertEqual(remembered.map(\.name), ["Ana"])
         XCTAssertEqual(remembered.map(\.embedding), [[0.25, 0.75]])
     }
@@ -105,7 +108,8 @@ final class ManageMeetingVoiceMemoryUseCaseTests: XCTestCase {
 
         let result = try await useCase.execute(.init(action: .remember(
             meetingID: fixture.meetingID,
-            speakerID: fixture.remoteSpeaker.id)))
+            speakerID: fixture.remoteSpeaker.id,
+            consent: consent)))
 
         XCTAssertEqual(result, .insufficientAudio)
         let remembered = await memory.remembered
@@ -122,7 +126,8 @@ final class ManageMeetingVoiceMemoryUseCaseTests: XCTestCase {
             do {
                 _ = try await useCase.execute(.init(action: .remember(
                     meetingID: fixture.meetingID,
-                    speakerID: speakerID)))
+                    speakerID: speakerID,
+                    consent: consent)))
                 XCTFail("remembering must require a named non-user speaker")
             } catch let error as ManageMeetingVoiceMemoryError {
                 XCTAssertEqual(error, .namedSpeakerNotFound)
@@ -144,7 +149,8 @@ final class ManageMeetingVoiceMemoryUseCaseTests: XCTestCase {
         do {
             _ = try await useCase.execute(.init(action: .remember(
                 meetingID: fixture.meetingID,
-                speakerID: fixture.remoteSpeaker.id)))
+                speakerID: fixture.remoteSpeaker.id,
+                consent: consent)))
             XCTFail("an encrypted gallery write failure must remain visible")
         } catch let error as CocoaError {
             XCTAssertEqual(error.code, .fileWriteUnknown)
@@ -155,6 +161,10 @@ final class ManageMeetingVoiceMemoryUseCaseTests: XCTestCase {
         XCTAssertTrue(remembered.isEmpty)
     }
 }
+
+private let consent = VoiceConsent(
+    confirmedAt: Date(timeIntervalSince1970: 1_780_000_000),
+    expiresAt: Date(timeIntervalSince1970: 1_790_000_000))
 
 private struct MeetingVoiceFixture {
     let meetingID = MeetingID(rawValue: UUID(

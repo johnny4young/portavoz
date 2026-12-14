@@ -257,8 +257,34 @@ private extension NameSpeakersBeforeSummary {
                 ownerName: pass.owner,
                 takenNames: detail.speakers.compactMap(\.displayName))
         else { return }
+        if await voiceContradicts(suggestion.name, for: speaker, report: &report) {
+            report.skips.append(.refused(.calendar))
+            return
+        }
         await apply(suggestion.name, to: speaker, source: .calendar, evidence: suggestion.name,
                     pass: pass, report: &report)
+    }
+
+    /// With automatic voice naming off, a clear match still outranks the
+    /// invite: someone else joined, so the name stays a suggestion.
+    func voiceContradicts(
+        _ name: String,
+        for speaker: Speaker,
+        report: inout AutomaticSpeakerNamingReport
+    ) async -> Bool {
+        guard let voices, !autoNameByVoiceEnabled() else { return false }
+        do {
+            let matches = try await bounded(budget.voice(unnamedVoices: 1)) {
+                try await voices.voiceMatches(for: speaker.meetingID)
+            }
+            return matches.contains {
+                $0.isAutoAssignable && $0.speakerLabel == speaker.label
+                    && PersonAliasNormalizer.normalize($0.name) != PersonAliasNormalizer.normalize(name)
+            }
+        } catch {
+            report.skips.append(await skip(error, stage: .voice))
+            return false
+        }
     }
 
     func suggestTheRest(

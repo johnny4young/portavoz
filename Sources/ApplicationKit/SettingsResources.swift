@@ -218,24 +218,22 @@ public protocol RememberedVoiceCatalogManaging: Sendable {
     func rememberedVoiceSummaries() async throws -> [RememberedVoiceSummary]
     func removeRememberedVoice(id: UUID) async throws
     func removeAllRememberedVoices() async throws
-    func confirmRememberedVoiceConsent(id: UUID, expiresAt: Date?) async throws
-}
-
-public extension RememberedVoiceCatalogManaging {
-    func confirmRememberedVoiceConsent(id: UUID, expiresAt: Date?) async throws {}
+    /// False when the voice expired or was forgotten in the meantime.
+    func confirmRememberedVoiceConsent(id: UUID, consent: VoiceConsent) async throws -> Bool
 }
 
 public enum ManageRememberedVoicesRequest: Sendable {
     case list
     case remove(UUID)
     case removeAll
-    case confirmConsent(UUID, expiresAt: Date?)
+    case confirmConsent(UUID, VoiceConsent)
 }
 
 public enum ManageRememberedVoicesResult: Equatable, Sendable {
     case voices([RememberedVoiceSummary])
     case removed
     case updated
+    case missing
 }
 
 /// Keeps encrypted gallery reads and destructive writes behind one explicit
@@ -259,9 +257,9 @@ public struct ManageRememberedVoices: ApplicationUseCase {
         case .removeAll:
             try await catalog.removeAllRememberedVoices()
             return .removed
-        case .confirmConsent(let id, let expiresAt):
-            try await catalog.confirmRememberedVoiceConsent(id: id, expiresAt: expiresAt)
-            return .updated
+        case .confirmConsent(let id, let consent):
+            return try await catalog.confirmRememberedVoiceConsent(id: id, consent: consent)
+                ? .updated : .missing
         }
     }
 }

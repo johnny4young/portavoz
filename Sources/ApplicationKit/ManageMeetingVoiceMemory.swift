@@ -55,12 +55,26 @@ public protocol MeetingVoiceprintExtracting: Sendable {
     ) async throws -> [String: Voiceprint]
 }
 
+/// The user's confirmation that a participant knows their voice is saved. A
+/// voice cannot be remembered without one.
+public struct VoiceConsent: Equatable, Sendable {
+    public let confirmedAt: Date
+    public let note: String?
+    /// Nil keeps the voice until the user forgets it.
+    public let expiresAt: Date?
+
+    public init(confirmedAt: Date, note: String? = nil, expiresAt: Date?) {
+        self.confirmedAt = confirmedAt
+        self.note = note
+        self.expiresAt = expiresAt
+    }
+}
+
 public enum ManageMeetingVoiceMemoryAction: Sendable {
     case suggestions(meetingID: MeetingID)
     case mergeSuggestions(meetingID: MeetingID)
     case canRemember(name: String)
-    case remember(meetingID: MeetingID, speakerID: SpeakerID,
-                  consentedAt: Date? = nil, consentNote: String? = nil, expiresAt: Date? = nil)
+    case remember(meetingID: MeetingID, speakerID: SpeakerID, consent: VoiceConsent)
 }
 
 public struct ManageMeetingVoiceMemoryRequest: Sendable {
@@ -128,13 +142,8 @@ public struct ManageMeetingVoiceMemory: ApplicationUseCase {
             return .canRemember(!voices.contains {
                 $0.name.compare(name, options: .caseInsensitive) == .orderedSame
             })
-        case .remember(let meetingID, let speakerID, let consentedAt, let consentNote, let expiresAt):
-            return try await remember(
-                meetingID: meetingID,
-                speakerID: speakerID,
-                consentedAt: consentedAt,
-                consentNote: consentNote,
-                expiresAt: expiresAt)
+        case .remember(let meetingID, let speakerID, let consent):
+            return try await remember(meetingID: meetingID, speakerID: speakerID, consent: consent)
         }
     }
 }
@@ -250,9 +259,7 @@ private extension ManageMeetingVoiceMemory {
     func remember(
         meetingID: MeetingID,
         speakerID: SpeakerID,
-        consentedAt: Date?,
-        consentNote: String?,
-        expiresAt: Date?
+        consent: VoiceConsent
     ) async throws -> ManageMeetingVoiceMemoryResult {
         guard let detail = try await library.detail(meetingID) else {
             throw ManageMeetingVoiceMemoryError.meetingNotFound
@@ -271,9 +278,9 @@ private extension ManageMeetingVoiceMemory {
         try await memory.rememberVoice(RememberedVoice(
             name: name,
             embedding: voiceprint.embedding,
-            consentedAt: consentedAt,
-            consentNote: consentNote,
-            expiresAt: expiresAt))
+            consentedAt: consent.confirmedAt,
+            consentNote: consent.note,
+            expiresAt: consent.expiresAt))
         return .remembered
     }
 }

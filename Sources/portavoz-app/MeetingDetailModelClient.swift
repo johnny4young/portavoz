@@ -154,14 +154,8 @@ protocol MeetingDetailModelClient: AnyObject {
     func canRememberMeetingDetailVoice(named name: String) async -> Bool
     func rememberMeetingDetailVoice(
         meetingID: MeetingID,
-        speakerID: SpeakerID
-    ) async throws -> ManageMeetingVoiceMemoryResult
-    func rememberMeetingDetailVoice(
-        meetingID: MeetingID,
         speakerID: SpeakerID,
-        consentedAt: Date?,
-        consentNote: String?,
-        expiresAt: Date?
+        consent: VoiceConsent
     ) async throws -> ManageMeetingVoiceMemoryResult
     func requestMeetingDetailSearchReindex()
     func requestMeetingDetailMemoryGraphReindex()
@@ -189,19 +183,6 @@ extension MeetingDetailModelClient {
     }
 
     func hasLinearToken() async -> Bool { true }
-
-    func rememberMeetingDetailVoice(
-        meetingID: MeetingID,
-        speakerID: SpeakerID,
-        consentedAt: Date?,
-        consentNote: String?,
-        expiresAt: Date?
-    ) async throws -> ManageMeetingVoiceMemoryResult {
-        _ = (consentedAt, consentNote, expiresAt)
-        return try await rememberMeetingDetailVoice(
-            meetingID: meetingID,
-            speakerID: speakerID)
-    }
 
     func saveLinearToken(_ token: String) async throws {}
 }

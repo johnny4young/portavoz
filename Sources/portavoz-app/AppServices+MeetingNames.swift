@@ -59,7 +59,6 @@ extension AppServices {
     var postCaptureSpeakerNaming: NameSpeakersBeforeSummary {
         let temporary = usesTemporaryMeetingStore
         let captureState = resourceCaptureState
-        let galleryExists = !temporary && voiceGallery.exists
         return NameSpeakersBeforeSummary(
             library: .local(store: store),
             voices: AppPostCaptureVoiceMatching(memory: meetingVoiceMemory(for: .postCapture)),
@@ -70,9 +69,7 @@ extension AppServices {
             isDeferred: { stage in
                 SpeakerNamingWorkload.postCapture.isDeferred(stage, captureState: captureState.current)
             },
-            autoNameByVoiceEnabled: {
-                VoiceAutoNamingPreference.isEnabled(existingVoiceGalleryExists: galleryExists)
-            },
+            autoNameByVoiceEnabled: { VoiceAutoNamingPreference.isEnabled() },
             onReport: SpeakerNamingLog.record)
     }
 

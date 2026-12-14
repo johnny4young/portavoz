@@ -1,5 +1,4 @@
 import ApplicationKit
-import Foundation
 import PortavozCore
 
 extension MeetingDetailCoordinator {
@@ -124,13 +123,9 @@ extension MeetingDetailCoordinator {
         Task { await findOrCreatePerson(offer) }
     }
 
-    func rememberVoice(
-        _ speaker: Speaker,
-        consentedAt: Date? = nil,
-        expiresAt: Date? = nil
-    ) {
+    func rememberVoice(_ speaker: Speaker, consent: VoiceConsent) {
         flow.sheet = nil
-        Task { await rememberVoice(speaker, consentedAt: consentedAt, expiresAt: expiresAt) }
+        Task { await storeVoice(of: speaker, consent: consent) }
     }
 
     func linkPerson(
@@ -247,21 +242,14 @@ extension MeetingDetailCoordinator {
         flow.rememberedVoiceOffer = speaker
     }
 
-    private func rememberVoice(
-        _ speaker: Speaker,
-        consentedAt: Date?,
-        expiresAt: Date?
-    ) async {
+    private func storeVoice(of speaker: Speaker, consent: VoiceConsent) async {
         guard speaker.displayName?.isEmpty == false else { return }
         flow.isRememberingVoice = true
         defer {
             flow.isRememberingVoice = false
             flow.rememberedVoiceOffer = nil
         }
-        let effect = await model.send(.rememberVoice(
-            speaker.id,
-            consentedAt: consentedAt,
-            expiresAt: expiresAt))
+        let effect = await model.send(.rememberVoice(speaker.id, consent: consent))
         switch effect {
         case .voiceMemoryInsufficientAudio:
             flow.alert = .failure(L10n.text(

@@ -7,8 +7,8 @@ import SwiftUI
 enum VoiceAutoNamingPreference {
     static let key = "autoNameSpeakersByVoice"
 
-    /// Latches the initial default once before a fresh install creates its
-    /// first voice gallery, so saving a first voice never flips auto-naming on.
+    /// Decides the initial value once, so neither saving a first voice nor
+    /// deleting the last one changes it later.
     static func latchIfUnset(
         defaults: UserDefaults = .standard,
         existingVoiceGalleryExists: Bool
@@ -17,14 +17,8 @@ enum VoiceAutoNamingPreference {
         defaults.set(existingVoiceGalleryExists, forKey: key)
     }
 
-    static func isEnabled(
-        defaults: UserDefaults = .standard,
-        existingVoiceGalleryExists: Bool = false
-    ) -> Bool {
-        if defaults.object(forKey: key) != nil {
-            return defaults.bool(forKey: key)
-        }
-        return existingVoiceGalleryExists
+    static func isEnabled(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: key)
     }
 
     static func setEnabled(_ enabled: Bool, defaults: UserDefaults = .standard) {
@@ -91,15 +85,14 @@ struct RememberedVoicesSection: View {
         .sheet(item: $consentingVoice) { voice in
             RememberVoiceConsentSheet(
                 name: voice.name,
-                confirm: { _, expiresAt in
+                confirm: { consent in
                     consentingVoice = nil
-                    confirmConsent(voice.id, expiresAt: expiresAt)
+                    confirmConsent(voice.id, consent: consent)
                 },
                 cancel: { consentingVoice = nil })
         }
         .task {
-            autoNameByVoice = VoiceAutoNamingPreference.isEnabled(
-                existingVoiceGalleryExists: services.hasExistingVoiceGallery())
+            autoNameByVoice = VoiceAutoNamingPreference.isEnabled()
             await reload()
         }
     }
@@ -109,6 +102,7 @@ struct RememberedVoicesSection: View {
             get: { autoNameByVoice },
             set: { newValue in
                 autoNameByVoice = newValue
+                guard !services.usesTemporaryMeetingStore else { return }
                 VoiceAutoNamingPreference.setEnabled(newValue)
             })
     }
@@ -171,14 +165,17 @@ struct RememberedVoicesSection: View {
         }
     }
 
-    private func confirmConsent(_ id: UUID, expiresAt: Date?) {
+    private func confirmConsent(_ id: UUID, consent: VoiceConsent) {
         guard !isMutating else { return }
         isMutating = true
         Task {
             defer { isMutating = false }
             do {
-                try await services.confirmRememberedVoiceConsent(id: id, expiresAt: expiresAt)
+                let found = try await services.confirmRememberedVoiceConsent(id: id, consent: consent)
                 await reload()
+                if !found, errorMessage == nil {
+                    errorMessage = L10n.text("That voice is no longer saved. It expired or was forgotten.")
+                }
             } catch {
                 errorMessage = L10n.text(
                     "Stored remembered voices could not be opened. Nothing was changed.")
@@ -222,7 +219,7 @@ struct RememberedVoicesSection: View {
 /// participant's voiceprint in the local encrypted gallery.
 struct RememberVoiceConsentSheet: View {
     let name: String
-    let confirm: @MainActor (Date, Date?) -> Void
+    let confirm: @MainActor (VoiceConsent) -> Void
     let cancel: @MainActor () -> Void
 
     @State private var consentConfirmed = false
@@ -250,7 +247,7 @@ struct RememberVoiceConsentSheet: View {
                     .accessibilityIdentifier("voice-consent-cancel")
                 Button("Remember voice") {
                     let now = Date()
-                    confirm(now, retention.expiryDate(from: now))
+                    confirm(VoiceConsent(confirmedAt: now, expiresAt: retention.expiryDate(from: now)))
                 }
                 .buttonStyle(.pvPrimary)
                 .keyboardShortcut(.defaultAction)

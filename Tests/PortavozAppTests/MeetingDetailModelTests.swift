@@ -725,7 +725,7 @@ final class MeetingDetailModelTests: XCTestCase {
         await model.send(.loadVoiceSuggestions)
         await model.send(.loadVoiceSuggestions)
         let offer = await model.send(.checkVoiceMemoryOffer(name: "Ana"))
-        let remembered = await model.send(.rememberVoice(fixture.speaker.id))
+        let remembered = await model.send(.rememberVoice(fixture.speaker.id, consent: sampleVoiceConsent))
         _ = await model.send(.acceptVoiceSuggestion(fixture.speaker, name: "Ana"))
 
         guard case .documentPrepared(let prepared) = document else {
@@ -760,7 +760,7 @@ final class MeetingDetailModelTests: XCTestCase {
             .loadNameSuggestions(fixture.meeting.id),
             .loadVoiceSuggestions(fixture.meeting.id),
             .checkVoiceMemoryOffer("Ana"),
-            .rememberVoice(fixture.meeting.id, fixture.speaker.id),
+            .rememberVoice(fixture.meeting.id, fixture.speaker.id, sampleVoiceConsent),
             .renameSpeaker("Ana"),
         ])
     }
@@ -939,7 +939,7 @@ final class MeetingDetailModelTests: XCTestCase {
         let names = await model.send(.loadNameSuggestions)
         await model.send(.loadVoiceSuggestions)
         let offer = await model.send(.checkVoiceMemoryOffer(name: "Ana"))
-        let remembered = await model.send(.rememberVoice(fixture.speaker.id))
+        let remembered = await model.send(.rememberVoice(fixture.speaker.id, consent: sampleVoiceConsent))
 
         guard case .operationFailed(let documentError) = document else {
             return XCTFail("document failure must remain visible")
@@ -1809,9 +1809,10 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
 
     func rememberMeetingDetailVoice(
         meetingID: MeetingID,
-        speakerID: SpeakerID
+        speakerID: SpeakerID,
+        consent: VoiceConsent
     ) throws -> ManageMeetingVoiceMemoryResult {
-        calls.append(.rememberVoice(meetingID, speakerID))
+        calls.append(.rememberVoice(meetingID, speakerID, consent))
         try fail(.rememberVoice)
         return rememberVoiceResult
     }
@@ -2275,7 +2276,7 @@ enum MeetingDetailModelCall: Equatable {
     case trimAudio(String, revision: Int)
     case exportAudioClip(String, ClosedRange<TimeInterval>, URL)
     case checkVoiceMemoryOffer(String)
-    case rememberVoice(MeetingID, SpeakerID)
+    case rememberVoice(MeetingID, SpeakerID, VoiceConsent)
     case retractDecisionTopic(DecisionTopicLinkID)
     case loadSkillOffers(MeetingID, Bool)
     case performSkill(String, UUID, Date, MeetingSkillPreview, String?)
@@ -2283,3 +2284,7 @@ enum MeetingDetailModelCall: Equatable {
     case performGitHubIssue(GitHubIssueDraft, UUID, Date)
     case dismissSkillOffer(String)
 }
+
+private let sampleVoiceConsent = VoiceConsent(
+    confirmedAt: Date(timeIntervalSince1970: 1_780_000_000),
+    expiresAt: Date(timeIntervalSince1970: 1_790_000_000))

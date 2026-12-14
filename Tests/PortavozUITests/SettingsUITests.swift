@@ -583,6 +583,17 @@ final class SettingsUITests: PortavozUITestCase {
                 maximumStep: max(settingsForm.frame.height, 240)),
             "remembered voices consent controls must be scrolled into view before capturing UI evidence")
         attachScreenshot(of: consentApp, named: "pr-consent-remembered-voices")
+
+        consentApp.buttons["settings-remembered-voice-confirm-Ana"].click()
+        let confirm = consentApp.buttons["voice-consent-confirm"]
+        XCTAssertTrue(confirm.waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(confirm.isEnabled, "nothing is saved before the user confirms consent")
+        XCTAssertTrue(consentApp.control(withIdentifier: "voice-consent-retention").exists)
+        consentApp.control(withIdentifier: "voice-consent-checkbox").click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { confirm.isEnabled })
+        attachScreenshot(of: consentApp, named: "pr-consent-sheet")
+        consentApp.buttons["voice-consent-cancel"].click()
+        XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
     }
 
     @MainActor

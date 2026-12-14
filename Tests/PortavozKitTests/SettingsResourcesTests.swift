@@ -286,4 +286,9 @@ private actor RememberedVoiceCatalogFake: RememberedVoiceCatalogManaging {
     func removeAllRememberedVoices() async throws {
         if let mutationError { throw mutationError }
     }
+
+    func confirmRememberedVoiceConsent(id: UUID, consent: VoiceConsent) async throws -> Bool {
+        if let mutationError { throw mutationError }
+        return voices.contains { $0.id == id }
+    }
 }
