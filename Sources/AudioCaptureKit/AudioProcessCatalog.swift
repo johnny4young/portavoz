@@ -54,11 +54,13 @@ public enum AudioProcessCatalog {
             let runningInput = isRunningProperty(object, selector: kAudioProcessPropertyIsRunningInput)
             let runningOutput = isRunningProperty(object, selector: kAudioProcessPropertyIsRunningOutput)
             guard includingIdle || runningInput || runningOutput else { return nil }
-            guard let candidateBundleID = processBundleID(object),
+            let pid = processPID(object)
+            guard pid > 0, pid != excludedPID,
+                let reportedBundleID = processBundleID(object),
+                let candidateBundleID = owningBundleID(
+                    of: reportedBundleID, responsible: { responsibleBundleID(for: pid) }),
                 bundleID(candidateBundleID, belongsToAnyOf: allowedBundleIDs)
             else { return nil }
-            let pid = processPID(object)
-            guard pid > 0, pid != excludedPID else { return nil }
             return ActiveAudioProcess(
                 pid: pid,
                 bundleID: candidateBundleID,
@@ -83,6 +85,37 @@ public enum AudioProcessCatalog {
             }
             return hasHelperSuffix(value, root: root)
         }
+    }
+
+    /// Safari plays audio from `com.apple.WebKit.GPU`, and so does every app
+    /// with a web view. Only Safari's own process counts as Safari; another
+    /// app's, or one whose owner is unknown, is nil and never tapped.
+    static func owningBundleID(
+        of bundleID: String,
+        responsible: () -> String?
+    ) -> String? {
+        guard bundleID.lowercased() == "com.apple.webkit.gpu" else { return bundleID }
+        return responsible() == "com.apple.Safari" ? "com.apple.Safari" : nil
+    }
+
+    /// The app macOS holds responsible for a process. WebKit's processes are
+    /// launchd children, so the parent PID says nothing, and no public API does.
+    /// Looked up at runtime: without the symbol the owner stays unknown.
+    static func responsibleBundleID(for pid: pid_t) -> String? {
+        typealias Lookup = @convention(c) (pid_t) -> pid_t
+        guard let symbol = dlsym(
+            UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
+        else { return nil }
+        let owner = unsafeBitCast(symbol, to: Lookup.self)(pid)
+        var path = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        let length = Int(proc_pidpath(owner, &path, UInt32(path.count)))
+        guard owner > 0, length > 0,
+              let executable = String(bytes: path[..<length], encoding: .utf8)
+        else { return nil }
+        // <App>.app/Contents/MacOS/<executable>
+        let app = URL(fileURLWithPath: executable)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return Bundle(url: app)?.bundleIdentifier
     }
 
     /// Pure matcher kept internal for deterministic tests.

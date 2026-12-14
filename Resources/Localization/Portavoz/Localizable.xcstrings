@@ -21610,6 +21610,16 @@
         }
       }
     },
+    "Capture all system audio": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturar todo el audio del sistema"
+          }
+        }
+      }
+    },
     "There is no space left on the disk. Stop to keep what was recorded.": {
       "localizations": {
         "es": {

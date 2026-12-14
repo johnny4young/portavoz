@@ -27,12 +27,19 @@ import os
 public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureReportingSource, @unchecked Sendable {
     public let channel: AudioChannel = .system
 
-    private let processIDs: [pid_t]
-    private let excludedProcessIDs: [pid_t]
+    private var processIDs: [pid_t]
+    /// Read only before Start or from `rebuildQueue`.
+    var capturedProcessIDs: [pid_t] { processIDs }
+    private var excludedProcessIDs: [pid_t]
+    private let processDiscovery: (@Sendable () -> [pid_t])?
+    private let addedProcessIDsLock = OSAllocatedUnfairLock<[Int32]>(initialState: [])
     private let ioQueue = DispatchQueue(label: "app.portavoz.tap-io")
     private let rebuildQueue = DispatchQueue(label: "app.portavoz.tap-rebuild")
     private let clock = HostClock()
 
+    /// Process objects the tap holds or is being rebuilt to hold, so each one
+    /// triggers at most one rebuild.
+    private var tappedObjects: Set<AudioObjectID> = []
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
@@ -40,7 +47,20 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     private var continuation: CaptureDeliveryBuffer?
     private let failureHandler = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
 
-    public var captureReport: CaptureChannelReport { delivery.report() }
+    public var captureReport: CaptureChannelReport {
+        let base = delivery.report()
+        let added = addedProcessIDsLock.withLock { $0 }
+        guard !added.isEmpty else { return base }
+        return CaptureChannelReport(
+            channel: base.channel,
+            acceptedFrames: base.acceptedFrames,
+            paddingFrames: base.paddingFrames,
+            rejectedFrames: base.rejectedFrames,
+            writtenFrames: base.writtenFrames,
+            failure: base.failure,
+            publicationFailed: base.publicationFailed,
+            addedProcessIDs: added)
+    }
 
     public func setCaptureFailureHandler(_ handler: @escaping @Sendable () -> Void) {
         failureHandler.withLock { $0 = handler }
@@ -55,6 +75,8 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
         }
     }
     private var outputListener: AudioObjectPropertyListenerBlock?
+    private var processListListener: AudioObjectPropertyListenerBlock?
+    private var processPollTimer: DispatchSourceTimer?
     private var routeTransitions = AudioRouteTransitionGate()
     /// Rate of the first graph; the stream promises this rate for its whole
     /// life, so a rebuild on a device with a different rate gets resampled.
@@ -67,11 +89,18 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     /// drift into a half-second silence pad. Guarded by `deliveredLock`.
     private var resampler = LinearResampler()
 
-    /// - Parameter processIDs: PIDs whose output to capture. Empty captures
-    ///   every process (global tap) — prefer per-app taps in product code.
-    public init(processIDs: [pid_t] = []) {
+    /// - Parameters:
+    ///   - processIDs: PIDs whose output to capture. Empty captures every
+    ///     process (global tap) — prefer per-app taps in product code.
+    ///   - processDiscovery: the selected apps' processes registered with Core
+    ///     Audio right now, so one that registers after Start can join.
+    public init(
+        processIDs: [pid_t] = [],
+        processDiscovery: (@Sendable () -> [pid_t])? = nil
+    ) {
         self.processIDs = processIDs
         excludedProcessIDs = []
+        self.processDiscovery = processDiscovery
     }
 
     /// A global tap that leaves out `excludedProcessIDs` (for example chat
@@ -79,6 +108,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     public init(globalExcludingProcessIDs excludedProcessIDs: [pid_t]) {
         processIDs = []
         self.excludedProcessIDs = excludedProcessIDs
+        processDiscovery = nil
     }
 
     public func start() async throws -> AsyncThrowingStream<AudioChunk, Error> {
@@ -111,12 +141,16 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
             // before the caller retries.
             routeTransitions.deactivate()
             removeOutputDeviceListener()
+            removeProcessListListener()
             destroyGraph()
             continuation.finish()
             self.continuation = nil
             throw error
         }
         installOutputDeviceListener()
+        installProcessListListenerIfNeeded()
+        // Catch helpers spawned between prepare() and listener installation.
+        handleProcessListChanged()
         return stream
     }
 
@@ -143,8 +177,10 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
             resolvedObjects: objects,
             excludedObjects: excludedProcessIDs.compactMap(Self.processObject(for:))) {
         case .global(let excluded):
+            tappedObjects = []
             description = CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)
         case .processes(let resolved):
+            tappedObjects = Set(resolved)
             description = CATapDescription(stereoMixdownOfProcesses: resolved)
         }
         description.isPrivate = true
@@ -293,6 +329,95 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
         requestRebuild()
     }
 
+    /// Switches a live per-process tap to global system capture, without
+    /// `excluded`, and keeps the recording and the microphone running.
+    public func switchToGlobalCapture(excluding excluded: [pid_t]) async {
+        await withCheckedContinuation { done in
+            rebuildQueue.async { [weak self] in
+                guard let self else {
+                    done.resume()
+                    return
+                }
+                self.processIDs = []
+                self.excludedProcessIDs = excluded
+                self.removeProcessListListener()
+                if self.continuation != nil {
+                    self.requestRebuild()
+                }
+                done.resume()
+            }
+        }
+    }
+
+    /// Makes `discovered` the captured set, which also forgets processes that
+    /// exited before macOS reuses their PID. Returns, and records for the capture
+    /// report, the ones missing from the live tap. Compares Core Audio objects,
+    /// not PIDs: an app open at Start may register with Core Audio only later.
+    func adoptDiscoveredProcesses(
+        _ discovered: [pid_t],
+        object: (pid_t) -> AudioObjectID?
+    ) -> [pid_t] {
+        let current = Set(discovered.filter { $0 > 0 }).sorted()
+        // An empty set would mean a global tap.
+        guard !processIDs.isEmpty, !current.isEmpty else { return [] }
+        processIDs = current
+        let added = current.filter { pid in
+            object(pid).map { tappedObjects.insert($0).inserted } ?? false
+        }
+        addedProcessIDsLock.withLock { recorded in
+            recorded += added.map { Int32($0) }.filter { !recorded.contains($0) }
+        }
+        return added
+    }
+
+    private func handleProcessListChanged() {
+        guard routeTransitions.isActive, let processDiscovery, !processIDs.isEmpty else { return }
+        if !adoptDiscoveredProcesses(processDiscovery(), object: Self.processObject(for:)).isEmpty {
+            requestRebuild()
+        }
+    }
+
+    private func installProcessListListenerIfNeeded() {
+        guard processListListener == nil, processDiscovery != nil, !processIDs.isEmpty else { return }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyProcessObjectList,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            self?.handleProcessListChanged()
+        }
+        let status = AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject), &address, rebuildQueue, listener)
+        if status == noErr { processListListener = listener }
+        startProcessPollTimerIfNeeded()
+    }
+
+    private func startProcessPollTimerIfNeeded() {
+        guard processPollTimer == nil, processDiscovery != nil, !processIDs.isEmpty else { return }
+        let timer = DispatchSource.makeTimerSource(queue: rebuildQueue)
+        timer.schedule(deadline: .now() + .seconds(3), repeating: .seconds(3))
+        timer.setEventHandler { [weak self] in
+            self?.handleProcessListChanged()
+        }
+        timer.resume()
+        processPollTimer = timer
+    }
+
+    private func removeProcessListListener() {
+        processPollTimer?.cancel()
+        processPollTimer = nil
+        guard let listener = processListListener else { return }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyProcessObjectList,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectRemovePropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject), &address, rebuildQueue, listener)
+        processListListener = nil
+    }
+
     private func installOutputDeviceListener() {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultOutputDevice,
@@ -349,21 +474,24 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     private func stopOnRebuildQueue() {
         routeTransitions.deactivate()
         removeOutputDeviceListener()
+        removeProcessListListener()
         destroyGraph()
         continuation?.finish()
         continuation = nil
         failureHandler.withLock { $0 = nil }
     }
+}
 
-    // MARK: - Core Audio plumbing
+// MARK: - Core Audio plumbing
 
-    private func check(_ status: OSStatus, _ operation: String) throws {
+private extension ProcessTapSource {
+    func check(_ status: OSStatus, _ operation: String) throws {
         guard status == noErr else {
             throw AudioCaptureError.coreAudioError(operation: operation, status: status)
         }
     }
 
-    private func resampled(
+    func resampled(
         _ samples: [Float],
         from source: Double,
         to target: Double
@@ -373,20 +501,20 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
         return try resampler.resample(samples, from: source, to: target)
     }
 
-    private func deliveredSnapshot() -> Int {
+    func deliveredSnapshot() -> Int {
         deliveredLock.lock()
         defer { deliveredLock.unlock() }
         return samplesDelivered
     }
 
-    private func setDelivered(_ count: Int) {
+    func setDelivered(_ count: Int) {
         deliveredLock.lock()
         defer { deliveredLock.unlock() }
         samplesDelivered = count
     }
 
     /// Translates a POSIX PID into the Core Audio process object that taps target.
-    private static func processObject(for pid: pid_t) -> AudioObjectID? {
+    static func processObject(for pid: pid_t) -> AudioObjectID? {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
             mScope: kAudioObjectPropertyScopeGlobal,
@@ -411,7 +539,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
         return object
     }
 
-    private static func tapStreamFormat(tapID: AudioObjectID) throws -> AudioStreamBasicDescription {
+    static func tapStreamFormat(tapID: AudioObjectID) throws -> AudioStreamBasicDescription {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioTapPropertyFormat,
             mScope: kAudioObjectPropertyScopeGlobal,

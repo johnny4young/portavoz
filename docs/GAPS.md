@@ -247,6 +247,17 @@ exclusion list. Re-evaluating the tap when a messaging app starts using the
 microphone mid-recording needs a generation-fenced tap rebuild on the existing
 rebuild queue and field evidence that the rebuild gap stays aligned.
 
+### Per-app capture joined after Start awaits field evidence
+
+Processes of the apps selected at Start join the tap mid-recording, but an app
+launched after Start does not, and Start still fails when none of the open
+meeting apps has reached Core Audio yet. The aggregate device uses
+`kAudioAggregateDeviceTapAutoStartKey`, whose documentation says the device
+waits for the first tapped audio; a recording that starts in silence must prove
+on real hardware that `system.caf` still lines up with `microphone.caf` and
+that the silence notice appears. Rebuild gaps under half a second are not
+padded, so several late helpers can add up to a small offset.
+
 ### Upstream FluidAudio 0.18.5 awaits matched field evidence
 
 D692 pinned upstream FluidAudio 0.18.5 and retired the fork without the evidence

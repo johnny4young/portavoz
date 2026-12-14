@@ -2005,8 +2005,14 @@ voice notes and playback therefore never reach "Them". `MeetingAppDetector.tapSe
 is the pure rule: it maps helper processes to their app with
 `AudioProcessCatalog.canonicalBundleID`, which accepts the exact ID, a
 dot-delimited child, or a `-helper`/`_helper` suffix ending the ID or followed by
-`.`, `-` or `_`, never a lookalike prefix. It then adds the output-producing
-helpers of each tapped app. When nothing qualifies, the recording falls back to
+`.`, `-` or `_`, never a lookalike prefix. It then adds the
+helpers of each tapped app, idle ones included, and the same apps' later
+processes join the tap during the recording (spec 01). Safari plays calls from
+`com.apple.WebKit.GPU`, as every app with a web view does, so
+`AudioProcessCatalog.owningBundleID` counts that process as Safari only when
+macOS holds `com.apple.Safari` responsible for it. That owner comes from
+`responsibility_get_pid_responsible_for_pid`, which is not public API: it is
+looked up at runtime, and without it the process stays out of the tap. When nothing qualifies, the recording falls back to
 the global tap, built with `ProcessTapSource(globalExcludingProcessIDs:)` so the
 chat apps left out, and every Core Audio process of theirs known at Start (idle
 helpers included), stay excluded. Running-app lookups compare bundle IDs
