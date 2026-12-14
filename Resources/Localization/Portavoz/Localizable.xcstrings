@@ -21610,6 +21610,26 @@
         }
       }
     },
+    "Update Portavoz to open this library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiza Portavoz para abrir esta biblioteca"
+          }
+        }
+      }
+    },
+    "This library was opened by a newer version of Portavoz. Your original library has not been changed or deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta biblioteca fue abierta por una versión más nueva de Portavoz. Tu biblioteca original no se modificó ni se eliminó."
+          }
+        }
+      }
+    },
     "Portavoz is opening to start a new recording.": {
       "localizations": {
         "es": {

@@ -75,7 +75,8 @@ final class CLIExitStatusTests: XCTestCase {
         XCTAssertTrue(run.stderr.hasPrefix("error: "), run.stderr)
     }
 
-    func testSuccessfulCommandExitsZero() async {
+    func testSuccessfulCommandExitsZero() async throws {
+        _ = try MeetingStore(databaseURL: URL(fileURLWithPath: dbPath))
         let run = await capture {
             await PortavozCLI.dispatch(arguments: ["meetings", "search", "budget", "--db", self.dbPath])
         }

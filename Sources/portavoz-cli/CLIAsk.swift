@@ -49,7 +49,8 @@ enum AskCommand {
         do {
             let application = try CLIComposition.open(
                 dbPath: dbPath,
-                platform: platform)
+                platform: platform,
+                readOnly: true)
             let result = try await application.ask.answer(
                 question,
                 source: .library,
