@@ -126,6 +126,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 13, 2026
 
 - **🔄 Live sync between CLI and app** — summaries and refinements saved with `portavoz-cli` now show up automatically in the open Portavoz window without restarting.
+- **🏷️ Clean Undo for overlapping speaker names** — undoing an automatic speaker name that is part of another person's full name now removes it from the summary right away while keeping the longer name intact, even if summary regeneration cannot run.
 - **💾 Disk-full protection while recording** — Portavoz checks free space on your recordings volume before and during capture, preserves already-written audio if the disk fills up, and shows a clear warning with shortcuts to Storage settings and your recordings folder instead of a generic capture error.
 - **🛡️ Database upgrade & downgrade safety** — Portavoz now refuses to write to a library created by a newer app version with a clear update notice, backs up your library into `pre-migration/` before applying schema upgrades, and keeps read-only `portavoz-cli` / MCP commands strictly read-only.
 - **🎙️ Safer Shortcuts recording handoff** — **Start recording** from Shortcuts and Siri now expires after 30 seconds if Portavoz hasn't finished opening, cancels when you trigger **Stop recording** or when the library cannot open, and reports its real status back in a dialog.

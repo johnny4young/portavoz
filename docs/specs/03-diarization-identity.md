@@ -387,10 +387,13 @@ are unchanged.
   another speaker's display name or a calendar invitee's full name in that
   meeting ("Ana María" keeps "María"); "Thanks María" or "Según María" is
   replaced. When the name is part of such a longer name and a summary
-  exists, no text is replaced: the summary is queued again from the current
-  cast at the summary lane's background priority, with the current summary's
-  recipe, language and detail (`SummaryRegenerationQueueing`, outcome
-  `regenerating`, spec 04). A speaker
+  exists, the sparing rewrite still runs atomically in the undo transaction
+  (removing standalone occurrences while preserving the longer name, whole or
+  shortened) and the summary is also queued again from the current cast at the
+  summary lane's background priority, with the current summary's recipe,
+  language and detail (`SummaryRegenerationQueueing`, outcome `regenerating`,
+  spec 04), because the text may still use another spelling of the name. If
+  queueing fails and no text changed, the outcome is `failed`. A speaker
   renamed since then is never cleared (`speakerChanged`) and its record is
   removed.
 - **`SpeakerNameProposalPolicy`** checks stored rows against the current cast
