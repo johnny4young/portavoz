@@ -64,7 +64,8 @@ enum MeetingsCommand {
         do {
             let application = try CLIComposition.open(
                 dbPath: dbPath,
-                platform: platform)
+                platform: platform,
+                readOnly: true)
             if let showID {
                 return try await show(showID, library: application.library)
             }

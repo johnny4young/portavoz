@@ -82,7 +82,7 @@ extension RecordingSystemCaptureHealth {
     var status: PVStatus {
         switch self {
         case .recovered: .success
-        case .failed: .error
+        case .failed, .diskFull: .error
         case .healthy, .stalled, .recovering: .warning
         }
     }
