@@ -9,28 +9,34 @@ extension StorageSchema {
                     .notNull()
                     .defaults(to: false)
             }
+            // People and commitments of purged excluded meetings; no foreign
+            // key, since the two kinds share one set of unique identifiers.
+            try db.create(table: "systemIndexSuppression") { t in
+                t.primaryKey("entityID", .text)
+            }
         }
     }
 }
 
 extension MeetingRecord {
     init(row: Row) throws {
-        id = row["id"]
-        title = row["title"]
-        startedAt = row["startedAt"]
-        endedAt = row["endedAt"]
-        language = row["language"]
-        audioDirectory = row["audioDirectory"]
-        retention = row["retention"]
-        visibility = row["visibility"]
-        lifecycleState = row["lifecycleState"]
-        transcriptRevision = row["transcriptRevision"]
-        lastProcessingError = row["lastProcessingError"]
-        captureReport = row["captureReport"]
-        excludeFromSystemIndex = (row["excludeFromSystemIndex"] as Bool?) ?? false
-        createdAt = row["createdAt"]
-        updatedAt = row["updatedAt"]
-        deletedAt = row["deletedAt"]
+        id = try row.decode(forColumn: "id")
+        title = try row.decode(forColumn: "title")
+        startedAt = try row.decode(forColumn: "startedAt")
+        endedAt = try row.decode(forColumn: "endedAt")
+        language = try row.decode(forColumn: "language")
+        audioDirectory = try row.decode(forColumn: "audioDirectory")
+        retention = try row.decode(forColumn: "retention")
+        visibility = try row.decode(forColumn: "visibility")
+        lifecycleState = try row.decode(forColumn: "lifecycleState")
+        transcriptRevision = try row.decode(forColumn: "transcriptRevision")
+        lastProcessingError = try row.decode(forColumn: "lastProcessingError")
+        captureReport = try row.decode(forColumn: "captureReport")
+        excludeFromSystemIndex = try row.hasColumn("excludeFromSystemIndex")
+            && row.decode(forColumn: "excludeFromSystemIndex")
+        createdAt = try row.decode(forColumn: "createdAt")
+        updatedAt = try row.decode(forColumn: "updatedAt")
+        deletedAt = try row.decode(forColumn: "deletedAt")
     }
 
     func encode(to container: inout PersistenceContainer) throws {

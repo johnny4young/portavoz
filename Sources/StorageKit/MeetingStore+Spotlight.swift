@@ -107,28 +107,61 @@ extension MeetingStore {
         try await spotlightIndexSnapshot(level: .summaryAndTranscript)
     }
 
-    /// SQL predicate excluding people who appear only in meetings marked
-    /// `excludeFromSystemIndex = 1`.
+    /// A person is private when an excluded meeting mentions them, or did
+    /// before it was purged, and no shared meeting currently does. Trash does
+    /// not lift the exclusion.
     static let spotlightVisiblePersonPredicate = """
-        NOT (
-            EXISTS (
-                SELECT 1
-                FROM speaker
-                JOIN meeting ON meeting.id = speaker.meetingID
-                WHERE speaker.personID = person.id
-                  AND meeting.deletedAt IS NULL
-                  AND meeting.excludeFromSystemIndex = 1
-            )
+        (
+            NOT EXISTS (SELECT 1 FROM systemIndexSuppression WHERE entityID = person.id)
             AND NOT EXISTS (
                 SELECT 1
                 FROM speaker
                 JOIN meeting ON meeting.id = speaker.meetingID
                 WHERE speaker.personID = person.id
+                  AND meeting.excludeFromSystemIndex = 1
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM speaker
+                JOIN meeting ON meeting.id = speaker.meetingID
+                WHERE speaker.personID = person.id
+                  AND speaker.deletedAt IS NULL
                   AND meeting.deletedAt IS NULL
                   AND meeting.excludeFromSystemIndex = 0
             )
         )
         """
+
+    static let spotlightVisibleCommitmentPredicate = """
+        (
+            NOT EXISTS (SELECT 1 FROM systemIndexSuppression WHERE entityID = commitment.id)
+            AND NOT EXISTS (
+                SELECT 1
+                FROM commitmentSource
+                JOIN meeting ON meeting.id = commitmentSource.meetingID
+                WHERE commitmentSource.commitmentID = commitment.id
+                  AND meeting.excludeFromSystemIndex = 1
+            )
+        )
+        """
+
+    /// People and commitments outlive a purged meeting. Remembering which ones
+    /// an excluded meeting hid keeps the purge from publishing them.
+    static func suppressEntitiesOfExcludedMeeting(_ meetingKey: String, in db: Database) throws {
+        for source in [
+            "SELECT personID FROM speaker WHERE personID IS NOT NULL AND meetingID = :id",
+            "SELECT commitmentID FROM commitmentSource WHERE meetingID = :id"
+        ] {
+            try db.execute(
+                sql: """
+                    INSERT OR IGNORE INTO systemIndexSuppression (entityID)
+                    \(source)
+                      AND EXISTS (
+                          SELECT 1 FROM meeting WHERE id = :id AND excludeFromSystemIndex = 1)
+                    """,
+                arguments: ["id": meetingKey])
+        }
+    }
 
     public func spotlightIndexSnapshot(
         level: SpotlightIndexingLevel
@@ -160,14 +193,7 @@ extension MeetingStore {
                         FROM commitment
                         WHERE commitment.deletedAt IS NULL
                           AND commitment.status != 'dismissed'
-                          AND NOT EXISTS (
-                              SELECT 1
-                              FROM commitmentSource
-                              JOIN meeting
-                                ON meeting.id = commitmentSource.meetingID
-                              WHERE commitmentSource.commitmentID = commitment.id
-                                AND meeting.excludeFromSystemIndex = 1
-                          )
+                          AND \(Self.spotlightVisibleCommitmentPredicate)
                         ORDER BY commitment.updatedAt DESC, commitment.id
                         """)
                     .map { try $0.document })

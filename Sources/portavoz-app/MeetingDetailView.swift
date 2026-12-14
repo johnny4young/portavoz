@@ -362,9 +362,7 @@ private extension MeetingDetailView {
                 setIncludeCorrectionProvenance: { flow.includeCorrectionProvenance = $0 },
                 export: { coordinator.handleExportAction($0, detail: detail) },
                 renameMeeting: { flow.presentRenameMeeting(title: detail.meeting.title) },
-                toggleSpotlightExclusion: {
-                    Task { await sceneActions.setExcludeFromSpotlight(!detail.meeting.excludeFromSystemIndex) }
-                },
+                toggleSpotlightExclusion: { coordinator.toggleSpotlightExclusion(detail.meeting) },
                 askToTrimSilence: { flow.dialog = .trimSilence },
                 compressAudio: { changeAudio(coordinator.compressAudio) },
                 deleteMeeting: { Task { await deleteMeeting() } },

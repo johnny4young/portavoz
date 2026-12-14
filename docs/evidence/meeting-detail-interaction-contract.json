@@ -1100,6 +1100,12 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
       "category": "presentation",
+      "source": "flow.alert = .failure(L10n.text(\"Could not change whether Spotlight sees this meeting. Try again.\"))",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
+      "category": "presentation",
       "source": "flow.alert = .failure(L10n.text(\"Could not encode the meeting file.\"))",
       "occurrences": 1
     },

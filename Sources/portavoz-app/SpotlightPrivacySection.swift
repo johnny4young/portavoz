@@ -38,9 +38,9 @@ struct SpotlightPrivacySection: View {
         case .titleAndDate:
             L10n.text("Only meeting titles and dates are shared with Spotlight and Siri.")
         case .titleAndSummary:
-            L10n.text("Meeting titles, dates, and summaries are indexed. Transcript lines stay out of Spotlight.")
+            L10n.text("Meeting titles, dates and summaries, plus names and commitments. Transcripts stay out.")
         case .summaryAndTranscript:
-            L10n.text("Meeting titles, summaries, and the opening transcript lines are indexed in Spotlight.")
+            L10n.text("Meeting titles, dates, summaries and opening transcript lines, plus names and commitments.")
         }
     }
 }

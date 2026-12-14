@@ -875,6 +875,12 @@ final class MeetingDetailUITests: PortavozUITestCase {
         more.click()
         XCTAssertTrue(app.menuItems["detail-rename"].waitForExistenceFast(timeout: 5))
         XCTAssertTrue(app.menuItems["detail-delete"].exists, "deleting moves behind More")
+        let exclusion = app.menuItems["detail-toggle-spotlight-exclusion"]
+        XCTAssertEqual(exclusion.title, "Exclude from Spotlight")
+        exclusion.click()
+        more.click()
+        XCTAssertTrue(exclusion.waitForExistenceFast(timeout: 5))
+        XCTAssertEqual(exclusion.title, "Include in Spotlight")
         typeKey(.escape, modifierFlags: [], in: app)
     }
 

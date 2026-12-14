@@ -1,5 +1,6 @@
 import Foundation
 import PortavozCore
+import Synchronization
 import XCTest
 
 @testable import StorageKit
@@ -35,6 +36,56 @@ final class SpotlightIndexerTests: XCTestCase {
         snapshot = await backend.snapshot()
         XCTAssertEqual(snapshot.deletedMeetingIDs, [meetingID])
         XCTAssertEqual(snapshot.meetingCounts.last, 0)
+    }
+
+    func testRequestDuringTheFinalStatusIsNotLost() async throws {
+        let link = SpotlightIndexerLink()
+        let backend = SpotlightBackendSpy()
+        let store = try await seededStore()
+        let indexer = SpotlightIndexer(
+            store: store,
+            enabled: true,
+            backend: backend,
+            legacyCleanupState: SpotlightLegacyCleanupStateSpy(),
+            indexingLevel: { link.level },
+            debounce: .zero,
+            retryDelays: [],
+            sleep: { _ in },
+            statusChanged: { status, _ in
+                guard status == .idle, link.level != .titleAndDate else { return }
+                link.level = .titleAndDate
+                await link.indexer?.requestReindex()
+            })
+        link.indexer = indexer
+
+        await indexer.requestReindex()
+        await indexer.waitUntilIdle()
+        let snapshot = await backend.snapshot()
+        XCTAssertEqual(snapshot.replacements, 2, "the lowered level must reach the index")
+    }
+
+    func testMeetingExcludedAndIncludedDuringAReplacementIsPublishedAgain() async throws {
+        let link = SpotlightIndexerLink()
+        let backend = SpotlightBackendSpy()
+        let store = try await seededStore()
+        let meetings = try await store.meetings()
+        let meetingID = try XCTUnwrap(meetings.first?.id)
+        let indexer = SpotlightIndexer(
+            store: store,
+            enabled: true,
+            backend: backend,
+            legacyCleanupState: SpotlightLegacyCleanupStateSpy(),
+            debounce: .zero,
+            retryDelays: [],
+            sleep: { _ in })
+        link.indexer = indexer
+        await backend.duringFirstReplacement { await link.indexer?.deleteMeetingEntity(meetingID) }
+
+        await indexer.requestReindex()
+        await indexer.waitUntilIdle()
+        let snapshot = await backend.snapshot()
+        XCTAssertEqual(snapshot.deletedMeetingIDs, [meetingID])
+        XCTAssertEqual(snapshot.replacements, 2)
     }
 
     func testBurstRequestsCoalesceIntoOneProtectedReplacement() async throws {
@@ -512,6 +563,21 @@ private actor SpotlightStatusRecorder {
     }
 }
 
+/// Lets a callback reach the indexer that is calling it.
+private final class SpotlightIndexerLink: Sendable {
+    private let state = Mutex<(SpotlightIndexer?, SpotlightIndexingLevel)>((nil, .summaryAndTranscript))
+
+    var indexer: SpotlightIndexer? {
+        get { state.withLock { $0.0 } }
+        set { state.withLock { $0.0 = newValue } }
+    }
+
+    var level: SpotlightIndexingLevel {
+        get { state.withLock { $0.1 } }
+        set { state.withLock { $0.1 = newValue } }
+    }
+}
+
 private actor SpotlightBackendSpy: SpotlightIndexBackend {
     struct Snapshot: Sendable {
         let replacements: Int
@@ -533,6 +599,11 @@ private actor SpotlightBackendSpy: SpotlightIndexBackend {
     private var meetingContentDescriptions: [[String]] = []
     private var legacyRemovalCount = 0
     private var deletedMeetingIDs: [MeetingID] = []
+    private var firstReplacement: (@Sendable () async -> Void)?
+
+    func duringFirstReplacement(_ action: @escaping @Sendable () async -> Void) {
+        firstReplacement = action
+    }
 
     init(
         clientState: Data? = nil,
@@ -557,6 +628,10 @@ private actor SpotlightBackendSpy: SpotlightIndexBackend {
             throw SpotlightBackendSpyError.injectedFailure
         }
         self.clientState = clientState
+        if let action = firstReplacement {
+            firstReplacement = nil
+            await action()
+        }
     }
 
     func deleteMeetingItems(ids: [MeetingID]) async throws {

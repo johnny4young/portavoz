@@ -206,8 +206,15 @@ actor SpotlightIndexer {
             shouldReplace = try await backend.lastClientState() != clientState
         }
         if shouldReplace {
-            try await backend.replace(snapshot, clientState: clientState)
+            // Cleared first: an exclusion that arrives while this replacement
+            // runs must still force the next one.
             forceNextReplace = false
+            do {
+                try await backend.replace(snapshot, clientState: clientState)
+            } catch {
+                forceNextReplace = true
+                throw error
+            }
         }
         // Cleanup runs only after v3 is ready. A durable marker prevents later
         // reconciliations and future launches from repeating the migration.
@@ -222,8 +229,11 @@ actor SpotlightIndexer {
     }
 
     private func finish(status: Status) async {
+        let finished = generation
         await publish(status)
         worker = nil
+        // A request during the publication found this worker still registered.
+        if generation != finished { worker = Task { await runWorker() } }
     }
 
     private func publish(_ status: Status, retryAt: Date? = nil) async {
@@ -442,17 +452,12 @@ private extension Array {
 }
 
 extension AppServices {
-    func setMeetingExcludedFromSpotlight(_ excluded: Bool, meetingID: MeetingID) async {
-        do {
-            try await store.setExcludeFromSystemIndex(excluded, for: meetingID)
-            if excluded {
-                await spotlightIndexer.deleteMeetingEntity(meetingID)
-            } else {
-                await spotlightIndexer.requestReindex()
-            }
-        } catch {
-            Logger(subsystem: "app.portavoz", category: "Spotlight")
-                .error("Failed to update Spotlight exclusion flag for meeting")
+    func setMeetingExcludedFromSpotlight(_ excluded: Bool, meetingID: MeetingID) async throws {
+        try await store.setExcludeFromSystemIndex(excluded, for: meetingID)
+        if excluded {
+            await spotlightIndexer.deleteMeetingEntity(meetingID)
+        } else {
+            await spotlightIndexer.requestReindex()
         }
     }
 }

@@ -1,5 +1,6 @@
 import ApplicationKit
 import Foundation
+import GRDB
 import PortavozCore
 import XCTest
 
@@ -106,6 +107,93 @@ final class AutomationEntityCatalogTests: XCTestCase {
             limit: 20))
         XCTAssertEqual(commitments.map(\.id), [visible.id])
         XCTAssertFalse(commitments.contains { $0.id == dismissed.id })
+    }
+
+    func testExcludedMeetingStaysPrivateToTheSystemButNotToPortavoz() async throws {
+        let store = try MeetingStore.inMemory()
+        let shared = Meeting(title: "Planning", startedAt: Date(timeIntervalSince1970: 100))
+        let sensitive = Meeting(title: "HR review", startedAt: Date(timeIntervalSince1970: 200))
+        let retired = Speaker(meetingID: shared.id, label: "S1")
+        let present = Speaker(meetingID: sensitive.id, label: "S1")
+        try await store.save(shared)
+        try await store.save(sensitive)
+        try await store.save([retired, present])
+        let ana = try await store.createPersonAndLink(
+            speakerID: present.id, preferredName: "Ana", source: .manualName).person
+        // A cast row that Refine replaced must not count as an appearance.
+        try await store.database.write { db in
+            try db.execute(
+                sql: "UPDATE speaker SET personID = ?, deletedAt = ? WHERE id = ?",
+                arguments: [ana.id.rawValue.uuidString, Date(), retired.id.rawValue.uuidString])
+        }
+        _ = try await confirm(title: "Prepare exit package", meetingID: sensitive.id, store: store)
+        try await store.setExcludeFromSystemIndex(true, for: sensitive.id)
+
+        let app = LoadAutomationEntities(catalog: store)
+        let appMeetings = try await app.meetings(AutomationEntityLookup())
+        let appPeople = try await app.people(AutomationEntityLookup())
+        let appCommitments = try await app.commitments(AutomationEntityLookup())
+        XCTAssertEqual(appMeetings.map(\.id), [sensitive.id, shared.id])
+        XCTAssertEqual(appPeople.map(\.id), [ana.id])
+        XCTAssertEqual(appCommitments.count, 1)
+
+        try await assertPrivate(in: store, meetings: [shared.id], "excluded")
+        try await store.delete(sensitive.id)
+        try await assertPrivate(in: store, meetings: [shared.id], "in the trash")
+        try await store.purge(sensitive.id)
+        try await assertPrivate(in: store, meetings: [shared.id], "purged")
+    }
+
+    func testPurgingAnOrdinaryMeetingKeepsItsPeopleAndCommitmentsSearchable() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Planning", startedAt: Date())
+        let speaker = Speaker(meetingID: meeting.id, label: "S1")
+        try await store.save(meeting)
+        try await store.save([speaker])
+        _ = try await store.createPersonAndLink(
+            speakerID: speaker.id, preferredName: "Ana", source: .manualName)
+        _ = try await confirm(title: "Send the brief", meetingID: meeting.id, store: store)
+        try await store.delete(meeting.id)
+        try await store.purge(meeting.id)
+
+        let snapshot = try await store.spotlightIndexSnapshot(level: .titleAndSummary)
+        XCTAssertEqual(snapshot.people.map(\.preferredName), ["Ana"])
+        XCTAssertEqual(snapshot.commitments.map(\.title), ["Send the brief"])
+    }
+
+    func testTitleAndDateLevelSharesNoNamesOrCommitmentsWithSiri() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Planning", startedAt: Date())
+        let speaker = Speaker(meetingID: meeting.id, label: "S1")
+        try await store.save(meeting)
+        try await store.save([speaker])
+        _ = try await store.createPersonAndLink(
+            speakerID: speaker.id, preferredName: "Ana", source: .manualName)
+        _ = try await confirm(title: "Send the brief", meetingID: meeting.id, store: store)
+
+        for (level, derived) in [(SpotlightIndexingLevel.titleAndDate, 0), (.titleAndSummary, 1)] {
+            let catalog = AppAutomationEntityCatalog(store: store, level: { level })
+            let meetings = try await catalog.meetings(identifiers: nil, matching: nil, limit: 5)
+            let people = try await catalog.people(identifiers: nil, matching: nil, limit: 5)
+            let commitments = try await catalog.commitments(identifiers: nil, matching: nil, limit: 5)
+            XCTAssertEqual(meetings.count, 1)
+            XCTAssertEqual(people.count, derived, "\(level)")
+            XCTAssertEqual(commitments.count, derived, "\(level)")
+        }
+    }
+
+    private func assertPrivate(
+        in store: MeetingStore, meetings expected: [MeetingID], _ stage: String
+    ) async throws {
+        let system = LoadAutomationEntities(catalog: store) { .system(.summaryAndTranscript) }
+        let meetings = try await system.meetings(AutomationEntityLookup())
+        let people = try await system.people(AutomationEntityLookup())
+        let commitments = try await system.commitments(AutomationEntityLookup())
+        let snapshot = try await store.spotlightIndexSnapshot(level: .summaryAndTranscript)
+        XCTAssertEqual(meetings.map(\.id), expected, stage)
+        XCTAssertEqual(snapshot.meetings.map(\.meetingID), expected, stage)
+        XCTAssertTrue(people.isEmpty && snapshot.people.isEmpty, stage)
+        XCTAssertTrue(commitments.isEmpty && snapshot.commitments.isEmpty, stage)
     }
 
     @MainActor

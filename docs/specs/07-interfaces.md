@@ -401,7 +401,8 @@ privacy receipt as the only in-product network-egress truth.
   canonical-person, and confirmed/done commitment App Entities. Meeting entity
   attributes retain
   title + date + newest cross-recipe summary + first 40 ordered live segments
-  under the released 4,000-character cap. People retain only canonical name;
+  under the released 4,000-character cap, less whatever the chosen level or a
+  per-meeting exclusion leaves out (spec 05). People retain only canonical name;
   commitments retain only title and optional due date. The client state leads
   with the index format, so an index published in an older format is replaced. Only after v3 is ready does retryable, marker-
   guarded cleanup remove `app.portavoz.meetings.v2` and the released default

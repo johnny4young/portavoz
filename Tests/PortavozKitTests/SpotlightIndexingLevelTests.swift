@@ -1,9 +1,23 @@
 import Foundation
+import GRDB
 import PortavozCore
-import StorageKit
 import XCTest
 
+@testable import StorageKit
+
 final class SpotlightIndexingLevelTests: XCTestCase {
+    func testDamagedMeetingRowThrowsInsteadOfCrashing() async throws {
+        let store = try MeetingStore.inMemory()
+        try await store.save(Meeting(title: "Damaged", startedAt: Date()))
+        try await store.database.write { db in
+            try db.execute(sql: "UPDATE meeting SET startedAt = 'garbage'")
+        }
+        do {
+            _ = try await store.meetings()
+            XCTFail("a damaged date must surface as an error")
+        } catch {}
+    }
+
     func testSpotlightIndexSnapshotRespectsIndexingLevelsAndPerMeetingExclusion() async throws {
         let store = try MeetingStore.inMemory()
         let included = Meeting(

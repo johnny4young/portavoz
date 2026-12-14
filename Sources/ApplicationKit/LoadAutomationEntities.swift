@@ -63,19 +63,22 @@ public protocol AutomationEntityCatalogReading: Sendable {
     func automationMeetings(
         identifiers: [MeetingID]?,
         matchingTitle: String?,
-        limit: Int
+        limit: Int,
+        audience: AutomationEntityAudience
     ) async throws -> [Meeting]
 
     func automationPeople(
         identifiers: [PersonID]?,
         matchingName: String?,
-        limit: Int
+        limit: Int,
+        audience: AutomationEntityAudience
     ) async throws -> [Person]
 
     func automationCommitments(
         identifiers: [CommitmentID]?,
         matchingTitle: String?,
-        limit: Int
+        limit: Int,
+        audience: AutomationEntityAudience
     ) async throws -> [Commitment]
 }
 
@@ -85,9 +88,14 @@ extension MeetingStore: AutomationEntityCatalogReading {}
 /// local selectors. It never opens transcript, audio, summary, or evidence.
 public struct LoadAutomationEntities: Sendable {
     private let catalog: any AutomationEntityCatalogReading
+    private let audience: @Sendable () -> AutomationEntityAudience
 
-    public init(catalog: any AutomationEntityCatalogReading) {
+    public init(
+        catalog: any AutomationEntityCatalogReading,
+        audience: @escaping @Sendable () -> AutomationEntityAudience = { .app }
+    ) {
         self.catalog = catalog
+        self.audience = audience
     }
 
     public func meetings(
@@ -96,7 +104,8 @@ public struct LoadAutomationEntities: Sendable {
         try await catalog.automationMeetings(
             identifiers: lookup.identifiers,
             matchingTitle: lookup.matching,
-            limit: lookup.limit)
+            limit: lookup.limit,
+            audience: audience())
     }
 
     public func people(
@@ -105,7 +114,8 @@ public struct LoadAutomationEntities: Sendable {
         try await catalog.automationPeople(
             identifiers: lookup.identifiers,
             matchingName: lookup.matching,
-            limit: lookup.limit)
+            limit: lookup.limit,
+            audience: audience())
     }
 
     public func commitments(
@@ -114,6 +124,7 @@ public struct LoadAutomationEntities: Sendable {
         try await catalog.automationCommitments(
             identifiers: lookup.identifiers,
             matchingTitle: lookup.matching,
-            limit: lookup.limit)
+            limit: lookup.limit,
+            audience: audience())
     }
 }
