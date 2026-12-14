@@ -1,6 +1,28 @@
 import Foundation
 import GRDB
 
+/// Typed errors thrown when opening a file-backed `MeetingStore` fails a
+/// schema compatibility or pre-migration safety guard.
+public enum MeetingStoreOpenError: Error, LocalizedError, Equatable, Sendable {
+    case schemaNewerThanApp
+    case schemaNeedsMigration
+    case databaseNotFound
+    case insufficientDiskSpaceForPreMigrationBackup(requiredBytes: UInt64, availableBytes: UInt64)
+
+    public var errorDescription: String? {
+        switch self {
+        case .schemaNewerThanApp:
+            "This library was opened by a newer version of Portavoz. Update Portavoz to open it safely."
+        case .schemaNeedsMigration:
+            "This library needs to be migrated by the Portavoz app before read-only access."
+        case .databaseNotFound:
+            "No Portavoz library exists at that location yet. Open Portavoz first to create it."
+        case .insufficientDiskSpaceForPreMigrationBackup:
+            "Not enough free disk space to back up the library before migrating."
+        }
+    }
+}
+
 /// Content-free failure evidence that can be shown or exported when the
 /// writable application database cannot open. Raw SQLite messages and SQL are
 /// deliberately excluded because they can contain local paths or user data.
@@ -8,6 +30,7 @@ public struct MeetingStoreOpenFailureEvidence: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case busy
         case damagedOrIncompatible = "damaged-or-incompatible"
+        case schemaNewerThanApp = "schema-newer-than-app"
         case inputOutput = "input-output"
         case permission
         case storageUnavailable = "storage-unavailable"
@@ -37,6 +60,30 @@ extension MeetingStore {
     public static func openFailureEvidence(
         for error: any Error
     ) -> MeetingStoreOpenFailureEvidence {
+        if let openError = error as? MeetingStoreOpenError {
+            switch openError {
+            case .schemaNewerThanApp:
+                return MeetingStoreOpenFailureEvidence(
+                    kind: .schemaNewerThanApp,
+                    authority: "portavoz-schema",
+                    numericCode: StorageSchema.version)
+            case .schemaNeedsMigration:
+                return MeetingStoreOpenFailureEvidence(
+                    kind: .damagedOrIncompatible,
+                    authority: "portavoz-schema",
+                    numericCode: StorageSchema.version)
+            case .databaseNotFound:
+                return MeetingStoreOpenFailureEvidence(
+                    kind: .storageUnavailable,
+                    authority: "portavoz-storage",
+                    numericCode: Int(ENOENT))
+            case .insufficientDiskSpaceForPreMigrationBackup:
+                return MeetingStoreOpenFailureEvidence(
+                    kind: .storageUnavailable,
+                    authority: "portavoz-storage",
+                    numericCode: Int(ENOSPC))
+            }
+        }
         guard let databaseError = error as? DatabaseError else {
             let systemError = error as NSError
             return MeetingStoreOpenFailureEvidence(
@@ -50,6 +97,199 @@ extension MeetingStore {
             kind: openFailureKind(for: resultCode),
             authority: "sqlite",
             numericCode: Int(databaseError.extendedResultCode.rawValue))
+    }
+
+    /// Inspects an existing database file through a strictly read-only
+    /// connection so a newer-version file is rejected without modifying a byte,
+    /// and backs up any database with pending migrations before writing.
+    @discardableResult
+    static func guardExistingDatabaseSchema(
+        at databaseURL: URL,
+        mode: OpenMode,
+        migrator: DatabaseMigrator,
+        busyTimeout: TimeInterval,
+        availableSpaceProvider: ((URL) -> UInt64?)?
+    ) throws -> Bool {
+        let inspector = try DatabaseQueue(
+            path: databaseURL.path,
+            configuration: Self.databaseConfiguration(busyTimeout: busyTimeout, readonly: true))
+        let status: (superseded: Bool, completed: Bool, appliedCount: Int)
+        do {
+            status = try inspector.read { db in
+                let superseded = try migrator.hasBeenSuperseded(db)
+                let completed = try migrator.hasCompletedMigrations(db)
+                let appliedCount = try migrator.appliedMigrations(db).count
+                return (superseded, completed, appliedCount)
+            }
+            try inspector.close()
+        } catch {
+            try? inspector.close()
+            throw error
+        }
+
+        if status.superseded {
+            throw MeetingStoreOpenError.schemaNewerThanApp
+        }
+        switch mode {
+        case .readOnly:
+            if !status.completed {
+                throw MeetingStoreOpenError.schemaNeedsMigration
+            }
+            return false
+        case .readWrite(let backupBeforeMigration, let maxPreMigrationBackups):
+            if backupBeforeMigration, !status.completed, status.appliedCount > 0 {
+                try Self.createPreMigrationBackup(
+                    of: databaseURL,
+                    fromVersion: status.appliedCount,
+                    maxBackups: maxPreMigrationBackups,
+                    availableSpaceProvider: availableSpaceProvider)
+                return true
+            }
+            return false
+        }
+    }
+
+    /// Directory beside a database file where automatic pre-migration backups live.
+    public static func preMigrationBackupDirectory(for databaseURL: URL) -> URL {
+        databaseURL.deletingLastPathComponent()
+            .appendingPathComponent("pre-migration", isDirectory: true)
+    }
+
+    /// Creates a quick-checked SQLite online backup of `databaseURL` inside
+    /// `pre-migration/` before pending migrations run, checking free space
+    /// first. Pruning runs separately once migration succeeds so repeated
+    /// failed launches cannot evict older healthy checkpoints.
+    @discardableResult
+    static func createPreMigrationBackup(
+        of databaseURL: URL,
+        fromVersion appliedCount: Int,
+        maxBackups: Int = 5,
+        at timestamp: Date = Date(),
+        availableSpaceProvider: ((URL) -> UInt64?)? = nil
+    ) throws -> URL {
+        _ = maxBackups
+        let manager = FileManager.default
+        let parentDir = databaseURL.deletingLastPathComponent()
+        let dbBytes = fileSizeBytes(at: databaseURL, manager: manager)
+        let walBytes = fileSizeBytes(at: URL(fileURLWithPath: databaseURL.path + "-wal"), manager: manager)
+        // Reserve room for both the backup copy and SQLite migration headroom.
+        let requiredBytes = dbBytes &* 2 &+ walBytes &+ 4 * 1024 * 1024
+        let availableBytes = availableSpaceProvider?(parentDir)
+            ?? volumeAvailableBytes(at: parentDir)
+        if let availableBytes, availableBytes < requiredBytes {
+            throw MeetingStoreOpenError.insufficientDiskSpaceForPreMigrationBackup(
+                requiredBytes: requiredBytes,
+                availableBytes: availableBytes)
+        }
+
+        let backupRoot = preMigrationBackupDirectory(for: databaseURL)
+        try manager.createDirectory(
+            at: backupRoot,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: backupRoot.path)
+
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate, .withTime, .withDashSeparatorInDate]
+        let stamp = formatter.string(from: timestamp).replacingOccurrences(of: ":", with: "-")
+        let paddedVersion = String(format: "%04d", max(0, appliedCount))
+        let name = "portavoz-v\(paddedVersion)-\(stamp)-\(UUID().uuidString.prefix(8)).sqlite"
+        let stageURL = backupRoot.appendingPathComponent(".\(name).partial")
+        let finalURL = backupRoot.appendingPathComponent(name)
+        defer { try? manager.removeItem(at: stageURL) }
+
+        guard manager.createFile(
+            atPath: stageURL.path,
+            contents: nil,
+            attributes: [.posixPermissions: 0o600])
+        else {
+            throw MeetingStoreRecoveryCopyError.destinationUnavailable
+        }
+
+        let source = try DatabaseQueue(
+            path: databaseURL.path,
+            configuration: Self.databaseConfiguration(
+                busyTimeout: defaultBusyTimeout,
+                readonly: true))
+        let destination = try DatabaseQueue(path: stageURL.path)
+        do {
+            try source.backup(to: destination, pagesPerStep: 256)
+            let check = try destination.read { db in
+                try String.fetchOne(db, sql: "PRAGMA quick_check(1)")
+            }
+            guard check?.lowercased() == "ok" else {
+                throw MeetingStoreRecoveryCopyError.integrityCheckFailed
+            }
+            try source.close()
+            try destination.close()
+        } catch {
+            try? source.close()
+            try? destination.close()
+            throw error
+        }
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stageURL.path)
+        try manager.moveItem(at: stageURL, to: finalURL)
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: finalURL.path)
+        return finalURL
+    }
+
+    static func prunePreMigrationBackups(
+        for databaseURL: URL,
+        keeping limit: Int
+    ) {
+        let manager = FileManager.default
+        let backupRoot = preMigrationBackupDirectory(for: databaseURL)
+        prunePreMigrationBackups(in: backupRoot, keeping: max(1, limit), manager: manager)
+    }
+
+    private static func fileSizeBytes(at url: URL, manager: FileManager) -> UInt64 {
+        guard let attributes = try? manager.attributesOfItem(atPath: url.path),
+              let number = attributes[.size] as? NSNumber else { return 0 }
+        return number.uint64Value
+    }
+
+    private static func volumeAvailableBytes(at url: URL) -> UInt64? {
+        let keys: Set<URLResourceKey> = [
+            .volumeAvailableCapacityKey,
+            .volumeAvailableCapacityForImportantUsageKey
+        ]
+        guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
+        if let regular = values.volumeAvailableCapacity, regular >= 0 {
+            return UInt64(regular)
+        }
+        if let important = values.volumeAvailableCapacityForImportantUsage, important >= 0 {
+            return UInt64(important)
+        }
+        return nil
+    }
+
+    private static func prunePreMigrationBackups(
+        in directory: URL,
+        keeping limit: Int,
+        manager: FileManager
+    ) {
+        guard let allURLs = try? manager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: []
+        ) else { return }
+        for url in allURLs where url.lastPathComponent.hasPrefix(".") && url.pathExtension == "partial" {
+            try? manager.removeItem(at: url)
+        }
+        let backups = allURLs
+            .filter { !$0.lastPathComponent.hasPrefix(".") && $0.pathExtension == "sqlite" }
+            .sorted { lhs, rhs in
+                let lDate = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey])
+                    .contentModificationDate) ?? .distantPast
+                let rDate = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey])
+                    .contentModificationDate) ?? .distantPast
+                if lDate != rDate { return lDate > rDate }
+                return lhs.lastPathComponent > rhs.lastPathComponent
+            }
+        guard backups.count > limit else { return }
+        for stale in backups.dropFirst(limit) {
+            try? manager.removeItem(at: stale)
+        }
     }
 
     /// Creates one standalone SQLite snapshot. The failed authority and its

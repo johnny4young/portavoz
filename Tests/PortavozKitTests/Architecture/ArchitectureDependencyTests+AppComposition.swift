@@ -404,7 +404,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(intents.contains(
             "PortavozAppIntentBridge.requestStopRecording()"))
         XCTAssertTrue(appDelegate.contains(
-            "PortavozAppIntentBridge.consumeStartRecordingRequest()"))
+            "PortavozAppIntentBridge.consumeStartRecordingRequest("))
         XCTAssertTrue(appDelegate.contains(
             "PortavozAppIntentBridge.consumeStopRecordingRequest("))
         XCTAssertTrue(appDelegate.contains(

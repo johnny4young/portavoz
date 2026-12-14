@@ -105,12 +105,25 @@ final class PortavozAppDelegate:
         // Do not consume the one-shot request until its destination exists.
         // This also protects future lifecycle changes that might construct the
         // SwiftUI service graph after the AppKit delegate finishes launching.
-        guard let services = Self.services,
-              PortavozAppIntentBridge.consumeStartRecordingRequest() else {
-            return
-        }
-        services.pendingRoute = .recording(nil)
+        guard let services = Self.services else { return }
+        let disposition = Self.startRecordingIntentDisposition(
+            for: services.recording.phase,
+            stopTaskIsRunning: stopRecordingIntentTask != nil)
+        guard PortavozAppIntentBridge.consumeStartRecordingRequest(
+            as: disposition
+        ) else { return }
+
         NSApp.activate(ignoringOtherApps: true)
+        switch disposition {
+        case .accepted, .alreadyRecording:
+            services.pendingRoute = .recording(nil)
+        case .alreadyStopping:
+            break
+        case .recoveryRequired:
+            services.pendingRoute = .recordingRecovery
+        case .queued, .expired, .databaseUnavailable:
+            break
+        }
     }
 
     @MainActor
@@ -175,6 +188,24 @@ final class PortavozAppDelegate:
             UUID(uuidString: value).map {
                 .commitments(.commitment(CommitmentID(rawValue: $0)))
             } ?? .commitments(nil)
+        }
+    }
+
+    @MainActor
+    static func startRecordingIntentDisposition(
+        for phase: RecordingPhase,
+        stopTaskIsRunning: Bool
+    ) -> PortavozAppIntentBridge.StartRecordingRequestDisposition {
+        if stopTaskIsRunning { return .alreadyStopping }
+        return switch phase {
+        case .idle, .done:
+            .accepted
+        case .preparing, .recording:
+            .alreadyRecording
+        case .processing:
+            .alreadyStopping
+        case .failed:
+            .recoveryRequired
         }
     }
 

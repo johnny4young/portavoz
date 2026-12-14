@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationKit
 import IntelligenceKit
 import PortavozCore
@@ -416,6 +417,7 @@ private struct LiveRecordingCaptionsView: View {
 extension RecordingView {
     var notices: [RecordingNotice] {
         var list: [RecordingNotice] = []
+        if let diskNotice = diskSpaceNotice { list.append(diskNotice) }
         if let micHealth = microphoneCaptureHealthNotice { list.append(micHealth) }
         if let callEnded = callEndedNotice { list.append(callEnded) }
         if let health = systemCaptureHealthNotice { list.append(health) }
@@ -500,9 +502,54 @@ extension RecordingView {
             ])
     }
 
+    private var diskSpaceNotice: RecordingNotice? {
+        if controller.diskFullDetected
+            || controller.microphoneCaptureHealth == .diskFull
+            || controller.systemCaptureHealth == .diskFull {
+            return RecordingNotice(
+                id: "recording-disk-full",
+                severity: .error,
+                message: L10n.text(
+                    "There is no space left on the disk. Free up space or stop now to keep what was recorded."),
+                symbol: "externaldrive.badge.exclamationmark",
+                actions: [
+                    RecordingNotice.Action(
+                        title: L10n.text("Open Storage"),
+                        identifier: "recording-disk-full-open-storage",
+                        prominent: true) {
+                        services.pendingSettingsCategory = .data
+                        openSettings()
+                    },
+                    RecordingNotice.Action(
+                        title: L10n.text("Show folder"),
+                        identifier: "recording-disk-full-show-folder",
+                        prominent: false) {
+                        NSWorkspace.shared.open(AppServices.audioRoot)
+                    }
+                ])
+        }
+        if controller.lowDiskSpaceMinutes != nil {
+            return RecordingNotice(
+                id: "recording-low-disk-space",
+                severity: .warning,
+                message: L10n.text("Disk space is running low for recording."),
+                symbol: "externaldrive.badge.exclamationmark",
+                actions: [
+                    RecordingNotice.Action(
+                        title: L10n.text("Open Storage"),
+                        identifier: "recording-low-disk-open-storage",
+                        prominent: false) {
+                        services.pendingSettingsCategory = .data
+                        openSettings()
+                    }
+                ])
+        }
+        return nil
+    }
+
     private var microphoneCaptureHealthNotice: RecordingNotice? {
         switch controller.microphoneCaptureHealth {
-        case .healthy:
+        case .healthy, .diskFull:
             return nil
         case .stalled, .recovering:
             return RecordingNotice(
@@ -531,7 +578,7 @@ extension RecordingView {
     private var systemCaptureHealthNotice: RecordingNotice? {
         let id = "recording-system-capture-health"
         switch controller.systemCaptureHealth {
-        case .healthy:
+        case .healthy, .diskFull:
             return nil
         case .stalled, .recovering:
             if controller.shouldSuggestStopForRemoteOutage {

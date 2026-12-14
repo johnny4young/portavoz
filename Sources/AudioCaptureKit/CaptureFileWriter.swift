@@ -2,6 +2,14 @@ import AVFAudio
 import Foundation
 import PortavozCore
 
+protocol CaptureChunkWriting: AnyObject, Sendable {
+    var url: URL { get }
+    var framesWritten: AVAudioFramePosition { get }
+    var secondsWritten: TimeInterval { get }
+    func append(_ samples: [Float]) throws
+    func close()
+}
+
 /// Writes one audio channel as 16-bit PCM, converting from the pipeline's
 /// Float32 mono chunks. Native AVAudioFile — no external encoder. The
 /// container comes from the URL extension: capture uses **CAF**, whose
@@ -10,7 +18,7 @@ import PortavozCore
 /// verified empirically with kill -9).
 ///
 /// `@unchecked Sendable`: writes are serialized by the owning channel task.
-public final class CaptureFileWriter: @unchecked Sendable {
+public final class CaptureFileWriter: CaptureChunkWriting, @unchecked Sendable {
     public let url: URL
     private var file: AVAudioFile?
     private let bufferFormat: AVAudioFormat

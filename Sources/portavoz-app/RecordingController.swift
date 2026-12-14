@@ -187,10 +187,15 @@ final class RecordingController {
     private(set) var liveTranscriptState = LiveTranscriptState.idle
     private(set) var systemCaptureHealth = RecordingSystemCaptureHealth.healthy
     private(set) var microphoneCaptureHealth = RecordingSystemCaptureHealth.healthy
-    var microphoneCaptureFailed: Bool { microphoneCaptureHealth == .failed }
-    private var captureHealthGeneration = UUID()
+    private(set) var diskFullDetected = false
+    var lowDiskSpaceMinutes: Int?
+    var microphoneCaptureFailed: Bool {
+        microphoneCaptureHealth == .failed || microphoneCaptureHealth == .diskFull
+    }
+    var captureHealthGeneration = UUID()
     private var systemRecoveryNoticeTask: Task<Void, Never>?
     private var microphoneRecoveryNoticeTask: Task<Void, Never>?
+    var diskSpaceMonitorTask: Task<Void, Never>?
 
     /// Live speaker hints (field ask jul 2026: two remote voices back to back
     /// merged into one "Them" row). A DEDICATED diarizer instance — the
@@ -294,6 +299,7 @@ final class RecordingController {
         lastOpenRowID = nil
         turnEndpointTask?.cancel()
         turnEndpointTask = nil
+        stopDiskSpaceMonitoring()
         speculativeTurnMark = nil
         recordingShell = nil
         reservedAssets = []
@@ -389,18 +395,7 @@ final class RecordingController {
         turnEndpointTask?.cancel()
         turnEndpointTask = nil
         speculativeTurnMark = nil
-        micLevel = 0
-        micLevelLow = false
-        hasSystemLevelSamples = false
-        systemAudioMissing = false
-        systemAudioClipping = false
-        systemCaptureHealth = .healthy
-        microphoneCaptureHealth = .healthy
-        captureHealthGeneration = UUID()
-        systemRecoveryNoticeTask?.cancel()
-        systemRecoveryNoticeTask = nil
-        microphoneRecoveryNoticeTask?.cancel()
-        microphoneRecoveryNoticeTask = nil
+        resetCaptureHealthAndDiskSpace()
         liveTurns = []
         liveSpeakerLabels = [:]
         tappedMeetingApps = []
@@ -443,6 +438,11 @@ final class RecordingController {
                 liveDiarizerFeed?.finish()
             }
             phase = .recording
+            if !services.usesTemporaryMeetingStore {
+                startDiskSpaceMonitoring(
+                    directory: AppServices.audioRoot,
+                    channelCount: reservation.assets.count)
+            }
             activateCompanionDetectionAfterRecordingStart()
             startRollingSummaryIfAvailable()
             scheduleLiveWindowSyncIfNeeded(immediate: true)
@@ -729,6 +729,7 @@ extension RecordingController {
         cancelCompanionGeneration()
         turnEndpointTask?.cancel()
         turnEndpointTask = nil
+        stopDiskSpaceMonitoring()
         cancelLiveWindowSync(clearingStore: true)
         phase = .processing(L10n.text("Closing the recording…"))
 
@@ -991,6 +992,7 @@ extension RecordingController {
         switch event.channel {
         case .microphone:
             if case .streamFailed = event { liveVoices.setYouSpeaking(false) }
+            if case .diskFull = event { liveVoices.setYouSpeaking(false) }
             applyCaptureHealth(
                 event,
                 to: &microphoneCaptureHealth,
@@ -1019,8 +1021,15 @@ extension RecordingController {
         clearTask: inout Task<Void, Never>?,
         clearRecovered: @escaping @MainActor () -> Void
     ) {
-        // A failed channel is retired until the next start; late events cannot revive it.
-        guard health != .failed else { return }
+        // A retired channel cannot revive; only a disk-full cause may refine a generic failure.
+        if health == .diskFull { return }
+        if health == .failed {
+            if case .diskFull = event {
+                health = .diskFull
+                diskFullDetected = true
+            }
+            return
+        }
         clearTask?.cancel()
         switch event {
         case .stalled(_, let secondsWithoutFrames):
@@ -1038,6 +1047,9 @@ extension RecordingController {
             }
         case .streamFailed:
             health = .failed
+        case .diskFull:
+            health = .diskFull
+            diskFullDetected = true
         }
     }
 }
@@ -1410,5 +1422,23 @@ extension RecordingController {
             guard phase == .recording, let services else { return }
             Task { await stop(services: services) }
         }
+    }
+
+    fileprivate func resetCaptureHealthAndDiskSpace() {
+        stopDiskSpaceMonitoring()
+        micLevel = 0
+        micLevelLow = false
+        hasSystemLevelSamples = false
+        systemAudioMissing = false
+        systemAudioClipping = false
+        systemCaptureHealth = .healthy
+        microphoneCaptureHealth = .healthy
+        diskFullDetected = false
+        lowDiskSpaceMinutes = nil
+        captureHealthGeneration = UUID()
+        systemRecoveryNoticeTask?.cancel()
+        systemRecoveryNoticeTask = nil
+        microphoneRecoveryNoticeTask?.cancel()
+        microphoneRecoveryNoticeTask = nil
     }
 }
