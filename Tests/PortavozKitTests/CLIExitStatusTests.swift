@@ -2,7 +2,8 @@ import ApplicationKit
 import AVFoundation
 import Darwin
 import Foundation
-import IntelligenceKit
+@testable import IntelligenceKit
+import NaturalLanguage
 @testable import PortavozCLIKit
 import PortavozCore
 import StorageKit
@@ -189,6 +190,31 @@ final class CLIExitStatusTests: XCTestCase {
         for (error, status) in failures {
             let run = await capture { CLIDiagnostics.embeddingFailure(error, command: "bench") }
             XCTAssertEqual(run.status, status, "\(error)")
+        }
+    }
+
+    func testAFailedAssetRequestExitsSixtyNineAndCancellationStaysCancellation() async throws {
+        try await SentenceEmbedder.requireAssets { .available }
+        let requests: [() async throws -> NLContextualEmbedding.AssetsResult] = [
+            { throw URLError(.notConnectedToInternet) },
+            { throw NSError(domain: "NLNaturalLanguageErrorDomain", code: 7) },
+            { .notAvailable },
+            { .error },
+        ]
+        for (index, request) in requests.enumerated() {
+            do {
+                try await SentenceEmbedder.requireAssets(request)
+                XCTFail("request \(index) must fail")
+            } catch {
+                let run = await capture { CLIDiagnostics.embeddingFailure(error, command: "bench") }
+                XCTAssertEqual(run.status, 69, "request \(index): \(error)")
+            }
+        }
+        do {
+            try await SentenceEmbedder.requireAssets { throw CancellationError() }
+            XCTFail("cancellation must propagate")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
         }
     }
 
