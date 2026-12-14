@@ -1,0 +1,201 @@
+import AppKit
+import PortavozCore
+import SwiftUI
+
+/// Native upgrade & key activation sheet for Portavoz Pro.
+/// Presents the Early Adopter price ($49 vs $69 regular through March 15, 2027),
+/// perpetual license terms, Polar checkout button, and direct key activation.
+struct ProPaywallSheet: View {
+    let model: ProEntitlementModel
+    let feature: ProFeature?
+    let onDismiss: () -> Void
+
+    @State private var licenseKeyInput = ""
+
+    private static let includedFeatures: [ProFeature] = [
+        .liveApuntador,
+        .liveTranslation,
+        .crossMeetingAsk,
+        .automaticRecipes,
+        .developerIntegrations,
+        .crossMacSync
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            header
+            pricingCard
+            featureList
+            actionArea
+            Divider()
+            activationArea
+        }
+        .padding(24)
+        .frame(width: 480)
+        .background(PVDesign.paper)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("pro-paywall-sheet")
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Portavoz Pro")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(PVDesign.ink)
+                if let feature {
+                    Text(L10n.format(
+                        "%@ requires Portavoz Pro after your 5 free Pro taste meetings.",
+                        ProEntitlementModel.featureTitle(feature)))
+                        .font(.callout)
+                        .foregroundStyle(PVDesign.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Recording, transcription, playback, search, and exports remain free forever.")
+                        .font(.callout)
+                        .foregroundStyle(PVDesign.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            Button {
+                onDismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(PVDesign.ink3)
+                    .frame(width: 24, height: 24)
+                    .background(PVDesign.line, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Close"))
+            .accessibilityIdentifier("paywall-dismiss-button")
+        }
+    }
+
+    private var pricingCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(verbatim: "$49")
+                    .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(PVDesign.ink)
+                Text(verbatim: "$69")
+                    .font(.title3.monospacedDigit())
+                    .strikethrough()
+                    .foregroundStyle(PVDesign.ink3)
+                Text("Early Adopter")
+                    .foregroundStyle(PVDesign.youInk)
+                    .pvPill(PVDesign.youBg)
+                Spacer(minLength: 0)
+            }
+            Text("Perpetual license + 1 year of included updates")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(PVDesign.ink)
+            Text("Early Adopter price through March 15, 2027 · Optional renewal after 12 months")
+                .font(.caption)
+                .foregroundStyle(PVDesign.ink3)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pvCardSurface(cornerRadius: PVDesign.radiusCard)
+    }
+
+    private var featureList: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(Self.includedFeatures, id: \.self) { item in
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(PVDesign.green)
+                        .frame(width: 14)
+                        .accessibilityHidden(true)
+                    Text(ProEntitlementModel.featureTitle(item))
+                        .font(.callout)
+                        .foregroundStyle(PVDesign.ink)
+                }
+            }
+        }
+    }
+
+    private var actionArea: some View {
+        HStack(spacing: 10) {
+            Button {
+                NSWorkspace.shared.open(model.checkoutURL)
+            } label: {
+                Label("Buy Portavoz Pro — $49", systemImage: "arrow.up.right")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.pvPrimary)
+            .controlSize(.large)
+            .accessibilityIdentifier("paywall-buy-button")
+        }
+    }
+
+    private var activationArea: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Already have a license key?")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(PVDesign.ink2)
+
+            HStack(spacing: 8) {
+                TextField("Paste Polar license key", text: $licenseKeyInput)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.callout.monospaced())
+                    .disabled(model.isBusy)
+                    .onSubmit { submitActivation() }
+                    .accessibilityIdentifier("paywall-key-field")
+
+                Button("Activate") {
+                    submitActivation()
+                }
+                .buttonStyle(.pvSecondary)
+                .disabled(
+                    model.isBusy
+                        || licenseKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("paywall-activate-button")
+            }
+
+            if let error = model.errorMessage {
+                Text(verbatim: error)
+                    .font(.caption)
+                    .cautionText()
+                    .accessibilityIdentifier("paywall-error")
+            }
+        }
+    }
+
+    private func submitActivation() {
+        let key = licenseKeyInput
+        Task { @MainActor in
+            let activated = await model.activate(licenseKey: key)
+            if activated {
+                licenseKeyInput = ""
+                onDismiss()
+            }
+        }
+    }
+}
+
+extension View {
+    func proPaywallSheet(
+        model: ProEntitlementModel,
+        host: ProEntitlementModel.PaywallHost
+    ) -> some View {
+        sheet(item: Binding(
+            get: { model.paywallRequest?.host == host ? model.paywallRequest : nil },
+            set: { newValue in
+                if newValue == nil, model.paywallRequest?.host == host {
+                    model.dismissPaywall()
+                }
+            }
+        )) { request in
+            ProPaywallSheet(
+                model: model,
+                feature: request.feature,
+                onDismiss: { model.dismissPaywall() })
+                .portavozLocalized()
+                .tint(PVDesign.controlTint)
+                .presentationBackground(PVDesign.paper)
+        }
+    }
+}

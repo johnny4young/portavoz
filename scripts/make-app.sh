@@ -29,6 +29,10 @@ CONFIG=debug
 VERSION="${PORTAVOZ_VERSION:-0.1.0}"
 BUILD="${PORTAVOZ_BUILD:-1}"
 SOURCE_COMMIT="${PORTAVOZ_RELEASE_COMMIT:-}"
+POLAR_ORGANIZATION_ID="${PORTAVOZ_POLAR_ORGANIZATION_ID:-}"
+POLAR_BENEFIT_ID="${PORTAVOZ_POLAR_BENEFIT_ID:-}"
+POLAR_CHECKOUT_URL="${PORTAVOZ_POLAR_CHECKOUT_URL:-}"
+REQUIRE_POLAR_PINS="${PORTAVOZ_REQUIRE_POLAR_PINS:-0}"
 
 if [[ -n "$SOURCE_COMMIT" && ! "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
   echo "PORTAVOZ_RELEASE_COMMIT must be one full lowercase Git SHA." >&2
@@ -43,6 +47,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --release)
       CONFIG=release
+      REQUIRE_POLAR_PINS=1
       shift
       ;;
     --version)
@@ -65,6 +70,23 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+# Validate Polar build-time pins before a long release build.
+if [[ "$REQUIRE_POLAR_PINS" == "1" ]]; then
+  UUID_RE='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+  if [[ -z "$POLAR_ORGANIZATION_ID" || ! "$POLAR_ORGANIZATION_ID" =~ $UUID_RE ]]; then
+    echo "A release requires PORTAVOZ_POLAR_ORGANIZATION_ID as a valid RFC 4122 UUID." >&2
+    exit 64
+  fi
+  if [[ -z "$POLAR_BENEFIT_ID" || ! "$POLAR_BENEFIT_ID" =~ $UUID_RE ]]; then
+    echo "A release requires PORTAVOZ_POLAR_BENEFIT_ID as a valid RFC 4122 UUID." >&2
+    exit 64
+  fi
+  if [[ -z "$POLAR_CHECKOUT_URL" || ! "$POLAR_CHECKOUT_URL" =~ ^https://[^[:space:]]+$ ]]; then
+    echo "A release requires PORTAVOZ_POLAR_CHECKOUT_URL as an https:// URL." >&2
+    exit 64
+  fi
+fi
 
 # A release must ship the MLX metallib (see below); resolving it first fails a
 # host without the Metal Toolchain in seconds instead of after the full build.
@@ -320,6 +342,12 @@ if [[ -n "$SOURCE_COMMIT" ]]; then
   plutil -insert PortavozSourceCommit -string "$SOURCE_COMMIT" \
     "$APP/Contents/Info.plist"
 fi
+plutil -insert PortavozPolarOrganizationID -string "$POLAR_ORGANIZATION_ID" \
+  "$APP/Contents/Info.plist"
+plutil -insert PortavozPolarBenefitID -string "$POLAR_BENEFIT_ID" \
+  "$APP/Contents/Info.plist"
+plutil -insert PortavozPolarCheckoutURL -string "$POLAR_CHECKOUT_URL" \
+  "$APP/Contents/Info.plist"
 node scripts/export-localizations.mjs "$APP/Contents/Resources"
 
 # Sparkle update feed + signing key. Without assets/sparkle-public-key

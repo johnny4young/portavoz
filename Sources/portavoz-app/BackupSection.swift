@@ -94,6 +94,11 @@ struct BackupSection: View {
         Binding(
             get: { vaultSync.isEnabled },
             set: { newValue in
+                if newValue {
+                    guard services.proEntitlement.requestAccess(
+                        to: .developerIntegrations,
+                        host: .settings) else { return }
+                }
                 vaultSync.isEnabled = newValue
             })
     }

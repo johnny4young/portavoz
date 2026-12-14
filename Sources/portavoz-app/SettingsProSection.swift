@@ -1,0 +1,225 @@
+import AppKit
+import PortavozCore
+import SwiftUI
+
+/// Settings › Pro: plan status, 5-meeting taste meter, Polar license activation,
+/// anonymous Mac label, and device deactivation.
+struct SettingsProSection: View {
+    @Environment(AppServices.self) private var services
+    @State private var licenseKeyInput = ""
+    @State private var confirmingDeactivate = false
+
+    private var model: ProEntitlementModel { services.proEntitlement }
+
+    var body: some View {
+        Group {
+            Section("Your plan") {
+                statusRow
+                if !model.isPro {
+                    tasteMeter
+                    HStack(spacing: 10) {
+                        Button {
+                            openCheckout()
+                        } label: {
+                            Label("Buy Portavoz Pro", systemImage: "cart")
+                        }
+                        .buttonStyle(.pvPrimary)
+                        .accessibilityIdentifier("settings-pro-buy")
+
+                        Button("Compare Free & Pro…") {
+                            model.openPaywall(for: nil, host: .settings)
+                        }
+                        .buttonStyle(.pvSecondary)
+                        .accessibilityIdentifier("settings-pro-upgrade")
+                    }
+                    .padding(.top, 2)
+                }
+            }
+
+            if let record = model.status.activationRecord {
+                activeLicenseSection(record)
+            } else {
+                activateKeySection
+            }
+        }
+        .confirmationDialog(
+            "Deactivate this Mac?",
+            isPresented: $confirmingDeactivate,
+            titleVisibility: .visible
+        ) {
+            Button("Deactivate this Mac", role: .destructive) {
+                Task { @MainActor in
+                    _ = await model.deactivateCurrentDevice()
+                }
+            }
+            .accessibilityIdentifier("settings-pro-deactivate-confirm")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                // One-line dialog message.
+                // swiftlint:disable:next line_length
+                "This frees this Mac's activation slot so you can use your key on another Mac. Your local meetings stay here."
+            )
+        }
+        .onAppear {
+            model.refresh()
+        }
+    }
+
+    private var statusRow: some View {
+        HStack(alignment: .top, spacing: 12) {
+            PVStatusIcon(statusIndicator)
+                .font(.title2)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(model.planSummaryText)
+                        .font(.headline)
+                        .accessibilityIdentifier("settings-pro-status")
+                    if model.isBusy {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                Text(statusDetail)
+                    .font(.caption)
+                    .foregroundStyle(.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private var tasteMeter: some View {
+        if case .free(let used, let limit) = model.status, limit > 0 {
+            HStack(spacing: 6) {
+                ForEach(0..<limit, id: \.self) { index in
+                    Capsule()
+                        .fill(index < used ? PVDesign.ink : PVDesign.line2)
+                        .frame(height: 5)
+                }
+            }
+            .accessibilityHidden(true)
+            .padding(.vertical, 2)
+        }
+    }
+
+    private var activateKeySection: some View {
+        Section("License key") {
+            HStack(spacing: 8) {
+                TextField("Paste Polar license key", text: $licenseKeyInput)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.body.monospaced())
+                    .disabled(model.isBusy)
+                    .onSubmit { submitActivation() }
+                    .accessibilityIdentifier("settings-pro-key-field")
+
+                Button("Activate") {
+                    submitActivation()
+                }
+                .buttonStyle(.pvPrimary)
+                .disabled(
+                    model.isBusy
+                        || licenseKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("settings-pro-activate")
+            }
+
+            feedbackMessages
+        }
+    }
+
+    private func activeLicenseSection(_ record: LicenseActivationRecord) -> some View {
+        Section("This Mac") {
+            LabeledContent("Device label") {
+                Text(verbatim: record.instanceLabel)
+                    .font(.body.monospaced())
+                    .foregroundStyle(PVDesign.ink2)
+                    .accessibilityIdentifier("settings-pro-device-label")
+            }
+            LabeledContent("License key") {
+                Text(verbatim: record.maskedLicenseKey)
+                    .font(.body.monospaced())
+                    .foregroundStyle(.ink3)
+            }
+            LabeledContent("Last verified") {
+                Text(record.lastValidatedAt, format: .dateTime.month(.abbreviated).day().year())
+                    .foregroundStyle(.ink3)
+            }
+
+            HStack(spacing: 10) {
+                Button("Verify now") {
+                    Task { @MainActor in
+                        await model.revalidate(force: true)
+                    }
+                }
+                .buttonStyle(.pvSecondary)
+                .disabled(model.isBusy)
+                .accessibilityIdentifier("settings-pro-verify")
+
+                Spacer()
+
+                Button("Deactivate this Mac", role: .destructive) {
+                    confirmingDeactivate = true
+                }
+                .disabled(model.isBusy)
+                .accessibilityIdentifier("settings-pro-deactivate")
+            }
+
+            feedbackMessages
+        }
+    }
+
+    @ViewBuilder
+    private var feedbackMessages: some View {
+        if let error = model.errorMessage {
+            Text(verbatim: error)
+                .font(.caption)
+                .cautionText()
+                .accessibilityIdentifier("settings-pro-error")
+        } else if let info = model.infoMessage {
+            Text(verbatim: info)
+                .font(.caption)
+                .foregroundStyle(PVDesign.green)
+                .accessibilityIdentifier("settings-pro-info")
+        }
+    }
+
+    private var statusIndicator: PVStatus {
+        switch model.status {
+        case .pro:
+            .success
+        case .offlineGraceExpired:
+            .warning
+        case .free:
+            PVStatus(tone: .quiet, symbol: "star.circle")
+        }
+    }
+
+    private var statusDetail: String {
+        switch model.status {
+        case .pro:
+            // swiftlint:disable:next line_length
+            L10n.text("Perpetual license · 1 year of included updates · Revalidates every 7 days with 30-day offline grace.")
+        case .offlineGraceExpired:
+            L10n.text("Connect to the internet and verify this Mac to resume Pro features.")
+        case .free:
+            // swiftlint:disable:next line_length
+            L10n.text("Recording, transcription, speaker separation, playback, exact search, basic summaries, and exports stay free forever.")
+        }
+    }
+
+    private func submitActivation() {
+        let key = licenseKeyInput
+        Task { @MainActor in
+            let activated = await model.activate(licenseKey: key)
+            if activated {
+                licenseKeyInput = ""
+            }
+        }
+    }
+
+    private func openCheckout() {
+        NSWorkspace.shared.open(model.checkoutURL)
+    }
+}

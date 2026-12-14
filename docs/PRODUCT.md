@@ -61,10 +61,9 @@ actions. None of those differentiators is automatically exclusive. Compare
 end-to-end quality, latency, memory, and recovery under the same declared
 conditions; do not infer a measured advantage from local execution alone.
 
-## Target FREE vs PRO policy (one-time payment ~$69, launch $49)
+## Target FREE vs PRO policy (one-time $49 Early Adopter / $69 regular)
 
-This is the intended entitlement model, not a claim that every PRO row or
-license gate is implemented today. Current implementation status lives in
+Free features stay free forever. PRO unlocks through a 5-meeting Pro taste (no credit card required) or a one-time Polar.sh license key (perpetual license + 1 year of included updates). Current implementation status lives in
 [ARCHITECTURE.md](ARCHITECTURE.md), [GAPS.md](GAPS.md), and the as-built
 [specs/](specs/README.md).
 
@@ -250,7 +249,7 @@ are the shipping boundary — never a sandbox marketing claim.
 | Evidence-linked outcomes | Trust against hallucination | Foundation exists; make proof the default interaction |
 | Local intelligence fallback | Value without Apple Intelligence or cloud | Ollama/MLX paths exist; setup should simplify |
 | FREE usable forever | Removes adoption friction | Policy in place |
-| **Purchase / activate / restore** | Converts value into revenue | **Missing — the one true commercial blocker** |
+| **Purchase / activate / restore** | Converts value into revenue | **Implemented — Polar.sh Customer Portal License Keys API + Settings → Pro + Paywall** |
 | Signed updates and release trust | Buyers expect continuity | Release foundation exists |
 | Privacy/egress receipt | Makes the promise verifiable | Implemented; productize and expose |
 | Export/ownership | Avoids lock-in fear | Exists; improve discoverability |
@@ -258,21 +257,23 @@ are the shipping boundary — never a sandbox marketing claim.
 
 ## Pricing policy
 
-The FREE + one-time-PRO model is sound and matches the economics — the customer
-supplies the Mac, storage, and local compute. The risk was never the price
-concept; it is the missing checkout and license lifecycle.
+The FREE + one-time-PRO model matches Portavoz's local-first economics — the
+customer supplies the Mac, storage, and local compute.
 
-**FREE — $0.** Unlimited local recording history and minutes; local
-transcription, speaker separation/identity, playback, search; basic summaries
-with a supported local/BYOK setup; import/export and ownership; no artificial
-data lock; community support.
+**FREE — $0 (forever).** Unlimited local recording history and minutes; local
+transcription, speaker separation/identity, playback, exact FTS5 search; basic
+summaries with a supported local/BYOK setup; full export and ownership
+(Markdown, PDF, SRT, WebVTT, `.portavoz`); no artificial data lock; plus a
+**5-meeting Pro taste** with no credit card required (tracked locally across
+5 distinct meetings).
 
-**PRO Personal — $69 one-time** (launch $49 for a clearly bounded window).
-Sells: cross-device private text sync; advanced evidence/RAG/Ask and continuity;
-Companion and advanced intelligence workflows where supported; recipes,
-developer integrations, MCP, GitHub, Shortcuts/App Intents; advanced exports and
-automation; priority support; all updates within the purchased major version.
-**Never sell "AI minutes" for local processing.**
+**PRO Personal — $49 Early Adopter through March 15, 2027 ($69 regular), one-time.**
+Perpetual license + **1 year of included updates** (optional renewal after 12
+months). Sells: live Apuntador; live bilingual ES↔EN translation; cross-meeting
+Ask/RAG and Meeting Memory Graph; automatic and custom Recipes; developer
+integrations (local MCP, GitHub, Linear, Obsidian/Logseq auto-sync, Shortcuts);
+and encrypted cross-Mac iCloud sync. **Never sell "AI minutes" for local
+processing.**
 
 **PRO Family — validate before publishing.** Candidate $99 one-time for up to
 five Macs in one household. Test demand first.
@@ -285,11 +286,10 @@ until implemented and reviewed.
 
 ### What "one-time" honestly means
 
-- perpetual use of the purchased major version;
-- bug and security fixes for the supported lifecycle;
-- optional paid major upgrades, targeted every 18–24 months and only when
-  meaningful, with an upgrade discount for existing customers;
-- no loss of local data or FREE access if a customer declines an upgrade;
+- perpetual use of every version released during your included update window;
+- **1 year of included updates** from purchase, with optional renewal after 12
+  months if you want newer feature releases;
+- no loss of local data or FREE access if a customer declines to renew updates;
 - no retroactive removal of purchased capabilities.
 
 A separate voluntary supporter tier can fund development without changing
@@ -297,20 +297,12 @@ the product contract.
 
 ### Commerce provider
 
-Keep the provider replaceable — **the application must never depend on provider
-SDK types.** Candidates: Lemon Squeezy (license keys with activation limits,
-fast to launch), Stripe Managed Payments (merchant-of-record for tax, fraud,
-disputes, localized checkout), Polar (open-source friendly). Score them:
-
-| Criterion | Weight |
-|---|---:|
-| Seller-country eligibility and payout | 20% |
-| Merchant-of-record tax/compliance | 20% |
-| License API and webhooks | 15% |
-| Checkout conversion / local payment methods | 15% |
-| Refund/dispute/support workflow | 10% |
-| Fees at $49/$69 | 10% |
-| Data export/migration | 10% |
+Keep the provider replaceable — **the application never depends on provider SDK
+types.** Licensing goes through a provider-neutral `LicenseAuthority` protocol
+in `PortavozCore`, implemented today by `PolarValidator` over direct HTTPS JSON
+calls to the Polar.sh Customer Portal License Keys API (`/activate`,
+`/validate`, `/deactivate`) with build-time `Info.plist` pins, Keychain storage,
+7-day periodic revalidation, and 30-day offline grace.
 
 ### Pricing experiments — sequential, never simultaneous
 

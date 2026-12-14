@@ -72,6 +72,9 @@ bottom; the numbered sections below hold the detail behind each step.
    export PORTAVOZ_SIGN_IDENTITY=8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17
    export PORTAVOZ_NOTARY_PROFILE=portavoz-notary
    export PORTAVOZ_PROVISIONING_PROFILE="$HOME/Library/Application Support/Portavoz Release/Portavoz.provisionprofile"
+   export PORTAVOZ_POLAR_ORGANIZATION_ID="<polar-org-uuid>"
+   export PORTAVOZ_POLAR_BENEFIT_ID="<polar-benefit-uuid>"
+   export PORTAVOZ_POLAR_CHECKOUT_URL="https://buy.polar.sh/<checkout-slug>"
    scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
    ```
 

@@ -333,6 +333,7 @@ XML
         self,
         repository: Path,
         signer: Path,
+        extra_env: dict[str, str | None] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         environment = os.environ.copy()
         environment.update(
@@ -347,8 +348,17 @@ XML
                 ),
                 "PORTAVOZ_RELEASE_COMMIT": self.commit,
                 "PORTAVOZ_SIGN_IDENTITY": "test-developer-id",
+                "PORTAVOZ_POLAR_ORGANIZATION_ID": "11111111-2222-4333-8444-555555555555",
+                "PORTAVOZ_POLAR_BENEFIT_ID": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                "PORTAVOZ_POLAR_CHECKOUT_URL": "https://buy.polar.sh/polar_cl_test",
             }
         )
+        if extra_env:
+            for key, value in extra_env.items():
+                if value is None:
+                    environment.pop(key, None)
+                else:
+                    environment[key] = value
         return subprocess.run(
             [str(repository / "scripts" / "make-release.sh"), self.version],
             cwd=repository,

@@ -21,6 +21,7 @@ struct AskView: View {
     private static let compactRowsWidth: CGFloat = 640
 
     let model: AskModel
+    var proEntitlement: ProEntitlementModel?
     let onOpenCitation: (AskCitation) -> Void
     let onOpenNoteCitation: (AskNoteCitation) -> Void
     let onOpenCommitments: ([CommitmentID]) -> Void
@@ -119,7 +120,14 @@ struct AskView: View {
             ],
             selection: Binding(
                 get: { model.state.surface },
-                set: { model.selectSurface($0) }))
+                set: { surface in
+                    if surface != .conversation {
+                        guard proEntitlement?.requestAccess(to: .crossMeetingAsk) ?? true else {
+                            return
+                        }
+                    }
+                    model.selectSurface(surface)
+                }))
         .fixedSize()
         .padding(.trailing, HomeToolbarLayout.trailingInset)
         .accessibilityLabel(L10n.text("Ask view"))
@@ -406,7 +414,7 @@ extension AskView {
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
                 .focused($questionFocused)
-                .onSubmit { model.submit() }
+                .onSubmit { submitQuestion() }
                 .accessibilityIdentifier("ask-question-field")
             HStack(spacing: 5) {
                 sourceChip(.library, title: "Library", id: "ask-source-library")
@@ -422,7 +430,7 @@ extension AskView {
             .accessibilityLabel(L10n.text("Answer sources"))
             .accessibilityIdentifier("ask-source-picker")
             Button {
-                model.submit()
+                submitQuestion()
             } label: {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 13, weight: .semibold))
@@ -448,6 +456,16 @@ extension AskView {
 
     private var canSubmit: Bool {
         !model.state.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && hasResolvedSource
+    }
+
+    private func submitQuestion() {
+        let meetingID = model.state.sourceMode == .meeting ? model.state.selectedSourceMeetingID : nil
+        guard proEntitlement?.requestAccess(
+            to: .crossMeetingAsk,
+            meetingID: meetingID) ?? true else {
+            return
+        }
+        model.submit()
     }
 
     private func sourceChip(

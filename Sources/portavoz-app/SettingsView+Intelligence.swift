@@ -19,6 +19,21 @@ private struct SummaryDetailSetting: View {
 // The Intelligence pane's transcript/output language policies and the
 // custom-structure manager — split out to keep SettingsView.swift small.
 extension SettingsView {
+    var companionSection: some View {
+        CompanionSettingsSection(
+            capability: services.foundationModelsCapability,
+            detectorAvailable: services.companionAvailable,
+            providerAnswersAvailable: byokAnswersReady,
+            companionEnabled: companionEnabledBinding,
+            companionUserName: $companionUserName)
+    }
+
+    private var companionEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { services.recording.companionEnabled },
+            set: { services.recording.companionEnabled = $0 })
+    }
+
     var semanticSearchSection: some View {
         let model = services.semanticSearchPreparation
         return Section("Semantic search") {
@@ -144,6 +159,9 @@ extension SettingsView {
                 }
             }
             Button("Add structure") {
+                guard services.proEntitlement.requestAccess(
+                    to: .automaticRecipes,
+                    host: .settings) else { return }
                 editingStructure = nil
                 showingStructureSheet = true
             }
