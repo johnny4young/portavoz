@@ -810,7 +810,12 @@ extension SettingsView {
             hasStoredKey: $hasStoredBYOKKey,
             message: $byokMessage,
             secrets: services.secrets,
-            companionAvailable: services.companionAvailable)
+            companionAvailable: services.companionAvailable,
+            onListModels: { endpoint, draftKey in
+                try await services.listBYOKModels(
+                    endpoint: endpoint,
+                    apiKeyOverride: draftKey)
+            })
     }
 
     // MARK: - GitHub

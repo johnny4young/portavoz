@@ -14,7 +14,8 @@ enum SummarizeCommand {
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     static func run(
         _ arguments: [String],
-        platform: CLIPlatformDependencies
+        platform: CLIPlatformDependencies,
+        savedBYOKModel: @escaping @Sendable () -> String? = { CLISummaryProviderConfiguration.savedBYOKModel() }
     ) async -> Int32 {
         var file: String?
         var outLanguage = "en"
@@ -22,7 +23,7 @@ enum SummarizeCommand {
         var language: String?
         var modelsDir: String?
         var byokEndpoint: String?
-        var byokModel = "gpt-4o-mini"
+        var byokModel: String?
         var save = false
         var dbPath: String?
 
@@ -86,11 +87,25 @@ enum SummarizeCommand {
             guard let endpoint = CLISummaryProviderConfiguration.byokEndpoint(from: byokEndpoint) else {
                 return CLIDiagnostics.usage("error: --byok needs an https:// endpoint (http:// only for loopback)")
             }
+            let effectiveModel: String?
+            if let explicitModel = byokModel {
+                let trimmed = explicitModel.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else {
+                    return CLIDiagnostics.usage("error: --byok-model requires a non-empty model identifier")
+                }
+                effectiveModel = trimmed
+            } else {
+                effectiveModel = savedBYOKModel()?.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            guard let model = effectiveModel, !model.isEmpty else {
+                return CLIDiagnostics.usage(
+                    "error: --byok requires --byok-model <model> (or a model saved in Portavoz Settings)")
+            }
             guard let key = ProcessInfo.processInfo.environment["PORTAVOZ_BYOK_API_KEY"] else {
                 return CLIDiagnostics.failure("error: --byok requires the PORTAVOZ_BYOK_API_KEY environment variable")
             }
-            print("⚠️ BYOK: the transcript WILL be sent to \(endpoint.host ?? byokEndpoint) (model \(byokModel)).")
-            provider = .byok(endpoint: endpoint, model: byokModel, apiKey: key)
+            print("⚠️ BYOK: the transcript WILL be sent to \(endpoint.host ?? byokEndpoint) (model \(model)).")
+            provider = .byok(endpoint: endpoint, model: model, apiKey: key)
         } else {
             provider = .onDevice
         }
