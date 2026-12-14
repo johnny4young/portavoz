@@ -89,4 +89,49 @@ final class SummarySpeakerRenameTests: XCTestCase {
         let open = try await store.openActionItems()
         XCTAssertTrue(open.isEmpty)
     }
+
+    func testSparingDoesNotBridgeAcrossNewlinesOrBulletsAndPreservesApostropheNames() throws {
+        let bulleted = draft(markdown: "- Asked Ana\n- María will follow up\n- Ana María reviewed the plan")
+        let renamedBulleted = try XCTUnwrap(
+            SummarySpeakerRename.renamed(bulleted, from: "Ana", to: "S1", sparing: ["Ana María"]))
+        XCTAssertEqual(
+            renamedBulleted.markdown,
+            "- Asked S1\n- María will follow up\n- Ana María reviewed the plan")
+
+        let apostrophe = draft(markdown: "O'Connor and Connor agreed.")
+        let renamedApostrophe = try XCTUnwrap(
+            SummarySpeakerRename.renamed(apostrophe, from: "Connor", to: "S1", sparing: ["O'Connor"]))
+        XCTAssertEqual(renamedApostrophe.markdown, "O'Connor and S1 agreed.")
+    }
+
+    func testSparingKeepsALongerNameThatIsShortenedOrFormattedDifferently() throws {
+        for (name, longer, text) in [
+            ("Ana", "Ana María López", "Ana María"),
+            ("Ana", "Ana María López", "Ana López"),
+            ("Ana", "Dr. Ana López", "Ana López"),
+            ("Mary", "Mary J. Smith", "Mary J. Smith"),
+            ("Smith", "Mary J. Smith", "Mary J. Smith"),
+            ("Ana", "Ana María", "**Ana** María"),
+            ("Ana", "Ana-María", "Ana\u{2011}María"),
+            ("Connor", "O'Connor", "O\u{02BC}Connor"),
+            ("Ana", "Ana María", "Ana Mari\u{0301}a"),
+            ("Ana", "Ana María", "Ana\nMaría"),
+        ] {
+            let renamed = try XCTUnwrap(SummarySpeakerRename.renamed(
+                draft(markdown: "\(text) agreed. Thanks, \(name)."), from: name, to: "S1", sparing: [longer]))
+            XCTAssertEqual(renamed.markdown, "\(text) agreed. Thanks, S1.", longer)
+        }
+    }
+
+    func testSparingStillReplacesANameNextToOrdinaryWords() throws {
+        let renamed = try XCTUnwrap(SummarySpeakerRename.renamed(
+            draft(markdown: "María del equipo habló.\n\nMaría\n* Carmen asked María"),
+            from: "María", to: "S1", sparing: ["María del Carmen"]))
+        XCTAssertEqual(renamed.markdown, "S1 del equipo habló.\n\nS1\n* Carmen asked S1")
+    }
+
+    func testANameFollowedByACombiningAccentIsAnotherName() {
+        XCTAssertNil(SummarySpeakerRename.renamed(
+            draft(markdown: "Jose\u{0301} agreed."), from: "Jose", to: "S1"))
+    }
 }
