@@ -126,6 +126,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 14, 2026
 
 - **🔐 Client-encrypted large iCloud sync payloads** — meetings larger than 512 KB synced as iCloud attachments are now encrypted on your Mac with a per-record key stored inside CloudKit encrypted fields, matching the privacy receipt across every meeting size.
+- **🛠️ Script-safe CLI exit codes & stderr** — every `portavoz-cli` command (including MCP and benchmark subcommands) now writes errors to `stderr` instead of `stdout` and exits with standard non-zero status codes (`64` usage, `65` unreadable input, `69` unavailable capability, `1` failure), documented in `--help`.
 
 ## December 13, 2026
 

@@ -26,6 +26,7 @@ final class CLIExitStatusTests: XCTestCase {
         let cases: [[String]] = [
             [],
             ["nope"],
+            ["devices", "--bogus"],
             ["export", "--db", dbPath],
             ["export", "--meeting", UUID().uuidString, "--bogus"],
             ["meetings", "show", "not-a-uuid", "--db", dbPath],
@@ -49,6 +50,26 @@ final class CLIExitStatusTests: XCTestCase {
             ["issues", "--meeting", UUID().uuidString, "--github", "o/r", "--db"],
             ["issues", "--meeting", UUID().uuidString, "--github", "o/r", "--linear-team", "ENG"],
             ["secrets"],
+            ["mcp", "--bogus"],
+            ["bench-m2"],
+            ["bench-m2", "--bogus"],
+            ["bench-fts", "--bogus"],
+            ["bench-fts", "--meetings", "0"],
+            ["bench-live"],
+            ["bench-live", "--bogus"],
+            ["bench-voice-distances"],
+            ["bench-voice-distances", "--bogus"],
+            ["bench-scale", "--bogus"],
+            ["bench-semantic", "--bogus"],
+            ["bench-waveform", "--bogus"],
+            ["bench-spotlight", "--bogus"],
+            ["bench-capture", "--bogus"],
+            ["bench-ask-quality", "--bogus"],
+            ["bench-ask-attribution", "--bogus"],
+            ["bench-retrieval-chunks", "--bogus"],
+            ["bench-commitment-link-quality", "--bogus"],
+            ["bench-commitment-link-similarity", "--bogus"],
+            ["bench-private-commitment-link-similarity", "--bogus"],
         ]
         for arguments in cases {
             let run = await capture { await PortavozCLI.dispatch(arguments: arguments) }
@@ -62,6 +83,95 @@ final class CLIExitStatusTests: XCTestCase {
         let run = await capture { await PortavozCLI.dispatch(arguments: ["--help"]) }
         XCTAssertEqual(run.status, 0)
         XCTAssertTrue(run.stdout.contains("Usage:"))
+        XCTAssertTrue(run.stdout.contains("Exit codes:"))
+    }
+
+    func testUnreadableInputsExitSixtyFiveOnStderr() async throws {
+        let missing = directory.appendingPathComponent("missing.wav").path
+        let missingJSON = directory.appendingPathComponent("missing.json").path
+        let missingRTTM = directory.appendingPathComponent("missing.rttm").path
+        let outputJSON = directory.appendingPathComponent("out.json").path
+        let dummyAudio = directory.appendingPathComponent("dummy.wav")
+        try Data("stub".utf8).write(to: dummyAudio)
+        let unreadable = directory.appendingPathComponent("unreadable.wav")
+        try Data("stub".utf8).write(to: unreadable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: unreadable.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: unreadable.path) }
+        let emptyRTTM = directory.appendingPathComponent("empty.rttm")
+        try Data("".utf8).write(to: emptyRTTM)
+        let sha = String(repeating: "a", count: 64)
+        let commit = String(repeating: "b", count: 40)
+
+        var cases: [[String]] = [
+            ["bench-m2", "--batch-file", missing],
+            ["bench-m2", "--batch-file", directory.path],
+            ["bench-live", "--file", missing],
+            ["bench-live", "--file", directory.path],
+            ["bench-voice-distances", "--file", missing],
+            ["bench-voice-distances", "--file", directory.path],
+            ["bench-waveform", "--mic", missing],
+            ["bench-waveform", "--mic", directory.path],
+            ["transcribe", "--file", missing],
+            ["diarize", "--file", missing],
+            ["summarize", "--file", missing],
+            ["voice", "enroll", "--file", missing],
+            ["der", "--file", missing, "--reference", emptyRTTM.path],
+            ["der", "--file", dummyAudio.path, "--reference", missingRTTM],
+            ["der", "--file", dummyAudio.path, "--reference", emptyRTTM.path],
+            ["meetings", "refine", UUID().uuidString, "--file", missing, "--db", dbPath],
+            ["bench-ask-quality", "--fixture", missingJSON, "--output", outputJSON, "--build", "test", "--commit", commit],
+            ["bench-commitment-link-quality", "--fixture", missingJSON, "--output", outputJSON],
+            [
+                "bench-retrieval-chunks",
+                "--fixture", missingJSON,
+                "--output", outputJSON,
+                "--build", "test",
+                "--commit", commit,
+                "--fixture-sha256", sha,
+                "--toolchain-sha256", sha,
+                "--host-profile", "test-mac",
+                "--retrieval-unit", "segment",
+            ],
+        ]
+        // Root ignores chmod 000, so include the permission check only when non-root.
+        if geteuid() != 0 {
+            cases.append(["bench-waveform", "--mic", unreadable.path])
+            cases.append(["bench-m2", "--batch-file", unreadable.path])
+        }
+        for arguments in cases {
+            let run = await capture { await PortavozCLI.dispatch(arguments: arguments) }
+            XCTAssertEqual(run.status, 65, "\(arguments)")
+            XCTAssertEqual(run.stdout, "", "\(arguments)")
+            XCTAssertFalse(run.stderr.isEmpty, "\(arguments)")
+        }
+    }
+
+    func testNemotronAndAttributionUsageConstraintsExitSixtyFour() async throws {
+        let dummyAudio = directory.appendingPathComponent("dummy.wav")
+        try Data("stub".utf8).write(to: dummyAudio)
+
+        let nemotronRun = await capture {
+            await PortavozCLI.dispatch(arguments: [
+                "bench-live", "--file", dummyAudio.path, "--engine", "nemotron-latin-1120",
+            ])
+        }
+        XCTAssertEqual(nemotronRun.status, 64)
+        XCTAssertEqual(nemotronRun.stdout, "")
+        XCTAssertFalse(nemotronRun.stderr.isEmpty)
+
+        let attributionBadFlag = await capture {
+            await PortavozCLI.dispatch(arguments: ["bench-ask-attribution", "--bogus-flag"])
+        }
+        XCTAssertEqual(attributionBadFlag.status, 64)
+        XCTAssertTrue(attributionBadFlag.stderr.contains("--bogus-flag"), attributionBadFlag.stderr)
+
+        XCTAssertEqual(CLIExitStatus.unavailable, 69)
+        let unavailableRun = await capture {
+            CLIDiagnostics.unavailable("error: local capability unavailable")
+        }
+        XCTAssertEqual(unavailableRun.status, 69)
+        XCTAssertEqual(unavailableRun.stdout, "")
+        XCTAssertEqual(unavailableRun.stderr, "error: local capability unavailable\n")
     }
 
     func testRuntimeFailureExitsOneAndKeepsStdoutClean() async throws {

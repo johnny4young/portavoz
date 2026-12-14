@@ -19,7 +19,7 @@ import TranscriptionKit
 enum BenchLiveCommand {
     // CLI de desarrollo: el parser de flags es un switch inherentemente largo.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    static func run(_ arguments: [String]) async -> Bool {
+    static func run(_ arguments: [String]) async -> Int32 {
         var file: String?
         var engineName = BenchLiveEngineChoice.parakeet.rawValue
         var seconds = 60
@@ -62,41 +62,45 @@ enum BenchLiveCommand {
                     outputPath = try CLIOptionValue.string(
                         arguments, index: &index, option: "--output")
                 default:
-                    print("Unknown option: \(arguments[index])")
-                    return false
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
                 index += 1
             }
         } catch {
-            print("error: \(error.localizedDescription)")
-            return false
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         }
 
         guard let file else {
-            print(
+            return CLIDiagnostics.usage(
                 // One-line usage text.
                 // swiftlint:disable:next line_length
                 "Usage: portavoz-cli bench-live --file <wav|caf> [--engine parakeet|speech|nemotron-latin-1120] [--seconds N] [--language es] [--vocab \"a,b\"] [--reference <txt>] [--output <json>]"
             )
-            return false
         }
 
         guard let engineChoice = BenchLiveEngineChoice(rawValue: engineName) else {
-            print("error: unknown engine \(engineName) (\(BenchLiveEngineChoice.usage))")
-            return false
+            return CLIDiagnostics.usage("error: unknown engine \(engineName) (\(BenchLiveEngineChoice.usage))")
         }
-        guard FileManager.default.isReadableFile(atPath: file) else {
-            print("error: input audio is not readable: \(file)")
-            return false
+        guard CLISupport.isReadableRegularFile(atPath: file) else {
+            return CLIDiagnostics.input("error: input audio is not readable: \(file)")
         }
         if let referencePath,
-            !FileManager.default.isReadableFile(atPath: referencePath) {
-            print("error: reference transcript is not readable: \(referencePath)")
-            return false
+            !CLISupport.isReadableRegularFile(atPath: referencePath) {
+            return CLIDiagnostics.input("error: reference transcript is not readable: \(referencePath)")
         }
 
         do {
             let hints = TranscriptionHints(language: language, vocabulary: vocabulary)
+            switch engineChoice {
+            case .parakeet:
+                break
+            case .speech:
+                guard SpeechAnalyzerEngine.isAvailable else {
+                    return CLIDiagnostics.unavailable("error: SpeechTranscriber is not available on this device")
+                }
+            case .nemotronLatin1120:
+                _ = try NemotronLatin1120Engine.validate(hints: hints)
+            }
             print("bench-live · \(engineName) · \(seconds)s de \(file)")
 
             let result: LiveTranscriptionBench.Result
@@ -109,10 +113,6 @@ enum BenchLiveCommand {
                     transcribe: { engine.transcribe($0, hints: hints) },
                     log: { print($0) })
             case .speech:
-                guard SpeechAnalyzerEngine.isAvailable else {
-                    print("error: SpeechTranscriber is not available on this device")
-                    return false
-                }
                 let locale = try await SpeechAnalyzerEngine.ensureAssets(
                     language: language) { print($0) }
                 print("locale: \(locale.identifier)")
@@ -123,7 +123,6 @@ enum BenchLiveCommand {
                     },
                     log: { print($0) })
             case .nemotronLatin1120:
-                _ = try NemotronLatin1120Engine.validate(hints: hints)
                 let store = CLISupport.modelStore(fromModelsDir: modelsDir)
                 let engine = try await CLISupport.loadNemotronResearchEngine(
                     store: store)
@@ -158,9 +157,19 @@ enum BenchLiveCommand {
                     accuracy: accuracy)
                 print("json: \(outputPath)")
             }
-            return true
+            return CLIExitStatus.success
+        } catch let error as NemotronLatin1120Error where isUsageError(error) {
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
+        }
+    }
+
+    private static func isUsageError(_ error: NemotronLatin1120Error) -> Bool {
+        switch error {
+        case .languageRequired, .unsupportedLanguage, .vocabularyUnsupported:
+            return true
+        case .invalidAudioChunk, .invalidModelLayout, .invalidTokenTiming, .timingCursorRegressed:
             return false
         }
     }
