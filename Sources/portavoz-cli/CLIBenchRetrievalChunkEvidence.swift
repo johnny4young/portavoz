@@ -36,15 +36,8 @@ enum BenchRetrievalChunkEvidenceCommand {
         } catch RetrievalChunkEvidenceError.fixtureDigestMismatch {
             return CLIDiagnostics.input(
                 "bench-retrieval-chunks error: \(RetrievalChunkEvidenceError.fixtureDigestMismatch.localizedDescription)")
-        } catch let error as CLIAppleSentenceBoundaryEmbeddingError {
-            return CLIDiagnostics.unavailable(
-                "bench-retrieval-chunks error: \(error.localizedDescription)")
-        } catch RetrievalChunkEvidenceError.semanticEmbeddingUnavailable {
-            return CLIDiagnostics.unavailable(
-                "bench-retrieval-chunks error: \(RetrievalChunkEvidenceError.semanticEmbeddingUnavailable.localizedDescription)")
         } catch {
-            return CLIDiagnostics.failure(
-                "bench-retrieval-chunks error: \(error.localizedDescription)")
+            return CLIDiagnostics.embeddingFailure(error, command: "bench-retrieval-chunks")
         }
     }
 }

@@ -125,10 +125,11 @@ finish so the reported concurrent-load measurement remains comparable.
 `help`, `--help` and `-h` print the usage text (including exit codes). Every
 command returns its status through `PortavozCLI.dispatch` (never calling
 `Foundation.exit` inside subcommands): usage errors (no command, unknown
-command or option, missing or invalid value) exit `64`, unreadable input files
-exit `65`, unavailable local capabilities exit `69`, and runtime failures exit
-`1`; all diagnostics go to `stderr` so redirected `stdout` carries only the
-command's output. Unused models are collected only before commands that load models
+command or option, missing or invalid value) exit `64`, input files that cannot
+be read or decoded exit `65` before any model loads, unavailable local
+capabilities (including Apple embedding assets that are not installed) exit
+`69`, and runtime failures exit `1`; all diagnostics go to `stderr` so
+redirected `stdout` carries only the command's output. Unused models are collected only before commands that load models
 (`record`, `transcribe`, `diarize`, `summarize`, `voice`, `models`, `der`,
 `meetings refine` and the voice/live/M2 benchmarks), so library, export,
 secrets and MCP startup do no model-store work.

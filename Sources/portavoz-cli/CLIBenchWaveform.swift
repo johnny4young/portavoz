@@ -101,7 +101,9 @@ private struct WaveformBenchmarkOptions {
             throw WaveformBenchmarkError.missingOptionValue(option)
         }
         let url = URL(fileURLWithPath: arguments[index]).standardizedFileURL
-        guard CLISupport.isReadableRegularFile(atPath: url.path) else {
+        guard CLISupport.isReadableRegularFile(atPath: url.path),
+              CLISupport.isDecodableAudio(atPath: url.path)
+        else {
             throw WaveformBenchmarkError.unreadableAudio(option)
         }
         return url
@@ -138,7 +140,7 @@ private enum WaveformBenchmarkError: Error, CustomStringConvertible {
         case .unknownOption(let option):
             "unknown option \(option)"
         case .unreadableAudio(let option):
-            "\(option) does not point to a readable file"
+            "\(option) does not point to a readable audio file"
         }
     }
 }

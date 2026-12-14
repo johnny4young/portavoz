@@ -13,6 +13,7 @@ struct AskQualityWorkspace: Sendable {
     static func withCorpus<Result: Sendable>(
         fixture: AskQualityFixture,
         retrievalUnit: AskQualityRetrievalUnit,
+        runtime: any SemanticEmbeddingRuntimeClient,
         operation: @Sendable (Self) async throws -> Result
     ) async throws -> Result {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -24,7 +25,6 @@ struct AskQualityWorkspace: Sendable {
         let store = try MeetingStore(databaseURL: root.appendingPathComponent("quality.sqlite"))
         let mapping = try await AskQualityCorpusMapping.seed(
             fixture: fixture, store: store, retrievalUnit: retrievalUnit)
-        let runtime = CLISemanticEmbeddingRuntime()
         return try await operation(Self(store: store, mapping: mapping, runtime: runtime))
     }
 }

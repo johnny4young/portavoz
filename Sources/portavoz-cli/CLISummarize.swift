@@ -109,9 +109,7 @@ enum SummarizeCommand {
         } else {
             provider = .onDevice
         }
-        guard CLISupport.isReadableRegularFile(atPath: url.path) else {
-            return CLIDiagnostics.input("error: cannot read audio file: \(url.path)")
-        }
+        if let status = CLIDiagnostics.rejectedAudio(atPath: url.path) { return status }
 
         do {
             let workflow = try application.map {

@@ -13,7 +13,7 @@ final class AnalyzeAudioFileUseCaseTests: XCTestCase {
             files: AudioInputFilesFake(readable: false),
             processor: processor)
 
-        await assertThrows(AnalyzeAudioFileError.inputFileNotFound("/missing.wav")) {
+        await assertThrows(AnalyzeAudioFileError.inputFileUnreadable("/missing.wav")) {
             _ = try await useCase.execute(TranscribeAudioFileRequest(
                 fileURL: URL(fileURLWithPath: "/missing.wav"),
                 engine: .whisper,

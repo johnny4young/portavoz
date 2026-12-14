@@ -128,6 +128,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **🙈 Private from the start** — exclude a recording from Spotlight and Siri while it is still importing, and check in any meeting's privacy receipt what they can see.
 - **📜 Steady transcript scroll during edits** — transcripts near 200 lines now keep the same layout container for the current transcript revision so splitting, hiding, or restoring lines never rebuilds the list or shifts your scroll position.
 - **🛠️ Script-safe CLI exit codes & stderr** — every `portavoz-cli` command (including MCP and benchmark subcommands) now writes errors to `stderr` instead of `stdout` and exits with standard non-zero status codes (`64` usage, `65` unreadable input, `69` unavailable capability, `1` failure), documented in `--help`.
+- **🎯 Clearer file errors, steadier imports** — `portavoz-cli` spots a file that isn't audio before loading or downloading a model (exit `65`), says "cannot read" when permissions block it, and its semantic benchmarks exit `69` when Apple's language assets are missing; the import list in the app starts updating again after a read error once a retry succeeds.
 
 ## December 13, 2026
 
