@@ -81,13 +81,6 @@ enum BenchLiveCommand {
         guard let engineChoice = BenchLiveEngineChoice(rawValue: engineName) else {
             return CLIDiagnostics.usage("error: unknown engine \(engineName) (\(BenchLiveEngineChoice.usage))")
         }
-        guard CLISupport.isReadableRegularFile(atPath: file) else {
-            return CLIDiagnostics.input("error: input audio is not readable: \(file)")
-        }
-        if let referencePath,
-            !CLISupport.isReadableRegularFile(atPath: referencePath) {
-            return CLIDiagnostics.input("error: reference transcript is not readable: \(referencePath)")
-        }
 
         do {
             let hints = TranscriptionHints(language: language, vocabulary: vocabulary)
@@ -100,6 +93,11 @@ enum BenchLiveCommand {
                 }
             case .nemotronLatin1120:
                 _ = try NemotronLatin1120Engine.validate(hints: hints)
+            }
+            if let status = CLIDiagnostics.rejectedAudio(atPath: file) { return status }
+            let reference = referencePath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+            if let referencePath, reference == nil {
+                return CLIDiagnostics.input("error: reference transcript is not readable: \(referencePath)")
             }
             print("bench-live · \(engineName) · \(seconds)s de \(file)")
 
@@ -136,9 +134,7 @@ enum BenchLiveCommand {
             print(result.report)
 
             var accuracy: TranscriptionAccuracy.Report?
-            if let referencePath {
-                let reference = try String(
-                    contentsOfFile: referencePath, encoding: .utf8)
+            if let reference {
                 let report = TranscriptionAccuracy.report(
                     reference: reference, hypothesis: result.hypothesis)
                 accuracy = report

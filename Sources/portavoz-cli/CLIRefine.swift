@@ -93,9 +93,7 @@ enum RefineCommand {
             return CLIDiagnostics.usage(error.message)
         }
         let file = options.file
-        if let file, !CLISupport.isReadableRegularFile(atPath: file) {
-            return CLIDiagnostics.input("error: cannot read audio file: \(file)")
-        }
+        if let file, let status = CLIDiagnostics.rejectedAudio(atPath: file) { return status }
         let language = options.language
         let clusteringThreshold = options.clusteringThreshold
         let requestedClusteringThreshold = clusteringThreshold

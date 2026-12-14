@@ -60,13 +60,28 @@ public actor SentenceEmbedder {
     public func prepare(allowAssetDownload: Bool = true) async throws {
         if !embedding.hasAvailableAssets {
             guard allowAssetDownload else { throw EmbedderError.assetsUnavailable }
-            let result = try await embedding.requestAssets()
-            guard result == .available else { throw EmbedderError.assetsUnavailable }
+            try await Self.requireAssets { try await embedding.requestAssets() }
         }
         if !loaded {
             try embedding.load()
             loaded = true
         }
+    }
+
+    /// An offline request throws Apple's own error instead of returning a result.
+    static func requireAssets(
+        isolation: isolated (any Actor)? = #isolation,
+        _ request: () async throws -> NLContextualEmbedding.AssetsResult
+    ) async throws {
+        let result: NLContextualEmbedding.AssetsResult
+        do {
+            result = try await request()
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            throw EmbedderError.assetsUnavailable
+        }
+        guard result == .available else { throw EmbedderError.assetsUnavailable }
     }
 
     /// Embeds a batch of sentences (mean-pooled, L2-normalized).

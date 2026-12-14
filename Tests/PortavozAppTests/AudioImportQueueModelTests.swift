@@ -89,6 +89,46 @@ final class AudioImportQueueModelTests: XCTestCase {
         await model.suspend()
     }
 
+    func testARecoveredExclusionRestartsAFailedObservation() async throws {
+        let fixture = try ImportQueueFixture()
+        defer { fixture.remove() }
+        let id = try await fixture.admit().meetingID
+        let client = ImportQueueModelClient(fixture: fixture)
+        client.observationFailures = 1
+        let model = AudioImportQueueModel(client: client)
+        model.showPage(0)
+        try await waitForState { model.error != nil }
+
+        client.exclusionFails = true
+        await model.setExcludedFromSpotlight(true, for: id)
+        client.exclusionFails = false
+        await model.setExcludedFromSpotlight(true, for: id)
+        XCTAssertNil(model.error)
+        try await waitForState { model.page.entries.first?.excludeFromSystemIndex == true }
+        await model.suspend()
+    }
+
+    func testARecoveredDrainRestartsAFailedObservation() async throws {
+        let fixture = try ImportQueueFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.admit()
+        let client = ImportQueueModelClient(fixture: fixture)
+        client.observationFailures = 1
+        let model = AudioImportQueueModel(client: client, failureBackoff: 1)
+        model.showPage(0)
+        try await waitForState { model.error != nil }
+        try await fixture.store.database.write { try $0.execute(sql: """
+            CREATE TRIGGER rejectClaims BEFORE UPDATE ON processingJob
+            BEGIN SELECT RAISE(ABORT, 'busy'); END
+            """) }
+        model.start()
+        try await waitForState { client.workerStarts == 1 && !model.isDraining }
+        try await fixture.store.database.write { try $0.execute(sql: "DROP TRIGGER rejectClaims") }
+        try await waitForState { client.workerStarts > 1 && !model.isDraining && model.error == nil }
+        try await waitForState { model.page.total == 1 }
+        await model.suspend()
+    }
+
     func testARecoveredDrainKeepsAnExclusionFailureVisible() async throws {
         let fixture = try ImportQueueFixture()
         defer { fixture.remove() }

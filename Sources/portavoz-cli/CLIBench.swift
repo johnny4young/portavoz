@@ -62,9 +62,7 @@ enum BenchCommand {
             )
         }
         let batchURL = URL(fileURLWithPath: batchFile)
-        guard CLISupport.isReadableRegularFile(atPath: batchURL.path) else {
-            return CLIDiagnostics.input("error: cannot read audio file: \(batchURL.path)")
-        }
+        if let status = CLIDiagnostics.rejectedAudio(atPath: batchURL.path) { return status }
 
         do {
             let store = CLISupport.modelStore(fromModelsDir: modelsDir)

@@ -55,6 +55,7 @@ enum DiarizeCommand {
                 "Usage: portavoz-cli diarize --file <wav> [--attribute] [--language es] [--models-dir <dir>]")
         }
         let url = URL(fileURLWithPath: file)
+        if let status = CLIDiagnostics.rejectedAudio(atPath: url.path) { return status }
 
         do {
             let workflow = platform.diarizeAudio(modelsDirectory: modelsDir)

@@ -24583,12 +24583,16 @@ but brought back D697's deep-seek cascade in `MeetingDetailLayoutStabilityTests`
 
 **Decision:** `TranscriptSegmentsView` lays the transcript out in a plain `VStack`
 while it has at most `TranscriptReadingLayout.eagerItemLimit` (200) headings and
-lines, and in one `LazyVStack` past that, as D697 decided. Row identifiers,
-`scrollTo` targets and the page layout are unchanged.
+lines, and in one `LazyVStack` past that, as D697 decided. The choice is made once
+per meeting and transcript revision, when the first items arrive
+(`TranscriptReadingLayout.ContainerModeLock`), and held until either changes. Row
+identifiers, `scrollTo` targets and the page layout are unchanged.
 
 **Consequences:** Short transcripts have exact heights, so neither a scroll nor a
 seek can make them re-estimate. Long ones keep single-pass deep seeks; with
-hundreds of measured rows a noted line barely moves the estimate.
+hundreds of measured rows a noted line barely moves the estimate. Hiding, splitting
+or restoring lines across the limit keeps the container, so the reader does not lose
+their place; another meeting, or a Refine that replaces the transcript, decides again.
 `MeetingDetailLayoutStabilityTests` scrolls a four-line transcript with cards and a
 230-line one past its last cards a wheel step at a time, and seeks inside a
 150-line one, and each must settle.

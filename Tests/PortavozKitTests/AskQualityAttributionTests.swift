@@ -143,7 +143,8 @@ final class AskQualityAttributionTests: XCTestCase {
 
     func testAttributionRejectsDownloadsBeforePreparingWorkspace() async throws {
         do {
-            _ = try await AskQualityAttributionBenchmark.run(fixture: fixture(), options: options(download: true))
+            _ = try await AskQualityAttributionBenchmark.run(
+                fixture: fixture(), options: options(download: true), runtime: CLISemanticEmbeddingRuntime())
             XCTFail("attribution never downloads")
         } catch {
             XCTAssertEqual(error as? AskQualityAttributionError, .downloadsForbidden)

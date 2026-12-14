@@ -1,5 +1,7 @@
 import ApplicationKit
+import AVFoundation
 import Foundation
+import IntelligenceKit
 import ModelStoreKit
 import TranscriptionKit
 
@@ -12,6 +14,11 @@ enum CLISupport {
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
             && !isDirectory.boolValue
             && FileManager.default.isReadableFile(atPath: path)
+    }
+
+    /// Opens the header the way every engine does, so bad audio is refused before a model loads.
+    static func isDecodableAudio(atPath path: String) -> Bool {
+        (try? AVAudioFile(forReading: URL(fileURLWithPath: path))) != nil
     }
 
     static func modelStore(fromModelsDir path: String?) -> ModelStore {
@@ -168,8 +175,30 @@ enum CLIDiagnostics {
         return CLIExitStatus.failure
     }
 
+    /// The input status for a file no audio command can use, or nil when it opens as audio.
+    static func rejectedAudio(atPath path: String) -> Int32? {
+        guard CLISupport.isReadableRegularFile(atPath: path) else {
+            return input("error: cannot read audio file: \(path)")
+        }
+        guard CLISupport.isDecodableAudio(atPath: path) else {
+            return input("error: not a supported audio file: \(path)")
+        }
+        return nil
+    }
+
+    /// Missing Apple embedding assets are an unavailable capability, not a runtime failure.
+    static func embeddingFailure(_ error: any Error, command: String, detail: String? = nil) -> Int32 {
+        switch error {
+        case is SentenceEmbedder.EmbedderError, is CLIAppleSentenceBoundaryEmbeddingError,
+            RetrievalChunkEvidenceError.semanticEmbeddingUnavailable:
+            unavailable("\(command) error: \(error.localizedDescription)")
+        default:
+            failure("\(command) error: \(detail ?? error.localizedDescription)")
+        }
+    }
+
     static func analyzeAudioFailure(_ error: Error) -> Int32 {
-        if case AnalyzeAudioFileError.inputFileNotFound = error {
+        if case AnalyzeAudioFileError.inputFileUnreadable = error {
             return input("error: \(error.localizedDescription)")
         }
         return failure("error: \(error.localizedDescription)")

@@ -28,9 +28,7 @@ enum BenchVoiceDistancesCommand {
         guard let file else {
             return CLIDiagnostics.usage("Usage: portavoz-cli bench-voice-distances --file <wav> [--models-dir <dir>]")
         }
-        guard CLISupport.isReadableRegularFile(atPath: file) else {
-            return CLIDiagnostics.input("error: input audio is not readable: \(file)")
-        }
+        if let status = CLIDiagnostics.rejectedAudio(atPath: file) { return status }
         do {
             let url = URL(fileURLWithPath: file)
             let diarizer = try await PyannoteDiarizer.loadRecommended(
