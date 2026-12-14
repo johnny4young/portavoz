@@ -22,13 +22,9 @@ struct CLIComposition {
         readOnly: Bool = false
     ) throws -> Self {
         let mode: MeetingStore.OpenMode = readOnly ? .readOnly : .readWrite()
-        let store: MeetingStore
-        if let dbPath {
-            store = try MeetingStore(databaseURL: URL(fileURLWithPath: dbPath), mode: mode)
-        } else {
-            store = try MeetingStore(databaseURL: MeetingStore.defaultDatabaseURL, mode: mode)
-        }
-        if dbPath == nil, !readOnly {
+        let databaseURL = dbPath.map { URL(fileURLWithPath: $0) } ?? MeetingStore.defaultDatabaseURL
+        let store = try MeetingStore(databaseURL: databaseURL, mode: mode)
+        if !readOnly, MeetingStore.isDefaultDatabase(databaseURL) {
             store.enableExternalChangePosting()
         }
         let semanticRuntime = CLISemanticEmbeddingRuntime()

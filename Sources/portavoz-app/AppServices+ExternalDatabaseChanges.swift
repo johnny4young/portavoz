@@ -8,7 +8,9 @@ extension AppServices {
     /// without restarting. Skipped for disposable UI-test stores.
     func startExternalDatabaseChangeMonitoring() {
         guard !usesTemporaryMeetingStore, externalDatabaseChangeMonitor == nil else { return }
-        let monitor = ExternalDatabaseChangeMonitor(store: store)
+        let monitor = ExternalDatabaseChangeMonitor(store: store) { [weak self] in
+            await self?.requestSearchReconciliation()
+        }
         monitor.start()
         externalDatabaseChangeMonitor = monitor
 

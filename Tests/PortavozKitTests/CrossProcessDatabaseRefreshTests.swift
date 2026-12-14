@@ -11,7 +11,7 @@ final class CrossProcessDatabaseRefreshTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let dbURL = directory.appendingPathComponent("shared.sqlite")
-        let notificationName = "app.portavoz.test.store.\(UUID().uuidString)"
+        let notificationName = "\(MeetingStore.externalChangeNotificationName).\(UUID().uuidString)"
         let readerStore = try MeetingStore(databaseURL: dbURL)
         let writerStore = try MeetingStore(databaseURL: dbURL)
         writerStore.enableExternalChangePosting(notificationName: notificationName)
@@ -69,9 +69,11 @@ final class CrossProcessDatabaseRefreshTests: XCTestCase {
             store: readerStore,
             notificationName: "app.portavoz.test.unused.\(UUID().uuidString)",
             coalesceInterval: 0.02)
-        // Baseline data_version on the reader connection.
+        // Without a baseline the first check refreshes, then the version is known.
         let initialChanged = await monitor.refreshIfExternalChangeDetected()
-        XCTAssertFalse(initialChanged)
+        XCTAssertTrue(initialChanged)
+        let baselineChanged = await monitor.refreshIfExternalChangeDetected()
+        XCTAssertFalse(baselineChanged)
 
         let initialReady = expectation(description: "initial summary snapshot emitted before external write")
         let seenSummary = expectation(description: "detail observation sees external summary via data_version fallback")
@@ -110,5 +112,39 @@ final class CrossProcessDatabaseRefreshTests: XCTestCase {
         // A second check with no further external writes returns false.
         let secondCheck = await monitor.refreshIfExternalChangeDetected()
         XCTAssertFalse(secondCheck)
+    }
+
+    func testNotificationRefreshesWhenTheBaselineAlreadyIncludesTheCommit() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-baseline-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let dbURL = directory.appendingPathComponent("shared.sqlite")
+        let notificationName = "\(MeetingStore.externalChangeNotificationName).\(UUID().uuidString)"
+        let readerStore = try MeetingStore(databaseURL: dbURL)
+        let writerStore = try MeetingStore(databaseURL: dbURL)
+        let changed = expectation(description: "external change reported")
+        let monitor = ExternalDatabaseChangeMonitor(
+            store: readerStore, notificationName: notificationName, coalesceInterval: 0.02,
+            onExternalChange: { changed.fulfill() })
+        defer { monitor.stop() }
+
+        try await writerStore.save(Meeting(title: "Saved during launch", startedAt: .now))
+        monitor.start()
+        // The baseline read is the only other work on this writer.
+        try await Task.sleep(for: .milliseconds(200))
+        MeetingStore.postExternalChangeNotification(name: notificationName)
+
+        await fulfillment(of: [changed], timeout: 5)
+    }
+
+    func testOnlyTheAppLibraryCountsAsTheDefaultDatabase() {
+        let url = MeetingStore.defaultDatabaseURL
+        XCTAssertTrue(MeetingStore.isDefaultDatabase(url))
+        XCTAssertTrue(MeetingStore.isDefaultDatabase(
+            url.deletingLastPathComponent().appendingPathComponent("../Portavoz/portavoz.sqlite")))
+        XCTAssertFalse(MeetingStore.isDefaultDatabase(
+            url.deletingLastPathComponent().appendingPathComponent("copy.sqlite")))
     }
 }
