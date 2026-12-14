@@ -39,6 +39,51 @@ final class MeetingBundleArchiveAndWebVTTTests: XCTestCase {
         XCTAssertTrue(srt.contains("R&D <sales>: Check A & B <x> > y"), srt)
     }
 
+    /// Regression from issue #434: a transcript that literally spells an
+    /// entity (`&amp;`) must be escaped again in WebVTT so viewers see the
+    /// original spelling instead of a decoded `&`. A cue-count or timing check
+    /// alone cannot catch this, so the assertions pin the exact cue text.
+    func testWebVTTEscapesLiteralEntityTextWhileSRTKeepsItVerbatim() {
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(),
+            channel: .system,
+            text: "Type &amp; literally.",
+            startTime: 1.0,
+            endTime: 3.0,
+            isFinal: true)
+
+        let vtt = SubtitleExport.render(.vtt, segments: [segment], speakers: [])
+        XCTAssertEqual(
+            vtt,
+            "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nType &amp;amp; literally.\n",
+            vtt)
+
+        let srt = SubtitleExport.render(.srt, segments: [segment], speakers: [])
+        XCTAssertEqual(
+            srt,
+            "1\n00:00:01,000 --> 00:00:03,000\nType &amp; literally.\n",
+            srt)
+    }
+
+    func testWebVTTEscapesLiteralEntityInSpeakerName() {
+        let meetingID = MeetingID()
+        let speaker = Speaker(meetingID: meetingID, label: "S1", displayName: "Q&amp;A host")
+        let segment = TranscriptSegment(
+            meetingID: meetingID,
+            speakerID: speaker.id,
+            channel: .system,
+            text: "Welcome.",
+            startTime: 1.0,
+            endTime: 3.0,
+            isFinal: true)
+
+        let vtt = SubtitleExport.render(.vtt, segments: [segment], speakers: [speaker])
+        XCTAssertTrue(vtt.contains("\nQ&amp;amp;A host: Welcome.\n"), vtt)
+
+        let srt = SubtitleExport.render(.srt, segments: [segment], speakers: [speaker])
+        XCTAssertTrue(srt.contains("\nQ&amp;A host: Welcome.\n"), srt)
+    }
+
     func testV2ArchiveStreamsBinaryAudioWithoutBase64AndRoundTrips() throws {
         let systemAudio = directory.appendingPathComponent("system.caf")
         let micAudio = directory.appendingPathComponent("microphone.caf")
