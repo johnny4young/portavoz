@@ -28,6 +28,9 @@ fail() {
     exit 64
 }
 
+# Without node the launch deadline never starts, and a hung launch waits forever.
+command -v node >/dev/null 2>&1 || fail "node is required on PATH"
+
 require_unsigned_integer() {
     local value="$1"
     local label="$2"

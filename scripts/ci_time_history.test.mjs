@@ -19,6 +19,7 @@ import {
   SUMMARY_LIMIT,
   UI_LANE_FAILED_STEP,
   UI_RECEIPTS_STEP,
+  WORKERS,
   WORKFLOW_FILES,
   attemptRow,
   buildLogDigest,
@@ -28,6 +29,7 @@ import {
   gateLogDigest,
   headRows,
   latestHeads,
+  parseTime,
   pastTime,
   renderMarkdown,
   scopeLogDigest,
@@ -731,6 +733,21 @@ test('an expired log is named instead of guessed', async () => {
   assert.equal((await rowsOf(client))[0].cache, 'log-unavailable');
 });
 
+test('a failed head stops the heads that have not started', async () => {
+  const page = Array.from({length: 30}, (_, i) => runEntry(i, 'ci.yml', '10:00:00', {sha: `head-${i}`}));
+  const client = new FakeGitHub([], new Map(), {pages: [page]});
+  let started = 0;
+  client.headRuns = async sha => {
+    started += 1;
+    if (sha === 'head-0') throw new ReportError('outage');
+    await new Promise(done => setImmediate(done));
+    return [];
+  };
+  await assert.rejects(() => collect(client, 30, null), /outage/);
+  await new Promise(done => setTimeout(done, 50));
+  assert.equal(started, WORKERS);
+});
+
 // Client retries, caching, and CLI arguments
 
 test('GitHub client distinguishes 404 from outages, retries 4 times, and caches atomically', async () => {
@@ -791,6 +808,26 @@ test('pastTime requires a past ISO timestamp with timezone', () => {
   for (const value of ['2999-01-01T00:00:00Z', '2026-11-02', '2026-11-02T21:00:00', 'soon']) {
     assert.throws(() => pastTime(value), ArgumentError);
   }
+  const expected = Date.UTC(2026, 10, 2, 21);
+  for (const value of [
+    '2026-11-02T21:00Z',
+    '2026-11-02 21:00:00+00:00',
+    '2026-11-02T21:00:00+0000',
+    '2026-11-02T16:00:00-05:00',
+    '2026-11-02T21:00:00.000Z',
+  ]) {
+    assert.equal(pastTime(value), value);
+    assert.equal(parseTime(value).ms, expected, value);
+  }
+  for (const value of [
+    '2026-02-30T00:00:00Z',
+    '2026-13-01T00:00:00Z',
+    '2026-11-02T25:00:00Z',
+    '2026-11-02T21:60:00Z',
+    '2026-11-02T21:00:00+25:00',
+  ]) {
+    assert.throws(() => pastTime(value), ArgumentError, value);
+  }
 });
 
 test('CLI refuses a window without one finished head and writes no report', () => {
@@ -807,6 +844,23 @@ test('CLI refuses a window without one finished head and writes no report', () =
     assert.equal(empty.status, 1);
     assert.match(empty.stderr, /no finished head/);
     assert.deepEqual([existsSync(full), existsSync(compact)], [false, false]);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('CLI refuses a flag whose value is missing instead of taking the next flag', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-time-history-flag-'));
+  try {
+    writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho \'{"workflow_runs": []}\'\n', {mode: 0o755});
+    const result = spawnSync(process.execPath, [SCRIPT, '--cache-dir', 'cache', '--json', '--summary-json=s.json'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`},
+    });
+    assert.match(result.stderr, /missing value for --json\n/);
+    assert.equal(result.status, 2);
+    assert.deepEqual(readdirSync(dir), ['gh']);
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }

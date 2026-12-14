@@ -140,17 +140,26 @@ export function writeReceipt(filePath, receipt, {rename = renameSync} = {}) {
   }
 }
 
+const ISO_TIME =
+  /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:(Z)|([+-])(\d{2}):?(\d{2}))?$/;
+
 export function parseTime(value) {
   if (!value) return null;
-  const iso = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2}(?:\.\d+)?)(Z|[+-]\d{2}:\d{2})?$/.exec(value);
-  if (!iso) {
+  const [iso, date, minutes, seconds = '00', fraction = '', utc, sign, offsetHours = '00', offsetMinutes = '00'] =
+    ISO_TIME.exec(value) ?? [];
+  const local = iso ? `${date}T${minutes}:${seconds}.${fraction.slice(0, 3).padEnd(3, '0')}Z` : '';
+  const localMs = Date.parse(local);
+  // Date.parse rolls a day that does not exist into the next month, so it must print back the same.
+  if (
+    !Number.isFinite(localMs) ||
+    new Date(localMs).toISOString() !== local ||
+    Number(offsetHours) > 23 ||
+    Number(offsetMinutes) > 59
+  ) {
     throw new RangeError(`not an ISO time: ${value}`);
   }
-  const ms = Date.parse(value);
-  if (!Number.isFinite(ms)) {
-    throw new RangeError(`not an ISO time: ${value}`);
-  }
-  return {ms, hasTimezone: Boolean(iso[3])};
+  const offsetMs = (Number(offsetHours) * 60 + Number(offsetMinutes)) * 60_000;
+  return {ms: sign === '-' ? localMs + offsetMs : localMs - offsetMs, hasTimezone: Boolean(utc || sign)};
 }
 
 function roundHalfToEven(value) {
@@ -1075,12 +1084,17 @@ export async function headRows(client, event, head, branchRuns, timeouts, until)
 async function mapPool(items, concurrency, fn) {
   const results = new Array(items.length);
   let next = 0;
+  let failed = false;
   async function worker() {
-    while (true) {
+    while (!failed && next < items.length) {
       const index = next;
       next += 1;
-      if (index >= items.length) return;
-      results[index] = await fn(items[index]);
+      try {
+        results[index] = await fn(items[index]);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
     }
   }
   await Promise.all(Array.from({length: Math.min(concurrency, items.length)}, () => worker()));
@@ -1120,7 +1134,7 @@ function parseArgs(argv) {
     summaryJson: null,
   };
   const take = (flag, index) => {
-    if (index + 1 >= argv.length) throw new ArgumentError(`missing value for ${flag}`);
+    if (index + 1 >= argv.length || argv[index + 1].startsWith('--')) throw new ArgumentError(`missing value for ${flag}`);
     return argv[index + 1];
   };
   for (let i = 0; i < argv.length; i += 1) {

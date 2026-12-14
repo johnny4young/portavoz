@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -574,6 +574,26 @@ test('CLI delivers a scorecard larger than the pipe buffer whole', () => {
       encoding: 'utf8',
     });
     assert.equal(large.stdout, `${readFileSync(mdOut, 'utf8')}\n`);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('CLI refuses a flag whose value is missing instead of taking the next flag', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'perf-ledger-flag-'));
+  try {
+    writeFileSync(join(dir, 'thresholds.json'), JSON.stringify(contract(latencyMetric())), 'utf8');
+    writeFileSync(join(dir, 'scale.json'), JSON.stringify(scaleReport(24.0)), 'utf8');
+    writeFileSync(join(dir, 'baseline.json'), JSON.stringify(scaleReport(20.0)), 'utf8');
+    const inputs = ['--thresholds', 'thresholds.json', '--report', 'scale=scale.json', '--baseline', 'scale=baseline.json'];
+    const before = readdirSync(dir);
+    const result = spawnSync(process.execPath, [SCRIPT, ...inputs, '--json-output', '--strict'], {
+      cwd: dir,
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /missing value for --json-output/);
+    assert.deepEqual(readdirSync(dir), before);
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }

@@ -24666,7 +24666,8 @@ Node.js ESM: `scripts/perf_ledger.mjs` (`scripts/perf_ledger.test.mjs`),
 `scripts/check-repository-hygiene.sh`, retiring `Tests.Tooling.test_benchmark_watchdog` and
 `Tests.Tooling.test_ci_time_report` from `scripts/check-legacy-tooling.sh` (62 → 60). Unlike
 the Python versions, the ledger and the history report exit 1 and write nothing when they
-have no harness report or no finished head to read.
+have no harness report or no finished head to read. The ledger suite runs only in its own CI
+step and `make check-pr` line, not in the hygiene script.
 
 **Consequences:** The `Release performance ledger rules` step in CI and `make check-pr` now
 run directly on `.nvmrc` Node LTS with zero Python dependencies, benchmark launchers enforce

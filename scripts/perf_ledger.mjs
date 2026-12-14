@@ -684,7 +684,7 @@ function parseArgs(argv) {
     strict: false,
   };
   const takeValue = (flag, index) => {
-    if (index + 1 >= argv.length) {
+    if (index + 1 >= argv.length || argv[index + 1].startsWith('--')) {
       throw new Error(`missing value for ${flag}`);
     }
     return argv[index + 1];

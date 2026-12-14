@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn, spawnSync} from 'node:child_process';
 import fs, {
   chmodSync,
   existsSync,
@@ -8,6 +8,7 @@ import fs, {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
@@ -421,4 +422,29 @@ test('a marker that fails to close still terminates the launcher', async () => {
     [42, 'SIGTERM'],
     [42, 'SIGKILL'],
   ]);
+});
+
+test('every benchmark runner refuses to start without node', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'runner-without-node-'));
+  try {
+    for (const tool of ['cat', 'date', 'dirname', 'mkdir']) {
+      symlinkSync(['/bin', '/usr/bin'].map(bin => join(bin, tool)).find(existsSync), join(dir, tool));
+    }
+    const output = join(dir, 'output');
+    for (const [script, args, status] of [
+      ['run-resource-baseline.sh', ['--output', output], 64],
+      ['run-apuntador-leak-baseline.sh', ['--output', output], 64],
+      ['run-perf-ledger.sh', [output], 1],
+    ]) {
+      const result = spawnSync('/bin/bash', [join(ROOT, 'scripts', script), ...args], {
+        encoding: 'utf8',
+        env: {PATH: dir},
+      });
+      assert.match(result.stderr, /node is required/, script);
+      assert.equal(result.status, status, script);
+      assert.equal(existsSync(output), false, script);
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
 });

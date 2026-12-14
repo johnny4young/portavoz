@@ -23,6 +23,9 @@ fail() {
     exit 64
 }
 
+# Without node the launch deadline never starts, and a hung launch waits forever.
+command -v node >/dev/null 2>&1 || fail "node is required on PATH"
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --version)

@@ -19,6 +19,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+# The scorecard is written last, so check before the benchmarks run.
+command -v node >/dev/null 2>&1 || {
+  echo "error: node is required on PATH — no scorecard was written." >&2
+  exit 1
+}
+
 OUTPUT_DIR="${1:-dist/perf-ledger}"
 EVIDENCE="docs/evidence"
 CONTRACT="$EVIDENCE/perf-thresholds.json"
