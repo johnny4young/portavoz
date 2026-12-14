@@ -94,6 +94,58 @@ final class MeetingDetailLayoutStabilityTests: XCTestCase {
         XCTAssertFalse(window.isVisible, "unit tests must not open real host windows")
     }
 
+    /// Crossing the 200-item threshold within the same transcript revision (e.g.
+    /// splitting, merging, or hiding/restoring lines) keeps the locked container so
+    /// scroll offset stays put both when starting eager (190 -> 205 -> 190 rows)
+    /// and when starting lazy (205 -> 190 -> 205 rows).
+    func testCrossingEagerItemLimitKeepsContainerStableWithoutScrollShift() async throws {
+        let sequences: [(initialRows: Int, steps: [Int])] = [
+            (190, [205, 190]),
+            (205, [190, 205]),
+        ]
+        for sequence in sequences {
+            let model = DeepSeekHostModel(
+                rowCount: sequence.initialRows,
+                stackTallCardsAt: [12, 48, 95, 140])
+            let counter = LayoutPassCounter()
+            let window = makeWindow(width: 1_112, model: model, counter: counter)
+            await settle(window)
+
+            let hosting = try XCTUnwrap(window.contentView)
+            let scrollView = try XCTUnwrap(hosting.firstDescendant(of: NSScrollView.self))
+            let clip = scrollView.contentView
+            let maxOffset = max(0, (scrollView.documentView?.frame.height ?? 0) - clip.bounds.height)
+            // Scroll deep inside the transcript (past header spacers and noted rows).
+            let targetOffset = min(CGFloat(3_000), maxOffset)
+            XCTAssertGreaterThan(targetOffset, 1_500, "fixture should scroll deep into transcript rows")
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: targetOffset))
+            scrollView.reflectScrolledClipView(clip)
+            await settle(window, rounds: 4)
+            let offsetBeforeCrossing = clip.bounds.minY
+
+            for updatedRowCount in sequence.steps {
+                let beforePage = counter.pageLayouts
+                model.setRowCount(updatedRowCount)
+                await settle(window, rounds: 5)
+                let duringPage = counter.pageLayouts - beforePage
+                let postStart = counter.pageLayouts
+                await settle(window, rounds: 4)
+                let postPage = counter.pageLayouts - postStart
+
+                XCTAssertEqual(
+                    postPage, 0,
+                    "start \(sequence.initialRows) -> \(updatedRowCount): layout kept oscillating")
+                XCTAssertLessThan(
+                    duringPage, 15,
+                    "start \(sequence.initialRows) -> \(updatedRowCount): triggered \(duringPage) page layouts")
+                XCTAssertEqual(
+                    clip.bounds.minY, offsetBeforeCrossing, accuracy: 2,
+                    "start \(sequence.initialRows) -> \(updatedRowCount): scroll shifted from \(offsetBeforeCrossing) to \(clip.bounds.minY)")
+            }
+            XCTAssertFalse(window.isVisible, "unit tests must not open real host windows")
+        }
+    }
+
     func testMeetingDetailPlayerSlotSkipsZeroMinSizeProbe() async {
         let counter = LayoutPassCounter()
         let view = MeetingDetailPlayerSlotLayout {
@@ -262,15 +314,19 @@ private struct MeasureCountingProbe: Layout {
 @MainActor
 @Observable
 private final class DeepSeekHostModel {
+    let meetingID: MeetingID
     let speakers: [Speaker]
     let voiceCast: VoiceCast
-    let content: MeetingTranscriptContent
+    var content: MeetingTranscriptContent
     let margin: MeetingMarginNotesContext
     var focusedRowID: UUID?
     var revealCount = 0
+    private let baseSegments: [TranscriptSegment]
+    private let chapters: [TimeInterval: String]
 
     init(rowCount: Int = 320, stackTallCardsAt notedRows: [Int] = [12, 48, 95, 150, 210, 260]) {
         let meetingID = MeetingID()
+        self.meetingID = meetingID
         let me = Speaker(meetingID: meetingID, label: "S1", displayName: "Me", isMe: true)
         let s2 = Speaker(meetingID: meetingID, label: "S2", displayName: nil, isMe: false)
         let s3 = Speaker(meetingID: meetingID, label: "S3", displayName: "Ana", isMe: false)
@@ -281,8 +337,9 @@ private final class DeepSeekHostModel {
             count: 5
         ).joined(separator: " ")
 
-        var segments: [TranscriptSegment] = []
-        for index in 0..<rowCount {
+        let segmentCapacity = max(rowCount, 220)
+        var allSegments: [TranscriptSegment] = []
+        for index in 0..<segmentCapacity {
             let speaker: Speaker
             if index % 9 == 0 {
                 speaker = s2
@@ -300,7 +357,7 @@ private final class DeepSeekHostModel {
             default: text = "Let's check item \(index) and confirm who owns the follow-up."
             }
             let start = TimeInterval(index) * 5
-            segments.append(TranscriptSegment(
+            allSegments.append(TranscriptSegment(
                 meetingID: meetingID,
                 speakerID: speaker.id,
                 channel: speaker.isMe ? .microphone : .system,
@@ -309,6 +366,8 @@ private final class DeepSeekHostModel {
                 endTime: start + 4.5,
                 isFinal: true))
         }
+        self.baseSegments = allSegments
+        let segments = Array(allSegments.prefix(rowCount))
         let chapters: [TimeInterval: String] = [
             0: "Intro",
             300: "Architecture",
@@ -316,6 +375,7 @@ private final class DeepSeekHostModel {
             900: "Risks",
             1100: "Release"
         ]
+        self.chapters = chapters
         let content = MeetingTranscriptContent.accepted(
             baseTranscriptRevision: 1,
             segments: segments,
@@ -354,6 +414,13 @@ private final class DeepSeekHostModel {
             undoAutomaticName: { _ in })
     }
 
+    func setRowCount(_ newRowCount: Int) {
+        content = MeetingTranscriptContent.accepted(
+            baseTranscriptRevision: content.baseTranscriptRevision,
+            segments: Array(baseSegments.prefix(newRowCount)),
+            chapterTitles: chapters)
+    }
+
     func seek(toRowIndex index: Int) {
         focusedRowID = content.rows[index].id
         revealCount += 1
@@ -375,6 +442,7 @@ private struct DeepSeekHostView: View {
                             Color.clear.frame(height: 360)
                             MeasureCountingProbe(counter: counter) {
                                 TranscriptSegmentsView(
+                                    meetingID: model.meetingID,
                                     content: model.content,
                                     speakers: model.speakers,
                                     voiceCast: model.voiceCast,

@@ -24645,7 +24645,7 @@ Earlier releases read a bare array and would write it back without those fields.
 accepts the suggestion or turns the setting on. While a gallery holds consent, an
 earlier release on the same Mac reports its voices as unreadable and leaves the
 file alone. An expired voice stays on disk, encrypted and unused, until the
-gallery is next read. A clock set forward can purge early.
+gallery is next read, which the app attempts every time it opens. A clock set forward can purge early.
 
 ## D707 — Migrate perf ledger, benchmark watchdog, and CI time history to Node.js (Wave 3A)
 
@@ -24670,4 +24670,3 @@ Node.js ESM: `scripts/perf_ledger.mjs` (`scripts/perf_ledger.test.mjs`),
 run directly on `.nvmrc` Node LTS with zero Python dependencies, benchmark launchers enforce
 their owned deadlines through Node, and the historical CI time report lives beside the rest
 of the `ci_time_*.mjs` suite.
-

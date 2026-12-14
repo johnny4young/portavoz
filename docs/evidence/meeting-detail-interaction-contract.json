@@ -1064,6 +1064,12 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailActivityLine.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-privacy-receipt-spotlight\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActivityLine.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-privacy-receipt-sync\")",
       "occurrences": 1
     },
@@ -3591,6 +3597,12 @@
       "path": "Sources/portavoz-app/TranscriptSegmentsView.swift",
       "category": "navigation",
       "source": "onSeek: onSeek,",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/TranscriptSegmentsView.swift",
+      "category": "state",
+      "source": "@State private var containerModeBox = TranscriptReadingLayout.ContainerModeBox()",
       "occurrences": 1
     },
     {

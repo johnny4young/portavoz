@@ -3540,7 +3540,11 @@ that page: a plain `VStack` while the transcript has at most 200 headings and
 lines, so a few rows with tall margin cards never feed a lazy size estimate,
 and one `LazyVStack` past that (with non-animated `scrollTo` on explicit
 or far seeks so deep jumps converge in one layout pass instead of cascading
-across stacked lazy runs). Either way the rows follow playback through the
+across stacked lazy runs). That container choice locks per `(meetingID,
+baseTranscriptRevision)` once non-empty reading items arrive so hiding,
+splitting, or restoring lines across 200 items never swaps `VStack` and
+`LazyVStack` mid-session, while switching meetings or running Refine
+re-evaluates cleanly. Either way the rows follow playback through the
 page's scroll; no view measures heights to
 allocate panes, and no route or storage state knows about layout. A transcript holding
 margin notes says so through a layout value, and the layout starts it below a

@@ -3,6 +3,7 @@ import PortavozCore
 import SwiftUI
 
 struct MeetingTranscriptValues {
+    let meetingID: MeetingID
     let content: MeetingTranscriptContent
     let speakers: [Speaker]
     let voiceCast: VoiceCast
@@ -113,6 +114,7 @@ struct MeetingTranscriptSection: View {
 
     private var transcriptRows: some View {
         TranscriptSegmentsView(
+            meetingID: values.meetingID,
             content: MeetingTranscriptTranslationState.display(
                 values.content, translation: values.translation.translation(language)),
             speakers: values.speakers,

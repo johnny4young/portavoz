@@ -71,6 +71,7 @@ struct AudioImportQueueView: View {
                     .accessibilityIdentifier("import-queue-state-\(id)")
             }
             Spacer()
+            spotlightButton(entry, id: id)
             switch entry.job.state {
             case .pending, .running:
                 Button("Cancel", role: .destructive) { Task { await model.cancel(entry.id) } }
@@ -88,5 +89,18 @@ struct AudioImportQueueView: View {
         .padding(.vertical, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("import-queue-row-\(id)")
+    }
+
+    private func spotlightButton(_ entry: AudioImportQueueEntry, id: String) -> some View {
+        let excluded = entry.excludeFromSystemIndex
+        let title = excluded ? L10n.text("Include in Spotlight") : L10n.text("Exclude from Spotlight")
+        return Button {
+            Task { await model.setExcludedFromSpotlight(!excluded, for: entry.id) }
+        } label: {
+            Label(title, systemImage: excluded ? "eye.slash" : "eye").labelStyle(.iconOnly)
+        }
+        .buttonStyle(.borderless)
+        .help(title)
+        .accessibilityIdentifier("import-queue-spotlight-\(id)")
     }
 }
