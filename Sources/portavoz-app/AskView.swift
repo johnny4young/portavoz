@@ -440,8 +440,8 @@ extension AskView {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .disabled(!canSubmit)
-            .opacity(canSubmit ? 1 : 0.35)
+            .disabled(!model.canSubmit)
+            .opacity(model.canSubmit ? 1 : 0.35)
             .accessibilityLabel(L10n.text("Send question"))
             .accessibilityIdentifier("ask-submit")
         }
@@ -454,18 +454,10 @@ extension AskView {
         }
     }
 
-    private var canSubmit: Bool {
-        !model.state.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && hasResolvedSource
-    }
-
     private func submitQuestion() {
-        let meetingID = model.state.sourceMode == .meeting ? model.state.selectedSourceMeetingID : nil
-        guard proEntitlement?.requestAccess(
-            to: .crossMeetingAsk,
-            meetingID: meetingID) ?? true else {
-            return
+        model.submit { meetingID in
+            proEntitlement?.requestAccess(to: .crossMeetingAsk, meetingID: meetingID) ?? true
         }
-        model.submit()
     }
 
     private func sourceChip(
@@ -591,18 +583,4 @@ extension AskView {
     private func meetingLabel(_ meeting: AskSourceMeetingOption) -> String {
         "\(meeting.title) · \(meeting.startedAt.formatted(date: .abbreviated, time: .shortened))"
     }
-
-    private var hasResolvedSource: Bool {
-        switch model.state.sourceMode {
-        case .library:
-            true
-        case .meeting:
-            selectedMeetingTitle != nil
-        case .notes:
-            true
-        case .web:
-            model.state.webConsentApproved && model.canApproveWebConsent
-        }
-    }
-
 }

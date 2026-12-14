@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import PlatformKit
 import PortavozCore
 
 /// Dedicated UserDefaults-backed store for distinct meetings that used a Pro taste feature.
@@ -122,8 +123,12 @@ final class ProEntitlementModel {
         }
     }
 
-    func refresh() {
-        status = service.currentStatus()
+    /// Keeps the license checked while the app stays open; the service decides when a check is due.
+    func keepValidated(every interval: Duration = .seconds(6 * 60 * 60)) async {
+        while !Task.isCancelled {
+            await revalidate()
+            try? await Task.sleep(for: interval)
+        }
     }
 
     func canUse(_ feature: ProFeature, meetingID: MeetingID? = nil) -> Bool {
@@ -180,7 +185,7 @@ final class ProEntitlementModel {
             errorMessage = Self.localizedError(for: error)
             return false
         } catch {
-            errorMessage = L10n.text("Could not activate this license key. Try again.")
+            errorMessage = Self.keychainErrorText
             return false
         }
     }
@@ -188,12 +193,20 @@ final class ProEntitlementModel {
     func revalidate(force: Bool = false) async {
         guard !isBusy else { return }
         isBusy = true
-        errorMessage = nil
-        infoMessage = nil
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            status = service.currentStatus()
+        }
 
-        let outcome = await service.revalidateIfNeeded(force: force)
-        status = service.currentStatus()
+        let outcome: LicenseValidationOutcome?
+        do {
+            outcome = try await service.revalidateIfNeeded(force: force)
+        } catch {
+            infoMessage = nil
+            errorMessage = Self.keychainErrorText
+            return
+        }
+        if outcome != nil { clearMessages() }
         switch outcome {
         case .valid where force:
             infoMessage = L10n.text("License verified.")
@@ -212,10 +225,18 @@ final class ProEntitlementModel {
         isBusy = true
         errorMessage = nil
         infoMessage = nil
-        defer { isBusy = false }
+        defer {
+            isBusy = false
+            status = service.currentStatus()
+        }
 
-        let outcome = await service.deactivateCurrentDevice()
-        status = service.currentStatus()
+        let outcome: LicenseDeactivationOutcome
+        do {
+            outcome = try await service.deactivateCurrentDevice()
+        } catch {
+            errorMessage = Self.keychainErrorText
+            return false
+        }
         switch outcome {
         case .deactivated, .alreadyInactive:
             infoMessage = L10n.text("This Mac was deactivated.")
@@ -225,6 +246,10 @@ final class ProEntitlementModel {
                 "Could not reach Polar to deactivate this Mac. Check your connection and try again.")
             return false
         }
+    }
+
+    private static var keychainErrorText: String {
+        L10n.text("Could not access the license in Keychain. Try again.")
     }
 
     static func featureTitle(_ feature: ProFeature) -> String {
@@ -261,5 +286,45 @@ final class ProEntitlementModel {
         case .serverError, .unexpectedResponse:
             L10n.text("Polar did not accept the request right now. Try again in a moment.")
         }
+    }
+}
+
+extension ProEntitlementModel {
+    static func live(
+        secrets: any SecretStoring,
+        defaults: UserDefaults,
+        usesTemporaryStore: Bool,
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> ProEntitlementModel {
+        let info = Bundle.main.infoDictionary
+        let activationStore = LicenseActivationStore(secrets: secrets)
+        if usesTemporaryStore, arguments.contains("-seed-overdue-license") {
+            try? activationStore.save(overdueLicenseFixture)
+        }
+        let labelStore = UserDefaultsInstanceLabelStore(defaults: defaults)
+        let service = ProEntitlementService(
+            authority: PolarValidator(
+                configuration: PolarLicenseConfiguration.fromInfoDictionary(info),
+                transport: URLSessionLicenseHTTPTransport()),
+            activationStore: activationStore,
+            // `defaults` is the user's real domain even in a disposable launch.
+            tasteStore: usesTemporaryStore
+                ? InMemoryProTasteStore() : UserDefaultsProTasteStore(defaults: defaults),
+            instanceLabelProvider: { labelStore.currentLabel() })
+        return ProEntitlementModel(
+            service: service,
+            checkoutURL: PolarLicenseConfiguration.resolvedCheckoutURL(from: info))
+    }
+
+    private static var overdueLicenseFixture: LicenseActivationRecord {
+        let lastValidated = Date().addingTimeInterval(-2 * ProEntitlementPolicy.offlineGracePeriod)
+        return LicenseActivationRecord(
+            licenseKey: "PORTAVOZ-UI-TEST",
+            activationID: "ui-test",
+            instanceLabel: AnonymousInstanceLabel.prefix + "0000",
+            benefitID: "",
+            organizationID: "",
+            activatedAt: lastValidated,
+            lastValidatedAt: lastValidated)
     }
 }

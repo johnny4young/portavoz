@@ -61,9 +61,7 @@ struct SettingsProSection: View {
                 "This frees this Mac's activation slot so you can use your key on another Mac. Your local meetings stay here."
             )
         }
-        .onAppear {
-            model.refresh()
-        }
+        .task { await model.revalidate() }
     }
 
     private var statusRow: some View {

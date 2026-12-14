@@ -210,6 +210,7 @@ export const FEATURE_TESTS = Object.freeze({
   ]),
   'settings-pro': Object.freeze([
     testId('SettingsUITests', 'testProPaneComparesPlansAndExplainsAFailedActivation'),
+    testId('SettingsUITests', 'testOverdueLicenseOffersVerificationInsteadOfASecondActivation'),
   ]),
   'settings-data': Object.freeze([
     testId('SettingsUITests', 'testSyncPaneKeepsOptInAndExistingLibrarySeparate'),

@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 174
+    "expectedCaseCount": 175
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -136,6 +136,7 @@
     "ModelsOnThisMacUITests/testTheDataPaneListsAModelAnotherAppAlsoUses()": 30.0,
     "SettingsUITests/testIntelligencePaneCreatesACustomStructure()": 20.0,
     "SettingsUITests/testIntelligencePaneExplicitlyPreparesSemanticSearch()": 20.0,
+    "SettingsUITests/testOverdueLicenseOffersVerificationInsteadOfASecondActivation()": 25.0,
     "SettingsUITests/testProPaneComparesPlansAndExplainsAFailedActivation()": 25.0,
     "SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch()": 20.0,
     "SettingsUITests/testLocalDataLedgerShowsExactCountsAndHonestNetworkPolicy()": 20.0,

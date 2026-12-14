@@ -4676,12 +4676,12 @@
         }
       }
     },
-    "Could not activate this license key. Try again.": {
+    "Could not access the license in Keychain. Try again.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo activar esta clave de licencia. Inténtalo de nuevo."
+            "value": "No se pudo acceder a la licencia en Keychain. Inténtalo de nuevo."
           }
         }
       }

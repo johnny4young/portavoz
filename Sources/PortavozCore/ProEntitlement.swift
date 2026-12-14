@@ -120,7 +120,8 @@ public enum ProAccessDecision: Equatable, Sendable {
 }
 
 /// Coordinates license activation, periodic revalidation, offline grace, and 5-meeting Pro taste.
-public final class ProEntitlementService: Sendable {
+/// Access checks run on the main actor, so they read a snapshot; only async methods touch the Keychain.
+public final class ProEntitlementService: @unchecked Sendable {
     private let authority: any LicenseAuthority
     private let activationStore: LicenseActivationStore
     private let tasteStore: any ProTasteStoring
@@ -128,6 +129,9 @@ public final class ProEntitlementService: Sendable {
     private let now: @Sendable () -> Date
     private let tasteLimit: Int
     private let lock = NSLock()
+    private let snapshotLock = NSLock()
+    private var snapshot: LicenseActivationRecord?
+    private var hasReadStore = false
 
     public init(
         authority: any LicenseAuthority,
@@ -145,17 +149,29 @@ public final class ProEntitlementService: Sendable {
         self.tasteLimit = max(0, tasteLimit)
     }
 
+    /// Reads the stored license. A Keychain failure throws instead of reading as "no license".
+    public func reload() async throws {
+        do {
+            publish(try activationStore.load())
+        } catch {
+            snapshotLock.withLock { hasReadStore = true }
+            throw error
+        }
+    }
+
     public func currentStatus() -> ProPlanStatus {
         let timestamp = now()
-        if let record = try? activationStore.load() {
+        if let record = snapshotLock.withLock({ snapshot }) {
+            // Only the provider can say whether an expired key was renewed, so keep the record and ask.
             if let expiresAt = record.expiresAt, expiresAt <= timestamp {
-                return freeStatus()
+                return .offlineGraceExpired(record)
             }
             let elapsed = timestamp.timeIntervalSince(record.lastValidatedAt)
             if elapsed > ProEntitlementPolicy.offlineGracePeriod {
                 return .offlineGraceExpired(record)
             }
-            let needsRevalidation = elapsed >= ProEntitlementPolicy.revalidationInterval
+            // A negative interval means the clock moved back, which would postpone the check indefinitely.
+            let needsRevalidation = elapsed < 0 || elapsed >= ProEntitlementPolicy.revalidationInterval
             return .pro(record, needsRevalidation: needsRevalidation)
         }
         return freeStatus()
@@ -166,6 +182,7 @@ public final class ProEntitlementService: Sendable {
         for feature: ProFeature,
         meetingID: MeetingID? = nil
     ) -> ProAccessDecision {
+        if let pending = decisionBeforeFirstRead() { return pending }
         switch currentStatus() {
         case .pro:
             return .allowedPro
@@ -190,7 +207,8 @@ public final class ProEntitlementService: Sendable {
         for feature: ProFeature,
         meetingID: MeetingID? = nil
     ) -> ProAccessDecision {
-        lock.withLock {
+        if let pending = decisionBeforeFirstRead() { return pending }
+        return lock.withLock {
             switch currentStatus() {
             case .pro:
                 return .allowedPro
@@ -218,7 +236,8 @@ public final class ProEntitlementService: Sendable {
     }
 
     public func activate(licenseKey: String) async throws -> LicenseActivationRecord {
-        let previous = try? activationStore.load()
+        // Without the previous record its seat could never be released, so a failed read stops here.
+        let previous = try activationStore.load()
         let label = instanceLabelProvider()
         let record = try await authority.activate(key: licenseKey, instanceLabel: label)
         do {
@@ -228,6 +247,7 @@ public final class ProEntitlementService: Sendable {
             _ = await authority.deactivate(record: record)
             throw error
         }
+        publish(record)
         if let previous, previous.activationID != record.activationID {
             _ = await authority.deactivate(record: previous)
         }
@@ -236,7 +256,8 @@ public final class ProEntitlementService: Sendable {
 
     /// Returns `nil` when there is no license to check or it is not due yet.
     @discardableResult
-    public func revalidateIfNeeded(force: Bool = false) async -> LicenseValidationOutcome? {
+    public func revalidateIfNeeded(force: Bool = false) async throws -> LicenseValidationOutcome? {
+        try await reload()
         let record: LicenseActivationRecord
         switch currentStatus() {
         case .pro(let existing, let needsRevalidation):
@@ -251,9 +272,13 @@ public final class ProEntitlementService: Sendable {
         let outcome = await authority.validate(record: record)
         switch outcome {
         case .valid(let updated):
-            try? activationStore.save(updated)
+            publish(updated)
+            try activationStore.save(updated)
         case .revoked:
-            try? activationStore.clear()
+            // An expired or disabled key still holds this Mac's seat.
+            _ = await authority.deactivate(record: record)
+            publish(nil)
+            try activationStore.clear()
         case .transientFailure:
             // Preserve the local record and its offline grace window on transient errors.
             break
@@ -261,18 +286,32 @@ public final class ProEntitlementService: Sendable {
         return outcome
     }
 
-    public func deactivateCurrentDevice() async -> LicenseDeactivationOutcome {
-        guard let record = try? activationStore.load() else {
+    public func deactivateCurrentDevice() async throws -> LicenseDeactivationOutcome {
+        guard let record = try activationStore.load() else {
             return .alreadyInactive
         }
         let outcome = await authority.deactivate(record: record)
         switch outcome {
         case .deactivated, .alreadyInactive:
-            try? activationStore.clear()
+            publish(nil)
+            try activationStore.clear()
         case .transientFailure:
             break
         }
         return outcome
+    }
+
+    private func publish(_ record: LicenseActivationRecord?) {
+        snapshotLock.withLock {
+            snapshot = record
+            hasReadStore = true
+        }
+    }
+
+    /// Allows the feature without spending the taste until the first read says whether this Mac has a license.
+    private func decisionBeforeFirstRead() -> ProAccessDecision? {
+        guard !snapshotLock.withLock({ hasReadStore }) else { return nil }
+        return .allowedTaste(remaining: max(0, tasteLimit - tasteStore.usedMeetingIDs().count))
     }
 
     private func freeStatus() -> ProPlanStatus {

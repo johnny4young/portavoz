@@ -110,8 +110,6 @@ public struct PolarLicenseConfiguration: Equatable, Sendable {
 /// Direct HTTPS client for Polar.sh Customer Portal License Keys endpoints.
 /// Carries no Polar SDK dependency; every network call passes through `LicenseHTTPTransport`.
 public struct PolarValidator: LicenseAuthority, Sendable {
-    private static let transientValidateStatuses: Set<Int> = [401, 407, 408, 410, 422, 429]
-
     public let configuration: PolarLicenseConfiguration?
     private let transport: any LicenseHTTPTransport
     private let now: @Sendable () -> Date
@@ -199,9 +197,9 @@ public struct PolarValidator: LicenseAuthority, Sendable {
             return .deactivated
         }
         if response.statusCode == 404 {
-            return hasStructuredErrorPayload(data)
+            return isResourceNotFound(data)
                 ? .alreadyInactive
-                : .transientFailure(reason: "http_404_bodyless")
+                : .transientFailure(reason: "http_404_unrecognized")
         }
         return .transientFailure(reason: "http_\(response.statusCode)")
     }
@@ -279,19 +277,8 @@ public struct PolarValidator: LicenseAuthority, Sendable {
         if (200...299).contains(statusCode) {
             return interpretValidationSuccess(data: data, record: record, configuration: configuration)
         }
-        if (300...399).contains(statusCode) || (500...599).contains(statusCode)
-            || Self.transientValidateStatuses.contains(statusCode) {
-            return .transientFailure(reason: "http_\(statusCode)")
-        }
-        if statusCode == 404 {
-            return hasStructuredErrorPayload(data)
-                ? .revoked(reason: "not_found")
-                : .transientFailure(reason: "http_404_bodyless")
-        }
-        if statusCode == 400 || statusCode == 403 {
-            return hasStructuredErrorPayload(data)
-                ? .revoked(reason: "http_\(statusCode)")
-                : .transientFailure(reason: "http_\(statusCode)_unstructured")
+        if statusCode == 404, isResourceNotFound(data) {
+            return .revoked(reason: "not_found")
         }
         return .transientFailure(reason: "http_\(statusCode)")
     }
@@ -384,12 +371,10 @@ public struct PolarValidator: LicenseAuthority, Sendable {
         return .serverError(statusCode)
     }
 
-    private func hasStructuredErrorPayload(_ data: Data) -> Bool {
-        guard !data.isEmpty,
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return false
-        }
-        return object["error"] != nil || object["detail"] != nil || object["type"] != nil
+    /// Polar's own answer for a missing, revoked or expired key. Proxies and unknown routes send other 404 bodies.
+    private func isResourceNotFound(_ data: Data) -> Bool {
+        let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return object?["error"] as? String == "ResourceNotFound"
     }
 
     private func errorSummary(from data: Data) -> String? {

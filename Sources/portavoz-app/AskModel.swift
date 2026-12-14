@@ -122,6 +122,20 @@ final class AskModel {
         loadSourceMeetings()
     }
 
+    /// Same rules `submit()` applies, so a question it would drop never reaches an access check.
+    var canSubmit: Bool {
+        guard !state.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if state.sourceMode == .web { return state.webConsentApproved && canApproveWebConsent }
+        return resolvedSource().flatMap(exchangeSource(for:)) != nil
+    }
+
+    func submit(ifAllowed requestAccess: (MeetingID?) -> Bool) {
+        guard canSubmit,
+              requestAccess(state.sourceMode == .meeting ? state.selectedSourceMeetingID : nil)
+        else { return }
+        submit()
+    }
+
     func submit() {
         let question = state.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }

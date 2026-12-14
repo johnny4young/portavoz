@@ -261,17 +261,21 @@ final class PolarLicensingTests: XCTestCase {
             XCTFail("HTTP \(code) must preserve offline grace, got \(outcome)")
         }
 
-        // Bodyless 404 and non-JSON 404 must NEVER revoke conclusively.
-        for body in [Data(), Data("<html>Not Found</html>".utf8)] {
+        // Only Polar's own ResourceNotFound is conclusive; proxies and unknown routes answer JSON too.
+        let inconclusive: [(Int, String)] = [
+            (404, ""), (404, "<html>Not Found</html>"), (404, #"{"detail":"Not Found"}"#),
+            (403, #"{"error":"Forbidden","detail":"Blocked by policy"}"#), (400, #"{"error":"BadRequest"}"#)
+        ]
+        for (code, body) in inconclusive {
             let transport = StubLicenseHTTPTransport(responses: [
-                .success((body, httpResponse(statusCode: 404)))
+                .success((Data(body.utf8), httpResponse(statusCode: code)))
             ])
             let validator = PolarValidator(configuration: makeConfig(), transport: transport)
             let outcome = await validator.validate(record: makeRecord())
             if case .transientFailure = outcome {
                 continue
             }
-            XCTFail("Bodyless/non-JSON 404 must preserve offline grace, got \(outcome)")
+            XCTFail("\(code) \(body) must preserve offline grace, got \(outcome)")
         }
 
         // Network error preserves offline grace.
@@ -313,7 +317,7 @@ final class PolarLicensingTests: XCTestCase {
         let transport = StubLicenseHTTPTransport(responses: [
             .success((Data(), httpResponse(statusCode: 204, path: "/v1/customer-portal/license-keys/deactivate"))),
             .success((Data(), httpResponse(statusCode: 404, path: "/v1/customer-portal/license-keys/deactivate"))),
-            .success((Data(#"{"detail":"Activation not found"}"#.utf8), httpResponse(statusCode: 404, path: "/v1/customer-portal/license-keys/deactivate"))),
+            .success((Data(#"{"error":"ResourceNotFound","detail":"Not found"}"#.utf8), httpResponse(statusCode: 404, path: "/v1/customer-portal/license-keys/deactivate"))),
         ])
         let validator = PolarValidator(configuration: makeConfig(), transport: transport)
 

@@ -135,7 +135,8 @@ public struct LicenseActivationStore: Sendable {
         }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(LicenseActivationRecord.self, from: Data(raw.utf8))
+        // An undecodable record names no seat to keep; throwing would block every later activation.
+        return try? decoder.decode(LicenseActivationRecord.self, from: Data(raw.utf8))
     }
 
     public func save(_ record: LicenseActivationRecord) throws {

@@ -28,7 +28,11 @@ struct ProPaywallSheet: View {
             featureList
             actionArea
             Divider()
-            activationArea
+            if model.status.activationRecord == nil {
+                activationArea
+            } else {
+                verificationArea
+            }
         }
         .padding(24)
         .frame(width: 480)
@@ -155,12 +159,34 @@ struct ProPaywallSheet: View {
                 .accessibilityIdentifier("paywall-activate-button")
             }
 
-            if let error = model.errorMessage {
-                Text(verbatim: error)
-                    .font(.caption)
-                    .cautionText()
-                    .accessibilityIdentifier("paywall-error")
+            errorText
+        }
+    }
+
+    /// This Mac already holds a seat, so a second activation could hit the key's limit.
+    private var verificationArea: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button("Verify now") {
+                Task { @MainActor in
+                    await model.revalidate(force: true)
+                    if model.isPro { onDismiss() }
+                }
             }
+            .buttonStyle(.pvSecondary)
+            .disabled(model.isBusy)
+            .accessibilityIdentifier("paywall-verify-button")
+
+            errorText
+        }
+    }
+
+    @ViewBuilder
+    private var errorText: some View {
+        if let error = model.errorMessage {
+            Text(verbatim: error)
+                .font(.caption)
+                .cautionText()
+                .accessibilityIdentifier("paywall-error")
         }
     }
 

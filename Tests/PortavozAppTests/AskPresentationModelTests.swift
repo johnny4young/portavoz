@@ -62,6 +62,30 @@ final class AskPresentationModelTests: XCTestCase {
         XCTAssertTrue(model.state.exchanges.isEmpty)
     }
 
+    func testOnlyAQuestionThatCanBeSentAsksForAccess() async throws {
+        let client = ControlledAskModelClient()
+        let model = AskModel(client: client)
+        var requests: [MeetingID?] = []
+        let allow = { (meetingID: MeetingID?) in requests.append(meetingID); return true }
+
+        model.submit(ifAllowed: allow)
+        model.updateDraft("   ")
+        model.submit(ifAllowed: allow)
+        model.updateDraft("question")
+        model.selectSourceMode(.meeting)
+        model.submit(ifAllowed: allow)
+        model.selectSourceMode(.web)
+        model.submit(ifAllowed: allow)
+        XCTAssertTrue(requests.isEmpty)
+
+        model.selectSourceMode(.library)
+        model.submit { _ in false }
+        XCTAssertTrue(client.answerRequests.isEmpty)
+        model.submit(ifAllowed: allow)
+        XCTAssertEqual(requests, [nil])
+        try await waitUntil { client.answerRequests == ["question"] }
+    }
+
     func testMeetingSourceRequiresAnExactBoundedSelection() async throws {
         let fixture = AskPresentationFixture()
         let client = ControlledAskModelClient()

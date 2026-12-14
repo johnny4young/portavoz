@@ -273,6 +273,25 @@ final class SettingsUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testOverdueLicenseOffersVerificationInsteadOfASecondActivation() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchArguments.append("-seed-overdue-license")
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory("settings-category-pro", revealing: "settings-pro-verify", in: app)
+        XCTAssertTrue(app.buttons["settings-pro-deactivate"].exists)
+        app.buttons["settings-pro-upgrade"].click()
+
+        let verify = app.buttons["paywall-verify-button"]
+        XCTAssertTrue(verify.waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(app.textFields["paywall-key-field"].exists)
+        verify.click()
+        XCTAssertTrue(app.control(withIdentifier: "paywall-error").waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-pro-paywall-overdue")
+    }
+
+    @MainActor
     func testGeneralPaneSwitchesAndFootnotesReadInBothAppearances() throws {
         for style in ["Light", "Dark"] {
             let app = try XCUIApplication.portavoz(openSettings: true)

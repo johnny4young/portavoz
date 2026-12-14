@@ -341,9 +341,10 @@ final class AppServices {
         let sensitiveStorage = Self.makeSensitiveStorage(usesTemporaryStore: storagePolicy.usesTemporarySensitiveStore)
         microphonePermissions = MicrophonePermissionClient()
         secrets = ManageSecrets(storage: sensitiveStorage.secrets)
-        proEntitlement = Self.makeProEntitlementModel(
+        proEntitlement = ProEntitlementModel.live(
             secrets: sensitiveStorage.secrets,
-            defaults: defaults)
+            defaults: defaults,
+            usesTemporaryStore: usesTemporaryMeetingStore)
         voiceprintStore = sensitiveStorage.voiceprintStore
         voiceGallery = sensitiveStorage.voiceGallery
         commitmentReminders = Self.makeCommitmentReminderModel(
@@ -427,6 +428,7 @@ final class AppServices {
         installSelectedAskResolver(on: selectedAskAnswering)
         Task { @MainActor [weak self] in await self?.mcpLiveWindowModel.refresh() }
         scheduleInitialReadinessRefresh(arguments: arguments)
+        Task { [proEntitlement] in await proEntitlement.keepValidated() }
     }
 
     private static func makeTranscriptionScheduler(
@@ -440,9 +442,6 @@ final class AppServices {
         guard AppInitialModelReadinessPolicy.schedulesRefresh(
             arguments: arguments) else { return }
         Task { @MainActor [weak self] in await self?.refreshMLXReadiness() }
-        if !usesTemporaryMeetingStore {
-            Task { @MainActor [weak self] in await self?.proEntitlement.revalidate(force: false) }
-        }
     }
 
     private static func makeLocalDataLedgerModel(
@@ -609,25 +608,5 @@ private extension AppServices {
     ) -> (ModelStore, VerifiedModelLifecycle) {
         let store = makeModelStore(usesTemporaryStore: usesTemporaryStore)
         return (store, VerifiedModelLifecycle(store: store))
-    }
-
-    static func makeProEntitlementModel(
-        secrets: any SecretStoring,
-        defaults: UserDefaults
-    ) -> ProEntitlementModel {
-        let info = Bundle.main.infoDictionary
-        let configuration = PolarLicenseConfiguration.fromInfoDictionary(info)
-        let authority = PolarValidator(
-            configuration: configuration,
-            transport: URLSessionLicenseHTTPTransport())
-        let labelStore = UserDefaultsInstanceLabelStore(defaults: defaults)
-        let service = ProEntitlementService(
-            authority: authority,
-            activationStore: LicenseActivationStore(secrets: secrets),
-            tasteStore: UserDefaultsProTasteStore(defaults: defaults),
-            instanceLabelProvider: { labelStore.currentLabel() })
-        return ProEntitlementModel(
-            service: service,
-            checkoutURL: PolarLicenseConfiguration.resolvedCheckoutURL(from: info))
     }
 }
