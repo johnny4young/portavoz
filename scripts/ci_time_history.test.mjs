@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {delimiter, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {
   ArgumentError,
   BLOCKING,
@@ -33,6 +35,7 @@ import {
   wasSuperseded,
 } from './ci_time_history.mjs';
 
+const SCRIPT = fileURLToPath(new URL('./ci_time_history.mjs', import.meta.url));
 const SHA = 'a'.repeat(40);
 let nextJobId = 1_000;
 
@@ -345,6 +348,51 @@ test('outcome classification distinguishes passed, product, infrastructure, reru
   );
 });
 
+test('a gate takes the cause of the need that failed', () => {
+  const gate = job('ui-test-gate', '10:05:00', '10:05:00', '10:05:10', {
+    conclusion: 'failure',
+    steps: [['Require selected evidence and allow an honest no-UI skip', 'failure']],
+  });
+  for (const [step, expected] of [
+    ['Install checksum-pinned XcodeGen 2.46.0', 'infrastructure'],
+    ['Build selected UI products once', 'product'],
+  ]) {
+    const need = job('build-ui-products', '10:00:00', '10:00:00', '10:05:00', {
+      conclusion: 'failure',
+      steps: [[step, 'failure']],
+    });
+    assert.equal(row([need, gate]).outcome, expected, step);
+  }
+});
+
+test('an early cancel is superseded only when a newer run exists', () => {
+  const jobs = [job('build-and-test', '10:00:00', '10:00:00', '10:05:00', {conclusion: 'cancelled'})];
+  const timeouts = {'build-and-test': 30};
+  assert.equal(row(jobs, {timeouts, superseded: true}).outcome, 'superseded');
+  assert.equal(row(jobs, {timeouts}).outcome, 'cancelled');
+});
+
+test('missing capacity outranks a newer run but not a reported timeout', () => {
+  const untaken = [
+    job('build-and-test', '10:00:00', '10:00:00', '10:00:00', {conclusion: 'cancelled', runner: null}),
+  ];
+  assert.equal(row(untaken, {capacity: true}).outcome, 'infrastructure');
+  assert.equal(row(untaken, {capacity: true, superseded: true}).outcome, 'infrastructure');
+  const timedOut = [job('build-and-test', '10:00:00', '10:00:00', '10:17:01', {conclusion: 'timed_out'})];
+  assert.equal(row(timedOut, {capacity: true}).outcome, 'timeout');
+  assert.equal(row([job('ui-test-gate', '10:05:00', '10:05:00', '10:05:10')]).outcome, 'passed');
+});
+
+test('the alert is never measured and never decides an outcome', () => {
+  const lanes = [job('build-and-test', '10:00:00', '10:00:05', '10:08:00')];
+  const alert = job('alert', '10:08:01', '10:08:05', '10:08:20', {conclusion: 'failure', runner: 'ubuntu-latest'});
+  assert.equal(BLOCKING.push.has('alert'), false);
+  const measured = row([...lanes, alert], {event: 'push'});
+  assert.equal(measured.outcome, 'passed');
+  assert.equal(measured.t_total_s, row(lanes, {event: 'push'}).t_total_s);
+  assert.deepEqual(measured.critical_path, ['build-and-test']);
+});
+
 // Log digests
 
 test('log digests classify cache states, compile times, Swift scopes, UI selectors, and gate advisories', () => {
@@ -468,6 +516,20 @@ test('cohort and summary rules match SLO and acceptance contracts', () => {
   assert.ok(emptyMd.includes('## push\n\nno evidence'));
 });
 
+test('distributions keep timeouts and the SLO leaves out an Xcode pin', () => {
+  const lasting = (end, opts = {}, options = {}) =>
+    row([job('build-and-test', '10:00:00', '10:00:00', end, opts)], options);
+  const two = summarize([lasting('10:05:00'), lasting('10:07:00')]).pull_request;
+  assert.deepEqual(two.jobs['build-and-test'], {n: 2, p50: 300, p90: 420, p95: 420, max: 420});
+
+  const timedOut = lasting('10:30:00', {conclusion: 'cancelled'}, {timeouts: {'build-and-test': 30}});
+  assert.equal(summarize([lasting('10:05:00'), timedOut]).pull_request.overall.t_execution.max, 1800);
+
+  const pin = lasting('10:50:00', {}, {changes: {files: ['.github/workflows/ci.yml'], xcode_pin: true}});
+  assert.deepEqual(summarize([pin]).pull_request.slo, {execution_met: null, total_met: null});
+  assert.equal(two.acceptance.ordinary_heads, 1);
+});
+
 // Collection
 
 class FakeGitHub {
@@ -577,6 +639,98 @@ test('collection respects in-flight heads, --until pinning, reruns, gate advisor
   );
 });
 
+const HEAD = {head_sha: SHA, head_branch: 'feature'};
+const rowsOf = client => headRows(client, 'pull_request', HEAD, {}, {}, null);
+
+test('every run of a head keeps its attempts', async () => {
+  const rows = await rowsOf(
+    new FakeGitHub(
+      [runEntry(2, 'ci.yml', '11:00:00'), runEntry(1, 'ci.yml', '10:00:00', {attempts: 2})],
+      new Map([
+        ['1:1', attemptData('10:00:00')],
+        ['1:2', attemptData('10:30:00')],
+        ['2:1', attemptData('11:00:00')],
+      ]),
+    ),
+  );
+  assert.deepEqual(rows.map(r => r.attempt), [1, 2, 3]);
+  assert.deepEqual(rows.map(r => r.runs[0].run_id), [1, 1, 2]);
+  assert.deepEqual(rows.map(r => r.runs[0].run_attempt), [1, 2, 1]);
+});
+
+test('a rerun takes nothing from jobs it did not run', async () => {
+  const reused = job('build-and-test', '09:00:00', '09:00:00', '09:30:00', {
+    jobId: 7,
+    steps: [['Current-SDK build and selected test suite', 'success']],
+  });
+  Object.assign(reused.steps[0], {started_at: '2026-11-02T09:01:00Z', completed_at: '2026-11-02T09:29:00Z'});
+  const scope = job('scope', '09:00:00', '09:00:00', '09:01:00', {jobId: 8, runner: 'ubuntu-latest'});
+  const lint = job('lint', '10:00:00', '10:00:00', '10:01:00', {runner: 'ubuntu-latest'});
+  const [, rerun] = await rowsOf(
+    new FakeGitHub(
+      [runEntry(1, 'ci.yml', '09:00:00', {attempts: 2})],
+      new Map([
+        ['1:1', attemptData('09:00:00')],
+        ['1:2', attemptData('10:00:00', [reused, scope, lint])],
+      ]),
+      {
+        logs: {
+          7:
+            '2026-11-02T09:00:00.0Z Cache not found for input keys: k\n' +
+            '2026-11-02T09:00:00.0Z Build complete! (100.0s)\n',
+        },
+      },
+    ),
+  );
+  assert.deepEqual(
+    [rerun.cache, rerun.compile_s, rerun.test_s, rerun.ui_selection],
+    [null, null, null, null],
+  );
+  assert.equal(rerun.cohorts.includes('cache-miss'), false);
+});
+
+test('a hosted outage is read from the gate and not from the job following it', async () => {
+  const warned = '2026-11-02T10:05:05.0Z ##[warning]';
+  const accepted = new FakeGitHub(
+    [runEntry(1, 'ui-tests.yml', '10:00:00')],
+    new Map([
+      [
+        '1:1',
+        attemptData('10:00:00', [
+          job('scoped-ui-tests (en)', '10:00:00', '10:00:00', '10:05:00', {jobId: 10}),
+          job('ui-test-gate', '10:05:00', '10:05:00', '10:05:10', {jobId: 9, runner: 'ubuntu-latest'}),
+        ]),
+      ],
+    ]),
+    {logs: {9: `${warned}Known hosted UI infrastructure was unavailable; no anchor.\n`}},
+  );
+  assert.equal((await rowsOf(accepted))[0].outcome, 'infrastructure');
+
+  const failing = (name, start, end, jobId, step) =>
+    job(name, start, start, end, {conclusion: 'failure', jobId, runner: 'ubuntu-latest', steps: [[step, 'failure']]});
+  const followed = new FakeGitHub(
+    [runEntry(1, 'ci.yml', '10:00:00')],
+    new Map([
+      [
+        '1:1',
+        attemptData('10:00:00', [
+          failing('ui-tests', '10:00:00', '10:05:00', 10, UI_LANE_FAILED_STEP),
+          failing('gate', '10:05:00', '10:05:10', 9, 'Require every lane the selection asked for'),
+          failing('ui-test-gate', '10:05:10', '10:05:20', 8, 'Follow the gate'),
+        ]),
+      ],
+    ]),
+    {logs: {9: `${warned}en: automation-mode-timeout; functional evidence remains unverified\n`, 8: 'nothing\n'}},
+  );
+  assert.equal((await rowsOf(followed))[0].outcome, 'infrastructure');
+});
+
+test('an expired log is named instead of guessed', async () => {
+  const jobs = [job('build-and-test', '10:00:00', '10:00:00', '10:05:00')];
+  const client = new FakeGitHub([runEntry(1, 'ci.yml', '10:00:00')], new Map([['1:1', attemptData('10:00:00', jobs)]]));
+  assert.equal((await rowsOf(client))[0].cache, 'log-unavailable');
+});
+
 // Client retries, caching, and CLI arguments
 
 test('GitHub client distinguishes 404 from outages, retries 4 times, and caches atomically', async () => {
@@ -639,6 +793,25 @@ test('pastTime requires a past ISO timestamp with timezone', () => {
   }
 });
 
+test('CLI refuses a window without one finished head and writes no report', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-time-history-empty-'));
+  try {
+    writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho \'{"workflow_runs": []}\'\n', {mode: 0o755});
+    const full = join(dir, 'full.json');
+    const compact = join(dir, 'summary.json');
+    const empty = spawnSync(
+      process.execPath,
+      [SCRIPT, '--cache-dir', join(dir, 'cache'), '--json', full, '--summary-json', compact],
+      {encoding: 'utf8', env: {...process.env, PATH: `${dir}${delimiter}${process.env.PATH}`}},
+    );
+    assert.equal(empty.status, 1);
+    assert.match(empty.stderr, /no finished head/);
+    assert.deepEqual([existsSync(full), existsSync(compact)], [false, false]);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
 // Workflow contract & timeout parsing
 
 test('workflow contract classifies every job and named step and parses per-event timeouts', () => {
@@ -691,6 +864,14 @@ test('workflow contract classifies every job and named step and parses per-event
     );
     assert.deepEqual(declaredTimeouts([wf]), {build: 17});
     assert.deepEqual(declaredTimeouts([wf], 'push'), {build: 30});
+    writeFileSync(
+      wf,
+      'jobs:\n  lint:\n    runs-on: x\n    timeout-minutes: 15\n    steps:\n' +
+        '      - run: y\n        timeout-minutes: 2\n  other:\n    runs-on: x\n' +
+        '  lane:\n    timeout-minutes: ${{ inputs.full_ui && 90 || 22 }}\n',
+      'utf8',
+    );
+    assert.deepEqual(declaredTimeouts([wf]), {lint: 15, lane: 22});
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }

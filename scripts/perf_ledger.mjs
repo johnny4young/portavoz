@@ -6,11 +6,13 @@
 // committed baseline, and answers with one scorecard and one exit code.
 //
 // Exit codes: 0 when every measured journey is inside its budget; 1 on a budget
-// miss, unresolved metric, or unstable over-budget metric; 2 when the only
-// findings are regression candidates (or 1 under `--strict`).
+// miss, unresolved metric, unstable over-budget metric, or no report at all; 2
+// when the only findings are regression candidates (or 1 under `--strict`).
 
-import {readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+
+import {isEntryPoint} from './entry_point.mjs';
 
 export const CONTRACT_SCHEMA_VERSION = 1;
 export const LEDGER_SCHEMA_VERSION = 1;
@@ -734,6 +736,9 @@ function parseArgs(argv) {
 export function main(argv = process.argv.slice(2)) {
   try {
     const options = parseArgs(argv);
+    if (options.reports.length === 0) {
+      throw new Error('no harness report was supplied, so there is nothing to evaluate');
+    }
     const contract = loadContract(options.thresholds);
     const ledger = evaluate(
       contract,
@@ -756,6 +761,7 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  process.exit(main());
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
+  // process.exit would drop whatever a pipe has not taken yet.
+  process.exitCode = main();
 }

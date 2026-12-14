@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -529,6 +529,51 @@ test('CLI writes JSON and Markdown outputs and honors --strict exit codes', () =
       {encoding: 'utf8'},
     );
     assert.equal(strict.status, 1);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('CLI refuses a run without any harness report and writes no scorecard', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'perf-ledger-empty-'));
+  try {
+    const jsonOut = join(dir, 'ledger.json');
+    const mdOut = join(dir, 'ledger.md');
+    const empty = spawnSync(
+      process.execPath,
+      [
+        SCRIPT,
+        '--thresholds',
+        join(ROOT, 'docs', 'evidence', 'perf-thresholds.json'),
+        '--json-output',
+        jsonOut,
+        '--markdown-output',
+        mdOut,
+      ],
+      {encoding: 'utf8'},
+    );
+    assert.equal(empty.status, 1);
+    assert.match(empty.stderr, /no harness report/);
+    assert.deepEqual([existsSync(jsonOut), existsSync(mdOut)], [false, false]);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('CLI delivers a scorecard larger than the pipe buffer whole', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'perf-ledger-pipe-'));
+  try {
+    const thresholds = join(dir, 'thresholds.json');
+    const reportPath = join(dir, 'scale.json');
+    const mdOut = join(dir, 'ledger.md');
+    const metrics = Array.from({length: 3000}, (_, i) => latencyMetric({id: `metric-${i}`}));
+    writeFileSync(thresholds, JSON.stringify(contract(...metrics)), 'utf8');
+    writeFileSync(reportPath, JSON.stringify(scaleReport(24.0)), 'utf8');
+    const args = [SCRIPT, '--thresholds', thresholds, '--report', `scale=${reportPath}`, '--markdown-output', mdOut];
+    const large = spawnSync('/bin/sh', ['-c', '"$0" "$@" | { sleep 0.5; cat; }', process.execPath, ...args], {
+      encoding: 'utf8',
+    });
+    assert.equal(large.stdout, `${readFileSync(mdOut, 'utf8')}\n`);
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }

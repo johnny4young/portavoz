@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {
+import fs, {
   chmodSync,
   existsSync,
   mkdtempSync,
@@ -10,6 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -389,4 +390,35 @@ test('marker failure does not overwrite evidence or abandon launcher', async () 
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
+});
+
+test('a marker that fails to close still terminates the launcher', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'watchdog-close-'));
+  const realClose = fs.closeSync;
+  fs.closeSync = fd => {
+    realClose(fd);
+    throw Object.assign(new Error('close failed'), {code: 'EIO'});
+  };
+  syncBuiltinESMExports();
+  const delivered = [];
+  try {
+    await assert.rejects(
+      () =>
+        run(42, 12, join(dir, 'timed-out'), {
+          getppid: () => 10,
+          waitForDeadline: async () => true,
+          isOwnedLauncher: () => true,
+          kill: (pid, sig) => delivered.push([pid, sig]),
+        }),
+      error => error.code === 'EIO',
+    );
+  } finally {
+    fs.closeSync = realClose;
+    syncBuiltinESMExports();
+    rmSync(dir, {recursive: true, force: true});
+  }
+  assert.deepEqual(delivered, [
+    [42, 'SIGTERM'],
+    [42, 'SIGKILL'],
+  ]);
 });

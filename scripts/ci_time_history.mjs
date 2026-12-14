@@ -7,9 +7,11 @@
 
 import {execFile} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+
+import {isEntryPoint} from './entry_point.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -1176,6 +1178,9 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     const client = new GitHub(options.repository, options.cacheDir);
     rows = await collect(client, options.heads, options.until);
+    if (rows.length === 0) {
+      throw new ReportError('no finished head in the window, so there is nothing to report');
+    }
   } catch (error) {
     process.stderr.write(`ci_time_history: ${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
@@ -1196,6 +1201,7 @@ export async function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  process.exit(await main());
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
+  // process.exit would drop whatever a pipe has not taken yet.
+  process.exitCode = await main();
 }

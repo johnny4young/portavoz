@@ -7,9 +7,11 @@
 // with the shell owner. Parent death also ends the waiting timer within one second.
 
 import {spawnSync} from 'node:child_process';
-import {closeSync, constants, fchmodSync, openSync, realpathSync, writeSync} from 'node:fs';
+import {closeSync, constants, fchmodSync, openSync, writeSync} from 'node:fs';
 import {isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
+
+import {isEntryPoint} from './entry_point.mjs';
 
 export const KILL_GRACE_SECONDS = 5.0;
 
@@ -96,17 +98,16 @@ export async function run(pid, seconds, marker, deps = defaultDeps) {
   }
 
   let markerError = null;
-  let fd;
   try {
-    fd = openSync(marker, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
-    fchmodSync(fd, 0o600);
-    writeSync(fd, 'timed-out\n', null, 'utf8');
-  } catch (error) {
-    markerError = error;
-  } finally {
-    if (fd !== undefined) {
+    const fd = openSync(marker, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+    try {
+      fchmodSync(fd, 0o600);
+      writeSync(fd, 'timed-out\n', null, 'utf8');
+    } finally {
       closeSync(fd);
     }
+  } catch (error) {
+    markerError = error;
   }
 
   // A marker I/O failure is also terminal. Never leave the caller waiting
@@ -163,6 +164,6 @@ export async function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
   process.exit(await main());
 }
