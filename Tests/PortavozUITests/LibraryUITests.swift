@@ -425,9 +425,10 @@ final class LibraryUITests: PortavozUITestCase {
 
     @MainActor
     func testRecordingWarnsWhenRemoteAudioCallbacksStop() throws {
-        let app = try XCUIApplication.portavoz(simulateSystemCaptureStall: true)
-        app.launchPortavoz()
-        defer { finishUITestApplication(app) }
+        do {
+            let app = try XCUIApplication.portavoz(simulateSystemCaptureStall: true)
+            app.launchPortavoz()
+            defer { finishUITestApplication(app) }
 
         let record = app.buttons["library-new-recording-button"]
         XCTAssertTrue(record.waitForExistenceFast(timeout: 15))
@@ -465,8 +466,28 @@ final class LibraryUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.staticTexts[expectedReference].exists,
             "the empty fixture must use the guarded no-audio result")
-        XCTAssertTrue(app.control(withIdentifier: "recording-retry").exists)
-        attachScreenshot(of: app, named: "recording-remote-audio-stop-recovery")
+            XCTAssertTrue(app.control(withIdentifier: "recording-retry").exists)
+            attachScreenshot(of: app, named: "recording-remote-audio-stop-recovery")
+        }
+
+        let diskFullApp = try XCUIApplication.portavoz()
+        diskFullApp.launchArguments.append("-simulate-disk-full")
+        diskFullApp.launchPortavoz()
+        defer { finishUITestApplication(diskFullApp) }
+
+        let diskRecord = diskFullApp.buttons["library-new-recording-button"]
+        XCTAssertTrue(diskRecord.waitForExistenceFast(timeout: 15))
+        diskRecord.click()
+
+        let diskNotice = diskFullApp.control(withIdentifier: "recording-disk-full")
+        XCTAssertTrue(
+            diskNotice.waitForExistenceFast(timeout: 10),
+            "disk-full capture error must show a dedicated disk-full warning")
+        XCTAssertTrue(diskFullApp.buttons["recording-disk-full-open-storage"].waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(
+            diskFullApp.control(withIdentifier: "recording-microphone-capture-failure").exists,
+            "disk-full must not fall back to generic microphone capture failure")
+        attachScreenshot(of: diskFullApp, named: "pr-recording-disk-full")
     }
 
     @MainActor
