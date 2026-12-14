@@ -29,6 +29,29 @@ final class MeetingDetailFlowStateTests: XCTestCase {
         XCTAssertEqual(flow.alert?.id, "failure")
     }
 
+    func testExportWaitsForItsWarningToBeDismissed() async {
+        let flow = MeetingDetailFlowState()
+        let route = MeetingDetailExportRoute(
+            document: ExportDocument(data: Data()),
+            contentType: .meetingBundle,
+            defaultFilename: "Weekly.portavoz")
+
+        flow.presentExport(route, warning: "The microphone is missing")
+        XCTAssertEqual(flow.alert?.id, "failure")
+        XCTAssertNil(flow.export)
+
+        flow.dismissAlert()
+        XCTAssertNil(flow.alert)
+        XCTAssertNil(flow.export)
+        for _ in 0..<100 where flow.export == nil { await Task.yield() }
+        XCTAssertEqual(flow.export?.defaultFilename, "Weekly.portavoz")
+
+        flow.export = nil
+        flow.presentExport(route, warning: nil)
+        XCTAssertNil(flow.alert)
+        XCTAssertNotNil(flow.export)
+    }
+
     func testGitHubIssueTargetLivesOnlyForItsSheetRoute() async {
         let flow = MeetingDetailFlowState()
         let target = MeetingDetailFlowState.GitHubIssueTarget(

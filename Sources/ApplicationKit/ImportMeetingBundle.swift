@@ -28,11 +28,15 @@ public struct ImportedMeetingBundleAttachment: Equatable, Sendable {
     public let channel: AudioChannel
     public let fileExtension: String
     public let data: Data
+    /// Set for streaming v2 imports so the file is moved/copied on disk
+    /// without loading gigabytes of PCM into memory.
+    public let stagedFileURL: URL?
 
     public init(
         name: String,
         fileExtension: String,
-        data: Data
+        data: Data,
+        stagedFileURL: URL? = nil
     ) throws {
         let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
@@ -50,6 +54,7 @@ public struct ImportedMeetingBundleAttachment: Equatable, Sendable {
         self.channel = channel
         self.fileExtension = normalizedExtension
         self.data = data
+        self.stagedFileURL = stagedFileURL
     }
 }
 

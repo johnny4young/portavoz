@@ -15944,6 +15944,16 @@
         }
       }
     },
+    "Some audio channels could not be read and were omitted from the exported file.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron leer algunos canales de audio y se omitieron del archivo exportado."
+          }
+        }
+      }
+    },
     "Some blockers with outdated sources were left out.": {
       "localizations": {
         "es": {
@@ -17292,6 +17302,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo finalizar el audio, pero se conservó su archivo de recuperación."
+          }
+        }
+      }
+    },
+    "The audio is too large for one meeting file. Compress it, then export again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio es demasiado grande para un solo archivo de reunión. Comprímelo y vuelve a exportar."
           }
         }
       }
