@@ -10,7 +10,10 @@ import PortavozCore
 /// whose `formatVersion` they know, and unknown FUTURE fields are ignored
 /// by Codable.
 public struct MeetingBundle: Codable, Sendable {
+    /// JSON interchange format version (v1).
     public static let currentFormatVersion = 1
+    /// Streaming store-mode ZIP archive format version (v2).
+    public static let archiveFormatVersion = 2
     public static let fileExtension = "portavoz"
     /// Exported UTI (declared in the app's Info.plist).
     public static let typeIdentifier = "app.portavoz.meeting-bundle"
@@ -25,10 +28,10 @@ public struct MeetingBundle: Codable, Sendable {
     /// Saved Companion answers/pings. Optional so bundles written before the
     /// field existed keep decoding as format v1; nil and empty are equivalent.
     public var companionCards: [CompanionCard]?
-    /// Optional recording channels ("system"/"microphone"); `Data` rides
-    /// as base64 via Codable's default strategy. Additive: absent in
-    /// text-only exports, ignored by readers that predate it.
+    /// Legacy v1 inline base64 audio attachments. Nil in v2 streaming archives.
     public var audioFiles: [AudioAttachment]?
+    /// v2 archive audio manifest pointing to binary entries inside the container.
+    public var audioManifest: [AudioManifestEntry]?
 
     public struct AudioAttachment: Codable, Sendable {
         /// Channel name without extension ("system", "microphone").
@@ -43,6 +46,20 @@ public struct MeetingBundle: Codable, Sendable {
         }
     }
 
+    public struct AudioManifestEntry: Codable, Equatable, Sendable {
+        public let name: String
+        public let fileExtension: String
+        public let entryPath: String
+        public let byteCount: UInt64
+
+        public init(name: String, fileExtension: String, entryPath: String, byteCount: UInt64) {
+            self.name = name
+            self.fileExtension = fileExtension
+            self.entryPath = entryPath
+            self.byteCount = byteCount
+        }
+    }
+
     public init(
         meeting: Meeting,
         speakers: [Speaker],
@@ -51,6 +68,7 @@ public struct MeetingBundle: Codable, Sendable {
         contextItems: [ContextItem] = [],
         companionCards: [CompanionCard] = [],
         audioFiles: [AudioAttachment]? = nil,
+        audioManifest: [AudioManifestEntry]? = nil,
         exportedAt: Date = Date()
     ) {
         self.formatVersion = Self.currentFormatVersion
@@ -75,15 +93,27 @@ public struct MeetingBundle: Codable, Sendable {
         self.contextItems = contextItems
         self.companionCards = companionCards.isEmpty ? nil : companionCards
         self.audioFiles = audioFiles
+        self.audioManifest = audioManifest
     }
 
     public enum BundleError: Error, LocalizedError, Equatable {
         case unsupportedVersion(Int)
+        case legacyBundleTooLarge(bytes: UInt64, limit: UInt64)
+        case audioTooLarge
+        case unreadableArchive(String)
 
         public var errorDescription: String? {
             switch self {
             case .unsupportedVersion(let version):
                 return "this .portavoz file uses format v\(version) — update Portavoz to open it"
+            case .legacyBundleTooLarge(let bytes, let limit):
+                let actualMB = bytes / (1024 * 1024)
+                let limitMB = limit / (1024 * 1024)
+                return "this .portavoz file is \(actualMB) MB, and this Mac can open older ones up to \(limitMB) MB"
+            case .audioTooLarge:
+                return "the audio exceeds the 4 GiB limit of a .portavoz file"
+            case .unreadableArchive(let reason):
+                return "could not read .portavoz archive: \(reason)"
             }
         }
     }
@@ -99,7 +129,7 @@ public struct MeetingBundle: Codable, Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let bundle = try decoder.decode(MeetingBundle.self, from: data)
-        guard bundle.formatVersion <= currentFormatVersion else {
+        guard bundle.formatVersion <= archiveFormatVersion else {
             throw BundleError.unsupportedVersion(bundle.formatVersion)
         }
         return bundle

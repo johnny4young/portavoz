@@ -275,7 +275,7 @@ cat > "$APP/Contents/Info.plist" << 'PLIST'
             <string>Portavoz meeting</string>
             <key>UTTypeConformsTo</key>
             <array>
-                <string>public.json</string>
+                <string>public.data</string>
             </array>
             <key>UTTypeTagSpecification</key>
             <dict>

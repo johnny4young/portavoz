@@ -247,8 +247,10 @@ final class PortavozAppDelegate:
     private static func importBundleURLs(_ urls: [URL], into services: AppServices) {
         for url in urls {
             Task { @MainActor in
-                if let id = try? await services.importBundle(from: url) {
-                    services.pendingRoute = .meeting(id)
+                do {
+                    services.pendingRoute = .meeting(try await services.importBundle(from: url))
+                } catch {
+                    NSApp.presentError(error)
                 }
             }
         }

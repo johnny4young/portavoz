@@ -488,7 +488,7 @@ struct MeetingDetailFlowHost<Content: View>: View {
     }
 
     private var alertBinding: Binding<Bool> {
-        Binding(get: { flow.alert != nil }, set: { if !$0 { flow.alert = nil } })
+        Binding(get: { flow.alert != nil }, set: { if !$0 { flow.dismissAlert() } })
     }
 
     private var exportBinding: Binding<Bool> {
