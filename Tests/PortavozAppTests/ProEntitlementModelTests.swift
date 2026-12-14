@@ -7,6 +7,7 @@ import XCTest
 
 private final class StubAppLicenseAuthority: LicenseAuthority, @unchecked Sendable {
     var activateResult: Result<LicenseActivationRecord, Error>
+    var validateOutcome: LicenseValidationOutcome?
     var deactivateOutcome: LicenseDeactivationOutcome = .deactivated
 
     init(activateResult: Result<LicenseActivationRecord, Error>) {
@@ -18,7 +19,7 @@ private final class StubAppLicenseAuthority: LicenseAuthority, @unchecked Sendab
     }
 
     func validate(record: LicenseActivationRecord) async -> LicenseValidationOutcome {
-        .valid(record)
+        validateOutcome ?? .valid(record)
     }
 
     func deactivate(record: LicenseActivationRecord) async -> LicenseDeactivationOutcome {
@@ -66,16 +67,7 @@ final class ProEntitlementModelTests: XCTestCase {
     @MainActor
     func testModelRequestAccessOpensPaywallAfterFiveDistinctMeetings() async throws {
         let isolated = makeIsolatedDefaults()
-        let record = LicenseActivationRecord(
-            provider: .polar,
-            licenseKey: "PORTAVOZ-TEST-1234",
-            activationID: "act-ui",
-            instanceLabel: "Portavoz Mac · 7A1C",
-            benefitID: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-            organizationID: "11111111-2222-4333-8444-555555555555",
-            activatedAt: Date(),
-            lastValidatedAt: Date())
-        let authority = StubAppLicenseAuthority(activateResult: .success(record))
+        let authority = StubAppLicenseAuthority(activateResult: .success(makeRecord()))
         let service = ProEntitlementService(
             authority: authority,
             activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
@@ -119,5 +111,42 @@ final class ProEntitlementModelTests: XCTestCase {
         XCTAssertFalse(activated)
         XCTAssertFalse(model.isPro)
         XCTAssertNotNil(model.errorMessage)
+    }
+
+    @MainActor
+    func testVerifyNowReportsWhatPolarAnswered() async throws {
+        let authority = StubAppLicenseAuthority(activateResult: .success(makeRecord()))
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        try activationStore.save(makeRecord())
+        let model = ProEntitlementModel(service: ProEntitlementService(
+            authority: authority,
+            activationStore: activationStore,
+            tasteStore: InMemoryProTasteStore()))
+
+        await model.revalidate(force: true)
+        XCTAssertNotNil(model.infoMessage)
+        XCTAssertNil(model.errorMessage)
+
+        authority.validateOutcome = .transientFailure(reason: "network_unavailable")
+        await model.revalidate(force: true)
+        XCTAssertTrue(model.isPro, "offline grace keeps Pro")
+        XCTAssertNil(model.infoMessage, "an unanswered check must not read as verified")
+        XCTAssertNotNil(model.errorMessage)
+
+        authority.validateOutcome = .revoked(reason: "revoked")
+        await model.revalidate(force: true)
+        XCTAssertFalse(model.isPro)
+        XCTAssertNotNil(model.errorMessage, "a revoked license must say why Pro went away")
+    }
+
+    private func makeRecord() -> LicenseActivationRecord {
+        LicenseActivationRecord(
+            licenseKey: "PORTAVOZ-TEST-1234",
+            activationID: "act-ui",
+            instanceLabel: "Portavoz Mac · 7A1C",
+            benefitID: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            organizationID: "11111111-2222-4333-8444-555555555555",
+            activatedAt: Date(),
+            lastValidatedAt: Date())
     }
 }

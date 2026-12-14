@@ -47,7 +47,6 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --release)
       CONFIG=release
-      REQUIRE_POLAR_PINS=1
       shift
       ;;
     --version)
@@ -71,7 +70,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Validate Polar build-time pins before a long release build.
+# Only make-release.sh requires the pins; local release builds work without them.
 if [[ "$REQUIRE_POLAR_PINS" == "1" ]]; then
   UUID_RE='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
   if [[ -z "$POLAR_ORGANIZATION_ID" || ! "$POLAR_ORGANIZATION_ID" =~ $UUID_RE ]]; then

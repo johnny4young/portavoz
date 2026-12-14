@@ -189,11 +189,20 @@ final class ProEntitlementModel {
         guard !isBusy else { return }
         isBusy = true
         errorMessage = nil
+        infoMessage = nil
         defer { isBusy = false }
 
-        status = await service.revalidateIfNeeded(force: force)
-        if force, case .pro = status {
+        let outcome = await service.revalidateIfNeeded(force: force)
+        status = service.currentStatus()
+        switch outcome {
+        case .valid where force:
             infoMessage = L10n.text("License verified.")
+        case .transientFailure where force:
+            errorMessage = Self.localizedError(for: .networkUnavailable)
+        case .revoked:
+            errorMessage = Self.localizedError(for: .revokedOrExpired)
+        case .valid, .transientFailure, nil:
+            break
         }
     }
 

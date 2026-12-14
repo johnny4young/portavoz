@@ -245,6 +245,34 @@ final class SettingsUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testProPaneComparesPlansAndExplainsAFailedActivation() throws {
+        // A test build carries no Polar pins, so activation fails before any request.
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory("settings-category-pro", revealing: "settings-pro-status", in: app)
+        XCTAssertTrue(app.buttons["settings-pro-buy"].exists)
+        XCTAssertFalse(app.buttons["settings-pro-activate"].isEnabled)
+        attachScreenshot(of: app, named: "pr-settings-pro")
+
+        app.buttons["settings-pro-upgrade"].click()
+        XCTAssertTrue(app.buttons["paywall-buy-button"].waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(app.buttons["paywall-activate-button"].isEnabled)
+        XCTAssertTrue(app.textFields["paywall-key-field"].exists)
+        attachScreenshot(of: app, named: "pr-pro-paywall")
+        app.buttons["paywall-dismiss-button"].click()
+        XCTAssertTrue(app.buttons["paywall-buy-button"].waitForDisappearance(timeout: 5))
+
+        let key = app.textFields["settings-pro-key-field"]
+        key.click()
+        typeText("PORTAVOZ-TEST", in: app)
+        app.buttons["settings-pro-activate"].click()
+        XCTAssertTrue(app.control(withIdentifier: "settings-pro-error").waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(app.control(withIdentifier: "settings-pro-device-label").exists)
+    }
+
+    @MainActor
     func testGeneralPaneSwitchesAndFootnotesReadInBothAppearances() throws {
         for style in ["Light", "Dark"] {
             let app = try XCUIApplication.portavoz(openSettings: true)

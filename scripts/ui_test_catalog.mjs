@@ -208,6 +208,9 @@ export const FEATURE_TESTS = Object.freeze({
   'settings-transfer': Object.freeze([
     testId('SettingsTransferUITests', 'testPortablePreferencesReviewCancelApplyAndLiveLanguage'),
   ]),
+  'settings-pro': Object.freeze([
+    testId('SettingsUITests', 'testProPaneComparesPlansAndExplainsAFailedActivation'),
+  ]),
   'settings-data': Object.freeze([
     testId('SettingsUITests', 'testSyncPaneKeepsOptInAndExistingLibrarySeparate'),
     testId('SettingsUITests', 'testDataPaneExportsARedactedSupportFileAndAReadableBackup'),
@@ -399,6 +402,7 @@ export const FEATURE_TIERS = Object.freeze({
   'settings-integrations': 2,
   'settings-intelligence': 2,
   'settings-navigation': 1,
+  'settings-pro': 2,
   'settings-skills': 2,
   'settings-standing-skills': 2,
   'settings-transfer': 2,
@@ -497,6 +501,7 @@ export const FEATURE_SOURCE_SENTINELS = Object.freeze({
   'settings-integrations': 'Sources/portavoz-app/CommandLineToolSection.swift',
   'settings-standing-skills': 'Sources/portavoz-app/StandingSkillRulesSection.swift',
   'settings-data': 'Sources/portavoz-app/AppServices+MeetingSync.swift',
+  'settings-pro': 'Sources/portavoz-app/SettingsProSection.swift',
   'settings-transfer': 'Sources/portavoz-app/SettingsTransferSection.swift',
   'production-sync': 'Sources/portavoz-app/ProductionSyncQualificationRunner.swift',
   'settings-intelligence': 'Sources/portavoz-app/SemanticSearchPreparationModel.swift',

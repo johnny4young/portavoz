@@ -604,6 +604,9 @@ export function appFeatures(filename) {
   ]).has(lowered)) {
     return new Set(['settings-transfer']);
   }
+  if (hasAnyToken(lowered, ['settingspro', 'propaywall', 'proentitlement'])) {
+    return new Set(['settings-pro']);
+  }
   if (lowered === 'appservices.swift' || lowered === 'portavozapp.swift') {
     return new Set(['background-work', 'launch-recovery', 'main-shell', 'menu-bar-brief', 'dictation']);
   }

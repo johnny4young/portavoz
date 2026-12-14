@@ -218,36 +218,47 @@ public final class ProEntitlementService: Sendable {
     }
 
     public func activate(licenseKey: String) async throws -> LicenseActivationRecord {
+        let previous = try? activationStore.load()
         let label = instanceLabelProvider()
         let record = try await authority.activate(key: licenseKey, instanceLabel: label)
-        try activationStore.save(record)
+        do {
+            try activationStore.save(record)
+        } catch {
+            // An unsaved activation would hold a seat this Mac can never release.
+            _ = await authority.deactivate(record: record)
+            throw error
+        }
+        if let previous, previous.activationID != record.activationID {
+            _ = await authority.deactivate(record: previous)
+        }
         return record
     }
 
-    public func revalidateIfNeeded(force: Bool = false) async -> ProPlanStatus {
-        let status = currentStatus()
+    /// Returns `nil` when there is no license to check or it is not due yet.
+    @discardableResult
+    public func revalidateIfNeeded(force: Bool = false) async -> LicenseValidationOutcome? {
         let record: LicenseActivationRecord
-        switch status {
+        switch currentStatus() {
         case .pro(let existing, let needsRevalidation):
-            guard force || needsRevalidation else { return status }
+            guard force || needsRevalidation else { return nil }
             record = existing
         case .offlineGraceExpired(let existing):
             record = existing
         case .free:
-            return status
+            return nil
         }
 
-        switch await authority.validate(record: record) {
+        let outcome = await authority.validate(record: record)
+        switch outcome {
         case .valid(let updated):
             try? activationStore.save(updated)
-            return currentStatus()
         case .revoked:
             try? activationStore.clear()
-            return currentStatus()
         case .transientFailure:
             // Preserve the local record and its offline grace window on transient errors.
-            return status
+            break
         }
+        return outcome
     }
 
     public func deactivateCurrentDevice() async -> LicenseDeactivationOutcome {

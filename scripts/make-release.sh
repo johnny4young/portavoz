@@ -43,17 +43,19 @@ require_exact_source_checkout() {
 
 require_exact_source_checkout "preflight"
 
-# Before the long build, because a release with no notes would stop only after notarizing.
-NOTES_DRAFT="$(mktemp)"
-trap 'rm -f "$NOTES_DRAFT"' EXIT
-node scripts/release_notes.mjs --changelog CHANGELOG.md --version "$VERSION" --output "$NOTES_DRAFT"
-
+# Before the EXIT trap below: with one set, macOS bash 3.2 exits 0 when a :? check fails.
 : "${PORTAVOZ_PROVISIONING_PROFILE:?A release requires the Developer ID CloudKit provisioning profile}"
 : "${PORTAVOZ_SIGN_IDENTITY:?A release requires a Developer ID Application identity}"
 : "${PORTAVOZ_NOTARY_PROFILE:?A release requires a notarytool keychain profile}"
 : "${PORTAVOZ_POLAR_ORGANIZATION_ID:?A release requires PORTAVOZ_POLAR_ORGANIZATION_ID}"
 : "${PORTAVOZ_POLAR_BENEFIT_ID:?A release requires PORTAVOZ_POLAR_BENEFIT_ID}"
 : "${PORTAVOZ_POLAR_CHECKOUT_URL:?A release requires PORTAVOZ_POLAR_CHECKOUT_URL}"
+
+# Before the long build, because a release with no notes would stop only after notarizing.
+NOTES_DRAFT="$(mktemp)"
+trap 'rm -f "$NOTES_DRAFT"' EXIT
+node scripts/release_notes.mjs --changelog CHANGELOG.md --version "$VERSION" --output "$NOTES_DRAFT"
+
 if [[ "$PORTAVOZ_SIGN_IDENTITY" == "-" ]]; then
   echo "A release cannot use an ad-hoc signing identity." >&2
   exit 64
