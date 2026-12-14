@@ -2,6 +2,7 @@ import ApplicationKit
 import AudioCaptureKit
 import DiarizationKit
 import Foundation
+import OSLog
 import StorageKit
 
 extension AppServices {
@@ -126,7 +127,12 @@ extension AppServices {
     func purgeExpiredVoices() {
         guard !usesTemporaryMeetingStore, voiceGallery.exists else { return }
         Task.detached(priority: .utility) { [voiceGallery] in
-            _ = try? voiceGallery.voices()
+            do {
+                _ = try voiceGallery.voices()
+            } catch {
+                Logger(subsystem: "app.portavoz.mac", category: "voice-gallery")
+                    .error("Voices could not be read to purge expired ones")
+            }
         }
     }
 }

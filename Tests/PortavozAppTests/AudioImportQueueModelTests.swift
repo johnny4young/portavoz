@@ -85,6 +85,30 @@ final class AudioImportQueueModelTests: XCTestCase {
         client.exclusionFails = false
         await model.setExcludedFromSpotlight(true, for: id)
         try await waitForState { model.page.entries.first?.excludeFromSystemIndex == true }
+        XCTAssertNil(model.error, "a successful second attempt retires the failure")
+        await model.suspend()
+    }
+
+    func testARecoveredDrainKeepsAnExclusionFailureVisible() async throws {
+        let fixture = try ImportQueueFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.admit()
+        let client = ImportQueueModelClient(fixture: fixture)
+        let model = AudioImportQueueModel(client: client, failureBackoff: 1)
+        // The first drain claims against a store that rejects writes.
+        try await fixture.store.database.write { try $0.execute(sql: """
+            CREATE TRIGGER rejectClaims BEFORE UPDATE ON processingJob
+            BEGIN SELECT RAISE(ABORT, 'busy'); END
+            """) }
+        model.start()
+        try await waitForState { model.error != nil && !model.isDraining }
+        client.exclusionFails = true
+        let id = try XCTUnwrap(model.page.entries.first?.id)
+        await model.setExcludedFromSpotlight(true, for: id)
+        let failure = model.error
+        try await fixture.store.database.write { try $0.execute(sql: "DROP TRIGGER rejectClaims") }
+        try await waitForState { client.workerStarts > 1 && !model.isDraining }
+        XCTAssertEqual(model.error, failure)
         await model.suspend()
     }
 

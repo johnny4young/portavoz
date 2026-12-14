@@ -208,9 +208,12 @@ struct MeetingDetailActivityLine: View {
         }
         return switch SpotlightIndexingPreference.current() {
         case .titleAndDate: L10n.text("Spotlight and Siri see its title and date.")
-        case .titleAndSummary: L10n.text("Spotlight and Siri see its title, date and summary.")
+        case .titleAndSummary:
+            L10n.text("Spotlight and Siri see its title, date and summary, plus names and commitments.")
         case .summaryAndTranscript:
-            L10n.text("Spotlight and Siri see its title, date, summary and opening transcript lines.")
+            // One-line UI copy.
+            // swiftlint:disable:next line_length
+            L10n.text("Spotlight and Siri see its title, date, summary and opening transcript lines, plus names and commitments.")
         }
     }
 

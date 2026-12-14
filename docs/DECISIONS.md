@@ -24645,4 +24645,4 @@ Earlier releases read a bare array and would write it back without those fields.
 accepts the suggestion or turns the setting on. While a gallery holds consent, an
 earlier release on the same Mac reports its voices as unreadable and leaves the
 file alone. An expired voice stays on disk, encrypted and unused, until the
-gallery is next read, at the latest when the app next opens. A clock set forward can purge early.
+gallery is next read, which the app attempts every time it opens. A clock set forward can purge early.
