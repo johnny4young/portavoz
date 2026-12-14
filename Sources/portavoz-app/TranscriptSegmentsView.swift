@@ -10,6 +10,7 @@ import SwiftUI
 /// page wide enough for the margin, a line's decisions, commitments, notes and
 /// voice matches sit beside it; otherwise they fold under it.
 struct TranscriptSegmentsView: View {
+    let meetingID: MeetingID
     let content: MeetingTranscriptContent
     let speakers: [Speaker]
     let voiceCast: VoiceCast
@@ -28,6 +29,20 @@ struct TranscriptSegmentsView: View {
     @State private var isNarrow = false
     @State private var isOnScreen = false
     @State private var playingRowID: UUID?
+    @State private var containerModeBox = TranscriptReadingLayout.ContainerModeBox()
+
+    private struct ContainerLockInput: Equatable {
+        let meetingID: MeetingID
+        let transcriptRevision: Int
+        let hasItems: Bool
+    }
+
+    private var containerLockInput: ContainerLockInput {
+        ContainerLockInput(
+            meetingID: meetingID,
+            transcriptRevision: content.baseTranscriptRevision,
+            hasItems: !content.readingItems.isEmpty)
+    }
 
     private var activeRowID: UUID? {
         player == nil ? focusedRowID : playingRowID
@@ -35,9 +50,13 @@ struct TranscriptSegmentsView: View {
 
     var body: some View {
         let activeRowID = activeRowID
+        let containerMode = containerModeBox.lock.mode(
+            forMeetingID: meetingID,
+            transcriptRevision: content.baseTranscriptRevision,
+            itemCount: content.readingItems.count)
         ScrollViewReader { proxy in
             Group {
-                if content.readingItems.count <= TranscriptReadingLayout.eagerItemLimit {
+                if containerMode == .eager {
                     // A lazy stack sizes the rows it has not built from the ones it
                     // has. With only a few rows, one line with notes swings that
                     // estimate so far that each scroll building or dropping a row
@@ -88,6 +107,12 @@ struct TranscriptSegmentsView: View {
             .onChange(of: revealCount) { _, _ in
                 guard let focusedRowID else { return }
                 scroll(proxy, to: content.readingKey(following: focusedRowID), animated: false)
+            }
+            .onChange(of: containerLockInput, initial: true) { _, _ in
+                containerModeBox.lock.update(
+                    meetingID: meetingID,
+                    transcriptRevision: content.baseTranscriptRevision,
+                    itemCount: content.readingItems.count)
             }
             .task(id: performanceScrollEnabled ? content.rows.count : 0) {
                 runPerformanceScrollIfRequested(proxy)
@@ -250,7 +275,64 @@ private struct TranscriptActiveRowTracker: View {
 
 /// The board's two transcript layouts: speaker and time in a left margin, or
 /// above each turn once the column is too narrow for that margin.
-private enum TranscriptReadingLayout {
+enum TranscriptReadingLayout {
+    enum ContainerMode: Equatable, Sendable {
+        case eager
+        case lazy
+    }
+
+    /// Reference box so syncing the lock inside `.onChange` never triggers a
+    /// redundant `body` invalidation after `mode(...)` already picked the same mode.
+    @MainActor
+    final class ContainerModeBox {
+        var lock = ContainerModeLock()
+    }
+
+    /// Locks the eager vs. lazy transcript container choice per `(meetingID,
+    /// transcriptRevision)` once non-empty reading items appear so edits, splits,
+    /// or hidden-line toggles crossing `eagerItemLimit` never swap `VStack` and
+    /// `LazyVStack` mid-session, while switching meetings or running Refine
+    /// (which increments `baseTranscriptRevision`) re-evaluates cleanly.
+    struct ContainerModeLock: Equatable, Sendable {
+        private(set) var meetingID: MeetingID?
+        private(set) var transcriptRevision: Int?
+        private(set) var lockedMode: ContainerMode?
+
+        static func preferredMode(forItemCount itemCount: Int) -> ContainerMode {
+            itemCount <= TranscriptReadingLayout.eagerItemLimit ? .eager : .lazy
+        }
+
+        func mode(
+            forMeetingID meetingID: MeetingID,
+            transcriptRevision: Int,
+            itemCount: Int
+        ) -> ContainerMode {
+            if self.meetingID == meetingID,
+               self.transcriptRevision == transcriptRevision,
+               let lockedMode {
+                return lockedMode
+            }
+            return Self.preferredMode(forItemCount: itemCount)
+        }
+
+        @discardableResult
+        mutating func update(
+            meetingID: MeetingID,
+            transcriptRevision: Int,
+            itemCount: Int
+        ) -> ContainerMode {
+            if self.meetingID != meetingID || self.transcriptRevision != transcriptRevision {
+                self.meetingID = meetingID
+                self.transcriptRevision = transcriptRevision
+                lockedMode = nil
+            }
+            if lockedMode == nil, itemCount > 0 {
+                lockedMode = Self.preferredMode(forItemCount: itemCount)
+            }
+            return lockedMode ?? .eager
+        }
+    }
+
     static let marginWidth: CGFloat = 118
     /// The summary's gutter and gap, so turn text and the standfirst align.
     static let marginGap: CGFloat = 22

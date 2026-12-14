@@ -70,6 +70,14 @@ final class MeetingChromeUITests: PortavozUITestCase {
             return false
         }
         XCTAssertTrue(included, "an excluded meeting offers to come back")
+        typeKey(.escape, modifierFlags: [], in: app)
+        let activity = app.openMeetingActivity()
+        let disclosure = activity.descendants(matching: .any)["detail-privacy-receipt-spotlight"]
+        XCTAssertTrue(disclosure.waitForValue("Spotlight and Siri do not see this meeting.", timeout: 5))
+        attachScreenshot(of: app, named: "pr-receipt-spotlight")
+        typeKey(.escape, modifierFlags: [], in: app)
+        XCTAssertTrue(activity.waitForDisappearance(timeout: 5))
+        more.click()
         let rename = app.menuItems["detail-rename"]
         XCTAssertTrue(rename.waitForExistenceFast(timeout: 5))
         rename.click()

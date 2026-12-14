@@ -133,6 +133,7 @@ private extension MeetingDetailView {
     ) -> some View {
         MeetingTranscriptSection(
             values: MeetingTranscriptValues(
+                meetingID: meetingID,
                 content: content,
                 speakers: detail.speakers,
                 voiceCast: detail.core.voiceCast,
@@ -319,7 +320,8 @@ private extension MeetingDetailView {
                 MeetingDetailActivityLine(values: MeetingDetailActivityValues(
                     privacyReceipt: detail.privacyReceipt,
                     skillReceipts: model.state.skillReceipts,
-                    presentation: presentation))
+                    presentation: presentation,
+                    excludeFromSystemIndex: detail.meeting.excludeFromSystemIndex))
             })
     }
 

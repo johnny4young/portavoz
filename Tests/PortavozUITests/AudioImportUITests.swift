@@ -113,6 +113,11 @@ final class AudioImportUITests: PortavozUITestCase {
         retry.click()
         XCTAssertTrue(panel.buttons["import-queue-open-\(id)"].waitForExistenceFast(timeout: 15))
         try assertReadyPage(panel, count: 2, previousEnabled: false, nextEnabled: false)
+        let spotlight = panel.buttons["import-queue-spotlight-\(id)"]
+        XCTAssertEqual(spotlight.label, "Exclude from Spotlight")
+        spotlight.click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { spotlight.label == "Include in Spotlight" })
+        attachScreenshot(of: app, named: "pr-import-spotlight")
         panel.buttons["import-queue-close"].click()
         verifyRejectedLibraryDeletion(id: id, app: app)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(

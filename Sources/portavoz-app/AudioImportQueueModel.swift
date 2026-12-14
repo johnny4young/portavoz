@@ -11,6 +11,7 @@ protocol AudioImportQueueClient: AnyObject {
     func nextAudioImportWake() async throws -> Date?
     func cancelAudioImport(_ id: MeetingID) async throws
     func retryAudioImport(_ id: MeetingID) async throws
+    func setMeetingExcludedFromSpotlight(_ excluded: Bool, meetingID: MeetingID) async throws
     func audioImportWorkFinished()
     /// One import settled; derived search can include it before the drain ends.
     func audioImportCompleted(_ id: MeetingID)
@@ -83,14 +84,29 @@ final class AudioImportQueueModel {
                 rerun = true
                 drain?.cancel()
             } else { kick() }
-        } catch { self.error = AudioImportQueueError.storage.localizedDescription }
+        } catch { reportFailedAction(AudioImportQueueError.storage.localizedDescription) }
     }
 
     func retry(_ id: MeetingID) async {
         do {
             try await client?.retryAudioImport(id)
             kick()
-        } catch { self.error = AudioImportQueueError.storage.localizedDescription }
+        } catch { reportFailedAction(AudioImportQueueError.storage.localizedDescription) }
+    }
+
+    func setExcludedFromSpotlight(_ excluded: Bool, for id: MeetingID) async {
+        let failure = L10n.text("Could not change whether Spotlight sees this meeting. Try again.")
+        do {
+            try await client?.setMeetingExcludedFromSpotlight(excluded, meetingID: id)
+            if error == failure { error = nil }
+        } catch { reportFailedAction(failure) }
+    }
+
+    /// A drain that recovers clears only its own error, never one the user
+    /// still has to act on.
+    private func reportFailedAction(_ message: String) {
+        errorFromDrain = false
+        error = message
     }
 
     /// Joins native/model cleanup before another owner may start.
