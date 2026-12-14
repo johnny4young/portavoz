@@ -115,6 +115,7 @@ final class AppLaunchModel {
         guard !hasOperationInProgress else { return }
         phase = .opening
         PortavozAppEntityCatalogLaunch.markOpening()
+        PortavozAppIntentBridge.markDatabaseAvailable()
         openGeneration &+= 1
         let generation = openGeneration
         await Task.yield()
@@ -226,8 +227,9 @@ final class AppLaunchModel {
         }
 
         // The AppKit delegate may already have observed application launch
-        // while the database was unavailable. Re-publish, without consuming,
-        // any buffered App Intent now that its route destination exists.
+        // while the database was unavailable. Clear unavailability and
+        // re-publish any unexpired buffered App Intent now that routes exist.
+        PortavozAppIntentBridge.markDatabaseAvailable()
         PortavozAppIntentBridge.notifyPendingStartRecordingRequest()
         PortavozAppIntentBridge.notifyPendingStopRecordingRequest()
         PortavozAppIntentBridge.notifyPendingNavigationRequest()
@@ -265,6 +267,7 @@ private extension AppLaunchModel {
     func recordOpenFailure(_ error: any Error) {
         PortavozAppDelegate.services = nil
         PortavozAppEntityCatalogLaunch.markUnavailable()
+        PortavozAppIntentBridge.markDatabaseUnavailable()
         phase = .databaseUnavailable(Self.failure(
             error: error,
             databaseURL: databaseURL,

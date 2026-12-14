@@ -1,0 +1,303 @@
+import Foundation
+import IntegrationsKit
+@testable import IntelligenceKit
+import PortavozCore
+import XCTest
+
+final class BYOKReasoningCodecTests: XCTestCase {
+    func testRequestBodySupportsMaxCompletionTokensAndOptionalTemperature() throws {
+        let standard = try OpenAICompatibleChatCodec.urlRequest(
+            endpoint: URL(string: "https://api.example.com/v1")!,
+            model: "chat-model", apiKey: "sk-1",
+            system: "sys", user: "usr",
+            temperature: 0.2, maxTokens: 512,
+            tokenLimitField: .maxTokens)
+        let standardBody = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: try XCTUnwrap(standard.httpBody)) as? [String: Any])
+        XCTAssertEqual(standardBody["max_tokens"] as? Int, 512)
+        XCTAssertNil(standardBody["max_completion_tokens"])
+        XCTAssertEqual(standardBody["temperature"] as? Double, 0.2)
+
+        let reasoning = try OpenAICompatibleChatCodec.urlRequest(
+            endpoint: URL(string: "https://api.example.com/v1")!,
+            model: "o-reasoning", apiKey: "sk-1",
+            system: "sys", user: "usr",
+            temperature: nil, maxTokens: 512,
+            tokenLimitField: .maxCompletionTokens)
+        let reasoningBody = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: try XCTUnwrap(reasoning.httpBody)) as? [String: Any])
+        XCTAssertEqual(reasoningBody["max_completion_tokens"] as? Int, 512)
+        XCTAssertNil(reasoningBody["max_tokens"])
+        XCTAssertNil(reasoningBody["temperature"])
+    }
+
+    func testUnsupportedParameterClassifierRecognizesMaxTokensAndTemperatureOnlyOnce() {
+        let maxTokens400 = Data(
+            #"{"error":{"message":"Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.","type":"invalid_request_error","param":"max_tokens","code":"unsupported_parameter"}}"#
+                .utf8)
+        XCTAssertEqual(
+            OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
+                statusCode: 400, data: maxTokens400, current: .standard),
+            .reasoningCompatible)
+        XCTAssertNil(
+            OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
+                statusCode: 400, data: maxTokens400, current: .reasoningCompatible))
+        XCTAssertNil(
+            OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
+                statusCode: 500, data: maxTokens400, current: .standard))
+
+        let temp400 = Data(
+            #"{"error":{"message":"Unsupported value: 'temperature' does not support 0.3 with this model. Only the default (1) value is supported.","param":"temperature","code":"unsupported_value"}}"#
+                .utf8)
+        XCTAssertEqual(
+            OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
+                statusCode: 400, data: temp400, current: .standard),
+            .reasoningCompatible)
+
+        let modelNotFound = Data(
+            #"{"error":{"message":"The model does not exist","code":"model_not_found"}}"#.utf8)
+        XCTAssertNil(
+            OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
+                statusCode: 400, data: modelNotFound, current: .standard))
+
+        // Token-budget range error with param=max_tokens must NOT retry or poison cache.
+        let maxTokensTooLarge = Data(
+            #"{"error":{"message":"max_tokens is too large: 8192. This model supports at most 4096 completion tokens.","param":"max_tokens","code":"invalid_value"}}"#
+                .utf8)
+        XCTAssertNil(
+            OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
+                statusCode: 400, data: maxTokensTooLarge, current: .standard))
+    }
+
+    func testStoredKeyHostMatchAndCacheKeyPathCaseSensitivity() throws {
+        let openAI = URL(string: "https://api.openai.com/v1")!
+        let other = URL(string: "https://evil.example.com/v1")!
+        XCTAssertTrue(BYOKSettings.canAttachStoredKey(to: openAI, savedKeyHost: "API.OPENAI.COM"))
+        XCTAssertFalse(BYOKSettings.canAttachStoredKey(to: other, savedKeyHost: "api.openai.com"))
+        XCTAssertFalse(BYOKSettings.canAttachStoredKey(to: openAI, savedKeyHost: nil))
+
+        let cache = OpenAICompatibleRequestVariantCache()
+        let lowerPath = URL(string: "https://api.example.com/TeamA/v1")!
+        let differentCasePath = URL(string: "https://api.example.com/teama/v1")!
+        cache.remember(.reasoningCompatible, for: lowerPath, model: "m1")
+        XCTAssertEqual(cache.variant(for: lowerPath, model: "m1"), .reasoningCompatible)
+        XCTAssertEqual(cache.variant(for: differentCasePath, model: "m1"), .standard)
+    }
+
+    func testProviderErrorSummaryIncludesIdentifierAndParamWithoutFreeText() {
+        let payload = Data(
+            #"{"error":{"message":"Secret prompt text should never leak","code":"unsupported_parameter","param":"max_tokens"}}"#
+                .utf8)
+        XCTAssertEqual(
+            OpenAICompatibleChatCodec.providerErrorSummary(payload),
+            "unsupported_parameter: max_tokens")
+        XCTAssertThrowsError(try OpenAICompatibleChatCodec.responseContent(data: payload, statusCode: 400)) { error in
+            let text = error.localizedDescription
+            XCTAssertTrue(text.contains("unsupported_parameter: max_tokens"), text)
+            XCTAssertFalse(text.contains("Secret prompt text"), text)
+        }
+    }
+
+    func testCompanionClientRetriesOnceOnMaxTokens400AndCachesVariant() async throws {
+        let cache = OpenAICompatibleRequestVariantCache()
+        let recorder = ScriptedBYOKGateway(responses: [
+            DataEgressResponse(
+                data: Data(
+                    #"{"error":{"code":"unsupported_parameter","param":"max_tokens","message":"Use max_completion_tokens"}}"#
+                        .utf8),
+                statusCode: 400),
+            DataEgressResponse(
+                data: Data(#"{"choices":[{"message":{"content":"Answer one."}}]}"#.utf8),
+                statusCode: 200),
+            DataEgressResponse(
+                data: Data(#"{"choices":[{"message":{"content":"Answer two."}}]}"#.utf8),
+                statusCode: 200),
+        ])
+        let endpoint = URL(string: "https://api.example.com/v1")!
+        let client = CompanionBYOKClient(
+            endpoint: endpoint,
+            model: "reasoning-1",
+            apiKey: "sk-test",
+            gateway: recorder,
+            variantCache: cache)
+        let context = CompanionDataEgressContext(
+            meetingID: MeetingID(),
+            consentSource: .companionBYOKSettings)
+
+        let first = try await client.completeCompanionQuestion(
+            system: "sys", user: "q1", maxTokens: 400, context: context)
+        XCTAssertEqual(first, "Answer one.")
+        XCTAssertEqual(cache.variant(for: endpoint, model: "reasoning-1"), .reasoningCompatible)
+
+        let second = try await client.completeCompanionQuestion(
+            system: "sys", user: "q2", maxTokens: 400, context: context)
+        XCTAssertEqual(second, "Answer two.")
+
+        let bodies = try await recorder.recordedBodyData().map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
+        }
+        XCTAssertEqual(bodies.count, 3)
+        XCTAssertEqual(bodies[0]["max_tokens"] as? Int, 400)
+        XCTAssertEqual(bodies[0]["temperature"] as? Double, 0.3)
+
+        XCTAssertNil(bodies[1]["max_tokens"])
+        XCTAssertEqual(bodies[1]["max_completion_tokens"] as? Int, 400)
+        XCTAssertNil(bodies[1]["temperature"])
+
+        // Cached variant avoids a second 400 round-trip.
+        XCTAssertNil(bodies[2]["max_tokens"])
+        XCTAssertEqual(bodies[2]["max_completion_tokens"] as? Int, 400)
+        XCTAssertNil(bodies[2]["temperature"])
+    }
+
+    func testSummaryClientRetriesOnceOnTemperature400AndDoesNotLoopOnRepeated400() async throws {
+        let cache = OpenAICompatibleRequestVariantCache()
+        let errorPayload = Data(
+            #"{"error":{"code":"unsupported_value","param":"temperature","message":"Only default temperature"}}"#
+                .utf8)
+        let recorder = ScriptedBYOKGateway(responses: [
+            DataEgressResponse(data: errorPayload, statusCode: 400),
+            DataEgressResponse(data: errorPayload, statusCode: 400),
+        ])
+        let client = OpenAICompatibleSummaryClient(
+            endpoint: URL(string: "https://api.example.com/v1")!,
+            model: "reasoning-2",
+            apiKey: "sk-test",
+            gateway: recorder,
+            variantCache: cache)
+
+        do {
+            _ = try await client.completeSummary(
+                system: "sys", user: "transcript", meetingID: MeetingID(), maxTokens: 800)
+            XCTFail("expected error on repeated 400")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("unsupported_value: temperature"))
+        }
+
+        let bodies = try await recorder.recordedBodyData().map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
+        }
+        XCTAssertEqual(bodies.count, 2)
+        XCTAssertEqual(bodies[0]["max_tokens"] as? Int, 800)
+        XCTAssertEqual(bodies[0]["temperature"] as? Double, 0.1)
+        XCTAssertEqual(bodies[1]["max_completion_tokens"] as? Int, 800)
+        XCTAssertNil(bodies[1]["temperature"])
+        // A failed retry must never poison the cache for subsequent calls.
+        XCTAssertEqual(
+            cache.variant(for: URL(string: "https://api.example.com/v1")!, model: "reasoning-2"),
+            .standard)
+    }
+
+    func testBYOKModelDiscoveryListsSortedModelsAndRejectsInsecureHTTP() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        BYOKMockURLProtocol.handler = { request in
+            XCTAssertEqual(request.url?.absoluteString, "https://api.example.com/v1/models")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer sk-list")
+            let data = Data(#"{"data":[{"id":"z-model"},{"id":"a-model"},{"id":"a-model"},{"id":" "}]}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, data)
+        }
+
+        let models = try await BYOKModelDiscovery.listModels(
+            endpoint: URL(string: "https://api.example.com/v1")!,
+            apiKey: "sk-list",
+            session: session)
+        XCTAssertEqual(models, ["a-model", "z-model"])
+
+        do {
+            _ = try await BYOKModelDiscovery.listModels(
+                endpoint: URL(string: "http://api.example.com/v1")!,
+                apiKey: "sk-list",
+                session: session)
+            XCTFail("expected insecure remote HTTP to be rejected")
+        } catch let error as BYOKModelDiscoveryError {
+            XCTAssertEqual(error, .invalidEndpoint)
+        }
+    }
+
+    func testBYOKModelDiscoverySummarizesHTTPErrorsWithoutLeakingBody() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        BYOKMockURLProtocol.handler = { request in
+            let data = Data(#"{"error":{"code":"invalid_api_key","message":"Secret details"}}"#.utf8)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
+            return (response, data)
+        }
+
+        do {
+            _ = try await BYOKModelDiscovery.listModels(
+                endpoint: URL(string: "https://api.example.com/v1")!,
+                apiKey: "bad",
+                session: session)
+            XCTFail("expected HTTP 401 failure")
+        } catch let error as BYOKModelDiscoveryError {
+            XCTAssertEqual(error, .httpStatus(401, summary: "invalid_api_key"))
+            XCTAssertFalse(error.localizedDescription.contains("Secret details"))
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
+    }
+}
+
+private actor ScriptedBYOKGateway: DataEgressGateway {
+    private var responses: [DataEgressResponse]
+    private var requests: [URLRequest] = []
+
+    init(responses: [DataEgressResponse]) {
+        self.responses = responses
+    }
+
+    func perform(
+        _ networkRequest: URLRequest,
+        metadata: DataEgressRequest
+    ) async throws -> DataEgressResponse {
+        requests.append(networkRequest)
+        guard !responses.isEmpty else {
+            return DataEgressResponse(data: Data(), statusCode: 500)
+        }
+        return responses.removeFirst()
+    }
+
+    func recordedBodyData() -> [Data] {
+        requests.compactMap(\.httpBody)
+    }
+}
+
+private final class BYOKMockURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = Self.handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        do {
+            let (response, data) = try handler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+}

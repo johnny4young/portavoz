@@ -6,6 +6,7 @@ public enum CaptureFailure: String, Codable, Sendable {
     case invalidFormat
     case sourceFailed
     case writerFailed
+    case diskFull
     case cancelled
 }
 

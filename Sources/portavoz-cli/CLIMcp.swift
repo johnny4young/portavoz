@@ -61,7 +61,8 @@ enum McpCommand {
         do {
             application = try CLIComposition.open(
                 dbPath: dbPath,
-                platform: platform)
+                platform: platform,
+                readOnly: true)
         } catch {
             try? FileHandle.standardError.write(contentsOf: Data("error: \(error.localizedDescription)\n".utf8))
             return 1

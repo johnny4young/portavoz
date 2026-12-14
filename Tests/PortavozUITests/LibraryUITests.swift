@@ -15,15 +15,16 @@ final class LibraryUITests: PortavozUITestCase {
             at: recoveryRoot,
             withIntermediateDirectories: true)
 
-        let app = try XCUIApplication.portavoz()
-        app.launchArguments.append("-simulate-database-open-failure")
-        app.launchEnvironment["PORTAVOZ_UI_TEST_DATABASE_PATH"] = databaseURL.path
-        app.launchEnvironment["PORTAVOZ_UI_TEST_DATABASE_RECOVERY_DIRECTORY"] =
-            recoveryRoot.path
-        app.launchEnvironment["PORTAVOZ_UI_TEST_LAUNCH_DIAGNOSTICS_PATH"] =
-            diagnosticsURL.path
-        app.launchPortavoz()
-        defer { finishUITestApplication(app) }
+        do {
+            let app = try XCUIApplication.portavoz()
+            app.launchArguments.append("-simulate-database-open-failure")
+            app.launchEnvironment["PORTAVOZ_UI_TEST_DATABASE_PATH"] = databaseURL.path
+            app.launchEnvironment["PORTAVOZ_UI_TEST_DATABASE_RECOVERY_DIRECTORY"] =
+                recoveryRoot.path
+            app.launchEnvironment["PORTAVOZ_UI_TEST_LAUNCH_DIAGNOSTICS_PATH"] =
+                diagnosticsURL.path
+            app.launchPortavoz()
+            defer { finishUITestApplication(app) }
 
         let title = app.staticTexts["launch-recovery-title"]
         XCTAssertTrue(
@@ -90,8 +91,25 @@ final class LibraryUITests: PortavozUITestCase {
             title.waitForExistenceFast(timeout: 15),
             "a repeated failure must return to the bounded recovery state")
         XCTAssertFalse(app.buttons["library-new-recording-button"].exists)
-        try app.requireDisposableMainWindowOnZeroScreen()
-        attachScreenshot(of: app, named: "database-launch-recovery")
+            try app.requireDisposableMainWindowOnZeroScreen()
+            attachScreenshot(of: app, named: "database-launch-recovery")
+        }
+
+        let newerSchemaApp = try XCUIApplication.portavoz()
+        newerSchemaApp.launchArguments.append("-simulate-database-newer-schema")
+        newerSchemaApp.launchEnvironment["PORTAVOZ_UI_TEST_DATABASE_PATH"] =
+            scratch.appendingPathComponent("newer-schema.sqlite").path
+        newerSchemaApp.launchPortavoz()
+        defer { finishUITestApplication(newerSchemaApp) }
+
+        let newerTitle = newerSchemaApp.staticTexts["launch-recovery-title"]
+        XCTAssertTrue(newerTitle.waitForExistenceFast(timeout: 15))
+        let expectedNewerTitle = UITestLocale.environmentLocale == "es"
+            ? "Actualiza Portavoz para abrir esta biblioteca"
+            : "Update Portavoz to open this library"
+        XCTAssertEqual(renderedText(of: newerTitle), expectedNewerTitle)
+        XCTAssertTrue(newerSchemaApp.control(withIdentifier: "launch-recovery-newer-schema-notice").exists)
+        attachScreenshot(of: newerSchemaApp, named: "pr-launch-recovery-newer-schema")
     }
 
     @MainActor
@@ -472,6 +490,25 @@ final class LibraryUITests: PortavozUITestCase {
         attachScreenshot(of: silenceApp, named: "pr-capture-global-fallback")
         fallbackButton.click()
         XCTAssertFalse(missingNotice.waitForExistenceFast(timeout: 2))
+
+        let diskFullApp = try XCUIApplication.portavoz()
+        diskFullApp.launchArguments.append("-simulate-disk-full")
+        diskFullApp.launchPortavoz()
+        defer { finishUITestApplication(diskFullApp) }
+
+        let diskRecord = diskFullApp.buttons["library-new-recording-button"]
+        XCTAssertTrue(diskRecord.waitForExistenceFast(timeout: 15))
+        diskRecord.click()
+
+        let diskNotice = diskFullApp.control(withIdentifier: "recording-disk-full")
+        XCTAssertTrue(
+            diskNotice.waitForExistenceFast(timeout: 10),
+            "disk-full capture error must show a dedicated disk-full warning")
+        XCTAssertTrue(diskFullApp.buttons["recording-disk-full-open-storage"].waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(
+            diskFullApp.control(withIdentifier: "recording-microphone-capture-failure").exists,
+            "disk-full must not fall back to generic microphone capture failure")
+        attachScreenshot(of: diskFullApp, named: "pr-recording-disk-full")
     }
 
     @MainActor

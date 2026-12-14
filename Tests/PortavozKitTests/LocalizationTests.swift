@@ -118,7 +118,7 @@ final class LocalizationTests: XCTestCase {
             #"L10n\.(?:text|format)\(\s*\"([^\"\\]+)\""#
         ].map { try NSRegularExpression(pattern: $0) }
         // Example values and glyphs read the same in every language.
-        let untranslatable = Set(["gpt-4o-mini", "https://api.openai.com/v1", "owner/name"])
+        let untranslatable = Set(["https://api.openai.com/v1", "owner/name"])
 
         for file in files {
             let source = try String(contentsOf: appDir.appendingPathComponent(file), encoding: .utf8)

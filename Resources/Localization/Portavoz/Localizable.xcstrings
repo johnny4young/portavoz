@@ -21619,6 +21619,186 @@
           }
         }
       }
+    },
+    "There is no space left on the disk. Stop to keep what was recorded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No queda espacio en el disco. Detén la grabación para conservar lo grabado."
+          }
+        }
+      }
+    },
+    "There is no space left on the disk. Free up space or stop now to keep what was recorded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No queda espacio en el disco. Libera espacio o detén ahora para conservar lo grabado."
+          }
+        }
+      }
+    },
+    "Disk space is running low for recording.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queda poco espacio en el disco para seguir grabando."
+          }
+        }
+      }
+    },
+    "Open Storage": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir almacenamiento"
+          }
+        }
+      }
+    },
+    "Show folder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar carpeta"
+          }
+        }
+      }
+    },
+    "Update Portavoz to open this library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiza Portavoz para abrir esta biblioteca"
+          }
+        }
+      }
+    },
+    "This library was opened by a newer version of Portavoz. Your original library has not been changed or deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta biblioteca fue abierta por una versión más nueva de Portavoz. Tu biblioteca original no se modificó ni se eliminó."
+          }
+        }
+      }
+    },
+    "Portavoz is opening to start a new recording.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz se está abriendo para iniciar una nueva grabación."
+          }
+        }
+      }
+    },
+    "Portavoz is starting a new recording.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz está iniciando una nueva grabación."
+          }
+        }
+      }
+    },
+    "Portavoz is already recording.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz ya está grabando."
+          }
+        }
+      }
+    },
+    "Portavoz is still finishing the previous recording. Try again in a moment.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz todavía está terminando la grabación anterior. Inténtalo de nuevo en un momento."
+          }
+        }
+      }
+    },
+    "Start recording expired before Portavoz finished opening. Run Start recording again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar grabación expiró antes de que Portavoz terminara de abrirse. Ejecuta Iniciar grabación de nuevo."
+          }
+        }
+      }
+    },
+    "Model identifier": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identificador del modelo"
+          }
+        }
+      }
+    },
+    "List models": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listar modelos"
+          }
+        }
+      }
+    },
+    "Choose model": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir modelo"
+          }
+        }
+      }
+    },
+    "No models returned by this endpoint.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este endpoint no devolvió modelos."
+          }
+        }
+      }
+    },
+    "Found %lld models.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se encontraron %lld modelos."
+          }
+        }
+      }
+    },
+    "Found 1 model.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se encontró 1 modelo."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
