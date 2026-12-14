@@ -136,16 +136,16 @@ final class CLIArgumentValueTests: XCTestCase {
     }
 
     func testLiveBenchmarkCommandDoesNotReportInvalidInputAsSuccess() async {
-        let cases = [
-            ["--file", "/no/such/benchmark.wav"],
-            ["--file", "/no/such/benchmark.wav", "--seconds", "0"],
-            ["--file", "/no/such/benchmark.wav", "--engine", "missing"],
-            ["--file"],
-            ["--unknown"],
+        let cases: [([String], Int32)] = [
+            (["--file", "/no/such/benchmark.wav"], CLIExitStatus.input),
+            (["--file", "/no/such/benchmark.wav", "--seconds", "0"], CLIExitStatus.usage),
+            (["--file", "/no/such/benchmark.wav", "--engine", "missing"], CLIExitStatus.usage),
+            (["--file"], CLIExitStatus.usage),
+            (["--unknown"], CLIExitStatus.usage),
         ]
-        for arguments in cases {
-            let succeeded = await BenchLiveCommand.run(arguments)
-            XCTAssertFalse(succeeded, "invalid invocation must fail: \(arguments)")
+        for (arguments, expectedStatus) in cases {
+            let status = await BenchLiveCommand.run(arguments)
+            XCTAssertEqual(status, expectedStatus, "invalid invocation must fail: \(arguments)")
         }
     }
 }

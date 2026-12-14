@@ -116,7 +116,8 @@ enum RecordCommand {
                     } catch is CancellationError {
                         // Explicit command cancellation is normal teardown.
                     } catch {
-                        print("  ⚠️ live transcription (\(channel.rawValue)) failed: \(error)")
+                        CLIDiagnostics.write(
+                            "  ⚠️ live transcription (\(channel.rawValue)) failed: \(error)")
                     }
                     return count
                 })
@@ -158,7 +159,7 @@ enum RecordCommand {
                 print("  live segments: \(totalSegments)")
             }
             for (channel, message) in summary.errors {
-                print("  ⚠️ \(channel.rawValue) failed: \(message)")
+                CLIDiagnostics.write("  ⚠️ \(channel.rawValue) failed: \(message)")
             }
             if summary.files.isEmpty {
                 return CLIDiagnostics.failure(

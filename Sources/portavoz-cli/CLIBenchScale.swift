@@ -11,9 +11,14 @@ import StorageKit
 /// uses the production schema/read paths. Run the release binary: Debug timing
 /// is useful for smoke only and must never enter the measured evidence file.
 enum BenchScaleCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
+        let options: ScaleBenchmarkOptions
         do {
-            let options = try ScaleBenchmarkOptions(arguments: arguments)
+            options = try ScaleBenchmarkOptions(arguments: arguments)
+        } catch {
+            return CLIDiagnostics.usage("bench-scale error: \(error)")
+        }
+        do {
             let report = try await ScaleBenchmark.run(options: options)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -30,9 +35,9 @@ enum BenchScaleCommand {
                 FileHandle.standardOutput.write(data)
                 FileHandle.standardOutput.write(Data("\n".utf8))
             }
+            return CLIExitStatus.success
         } catch {
-            FileHandle.standardError.write(Data("bench-scale error: \(error)\n".utf8))
-            Foundation.exit(64)
+            return CLIDiagnostics.failure("bench-scale error: \(error)")
         }
     }
 }

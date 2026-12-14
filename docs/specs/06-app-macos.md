@@ -654,7 +654,12 @@ passes into an AppKit DisplayCycle exception). A short one (at most
 `TranscriptReadingLayout.eagerItemLimit`, 200 reading items) renders in a plain
 `VStack`: a lazy stack estimates the rows it has not built from the few it has,
 so one noted line made the page's height change each time a wheel scroll built
-or dropped a row, and the page re-laid itself out without end (D704). Row identifiers and `scrollTo` targets are unchanged. A decision card (`margin-decision-<id>`) reads
+or dropped a row, and the page re-laid itself out without end (D704). That eager-vs.-lazy choice locks per `(meetingID, baseTranscriptRevision)`
+(`TranscriptReadingLayout.ContainerModeLock`) once non-empty reading items
+arrive, so hiding, splitting, or restoring lines across 200 items never swaps
+`VStack` and `LazyVStack` mid-session or shifts the reader's scroll position;
+switching to another meeting or replacing the transcript via Refine resets the
+lock. Row identifiers and `scrollTo` targets are unchanged. A decision card (`margin-decision-<id>`) reads
 "✓ Decision", the bullet in SF semibold and the Decisions tab's own
 `DecisionConfirmationControl`: Confirm… (`-confirm`, the decision sheet) or
 Confirmed with its topics (`-confirmed`, a menu that removes a topic);
