@@ -367,14 +367,29 @@ extension MeetingDetailCoordinator {
         _ detail: MeetingReviewReadModel,
         includeAudio: Bool
     ) async {
-        guard let data = try? await sceneActions.exportBundle(includeAudio) else {
+        let outcome: ExportMeetingBundleArchiveOutcome
+        do {
+            outcome = try await sceneActions.exportBundle(includeAudio)
+        } catch MeetingBundle.BundleError.audioTooLarge {
+            flow.alert = .failure(L10n.text(
+                "The audio is too large for one meeting file. Compress it, then export again."))
+            return
+        } catch let error as CocoaError {
+            // A full disk, for example: macOS already explains it in the user's language.
+            flow.alert = .failure(error.localizedDescription)
+            return
+        } catch {
             flow.alert = .failure(L10n.text("Could not encode the meeting file."))
             return
         }
-        flow.export = MeetingDetailExportRoute(
-            document: ExportDocument(data: data),
-            contentType: .meetingBundle,
-            defaultFilename: "\(detail.meeting.title).portavoz")
+        flow.presentExport(
+            MeetingDetailExportRoute(
+                document: ExportDocument(stagedFile: StagedExportFile(url: outcome.fileURL)),
+                contentType: .meetingBundle,
+                defaultFilename: "\(detail.meeting.title).portavoz"),
+            warning: outcome.omittedAudio
+                ? L10n.text("Some audio channels could not be read and were omitted from the exported file.")
+                : nil)
     }
 
     private func export(as format: ExportFormat) {

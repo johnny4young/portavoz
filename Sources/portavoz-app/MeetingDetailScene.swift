@@ -69,7 +69,7 @@ struct MeetingDetailScene: View {
                 openSettings()
             },
             exportBundle: { includeAudio in
-                try await services.exportMeetingBundle(
+                try await services.exportMeetingBundleArchive(
                     meetingID: meetingID,
                     includeAudio: includeAudio)
             },
@@ -151,7 +151,7 @@ struct MeetingDetailSceneValues {
 /// Child sections receive only the relevant closure from this boundary.
 struct MeetingDetailSceneActions {
     let openSettings: @MainActor (SettingsCategory) -> Void
-    let exportBundle: @MainActor (Bool) async throws -> Data
+    let exportBundle: @MainActor (Bool) async throws -> ExportMeetingBundleArchiveOutcome
     let regenerateSummary:
         @MainActor (RegenerateSummaryRequest) async -> SummaryRegenerationResult
     let regenerateCompanionCards:

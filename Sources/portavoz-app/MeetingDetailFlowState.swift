@@ -15,6 +15,24 @@ struct MeetingDetailExportRoute {
     let defaultFilename: String
 }
 
+extension MeetingDetailFlowState {
+    func presentExport(_ route: MeetingDetailExportRoute, warning: String?) {
+        guard let warning else {
+            export = route
+            return
+        }
+        exportAfterAlert = route
+        alert = .failure(warning)
+    }
+
+    func dismissAlert() {
+        alert = nil
+        guard let route = exportAfterAlert else { return }
+        exportAfterAlert = nil
+        Task { export = route }
+    }
+}
+
 /// Route-lifetime presentation state for Meeting Detail secondary flows.
 ///
 /// The scene owns one instance. Mutually exclusive sheets, dialogs, and alerts
@@ -170,6 +188,8 @@ final class MeetingDetailFlowState {
     var dialog: DialogRoute?
     var alert: AlertRoute?
     var export: MeetingDetailExportRoute?
+    /// Waits for an alert: one view cannot present the alert and a save panel at once.
+    @ObservationIgnored private var exportAfterAlert: MeetingDetailExportRoute?
     var includeCorrectionProvenance = false
     /// Nil exports the original transcript.
     var exportTranslationLanguage: String?

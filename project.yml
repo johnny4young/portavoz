@@ -81,7 +81,7 @@ targets:
           - UTTypeIdentifier: app.portavoz.meeting-bundle
             UTTypeDescription: Portavoz meeting
             UTTypeConformsTo:
-              - public.json
+              - public.data
             UTTypeTagSpecification:
               public.filename-extension:
                 - portavoz

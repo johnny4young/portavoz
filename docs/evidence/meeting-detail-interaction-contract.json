@@ -1094,7 +1094,19 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
       "category": "presentation",
+      "source": "flow.alert = .failure(L10n.text(",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
+      "category": "presentation",
       "source": "flow.alert = .failure(L10n.text(\"Could not encode the meeting file.\"))",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
+      "category": "presentation",
+      "source": "flow.alert = .failure(error.localizedDescription)",
       "occurrences": 1
     },
     {
@@ -1406,7 +1418,7 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "presentation",
-      "source": "Binding(get: { flow.alert != nil }, set: { if !$0 { flow.alert = nil } })",
+      "source": "Binding(get: { flow.alert != nil }, set: { if !$0 { flow.dismissAlert() } })",
       "occurrences": 1
     },
     {
@@ -1444,6 +1456,12 @@
       "category": "presentation",
       "source": "switch flow.alert {",
       "occurrences": 3
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailFlowState.swift",
+      "category": "navigation",
+      "source": "guard let route = exportAfterAlert else { return }",
+      "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
