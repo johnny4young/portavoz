@@ -16,7 +16,7 @@ enum BenchCommand {
 
     // CLI de desarrollo: el parser de flags es un switch inherentemente largo.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
         var batchFile: String?
         var seconds = 60
         var micIdentifier: String?
@@ -46,28 +46,24 @@ enum BenchCommand {
                     modelsDir = try CLIOptionValue.string(
                         arguments, index: &index, option: "--models-dir")
                 default:
-                    print("Unknown option: \(arguments[index])")
-                    return
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
                 index += 1
             }
         } catch {
-            print("error: \(error.localizedDescription)")
-            return
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         }
 
         guard let batchFile else {
-            print(
+            return CLIDiagnostics.usage(
                 // One-line usage text.
                 // swiftlint:disable:next line_length
                 "Usage: portavoz-cli bench-m2 --batch-file <wav> [--seconds N] [--mic <name>] [--language es] [--models-dir <dir>]"
             )
-            return
         }
         let batchURL = URL(fileURLWithPath: batchFile)
-        guard FileManager.default.fileExists(atPath: batchURL.path) else {
-            print("error: no such file: \(batchURL.path)")
-            return
+        guard CLISupport.isReadableRegularFile(atPath: batchURL.path) else {
+            return CLIDiagnostics.input("error: cannot read audio file: \(batchURL.path)")
         }
 
         do {
@@ -103,7 +99,7 @@ enum BenchCommand {
                     } catch is CancellationError {
                         break
                     } catch {
-                        print("  ⚠️ batch pass failed: \(error.localizedDescription)")
+                        CLIDiagnostics.write("  ⚠️ batch pass failed: \(error.localizedDescription)")
                         break
                     }
                 }
@@ -143,7 +139,7 @@ enum BenchCommand {
                     } catch is CancellationError {
                         // Explicit command cancellation is normal teardown.
                     } catch {
-                        print("  ⚠️ microphone failed: \(error)")
+                        CLIDiagnostics.write("  ⚠️ microphone failed: \(error)")
                     }
                     feedContinuation.finish()
                     return (try? await consumer.value) ?? []
@@ -181,8 +177,7 @@ enum BenchCommand {
                 print("batch: \(passes.count) pass(es) — \(speeds)")
             }
             guard !lags.isEmpty else {
-                print("live: no updates — was anything audible on the mic?")
-                return
+                return CLIDiagnostics.failure("live: no updates — was anything audible on the mic?")
             }
             let freshness = lags.map { $0.freshness }.sorted()
             let oldest = lags.map { $0.oldest }.sorted()
@@ -196,11 +191,14 @@ enum BenchCommand {
                 CLISupport.percentile(oldest, 0.95)
             ))
             let pass = p95 < 2.0 && !passes.isEmpty
-            print(pass
-                ? "M2 acceptance: PASS ✓ (transcript lag p95 < 2.0s with batch slot busy)"
-                : "M2 acceptance: FAIL ✗ (need transcript lag p95 < 2.0s and ≥1 batch pass)")
+            if pass {
+                print("M2 acceptance: PASS ✓ (transcript lag p95 < 2.0s with batch slot busy)")
+                return CLIExitStatus.success
+            }
+            return CLIDiagnostics.failure(
+                "M2 acceptance: FAIL ✗ (need transcript lag p95 < 2.0s and ≥1 batch pass)")
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 

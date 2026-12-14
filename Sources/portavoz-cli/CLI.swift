@@ -30,6 +30,9 @@ public enum PortavozCLI {
         case "help", "--help", "-h":
             printUsage()
         case "devices":
+            guard arguments.isEmpty else {
+                return CLIDiagnostics.usage("Usage: portavoz-cli devices")
+            }
             return listDevices()
         case "record":
             return await RecordCommand.run(arguments)
@@ -50,9 +53,9 @@ public enum PortavozCLI {
         case "der":
             return await DerCommand.run(arguments)
         case "bench-voice-distances":
-            await BenchVoiceDistancesCommand.run(arguments)
+            return await BenchVoiceDistancesCommand.run(arguments)
         case "mcp":
-            await McpCommand.run(arguments, platform: platform)
+            return await McpCommand.run(arguments, platform: platform)
         case "ask":
             return await AskCommand.run(arguments, platform: platform)
         case "issues":
@@ -60,35 +63,33 @@ public enum PortavozCLI {
         case "models":
             return await ModelsCommand.run(arguments, platform: platform)
         case "bench-live":
-            if !(await BenchLiveCommand.run(arguments)) {
-                return CLIExitStatus.failure
-            }
+            return await BenchLiveCommand.run(arguments)
         case "bench-m2":
-            await BenchCommand.run(arguments)
+            return await BenchCommand.run(arguments)
         case "bench-fts":
-            await BenchFTSCommand.run(arguments)
+            return await BenchFTSCommand.run(arguments)
         case "bench-scale":
-            await BenchScaleCommand.run(arguments)
+            return await BenchScaleCommand.run(arguments)
         case "bench-semantic":
-            await BenchSemanticCommand.run(arguments)
+            return await BenchSemanticCommand.run(arguments)
         case "bench-waveform":
-            await BenchWaveformCommand.run(arguments)
+            return await BenchWaveformCommand.run(arguments)
         case "bench-spotlight":
-            await BenchSpotlightCommand.run(arguments)
+            return await BenchSpotlightCommand.run(arguments)
         case "bench-capture":
-            await BenchCaptureCommand.run(arguments)
+            return await BenchCaptureCommand.run(arguments)
         case "bench-ask-quality":
-            await BenchAskQualityCommand.run(arguments)
+            return await BenchAskQualityCommand.run(arguments)
         case "bench-ask-attribution":
-            await BenchAskQualityCommand.run(arguments, attribution: true)
+            return await BenchAskQualityCommand.run(arguments, attribution: true)
         case "bench-retrieval-chunks":
-            await BenchRetrievalChunkEvidenceCommand.run(arguments)
+            return await BenchRetrievalChunkEvidenceCommand.run(arguments)
         case "bench-commitment-link-quality":
-            await BenchCommitmentLinkQualityCommand.run(arguments)
+            return await BenchCommitmentLinkQualityCommand.run(arguments)
         case "bench-commitment-link-similarity":
-            await BenchCommitmentLinkSimilarityCommand.run(arguments)
+            return await BenchCommitmentLinkSimilarityCommand.run(arguments)
         case "bench-private-commitment-link-similarity":
-            await BenchPrivateLinkSimilarityCommand.run(arguments)
+            return await BenchPrivateLinkSimilarityCommand.run(arguments)
         default:
             return CLIDiagnostics.usage("Unknown command: \(command)\n\n\(usage)")
         }
@@ -182,6 +183,13 @@ public enum PortavozCLI {
               --transcribe       Live-transcribe every captured channel while recording
               --language <tag>   Language hint, e.g. "es" or "en" (default: auto-detect)
               --models-dir <dir> Model store root (default: ~/Library/Application Support/com.johnny4young.local-models)
+
+            Exit codes:
+              0   Success
+              1   Runtime failure
+              64  Usage or invalid argument error
+              65  Unreadable or invalid input file
+              69  Unavailable local capability or service
             """
 
     static func listDevices() -> Int32 {

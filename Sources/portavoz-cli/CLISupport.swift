@@ -1,3 +1,4 @@
+import ApplicationKit
 import Foundation
 import ModelStoreKit
 import TranscriptionKit
@@ -5,6 +6,14 @@ import TranscriptionKit
 /// Shared bits for the hand-rolled argument parsing: no dependency on
 /// swift-argument-parser while the CLI is still a dev harness.
 enum CLISupport {
+    /// True only when `path` exists as a non-directory regular file the process can read.
+    static func isReadableRegularFile(atPath path: String) -> Bool {
+        var isDirectory = ObjCBool(false)
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+            && !isDirectory.boolValue
+            && FileManager.default.isReadableFile(atPath: path)
+    }
+
     static func modelStore(fromModelsDir path: String?) -> ModelStore {
         guard let path else { return .userLibrary(consumer: consumer) }
         // A folder from before the shared store keeps its models: they seed the new layout.
@@ -127,11 +136,14 @@ enum CLIOptionBounds {
     }
 }
 
-/// Shared with the bench commands: 64 is EX_USAGE, 1 a runtime failure.
+/// Standard sysexits-aligned codes shared across all CLI commands:
+/// 0 success, 1 runtime failure, 64 EX_USAGE, 65 EX_DATAERR, 69 EX_UNAVAILABLE.
 enum CLIExitStatus {
     static let success: Int32 = 0
     static let failure: Int32 = 1
     static let usage: Int32 = 64
+    static let input: Int32 = 65
+    static let unavailable: Int32 = 69
 }
 
 /// Diagnostics go to stderr so a redirected stdout carries only the result.
@@ -141,9 +153,26 @@ enum CLIDiagnostics {
         return CLIExitStatus.usage
     }
 
+    static func input(_ message: String) -> Int32 {
+        write(message)
+        return CLIExitStatus.input
+    }
+
+    static func unavailable(_ message: String) -> Int32 {
+        write(message)
+        return CLIExitStatus.unavailable
+    }
+
     static func failure(_ message: String) -> Int32 {
         write(message)
         return CLIExitStatus.failure
+    }
+
+    static func analyzeAudioFailure(_ error: Error) -> Int32 {
+        if case AnalyzeAudioFileError.inputFileNotFound = error {
+            return input("error: \(error.localizedDescription)")
+        }
+        return failure("error: \(error.localizedDescription)")
     }
 
     static func write(_ message: String) {

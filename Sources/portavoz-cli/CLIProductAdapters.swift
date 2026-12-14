@@ -26,10 +26,7 @@ struct TerminalDataEgressReceiptRecorder: DataEgressEventRecorder {
 struct CLIFileAdapter: ApplicationInputFileAccess, ApplicationOutputFileWriting {
     func isReadableFile(_ url: URL) async -> Bool {
         await Task.detached(priority: .utility) {
-            var isDirectory = ObjCBool(false)
-            return FileManager.default.fileExists(
-                atPath: url.path,
-                isDirectory: &isDirectory) && !isDirectory.boolValue
+            CLISupport.isReadableRegularFile(atPath: url.path)
         }.value
     }
 

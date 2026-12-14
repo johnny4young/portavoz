@@ -109,6 +109,9 @@ enum SummarizeCommand {
         } else {
             provider = .onDevice
         }
+        guard CLISupport.isReadableRegularFile(atPath: url.path) else {
+            return CLIDiagnostics.input("error: cannot read audio file: \(url.path)")
+        }
 
         do {
             let workflow = try application.map {
@@ -154,10 +157,11 @@ enum SummarizeCommand {
             CLIDiagnostics.write("error: \(error.localizedDescription)")
             if case .unavailable = error {
                 CLIDiagnostics.write("tip: use --byok <endpoint> --byok-model <model> as an explicit cloud fallback")
+                return CLIExitStatus.unavailable
             }
             return CLIExitStatus.failure
         } catch {
-            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
+            return CLIDiagnostics.analyzeAudioFailure(error)
         }
     }
 
