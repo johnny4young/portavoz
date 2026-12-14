@@ -56,7 +56,20 @@ final class MeetingChromeUITests: PortavozUITestCase {
         XCTAssertLessThan(crumb.frame.maxX, actions.frame.minX, "the breadcrumb never runs under the actions")
         attachScreenshot(of: app, named: "pr-meeting-chrome-dark")
 
-        app.control(withIdentifier: "detail-more-menu").click()
+        let more = app.control(withIdentifier: "detail-more-menu")
+        more.click()
+        let exclusion = app.menuItems["detail-toggle-spotlight-exclusion"]
+        XCTAssertTrue(exclusion.waitForExistenceFast(timeout: 5))
+        XCTAssertEqual(exclusion.title, "Exclude from Spotlight")
+        exclusion.click()
+        // The menu keeps its label until the saved change reaches the page.
+        let included = waitForUITestCondition(timeout: 10) {
+            more.click()
+            if exclusion.waitForExistenceFast(timeout: 2), exclusion.title == "Include in Spotlight" { return true }
+            typeKey(.escape, modifierFlags: [], in: app)
+            return false
+        }
+        XCTAssertTrue(included, "an excluded meeting offers to come back")
         let rename = app.menuItems["detail-rename"]
         XCTAssertTrue(rename.waitForExistenceFast(timeout: 5))
         rename.click()
