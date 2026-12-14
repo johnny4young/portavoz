@@ -3596,6 +3596,12 @@
     {
       "path": "Sources/portavoz-app/TranscriptSegmentsView.swift",
       "category": "state",
+      "source": "@State private var containerModeBox = TranscriptReadingLayout.ContainerModeBox()",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/TranscriptSegmentsView.swift",
+      "category": "state",
       "source": "@State private var didStartPerformanceScroll = false",
       "occurrences": 1
     },

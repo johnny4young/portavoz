@@ -133,6 +133,7 @@ private extension MeetingDetailView {
     ) -> some View {
         MeetingTranscriptSection(
             values: MeetingTranscriptValues(
+                meetingID: meetingID,
                 content: content,
                 speakers: detail.speakers,
                 voiceCast: detail.core.voiceCast,
