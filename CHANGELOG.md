@@ -123,6 +123,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 14, 2026
+
+- **🔐 Client-encrypted large iCloud sync payloads** — meetings larger than 512 KB synced as iCloud attachments are now encrypted on your Mac with a per-record key stored inside CloudKit encrypted fields, matching the privacy receipt across every meeting size.
+
 ## December 13, 2026
 
 - **🔄 Live sync between CLI and app** — summaries and refinements saved with `portavoz-cli` now show up automatically in the open Portavoz window without restarting.

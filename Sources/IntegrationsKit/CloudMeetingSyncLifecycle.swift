@@ -218,12 +218,14 @@ private extension CloudMeetingSyncLifecycle {
             identity = try await platform.accountIdentity()
         } catch {
             lifecycleFailure = Self.failure(for: error, fallback: .accountCheckFailed)
+            await driver?.cancel()
             driver = nil
             return await currentStatus()
         }
 
         if identity.status == .available, identity.fingerprint == nil {
             lifecycleFailure = .accountIdentityUnavailable
+            await driver?.cancel()
             driver = nil
             return await currentStatus()
         }
@@ -234,6 +236,7 @@ private extension CloudMeetingSyncLifecycle {
                 fingerprint: identity.fingerprint)
         } catch {
             lifecycleFailure = .transportStateUnavailable
+            await driver?.cancel()
             driver = nil
             return await currentStatus()
         }

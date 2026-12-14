@@ -53,8 +53,203 @@ final class CloudMeetingRecordCodecTests: XCTestCase {
             atPath: assetURL.path)[.protectionKey] as? FileProtectionType
         XCTAssertTrue(!capabilities.completeProtection || protection == .complete)
         XCTAssertTrue(encoded.record.allKeys().contains("payloadAsset"))
+        XCTAssertEqual(encoded.record["formatVersion"] as? Int, 2)
         XCTAssertFalse(encoded.record.encryptedValues.allKeys().contains("payload"))
+        let assetKey: Data = try XCTUnwrap(encoded.record.encryptedValues["payloadAssetKey"])
+        XCTAssertEqual(assetKey.count, 32)
+        let onDiskBytes = try Data(contentsOf: assetURL)
+        XCTAssertFalse(
+            String(decoding: onDiskBytes, as: UTF8.self).contains("Private roadmap"),
+            "CKAsset file must hold AES-GCM ciphertext, never plaintext meeting text")
+        XCTAssertThrowsError(try MeetingSyncEnvelopeCodec.decode(onDiskBytes))
         let decoded = try codec.decode(encoded.record)
+        assertEquivalent(decoded, envelope)
+    }
+
+    func testSixHundredKilobytePayloadEncryptsAssetAndRejectsTampering() throws {
+        let meetingID = MeetingID(rawValue: UUID(
+            uuidString: "20000000-0000-0000-0000-000000000099")!)
+        let largeText = String(repeating: "Confidential roadmap note. ", count: 24_000)
+        let meeting = Meeting(
+            id: meetingID,
+            title: "Long Strategy Review",
+            startedAt: Date(timeIntervalSince1970: 1_784_300_000),
+            language: "en")
+        let segment = TranscriptSegment(
+            meetingID: meetingID,
+            channel: .system,
+            text: largeText,
+            startTime: 0,
+            endTime: 60,
+            isFinal: true)
+        let aggregate = MeetingSyncAggregate(
+            meeting: MeetingSyncTimed(
+                value: meeting,
+                createdAt: meeting.startedAt,
+                updatedAt: meeting.startedAt),
+            speakers: [],
+            segments: [MeetingSyncTimed(
+                value: segment,
+                createdAt: meeting.startedAt,
+                updatedAt: meeting.startedAt)],
+            summaries: [],
+            contextItems: [],
+            companionCards: [])
+        let envelope = MeetingSyncEnvelope(
+            meetingID: meetingID,
+            sourceDeviceID: UUID(
+                uuidString: "20000000-0000-0000-0000-000000000002")!,
+            generation: 1,
+            changedAt: meeting.startedAt,
+            mutation: .upsert(aggregate))
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let codec = CloudMeetingRecordCodec()
+
+        let encoded = try codec.encode(envelope, assetDirectory: directory)
+        let assetURL = try XCTUnwrap(encoded.assetURL)
+        XCTAssertEqual(encoded.record["payloadStorage"] as? String, "asset")
+        let ciphertext = try Data(contentsOf: assetURL)
+        XCTAssertGreaterThan(ciphertext.count, CloudMeetingRecordCodec.defaultInlinePayloadLimit)
+        XCTAssertFalse(String(decoding: ciphertext, as: UTF8.self).contains("Confidential roadmap note"))
+
+        let decoded = try codec.decode(encoded.record)
+        assertEquivalent(decoded, envelope)
+
+        // Tampering with ciphertext must fail decryption before decoding.
+        var tampered = ciphertext
+        tampered[tampered.count - 1] ^= 0xFF
+        try tampered.write(to: assetURL, options: .atomic)
+        XCTAssertThrowsError(try codec.decode(encoded.record)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .decryptionFailed)
+        }
+    }
+
+    func testStagedOversizedPayloadWritesEncryptedSiblingAndTransitionToInlineClearsKey() throws {
+        let envelope = makeEnvelope()
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let payload = try MeetingSyncEnvelopeCodec.encode(envelope)
+        let stagedURL = directory.appendingPathComponent("staged.payload")
+        try CloudSyncProtectedFile.write(payload, to: stagedURL)
+        let codec = CloudMeetingRecordCodec(inlinePayloadLimit: 1)
+
+        let encoded = try codec.encodeStagedPayload(
+            at: stagedURL,
+            expectedSHA256: MeetingSyncEnvelopeCodec.sha256(payload))
+        let assetURL = try XCTUnwrap(encoded.assetURL)
+        XCTAssertNotEqual(assetURL, stagedURL)
+        XCTAssertTrue(CloudMeetingRecordCodec.isEncryptedAssetFile(
+            assetURL.lastPathComponent,
+            for: stagedURL.lastPathComponent))
+        XCTAssertEqual(try Data(contentsOf: stagedURL), payload)
+        XCTAssertNotEqual(try Data(contentsOf: assetURL), payload)
+
+        // Re-encoding the same staged payload must write a distinct `.enc` file so
+        // an earlier in-flight CKRecord still decodes with its own key.
+        let secondEncoded = try codec.encodeStagedPayload(
+            at: stagedURL,
+            expectedSHA256: MeetingSyncEnvelopeCodec.sha256(payload))
+        let secondAssetURL = try XCTUnwrap(secondEncoded.assetURL)
+        XCTAssertNotEqual(secondAssetURL, assetURL)
+        assertEquivalent(try codec.decode(encoded.record), envelope)
+        assertEquivalent(try codec.decode(secondEncoded.record), envelope)
+
+        // Switching back to inline (e.g., tombstone) must clear the encrypted asset key.
+        let deletion = MeetingSyncEnvelope(
+            meetingID: envelope.meetingID,
+            sourceDeviceID: envelope.sourceDeviceID,
+            generation: envelope.generation + 1,
+            changedAt: envelope.changedAt.addingTimeInterval(1),
+            mutation: .delete)
+        let inlineEncoded = try CloudMeetingRecordCodec().encode(
+            deletion,
+            existingRecord: encoded.record,
+            assetDirectory: directory)
+        XCTAssertEqual(inlineEncoded.record["formatVersion"] as? Int, 1)
+        XCTAssertFalse(inlineEncoded.record.encryptedValues.allKeys().contains("payloadAssetKey"))
+        XCTAssertNil(inlineEncoded.record["payloadAsset"] as CKAsset?)
+
+        // Transitioning inline -> asset must clear inline payload and write v2 key.
+        let upgradedToAsset = try codec.encode(
+            envelope,
+            existingRecord: inlineEncoded.record,
+            assetDirectory: directory)
+        XCTAssertEqual(upgradedToAsset.record["formatVersion"] as? Int, 2)
+        XCTAssertFalse(upgradedToAsset.record.encryptedValues.allKeys().contains("payload"))
+        XCTAssertTrue(upgradedToAsset.record.encryptedValues.allKeys().contains("payloadAssetKey"))
+        assertEquivalent(try codec.decode(upgradedToAsset.record), envelope)
+    }
+
+    func testEncryptedAssetRejectsStrippedWrongMalformedAndMismatchedRecordKeys() throws {
+        let envelope = makeEnvelope()
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let codec = CloudMeetingRecordCodec(inlinePayloadLimit: 1)
+
+        // 1. Stripped key on formatVersion 2 fails closed with .decryptionFailed.
+        let stripped = try codec.encode(envelope, assetDirectory: directory)
+        stripped.record.encryptedValues["payloadAssetKey"] = nil as Data?
+        XCTAssertThrowsError(try codec.decode(stripped.record)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .decryptionFailed)
+        }
+
+        // 2. Non-Data key fails closed with .decryptionFailed (never silent legacy fallback).
+        let nonDataKey = try codec.encode(envelope, assetDirectory: directory)
+        nonDataKey.record["formatVersion"] = 1
+        nonDataKey.record.encryptedValues["payloadAssetKey"] = "not-bytes"
+        XCTAssertThrowsError(try codec.decode(nonDataKey.record)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .decryptionFailed)
+        }
+
+        // 3. Wrong key and wrong key length both fail with .decryptionFailed.
+        let wrongKey = try codec.encode(envelope, assetDirectory: directory)
+        wrongKey.record.encryptedValues["payloadAssetKey"] = Data(repeating: 0xAB, count: 32)
+        XCTAssertThrowsError(try codec.decode(wrongKey.record)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .decryptionFailed)
+        }
+        wrongKey.record.encryptedValues["payloadAssetKey"] = Data(repeating: 0xAB, count: 16)
+        XCTAssertThrowsError(try codec.decode(wrongKey.record)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .decryptionFailed)
+        }
+
+        // 4. Transplanting ciphertext + key onto a different recordID fails AAD verification.
+        let source = try codec.encode(envelope, assetDirectory: directory)
+        let otherMeetingID = MeetingID(rawValue: UUID(
+            uuidString: "20000000-0000-0000-0000-000000000077")!)
+        let transplanted = CKRecord(
+            recordType: CloudMeetingRecordCodec.recordType,
+            recordID: CloudMeetingRecordCodec.recordID(for: otherMeetingID))
+        transplanted["formatVersion"] = source.record["formatVersion"]
+        transplanted["payloadStorage"] = source.record["payloadStorage"]
+        transplanted["payloadAsset"] = CKAsset(fileURL: try XCTUnwrap(source.assetURL))
+        transplanted.encryptedValues["payloadAssetKey"] =
+            source.record.encryptedValues["payloadAssetKey"] as Data?
+        transplanted.encryptedValues["payloadSHA256"] =
+            source.record.encryptedValues["payloadSHA256"] as String?
+        XCTAssertThrowsError(try codec.decode(transplanted)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .decryptionFailed)
+        }
+    }
+
+    func testLegacyUnencryptedV1AssetStillDecodesWhenChecksumMatches() throws {
+        let envelope = makeEnvelope()
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let plaintext = try MeetingSyncEnvelopeCodec.encode(envelope)
+        let legacyURL = directory.appendingPathComponent("legacy.portavoz-sync")
+        try CloudSyncProtectedFile.write(plaintext, to: legacyURL)
+        let record = CKRecord(
+            recordType: CloudMeetingRecordCodec.recordType,
+            recordID: CloudMeetingRecordCodec.recordID(for: envelope.meetingID))
+        record["formatVersion"] = 1
+        record["payloadStorage"] = "asset"
+        record.encryptedValues["payloadSHA256"] = MeetingSyncEnvelopeCodec.sha256(plaintext)
+        record["payloadAsset"] = CKAsset(fileURL: legacyURL)
+
+        let decoded = try CloudMeetingRecordCodec().decode(record)
         assertEquivalent(decoded, envelope)
     }
 
@@ -125,7 +320,7 @@ final class CloudMeetingRecordCodecTests: XCTestCase {
         }
 
         let encoded = try codec.encode(envelope, assetDirectory: directory)
-        encoded.record["formatVersion"] = 2
+        encoded.record["formatVersion"] = 99
         XCTAssertThrowsError(try codec.decode(encoded.record)) { error in
             XCTAssertEqual(error as? CloudMeetingRecordCodecError, .unsupportedFormat)
         }
@@ -199,9 +394,20 @@ final class CloudMeetingRecordCodecTests: XCTestCase {
         XCTAssertEqual(actual.meetingID, expected.meetingID, file: file, line: line)
         XCTAssertEqual(actual.sourceDeviceID, expected.sourceDeviceID, file: file, line: line)
         XCTAssertEqual(actual.generation, expected.generation, file: file, line: line)
-        guard case .upsert(let aggregate) = actual.mutation else {
-            return XCTFail("Expected aggregate", file: file, line: line)
+        guard case .upsert(let actualAggregate) = actual.mutation,
+              case .upsert(let expectedAggregate) = expected.mutation
+        else {
+            return XCTFail("Expected upsert aggregates", file: file, line: line)
         }
-        XCTAssertEqual(aggregate.meeting.value.title, "Private roadmap", file: file, line: line)
+        XCTAssertEqual(
+            actualAggregate.meeting.value.title,
+            expectedAggregate.meeting.value.title,
+            file: file,
+            line: line)
+        XCTAssertEqual(
+            actualAggregate.segments.map(\.value.text),
+            expectedAggregate.segments.map(\.value.text),
+            file: file,
+            line: line)
     }
 }

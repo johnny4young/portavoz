@@ -61,6 +61,9 @@ public actor CloudMeetingSyncStateStore {
         let deferredFiles = switchesAccount
             ? snapshot.deferredReplays.map(\.payloadFileName)
             : []
+        let survivingAttemptFiles = switchesAccount
+            ? snapshot.attempts.map(\.payloadFileName)
+            : []
         try commitSnapshot {
             if switchesAccount {
                 snapshot.engineStateData = nil
@@ -88,6 +91,7 @@ public actor CloudMeetingSyncStateStore {
             }
         }
         removePayloadFiles(deferredFiles)
+        removeEncryptedAssetFiles(for: survivingAttemptFiles)
     }
 
     /// Consent is account-scoped. A switch to another iCloud account pauses
@@ -219,8 +223,7 @@ public actor CloudMeetingSyncStateStore {
             throw error
         }
         if let prior, prior.payloadFileName != fileName {
-            try? FileManager.default.removeItem(
-                at: payloadDirectory.appendingPathComponent(prior.payloadFileName))
+            removePayloadFiles([prior.payloadFileName])
         }
         return attempt
     }
@@ -298,8 +301,7 @@ public actor CloudMeetingSyncStateStore {
             }
         }
         if let payloadFileName {
-            try? FileManager.default.removeItem(
-                at: payloadDirectory.appendingPathComponent(payloadFileName))
+            removePayloadFiles([payloadFileName])
         }
         removePayloadFiles(deferredFiles)
         return index != nil
@@ -336,8 +338,7 @@ public actor CloudMeetingSyncStateStore {
         try commitSnapshot {
             snapshot.attempts.remove(at: index)
         }
-        try? FileManager.default.removeItem(
-            at: payloadDirectory.appendingPathComponent(fileName))
+        removePayloadFiles([fileName])
     }
 
     /// One explicit user retry makes delayed and terminal attempts eligible
@@ -536,8 +537,7 @@ extension CloudMeetingSyncStateStore {
             }
         }
         if let discardedFileName {
-            try? FileManager.default.removeItem(
-                at: payloadDirectory.appendingPathComponent(discardedFileName))
+            removePayloadFiles([discardedFileName])
         }
         removePayloadFiles(deferredFiles)
     }
@@ -585,6 +585,20 @@ extension CloudMeetingSyncStateStore {
         for fileName in fileNames {
             try? FileManager.default.removeItem(
                 at: payloadDirectory.appendingPathComponent(fileName))
+        }
+        removeEncryptedAssetFiles(for: fileNames)
+    }
+
+    private func removeEncryptedAssetFiles(for payloadFileNames: [String]) {
+        guard !payloadFileNames.isEmpty,
+              let entries = try? FileManager.default.contentsOfDirectory(
+                at: payloadDirectory,
+                includingPropertiesForKeys: nil)
+        else { return }
+        for entry in entries where payloadFileNames.contains(where: {
+            CloudMeetingRecordCodec.isEncryptedAssetFile(entry.lastPathComponent, for: $0)
+        }) {
+            try? FileManager.default.removeItem(at: entry)
         }
     }
 
