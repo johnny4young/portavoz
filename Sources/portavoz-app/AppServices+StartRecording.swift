@@ -28,6 +28,8 @@ extension AppServices {
             runtime = UITestStartRecordingFailureRuntime()
         } else if isSystemCaptureStallFixture {
             runtime = UITestSystemCaptureStallRuntime()
+        } else if fixtureRequested("-simulate-disk-full") {
+            runtime = UITestDiskFullRuntime()
         } else if isSystemAudioClippingFixture {
             runtime = UITestSystemAudioClippingRuntime()
         } else if fixtureRequested("-simulate-call-ended") {
@@ -97,6 +99,27 @@ private struct UITestStartRecordingFailureRuntime: StartRecordingRuntime {
         _ request: StartRecordingCaptureRequest
     ) async throws -> any StartRecordingSession {
         throw StartRecordingRuntimeError.preparationUnavailable
+    }
+
+    func cancelPreparation() async {}
+    func scheduleIdleRelease() async {}
+}
+
+private struct UITestDiskFullRuntime: StartRecordingRuntime {
+    func prepare(
+        preferences: StartRecordingPreferencesSnapshot
+    ) async throws -> StartRecordingPreparedRuntime {
+        StartRecordingPreparedRuntime(
+            channels: [.microphone, .system],
+            tappedMeetingApps: [],
+            liveTranscriptionAvailable: true)
+    }
+
+    func startCapture(
+        _ request: StartRecordingCaptureRequest
+    ) async throws -> any StartRecordingSession {
+        request.callbacks.health(.diskFull(channel: .microphone))
+        return UITestSystemCaptureStallSession()
     }
 
     func cancelPreparation() async {}

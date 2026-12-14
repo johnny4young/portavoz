@@ -491,6 +491,11 @@ final class AppServices {
         if let preopenedStore {
             return preopenedStore
         }
+        if storagePolicy.usesTemporaryMeetingStore
+            && ProcessInfo.processInfo.arguments.contains("-simulate-database-newer-schema") {
+            _ = try MeetingStore(databaseURL: storagePolicy.meetingStoreURL)
+            throw MeetingStoreOpenError.schemaNewerThanApp
+        }
         if storagePolicy.simulatesDatabaseOpenFailure {
             // XCUITest-only: materialize a valid disposable source so the
             // recovery-copy journey exercises SQLite read-only backup, then

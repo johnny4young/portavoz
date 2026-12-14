@@ -1587,6 +1587,17 @@ observed paths; ordering, live-root joins, tombstone scope, and limits therefore
 have one implementation. StorageKit keeps GRDB-specific projection types at
 its edge, while the app maps them to ApplicationKit Library read contracts.
 
+GRDB observes only commits made through its own writer, so commits from another
+process need a signal (`MeetingStore+CrossProcessSync.swift`). A `portavoz-cli`
+command that opens the default library for writing posts the content-free Darwin
+notification `app.portavoz.store.didChange` after each commit; read-only
+commands and `--db` paths post nothing. `ExternalDatabaseChangeMonitor` in the
+app coalesces those notifications over 150 ms and re-evaluates every observation
+once. When the app becomes active it also compares `PRAGMA data_version` on the
+writer connection, which catches writers that post nothing. The refresh commits
+a deferred transaction without taking the SQLite write lock. Temporary UI-test
+stores are not monitored.
+
 Insights has four additional independent observations (D58). Meeting chronology
 observes `meeting`; confirmed participant and commitment facts observe
 `meeting`, `speaker`, `summary`, and `actionItem`; voice balance observes

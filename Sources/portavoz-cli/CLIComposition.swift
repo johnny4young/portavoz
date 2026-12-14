@@ -18,15 +18,17 @@ struct CLIComposition {
 
     static func open(
         dbPath: String?,
-        platform: CLIPlatformDependencies
+        platform: CLIPlatformDependencies,
+        readOnly: Bool = false
     ) throws -> Self {
+        let mode: MeetingStore.OpenMode = readOnly ? .readOnly : .readWrite()
         let store: MeetingStore
         if let dbPath {
-            store = try MeetingStore(databaseURL: URL(fileURLWithPath: dbPath))
+            store = try MeetingStore(databaseURL: URL(fileURLWithPath: dbPath), mode: mode)
         } else {
-            store = try MeetingStore(databaseURL: MeetingStore.defaultDatabaseURL)
+            store = try MeetingStore(databaseURL: MeetingStore.defaultDatabaseURL, mode: mode)
         }
-        if dbPath == nil {
+        if dbPath == nil, !readOnly {
             store.enableExternalChangePosting()
         }
         let semanticRuntime = CLISemanticEmbeddingRuntime()
@@ -191,6 +193,10 @@ enum CLISummaryProviderConfiguration: Sendable {
     /// Same rule as Settings: remote endpoints require HTTPS.
     static func byokEndpoint(from raw: String) -> URL? {
         BYOKSettings.endpointURL(from: raw)
+    }
+
+    static func savedBYOKModel() -> String? {
+        BYOKSettings.savedModelAcrossAppDomains()
     }
 }
 
