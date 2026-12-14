@@ -2,6 +2,26 @@ import Foundation
 import GRDB
 import PortavozCore
 
+/// Who receives an entity catalog. Portavoz's own pickers see the whole
+/// library; Siri, Shortcuts and Spotlight see only what the user shares.
+public enum AutomationEntityAudience: Sendable {
+    case app
+    case system(SpotlightIndexingLevel)
+
+    func visibility(_ predicate: String) -> String {
+        switch self {
+        case .app: ""
+        case .system: "AND \(predicate)"
+        }
+    }
+
+    /// People and commitments stay private at the lowest level.
+    var includesDerivedEntities: Bool {
+        if case .system(.titleAndDate) = self { return false }
+        return true
+    }
+}
+
 extension MeetingStore {
     /// Bounded, title-only catalog reads for protected local entity consumers.
     /// Identifier resolution preserves caller order;
@@ -9,7 +29,8 @@ extension MeetingStore {
     public func automationMeetings(
         identifiers: [MeetingID]?,
         matchingTitle: String?,
-        limit: Int
+        limit: Int,
+        audience: AutomationEntityAudience = .app
     ) async throws -> [Meeting] {
         let limit = Self.automationEntityLimit(limit)
         guard limit > 0 else { return [] }
@@ -26,6 +47,7 @@ extension MeetingStore {
                         SELECT *
                         FROM meeting
                         WHERE deletedAt IS NULL
+                          \(audience.visibility("excludeFromSystemIndex = 0"))
                           AND id IN (\(databaseQuestionMarks(count: keys.count)))
                         """,
                     arguments: StatementArguments(keys))
@@ -44,6 +66,7 @@ extension MeetingStore {
                     SELECT *
                     FROM meeting
                     WHERE deletedAt IS NULL
+                      \(audience.visibility("excludeFromSystemIndex = 0"))
                       \(predicate)
                     ORDER BY startedAt DESC, id
                     LIMIT :limit
@@ -58,10 +81,11 @@ extension MeetingStore {
     public func automationPeople(
         identifiers: [PersonID]?,
         matchingName: String?,
-        limit: Int
+        limit: Int,
+        audience: AutomationEntityAudience = .app
     ) async throws -> [Person] {
         let limit = Self.automationEntityLimit(limit)
-        guard limit > 0 else { return [] }
+        guard limit > 0, audience.includesDerivedEntities else { return [] }
         return try await database.read { database in
             if let identifiers {
                 let identifiers = Self.uniqueAutomationIdentifiers(
@@ -75,6 +99,7 @@ extension MeetingStore {
                         SELECT *
                         FROM person
                         WHERE deletedAt IS NULL
+                          \(audience.visibility(Self.spotlightVisiblePersonPredicate))
                           AND id IN (\(databaseQuestionMarks(count: keys.count)))
                         """,
                     arguments: StatementArguments(keys))
@@ -93,6 +118,7 @@ extension MeetingStore {
                     SELECT *
                     FROM person
                     WHERE deletedAt IS NULL
+                      \(audience.visibility(Self.spotlightVisiblePersonPredicate))
                       \(predicate)
                     ORDER BY preferredName COLLATE NOCASE, createdAt, id
                     LIMIT :limit
@@ -107,10 +133,11 @@ extension MeetingStore {
     public func automationCommitments(
         identifiers: [CommitmentID]?,
         matchingTitle: String?,
-        limit: Int
+        limit: Int,
+        audience: AutomationEntityAudience = .app
     ) async throws -> [Commitment] {
         let limit = Self.automationEntityLimit(limit)
-        guard limit > 0 else { return [] }
+        guard limit > 0, audience.includesDerivedEntities else { return [] }
         return try await database.read { database in
             if let identifiers {
                 let identifiers = Self.uniqueAutomationIdentifiers(
@@ -125,6 +152,7 @@ extension MeetingStore {
                         FROM commitment
                         WHERE deletedAt IS NULL
                           AND status != 'dismissed'
+                          \(audience.visibility(Self.spotlightVisibleCommitmentPredicate))
                           AND id IN (\(databaseQuestionMarks(count: keys.count)))
                         """,
                     arguments: StatementArguments(keys))
@@ -145,6 +173,7 @@ extension MeetingStore {
                     FROM commitment
                     WHERE deletedAt IS NULL
                       AND status != 'dismissed'
+                      \(audience.visibility(Self.spotlightVisibleCommitmentPredicate))
                       \(predicate)
                     ORDER BY updatedAt DESC, id
                     LIMIT :limit

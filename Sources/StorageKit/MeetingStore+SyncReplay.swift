@@ -5,6 +5,8 @@ import PortavozCore
 struct MeetingSyncLocalState {
     let audioDirectory: String?
     let captureReport: CaptureReport?
+    /// Nil when this Mac has never seen the meeting.
+    let excludeFromSystemIndex: Bool?
     let peopleBySpeakerID: [String: String]
     let segmentsByID: [String: SegmentRecord]
     let summariesByID: [String: SummaryRecord]
@@ -246,6 +248,7 @@ extension MeetingStore {
         return try MeetingSyncLocalState(
             audioDirectory: localMeeting?.audioDirectory,
             captureReport: localMeeting?.meeting.captureReport,
+            excludeFromSystemIndex: localMeeting?.excludeFromSystemIndex,
             peopleBySpeakerID: Dictionary(uniqueKeysWithValues: people),
             segmentsByID: dictionary(
                 of: SegmentRecord.self,
@@ -323,6 +326,8 @@ extension MeetingStore {
     ) throws {
         var meeting = synced.value
         meeting.audioDirectory = local.audioDirectory
+        // A new arrival keeps the sender's exclusion; after that each Mac decides.
+        meeting.excludeFromSystemIndex = local.excludeFromSystemIndex ?? meeting.excludeFromSystemIndex
         if let previous = local.captureReport {
             guard meeting.captureReport?.hasSameEvidence(as: previous) ?? true else {
                 throw StorageError.invalidSyncState("immutable capture evidence conflicts")

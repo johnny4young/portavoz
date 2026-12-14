@@ -356,6 +356,16 @@ extension MeetingDetailCoordinator {
         }
     }
 
+    func toggleSpotlightExclusion(_ meeting: Meeting) {
+        Task {
+            do {
+                try await sceneActions.setExcludeFromSpotlight(!meeting.excludeFromSystemIndex)
+            } catch {
+                flow.alert = .failure(L10n.text("Could not change whether Spotlight sees this meeting. Try again."))
+            }
+        }
+    }
+
     private enum ExportFormat {
         case markdown
         case pdf

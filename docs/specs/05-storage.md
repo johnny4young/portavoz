@@ -1409,7 +1409,7 @@ One read transaction on the WAL `DatabasePool` (originally a `DatabaseQueue` bef
 accepted-only library keeps D85's fast transcript statement while still
 validating D329 summary provenance; active correction history or sparse state
 selects the correction-aware CTEs in the same SQLite snapshot. Both set-based
-paths select every live meeting, its newest eligible summary across all recipes,
+paths select every live meeting that is not excluded, its newest eligible summary across all recipes,
 and its first 40 current text rows ordered by start time, rowid, and result
 identity; neither performs per-meeting reads. Those rows are fetched in rank
 order and joined in Swift, because SQLite does not promise that `GROUP_CONCAT`
@@ -1432,6 +1432,21 @@ identity and preferred name; its `SpotlightCommitmentDocument` contains only
 stable commitment identity, title, and optional due date. The deterministic
 orders and strict persisted-identity decoding make the complete snapshot safe
 to hash and retry without exposing AppIntents or Core Spotlight to StorageKit.
+
+`SpotlightIndexingLevel` bounds that projection: `titleAndDate` publishes no
+description, people or commitments; `titleAndSummary` adds the summary, people
+and commitments; `summaryAndTranscript` also adds the opening transcript.
+Schema v71 adds `meeting.excludeFromSystemIndex`. An excluded meeting, the
+commitments it sources and the people with no live appearance in a shared
+meeting are absent from the projection, and stay absent in the trash. `purge`
+records those people and commitments in `systemIndexSuppression` before the
+rows that link them disappear; a person becomes visible again only by appearing
+in a shared meeting. Sync carries the flag when a meeting first reaches a Mac;
+later changes stay on the Mac that made them.
+
+The `automation*` reads take an `AutomationEntityAudience`. Siri, Shortcuts and
+the entity catalog pass `.system(level)` and get the same limits. Ask and other
+in-app pickers use `.app` and still see the whole library.
 
 `automationMeetings`, `automationPeople`, and `automationCommitments` are the
 D325 read-side catalog for native App Entity queries. Every call clamps output

@@ -416,9 +416,12 @@ public final class MeetingStore: Sendable {
             let now = Date()
             let existing = try MeetingRecord.fetchOne(
                 db, key: meeting.id.rawValue.uuidString)
-            let record = try MeetingRecord(
+            var record = try MeetingRecord(
                 meeting, createdAt: existing?.createdAt ?? now, updatedAt: now,
                 deletedAt: existing?.deletedAt)
+            if let existing {
+                record.excludeFromSystemIndex = existing.excludeFromSystemIndex
+            }
             try record.save(db)
         }
     }
@@ -641,6 +644,7 @@ public final class MeetingStore: Sendable {
             // Deferring to commit lets the whole cascade unwind first; the
             // constraint is still enforced, just once the statement is done.
             try db.execute(sql: "PRAGMA defer_foreign_keys = ON")
+            try Self.suppressEntitiesOfExcludedMeeting(key, in: db)
             let tables = ["actionItem", "summary", "contextItem", "companionCard", "segment", "speaker"]
             for table in tables {
                 try db.execute(

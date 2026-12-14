@@ -211,7 +211,9 @@ extension PortavozMeetingEntity: IndexedEntity {
         let attributes = defaultAttributeSet
         attributes.title = title
         attributes.contentCreationDate = startedAt
-        attributes.contentDescription = searchableContent
+        if let searchableContent, !searchableContent.isEmpty {
+            attributes.contentDescription = searchableContent
+        }
         return attributes
     }
 }

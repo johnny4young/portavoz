@@ -849,7 +849,7 @@
       "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
       "category": "control",
       "source": "Button(",
-      "occurrences": 1
+      "occurrences": 2
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
@@ -1028,6 +1028,12 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-toggle-spotlight-exclusion\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-trim-silence\")",
       "occurrences": 1
     },
@@ -1095,6 +1101,12 @@
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
       "category": "presentation",
       "source": "flow.alert = .failure(L10n.text(",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
+      "category": "presentation",
+      "source": "flow.alert = .failure(L10n.text(\"Could not change whether Spotlight sees this meeting. Try again.\"))",
       "occurrences": 1
     },
     {

@@ -2065,7 +2065,15 @@ cleanup remains retryable; the first success records a versioned marker instead
 of issuing the same delete on every unchanged reconciliation or future launch.
 Temporary UI-test stores disable OS indexing. Internal status and content-free
 OSLog attempts are diagnostic only; no meeting content is logged. A new request
-after terminal retry exhaustion starts a fresh recovery.
+after terminal retry exhaustion starts a fresh recovery, and one that arrives
+while the final status is being published starts another pass.
+
+**Settings › Data & privacy › Spotlight & Siri** chooses the level (spec 05). New
+installs start at title and summary; an install that had already published its
+index keeps summary and transcript; an unknown stored value falls back to title
+and date. Changing it reindexes at once. **Exclude from Spotlight** in a
+meeting's More menu deletes its entity immediately and reindexes; a failed save
+shows an alert.
 
 Meeting bodies are correction-fenced before they reach either backend (D329).
 StorageKit contributes accepted text only when no active text-affecting edit

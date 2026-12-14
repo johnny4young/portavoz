@@ -32,6 +32,25 @@ final class MeetingSyncAggregateTests: XCTestCase {
     }
 
 
+    func testSpotlightExclusionArrivesWithANewMeetingThenBelongsToEachMac() async throws {
+        let source = try MeetingStore.inMemory()
+        var meeting = Meeting(title: "HR review", startedAt: Date(timeIntervalSince1970: 100))
+        try await source.save(meeting)
+        try await source.setExcludeFromSystemIndex(true, for: meeting.id)
+        let destination = try MeetingStore.inMemory()
+        _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))
+        let arrived = try await destination.detail(meeting.id)
+        XCTAssertEqual(arrived?.meeting.excludeFromSystemIndex, true)
+
+        try await destination.setExcludeFromSystemIndex(false, for: meeting.id)
+        meeting.title = "HR review, part 2"
+        try await source.save(meeting)
+        _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))
+        let updated = try await destination.detail(meeting.id)
+        XCTAssertEqual(updated?.meeting.title, meeting.title)
+        XCTAssertEqual(updated?.meeting.excludeFromSystemIndex, false)
+    }
+
     func testConflictingCaptureAuthorityRollsBackTheRemoteAggregate() async throws {
         let source = try MeetingStore.inMemory()
         var meeting = Meeting(title: "Original", startedAt: Date(timeIntervalSince1970: 100))

@@ -40,6 +40,7 @@ struct MeetingDetailActionValues {
     let includeCorrectionProvenance: Bool
     let exportTranslation: MeetingDetailExportTranslation
     let skillOffers: [MeetingSkillOffer]
+    let excludeFromSystemIndex: Bool
 }
 
 struct MeetingDetailActionActions {
@@ -50,6 +51,7 @@ struct MeetingDetailActionActions {
     let setIncludeCorrectionProvenance: @MainActor (Bool) -> Void
     let export: @MainActor (MeetingDetailExportAction) -> Void
     let renameMeeting: @MainActor () -> Void
+    let toggleSpotlightExclusion: @MainActor () -> Void
     let askToTrimSilence: @MainActor () -> Void
     let compressAudio: @MainActor () -> Void
     let deleteMeeting: @MainActor () -> Void
@@ -201,6 +203,13 @@ struct MeetingDetailActionSection: View {
         Menu {
             Button("Rename…", action: actions.renameMeeting)
                 .accessibilityIdentifier("detail-rename")
+            Button(
+                values.excludeFromSystemIndex
+                    ? "Include in Spotlight"
+                    : "Exclude from Spotlight",
+                action: actions.toggleSpotlightExclusion
+            )
+            .accessibilityIdentifier("detail-toggle-spotlight-exclusion")
             if let trailingSilence = values.trailingSilence {
                 Button(L10n.format(
                     "Remove %@ of silence at the end…",

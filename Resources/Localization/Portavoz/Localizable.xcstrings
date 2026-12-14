@@ -4536,6 +4536,16 @@
         }
       }
     },
+    "Could not change whether Spotlight sees this meeting. Try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cambiar si Spotlight ve esta reunión. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "Could not confirm this commitment. Its source may have changed.": {
       "localizations": {
         "es": {
@@ -6732,6 +6742,16 @@
         }
       }
     },
+    "Exclude from Spotlight": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluir de Spotlight"
+          }
+        }
+      }
+    },
     "Expand each note with what the transcript shows around its moment": {
       "localizations": {
         "es": {
@@ -7995,6 +8015,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Incluir biblioteca existente…"
+          }
+        }
+      }
+    },
+    "Include in Spotlight": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluir en Spotlight"
           }
         }
       }
@@ -9514,6 +9544,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plantilla del título de reuniones"
+          }
+        }
+      }
+    },
+    "Meeting titles, dates and summaries, plus names and commitments. Transcripts stay out.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Títulos, fechas y resúmenes de las reuniones, además de nombres y compromisos. La transcripción queda fuera."
+          }
+        }
+      }
+    },
+    "Meeting titles, dates, summaries and opening transcript lines, plus names and commitments.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Títulos, fechas, resúmenes y primeras líneas de la transcripción, además de nombres y compromisos."
           }
         }
       }
@@ -11353,6 +11403,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Solo los compromisos confirmados con fecha límite pueden avisarte."
+          }
+        }
+      }
+    },
+    "Only meeting titles and dates are shared with Spotlight and Siri.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo los títulos y fechas de las reuniones se comparten con Spotlight y Siri."
           }
         }
       }
@@ -16362,6 +16422,16 @@
         }
       }
     },
+    "Spotlight & Siri": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri"
+          }
+        }
+      }
+    },
     "Spotlight search": {
       "localizations": {
         "es": {
@@ -16815,6 +16885,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Resumen"
+          }
+        }
+      }
+    },
+    "Summary and transcript": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resumen y transcripción"
           }
         }
       }
@@ -18647,6 +18727,26 @@
         }
       }
     },
+    "Title and date only": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo título y fecha"
+          }
+        }
+      }
+    },
+    "Title and summary": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título y resumen"
+          }
+        }
+      }
+    },
     "To review": {
       "localizations": {
         "es": {
@@ -19756,6 +19856,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Qué pasó"
+          }
+        }
+      }
+    },
+    "What Spotlight and Siri see": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué ven Spotlight y Siri"
           }
         }
       }
