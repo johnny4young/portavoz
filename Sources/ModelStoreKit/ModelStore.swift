@@ -1,5 +1,6 @@
 import Foundation
 import LocalModelStore
+import PortavozCore
 
 /// Downloads and verifies model artifacts against the pinned registry.
 /// Nothing is ever loaded from a directory this store hasn't verified:
@@ -376,17 +377,18 @@ public actor ModelStore {
 
     /// Whether a disk-full or quota cause appears anywhere in the error's cause chain.
     public static func isOutOfSpace(_ error: NSError) -> Bool {
+        containsModelStoreOutOfSpace(error, depth: 0)
+            || DiskSpaceErrorClassifier.isOutOfSpace(error)
+    }
+
+    private static func containsModelStoreOutOfSpace(_ error: NSError, depth: Int) -> Bool {
+        guard depth < 16 else { return false }
         if case .outOfSpace = error as? ModelStoreError { return true }
-        if error.domain == NSCocoaErrorDomain, error.code == NSFileWriteOutOfSpaceError {
-            return true
-        }
-        if error.domain == NSPOSIXErrorDomain,
-           error.code == Int(ENOSPC) || error.code == Int(EDQUOT) {
-            return true
-        }
         var causes = (error.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError]) ?? []
-        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError { causes.append(underlying) }
-        return causes.contains { isOutOfSpace($0) }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError {
+            causes.append(underlying)
+        }
+        return causes.contains { containsModelStoreOutOfSpace($0, depth: depth + 1) }
     }
 }
 

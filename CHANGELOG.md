@@ -126,6 +126,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 13, 2026
 
 - 🔍 **Spotlight privacy controls** — choose in Settings › Data & privacy whether Spotlight and Siri see title and date only, title and summary, or summary and transcript, and exclude individual sensitive meetings directly from the meeting menu.
+- **💾 Disk-full protection while recording** — Portavoz checks free space on your recordings volume before and during capture, preserves already-written audio if the disk fills up, and shows a clear warning with shortcuts to Storage settings and your recordings folder instead of a generic capture error.
+- **🛡️ Database upgrade & downgrade safety** — Portavoz now refuses to write to a library created by a newer app version with a clear update notice, backs up your library into `pre-migration/` before applying schema upgrades, and keeps read-only `portavoz-cli` / MCP commands strictly read-only.
+- **🎙️ Safer Shortcuts recording handoff** — **Start recording** from Shortcuts and Siri now expires after 30 seconds if Portavoz hasn't finished opening, cancels when you trigger **Stop recording** or when the library cannot open, and reports its real status back in a dialog.
+- **🤖 Reasoning-ready BYOK models** — external OpenAI-compatible providers no longer default to a retiring model identifier, can list available `/models` right from Settings, and automatically adapt to reasoning models that require `max_completion_tokens` and default temperature without leaking meeting text in errors.
 
 ## December 12, 2026
 

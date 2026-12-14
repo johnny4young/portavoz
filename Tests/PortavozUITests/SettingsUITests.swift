@@ -467,9 +467,18 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             warning.waitForExistenceFast(timeout: 5),
             "a saved remote http:// endpoint must say why BYOK is off")
-        for identifier in ["settings-byok-model", "settings-byok-key", "settings-byok-save", "settings-byok-enabled"] {
+        for identifier in [
+            "settings-byok-model",
+            "settings-byok-list-models",
+            "settings-byok-key",
+            "settings-byok-save",
+            "settings-byok-enabled"
+        ] {
             XCTAssertTrue(app.control(withIdentifier: identifier).exists, identifier)
         }
+        let modelField = app.control(withIdentifier: "settings-byok-model")
+        XCTAssertNotEqual(modelField.placeholderValue, "gpt-4o-mini")
+        XCTAssertFalse(app.control(withIdentifier: "settings-byok-list-models").isEnabled)
         for identifier in ["settings-github-token", "settings-github-save"] {
             XCTAssertTrue(app.control(withIdentifier: identifier).waitForExistenceFast(timeout: 5), identifier)
         }
