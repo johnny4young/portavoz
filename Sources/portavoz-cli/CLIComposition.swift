@@ -189,6 +189,10 @@ enum CLISummaryProviderConfiguration: Sendable {
     static func byokEndpoint(from raw: String) -> URL? {
         BYOKSettings.endpointURL(from: raw)
     }
+
+    static func savedBYOKModel() -> String? {
+        BYOKSettings.savedModelAcrossAppDomains()
+    }
 }
 
 enum CLISummaryProviderConfigurationError: Error, LocalizedError {

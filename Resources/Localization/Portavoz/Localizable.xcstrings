@@ -21659,6 +21659,66 @@
           }
         }
       }
+    },
+    "Model identifier": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identificador del modelo"
+          }
+        }
+      }
+    },
+    "List models": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listar modelos"
+          }
+        }
+      }
+    },
+    "Choose model": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir modelo"
+          }
+        }
+      }
+    },
+    "No models returned by this endpoint.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este endpoint no devolvió modelos."
+          }
+        }
+      }
+    },
+    "Found %lld models.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se encontraron %lld modelos."
+          }
+        }
+      }
+    },
+    "Found 1 model.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se encontró 1 modelo."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
