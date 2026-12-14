@@ -2465,8 +2465,9 @@ is ignored. Dismissing a suggestion chip declines the stored row of the live
 speaker with that label and name, never a row an earlier cast left behind.
 Undo restores the label in the transcript and the summary and keeps that name
 from being offered again; when the name is part of a longer name in the
-meeting the summary is written again in the background instead, through the
-post-capture worker (`requeueSummaryAfterRename`). A summary that could not be
+meeting, the sparing rewrite still removes standalone occurrences atomically in
+the undo transaction while preserving the longer name, and queues a background
+regeneration through the post-capture worker (`requeueSummaryAfterRename`). A summary that could not be
 rewritten says so, and a
 speaker renamed since is left alone with an alert. A manual rename retires the
 mark. Stored suggestions appear as the ordinary name chips
