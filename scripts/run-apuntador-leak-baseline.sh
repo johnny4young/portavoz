@@ -163,7 +163,7 @@ run_under_leaks() {
     xcrun leaks -q --noContent --nostacks --atExit -- \
         "$APP_EXECUTABLE" "$@" >"$log" 2>&1 &
     ACTIVE_PID=$!
-    python3 "$ROOT/scripts/benchmark_watchdog.py" \
+    node "$ROOT/scripts/benchmark_watchdog.mjs" \
         --pid "$ACTIVE_PID" --timeout "$guard_timeout" \
         --marker "$TIMED_OUT_MARKER" &
     GUARD_PID=$!

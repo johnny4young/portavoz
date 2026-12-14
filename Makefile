@@ -63,7 +63,7 @@ test-fast:
 check-pr:
 	scripts/check-repository-hygiene.sh
 	scripts/check-legacy-tooling.sh
-	python3 -m unittest Tests.Tooling.test_perf_ledger
+	node --test scripts/perf_ledger.test.mjs
 	swiftlint lint --strict
 	$(XCODE) scripts/run-swift-tests.sh -Xswiftc -warnings-as-errors
 

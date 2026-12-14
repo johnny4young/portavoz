@@ -13,7 +13,8 @@ const identifier = selector.replace('PortavozUITests/', '') + '()';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const allowedPaths = new Set([testPath, '.github/workflows/ci.yml',
   'scripts/ci_time_review_comparison.mjs', 'scripts/ci_time_review_comparison.test.mjs',
-  'scripts/ci_time_workflow.mjs', 'scripts/ci_time_workflow.test.mjs', 'scripts/ci_time_report.py',
+  'scripts/ci_time_workflow.mjs', 'scripts/ci_time_workflow.test.mjs',
+  'scripts/ci_time_history.mjs', 'scripts/ci_time_history.test.mjs',
   'Tests/Tooling/test_ci_workflow.py',
   'docs/ARCHITECTURE.md', 'docs/specs/08-quality.md']);
 

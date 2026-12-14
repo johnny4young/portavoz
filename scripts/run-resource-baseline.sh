@@ -253,7 +253,7 @@ run_benchmark_app() {
     launch_pid=$!
     ACTIVE_LAUNCH_PID="$launch_pid"
     local timed_out_marker="$RUN_ROOT/launcher.timed-out"
-    python3 "$ROOT/scripts/benchmark_watchdog.py" \
+    node "$ROOT/scripts/benchmark_watchdog.mjs" \
         --pid "$launch_pid" --timeout "$guard_timeout" \
         --marker "$timed_out_marker" &
     guard_pid=$!

@@ -24646,3 +24646,28 @@ accepts the suggestion or turns the setting on. While a gallery holds consent, a
 earlier release on the same Mac reports its voices as unreadable and leaves the
 file alone. An expired voice stays on disk, encrypted and unused, until the
 gallery is next read. A clock set forward can purge early.
+
+## D707 — Migrate perf ledger, benchmark watchdog, and CI time history to Node.js (Wave 3A)
+
+**Context:** After Wave 2 (D705), the `repository-hygiene` CI job still ran one standalone
+Python unittest step (`Tests.Tooling.test_perf_ledger`), while `scripts/benchmark_watchdog.py`
+and `scripts/ci_time_report.py` remained self-contained Python utilities with zero Python
+consumers. Meanwhile `scripts/release_reliability.py` and `scripts/collect-field-evidence.py`
+are shared across five offline qualification harnesses and stay grouped for Wave 3B.
+
+**Decision:** Migrate all three standalone utilities and their test suites to zero-dependency
+Node.js ESM: `scripts/perf_ledger.mjs` (`scripts/perf_ledger.test.mjs`),
+`scripts/benchmark_watchdog.mjs` (`scripts/benchmark_watchdog.test.mjs`), and
+`scripts/ci_time_history.mjs` (`scripts/ci_time_history.test.mjs`). Update
+`.github/workflows/ci.yml` (`Release performance ledger rules`), `Makefile`,
+`scripts/run-perf-ledger.sh`, `scripts/run-resource-baseline.sh`,
+`scripts/run-apuntador-leak-baseline.sh`, `scripts/ci_time_slo.mjs`,
+`scripts/ci_time_review_comparison.mjs`, `Tests/Tooling/test_resource_baseline.py`, and
+`scripts/check-repository-hygiene.sh`, retiring `Tests.Tooling.test_benchmark_watchdog` and
+`Tests.Tooling.test_ci_time_report` from `scripts/check-legacy-tooling.sh` (62 → 60).
+
+**Consequences:** The `Release performance ledger rules` step in CI and `make check-pr` now
+run directly on `.nvmrc` Node LTS with zero Python dependencies, benchmark launchers enforce
+their owned deadlines through Node, and the historical CI time report lives beside the rest
+of the `ci_time_*.mjs` suite.
+

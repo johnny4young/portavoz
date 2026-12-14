@@ -191,13 +191,13 @@ baselines=()
 while IFS=$'\t' read -r harness file; do
   [[ -f "$EVIDENCE/$file" ]] || continue
   baselines+=(--baseline "$harness=$EVIDENCE/$file")
-done < <(python3 -c "
-import json, sys
-declared = json.load(open('$CONTRACT')).get('baselines', {})
-for harness, path in declared.items():
-    if harness != 'note':
-        print(f'{harness}\t{path}')
-")
+done < <(node -e '
+const fs = require("node:fs");
+const declared = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).baselines || {};
+for (const [harness, filePath] of Object.entries(declared)) {
+  if (harness !== "note") console.log(`${harness}\t${filePath}`);
+}
+' "$CONTRACT")
 
 # `[[ … ]] && assign` returns non-zero when the condition is false, which
 # under `set -e` would kill the run one line before the scorecard is written.
@@ -207,7 +207,7 @@ if [[ "$STRICT" == "1" ]]; then
 fi
 
 set +e
-python3 scripts/perf_ledger.py \
+node scripts/perf_ledger.mjs \
   --thresholds "$CONTRACT" \
   "${reports[@]}" \
   ${baselines[@]+"${baselines[@]}"} \
