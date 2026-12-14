@@ -125,7 +125,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 14, 2026
 
-- **🔐 Client-encrypted large iCloud sync payloads** — meetings larger than 512 KB synced as iCloud attachments are now encrypted on your Mac with a per-record key stored inside CloudKit encrypted fields, matching the privacy receipt across every meeting size.
+- **🔐 Client-encrypted large iCloud sync payloads** — new or edited meetings larger than 512 KB are now encrypted on your Mac before they upload to iCloud, with a separate key for each upload kept in CloudKit encrypted fields.
 - **🙈 Private from the start** — exclude a recording from Spotlight and Siri while it is still importing, and check in any meeting's privacy receipt what they can see.
 - **📜 Steady transcript scroll during edits** — transcripts near 200 lines now keep the same layout container for the current transcript revision so splitting, hiding, or restoring lines never rebuilds the list or shifts your scroll position.
 - **🛠️ Script-safe CLI exit codes & stderr** — every `portavoz-cli` command (including MCP and benchmark subcommands) now writes errors to `stderr` instead of `stdout` and exits with standard non-zero status codes (`64` usage, `65` unreadable input, `69` unavailable capability, `1` failure), documented in `--help`.

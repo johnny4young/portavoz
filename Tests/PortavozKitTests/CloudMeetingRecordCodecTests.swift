@@ -140,9 +140,8 @@ final class CloudMeetingRecordCodecTests: XCTestCase {
             expectedSHA256: MeetingSyncEnvelopeCodec.sha256(payload))
         let assetURL = try XCTUnwrap(encoded.assetURL)
         XCTAssertNotEqual(assetURL, stagedURL)
-        XCTAssertTrue(CloudMeetingRecordCodec.isEncryptedAssetFile(
-            assetURL.lastPathComponent,
-            for: stagedURL.lastPathComponent))
+        XCTAssertTrue(assetURL.lastPathComponent.hasPrefix("staged.payload."))
+        XCTAssertEqual(assetURL.pathExtension, "enc")
         XCTAssertEqual(try Data(contentsOf: stagedURL), payload)
         XCTAssertNotEqual(try Data(contentsOf: assetURL), payload)
 
@@ -195,12 +194,15 @@ final class CloudMeetingRecordCodecTests: XCTestCase {
             XCTAssertEqual(error as? CloudMeetingRecordCodecError, .decryptionFailed)
         }
 
-        // 2. Non-Data key fails closed with .decryptionFailed (never silent legacy fallback).
+        // 2. Non-Data key fails closed, and relabeling ciphertext as v1 never admits it.
         let nonDataKey = try codec.encode(envelope, assetDirectory: directory)
-        nonDataKey.record["formatVersion"] = 1
         nonDataKey.record.encryptedValues["payloadAssetKey"] = "not-bytes"
         XCTAssertThrowsError(try codec.decode(nonDataKey.record)) { error in
             XCTAssertEqual(error as? CloudMeetingRecordCodecError, .decryptionFailed)
+        }
+        nonDataKey.record["formatVersion"] = 1
+        XCTAssertThrowsError(try codec.decode(nonDataKey.record)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .checksumMismatch)
         }
 
         // 3. Wrong key and wrong key length both fail with .decryptionFailed.
@@ -251,6 +253,52 @@ final class CloudMeetingRecordCodecTests: XCTestCase {
 
         let decoded = try CloudMeetingRecordCodec().decode(record)
         assertEquivalent(decoded, envelope)
+    }
+
+    func testV1RecordSavedOverV2IgnoresOnlyTheLeftoverAssetKey() throws {
+        let envelope = makeEnvelope()
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let plaintext = try MeetingSyncEnvelopeCodec.encode(envelope)
+        let sealed = try CloudMeetingRecordCodec(inlinePayloadLimit: 1).encode(
+            envelope,
+            assetDirectory: directory)
+        let leftoverKey: Data = try XCTUnwrap(
+            sealed.record.encryptedValues["payloadAssetKey"])
+        let codec = CloudMeetingRecordCodec()
+
+        let inline = try codec.encode(envelope, assetDirectory: directory).record
+        inline.encryptedValues["payloadAssetKey"] = leftoverKey
+        assertEquivalent(try codec.decode(inline), envelope)
+
+        let plaintextURL = directory.appendingPathComponent("older-build.portavoz-sync")
+        try CloudSyncProtectedFile.write(plaintext, to: plaintextURL)
+        let asset = sealed.record
+        asset["formatVersion"] = 1
+        asset["payloadAsset"] = CKAsset(fileURL: plaintextURL)
+        assertEquivalent(try codec.decode(asset), envelope)
+
+        // Plaintext that the encrypted digest does not vouch for is rejected.
+        try (plaintext + Data([0])).write(to: plaintextURL, options: .atomic)
+        XCTAssertThrowsError(try codec.decode(asset)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .checksumMismatch)
+        }
+        try plaintext.write(to: plaintextURL, options: .atomic)
+        asset.encryptedValues["payloadSHA256"] = nil as String?
+        XCTAssertThrowsError(try codec.decode(asset)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .checksumMismatch)
+        }
+
+        // The same plaintext in a v2 record still fails closed.
+        asset.encryptedValues["payloadSHA256"] = MeetingSyncEnvelopeCodec.sha256(plaintext)
+        asset["formatVersion"] = 2
+        XCTAssertThrowsError(try codec.decode(asset)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .decryptionFailed)
+        }
+        inline["formatVersion"] = 2
+        XCTAssertThrowsError(try codec.decode(inline)) { error in
+            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .missingPayload)
+        }
     }
 
     func testProtectedPublicationDowngradesOnlyUnsupportedMetadataErrors() {

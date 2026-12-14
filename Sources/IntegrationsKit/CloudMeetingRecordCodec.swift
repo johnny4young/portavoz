@@ -76,19 +76,17 @@ public struct CloudMeetingRecordCodec: Sendable {
         record.encryptedValues[Field.payloadSHA256]
     }
 
+    static func assetFileName(of record: CKRecord) -> String? {
+        let asset: CKAsset? = record[Field.assetPayload]
+        return asset?.fileURL?.lastPathComponent
+    }
+
     /// Unique encrypted sibling name used when `encodeStagedPayload` upgrades
     /// an oversized staged envelope to an encrypted `CKAsset`, so concurrent or
     /// retried encodes never overwrite a live record's ciphertext with bytes
     /// encrypted under a different key.
     public static func makeEncryptedAssetFileName(for payloadFileName: String) -> String {
         "\(payloadFileName).\(UUID().uuidString.lowercased())\(encryptedAssetSuffix)"
-    }
-
-    public static func isEncryptedAssetFile(
-        _ fileName: String,
-        for payloadFileName: String
-    ) -> Bool {
-        fileName.hasPrefix("\(payloadFileName).") && fileName.hasSuffix(encryptedAssetSuffix)
     }
 
     public func encode(
@@ -252,8 +250,10 @@ public struct CloudMeetingRecordCodec: Sendable {
     ) throws -> Data {
         switch storage {
         case .inline:
+            // An older build that saves v1 over v2 leaves the v2 key behind.
             guard record[Field.assetPayload] as CKAsset? == nil,
-                  !record.encryptedValues.allKeys().contains(Field.assetKey),
+                  formatVersion == Self.legacyFormatVersion
+                    || !record.encryptedValues.allKeys().contains(Field.assetKey),
                   let payload: Data = record.encryptedValues[Field.inlinePayload]
             else {
                 throw CloudMeetingRecordCodecError.missingPayload
@@ -267,18 +267,16 @@ public struct CloudMeetingRecordCodec: Sendable {
                 throw CloudMeetingRecordCodecError.missingPayload
             }
             let rawData = try Data(contentsOf: fileURL, options: [.mappedIfSafe])
-            let hasAssetKey = record.encryptedValues.allKeys().contains(Field.assetKey)
-            if formatVersion == Self.encryptedAssetFormatVersion || hasAssetKey {
-                guard let keyData: Data = record.encryptedValues[Field.assetKey] else {
-                    throw CloudMeetingRecordCodecError.decryptionFailed
-                }
-                return try decryptAssetPayload(
-                    rawData,
-                    keyData: keyData,
-                    recordID: record.recordID)
+            // v1 assets are plaintext; `decode` admits them only when they match
+            // the digest in `encryptedValues`, whatever key a v2 save left behind.
+            guard formatVersion != Self.legacyFormatVersion else { return rawData }
+            guard let keyData: Data = record.encryptedValues[Field.assetKey] else {
+                throw CloudMeetingRecordCodecError.decryptionFailed
             }
-            // Legacy v1 assets without a client key fall back to SHA-256 verification.
-            return rawData
+            return try decryptAssetPayload(
+                rawData,
+                keyData: keyData,
+                recordID: record.recordID)
         }
     }
 

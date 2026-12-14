@@ -5683,7 +5683,9 @@ CKAsset staging file (`formatVersion = 2`, while legacy v1 unencrypted assets
 remain readable when their encrypted SHA-256 matches). Both storage paths share
 the same CloudKit encrypted-field key chain (with Apple guaranteeing end-to-end
 encryption when Advanced Data Protection is enabled); local staging files and
-transport state remain owner-only `0600` protected on disk. Content-free `0600` probes in
+transport state remain owner-only `0600` protected on disk. The transport store
+owns each ciphertext file from encoding until CloudKit reports that send's
+outcome or the synchronization cycle ends. Content-free `0600` probes in
 the destination directory test complete-protection and backup-exclusion
 metadata independently. When supported, that metadata is applied while the
 staging sibling is empty and verified before publication. Only `EINVAL` or

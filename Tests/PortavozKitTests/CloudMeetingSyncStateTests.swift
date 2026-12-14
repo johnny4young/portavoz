@@ -576,7 +576,7 @@ final class CloudMeetingSyncStateTests: XCTestCase {
         })
     }
 
-    func testAssetEncodingWritesEncryptedSiblingAndCleansUpOnCompletion() async throws {
+    func testAssetEncodingWritesEncryptedSiblingAndSettlesItWithOlderOnes() async throws {
         let root = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let codec = CloudMeetingRecordCodec(inlinePayloadLimit: 32)
@@ -598,9 +598,9 @@ final class CloudMeetingSyncStateTests: XCTestCase {
         let secondEncodeOfFirst = try XCTUnwrap(secondEncodeValue)
         let encryptedURL = try XCTUnwrap(firstEncoded.assetURL)
         let secondEncryptedURL = try XCTUnwrap(secondEncodeOfFirst.assetURL)
-        XCTAssertTrue(CloudMeetingRecordCodec.isEncryptedAssetFile(
-            encryptedURL.lastPathComponent,
-            for: firstAttempt.payloadFileName))
+        XCTAssertTrue(
+            encryptedURL.lastPathComponent.hasPrefix("\(firstAttempt.payloadFileName)."))
+        XCTAssertEqual(encryptedURL.pathExtension, "enc")
         XCTAssertNotEqual(encryptedURL, secondEncryptedURL)
         let expectedBytes = try MeetingSyncEnvelopeCodec.encode(first)
         XCTAssertEqual(
@@ -612,14 +612,16 @@ final class CloudMeetingSyncStateTests: XCTestCase {
 
         let sent = try await store.completeSend(of: first, savedRecord: secondEncodeOfFirst.record)
         XCTAssertTrue(sent)
+        await store.settleOutgoingAsset(of: secondEncodeOfFirst.record)
         let afterSend = try FileManager.default.contentsOfDirectory(
             atPath: root.appendingPathComponent("payloads").path)
         XCTAssertTrue(afterSend.isEmpty)
 
-        // Switching accounts clears stale encrypted asset siblings while preserving
-        // the canonical staged plaintext payload for the user's unsent work.
+        // After an account switch, the cycle's end clears the encrypted sibling and
+        // keeps the canonical staged payload for the user's unsent work.
         let second = makeEnvelope(generation: 1, meetingOffset: 11)
         let secondAttempt = try await store.stage(second, at: now)
+        await store.beginSendCycle()
         let secondEncodedValue = try await store.encodedRecord(
             for: CloudMeetingRecordCodec.recordID(for: second.meetingID),
             at: now)
@@ -627,6 +629,7 @@ final class CloudMeetingSyncStateTests: XCTestCase {
         try await store.updateAccount(
             status: .available,
             fingerprint: fingerprint("icloud-user-b"))
+        await store.endSendCycle()
         let afterSwitch = try FileManager.default.contentsOfDirectory(
             atPath: root.appendingPathComponent("payloads").path)
         XCTAssertEqual(afterSwitch, [secondAttempt.payloadFileName])

@@ -295,6 +295,7 @@ private extension CloudMeetingSyncLifecycle {
         isSynchronizing = true
         lifecycleFailure = nil
         await delegate.clearLastFailure()
+        await transportStore.beginSendCycle()
         do {
             try await driver.synchronize()
             isSynchronizing = false
@@ -305,6 +306,7 @@ private extension CloudMeetingSyncLifecycle {
             isSynchronizing = false
             lifecycleFailure = Self.failure(for: error, fallback: .synchronizationFailed)
         }
+        await transportStore.endSendCycle()
         return await currentStatus()
     }
 
