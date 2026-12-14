@@ -15,9 +15,14 @@ import UniformTypeIdentifiers
 /// uses a unique protected named index, synthetic text only, and deletes the
 /// benchmark domain before returning.
 enum BenchSpotlightCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
+        let options: SpotlightBenchmarkOptions
         do {
-            let options = try SpotlightBenchmarkOptions(arguments: arguments)
+            options = try SpotlightBenchmarkOptions(arguments: arguments)
+        } catch {
+            return CLIDiagnostics.usage("bench-spotlight error: \(error)")
+        }
+        do {
             let report = try await SpotlightBenchmark.run(options: options)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -34,9 +39,9 @@ enum BenchSpotlightCommand {
                 FileHandle.standardOutput.write(data)
                 FileHandle.standardOutput.write(Data("\n".utf8))
             }
+            return CLIExitStatus.success
         } catch {
-            FileHandle.standardError.write(Data("bench-spotlight error: \(error)\n".utf8))
-            Foundation.exit(64)
+            return CLIDiagnostics.failure("bench-spotlight error: \(error)")
         }
     }
 }

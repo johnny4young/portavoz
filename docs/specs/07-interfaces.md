@@ -122,10 +122,13 @@ finish so the reported concurrent-load measurement remains comparable.
 | `bench-waveform` | `[--mic <audio>] [--system <audio>] [--buckets 600] [--runs 20] [--output <json>]` — Release waveform probe that copies one or both channels to a unique throwaway directory, reports format/size/duration but no source paths or content, separates first/repeat wall/CPU/footprint distributions, fingerprints the exact buckets, and replaces its scratch input to characterize invalidation (D84) |
 | `bench-spotlight` | `[--mode legacy\|snapshot] [--meetings 100000] [--runs 3] [--delivery-items 1000] [--output <json>]` — Release projection probe over a throwaway production-schema database. The wrapper runs isolated 1k/10k/100k legacy and snapshot processes, checks exact fingerprints, and may publish only synthetic items to a unique protected named index before deleting them (D85) |
 
-`help`, `--help` and `-h` print the usage text. A usage error (no command, an
-unknown command or option, a missing or invalid value) exits 64 and any other
-failure exits 1; diagnostics go to stderr so a redirected stdout carries only
-the result. Unused models are collected only before commands that load models
+`help`, `--help` and `-h` print the usage text (including exit codes). Every
+command returns its status through `PortavozCLI.dispatch` (never calling
+`Foundation.exit` inside subcommands): usage errors (no command, unknown
+command or option, missing or invalid value) exit `64`, unreadable input files
+exit `65`, unavailable local capabilities exit `69`, and runtime failures exit
+`1`; all diagnostics go to `stderr` so redirected `stdout` carries only the
+command's output. Unused models are collected only before commands that load models
 (`record`, `transcribe`, `diarize`, `summarize`, `voice`, `models`, `der`,
 `meetings refine` and the voice/live/M2 benchmarks), so library, export,
 secrets and MCP startup do no model-store work.

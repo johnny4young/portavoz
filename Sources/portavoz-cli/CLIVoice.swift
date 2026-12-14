@@ -73,7 +73,7 @@ enum VoiceCommand {
             }
             return CLIExitStatus.success
         } catch {
-            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
+            return CLIDiagnostics.analyzeAudioFailure(error)
         }
     }
 

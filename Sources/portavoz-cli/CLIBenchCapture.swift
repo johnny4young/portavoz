@@ -12,9 +12,14 @@ import PortavozCore
 /// after every chunk pair, so a multi-hour logical run never becomes an
 /// unbounded AsyncStream or in-memory PCM benchmark.
 enum BenchCaptureCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
+        let options: CaptureBenchmarkOptions
         do {
-            let options = try CaptureBenchmarkOptions(arguments: arguments)
+            options = try CaptureBenchmarkOptions(arguments: arguments)
+        } catch {
+            return CLIDiagnostics.usage("bench-capture error: \(error)")
+        }
+        do {
             let report = try await CaptureBenchmark.run(options: options)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -34,9 +39,9 @@ enum BenchCaptureCommand {
                 FileHandle.standardOutput.write(data)
                 FileHandle.standardOutput.write(Data("\n".utf8))
             }
+            return CLIExitStatus.success
         } catch {
-            FileHandle.standardError.write(Data("bench-capture error: \(error)\n".utf8))
-            Foundation.exit(64)
+            return CLIDiagnostics.failure("bench-capture error: \(error)")
         }
     }
 }
