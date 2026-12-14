@@ -329,7 +329,7 @@ extension MeetingStore {
         // A new arrival keeps the sender's exclusion; after that each Mac decides.
         meeting.excludeFromSystemIndex = local.excludeFromSystemIndex ?? meeting.excludeFromSystemIndex
         if let previous = local.captureReport {
-            guard meeting.captureReport == nil || meeting.captureReport == previous else {
+            guard meeting.captureReport?.hasSameEvidence(as: previous) ?? true else {
                 throw StorageError.invalidSyncState("immutable capture evidence conflicts")
             }
             // A legacy peer cannot erase the originating capture authority.

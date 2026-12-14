@@ -255,8 +255,7 @@ public final class MeetingStore: Sendable {
     ) throws {
         try self.init(
             databaseURL: databaseURL,
-            ownsParentDirectory: databaseURL.standardizedFileURL
-                == Self.defaultDatabaseURL.standardizedFileURL,
+            ownsParentDirectory: Self.isDefaultDatabase(databaseURL),
             mode: mode,
             migrator: StorageSchema.migrator(),
             busyTimeout: Self.defaultBusyTimeout)

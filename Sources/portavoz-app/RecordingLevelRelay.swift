@@ -7,6 +7,7 @@ struct RecordingLevelSnapshot: Equatable, Sendable {
     var microphoneIsSpeaking = false
     var hasSystemSamples = false
     var systemAudioIsMissing = false
+    var suggestsGlobalCapture = false
     var systemAudioIsClipping = false
     var callEnd: CallEndDetector.State = .listening
 
@@ -104,6 +105,10 @@ struct MicrophoneSpeechGate {
 /// signal sample updates diagnostic state, while optional presentation retains
 /// only the newest complete snapshot and requests at most one scheduled drain.
 struct RecordingLevelBuffer {
+    /// Silence that suggests the per-app tap lost a call it was carrying.
+    static let lostCallSilence: TimeInterval = 60
+    private static let systemSilenceRMS: Float = 0.003
+
     private(set) var pendingValueCount = 0
     private(set) var isDeliveryScheduled = false
     private(set) var acceptsSubmissions = true
@@ -120,6 +125,8 @@ struct RecordingLevelBuffer {
     private var systemSinceMicrophone: TimeInterval = 0
     private var smoothedSystemRMS: Float = 0
     private var systemChunks = 0
+    private var systemWasHeard = false
+    private var systemSilence: TimeInterval = 0
     private var systemCeilingDetector = SustainedCeilingDetector()
     private var callEndDetector = CallEndDetector()
 
@@ -150,7 +157,16 @@ struct RecordingLevelBuffer {
                 smoothedSystemRMS * 0.98 + sample.rms * 0.02
             snapshot.hasSystemSamples = true
             snapshot.systemAudioIsMissing =
-                systemChunks > 500 && smoothedSystemRMS < 0.003
+                systemChunks > 500 && smoothedSystemRMS < Self.systemSilenceRMS
+            if smoothedSystemRMS >= Self.systemSilenceRMS {
+                systemWasHeard = true
+                systemSilence = 0
+            } else if sample.duration.isFinite, sample.duration > 0 {
+                systemSilence += sample.duration
+            }
+            // A pause in a call that was already heard is not a wrong tap.
+            snapshot.suggestsGlobalCapture = snapshot.systemAudioIsMissing
+                && (!systemWasHeard || systemSilence >= Self.lostCallSilence)
             snapshot.systemAudioIsClipping =
                 systemCeilingDetector.observe(
                     peak: sample.peak,
@@ -198,6 +214,8 @@ struct RecordingLevelBuffer {
         systemSinceMicrophone = 0
         smoothedSystemRMS = 0
         systemChunks = 0
+        systemWasHeard = false
+        systemSilence = 0
         systemCeilingDetector = SustainedCeilingDetector()
         callEndDetector = CallEndDetector()
     }
@@ -205,6 +223,13 @@ struct RecordingLevelBuffer {
     mutating func keepRecording() {
         callEndDetector.keepRecording()
         snapshot.callEnd = callEndDetector.state
+    }
+
+    mutating func resetSystemAudioMissing() {
+        systemChunks = 0
+        smoothedSystemRMS = 0
+        snapshot.systemAudioIsMissing = false
+        snapshot.suggestsGlobalCapture = false
     }
 }
 
@@ -261,6 +286,12 @@ final class RecordingLevelRelay: @unchecked Sendable {
     func keepRecording() {
         lock.lock()
         buffer.keepRecording()
+        lock.unlock()
+    }
+
+    func resetSystemAudioMissing() {
+        lock.lock()
+        buffer.resetSystemAudioMissing()
         lock.unlock()
     }
 
