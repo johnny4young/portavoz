@@ -31,6 +31,7 @@ extension MeetingStore {
             """)
         let entries = try Row.fetchAll(db, sql: """
             SELECT job.*, meeting.title AS meetingTitle,
+                   meeting.excludeFromSystemIndex AS meetingExcludedFromSystemIndex,
                    input.meetingID AS importMeetingID, input.jobID AS importJobID,
                    input.inputFingerprint AS importInputFingerprint,
                    input.payloadDigest AS importPayloadDigest, input.payload AS importPayload
@@ -46,7 +47,9 @@ extension MeetingStore {
                 inputFingerprint: row["importInputFingerprint"],
                 payloadDigest: row["importPayloadDigest"], payload: row["importPayload"])
             let canRetry = (try? input.decoded())?.canResume ?? false
-            return AudioImportQueueEntry(title: row["meetingTitle"], job: job, canRetry: canRetry)
+            return AudioImportQueueEntry(
+                title: row["meetingTitle"], job: job, canRetry: canRetry,
+                excludeFromSystemIndex: row["meetingExcludedFromSystemIndex"])
         }
         return AudioImportQueuePage(entries: entries, total: count?["total"] ?? 0,
                                     unfinished: count?["unfinished"] ?? 0, offset: offset)

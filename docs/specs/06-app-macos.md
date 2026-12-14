@@ -2078,7 +2078,11 @@ installs start at title and summary; an install that had already published its
 index keeps summary and transcript; an unknown stored value falls back to title
 and date. Changing it reindexes at once. **Exclude from Spotlight** in a
 meeting's More menu deletes its entity immediately and reindexes; a failed save
-shows an alert.
+shows an alert. Each row of the audio import queue has the same control
+(`import-queue-spotlight-<id>`), so picked and dropped files can be excluded
+before their transcript exists. The privacy receipt states what Spotlight and
+Siri see of that meeting. Commitment reminder notifications never carry meeting
+content, so the exclusion does not affect them.
 
 Meeting bodies are correction-fenced before they reach either backend (D329).
 StorageKit contributes accepted text only when no active text-affecting edit

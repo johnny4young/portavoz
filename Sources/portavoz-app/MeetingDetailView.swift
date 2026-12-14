@@ -320,7 +320,8 @@ private extension MeetingDetailView {
                 MeetingDetailActivityLine(values: MeetingDetailActivityValues(
                     privacyReceipt: detail.privacyReceipt,
                     skillReceipts: model.state.skillReceipts,
-                    presentation: presentation))
+                    presentation: presentation,
+                    excludeFromSystemIndex: detail.meeting.excludeFromSystemIndex))
             })
     }
 
