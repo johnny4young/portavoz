@@ -120,6 +120,15 @@ extension AppServices {
         guard !usesTemporaryMeetingStore else { return }
         VoiceAutoNamingPreference.latchIfUnset(existingVoiceGalleryExists: voiceGallery.exists)
     }
+
+    /// Reading the gallery deletes its expired voices. Without this, one could
+    /// outlive its date until a meeting or Settings happened to read it.
+    func purgeExpiredVoices() {
+        guard !usesTemporaryMeetingStore, voiceGallery.exists else { return }
+        Task.detached(priority: .utility) { [voiceGallery] in
+            _ = try? voiceGallery.voices()
+        }
+    }
 }
 
 private struct AppAudioInputListing: AudioInputListing {

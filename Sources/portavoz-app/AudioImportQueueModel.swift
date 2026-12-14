@@ -11,6 +11,7 @@ protocol AudioImportQueueClient: AnyObject {
     func nextAudioImportWake() async throws -> Date?
     func cancelAudioImport(_ id: MeetingID) async throws
     func retryAudioImport(_ id: MeetingID) async throws
+    func setMeetingExcludedFromSpotlight(_ excluded: Bool, meetingID: MeetingID) async throws
     func audioImportWorkFinished()
     /// One import settled; derived search can include it before the drain ends.
     func audioImportCompleted(_ id: MeetingID)
@@ -91,6 +92,14 @@ final class AudioImportQueueModel {
             try await client?.retryAudioImport(id)
             kick()
         } catch { self.error = AudioImportQueueError.storage.localizedDescription }
+    }
+
+    func setExcludedFromSpotlight(_ excluded: Bool, for id: MeetingID) async {
+        do {
+            try await client?.setMeetingExcludedFromSpotlight(excluded, meetingID: id)
+        } catch {
+            self.error = L10n.text("Could not change whether Spotlight sees this meeting. Try again.")
+        }
     }
 
     /// Joins native/model cleanup before another owner may start.

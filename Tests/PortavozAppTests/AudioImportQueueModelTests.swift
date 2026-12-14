@@ -67,6 +67,27 @@ final class AudioImportQueueModelTests: XCTestCase {
         await model.suspend()
     }
 
+    func testSpotlightExclusionReachesTheQueueAndAFailureStaysVisible() async throws {
+        let fixture = try ImportQueueFixture()
+        defer { fixture.remove() }
+        _ = try await fixture.admit()
+        let client = ImportQueueModelClient(fixture: fixture)
+        let model = AudioImportQueueModel(client: client)
+        model.showPage(0)
+        try await waitForState { model.page.total == 1 }
+        let id = try XCTUnwrap(model.page.entries.first?.id)
+
+        client.exclusionFails = true
+        await model.setExcludedFromSpotlight(true, for: id)
+        XCTAssertNotNil(model.error)
+        XCTAssertEqual(model.page.entries.first?.excludeFromSystemIndex, false)
+
+        client.exclusionFails = false
+        await model.setExcludedFromSpotlight(true, for: id)
+        try await waitForState { model.page.entries.first?.excludeFromSystemIndex == true }
+        await model.suspend()
+    }
+
     func testActualAdmissionDrainsTwoLanguagesAndKeepsOriginalBytes() async throws {
         let fixture = try ImportQueueFixture()
         defer { fixture.remove() }
@@ -315,6 +336,7 @@ private final class ImportQueueModelClient: AudioImportQueueClient {
     let processor: ImportQueueProcessor
     var onFinish: () -> Void
     var observationFailures = 0
+    var exclusionFails = false
     var workerStarts = 0
     var nextWake: (() async throws -> Date?)?
 
@@ -352,5 +374,9 @@ private final class ImportQueueModelClient: AudioImportQueueClient {
     }
     func cancelAudioImport(_ id: MeetingID) async throws { try await fixture.store.cancelAudioImport(for: id) }
     func retryAudioImport(_ id: MeetingID) async throws { try await fixture.store.retryAudioImport(for: id) }
+    func setMeetingExcludedFromSpotlight(_ excluded: Bool, meetingID: MeetingID) async throws {
+        if exclusionFails { throw QueueModelTestError.timeout }
+        try await fixture.store.setExcludeFromSystemIndex(excluded, for: meetingID)
+    }
     func audioImportWorkFinished() { onFinish() }
 }

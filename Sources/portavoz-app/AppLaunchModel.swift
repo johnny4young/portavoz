@@ -197,6 +197,7 @@ final class AppLaunchModel {
         guard !runsIsolatedBenchmark else { return }
 
         services.latchVoiceAutoNamingPreference()
+        services.purgeExpiredVoices()
         services.startResourcePressureMonitoring()
         services.startExternalDatabaseChangeMonitoring()
         Task(priority: .utility) { [modelStore = services.modelStore] in
