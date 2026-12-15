@@ -3188,7 +3188,7 @@ The fixture then freezes 24 scenarios: answer and abstention for every
 kind/language pair, plus bilingual cancel-before-evidence, timeout, offline,
 provider-down, corrupt-state, and relaunch outcomes.
 
-`scripts/apuntador_validation.py` binds the exact fixture digest to
+`scripts/apuntador_validation.mjs` binds the exact fixture digest to
 `docs/evidence/apuntador-validation-budget.json`. A runtime adapter must cover
 every scenario exactly once and may retain only adapter/build/host identity,
 stable claim/evidence identities, typed outcome, first-evidence/completion

@@ -178,9 +178,9 @@ test-ask-quality:
 ## content-free scorecard budgets, and every deterministic loopback web fault.
 ## No model, Internet connection, user meeting, or external account is used.
 test-apuntador-validation:
-	python3 -m unittest Tests.Tooling.test_apuntador_validation
+	node --test scripts/apuntador_validation.test.mjs
 	node --test scripts/apuntador_web_fixture.test.mjs
-	python3 scripts/apuntador_validation.py verify-public \
+	node scripts/apuntador_validation.mjs verify-public \
 		--fixture Fixtures/ApuntadorValidation/public-bilingual-v1.json \
 		--budget docs/evidence/apuntador-validation-budget.json
 	node scripts/apuntador_web_fixture.mjs verify-public \
@@ -252,24 +252,23 @@ live-assist-foundation-models:
 ## Validate the public bilingual commitment-candidate benchmark and its
 ## deterministic research control without loading a model or user data.
 test-commitment-quality:
-	python3 -m unittest Tests.Tooling.test_commitment_quality
-	python3 scripts/commitment_quality.py validate \
+	node --test scripts/commitment_quality.test.mjs
+	node scripts/commitment_quality.mjs validate \
 		--fixture Fixtures/CommitmentQuality/public-synthetic-v1.json
 
 ## Validate the query-first Meeting Memory Graph contract. This public synthetic
 ## corpus defines expected identities, exact evidence, and abstention before any
 ## product graph schema, database, model, or serving policy exists.
 test-meeting-memory-graph-quality:
-	python3 -m unittest Tests.Tooling.test_meeting_memory_graph_quality
-	python3 scripts/meeting_memory_graph_quality.py verify-public \
+	node --test scripts/meeting_memory_graph_quality.test.mjs
+	node scripts/meeting_memory_graph_quality.mjs verify-public \
 		--fixture Fixtures/MeetingMemoryGraph/public-synthetic-v1.json
 
 ## Validate the strict product-path graph timing fragment and receipt boundary
 ## without building or launching the Release benchmark app.
 test-meeting-memory-graph-query-receipt:
 	$(XCODE) swift test --filter MeetingMemoryGraphQueryRunProbeTests
-	python3 -m unittest \
-		Tests.Tooling.test_meeting_memory_graph_query_receipt
+	node --test scripts/meeting_memory_graph_query_receipt.test.mjs
 
 ## Build one clean isolated Release app and collect at least three content-free
 ## runs over the public disposable fixture. This emits evidence, not a baseline.
@@ -294,7 +293,7 @@ meeting-memory-graph-query-receipt:
 ## Emit the research-only deterministic control scorecard. It is a comparison
 ## anchor, not a product policy or an engine decision.
 commitment-quality-deterministic:
-	@python3 scripts/commitment_quality.py run \
+	@node scripts/commitment_quality.mjs run \
 		--fixture Fixtures/CommitmentQuality/public-synthetic-v1.json \
 		--adapter deterministic
 
@@ -306,7 +305,7 @@ PORTAVOZ_COMMITMENT_MODEL_DETAILS ?=
 commitment-quality-model:
 	@test -n "$(PORTAVOZ_COMMITMENT_MODEL)" || \
 		(echo "PORTAVOZ_COMMITMENT_MODEL is required" >&2; exit 64)
-	@python3 scripts/commitment_quality.py run \
+	@node scripts/commitment_quality.mjs run \
 		--fixture Fixtures/CommitmentQuality/public-synthetic-v1.json \
 		--adapter openai-compatible \
 		--endpoint "$(PORTAVOZ_COMMITMENT_MODEL_ENDPOINT)" \
@@ -322,7 +321,7 @@ commitment-quality-compare:
 		(echo "PORTAVOZ_COMMITMENT_LEFT is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_COMMITMENT_RIGHT)" || \
 		(echo "PORTAVOZ_COMMITMENT_RIGHT is required" >&2; exit 64)
-	@python3 scripts/commitment_quality.py compare \
+	@node scripts/commitment_quality.mjs compare \
 		--left "$(PORTAVOZ_COMMITMENT_LEFT)" \
 		--right "$(PORTAVOZ_COMMITMENT_RIGHT)"
 

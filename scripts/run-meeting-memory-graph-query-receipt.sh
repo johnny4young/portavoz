@@ -155,7 +155,7 @@ for ((run = 1; run <= RUNS; run++)); do
     fragment_arguments+=(--fragment "$fragment")
 done
 
-python3 scripts/meeting_memory_graph_query_receipt.py \
+node scripts/meeting_memory_graph_query_receipt.mjs \
     "${fragment_arguments[@]}" \
     --version "$VERSION" \
     --build "$BUILD" \
