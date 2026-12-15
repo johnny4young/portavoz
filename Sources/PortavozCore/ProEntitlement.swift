@@ -25,7 +25,7 @@ public enum ProEntitlementPolicy {
     /// The first licensed release went out on December 15, 2026; a library older than this predates Pro.
     public static let proFirstReleased = Date(timeIntervalSince1970: 1_797_292_800)
 
-    /// Someone whose library predates the first licensed release used Portavoz before Pro existed (D710).
+    /// Someone whose library predates the first licensed release used Portavoz before Pro existed (D712).
     public static func qualifiesAsEarlyUser(libraryCreatedAt: Date?) -> Bool {
         guard let libraryCreatedAt else { return false }
         return libraryCreatedAt < proFirstReleased
@@ -82,7 +82,7 @@ public enum ProPlanStatus: Equatable, Sendable {
     /// The Keychain has not been read yet, or could not be: access is allowed without spending taste.
     case unread
     case pro(LicenseActivationRecord, needsRevalidation: Bool)
-    /// Someone who used Portavoz before Pro has every Pro feature, with no license, until `until` (D710).
+    /// Someone who used Portavoz before Pro has every Pro feature, with no license, until `until` (D712).
     case earlyUserGrant(until: Date)
     case offlineGraceExpired(LicenseActivationRecord)
     /// This build was released after the key's year of updates ended: Free until the key is renewed.
@@ -139,7 +139,7 @@ public final class ProEntitlementService: @unchecked Sendable {
 
     /// `requiresLicense` is false for a build without license pins: every Pro feature is on (D9).
     /// `buildReleaseDate` decides whether an expired key still covers this build; unknown counts as now.
-    /// `isEarlyUser` grants Pro without a license until `ProEntitlementPolicy.earlyAdopterEnds` (D710).
+    /// `isEarlyUser` grants Pro without a license until `ProEntitlementPolicy.earlyAdopterEnds` (D712).
     public init(
         authority: any LicenseAuthority,
         activationStore: LicenseActivationStore,
@@ -192,10 +192,10 @@ public final class ProEntitlementService: @unchecked Sendable {
         return freeStatus()
     }
 
-    /// Until the cutoff an early user keeps Pro access even while a license needs attention (D710).
+    /// Until the cutoff an early user keeps Pro access even while a license needs attention (D712).
     public var earlyUserGrantIsActive: Bool { isEarlyUser && now() < ProEntitlementPolicy.earlyAdopterEnds }
 
-    /// The grant has run out; features it kept on are turned off once (D710).
+    /// The grant has run out; features it kept on are turned off once (D712).
     public var earlyUserGrantEnded: Bool { isEarlyUser && now() >= ProEntitlementPolicy.earlyAdopterEnds }
 
     /// Read-only check: whether the feature would be allowed now, without spending a taste slot.

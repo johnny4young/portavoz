@@ -2582,7 +2582,7 @@ carry explicit generated/confirmed state, revision, and freshness. The fixture's
 typed facts are evaluator oracle material only, not a product schema or an
 authority to create topics, decisions, people, commitments, or edges.
 
-`meeting_memory_graph_quality.py` generates and validates that corpus
+`meeting_memory_graph_quality.mjs` generates and validates that corpus
 deterministically, rejects drift and incomplete job/language coverage, and
 requires every abstention reason to agree with the source evidence itself. The
 corpus itself adds no product storage, provider, model, threshold, app
@@ -6160,7 +6160,7 @@ provenance, exact evidence and claim identities, abstentions, adversarial
 distractors, and 24 normal/cancellation/timeout/offline/provider-down/
 corruption/relaunch scenarios. Runtime adapters may emit only the companion
 content-free observation contract: stable identities, outcomes, timings, and
-late-publication counts. `scripts/apuntador_validation.py` rejects source-type
+late-publication counts. `scripts/apuntador_validation.mjs` rejects source-type
 or language widening and scores exact outcome, citation, claim, hard-negative,
 late-publication, and latency gates against the checksum-bound budget in
 `docs/evidence/apuntador-validation-budget.json`. Its scorecard explicitly

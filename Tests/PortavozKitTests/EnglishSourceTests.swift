@@ -161,14 +161,16 @@ final class EnglishSourceTests: XCTestCase {
             // Spanish fixture data. Comments and explanatory prose stay English.
             return line.trimmingCharacters(in: .whitespaces).hasPrefix("`")
         }
-        if relative == "scripts/meeting_memory_graph_quality.py" {
+        if relative == "scripts/meeting_memory_graph_quality.mjs" {
             // The canonical Meeting Memory Graph generator carries literal
             // Spanish question/evidence fixture data. Explanatory prose stays English.
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            return line.contains("\"questionSpanish\":")
-                || trimmed.hasPrefix("f\"")
+            return line.contains("questionSpanish:")
+                || line.contains(": `")
+                || trimmed.hasPrefix("`")
+                || trimmed.hasPrefix("'")
                 || trimmed.hasPrefix("\"")
-                || trimmed.hasPrefix("return f\"")
+                || trimmed.hasPrefix("return `")
         }
         if relative == "scripts/generate-live-question-training.mjs" {
             // The checked-in classifier corpus generator carries only quoted

@@ -72,7 +72,7 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 **Decision:** FREE never limits minutes/meetings/history (the user's local compute is free). PRO = one-time license (~US$69, $49 launch; non-consumable IAP on iOS): multi-device CloudKit sync, developer integrations (GitHub/Linear/Jira), RAG chat over history, MCP server, exportable clips, advanced Recipes, voice enrollment + automatic names, meeting-health. Paid upgrades only for major versions (MacWhisper model).
 **OSS strategy:** all code open source; PRO as an "honor-system key" — anyone who builds from source gets everything; anyone who downloads the signed binary pays.
 **Amended by D708:** a license includes 1 year of updates instead of paid major versions. Every version released by the key's expiry keeps Pro; a later version is Free until the key is renewed. A build without Polar pins, such as one built from source, unlocks every Pro feature. D707 lists what is gated today.
-**Amended by D710:** anyone who used Portavoz before Pro has every Pro feature free until March 15, 2027 ends everywhere.
+**Amended by D712:** anyone who used Portavoz before Pro has every Pro feature free until March 15, 2027 ends everywhere.
 **Rationale:** Fathom proved that unlimited free drives growth; Otter proved that stingy free kills it; MacWhisper (€59) and superwhisper ($249 lifetime) proved one-time payment in this exact category on Mac.
 
 ## D10 — Distribution
@@ -24688,7 +24688,7 @@ of the `ci_time_*.mjs` suite.
 
 ## D708 — One Pro check in the models, and a license that outlives its updates
 
-**Amended by D710:** a background check of a feature already on never spends taste.
+**Amended by D712:** a background check of a feature already on never spends taste.
 
 The Pro checks lived in individual buttons. Settings, onboarding, the assist
 panel, the command palette and a language-switch suggestion could all turn on a
@@ -24765,7 +24765,30 @@ Meeting Detail performance evidence is compared by value (parsed JSON), not by b
 Node generator's formatting (`12`, millisecond `generatedAt`) is canonical from now on, and
 the pinned digest of the tracked evidence changes only through a reviewed `snapshot`.
 
-## D710 — Early users keep Pro free until the Early Adopter offer ends
+## D710 — Migrate standalone quality and graph-query harnesses to Node.js (Wave 4A)
+
+**Context:** After Wave 3B (D709), four self-contained offline quality and
+graph-query harnesses (`commitment_quality.py`, `meeting_memory_graph_quality.py`,
+`meeting_memory_graph_query_receipt.py`, and `apuntador_validation.py`) remained
+on Python with zero reverse dependencies across other Python scripts.
+
+**Decision:** Migrate all four harnesses and their test suites to zero-dependency
+Node.js ESM (`scripts/commitment_quality.mjs`, `scripts/meeting_memory_graph_quality.mjs`,
+`scripts/meeting_memory_graph_query_receipt.mjs`, `scripts/apuntador_validation.mjs`
+and their `*.test.mjs` suites), reusing `scripts/strict_json.mjs` for duplicate-key
+rejection and canonical Unicode-code-point sorted JSON output. Update `Makefile`,
+`scripts/run-meeting-memory-graph-query-receipt.sh`, `Tests/PortavozKitTests`
+(`ArchitectureDependencyTests+MeetingMemoryGraph.swift`, `EnglishSourceTests.swift`),
+and `docs/` references. Move the four test suites and three `validate`/`verify-public`
+checks into `scripts/check-repository-hygiene.sh`, retiring 7 invocations from
+`scripts/check-legacy-tooling.sh` (53 → 46).
+
+**Consequences:** Commitment quality scoring, Meeting Memory Graph fixture generation
+and canonical verification, graph-query timing receipt assembly, and Apuntador 1.0
+scenario validation all run on `.nvmrc` Node LTS with byte-identical fixture/receipt
+parity and zero Python dependencies.
+
+## D712 — Early users keep Pro free until the Early Adopter offer ends
 
 Every Pro feature was free before the release that added licensing (D708), so
 an update would have taken features away from people already using them.

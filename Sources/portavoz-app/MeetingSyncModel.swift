@@ -91,7 +91,7 @@ final class MeetingSyncModel {
     func enforcePro() async {
         // Sync's own state is known only once it has started.
         guard hasLoadedState, let proAccess else { return }
-        // A background check never spends taste; it only pauses sync (D708, D710).
+        // A background check never spends taste; it only pauses sync (D708, D712).
         if proAccess.earlyUserGrantEndIsPending(for: .iCloudSync) {
             if status.isEnabled { await send(.pause) }
             // Settled only once sync is known to be paused, so a queued or failed pause is retried.

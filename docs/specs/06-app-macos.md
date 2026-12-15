@@ -3164,7 +3164,7 @@ through the same check:
   spend the day's slot when vault sync, the MCP live window or iCloud sync is
   turned on, and vault sync again on Sync now. Their `enforcePro()` and the
   automatic vault pass after a recording ask `allowsFeatureLeftOn(_:)`, which
-  only reads (D710): it runs after launch sync starts and through
+  only reads (D712): it runs after launch sync starts and through
   `onPlanChanged`, which fires once the license is first read and whenever Pro
   ends (revalidation, deactivation, or the early-user floor ending); a refusal
   turns the feature off or pauses sync.
@@ -3202,7 +3202,7 @@ comes from `ProPricing`: $49 with the struck $69 (`paywall-regular-price`) until
 `-require-pro-license` and seed `-seed-overdue-license` or `-seed-renewal-license`
 under the temporary store.
 
-**Early-user grant (D710).** `ProEntitlementModel.live` asks `EarlyUserGrantRecord`
+**Early-user grant (D712).** `ProEntitlementModel.live` asks `EarlyUserGrantRecord`
 once per Mac: a meeting library whose file was created before
 `ProEntitlementPolicy.proFirstReleased` (2026-12-15T00:00:00Z,
 `qualifiesAsEarlyUser`) is an early user, and the answer is stored in `portavoz.proEarlyUserGranted`, so

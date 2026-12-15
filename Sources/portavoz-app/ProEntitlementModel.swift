@@ -137,7 +137,7 @@ final class EarlyUserGrantRecord {
 }
 
 extension AppStorageIsolationPolicy {
-    /// When the meeting library file was first created; the early-user grant compares it with the build (D710).
+    /// When the meeting library file was first created; the early-user grant compares it with the build (D712).
     var libraryCreatedAt: Date? {
         try? FileManager.default.attributesOfItem(atPath: meetingStoreURL.path)[.creationDate] as? Date
     }
@@ -151,10 +151,10 @@ protocol ProAccessGate: AnyObject {
     /// Read-only check for a preference turned on outside a meeting; shows the paywall when refused.
     func checkChoice(of feature: ProFeature) -> Bool
     /// Background check of a feature already on, at launch, after a recording or on a plan change.
-    /// Never spends taste; the caller turns the feature off when it is refused (D708, D710).
+    /// Never spends taste; the caller turns the feature off when it is refused (D708, D712).
     func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool
     /// True after the early-user grant ends until the surface is settled, so what it kept on is
-    /// turned off without spending taste. Ask only once the surface's own state is known (D710).
+    /// turned off without spending taste. Ask only once the surface's own state is known (D712).
     func earlyUserGrantEndIsPending(for surface: ProLeftOnSurface) -> Bool
     /// Records that the surface is confirmed off, or turned on again by the user, after the grant ended.
     func settleEarlyUserGrantEnd(for surface: ProLeftOnSurface)

@@ -248,7 +248,7 @@ commitments and nine each are suggestions, hypotheticals, status reports, and
 questions. Every case carries transcript turns, one generated `ActionItem`
 observation, and labeled candidate, owner, deadline, and evidence truth.
 
-`scripts/commitment_quality.py` validates that fixture and scores either a
+`scripts/commitment_quality.mjs` validates that fixture and scores either a
 transparent deterministic research control or one explicitly loopback OpenAI-
 compatible model. It admits a predicted candidate only when its evidence IDs
 are nonempty and belong to both the transcript and generated action item. It
@@ -310,7 +310,7 @@ product `Topic`, `Decision`, or graph-edge schema. Each abstention case has one
 job-specific reason and an isolated source set whose visible text agrees that
 the necessary confirmed truth is absent.
 
-`scripts/meeting_memory_graph_quality.py` owns deterministic generation,
+`scripts/meeting_memory_graph_quality.mjs` owns deterministic generation,
 validation, and canonical verification. It selects no embedding, language
 model, ranker, threshold, provider, graph engine, or serving behavior. No user
 library, model asset, network service, ApplicationKit composition, or product

@@ -174,13 +174,6 @@ python3 -m unittest Tests.Tooling.test_app_payload_permissions
 python3 -m unittest Tests.Tooling.test_release_symbols
 python3 -m unittest Tests.Tooling.test_ui_bundle_metadata
 python3 -m unittest Tests.Tooling.test_ui_copy_policy
-python3 -m unittest Tests.Tooling.test_commitment_quality
-python3 scripts/commitment_quality.py validate \
-  --fixture Fixtures/CommitmentQuality/public-synthetic-v1.json
-python3 -m unittest Tests.Tooling.test_meeting_memory_graph_quality
-python3 -m unittest Tests.Tooling.test_meeting_memory_graph_query_receipt
-python3 scripts/meeting_memory_graph_quality.py verify-public \
-  --fixture Fixtures/MeetingMemoryGraph/public-synthetic-v1.json
 python3 -m unittest Tests.Tooling.test_commitment_link_quality
 python3 -m unittest Tests.Tooling.test_commitment_link_policy_review
 python3 scripts/commitment_link_quality.py validate \
@@ -202,12 +195,8 @@ python3 scripts/ask_quality.py verify-public \
   --fixture Fixtures/AskQuality/public-synthetic-v1.json
 python3 scripts/ask_quality.py verify-public \
   --fixture Fixtures/AskQuality/public-synthetic-v2.json
-python3 -m unittest Tests.Tooling.test_apuntador_validation
 python3 -m unittest Tests.Tooling.test_live_assist_validation
 python3 -m unittest Tests.Tooling.test_run_swift_tests
-python3 scripts/apuntador_validation.py verify-public \
-  --fixture Fixtures/ApuntadorValidation/public-bilingual-v1.json \
-  --budget docs/evidence/apuntador-validation-budget.json
 python3 scripts/live_assist_validation.py verify-public \
   --fixture Fixtures/LiveAssistValidation/public-bilingual-v1.json \
   --budget docs/evidence/live-assist-validation-budget.json

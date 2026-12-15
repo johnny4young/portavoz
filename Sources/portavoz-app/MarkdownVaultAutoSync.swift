@@ -92,7 +92,7 @@ final class MarkdownVaultAutoSyncModel {
         if !mayStayOn() { isEnabled = false }
     }
 
-    /// A background check never spends taste; it only turns sync off (D708, D710).
+    /// A background check never spends taste; it only turns sync off (D708, D712).
     private func mayStayOn() -> Bool {
         guard let proAccess else { return true }
         if proAccess.earlyUserGrantEndIsPending(for: .vaultSync) {

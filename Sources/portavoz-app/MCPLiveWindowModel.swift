@@ -71,7 +71,7 @@ final class MCPLiveWindowModel {
     func enforcePro() async {
         let known = await refresh()
         guard known, let proAccess else { return }
-        // A background check never spends taste; it only turns the window off (D708, D710).
+        // A background check never spends taste; it only turns the window off (D708, D712).
         if proAccess.earlyUserGrantEndIsPending(for: .mcpLiveWindow) {
             if isEnabled { await setEnabled(false) }
             // Settled only once the window is known to be off, so a failed write is retried.

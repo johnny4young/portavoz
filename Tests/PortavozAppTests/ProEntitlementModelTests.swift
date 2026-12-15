@@ -399,7 +399,7 @@ final class ProEntitlementModelTests: XCTestCase {
         XCTAssertNil(controller.translationTarget)
     }
 
-    // MARK: - Early-user grant (D710)
+    // MARK: - Early-user grant (D712)
 
     private static let releaseDate = ProEntitlementPolicy.proFirstReleased
     private static let beforeCutoff: @Sendable () -> Date = { releaseDate.addingTimeInterval(3600) }
