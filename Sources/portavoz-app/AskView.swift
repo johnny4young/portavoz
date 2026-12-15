@@ -21,7 +21,6 @@ struct AskView: View {
     private static let compactRowsWidth: CGFloat = 640
 
     let model: AskModel
-    var proEntitlement: ProEntitlementModel?
     let onOpenCitation: (AskCitation) -> Void
     let onOpenNoteCitation: (AskNoteCitation) -> Void
     let onOpenCommitments: ([CommitmentID]) -> Void
@@ -120,14 +119,7 @@ struct AskView: View {
             ],
             selection: Binding(
                 get: { model.state.surface },
-                set: { surface in
-                    if surface != .conversation {
-                        guard proEntitlement?.requestAccess(to: .crossMeetingAsk) ?? true else {
-                            return
-                        }
-                    }
-                    model.selectSurface(surface)
-                }))
+                set: { model.selectSurface($0) }))
         .fixedSize()
         .padding(.trailing, HomeToolbarLayout.trailingInset)
         .accessibilityLabel(L10n.text("Ask view"))
@@ -455,9 +447,7 @@ extension AskView {
     }
 
     private func submitQuestion() {
-        model.submit { meetingID in
-            proEntitlement?.requestAccess(to: .crossMeetingAsk, meetingID: meetingID) ?? true
-        }
+        model.submit()
     }
 
     private func sourceChip(

@@ -278,6 +278,11 @@ public struct PolarValidator: LicenseAuthority, Sendable {
             return interpretValidationSuccess(data: data, record: record, configuration: configuration)
         }
         if statusCode == 404, isResourceNotFound(data) {
+            // Polar answers an expired key with the same 404 as a revoked one; only the detail differs.
+            if errorSummary(from: data) == Self.expiredKeyDetail {
+                let timestamp = now()
+                return .expired(record.validated(at: timestamp, expiresAt: record.expiresAt ?? timestamp))
+            }
             return .revoked(reason: "not_found")
         }
         return .transientFailure(reason: "http_\(statusCode)")
@@ -311,7 +316,7 @@ public struct PolarValidator: LicenseAuthority, Sendable {
         let timestamp = now()
         let expiresAt = parseISO8601(expiresAtRaw)
         if let expiresAt, expiresAt <= timestamp {
-            return .revoked(reason: "expired")
+            return .expired(record.validated(at: timestamp, expiresAt: expiresAt))
         }
         return .valid(record.validated(at: timestamp, expiresAt: expiresAt))
     }
@@ -372,6 +377,8 @@ public struct PolarValidator: LicenseAuthority, Sendable {
     }
 
     /// Polar's own answer for a missing, revoked or expired key. Proxies and unknown routes send other 404 bodies.
+    static let expiredKeyDetail = "License key has expired."
+
     private func isResourceNotFound(_ data: Data) -> Bool {
         let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         return object?["error"] as? String == "ResourceNotFound"

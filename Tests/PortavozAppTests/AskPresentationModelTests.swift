@@ -62,28 +62,59 @@ final class AskPresentationModelTests: XCTestCase {
         XCTAssertTrue(model.state.exchanges.isEmpty)
     }
 
-    func testOnlyAQuestionThatCanBeSentAsksForAccess() async throws {
+    func testOnlyAskAcrossTheLibraryIsPro() async throws {
+        let fixture = AskPresentationFixture()
         let client = ControlledAskModelClient()
+        let meeting = AskSourceMeetingOption(
+            id: fixture.meetingID,
+            title: "Test meeting",
+            startedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        client.sourceMeetings = [meeting]
+        let gate = RecordingProAccessGate()
         let model = AskModel(client: client)
-        var requests: [MeetingID?] = []
-        let allow = { (meetingID: MeetingID?) in requests.append(meetingID); return true }
+        model.proAccess = gate
 
-        model.submit(ifAllowed: allow)
+        model.submit()
         model.updateDraft("   ")
-        model.submit(ifAllowed: allow)
+        model.submit()
         model.updateDraft("question")
         model.selectSourceMode(.meeting)
-        model.submit(ifAllowed: allow)
-        model.selectSourceMode(.web)
-        model.submit(ifAllowed: allow)
-        XCTAssertTrue(requests.isEmpty)
-
-        model.selectSourceMode(.library)
-        model.submit { _ in false }
-        XCTAssertTrue(client.answerRequests.isEmpty)
-        model.submit(ifAllowed: allow)
-        XCTAssertEqual(requests, [nil])
+        try await waitUntil { model.state.sourceCatalogState == .loaded }
+        model.selectSourceMeeting(meeting.id)
+        model.submit()
         try await waitUntil { client.answerRequests == ["question"] }
+        XCTAssertTrue(gate.requests.isEmpty, "one meeting stays free")
+
+        client.completeAnswer(
+            "question",
+            with: AskMeetingAnswer(question: "question", generatedText: "ok", citations: [fixture.citation]))
+        try await waitUntil { model.state.exchanges.count == 1 }
+        model.selectSourceMode(.library)
+        model.updateDraft("library")
+        gate.allows = false
+        model.submit()
+        XCTAssertEqual(client.answerRequests, ["question"])
+        XCTAssertEqual(gate.requests, [.init(feature: .crossMeetingAsk, meetingID: nil, spends: true)])
+
+        gate.allows = true
+        model.submit()
+        try await waitUntil { client.answerRequests == ["question", "library"] }
+    }
+
+    func testMemorySurfacesReadEveryMeetingSoTheyArePro() async {
+        let gate = RecordingProAccessGate()
+        gate.allows = false
+        let model = AskModel(client: ControlledAskModelClient(), memoryClient: ControlledAskMemoryModelClient())
+        model.proAccess = gate
+
+        model.selectSurface(.personCommitments)
+        model.selectSurface(.topicDecisions)
+        XCTAssertEqual(model.state.surface, .conversation)
+        XCTAssertEqual(gate.requests.map(\.feature), [.crossMeetingAsk, .crossMeetingAsk])
+
+        gate.allows = true
+        model.selectSurface(.personCommitments)
+        XCTAssertEqual(model.state.surface, .personCommitments)
     }
 
     func testMeetingSourceRequiresAnExactBoundedSelection() async throws {
@@ -1292,6 +1323,22 @@ final class AskPresentationModelTests: XCTestCase {
             if case .facts = model.state.outcome { return true }
             return false
         }
+    }
+
+    func testThePaletteAsksForProBeforeAskingTheLibrary() async throws {
+        let client = ControlledAskModelClient()
+        let gate = RecordingProAccessGate()
+        gate.allows = false
+        let model = CommandPaletteModel(client: client, proAccess: gate)
+        model.updateQuery("viernes")
+
+        model.submit()
+        XCTAssertFalse(model.state.isAnswering)
+        XCTAssertEqual(gate.requests, [.init(feature: .crossMeetingAsk, meetingID: nil, spends: true)])
+
+        gate.allows = true
+        model.submit()
+        try await waitUntil { client.answerRequests == ["viernes"] }
     }
 
     func testPaletteResetPreventsClosedGenerationFromPublishingIntoReopen() async throws {

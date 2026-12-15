@@ -22,6 +22,9 @@ final class AskModel {
     private var generation = 0
     private var sourceLoadGeneration = 0
 
+    /// Asks across the library and the memory surfaces read every meeting, so they are Pro.
+    weak var proAccess: (any ProAccessGate)?
+
     init(
         client: any AskModelClient,
         memoryClient: (any AskMemoryModelClient)? = nil,
@@ -52,12 +55,14 @@ final class AskModel {
             memory?.cancelPendingWork()
             topicMemory?.cancelPendingWork()
         case .personCommitments:
-            guard let memory else { return }
+            guard let memory,
+                  proAccess?.checkAccess(to: .crossMeetingAsk, meetingID: nil) ?? true else { return }
             cancelPendingAnswer()
             topicMemory?.cancelPendingWork()
             memory.activate()
         case .topicDecisions:
-            guard let topicMemory else { return }
+            guard let topicMemory,
+                  proAccess?.checkAccess(to: .crossMeetingAsk, meetingID: nil) ?? true else { return }
             cancelPendingAnswer()
             memory?.cancelPendingWork()
             topicMemory.activate()
@@ -129,13 +134,6 @@ final class AskModel {
         return resolvedSource().flatMap(exchangeSource(for:)) != nil
     }
 
-    func submit(ifAllowed requestAccess: (MeetingID?) -> Bool) {
-        guard canSubmit,
-              requestAccess(state.sourceMode == .meeting ? state.selectedSourceMeetingID : nil)
-        else { return }
-        submit()
-    }
-
     func submit() {
         let question = state.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }
@@ -150,6 +148,10 @@ final class AskModel {
         guard let source = resolvedSource(),
               let exchangeSource = exchangeSource(for: source)
         else { return }
+        // Only Ask across the whole library is Pro; one meeting, notes and the web stay free.
+        if case .library = exchangeSource {
+            guard proAccess?.checkAccess(to: .crossMeetingAsk, meetingID: nil) ?? true else { return }
+        }
         let (requestGeneration, asked) = beginRequest(
             question: question,
             source: exchangeSource)

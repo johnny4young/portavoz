@@ -18,13 +18,23 @@ struct SettingsProSection: View {
                 if !model.isPro {
                     tasteMeter
                     HStack(spacing: 10) {
-                        Button {
-                            openCheckout()
-                        } label: {
-                            Label("Buy Portavoz Pro", systemImage: "cart")
+                        if model.needsRenewal {
+                            Button {
+                                openCheckout()
+                            } label: {
+                                Label("Renew Portavoz Pro", systemImage: PVSymbol.retry)
+                            }
+                            .buttonStyle(.pvPrimary)
+                            .accessibilityIdentifier("settings-pro-renew")
+                        } else {
+                            Button {
+                                openCheckout()
+                            } label: {
+                                Label("Buy Portavoz Pro", systemImage: "cart")
+                            }
+                            .buttonStyle(.pvPrimary)
+                            .accessibilityIdentifier("settings-pro-buy")
                         }
-                        .buttonStyle(.pvPrimary)
-                        .accessibilityIdentifier("settings-pro-buy")
 
                         Button("Compare Free & Pro…") {
                             model.openPaywall(for: nil, host: .settings)
@@ -38,7 +48,9 @@ struct SettingsProSection: View {
 
             if let record = model.status.activationRecord {
                 activeLicenseSection(record)
-            } else {
+                // A renewed key reuses this Mac's activation.
+                if model.needsRenewal { activateKeySection }
+            } else if model.status != .unlockedBuild {
                 activateKeySection
             }
         }
@@ -90,7 +102,7 @@ struct SettingsProSection: View {
 
     @ViewBuilder
     private var tasteMeter: some View {
-        if case .free(let used, let limit) = model.status, limit > 0 {
+        if let (used, limit) = tasteUsage, limit > 0 {
             HStack(spacing: 6) {
                 ForEach(0..<limit, id: \.self) { index in
                     Capsule()
@@ -100,6 +112,13 @@ struct SettingsProSection: View {
             }
             .accessibilityHidden(true)
             .padding(.vertical, 2)
+        }
+    }
+
+    private var tasteUsage: (Int, Int)? {
+        switch model.status {
+        case .free(let used, let limit), .renewalRequired(_, let used, let limit): (used, limit)
+        case .unlockedBuild, .pro, .offlineGraceExpired: nil
         }
     }
 
@@ -139,6 +158,13 @@ struct SettingsProSection: View {
                 Text(verbatim: record.maskedLicenseKey)
                     .font(.body.monospaced())
                     .foregroundStyle(.ink3)
+            }
+            if let coveredUntil = record.expiresAt {
+                LabeledContent("Updates included until") {
+                    Text(coveredUntil, format: .dateTime.month(.abbreviated).day().year())
+                        .foregroundStyle(.ink3)
+                        .accessibilityIdentifier("settings-pro-updates-until")
+                }
             }
             LabeledContent("Last verified") {
                 Text(record.lastValidatedAt, format: .dateTime.month(.abbreviated).day().year())
@@ -185,9 +211,9 @@ struct SettingsProSection: View {
 
     private var statusIndicator: PVStatus {
         switch model.status {
-        case .pro:
+        case .pro, .unlockedBuild:
             .success
-        case .offlineGraceExpired:
+        case .offlineGraceExpired, .renewalRequired:
             .warning
         case .free:
             PVStatus(tone: .quiet, symbol: "star.circle")
@@ -196,9 +222,22 @@ struct SettingsProSection: View {
 
     private var statusDetail: String {
         switch model.status {
-        case .pro:
-            // swiftlint:disable:next line_length
-            L10n.text("Perpetual license · 1 year of included updates · Revalidates every 7 days with 30-day offline grace.")
+        case .unlockedBuild:
+            L10n.text("This copy was built without license checks, so every Pro feature is on.")
+        case .pro(let record, _):
+            if let coveredUntil = record.expiresAt {
+                L10n.format(
+                    "Perpetual license · Updates included until %@ · Versions released by then keep Pro.",
+                    coveredUntil.formatted(date: .long, time: .omitted))
+            } else {
+                // swiftlint:disable:next line_length
+                L10n.text("Perpetual license · 1 year of included updates · Revalidates every 7 days with 30-day offline grace.")
+            }
+        case .renewalRequired(let record, _, _):
+            L10n.format(
+                // swiftlint:disable:next line_length
+                "Your updates ended on %@ and this version came out later. Renew to use Pro here; earlier versions keep it.",
+                (record.expiresAt ?? .now).formatted(date: .long, time: .omitted))
         case .offlineGraceExpired:
             L10n.text("Connect to the internet and verify this Mac to resume Pro features.")
         case .free:

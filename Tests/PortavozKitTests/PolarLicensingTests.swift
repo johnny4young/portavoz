@@ -289,6 +289,36 @@ final class PolarLicensingTests: XCTestCase {
         }
     }
 
+    /// Polar's validate answers an expired key with this exact 404 (server/polar/license_key/service.py).
+    func testValidateReportsAnExpiredKeyInsteadOfRevokingIt() async {
+        let fixedNow = Date(timeIntervalSince1970: 1_750_000_000)
+        let expiry = fixedNow.addingTimeInterval(-60)
+        let expired404 = #"{"error":"ResourceNotFound","detail":"License key has expired."}"#
+        let expired200 = """
+        {
+          "organization_id": "\(Self.orgID)",
+          "benefit_id": "\(Self.benefitID)",
+          "status": "granted",
+          "expires_at": "2025-06-15T14:12:20Z"
+        }
+        """
+        let transport = StubLicenseHTTPTransport(responses: [
+            .success((Data(expired404.utf8), httpResponse(statusCode: 404))),
+            .success((Data(expired404.utf8), httpResponse(statusCode: 404))),
+            .success((Data(expired200.utf8), httpResponse(statusCode: 200))),
+        ])
+        let validator = PolarValidator(configuration: makeConfig(), transport: transport, now: { fixedNow })
+
+        let known = await validator.validate(record: makeRecord(expiresAt: expiry))
+        XCTAssertEqual(known, .expired(makeRecord(expiresAt: expiry).validated(at: fixedNow, expiresAt: expiry)))
+        let unknown = await validator.validate(record: makeRecord())
+        XCTAssertEqual(unknown, .expired(makeRecord().validated(at: fixedNow, expiresAt: fixedNow)))
+        let past = await validator.validate(record: makeRecord())
+        XCTAssertEqual(
+            past,
+            .expired(makeRecord().validated(at: fixedNow, expiresAt: Date(timeIntervalSince1970: 1_749_996_740))))
+    }
+
     func testValidateRevokesOnlyOnConclusiveStructuredResponses() async {
         let structured404 = #"{"error":"ResourceNotFound","detail":"License key not found"}"#
         let revoked200 = """

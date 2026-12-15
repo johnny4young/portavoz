@@ -3,8 +3,8 @@ import PortavozCore
 import SwiftUI
 
 /// Native upgrade & key activation sheet for Portavoz Pro.
-/// Presents the Early Adopter price ($49 vs $69 regular through March 15, 2027),
-/// perpetual license terms, Polar checkout button, and direct key activation.
+/// Presents the price (the Early Adopter offer only until it ends), perpetual license terms,
+/// the Polar checkout button, and direct key activation.
 struct ProPaywallSheet: View {
     let model: ProEntitlementModel
     let feature: ProFeature?
@@ -30,6 +30,8 @@ struct ProPaywallSheet: View {
             Divider()
             if model.status.activationRecord == nil {
                 activationArea
+            } else if model.needsRenewal {
+                renewalArea
             } else {
                 verificationArea
             }
@@ -77,25 +79,34 @@ struct ProPaywallSheet: View {
         }
     }
 
+    private var isEarlyAdopter: Bool { ProPricing.isEarlyAdopter(at: .now) }
+
     private var pricingCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(verbatim: "$49")
+                Text(verbatim: ProPricing.currentPrice(at: .now))
                     .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(PVDesign.ink)
-                Text(verbatim: "$69")
-                    .font(.title3.monospacedDigit())
-                    .strikethrough()
-                    .foregroundStyle(PVDesign.ink3)
-                Text("Early Adopter")
-                    .foregroundStyle(PVDesign.youInk)
-                    .pvPill(PVDesign.youBg)
+                    .accessibilityIdentifier("paywall-price")
+                if isEarlyAdopter {
+                    Text(verbatim: ProPricing.regularPrice)
+                        .font(.title3.monospacedDigit())
+                        .strikethrough()
+                        .foregroundStyle(PVDesign.ink3)
+                        .accessibilityLabel(L10n.format("Regular price %@", ProPricing.regularPrice))
+                        .accessibilityIdentifier("paywall-regular-price")
+                    Text("Early Adopter")
+                        .foregroundStyle(PVDesign.youInk)
+                        .pvPill(PVDesign.youBg)
+                }
                 Spacer(minLength: 0)
             }
             Text("Perpetual license + 1 year of included updates")
                 .font(.callout.weight(.medium))
                 .foregroundStyle(PVDesign.ink)
-            Text("Early Adopter price through March 15, 2027 · Optional renewal after 12 months")
+            Text(isEarlyAdopter
+                ? L10n.text("Early Adopter price through March 15, 2027 · Optional renewal after 12 months")
+                : L10n.text("Optional renewal after 12 months"))
                 .font(.caption)
                 .foregroundStyle(PVDesign.ink3)
         }
@@ -126,7 +137,11 @@ struct ProPaywallSheet: View {
             Button {
                 NSWorkspace.shared.open(model.checkoutURL)
             } label: {
-                Label("Buy Portavoz Pro — $49", systemImage: "arrow.up.right")
+                Label(
+                    L10n.format(
+                        model.needsRenewal ? "Renew Portavoz Pro — %@" : "Buy Portavoz Pro — %@",
+                        ProPricing.currentPrice(at: .now)),
+                    systemImage: "arrow.up.right")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.pvPrimary)
@@ -160,6 +175,22 @@ struct ProPaywallSheet: View {
             }
 
             errorText
+        }
+    }
+
+    /// The key's updates ended before this version came out; a renewed key reuses this Mac's seat.
+    private var renewalArea: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let coveredUntil = model.updatesCoveredUntil {
+                Text(L10n.format(
+                    "Your updates ended on %@ and this version came out later. Renew to use Pro here.",
+                    coveredUntil.formatted(date: .long, time: .omitted)))
+                    .font(.callout)
+                    .foregroundStyle(PVDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("paywall-renewal-notice")
+            }
+            activationArea
         }
     }
 

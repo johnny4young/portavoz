@@ -30,8 +30,12 @@ final class CommandPaletteModel {
     private var answerTask: Task<Void, Never>?
     private var generation = 0
 
-    init(client: any AskModelClient) {
+    /// The palette always asks the whole library, which is Pro.
+    private weak var proAccess: (any ProAccessGate)?
+
+    init(client: any AskModelClient, proAccess: (any ProAccessGate)? = nil) {
         self.client = client
+        self.proAccess = proAccess
     }
 
     func reset() {
@@ -71,7 +75,8 @@ final class CommandPaletteModel {
 
     func submit() {
         let question = state.query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty, !state.isAnswering else { return }
+        guard !question.isEmpty, !state.isAnswering,
+              proAccess?.checkAccess(to: .crossMeetingAsk, meetingID: nil) ?? true else { return }
         generation += 1
         let requestGeneration = generation
         searchTask?.cancel()

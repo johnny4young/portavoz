@@ -201,14 +201,117 @@ final class ProEntitlementModelTests: XCTestCase {
             let model = ProEntitlementModel.live(
                 secrets: VolatileSecretStore(),
                 defaults: isolated.defaults,
-                usesTemporaryStore: usesTemporaryStore)
+                usesTemporaryStore: usesTemporaryStore,
+                info: [
+                    PolarLicenseConfiguration.organizationIDKey: "11111111-2222-4333-8444-555555555555",
+                    PolarLicenseConfiguration.benefitIDKey: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+                ])
             await model.revalidate()
+            XCTAssertFalse(model.isPro)
 
             XCTAssertTrue(model.requestAccess(to: .liveTranslation, meetingID: MeetingID()))
 
             let spent = isolated.defaults.stringArray(forKey: UserDefaultsProTasteStore.storageKey)
             XCTAssertEqual(spent?.count ?? 0, usesTemporaryStore ? 0 : 1)
         }
+    }
+
+    @MainActor
+    func testABuildWithoutLicensePinsNeverShowsThePaywall() async {
+        let isolated = makeIsolatedDefaults()
+        let model = ProEntitlementModel(service: ProEntitlementService(
+            authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+            activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+            tasteStore: UserDefaultsProTasteStore(defaults: isolated.defaults),
+            requiresLicense: false))
+
+        XCTAssertTrue(model.isPro)
+        XCTAssertEqual(model.planSummaryText, "Pro · Built from source")
+        XCTAssertTrue(model.checkAccess(to: .liveTranslation, meetingID: MeetingID()))
+        XCTAssertTrue(model.checkChoice(of: .liveApuntador))
+        XCTAssertNil(model.paywallRequest)
+        XCTAssertNil(isolated.defaults.stringArray(forKey: UserDefaultsProTasteStore.storageKey))
+    }
+
+    @MainActor
+    func testAPreferenceTurnedOnOutsideAMeetingDoesNotSpendTaste() async {
+        let isolated = makeIsolatedDefaults()
+        let service = ProEntitlementService(
+            authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+            activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+            tasteStore: UserDefaultsProTasteStore(defaults: isolated.defaults),
+            tasteLimit: 1)
+        let model = ProEntitlementModel(service: service)
+        await model.revalidate()
+
+        XCTAssertTrue(model.checkChoice(of: .liveApuntador, host: .settings))
+        XCTAssertNil(isolated.defaults.stringArray(forKey: UserDefaultsProTasteStore.storageKey))
+        XCTAssertTrue(model.checkAccess(to: .liveApuntador, meetingID: MeetingID()))
+        XCTAssertFalse(model.checkChoice(of: .liveApuntador, host: .settings))
+        XCTAssertEqual(model.paywallRequest?.host, .settings)
+    }
+
+    @MainActor
+    func testOnlyABuildWithLicensePinsAsksForALicense() async {
+        let isolated = makeIsolatedDefaults()
+        func make(_ temporary: Bool, _ arguments: [String]) -> ProEntitlementModel {
+            ProEntitlementModel.live(
+                secrets: VolatileSecretStore(), defaults: isolated.defaults,
+                usesTemporaryStore: temporary, arguments: arguments, info: [:])
+        }
+        XCTAssertEqual(make(false, []).status, .unlockedBuild)
+        XCTAssertEqual(make(false, ["-require-pro-license"]).status, .unlockedBuild)
+        XCTAssertNotEqual(make(true, ["-require-pro-license"]).status, .unlockedBuild)
+    }
+
+    @MainActor
+    func testTheEarlyAdopterPriceDisappearsWhenItEnds() async {
+        let cutoff = ProPricing.earlyAdopterEnds
+        XCTAssertEqual(ISO8601DateFormatter().string(from: cutoff), "2027-03-16T12:00:00Z")
+        XCTAssertEqual(ProPricing.currentPrice(at: cutoff.addingTimeInterval(-1)), "$49")
+        XCTAssertTrue(ProPricing.isEarlyAdopter(at: cutoff.addingTimeInterval(-1)))
+        XCTAssertEqual(ProPricing.currentPrice(at: cutoff), "$69")
+        XCTAssertFalse(ProPricing.isEarlyAdopter(at: cutoff))
+    }
+
+    @MainActor
+    func testTheBuildReleaseDateComesFromTheInfoPlist() async {
+        XCTAssertNil(ProEntitlementModel.buildReleaseDate(from: nil))
+        XCTAssertNil(ProEntitlementModel.buildReleaseDate(from: [ProEntitlementModel.buildReleaseDateKey: "2026-12-14"]))
+        XCTAssertEqual(
+            ProEntitlementModel.buildReleaseDate(from: [ProEntitlementModel.buildReleaseDateKey: "2026-12-14T00:00:00Z"]),
+            Date(timeIntervalSince1970: 1_797_206_400))
+    }
+
+    @MainActor
+    func testLiveProFeaturesAskTheSharedGateWhicheverControlTurnsThemOn() async {
+        let isolated = makeIsolatedDefaults()
+        let gate = RecordingProAccessGate()
+        gate.allows = false
+        let controller = RecordingController(defaults: isolated.defaults)
+        controller.proAccess = gate
+
+        controller.companionEnabled = true
+        controller.translationTarget = "en"
+        XCTAssertFalse(controller.companionEnabled)
+        XCTAssertNil(controller.translationTarget)
+        XCTAssertFalse(isolated.defaults.bool(forKey: "companionEnabled"))
+        XCTAssertEqual(gate.requests, [
+            .init(feature: .liveApuntador, meetingID: nil, spends: false),
+            .init(feature: .liveTranslation, meetingID: nil, spends: false)
+        ])
+
+        gate.allows = true
+        controller.companionEnabled = true
+        controller.translationTarget = "en"
+        XCTAssertTrue(controller.companionEnabled)
+        XCTAssertEqual(controller.translationTarget, "en")
+
+        // A meeting starting after the taste ran out turns both off again.
+        gate.allows = false
+        controller.enforceProFeaturesForNewMeeting()
+        XCTAssertFalse(controller.companionEnabled)
+        XCTAssertNil(controller.translationTarget)
     }
 
     private func makeRecord(lastValidatedAt: Date = Date()) -> LicenseActivationRecord {
@@ -220,5 +323,28 @@ final class ProEntitlementModelTests: XCTestCase {
             organizationID: "11111111-2222-4333-8444-555555555555",
             activatedAt: lastValidatedAt,
             lastValidatedAt: lastValidatedAt)
+    }
+}
+
+/// Records every entitlement question a model asks.
+@MainActor
+final class RecordingProAccessGate: ProAccessGate {
+    struct Request: Equatable {
+        let feature: ProFeature
+        let meetingID: MeetingID?
+        let spends: Bool
+    }
+
+    var allows = true
+    private(set) var requests: [Request] = []
+
+    func checkAccess(to feature: ProFeature, meetingID: MeetingID?) -> Bool {
+        requests.append(Request(feature: feature, meetingID: meetingID, spends: true))
+        return allows
+    }
+
+    func checkChoice(of feature: ProFeature) -> Bool {
+        requests.append(Request(feature: feature, meetingID: nil, spends: false))
+        return allows
     }
 }

@@ -400,7 +400,8 @@ final class AppServices {
             preparer: standingBriefPreparer,
             events: upcomingEventSource,
             captureState: resourceCaptureState)
-        palette = CommandPaletteController(model: CommandPaletteModel(client: askClient))
+        palette = CommandPaletteController(model: CommandPaletteModel(
+            client: askClient, proAccess: proEntitlement))
         meetingSync = Self.makeMeetingSyncModel(
             store: store, usesTemporaryStore: usesTemporaryStore,
             telemetry: workloadTelemetry, captureState: resourceCaptureState)
@@ -428,7 +429,7 @@ final class AppServices {
         installSelectedAskResolver(on: selectedAskAnswering)
         Task { @MainActor [weak self] in await self?.mcpLiveWindowModel.refresh() }
         scheduleInitialReadinessRefresh(arguments: arguments)
-        Task { [proEntitlement] in await proEntitlement.keepValidated() }
+        startProEntitlement()
     }
 
     private static func makeTranscriptionScheduler(

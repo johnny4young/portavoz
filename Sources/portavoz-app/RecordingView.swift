@@ -63,7 +63,6 @@ struct RecordingView: View {
                 // talking, then the captions above the assist area.
                 RecordingToolbar(
                     controller: controller,
-                    proEntitlement: services.proEntitlement,
                     onCompact: enterCompactMode)
                 RecordingStageHero(controller: controller, onStop: stop)
                 RecordingStatusStrip(notices: notices)

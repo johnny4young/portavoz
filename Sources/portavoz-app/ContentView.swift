@@ -116,7 +116,6 @@ struct ContentView: View {
                 case .ask:
                     AskView(
                         model: askModel,
-                        proEntitlement: services.proEntitlement,
                         onOpenCitation: { citation in
                             services.requestMeetingSeek(for: citation)
                             route = .meeting(citation.meetingID)

@@ -74,10 +74,32 @@ final class UserDefaultsInstanceLabelStore: @unchecked Sendable {
     }
 }
 
+/// The one entitlement check the models call before they run a Pro feature.
+@MainActor
+protocol ProAccessGate: AnyObject {
+    /// Spends the meeting's taste slot, or a slot of its own without a meeting; shows the paywall when refused.
+    func checkAccess(to feature: ProFeature, meetingID: MeetingID?) -> Bool
+    /// Read-only check for a preference turned on outside a meeting; shows the paywall when refused.
+    func checkChoice(of feature: ProFeature) -> Bool
+}
+
+/// The Early Adopter price ends on a date, so a build installed today must not keep advertising it.
+enum ProPricing {
+    static let regularPrice = "$69"
+    static let earlyAdopterPrice = "$49"
+    /// End of March 15, 2027 everywhere on Earth.
+    static let earlyAdopterEnds = Date(timeIntervalSince1970: 1_805_198_400)
+
+    static func isEarlyAdopter(at date: Date) -> Bool { date < earlyAdopterEnds }
+    static func currentPrice(at date: Date) -> String {
+        isEarlyAdopter(at: date) ? earlyAdopterPrice : regularPrice
+    }
+}
+
 /// Observable presentation owner for Portavoz Pro licensing and the 5-meeting Pro taste.
 @MainActor
 @Observable
-final class ProEntitlementModel {
+final class ProEntitlementModel: ProAccessGate {
     enum PaywallHost: Equatable, Sendable {
         case mainWindow
         case settings
@@ -111,10 +133,14 @@ final class ProEntitlementModel {
 
     var planSummaryText: String {
         switch status {
+        case .unlockedBuild:
+            L10n.text("Pro · Built from source")
         case .pro:
             L10n.text("Pro")
         case .offlineGraceExpired:
             L10n.text("Pro · Revalidation needed")
+        case .renewalRequired:
+            L10n.text("Free · Renew to use Pro in this version")
         case .free(let used, let limit):
             L10n.format(
                 "Free · %d of %d Pro taste meetings left",
@@ -131,8 +157,30 @@ final class ProEntitlementModel {
         }
     }
 
-    func canUse(_ feature: ProFeature, meetingID: MeetingID? = nil) -> Bool {
-        service.accessDecision(for: feature, meetingID: meetingID).isAllowed
+    /// Last day a new version is covered; versions released by then keep Pro after it.
+    var updatesCoveredUntil: Date? { status.activationRecord?.expiresAt }
+
+    var needsRenewal: Bool {
+        if case .renewalRequired = status { return true }
+        return false
+    }
+
+    func checkAccess(to feature: ProFeature, meetingID: MeetingID?) -> Bool {
+        requestAccess(to: feature, meetingID: meetingID)
+    }
+
+    func checkChoice(of feature: ProFeature) -> Bool {
+        checkChoice(of: feature, host: .mainWindow)
+    }
+
+    func checkChoice(of feature: ProFeature, host: PaywallHost) -> Bool {
+        let decision = service.accessDecision(for: feature)
+        status = service.currentStatus()
+        guard decision.isAllowed else {
+            openPaywall(for: feature, host: host)
+            return false
+        }
+        return true
     }
 
     /// Checks access for a Pro feature, consuming a meeting taste slot when Free.
@@ -208,13 +256,13 @@ final class ProEntitlementModel {
         }
         if outcome != nil { clearMessages() }
         switch outcome {
-        case .valid where force:
+        case .valid where force, .expired where force:
             infoMessage = L10n.text("License verified.")
         case .transientFailure where force:
             errorMessage = Self.localizedError(for: .networkUnavailable)
         case .revoked:
             errorMessage = Self.localizedError(for: .revokedOrExpired)
-        case .valid, .transientFailure, nil:
+        case .valid, .expired, .transientFailure, nil:
             break
         }
     }
@@ -263,7 +311,7 @@ final class ProEntitlementModel {
         case .automaticRecipes:
             L10n.text("Automatic & custom Recipes")
         case .developerIntegrations:
-            L10n.text("Developer integrations")
+            L10n.text("MCP live window & vault sync")
         case .crossMacSync:
             L10n.text("Cross-Mac iCloud sync")
         }
@@ -294,26 +342,55 @@ extension ProEntitlementModel {
         secrets: any SecretStoring,
         defaults: UserDefaults,
         usesTemporaryStore: Bool,
-        arguments: [String] = ProcessInfo.processInfo.arguments
+        arguments: [String] = ProcessInfo.processInfo.arguments,
+        info: [String: Any]? = Bundle.main.infoDictionary
     ) -> ProEntitlementModel {
-        let info = Bundle.main.infoDictionary
         let activationStore = LicenseActivationStore(secrets: secrets)
         if usesTemporaryStore, arguments.contains("-seed-overdue-license") {
             try? activationStore.save(overdueLicenseFixture)
         }
+        if usesTemporaryStore, arguments.contains("-seed-renewal-license") {
+            try? activationStore.save(renewalLicenseFixture)
+        }
         let labelStore = UserDefaultsInstanceLabelStore(defaults: defaults)
+        let configuration = PolarLicenseConfiguration.fromInfoDictionary(info)
         let service = ProEntitlementService(
             authority: PolarValidator(
-                configuration: PolarLicenseConfiguration.fromInfoDictionary(info),
+                configuration: configuration,
                 transport: URLSessionLicenseHTTPTransport()),
             activationStore: activationStore,
             // `defaults` is the user's real domain even in a disposable launch.
             tasteStore: usesTemporaryStore
                 ? InMemoryProTasteStore() : UserDefaultsProTasteStore(defaults: defaults),
-            instanceLabelProvider: { labelStore.currentLabel() })
+            instanceLabelProvider: { labelStore.currentLabel() },
+            // A disposable launch can stand in for a licensed build to exercise the paywall.
+            requiresLicense: configuration != nil
+                || (usesTemporaryStore && arguments.contains("-require-pro-license")),
+            buildReleaseDate: buildReleaseDate(from: info))
         return ProEntitlementModel(
             service: service,
             checkoutURL: PolarLicenseConfiguration.resolvedCheckoutURL(from: info))
+    }
+
+    static let buildReleaseDateKey = "PortavozBuildReleaseDate"
+
+    static func buildReleaseDate(from info: [String: Any]?) -> Date? {
+        guard let raw = info?[buildReleaseDateKey] as? String else { return nil }
+        return ISO8601DateFormatter().date(from: raw)
+    }
+
+    /// A key whose updates ended in 2001, so every build of this app is newer.
+    private static var renewalLicenseFixture: LicenseActivationRecord {
+        let ended = Date(timeIntervalSince1970: 978_307_200)
+        return LicenseActivationRecord(
+            licenseKey: "PORTAVOZ-UI-RENEW",
+            activationID: "ui-test-renew",
+            instanceLabel: AnonymousInstanceLabel.prefix + "0001",
+            benefitID: "",
+            organizationID: "",
+            activatedAt: ended.addingTimeInterval(-365 * 24 * 60 * 60),
+            lastValidatedAt: Date(),
+            expiresAt: ended)
     }
 
     private static var overdueLicenseFixture: LicenseActivationRecord {

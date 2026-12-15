@@ -57,50 +57,27 @@ public final class InMemoryProTasteStore: ProTasteStoring, @unchecked Sendable {
 
 /// Snapshot of the user's current plan and taste allowance.
 public enum ProPlanStatus: Equatable, Sendable {
+    /// A build without license pins, such as one built from source (D9).
+    case unlockedBuild
     case pro(LicenseActivationRecord, needsRevalidation: Bool)
     case offlineGraceExpired(LicenseActivationRecord)
+    /// This build was released after the key's year of updates ended: Free until the key is renewed.
+    case renewalRequired(LicenseActivationRecord, tasteUsed: Int, tasteLimit: Int)
     case free(tasteUsed: Int, tasteLimit: Int)
 
     public var isPro: Bool {
-        if case .pro = self { return true }
-        return false
+        switch self {
+        case .pro, .unlockedBuild: true
+        case .offlineGraceExpired, .renewalRequired, .free: false
+        }
     }
 
     public var activationRecord: LicenseActivationRecord? {
         switch self {
-        case .pro(let record, _), .offlineGraceExpired(let record):
+        case .pro(let record, _), .offlineGraceExpired(let record), .renewalRequired(let record, _, _):
             record
-        case .free:
+        case .free, .unlockedBuild:
             nil
-        }
-    }
-
-    public var tasteUsed: Int {
-        switch self {
-        case .free(let used, _): used
-        case .pro, .offlineGraceExpired: 0
-        }
-    }
-
-    public var tasteLimit: Int {
-        switch self {
-        case .free(_, let limit): limit
-        case .pro, .offlineGraceExpired: ProEntitlementPolicy.tasteMeetingLimit
-        }
-    }
-
-    public var tasteRemaining: Int {
-        switch self {
-        case .free(let used, let limit): max(0, limit - used)
-        case .pro, .offlineGraceExpired: 0
-        }
-    }
-
-    public var isTasteExhausted: Bool {
-        switch self {
-        case .free(let used, let limit): used >= limit
-        case .pro: false
-        case .offlineGraceExpired: true
         }
     }
 }
@@ -132,15 +109,23 @@ public final class ProEntitlementService: @unchecked Sendable {
     private let snapshotLock = NSLock()
     private var snapshot: LicenseActivationRecord?
     private var hasReadStore = false
+    private let requiresLicense: Bool
+    private let buildReleaseDate: Date?
 
+    /// `requiresLicense` is false for a build without license pins: every Pro feature is on (D9).
+    /// `buildReleaseDate` decides whether an expired key still covers this build; unknown counts as now.
     public init(
         authority: any LicenseAuthority,
         activationStore: LicenseActivationStore,
         tasteStore: any ProTasteStoring,
         instanceLabelProvider: @escaping @Sendable () -> String = AnonymousInstanceLabel.generate,
         now: @escaping @Sendable () -> Date = Date.init,
-        tasteLimit: Int = ProEntitlementPolicy.tasteMeetingLimit
+        tasteLimit: Int = ProEntitlementPolicy.tasteMeetingLimit,
+        requiresLicense: Bool = true,
+        buildReleaseDate: Date? = nil
     ) {
+        self.requiresLicense = requiresLicense
+        self.buildReleaseDate = buildReleaseDate
         self.authority = authority
         self.activationStore = activationStore
         self.tasteStore = tasteStore
@@ -160,11 +145,12 @@ public final class ProEntitlementService: @unchecked Sendable {
     }
 
     public func currentStatus() -> ProPlanStatus {
+        guard requiresLicense else { return .unlockedBuild }
         let timestamp = now()
-        if let record = snapshotLock.withLock({ snapshot }) {
-            // Only the provider can say whether an expired key was renewed, so keep the record and ask.
-            if let expiresAt = record.expiresAt, expiresAt <= timestamp {
-                return .offlineGraceExpired(record)
+        if let record = snapshotLock.withLock({ snapshot }), record.revokedAt == nil {
+            if let expiresAt = record.expiresAt, (buildReleaseDate ?? timestamp) > expiresAt {
+                let used = tasteStore.usedMeetingIDs().count
+                return .renewalRequired(record, tasteUsed: used, tasteLimit: tasteLimit)
             }
             let elapsed = timestamp.timeIntervalSince(record.lastValidatedAt)
             if elapsed > ProEntitlementPolicy.offlineGracePeriod {
@@ -177,31 +163,27 @@ public final class ProEntitlementService: @unchecked Sendable {
         return freeStatus()
     }
 
-    /// Read-only access check without mutating the 5-meeting taste ledger.
-    public func accessDecision(
-        for feature: ProFeature,
-        meetingID: MeetingID? = nil
-    ) -> ProAccessDecision {
+    /// Read-only check: whether the feature would be allowed now, without spending a taste slot.
+    public func accessDecision(for feature: ProFeature, meetingID: MeetingID? = nil) -> ProAccessDecision {
         if let pending = decisionBeforeFirstRead() { return pending }
         switch currentStatus() {
-        case .pro:
+        case .pro, .unlockedBuild:
             return .allowedPro
         case .offlineGraceExpired:
             return .requiresUpgrade(feature)
-        case .free:
+        case .free, .renewalRequired:
             let used = tasteStore.usedMeetingIDs()
             if let meetingID, used.contains(meetingID) {
                 return .allowedTaste(remaining: max(0, tasteLimit - used.count))
             }
-            if used.count < tasteLimit {
-                return .allowedTaste(remaining: max(0, tasteLimit - used.count))
-            }
-            return .requiresUpgrade(feature)
+            return used.count < tasteLimit
+                ? .allowedTaste(remaining: tasteLimit - used.count)
+                : .requiresUpgrade(feature)
         }
     }
 
-    /// Evaluates access and, for Free users, records a distinct `meetingID` toward the 5-meeting taste.
-    /// Pro users bypass taste tracking completely; repeated calls for the same meeting are idempotent.
+    /// Evaluates access and, for Free users, spends one taste slot: the meeting, or a slot of its own
+    /// when there is no meeting. Pro users never spend one; repeating a meeting is free.
     @discardableResult
     public func consumeAccessIfNeeded(
         for feature: ProFeature,
@@ -210,27 +192,20 @@ public final class ProEntitlementService: @unchecked Sendable {
         if let pending = decisionBeforeFirstRead() { return pending }
         return lock.withLock {
             switch currentStatus() {
-            case .pro:
+            case .pro, .unlockedBuild:
                 return .allowedPro
             case .offlineGraceExpired:
                 return .requiresUpgrade(feature)
-            case .free:
+            case .free, .renewalRequired:
                 let used = tasteStore.usedMeetingIDs()
-                if let meetingID {
-                    if used.contains(meetingID) {
-                        return .allowedTaste(remaining: max(0, tasteLimit - used.count))
-                    }
-                    guard used.count < tasteLimit else {
-                        return .requiresUpgrade(feature)
-                    }
-                    tasteStore.recordMeetingID(meetingID)
-                    let updatedCount = tasteStore.usedMeetingIDs().count
-                    return .allowedTaste(remaining: max(0, tasteLimit - updatedCount))
+                if let meetingID, used.contains(meetingID) {
+                    return .allowedTaste(remaining: max(0, tasteLimit - used.count))
                 }
                 guard used.count < tasteLimit else {
                     return .requiresUpgrade(feature)
                 }
-                return .allowedTaste(remaining: max(0, tasteLimit - used.count))
+                tasteStore.recordMeetingID(meetingID ?? MeetingID())
+                return .allowedTaste(remaining: max(0, tasteLimit - used.count - 1))
             }
         }
     }
@@ -238,8 +213,13 @@ public final class ProEntitlementService: @unchecked Sendable {
     public func activate(licenseKey: String) async throws -> LicenseActivationRecord {
         // Without the previous record its seat could never be released, so a failed read stops here.
         let previous = try activationStore.load()
-        let label = instanceLabelProvider()
-        let record = try await authority.activate(key: licenseKey, instanceLabel: label)
+        let key = licenseKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let previous, let reused = await reclaim(previous, with: key) {
+            try activationStore.save(reused)
+            publish(reused)
+            return reused
+        }
+        let record = try await authority.activate(key: key, instanceLabel: instanceLabelProvider())
         do {
             try activationStore.save(record)
         } catch {
@@ -265,20 +245,23 @@ public final class ProEntitlementService: @unchecked Sendable {
             record = existing
         case .offlineGraceExpired(let existing):
             record = existing
-        case .free:
+        case .renewalRequired(let existing, _, _):
+            let elapsed = now().timeIntervalSince(existing.lastValidatedAt)
+            guard force || elapsed < 0 || elapsed >= ProEntitlementPolicy.revalidationInterval else { return nil }
+            record = existing
+        case .free, .unlockedBuild:
             return nil
         }
 
         let outcome = await authority.validate(record: record)
         switch outcome {
-        case .valid(let updated):
-            publish(updated)
-            try activationStore.save(updated)
+        case .valid(let updated), .expired(let updated):
+            // An expired key keeps Pro on builds released before it expired, so it is never cleared.
+            try save(updated)
         case .revoked:
-            // An expired or disabled key still holds this Mac's seat.
+            // Release what Polar still lets this key release, and keep the activation for a rotated key.
             _ = await authority.deactivate(record: record)
-            publish(nil)
-            try activationStore.clear()
+            try save(record.revoked(at: now()))
         case .transientFailure:
             // Preserve the local record and its offline grace window on transient errors.
             break
@@ -301,6 +284,21 @@ public final class ProEntitlementService: @unchecked Sendable {
         return outcome
     }
 
+    /// A rotated or renewed key keeps the old activation, so it can reuse this Mac's seat.
+    private func reclaim(_ previous: LicenseActivationRecord, with key: String) async -> LicenseActivationRecord? {
+        let candidate = previous.replacing(key: key, validatedAt: previous.lastValidatedAt, expiresAt: nil)
+        switch await authority.validate(record: candidate) {
+        case .valid(let validated), .expired(let validated): return validated
+        case .revoked, .transientFailure: return nil
+        }
+    }
+
+    /// Publishes even when the Keychain write fails, so this session reflects what Polar answered.
+    private func save(_ record: LicenseActivationRecord) throws {
+        defer { publish(record) }
+        try activationStore.save(record)
+    }
+
     private func publish(_ record: LicenseActivationRecord?) {
         snapshotLock.withLock {
             snapshot = record
@@ -310,7 +308,7 @@ public final class ProEntitlementService: @unchecked Sendable {
 
     /// Allows the feature without spending the taste until the first read says whether this Mac has a license.
     private func decisionBeforeFirstRead() -> ProAccessDecision? {
-        guard !snapshotLock.withLock({ hasReadStore }) else { return nil }
+        guard requiresLicense, !snapshotLock.withLock({ hasReadStore }) else { return nil }
         return .allowedTaste(remaining: max(0, tasteLimit - tasteStore.usedMeetingIDs().count))
     }
 

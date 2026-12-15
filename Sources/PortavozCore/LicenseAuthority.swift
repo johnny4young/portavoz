@@ -16,6 +16,8 @@ public struct LicenseActivationRecord: Codable, Equatable, Sendable {
     public let activatedAt: Date
     public let lastValidatedAt: Date
     public let expiresAt: Date?
+    /// Set when the provider refused the key. The activation stays so a rotated key can reclaim its seat.
+    public let revokedAt: Date?
 
     public init(
         provider: LicenseProvider = .polar,
@@ -26,7 +28,8 @@ public struct LicenseActivationRecord: Codable, Equatable, Sendable {
         organizationID: String,
         activatedAt: Date,
         lastValidatedAt: Date,
-        expiresAt: Date? = nil
+        expiresAt: Date? = nil,
+        revokedAt: Date? = nil
     ) {
         self.provider = provider
         self.licenseKey = licenseKey
@@ -37,12 +40,31 @@ public struct LicenseActivationRecord: Codable, Equatable, Sendable {
         self.activatedAt = activatedAt
         self.lastValidatedAt = lastValidatedAt
         self.expiresAt = expiresAt
+        self.revokedAt = revokedAt
     }
 
     public func validated(at date: Date, expiresAt: Date?) -> LicenseActivationRecord {
+        replacing(key: licenseKey, validatedAt: date, expiresAt: expiresAt)
+    }
+
+    public func revoked(at date: Date) -> LicenseActivationRecord {
         LicenseActivationRecord(
             provider: provider,
             licenseKey: licenseKey,
+            activationID: activationID,
+            instanceLabel: instanceLabel,
+            benefitID: benefitID,
+            organizationID: organizationID,
+            activatedAt: activatedAt,
+            lastValidatedAt: lastValidatedAt,
+            expiresAt: expiresAt,
+            revokedAt: date)
+    }
+
+    public func replacing(key: String, validatedAt date: Date, expiresAt: Date?) -> LicenseActivationRecord {
+        LicenseActivationRecord(
+            provider: provider,
+            licenseKey: key,
             activationID: activationID,
             instanceLabel: instanceLabel,
             benefitID: benefitID,
@@ -81,6 +103,8 @@ public enum LicenseAuthorityError: Error, Equatable, Sendable {
 /// Conclusive vs transient validation outcome so offline grace is never revoked on ambiguity.
 public enum LicenseValidationOutcome: Equatable, Sendable {
     case valid(LicenseActivationRecord)
+    /// The key is genuine but its year of updates ended; builds released by then stay Pro.
+    case expired(LicenseActivationRecord)
     case transientFailure(reason: String)
     case revoked(reason: String)
 }

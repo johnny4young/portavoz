@@ -246,8 +246,9 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testProPaneComparesPlansAndExplainsAFailedActivation() throws {
-        // A test build carries no Polar pins, so activation fails before any request.
+        // Stands in for a licensed build without Polar pins, so activation fails before any request.
         let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchArguments.append("-require-pro-license")
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -260,6 +261,10 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(app.buttons["paywall-buy-button"].waitForExistenceFast(timeout: 5))
         XCTAssertFalse(app.buttons["paywall-activate-button"].isEnabled)
         XCTAssertTrue(app.textFields["paywall-key-field"].exists)
+        XCTAssertTrue(app.control(withIdentifier: "paywall-price").exists)
+        // The struck regular price shows only while the Early Adopter offer lasts.
+        let offerLasts = Date() < Date(timeIntervalSince1970: 1_805_198_400)
+        XCTAssertEqual(app.control(withIdentifier: "paywall-regular-price").exists, offerLasts)
         attachScreenshot(of: app, named: "pr-pro-paywall")
         app.buttons["paywall-dismiss-button"].click()
         XCTAssertTrue(app.buttons["paywall-buy-button"].waitForDisappearance(timeout: 5))
@@ -275,7 +280,7 @@ final class SettingsUITests: PortavozUITestCase {
     @MainActor
     func testOverdueLicenseOffersVerificationInsteadOfASecondActivation() throws {
         let app = try XCUIApplication.portavoz(openSettings: true)
-        app.launchArguments.append("-seed-overdue-license")
+        app.launchArguments += ["-require-pro-license", "-seed-overdue-license"]
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -289,6 +294,38 @@ final class SettingsUITests: PortavozUITestCase {
         verify.click()
         XCTAssertTrue(app.control(withIdentifier: "paywall-error").waitForExistenceFast(timeout: 5))
         attachScreenshot(of: app, named: "pr-pro-paywall-overdue")
+    }
+
+    @MainActor
+    func testAVersionReleasedAfterTheUpdatesEndedOffersRenewal() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchArguments += ["-require-pro-license", "-seed-renewal-license"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory("settings-category-pro", revealing: "settings-pro-updates-until", in: app)
+        XCTAssertTrue(app.buttons["settings-pro-renew"].exists)
+        XCTAssertFalse(app.buttons["settings-pro-buy"].exists)
+        XCTAssertTrue(app.textFields["settings-pro-key-field"].exists, "a renewed key can be pasted here")
+        attachScreenshot(of: app, named: "pr-settings-pro-renewal")
+
+        app.buttons["settings-pro-upgrade"].click()
+        XCTAssertTrue(app.control(withIdentifier: "paywall-renewal-notice").waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.textFields["paywall-key-field"].exists)
+        attachScreenshot(of: app, named: "pr-pro-paywall-renewal")
+    }
+
+    @MainActor
+    func testABuildWithoutLicensePinsHasEveryProFeature() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory("settings-category-pro", revealing: "settings-pro-status", in: app)
+        let status = app.control(withIdentifier: "settings-pro-status")
+        XCTAssertEqual(status.label.isEmpty ? status.value as? String : status.label, "Pro · Built from source")
+        XCTAssertFalse(app.buttons["settings-pro-buy"].exists)
+        XCTAssertFalse(app.textFields["settings-pro-key-field"].exists)
     }
 
     @MainActor

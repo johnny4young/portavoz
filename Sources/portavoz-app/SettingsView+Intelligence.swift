@@ -31,7 +31,11 @@ extension SettingsView {
     private var companionEnabledBinding: Binding<Bool> {
         Binding(
             get: { services.recording.companionEnabled },
-            set: { services.recording.companionEnabled = $0 })
+            set: { enabled in
+                // Ask here first so a refusal opens the paywall over Settings, not the main window.
+                if enabled, !services.proEntitlement.checkChoice(of: .liveApuntador, host: .settings) { return }
+                services.recording.companionEnabled = enabled
+            })
     }
 
     var semanticSearchSection: some View {

@@ -5,7 +5,6 @@ import SwiftUI
 /// Catch me up and More. Its labels give way to glyphs before anything wraps.
 struct RecordingToolbar: View {
     let controller: RecordingController
-    var proEntitlement: ProEntitlementModel?
     let onCompact: () -> Void
 
     var body: some View {
@@ -43,9 +42,6 @@ struct RecordingToolbar: View {
             .accessibilityHint(L10n.text(
                 "Show an English or Spanish translation below each spoken caption."))
             Button {
-                guard proEntitlement?.requestAccess(
-                    to: .liveApuntador,
-                    meetingID: controller.meetingID) ?? true else { return }
                 controller.requestCatchUp()
             } label: {
                 Label(L10n.text("Catch me up"), systemImage: PVSymbol.history)
@@ -58,7 +54,6 @@ struct RecordingToolbar: View {
                 "Recap the last few minutes"))
             RecordingMoreMenu(
                 controller: controller,
-                proEntitlement: proEntitlement,
                 onCompact: onCompact)
         }
     }
@@ -66,14 +61,7 @@ struct RecordingToolbar: View {
     private var translationBinding: Binding<String?> {
         Binding(
             get: { controller.translationTarget },
-            set: { target in
-                if target != nil {
-                    guard proEntitlement?.requestAccess(
-                        to: .liveTranslation,
-                        meetingID: controller.meetingID) ?? true else { return }
-                }
-                controller.translationTarget = target
-            }
+            set: { controller.translationTarget = $0 }
         )
     }
 }
@@ -269,7 +257,6 @@ private struct RecordingMoreMenu: View {
     }
 
     let controller: RecordingController
-    var proEntitlement: ProEntitlementModel?
     let onCompact: () -> Void
 
     @State private var showsPanel = false
@@ -301,9 +288,6 @@ private struct RecordingMoreMenu: View {
                 Divider()
                 Button {
                     showsPanel = false
-                    guard proEntitlement?.requestAccess(
-                        to: .liveApuntador,
-                        meetingID: controller.meetingID) ?? true else { return }
                     controller.requestNextQuestion()
                 } label: {
                     Label(L10n.text("Suggest a question"), systemImage: "lightbulb")
@@ -375,27 +359,13 @@ private struct RecordingMoreMenu: View {
     private var interviewAssistBinding: Binding<Bool> {
         Binding(
             get: { controller.interviewAssist.isEnabled },
-            set: { enabled in
-                if enabled {
-                    guard proEntitlement?.requestAccess(
-                        to: .liveApuntador,
-                        meetingID: controller.meetingID) ?? true else { return }
-                }
-                controller.interviewAssist.setEnabled(enabled, captions: controller.captions)
-            })
+            set: { controller.setInterviewAssistEnabled($0) })
     }
 
     private var proactiveAssistBinding: Binding<Bool> {
         Binding(
             get: { controller.proactiveAssist.isEnabled },
-            set: { enabled in
-                if enabled {
-                    guard proEntitlement?.requestAccess(
-                        to: .liveApuntador,
-                        meetingID: controller.meetingID) ?? true else { return }
-                }
-                controller.setProactiveAssistEnabled(enabled)
-            })
+            set: { controller.setProactiveAssistEnabled($0) })
     }
 }
 

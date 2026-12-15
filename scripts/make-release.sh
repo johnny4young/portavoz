@@ -71,6 +71,7 @@ PORTAVOZ_RELEASE_COMMIT="$SOURCE_COMMIT" \
   PORTAVOZ_POLAR_ORGANIZATION_ID="$PORTAVOZ_POLAR_ORGANIZATION_ID" \
   PORTAVOZ_POLAR_BENEFIT_ID="$PORTAVOZ_POLAR_BENEFIT_ID" \
   PORTAVOZ_POLAR_CHECKOUT_URL="$PORTAVOZ_POLAR_CHECKOUT_URL" \
+  PORTAVOZ_BUILD_RELEASE_DATE="${PORTAVOZ_BUILD_RELEASE_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" \
   scripts/make-app.sh --release --version "$VERSION" --build "$BUILD"
 # Refuse notarization if the long app build observed or ended beside a changed
 # tracked checkout. Otherwise the stamped commit could name adjacent source.

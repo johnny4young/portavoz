@@ -217,7 +217,7 @@ runtime constructs or warms an AVAudioEngine input graph.
 
 ## Structure
 
-`portavoz-app` is an SPM `executableTarget` (SwiftUI + Observation, @MainActor). `scripts/make-app.sh [--release]` builds it with SwiftPM's native build system (`PORTAVOZ_SCRATCH` and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path and job count) and wraps `dist/Portavoz.app`: embeds the MLX `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh` (a release fails without a valid metallib, a debug build warns; D693), Info.plist (usage descriptions in English: mic, system audio, calendar, Desktop/Documents/Downloads/removable volumes folders), embeds `Sparkle.framework` + rpath, exports `Resources/Localization/Portavoz/*.xcstrings` to `Contents/Resources/{en,es}.lproj/{Localizable,InfoPlist}.strings`, declares `CFBundleDevelopmentRegion=en` + `CFBundleLocalizations=[en, es]`, signs internal XPCs, hardened runtime (`--options runtime`) + `--timestamp` with real identity + entitlement `com.apple.security.device.audio-input` (without it, the hardened runtime blocks the mic). **No sandbox.** `--release` writes `dist/Portavoz.app.dSYM` from the bundled executable, refuses to continue when it has no debug info, and strips local and debug symbols (`strip -x -S`) before signing; `make-release.sh` keeps that dSYM under `dist/dsym/`.
+`portavoz-app` is an SPM `executableTarget` (SwiftUI + Observation, @MainActor). Every bundle stamps `PortavozBuildReleaseDate` (UTC ISO 8601; `PORTAVOZ_BUILD_RELEASE_DATE` or the build time, required by `make-release.sh`) for the Pro license rule in D707. `scripts/make-app.sh [--release]` builds it with SwiftPM's native build system (`PORTAVOZ_SCRATCH` and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path and job count) and wraps `dist/Portavoz.app`: embeds the MLX `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh` (a release fails without a valid metallib, a debug build warns; D693), Info.plist (usage descriptions in English: mic, system audio, calendar, Desktop/Documents/Downloads/removable volumes folders), embeds `Sparkle.framework` + rpath, exports `Resources/Localization/Portavoz/*.xcstrings` to `Contents/Resources/{en,es}.lproj/{Localizable,InfoPlist}.strings`, declares `CFBundleDevelopmentRegion=en` + `CFBundleLocalizations=[en, es]`, signs internal XPCs, hardened runtime (`--options runtime`) + `--timestamp` with real identity + entitlement `com.apple.security.device.audio-input` (without it, the hardened runtime blocks the mic). **No sandbox.** `--release` writes `dist/Portavoz.app.dSYM` from the bundled executable, refuses to continue when it has no debug info, and strips local and debug symbols (`strip -x -S`) before signing; `make-release.sh` keeps that dSYM under `dist/dsym/`.
 
 ### Database launch state (D319)
 
@@ -3145,6 +3145,37 @@ an ink mark at the moment, and Play moment (`-play`, which seeks the meeting).
 Below 640 pt of column the row stacks the quote under the voice and the strip
 under the quote. Notes and Web answers keep their own source chips
 (`ask-note-citation-`, `ask-web-citation-`).
+
+## Portavoz Pro entitlement (D9, D707)
+
+`ProEntitlementModel` wraps `PortavozCore.ProEntitlementService` and is the app's
+only `ProAccessGate`. `AskModel`, `CommandPaletteModel` and `RecordingController`
+hold it weakly and ask it, so every control that reaches a Pro feature goes
+through the same check:
+
+- `checkAccess(to:meetingID:)` spends a taste slot: the meeting's during a
+  recording, or a slot of its own for a library question. A meeting already
+  counted is not counted again. A refusal opens the paywall.
+- `checkChoice(of:)` only reads. Settings and onboarding use it to turn on
+  Apuntador outside a meeting; Settings passes its own paywall host.
+- `RecordingController` asks for Apuntador (`companionEnabled`, catch-up,
+  suggested question, interview and proactive assists) and for translation
+  (`translationTarget`, including a language-switch suggestion). When a
+  recording starts, `enforceProFeaturesForNewMeeting()` asks again for a
+  preference left on and turns it off if refused.
+- Ask gates only the `.library` source and the By person / By topic surfaces;
+  one meeting, notes and web Ask never ask.
+
+`ProPlanStatus` is `.unlockedBuild` when the bundle has no Polar pins (no taste,
+no license UI), `.pro`, `.offlineGraceExpired`, `.renewalRequired` (the key's
+`expiresAt` is before `PortavozBuildReleaseDate`, or before now when the plist
+lacks it), or `.free`. Settings › Pro shows "Updates included until" for a key
+with an expiry; on `.renewalRequired` it offers Renew (`settings-pro-renew`) and
+the key field, and the paywall shows `paywall-renewal-notice`. The paywall price
+comes from `ProPricing`: $49 with the struck $69 (`paywall-regular-price`) until
+2027-03-16T12:00:00Z, then $69. UI tests stand in for a licensed build with
+`-require-pro-license` and seed `-seed-overdue-license` or `-seed-renewal-license`
+under the temporary store.
 
 ## Settings layout (Sep 2026, D537; consolidated Nov 2026)
 

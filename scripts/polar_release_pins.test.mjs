@@ -9,6 +9,7 @@ const pins = {
   PORTAVOZ_POLAR_ORGANIZATION_ID: '11111111-2222-4333-8444-555555555555',
   PORTAVOZ_POLAR_BENEFIT_ID: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
   PORTAVOZ_POLAR_CHECKOUT_URL: 'https://buy.polar.sh/test',
+  PORTAVOZ_BUILD_RELEASE_DATE: '2026-12-14T00:00:00Z',
 };
 
 /** Runs make-app.sh only up to the point where it would start building. */
@@ -34,9 +35,22 @@ test('a public release rejects a missing or malformed Polar pin', () => {
     PORTAVOZ_POLAR_ORGANIZATION_ID: 'not-a-uuid',
     PORTAVOZ_POLAR_BENEFIT_ID: '',
     PORTAVOZ_POLAR_CHECKOUT_URL: 'http://buy.polar.sh/test',
+    PORTAVOZ_BUILD_RELEASE_DATE: '',
   })) {
     const result = preflight({...required, [name]: bad});
     assert.equal(result.status, 64, name);
     assert.match(result.stderr, new RegExp(name));
   }
+});
+
+test('every build carries a well-formed release date', () => {
+  assert.equal(preflight({PORTAVOZ_BUILD_RELEASE_DATE: '2026-12-14T00:00:00Z'}).status, 0);
+  const malformed = preflight({PORTAVOZ_BUILD_RELEASE_DATE: '2026-12-14'});
+  assert.equal(malformed.status, 64);
+  assert.match(malformed.stderr, /PORTAVOZ_BUILD_RELEASE_DATE/);
+});
+
+test('the public release stamps the time it was built', () => {
+  const release = readFileSync(new URL('./make-release.sh', import.meta.url), 'utf8');
+  assert.match(release, /PORTAVOZ_BUILD_RELEASE_DATE="\$\{PORTAVOZ_BUILD_RELEASE_DATE:-\$\(date -u \+%Y-%m-%dT%H:%M:%SZ\)\}"/);
 });

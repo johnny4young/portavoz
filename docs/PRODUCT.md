@@ -72,17 +72,20 @@ Free features stay free forever. PRO unlocks through a 5-meeting Pro taste (no c
 | Unlimited local recording/transcription/diarization | ✅ | ✅ |
 | Summaries (local models + BYOK) | ✅ | ✅ + advanced Recipes |
 | "You vs. others" (mic channel) | ✅ | ✅ |
-| Voice enrollment + automatic names | — | ✅ |
+| Voice enrollment + automatic names | ✅ | ✅ |
 | MD/Obsidian/Gist export, FTS search | ✅ | ✅ |
 | Bilingual summary with glossary | ✅ basic | ✅ + live "what did I miss?" |
 | Per-meeting privacy receipt | ✅ | ✅ |
-| Live translated captions | ✅ basic | ✅ continuous |
+| Live translated captions | — | ✅ |
 | Multi-device sync (CloudKit) | — | ✅ |
-| RAG chat over history | — | ✅ |
-| GitHub/Linear/Jira export, ADRs | — | ✅ |
-| Local MCP server | — | ✅ |
+| Ask one meeting, your notes or a web page | ✅ | ✅ |
+| Ask across the whole library + Meeting Memory Graph | — | ✅ |
+| GitHub/Linear/Jira export, ADRs | ✅ | ✅ |
+| Local MCP server | ✅ | ✅ + live window |
+| Obsidian/Logseq vault auto-sync | — | ✅ |
 | Clips (mark / export) | mark | export |
-| Post-meeting automations + native Start/Stop Recording App Intents | — | ✅ |
+| Native Start/Stop Recording App Intents and Shortcuts | ✅ | ✅ |
+| Automatic and custom Recipes | — | ✅ |
 | Meeting health (talk-time, interruptions) | — | ✅ |
 | Watch "you were mentioned" + iPad PiP captions | — | ✅ |
 
@@ -269,10 +272,11 @@ summaries with a supported local/BYOK setup; full export and ownership
 
 **PRO Personal — $49 Early Adopter through March 15, 2027 ($69 regular), one-time.**
 Perpetual license + **1 year of included updates** (optional renewal after 12
-months). Sells: live Apuntador; live bilingual ES↔EN translation; cross-meeting
-Ask/RAG and Meeting Memory Graph; automatic and custom Recipes; developer
-integrations (local MCP, GitHub, Linear, Obsidian/Logseq auto-sync, Shortcuts);
-and encrypted cross-Mac iCloud sync. **Never sell "AI minutes" for local
+months). Sells: live Apuntador; live bilingual ES↔EN translation; Ask/RAG
+across the whole library and the Meeting Memory Graph; automatic and custom
+Recipes; the MCP live window and Obsidian/Logseq vault auto-sync; and encrypted
+cross-Mac iCloud sync. GitHub, Linear and Shortcuts stay free. The app shows the
+Early Adopter price only until it ends, then the regular price. **Never sell "AI minutes" for local
 processing.**
 
 **PRO Family — validate before publishing.** Candidate $99 one-time for up to
@@ -286,7 +290,8 @@ until implemented and reviewed.
 
 ### What "one-time" honestly means
 
-- perpetual use of every version released during your included update window;
+- perpetual use of every version released during your included update window:
+  a version released after the key's expiry is Free until you renew;
 - **1 year of included updates** from purchase, with optional renewal after 12
   months if you want newer feature releases;
 - no loss of local data or FREE access if a customer declines to renew updates;
@@ -302,7 +307,8 @@ types.** Licensing goes through a provider-neutral `LicenseAuthority` protocol
 in `PortavozCore`, implemented today by `PolarValidator` over direct HTTPS JSON
 calls to the Polar.sh Customer Portal License Keys API (`/activate`,
 `/validate`, `/deactivate`) with build-time `Info.plist` pins, Keychain storage,
-7-day periodic revalidation, and 30-day offline grace.
+7-day periodic revalidation, and 30-day offline grace. A build without the pins,
+such as one built from source, has every Pro feature (D9).
 
 ### Pricing experiments — sequential, never simultaneous
 

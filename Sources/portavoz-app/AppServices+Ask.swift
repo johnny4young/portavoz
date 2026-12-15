@@ -266,13 +266,21 @@ extension AppServices {
             store: store)
     }
 
+    /// Wires the one Pro check into the recording and keeps the license checked while the app runs.
+    func startProEntitlement() {
+        recording.proAccess = proEntitlement
+        Task { [proEntitlement] in await proEntitlement.keepValidated() }
+    }
+
     func makeAskModel() -> AskModel {
-        AskModel(
+        let model = AskModel(
             client: askClient,
             memoryClient: askClient,
             webSourcePolicy: usesTemporaryMeetingStore
                 ? .loopbackFixture
                 : .publicHTTPS)
+        model.proAccess = proEntitlement
+        return model
     }
 
     static func makeSemanticSearchComposition(

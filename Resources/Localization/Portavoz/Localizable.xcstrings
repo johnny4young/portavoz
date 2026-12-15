@@ -2785,12 +2785,12 @@
         }
       }
     },
-    "Buy Portavoz Pro — $49": {
+    "Buy Portavoz Pro — %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comprar Portavoz Pro — $49"
+            "value": "Comprar Portavoz Pro — %@"
           }
         }
       }
@@ -6018,16 +6018,6 @@
         }
       }
     },
-    "Developer integrations": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Integraciones para desarrolladores"
-          }
-        }
-      }
-    },
     "Device label": {
       "localizations": {
         "es": {
@@ -7708,6 +7698,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gratis · te quedan %d de %d reuniones de prueba Pro"
+          }
+        }
+      }
+    },
+    "Free · Renew to use Pro in this version": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis · Renueva para usar Pro en esta versión"
           }
         }
       }
@@ -9762,6 +9762,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Parece una reunión de tipo %@. Reestructura el resumen con un clic."
+          }
+        }
+      }
+    },
+    "MCP live window & vault sync": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ventana en vivo MCP y sincronización del vault"
           }
         }
       }
@@ -12357,6 +12367,16 @@
         }
       }
     },
+    "Optional renewal after 12 months": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovación opcional después de 12 meses"
+          }
+        }
+      }
+    },
     "Options Considered": {
       "extractionState": "manual",
       "localizations": {
@@ -12754,6 +12774,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Licencia perpetua · 1 año de actualizaciones incluidas · Se verifica cada 7 días con 30 días de gracia sin conexión."
+          }
+        }
+      }
+    },
+    "Perpetual license · Updates included until %@ · Versions released by then keep Pro.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licencia perpetua · Actualizaciones incluidas hasta el %@ · Las versiones publicadas hasta entonces conservan Pro."
           }
         }
       }
@@ -13634,6 +13664,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pro"
+          }
+        }
+      }
+    },
+    "Pro · Built from source": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro · Compilado desde el código"
           }
         }
       }
@@ -14673,6 +14713,16 @@
         }
       }
     },
+    "Regular price %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio normal %@"
+          }
+        }
+      }
+    },
     "Reinstall Portavoz to restore its bundled offline question detector.": {
       "localizations": {
         "es": {
@@ -15163,6 +15213,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Renombrar…"
+          }
+        }
+      }
+    },
+    "Renew Portavoz Pro": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovar Portavoz Pro"
+          }
+        }
+      }
+    },
+    "Renew Portavoz Pro — %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovar Portavoz Pro — %@"
           }
         }
       }
@@ -19277,6 +19347,16 @@
         }
       }
     },
+    "This copy was built without license checks, so every Pro feature is on.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta copia se compiló sin verificación de licencia, así que todas las funciones Pro están activas."
+          }
+        }
+      }
+    },
     "This exact issue was already recorded as completed.": {
       "localizations": {
         "es": {
@@ -20406,6 +20486,16 @@
         }
       }
     },
+    "Updates included until": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizaciones incluidas hasta"
+          }
+        }
+      }
+    },
     "Updating search": {
       "localizations": {
         "es": {
@@ -21479,6 +21569,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu tiempo de habla tras cada reunión"
+          }
+        }
+      }
+    },
+    "Your updates ended on %@ and this version came out later. Renew to use Pro here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus actualizaciones terminaron el %@ y esta versión salió después. Renueva para usar Pro aquí."
+          }
+        }
+      }
+    },
+    "Your updates ended on %@ and this version came out later. Renew to use Pro here; earlier versions keep it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus actualizaciones terminaron el %@ y esta versión salió después. Renueva para usar Pro aquí; las versiones anteriores lo conservan."
           }
         }
       }

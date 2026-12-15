@@ -202,24 +202,6 @@ final class ProEntitlementTests: XCTestCase {
         XCTAssertEqual(try activationStore.load()?.lastValidatedAt, clock.now)
     }
 
-    func testConclusiveRevocationClearsStoredRecord() async throws {
-        let authority = StubLicenseAuthority()
-        let secrets = VolatileSecretStore()
-        let activationStore = LicenseActivationStore(secrets: secrets)
-        try activationStore.save(makeRecord())
-        authority.validateOutcome = .revoked(reason: "revoked")
-
-        let service = ProEntitlementService(
-            authority: authority,
-            activationStore: activationStore,
-            tasteStore: InMemoryProTasteStore(),
-            now: { Self.baseDate })
-
-        try await service.revalidateIfNeeded(force: true)
-        XCTAssertFalse(service.currentStatus().isPro)
-        XCTAssertNil(try activationStore.load())
-    }
-
     func testDeactivateClearsRecordOnlyOnConclusiveOutcome() async throws {
         let authority = StubLicenseAuthority()
         let secrets = VolatileSecretStore()
@@ -277,30 +259,149 @@ final class ProEntitlementTests: XCTestCase {
         XCTAssertEqual(authority.deactivatedActivationIDs, ["act-1"])
     }
 
-    func testExpiredLicenseKeepsItsRecordUntilPolarAnswers() async throws {
+    func testRevokedKeyKeepsItsActivationSoARotatedKeyReusesTheSeat() async throws {
         let authority = StubLicenseAuthority()
         let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
-        let expired = makeRecord(expiresAt: Self.baseDate.addingTimeInterval(-1))
-        try activationStore.save(expired)
+        try activationStore.save(makeRecord())
+        authority.validateOutcome = .revoked(reason: "not_found")
         let service = ProEntitlementService(
             authority: authority,
             activationStore: activationStore,
             tasteStore: InMemoryProTasteStore(),
             now: { Self.baseDate })
 
-        try await service.reload()
-        XCTAssertEqual(service.currentStatus(), .offlineGraceExpired(expired))
+        try await service.revalidateIfNeeded(force: true)
+        XCTAssertFalse(service.currentStatus().isPro)
+        XCTAssertNil(service.currentStatus().activationRecord)
+        XCTAssertEqual(try activationStore.load()?.revokedAt, Self.baseDate)
+        XCTAssertEqual(authority.deactivatedActivationIDs, ["act-1"])
 
-        let renewed = expired.validated(at: Self.baseDate, expiresAt: nil)
-        authority.validateOutcome = .valid(renewed)
-        try await service.revalidateIfNeeded()
-        XCTAssertEqual(service.currentStatus(), .pro(renewed, needsRevalidation: false))
+        let rotated = makeRecord().replacing(key: "PORTAVOZ-PRO-ROTATED", validatedAt: Self.baseDate, expiresAt: nil)
+        authority.validateOutcome = .valid(rotated)
+        let reused = try await service.activate(licenseKey: " PORTAVOZ-PRO-ROTATED ")
+        XCTAssertEqual(reused, rotated)
+        XCTAssertEqual(authority.activateCallCount, 0, "a rotated key keeps the activation it already has")
+        XCTAssertTrue(service.currentStatus().isPro)
+        XCTAssertEqual(try activationStore.load()?.licenseKey, "PORTAVOZ-PRO-ROTATED")
+    }
 
+    func testANewKeyReleasesTheRevokedActivationItCannotReuse() async throws {
+        let authority = StubLicenseAuthority()
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        try activationStore.save(makeRecord().revoked(at: Self.baseDate))
+        authority.validateOutcome = .revoked(reason: "not_found")
+        authority.activateResult = .success(makeRecord(activationID: "act-2"))
+        let service = ProEntitlementService(
+            authority: authority,
+            activationStore: activationStore,
+            tasteStore: InMemoryProTasteStore(),
+            now: { Self.baseDate })
+
+        _ = try await service.activate(licenseKey: "PORTAVOZ-PRO-NEW")
+        XCTAssertEqual(authority.deactivatedActivationIDs, ["act-1"])
+        XCTAssertEqual(try activationStore.load()?.activationID, "act-2")
+        XCTAssertNil(try activationStore.load()?.revokedAt)
+    }
+
+    func testExpiredKeyStaysProOnABuildReleasedBeforeItExpired() async throws {
+        let authority = StubLicenseAuthority()
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        let expiry = Self.baseDate.addingTimeInterval(-24 * 60 * 60)
+        let expired = makeRecord(expiresAt: expiry)
         try activationStore.save(expired)
-        authority.validateOutcome = .revoked(reason: "expired")
-        try await service.revalidateIfNeeded()
-        XCTAssertEqual(authority.deactivatedActivationIDs, ["act-1"], "a dead key must not keep this Mac's seat")
-        XCTAssertNil(try activationStore.load())
+        let service = ProEntitlementService(
+            authority: authority,
+            activationStore: activationStore,
+            tasteStore: InMemoryProTasteStore(),
+            now: { Self.baseDate },
+            buildReleaseDate: expiry)
+
+        try await service.reload()
+        XCTAssertEqual(service.currentStatus(), .pro(expired, needsRevalidation: false))
+
+        let confirmed = expired.validated(at: Self.baseDate, expiresAt: expiry)
+        authority.validateOutcome = .expired(confirmed)
+        try await service.revalidateIfNeeded(force: true)
+        XCTAssertEqual(service.currentStatus(), .pro(confirmed, needsRevalidation: false))
+        XCTAssertEqual(try activationStore.load(), confirmed)
+        XCTAssertTrue(authority.deactivatedActivationIDs.isEmpty, "an expired key still covers this build")
+    }
+
+    func testABuildReleasedAfterExpiryIsFreeUntilTheKeyIsRenewed() async throws {
+        let authority = StubLicenseAuthority()
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        let expired = makeRecord(expiresAt: Self.baseDate.addingTimeInterval(-1))
+        try activationStore.save(expired)
+        let taste = InMemoryProTasteStore()
+        let service = ProEntitlementService(
+            authority: authority,
+            activationStore: activationStore,
+            tasteStore: taste,
+            now: { Self.baseDate },
+            buildReleaseDate: Self.baseDate)
+
+        try await service.reload()
+        XCTAssertEqual(
+            service.currentStatus(),
+            .renewalRequired(expired, tasteUsed: 0, tasteLimit: ProEntitlementPolicy.tasteMeetingLimit))
+        XCTAssertEqual(service.consumeAccessIfNeeded(for: .liveApuntador, meetingID: MeetingID()),
+                       .allowedTaste(remaining: ProEntitlementPolicy.tasteMeetingLimit - 1))
+
+        authority.validateOutcome = .expired(expired)
+        try await service.revalidateIfNeeded(force: true)
+        XCTAssertNotNil(try activationStore.load(), "renewing later must reuse this activation")
+
+        let renewed = expired.validated(at: Self.baseDate, expiresAt: Self.baseDate.addingTimeInterval(365 * 24 * 60 * 60))
+        authority.validateOutcome = .valid(renewed)
+        try await service.revalidateIfNeeded(force: true)
+        XCTAssertEqual(service.currentStatus(), .pro(renewed, needsRevalidation: false))
+    }
+
+    func testAnUnknownBuildDateCountsAsReleasedNow() async throws {
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        try activationStore.save(makeRecord(expiresAt: Self.baseDate.addingTimeInterval(-1)))
+        let service = ProEntitlementService(
+            authority: StubLicenseAuthority(),
+            activationStore: activationStore,
+            tasteStore: InMemoryProTasteStore(),
+            now: { Self.baseDate })
+
+        try await service.reload()
+        XCTAssertFalse(service.currentStatus().isPro)
+    }
+
+    func testABuildWithoutLicensePinsUnlocksEveryProFeature() async throws {
+        let authority = StubLicenseAuthority()
+        let taste = InMemoryProTasteStore()
+        let service = ProEntitlementService(
+            authority: authority,
+            activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+            tasteStore: taste,
+            requiresLicense: false)
+
+        XCTAssertEqual(service.currentStatus(), .unlockedBuild)
+        for feature in ProFeature.allCases {
+            XCTAssertEqual(service.consumeAccessIfNeeded(for: feature, meetingID: MeetingID()), .allowedPro)
+        }
+        XCTAssertTrue(taste.usedMeetingIDs().isEmpty)
+        let outcome = try await service.revalidateIfNeeded(force: true)
+        XCTAssertNil(outcome)
+        XCTAssertEqual(authority.validateCallCount, 0)
+    }
+
+    func testAskWithoutAMeetingStillSpendsATasteSlot() async throws {
+        let taste = InMemoryProTasteStore()
+        let service = ProEntitlementService(
+            authority: StubLicenseAuthority(),
+            activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+            tasteStore: taste,
+            tasteLimit: 2)
+        try await service.reload()
+
+        XCTAssertEqual(service.consumeAccessIfNeeded(for: .crossMeetingAsk), .allowedTaste(remaining: 1))
+        XCTAssertEqual(service.consumeAccessIfNeeded(for: .crossMeetingAsk), .allowedTaste(remaining: 0))
+        XCTAssertEqual(service.consumeAccessIfNeeded(for: .crossMeetingAsk), .requiresUpgrade(.crossMeetingAsk))
+        XCTAssertEqual(taste.usedMeetingIDs().count, 2)
     }
 
     func testClockMovedBackStillAsksForAValidation() async throws {
@@ -357,6 +458,7 @@ final class ProEntitlementTests: XCTestCase {
         XCTAssertFalse(service.currentStatus().isPro)
 
         try await service.reload()
+        secrets.failing = .write
         authority.validateOutcome = .revoked(reason: "not_found")
         await assertKeychainFailure { try await service.revalidateIfNeeded(force: true) }
         XCTAssertFalse(service.currentStatus().isPro)
