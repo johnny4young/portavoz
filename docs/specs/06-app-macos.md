@@ -4281,6 +4281,9 @@ reviewed detail files and assigns all 32 `MeetingDetailUITests` journeys to
 exactly one of sixteen feature owners. Screenshot names derive from test bodies;
 changing a control, route, owner, screenshot, or reviewed evidence digest
 requires an explicit snapshot update.
+Performance evidence is compared by value (parsed JSON), not by bytes; the
+Node generator's formatting is canonical, and the pinned digest of the tracked
+evidence changes only through a reviewed `snapshot`.
 
 The scale fixture now accepts an explicit bounded segment count. Performance
 automation additionally requires `-detail-performance-profile` together with

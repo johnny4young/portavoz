@@ -24758,4 +24758,7 @@ tests, and move the five test suites and two `verify-public` checks into
 Python for the deterministic Apuntador web fixture, all five fixture/contract gates run on
 `.nvmrc` Node LTS with zero Python dependencies, and `scripts/strict_json.mjs` provides a
 single strict-JSON parser for subsequent offline waves.
+Meeting Detail performance evidence is compared by value (parsed JSON), not by bytes: the
+Node generator's formatting (`12`, millisecond `generatedAt`) is canonical from now on, and
+the pinned digest of the tracked evidence changes only through a reviewed `snapshot`.
 
