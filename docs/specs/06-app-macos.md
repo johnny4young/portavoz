@@ -3201,6 +3201,31 @@ comes from `ProPricing`: $49 with the struck $69 (`paywall-regular-price`) until
 `-require-pro-license` and seed `-seed-overdue-license` or `-seed-renewal-license`
 under the temporary store.
 
+**Early-user grant (D709).** `ProEntitlementModel.live` asks `EarlyUserGrantRecord`
+once per Mac: a meeting library whose file was created before
+`PortavozBuildReleaseDate` (`ProEntitlementPolicy.qualifiesAsEarlyUser`) is an
+early user, and the answer is stored in `portavoz.proEarlyUserGranted`, so
+deleting meetings or a later build never changes it. Without a stored, unrevoked
+license the plan is `.earlyUserGrant(until:)` until
+`ProEntitlementPolicy.earlyAdopterEnds` (`ProPricing` reads the same constant):
+every check is `.allowedPro`, no taste is spent, revalidation contacts nobody,
+and the paywall never opens. At the cutoff the plan is `.free` with the whole
+taste, and `onPlanChanged` checks features left on. Settings › Pro shows "Pro"
+with `settings-pro-early-user` ("Pro is included free for early users until
+March 15, 2027", the last day formatted in UTC for the app language), keeps the
+key field and hides Buy. The main window shows `pro-early-user-notice` once
+(`portavoz.proEarlyUserNoticeShown`, recorded when it appears), after onboarding
+and any earlier launch notice, and `pro-early-user-notice-dismiss` closes it. A
+temporary store is granted only with `-seed-early-user` and keeps both answers in
+memory; a build without Polar pins never decides.
+
+License checks call only `https://api.polar.sh` (activate, validate, deactivate).
+Activation sends the key, organization ID and `Portavoz Mac · XXXX` label;
+validation and deactivation send the key, organization ID and activation ID.
+`keepValidated` looks every 6 hours, but Polar is called only once 7 days have
+passed since the last successful check, or on Verify now. A Free user without a
+key never contacts Polar.
+
 ## Settings layout (Sep 2026, D537; consolidated Nov 2026)
 
 Settings has five categories: General (language, menu bar, calendar reminders,

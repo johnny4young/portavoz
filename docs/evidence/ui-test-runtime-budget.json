@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 177
+    "expectedCaseCount": 178
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -138,6 +138,7 @@
     "SettingsUITests/testIntelligencePaneExplicitlyPreparesSemanticSearch()": 20.0,
     "SettingsUITests/testOverdueLicenseOffersVerificationInsteadOfASecondActivation()": 25.0,
     "SettingsUITests/testABuildWithoutLicensePinsHasEveryProFeature()": 25.0,
+    "SettingsUITests/testAnEarlyUserIsToldOnceThatProIsFreeUntilTheCutoff()": 25.0,
     "SettingsUITests/testAVersionReleasedAfterTheUpdatesEndedOffersRenewal()": 25.0,
     "SettingsUITests/testProPaneComparesPlansAndExplainsAFailedActivation()": 25.0,
     "SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch()": 20.0,

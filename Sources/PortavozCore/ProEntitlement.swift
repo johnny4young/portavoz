@@ -19,6 +19,14 @@ public enum ProEntitlementPolicy {
     public static let revalidationInterval: TimeInterval = 7 * 24 * 60 * 60
     /// A clock set back further than this ends the offline grace instead of extending it.
     public static let clockRollbackTolerance: TimeInterval = 24 * 60 * 60
+    /// End of March 15, 2027 everywhere on Earth: the Early Adopter price and the early-user grant end here.
+    public static let earlyAdopterEnds = Date(timeIntervalSince1970: 1_805_198_400)
+
+    /// Someone whose library predates this build used Portavoz before Pro existed (D709).
+    public static func qualifiesAsEarlyUser(libraryCreatedAt: Date?, buildReleaseDate: Date?) -> Bool {
+        guard let libraryCreatedAt, let buildReleaseDate else { return false }
+        return libraryCreatedAt < buildReleaseDate
+    }
 
     /// Use outside a meeting spends one taste slot per calendar day, keyed by that day.
     public static func dailyTasteKey(for date: Date, calendar: Calendar = .current) -> MeetingID {
@@ -71,6 +79,8 @@ public enum ProPlanStatus: Equatable, Sendable {
     /// The Keychain has not been read yet, or could not be: access is allowed without spending taste.
     case unread
     case pro(LicenseActivationRecord, needsRevalidation: Bool)
+    /// Someone who used Portavoz before Pro has every Pro feature, with no license, until `until` (D709).
+    case earlyUserGrant(until: Date)
     case offlineGraceExpired(LicenseActivationRecord)
     /// This build was released after the key's year of updates ended: Free until the key is renewed.
     case renewalRequired(LicenseActivationRecord, tasteUsed: Int, tasteLimit: Int)
@@ -78,7 +88,7 @@ public enum ProPlanStatus: Equatable, Sendable {
 
     public var isPro: Bool {
         switch self {
-        case .pro, .unlockedBuild: true
+        case .pro, .unlockedBuild, .earlyUserGrant: true
         case .unread, .offlineGraceExpired, .renewalRequired, .free: false
         }
     }
@@ -87,7 +97,7 @@ public enum ProPlanStatus: Equatable, Sendable {
         switch self {
         case .pro(let record, _), .offlineGraceExpired(let record), .renewalRequired(let record, _, _):
             record
-        case .free, .unlockedBuild, .unread:
+        case .free, .unlockedBuild, .unread, .earlyUserGrant:
             nil
         }
     }
@@ -122,9 +132,11 @@ public final class ProEntitlementService: @unchecked Sendable {
     private var hasReadStore = false
     private let requiresLicense: Bool
     private let buildReleaseDate: Date?
+    private let isEarlyUser: Bool
 
     /// `requiresLicense` is false for a build without license pins: every Pro feature is on (D9).
     /// `buildReleaseDate` decides whether an expired key still covers this build; unknown counts as now.
+    /// `isEarlyUser` grants Pro without a license until `ProEntitlementPolicy.earlyAdopterEnds` (D709).
     public init(
         authority: any LicenseAuthority,
         activationStore: LicenseActivationStore,
@@ -133,9 +145,11 @@ public final class ProEntitlementService: @unchecked Sendable {
         now: @escaping @Sendable () -> Date = Date.init,
         tasteLimit: Int = ProEntitlementPolicy.tasteMeetingLimit,
         requiresLicense: Bool = true,
-        buildReleaseDate: Date? = nil
+        buildReleaseDate: Date? = nil,
+        isEarlyUser: Bool = false
     ) {
         self.requiresLicense = requiresLicense
+        self.isEarlyUser = isEarlyUser
         self.buildReleaseDate = buildReleaseDate
         self.authority = authority
         self.activationStore = activationStore
@@ -169,6 +183,9 @@ public final class ProEntitlementService: @unchecked Sendable {
             let needsRevalidation = elapsed < 0 || elapsed >= ProEntitlementPolicy.revalidationInterval
             return .pro(record, needsRevalidation: needsRevalidation)
         }
+        if isEarlyUser, timestamp < ProEntitlementPolicy.earlyAdopterEnds {
+            return .earlyUserGrant(until: ProEntitlementPolicy.earlyAdopterEnds)
+        }
         return freeStatus()
     }
 
@@ -176,7 +193,7 @@ public final class ProEntitlementService: @unchecked Sendable {
     public func accessDecision(for feature: ProFeature, meetingID: MeetingID? = nil) -> ProAccessDecision {
         if let pending = decisionBeforeFirstRead() { return pending }
         switch currentStatus() {
-        case .pro, .unlockedBuild:
+        case .pro, .unlockedBuild, .earlyUserGrant:
             return .allowedPro
         case .unread:
             return .allowedTaste(remaining: tasteLimit)
@@ -203,7 +220,7 @@ public final class ProEntitlementService: @unchecked Sendable {
         if let pending = decisionBeforeFirstRead() { return pending }
         return lock.withLock {
             switch currentStatus() {
-            case .pro, .unlockedBuild:
+            case .pro, .unlockedBuild, .earlyUserGrant:
                 return .allowedPro
             case .unread:
                 return .allowedTaste(remaining: tasteLimit)
@@ -263,7 +280,7 @@ public final class ProEntitlementService: @unchecked Sendable {
             let elapsed = now().timeIntervalSince(existing.lastValidatedAt)
             guard force || elapsed < 0 || elapsed >= ProEntitlementPolicy.revalidationInterval else { return nil }
             record = existing
-        case .free, .unlockedBuild, .unread:
+        case .free, .unlockedBuild, .unread, .earlyUserGrant:
             return nil
         }
 

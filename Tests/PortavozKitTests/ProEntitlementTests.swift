@@ -157,6 +157,66 @@ final class ProEntitlementTests: XCTestCase {
         XCTAssertTrue(tasteStore.usedMeetingIDs().isEmpty)
     }
 
+    func testAnEarlyUserHasProWithoutSpendingTasteUntilTheCutoffThenTheWholeTaste() async throws {
+        let authority = StubLicenseAuthority()
+        let tasteStore = InMemoryProTasteStore()
+        let clock = TestClock(Self.baseDate)
+        let service = ProEntitlementService(
+            authority: authority,
+            activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+            tasteStore: tasteStore,
+            now: { clock.now },
+            isEarlyUser: true)
+        try await service.reload()
+
+        let cutoff = ProEntitlementPolicy.earlyAdopterEnds
+        XCTAssertEqual(service.currentStatus(), .earlyUserGrant(until: cutoff))
+        for feature in ProFeature.allCases {
+            XCTAssertEqual(service.consumeAccessIfNeeded(for: feature, meetingID: MeetingID()), .allowedPro)
+            XCTAssertEqual(service.consumeAccessIfNeeded(for: feature), .allowedPro)
+        }
+        XCTAssertTrue(tasteStore.usedMeetingIDs().isEmpty, "the grant never spends the taste")
+        let outcome = try await service.revalidateIfNeeded(force: true)
+        XCTAssertNil(outcome)
+        XCTAssertEqual(authority.validateCallCount, 0, "a grant without a key never contacts Polar")
+
+        clock.now = cutoff.addingTimeInterval(-1)
+        XCTAssertTrue(service.currentStatus().isPro)
+        clock.now = cutoff
+        let limit = ProEntitlementPolicy.tasteMeetingLimit
+        XCTAssertEqual(service.currentStatus(), .free(tasteUsed: 0, tasteLimit: limit))
+        XCTAssertEqual(
+            service.consumeAccessIfNeeded(for: .liveApuntador, meetingID: MeetingID()),
+            .allowedTaste(remaining: limit - 1))
+    }
+
+    func testALicensedEarlyUserKeepsTheirLicense() async throws {
+        let record = makeRecord()
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        try activationStore.save(record)
+        let service = ProEntitlementService(
+            authority: StubLicenseAuthority(),
+            activationStore: activationStore,
+            tasteStore: InMemoryProTasteStore(),
+            now: { Self.baseDate },
+            isEarlyUser: true)
+        try await service.reload()
+
+        XCTAssertEqual(service.currentStatus(), .pro(record, needsRevalidation: false))
+    }
+
+    func testOnlyALibraryOlderThanTheBuildQualifiesAsAnEarlyUser() {
+        let release = Self.baseDate
+        XCTAssertTrue(ProEntitlementPolicy.qualifiesAsEarlyUser(
+            libraryCreatedAt: release.addingTimeInterval(-1), buildReleaseDate: release))
+        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(
+            libraryCreatedAt: release, buildReleaseDate: release))
+        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(
+            libraryCreatedAt: release.addingTimeInterval(60), buildReleaseDate: release))
+        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: nil, buildReleaseDate: release))
+        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: release, buildReleaseDate: nil))
+    }
+
     func testOfflineGrace30DaysAndRevalidation7Days() async throws {
         let authority = StubLicenseAuthority()
         let secrets = VolatileSecretStore()

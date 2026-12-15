@@ -257,3 +257,53 @@ extension View {
         }
     }
 }
+
+/// The one notice an early user sees after updating: Pro is free until the cutoff, then needs a license.
+struct ProEarlyUserNoticeSheet: View {
+    let model: ProEntitlementModel
+
+    var body: some View {
+        HStack(alignment: .top, spacing: PVDesign.space3) {
+            Image(systemName: "star.circle")
+                .font(.title)
+                .foregroundStyle(PVDesign.ink2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: model.earlyUserGrantText ?? "")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(PVDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("pro-early-user-notice")
+                Text("After that, Pro needs a license.")
+                    .font(.callout)
+                    .foregroundStyle(.ink3)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("OK", action: model.dismissEarlyUserNotice)
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.pvSecondary)
+                .controlSize(.small)
+                .accessibilityIdentifier("pro-early-user-notice-dismiss")
+        }
+        .padding(PVDesign.space4)
+        .frame(width: 460)
+    }
+}
+
+extension View {
+    /// Waits while `deferred` holds, such as onboarding or another notice on the same window.
+    func proEarlyUserNotice(model: ProEntitlementModel, hostID: UUID, deferred: Bool) -> some View {
+        onAppear { model.registerEarlyUserNoticeHost(hostID) }
+            .onDisappear { model.unregisterEarlyUserNoticeHost(hostID) }
+            .sheet(isPresented: Binding(
+                get: { model.presentsEarlyUserNotice(in: hostID) && !deferred },
+                set: { if !$0 { model.dismissEarlyUserNotice() } }
+            )) {
+                ProEarlyUserNoticeSheet(model: model)
+                    .onAppear { model.earlyUserNoticeDidAppear() }
+                    .portavozLocalized()
+                    .tint(PVDesign.controlTint)
+                    .presentationBackground(PVDesign.paper)
+            }
+    }
+}

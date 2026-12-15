@@ -74,6 +74,58 @@ final class UserDefaultsInstanceLabelStore: @unchecked Sendable {
     }
 }
 
+/// Remembers whether this Mac used Portavoz before Pro, decided once, and whether its notice was shown.
+/// A disposable launch keeps both in memory, so it never writes the user's real preferences.
+final class EarlyUserGrantRecord: @unchecked Sendable {
+    static let grantedKey = "portavoz.proEarlyUserGranted"
+    static let noticeShownKey = "portavoz.proEarlyUserNoticeShown"
+    static let seedArgument = "-seed-early-user"
+
+    private let defaults: UserDefaults?
+    private let lock = NSLock()
+    private var volatileNoticeShown = false
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+    }
+
+    /// The first decision stands, so deleting meetings or a later build never changes it.
+    func resolve(libraryCreatedAt: () -> Date?, buildReleaseDate: Date?) -> Bool {
+        lock.withLock {
+            guard let defaults else { return false }
+            if let decided = defaults.object(forKey: Self.grantedKey) as? Bool { return decided }
+            let created = libraryCreatedAt()
+            // Without both dates there is no evidence either way, so the next launch decides.
+            guard created != nil, buildReleaseDate != nil else { return false }
+            let granted = ProEntitlementPolicy.qualifiesAsEarlyUser(
+                libraryCreatedAt: created, buildReleaseDate: buildReleaseDate)
+            defaults.set(granted, forKey: Self.grantedKey)
+            return granted
+        }
+    }
+
+    var noticeShown: Bool {
+        lock.withLock { defaults?.bool(forKey: Self.noticeShownKey) ?? volatileNoticeShown }
+    }
+
+    func markNoticeShown() {
+        lock.withLock {
+            if let defaults {
+                defaults.set(true, forKey: Self.noticeShownKey)
+            } else {
+                volatileNoticeShown = true
+            }
+        }
+    }
+}
+
+extension AppStorageIsolationPolicy {
+    /// When the meeting library file was first created; the early-user grant compares it with the build (D709).
+    var libraryCreatedAt: Date? {
+        try? FileManager.default.attributesOfItem(atPath: meetingStoreURL.path)[.creationDate] as? Date
+    }
+}
+
 /// The one entitlement check the models call before they run a Pro feature.
 @MainActor
 protocol ProAccessGate: AnyObject {
@@ -87,8 +139,7 @@ protocol ProAccessGate: AnyObject {
 enum ProPricing {
     static let regularPrice = "$69"
     static let earlyAdopterPrice = "$49"
-    /// End of March 15, 2027 everywhere on Earth.
-    static let earlyAdopterEnds = Date(timeIntervalSince1970: 1_805_198_400)
+    static let earlyAdopterEnds = ProEntitlementPolicy.earlyAdopterEnds
 
     static func isEarlyAdopter(at date: Date) -> Bool { date < earlyAdopterEnds }
     static func currentPrice(at date: Date) -> String {
@@ -113,8 +164,13 @@ final class ProEntitlementModel: ProAccessGate {
 
     private let service: ProEntitlementService
     let checkoutURL: URL
+    private let earlyUserRecord: EarlyUserGrantRecord
 
-    private(set) var status: ProPlanStatus
+    private(set) var status: ProPlanStatus {
+        didSet { presentEarlyUserNoticeIfDue() }
+    }
+    private(set) var earlyUserNoticeHostID: UUID?
+    @ObservationIgnored private var earlyUserNoticeHosts: [UUID] = []
     private(set) var isBusy = false
     private(set) var errorMessage: String?
     private(set) var infoMessage: String?
@@ -124,10 +180,12 @@ final class ProEntitlementModel: ProAccessGate {
 
     init(
         service: ProEntitlementService,
-        checkoutURL: URL = PolarLicenseConfiguration.resolvedCheckoutURL()
+        checkoutURL: URL = PolarLicenseConfiguration.resolvedCheckoutURL(),
+        earlyUserRecord: EarlyUserGrantRecord = EarlyUserGrantRecord(defaults: nil)
     ) {
         self.service = service
         self.checkoutURL = checkoutURL
+        self.earlyUserRecord = earlyUserRecord
         self.status = service.currentStatus()
     }
 
@@ -139,7 +197,7 @@ final class ProEntitlementModel: ProAccessGate {
             L10n.text("Pro · Built from source")
         case .unread:
             L10n.text("Checking your license…")
-        case .pro:
+        case .pro, .earlyUserGrant:
             L10n.text("Pro")
         case .offlineGraceExpired:
             L10n.text("Pro · Revalidation needed")
@@ -163,6 +221,51 @@ final class ProEntitlementModel: ProAccessGate {
             // A locked login keychain at launch is read again soon, not hours later.
             try? await Task.sleep(for: status == .unread ? retry : interval)
         }
+    }
+
+    /// The early-user line Settings and the one-time notice share; nil without the grant.
+    var earlyUserGrantText: String? {
+        guard case .earlyUserGrant(let until) = status else { return nil }
+        return L10n.format(
+            "Pro is included free for early users until %@.",
+            Self.lastDayText(before: until, locale: AppLanguage.current.locale))
+    }
+
+    /// The grant ends at noon UTC on March 16, the end of March 15 everywhere, so the last day reads March 15.
+    static func lastDayText(before end: Date, locale: Locale) -> String {
+        var style = Date.FormatStyle(date: .long, time: .omitted, locale: locale)
+        style.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        return end.addingTimeInterval(-24 * 60 * 60).formatted(style)
+    }
+
+    /// A main window that can show the early-user notice; one that closes hands it to the next.
+    func registerEarlyUserNoticeHost(_ hostID: UUID) {
+        guard !earlyUserNoticeHosts.contains(hostID) else { return }
+        earlyUserNoticeHosts.append(hostID)
+        presentEarlyUserNoticeIfDue()
+    }
+
+    func unregisterEarlyUserNoticeHost(_ hostID: UUID) {
+        earlyUserNoticeHosts.removeAll { $0 == hostID }
+        guard earlyUserNoticeHostID == hostID else { return }
+        earlyUserNoticeHostID = nil
+        presentEarlyUserNoticeIfDue()
+    }
+
+    func presentsEarlyUserNotice(in hostID: UUID) -> Bool { earlyUserNoticeHostID == hostID }
+
+    /// Recorded once the notice is on screen, so a quit before that keeps it due.
+    func earlyUserNoticeDidAppear() { earlyUserRecord.markNoticeShown() }
+
+    func dismissEarlyUserNotice() {
+        earlyUserRecord.markNoticeShown()
+        earlyUserNoticeHostID = nil
+    }
+
+    private func presentEarlyUserNoticeIfDue() {
+        guard earlyUserNoticeHostID == nil, case .earlyUserGrant = status,
+              !earlyUserRecord.noticeShown, let host = earlyUserNoticeHosts.first else { return }
+        earlyUserNoticeHostID = host
     }
 
     /// Last day a new version is covered; versions released by then keep Pro after it.
@@ -382,7 +485,9 @@ extension ProEntitlementModel {
         defaults: UserDefaults,
         usesTemporaryStore: Bool,
         arguments: [String] = ProcessInfo.processInfo.arguments,
-        info: [String: Any]? = Bundle.main.infoDictionary
+        info: [String: Any]? = Bundle.main.infoDictionary,
+        libraryCreatedAt: () -> Date? = { nil },
+        now: @escaping @Sendable () -> Date = Date.init
     ) -> ProEntitlementModel {
         let activationStore = LicenseActivationStore(secrets: secrets)
         if usesTemporaryStore, arguments.contains("-seed-overdue-license") {
@@ -393,6 +498,19 @@ extension ProEntitlementModel {
         }
         let labelStore = UserDefaultsInstanceLabelStore(defaults: defaults)
         let configuration = PolarLicenseConfiguration.fromInfoDictionary(info)
+        // A disposable launch can stand in for a licensed build to exercise the paywall.
+        let requiresLicense = configuration != nil
+            || (usesTemporaryStore && arguments.contains("-require-pro-license"))
+        let releaseDate = buildReleaseDate(from: info)
+        let earlyUserRecord = EarlyUserGrantRecord(defaults: usesTemporaryStore ? nil : defaults)
+        // Only a licensed build decides, so a source build never records an answer for a later release.
+        let isEarlyUser: Bool = if !requiresLicense {
+            false
+        } else if usesTemporaryStore {
+            arguments.contains(EarlyUserGrantRecord.seedArgument)
+        } else {
+            earlyUserRecord.resolve(libraryCreatedAt: libraryCreatedAt, buildReleaseDate: releaseDate)
+        }
         let service = ProEntitlementService(
             authority: PolarValidator(
                 configuration: configuration,
@@ -402,13 +520,14 @@ extension ProEntitlementModel {
             tasteStore: usesTemporaryStore
                 ? InMemoryProTasteStore() : UserDefaultsProTasteStore(defaults: defaults),
             instanceLabelProvider: { labelStore.currentLabel() },
-            // A disposable launch can stand in for a licensed build to exercise the paywall.
-            requiresLicense: configuration != nil
-                || (usesTemporaryStore && arguments.contains("-require-pro-license")),
-            buildReleaseDate: buildReleaseDate(from: info))
+            now: now,
+            requiresLicense: requiresLicense,
+            buildReleaseDate: releaseDate,
+            isEarlyUser: isEarlyUser)
         return ProEntitlementModel(
             service: service,
-            checkoutURL: PolarLicenseConfiguration.resolvedCheckoutURL(from: info))
+            checkoutURL: PolarLicenseConfiguration.resolvedCheckoutURL(from: info),
+            earlyUserRecord: earlyUserRecord)
     }
 
     static let buildReleaseDateKey = "PortavozBuildReleaseDate"

@@ -243,10 +243,7 @@ struct ContentView: View {
         .task { await services.legacyDictation.claimNotice(in: firstRunHostID) }
         .onDisappear { services.legacyDictation.unregister(hostID: firstRunHostID) }
         .sheet(isPresented: Binding(
-            get: {
-                services.legacyDictation.presentsNotice(in: firstRunHostID)
-                    && !services.firstRun.isPresented(in: firstRunHostID)
-            },
+            get: { legacyNoticeShowing && !services.firstRun.isPresented(in: firstRunHostID) },
             set: { if !$0 { services.legacyDictation.dismissNotice() } }
         )) {
             DictationMovedNoticeSheet(
@@ -256,6 +253,10 @@ struct ContentView: View {
                 .tint(PVDesign.controlTint)
                 .presentationBackground(PVDesign.paper)
         }
+        .proEarlyUserNotice(
+            model: services.proEntitlement, hostID: firstRunHostID,
+            deferred: services.firstRun.isPresented(in: firstRunHostID)
+                || legacyNoticeShowing)
         .proPaywallSheet(model: services.proEntitlement, host: .mainWindow)
         .onChange(of: route) { old, new in navigation.record(from: old, to: new) }
         .onChange(of: services.pendingRoute) { _, pending in
@@ -265,6 +266,8 @@ struct ContentView: View {
             }
         }
     }
+
+    private var legacyNoticeShowing: Bool { services.legacyDictation.presentsNotice(in: firstRunHostID) }
 
     /// Opens a meeting, at a moment when one is given.
     private func openMeeting(_ meetingID: MeetingID, at timestamp: TimeInterval?) {

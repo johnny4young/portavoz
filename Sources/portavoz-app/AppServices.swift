@@ -344,7 +344,7 @@ final class AppServices {
         proEntitlement = ProEntitlementModel.live(
             secrets: sensitiveStorage.secrets,
             defaults: defaults,
-            usesTemporaryStore: usesTemporaryMeetingStore)
+            usesTemporaryStore: usesTemporaryMeetingStore, libraryCreatedAt: { storagePolicy.libraryCreatedAt })
         voiceprintStore = sensitiveStorage.voiceprintStore
         voiceGallery = sensitiveStorage.voiceGallery
         commitmentReminders = Self.makeCommitmentReminderModel(

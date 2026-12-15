@@ -213,6 +213,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('SettingsUITests', 'testOverdueLicenseOffersVerificationInsteadOfASecondActivation'),
     testId('SettingsUITests', 'testAVersionReleasedAfterTheUpdatesEndedOffersRenewal'),
     testId('SettingsUITests', 'testABuildWithoutLicensePinsHasEveryProFeature'),
+    testId('SettingsUITests', 'testAnEarlyUserIsToldOnceThatProIsFreeUntilTheCutoff'),
   ]),
   'settings-data': Object.freeze([
     testId('SettingsUITests', 'testSyncPaneKeepsOptInAndExistingLibrarySeparate'),

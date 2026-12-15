@@ -1440,6 +1440,16 @@
         }
       }
     },
+    "After that, Pro needs a license.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después, Pro necesita una licencia."
+          }
+        }
+      }
+    },
     "Agenda": {
       "localizations": {
         "es": {
@@ -13694,6 +13704,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Las funciones Pro siguen disponibles mientras Portavoz lee tu licencia del Llavero."
+          }
+        }
+      }
+    },
+    "Pro is included free for early users until %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro está incluido gratis para los primeros usuarios hasta el %@."
           }
         }
       }

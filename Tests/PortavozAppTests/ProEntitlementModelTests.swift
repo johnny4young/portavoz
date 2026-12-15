@@ -392,6 +392,104 @@ final class ProEntitlementModelTests: XCTestCase {
         XCTAssertNil(controller.translationTarget)
     }
 
+    // MARK: - Early-user grant (D709)
+
+    private static let releaseDate = Date(timeIntervalSince1970: 1_797_206_400) // 2026-12-14T00:00:00Z
+    private static let beforeCutoff: @Sendable () -> Date = { releaseDate.addingTimeInterval(3600) }
+
+    private static func pinnedInfo(released: Date = releaseDate) -> [String: Any] {
+        [
+            PolarLicenseConfiguration.organizationIDKey: "11111111-2222-4333-8444-555555555555",
+            PolarLicenseConfiguration.benefitIDKey: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            "PortavozBuildReleaseDate": ISO8601DateFormatter().string(from: released)
+        ]
+    }
+
+    @MainActor
+    private func makeLiveModel(
+        _ defaults: UserDefaults,
+        libraryCreatedAt: Date?,
+        released: Date = releaseDate,
+        temporary: Bool = false,
+        arguments: [String] = []
+    ) async -> ProEntitlementModel {
+        let model = ProEntitlementModel.live(
+            secrets: VolatileSecretStore(), defaults: defaults, usesTemporaryStore: temporary,
+            arguments: arguments, info: Self.pinnedInfo(released: released),
+            libraryCreatedAt: { libraryCreatedAt }, now: Self.beforeCutoff)
+        await model.revalidate()
+        return model
+    }
+
+    @MainActor
+    func testAPriorUserIsGrantedProAndKeepsItAfterDeletingTheirMeetings() async {
+        let isolated = makeIsolatedDefaults()
+        let cutoff = ProEntitlementPolicy.earlyAdopterEnds
+        let prior = await makeLiveModel(
+            isolated.defaults, libraryCreatedAt: Self.releaseDate.addingTimeInterval(-86400))
+        XCTAssertEqual(prior.status, .earlyUserGrant(until: cutoff))
+        XCTAssertTrue(prior.checkAccess(to: .liveApuntador, meetingID: MeetingID()))
+        XCTAssertNil(isolated.defaults.stringArray(forKey: UserDefaultsProTasteStore.storageKey))
+        XCTAssertNil(prior.paywallRequest)
+
+        // An emptied or recreated library no longer predates the build; the recorded grant stands.
+        let recreated = await makeLiveModel(
+            isolated.reopen(), libraryCreatedAt: Self.releaseDate.addingTimeInterval(60))
+        XCTAssertEqual(recreated.status, .earlyUserGrant(until: cutoff))
+    }
+
+    @MainActor
+    func testAFreshInstallIsNotGrantedEvenByALaterBuild() async {
+        let isolated = makeIsolatedDefaults()
+        let installed = Self.releaseDate.addingTimeInterval(600)
+        let fresh = await makeLiveModel(isolated.defaults, libraryCreatedAt: installed)
+        XCTAssertEqual(fresh.status, .free(tasteUsed: 0, tasteLimit: ProEntitlementPolicy.tasteMeetingLimit))
+
+        let later = await makeLiveModel(
+            isolated.reopen(), libraryCreatedAt: installed, released: installed.addingTimeInterval(30 * 86400))
+        XCTAssertFalse(later.isPro, "a library made by a licensed build never counts as a prior user")
+    }
+
+    @MainActor
+    func testADisposableLaunchIsGrantedOnlyWhenAUITestAsks() async {
+        let isolated = makeIsolatedDefaults()
+        let old = Self.releaseDate.addingTimeInterval(-86400)
+        let plain = await makeLiveModel(
+            isolated.defaults, libraryCreatedAt: old, temporary: true, arguments: ["-require-pro-license"])
+        XCTAssertFalse(plain.isPro)
+        let seeded = await makeLiveModel(
+            isolated.defaults, libraryCreatedAt: old, temporary: true,
+            arguments: ["-require-pro-license", EarlyUserGrantRecord.seedArgument])
+        XCTAssertEqual(seeded.status, .earlyUserGrant(until: ProEntitlementPolicy.earlyAdopterEnds))
+        XCTAssertNil(isolated.defaults.object(forKey: EarlyUserGrantRecord.grantedKey))
+        XCTAssertNil(isolated.defaults.object(forKey: EarlyUserGrantRecord.noticeShownKey))
+    }
+
+    @MainActor
+    func testTheEarlyUserNoticeShowsOnceAndNamesMarch15() async {
+        let isolated = makeIsolatedDefaults()
+        let old = Self.releaseDate.addingTimeInterval(-86400)
+        let model = await makeLiveModel(isolated.defaults, libraryCreatedAt: old)
+        let window = UUID()
+        model.registerEarlyUserNoticeHost(window)
+        XCTAssertTrue(model.presentsEarlyUserNotice(in: window))
+        model.earlyUserNoticeDidAppear()
+        model.dismissEarlyUserNotice()
+        XCTAssertFalse(model.presentsEarlyUserNotice(in: window))
+
+        let relaunched = await makeLiveModel(isolated.reopen(), libraryCreatedAt: old)
+        relaunched.registerEarlyUserNoticeHost(window)
+        XCTAssertFalse(relaunched.presentsEarlyUserNotice(in: window))
+        XCTAssertNotNil(relaunched.earlyUserGrantText)
+
+        let cutoff = ProEntitlementPolicy.earlyAdopterEnds
+        XCTAssertEqual(ProPricing.earlyAdopterEnds, cutoff)
+        XCTAssertEqual(
+            ProEntitlementModel.lastDayText(before: cutoff, locale: Locale(identifier: "en_US")), "March 15, 2027")
+        XCTAssertEqual(
+            ProEntitlementModel.lastDayText(before: cutoff, locale: Locale(identifier: "es_CO")), "15 de marzo de 2027")
+    }
+
     private func makeRecord(lastValidatedAt: Date = Date()) -> LicenseActivationRecord {
         LicenseActivationRecord(
             licenseKey: "PORTAVOZ-TEST-1234",

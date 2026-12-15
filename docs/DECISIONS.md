@@ -72,6 +72,7 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 **Decision:** FREE never limits minutes/meetings/history (the user's local compute is free). PRO = one-time license (~US$69, $49 launch; non-consumable IAP on iOS): multi-device CloudKit sync, developer integrations (GitHub/Linear/Jira), RAG chat over history, MCP server, exportable clips, advanced Recipes, voice enrollment + automatic names, meeting-health. Paid upgrades only for major versions (MacWhisper model).
 **OSS strategy:** all code open source; PRO as an "honor-system key" — anyone who builds from source gets everything; anyone who downloads the signed binary pays.
 **Amended by D708:** a license includes 1 year of updates instead of paid major versions. Every version released by the key's expiry keeps Pro; a later version is Free until the key is renewed. A build without Polar pins, such as one built from source, unlocks every Pro feature. D707 lists what is gated today.
+**Amended by D709:** anyone who used Portavoz before Pro has every Pro feature free until March 15, 2027 ends everywhere.
 **Rationale:** Fathom proved that unlimited free drives growth; Otter proved that stingy free kills it; MacWhisper (€59) and superwhisper ($249 lifetime) proved one-time payment in this exact category on Mac.
 
 ## D10 — Distribution
@@ -24728,3 +24729,39 @@ every new meeting until the taste runs out, then it turns off. Polar renewals
 that issue a new key go through activation, so they reuse the old seat. Polar
 does not check a key's status on `deactivate`, so releasing a revoked key's
 activation can fail; it is kept and released by the next key.
+
+## D709 — Early users keep Pro free until the Early Adopter offer ends
+
+Every Pro feature was free before the release that added licensing (D708), so
+an update would have taken features away from people already using them.
+
+**Decision:** (1) A Mac whose meeting library (`MeetingStore.defaultDatabaseURL`)
+was created before this build's `PortavozBuildReleaseDate` is an early user and
+has every Pro feature, with no license and no taste spent, until
+`ProEntitlementPolicy.earlyAdopterEnds` (2027-03-16T12:00:00Z, the end of
+March 15 everywhere), the same instant that ends the Early Adopter price. (2)
+The library's file creation date is the signal: every earlier version created
+that file on first launch, it does not depend on whether any meeting was kept,
+an import cannot backdate it, and it needs no network. A meeting's `createdAt`
+was rejected because imports can carry older dates and an empty library would
+not count; the mere presence of preferences was rejected because UserDefaults
+carries no creation date. (3) The first licensed build that launches decides
+once and records the answer in UserDefaults
+(`portavoz.proEarlyUserGranted`), so deleting meetings never revokes the grant
+and a library created by a licensed build never qualifies under a later one.
+Without both dates nothing is recorded and the next launch decides. A build
+without Polar pins stays `.unlockedBuild` and records nothing. (4) A
+`-use-temp-store` launch never grants it unless a UI test passes
+`-seed-early-user`, and it keeps the decision and the notice in memory. (5) A
+stored, unrevoked license decides first, so a licensed early user is unaffected.
+(6) Settings › Pro shows "Pro is included free for early users until March 15,
+2027", formatted for the app's language, and the main window shows that line
+once with "After that, Pro needs a license." (7) At the cutoff the plan becomes
+`.free` with the whole 5-meeting taste, and features left on are checked again
+as when Pro ends (D708).
+
+**Consequences:** the grant trusts local evidence on the honor system, like a
+build from source (D9): a user who edits the preference or the file date gets
+Pro until the cutoff and no longer. Someone who installed a licensed build
+first, then a later one, never qualifies, even after a reinstall that keeps
+their preferences.
