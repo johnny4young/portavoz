@@ -77,12 +77,14 @@ final class EnglishSourceTests: XCTestCase {
 
     private static func filesToScan() throws -> [String] {
         var files = ["README.md", "CLAUDE.md", "Makefile", "Package.swift", "project.yml", ".swiftlint.yml"]
-        let scannedSuffixes = [".swift", ".sh", ".py", ".yml", ".yaml", ".md", ".rb", ".entitlements"]
+        let scannedSuffixes = [".swift", ".sh", ".py", ".mjs", ".yml", ".yaml", ".md", ".rb", ".entitlements"]
         for root in ["scripts", "Sources", ".github", "packaging"] {
             let rootURL = repoRoot.appendingPathComponent(root)
             guard let enumerator = FileManager.default.enumerator(atPath: rootURL.path) else { continue }
             for case let item as String in enumerator {
                 guard scannedSuffixes.contains(where: item.hasSuffix) else { continue }
+                // Node suites hold fixtures, like the unscanned Tests/ tree.
+                guard !item.hasSuffix(".test.mjs") else { continue }
                 let relative = root + "/" + item
                 guard !relative.contains("Resources/Localization/") else { continue }
                 files.append(relative)

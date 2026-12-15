@@ -12,7 +12,8 @@ function defineOwn(target, key, value) {
   Object.defineProperty(target, key, {value, writable: true, enumerable: true, configurable: true});
 }
 
-export function parseStrictJson(text) {
+// integersOnly mirrors Python's int-only schemas: 1.0, 1e2 and unsafe integers are refused.
+export function parseStrictJson(text, {integersOnly = false} = {}) {
   const src = String(text);
   const len = src.length;
   let pos = 0;
@@ -129,6 +130,9 @@ export function parseStrictJson(text) {
     if (!Number.isFinite(value)) {
       throw new SyntaxError(`Non-finite JSON number: ${match[0]}`);
     }
+    if (integersOnly && (/[.eE]/.test(match[0]) || !Number.isSafeInteger(value))) {
+      throw new SyntaxError(`Non-integer JSON number: ${match[0]}`);
+    }
     return value;
   }
 
@@ -144,7 +148,15 @@ export function parseStrictJson(text) {
     return parseLiteralOrNumber();
   }
 
-  const value = parseValue();
+  let value;
+  try {
+    value = parseValue();
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new SyntaxError('JSON nesting is too deep');
+    }
+    throw error;
+  }
   skipWs();
   if (pos !== len) {
     throw new SyntaxError(`Unexpected trailing content at position ${pos}`);
@@ -152,16 +164,38 @@ export function parseStrictJson(text) {
   return value;
 }
 
-export function sortedJson(value) {
-  if (Array.isArray(value)) {
-    return value.map(sortedJson);
-  }
-  if (value !== null && typeof value === 'object') {
-    const out = {};
-    for (const key of Object.keys(value).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
-      defineOwn(out, key, sortedJson(value[key]));
+// Python's sorted(): by Unicode code point, not UTF-16 code unit.
+export function compareCodePoints(a, b) {
+  let index = 0;
+  while (index < a.length && index < b.length) {
+    const left = a.codePointAt(index);
+    const right = b.codePointAt(index);
+    if (left !== right) {
+      return left < right ? -1 : 1;
     }
-    return out;
+    index += left > 0xffff ? 2 : 1;
   }
-  return value;
+  return a.length === b.length ? 0 : a.length < b.length ? -1 : 1;
+}
+
+// JSON.stringify with keys written in code-point order; object enumeration would put
+// integer-like keys first.
+export function canonicalJson(value, space = 0) {
+  const indent = ' '.repeat(space);
+  const write = (item, depth) => {
+    if (item === null || typeof item !== 'object') {
+      return JSON.stringify(item);
+    }
+    const inner = space ? `\n${indent.repeat(depth + 1)}` : '';
+    const close = space ? `\n${indent.repeat(depth)}` : '';
+    const separator = space ? ': ' : ':';
+    const parts = Array.isArray(item)
+      ? item.map(element => write(element, depth + 1))
+      : Object.keys(item)
+        .sort(compareCodePoints)
+        .map(key => `${JSON.stringify(key)}${separator}${write(item[key], depth + 1)}`);
+    const [open, end] = Array.isArray(item) ? ['[', ']'] : ['{', '}'];
+    return parts.length === 0 ? open + end : `${open}${inner}${parts.join(`,${inner}`)}${close}${end}`;
+  };
+  return write(value, 0);
 }

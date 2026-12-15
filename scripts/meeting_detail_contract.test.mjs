@@ -218,6 +218,9 @@ test('feature source anchors, performance evidence digests, and strict JSON keys
       () => readJson(duplicate),
       e => e instanceof ContractError && /duplicate JSON key/.test(e.message),
     );
+
+    writeFileSync(duplicate, '{"schemaVersion":2.0}\n', 'utf8');
+    assert.throws(() => readJson(duplicate), ContractError);
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }

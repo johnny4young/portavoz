@@ -177,11 +177,13 @@ private final class UnitTestWebFixtureProcess: @unchecked Sendable {
             .deletingLastPathComponent()
         let readyFile = FileManager.default.temporaryDirectory
             .appendingPathComponent("portavoz-web-unit-\(UUID().uuidString).json")
+        guard let node = NodeExecutable.url() else {
+            throw FixtureError.didNotStart("node not found; set PORTAVOZ_NODE")
+        }
         let output = Pipe()
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.executableURL = node
         process.arguments = [
-            "node",
             root.appendingPathComponent("scripts/apuntador_web_fixture.mjs").path,
             "serve",
             "--fixture",

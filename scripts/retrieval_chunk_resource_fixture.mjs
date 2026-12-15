@@ -7,7 +7,7 @@ import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
-import {DuplicateJsonKeyError, parseStrictJson, sortedJson} from './strict_json.mjs';
+import {DuplicateJsonKeyError, canonicalJson, parseStrictJson} from './strict_json.mjs';
 
 export const SCHEMA_VERSION = 1;
 export const FIXTURE_KIND = 'retrieval-chunk-resource-fixture';
@@ -71,7 +71,7 @@ export function loadJsonSnapshot(filePath, label = 'retrieval chunk resource fix
 
   try {
     const text = new TextDecoder('utf-8', {fatal: true}).decode(data);
-    const document = parseStrictJson(text);
+    const document = parseStrictJson(text, {integersOnly: true});
     return [document, data];
   } catch (error) {
     if (error instanceof DuplicateJsonKeyError) {
@@ -323,7 +323,7 @@ export function writePublicFixture(filePath) {
   try {
     mkdirSync(dirname(resolved), {recursive: true});
     fd = openSync(resolved, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o644);
-    writeSync(fd, `${JSON.stringify(sortedJson(publicFixture()), null, 2)}\n`, null, 'utf8');
+    writeSync(fd, `${canonicalJson(publicFixture(), 2)}\n`, null, 'utf8');
   } catch (error) {
     if (error && error.code === 'EEXIST') {
       throw new RetrievalChunkResourceFixtureError(`public fixture already exists: ${resolved}`);

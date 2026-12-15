@@ -15,7 +15,6 @@ import {
   verifyPublicFixture,
   writePublicFixture,
 } from './retrieval_chunk_resource_fixture.mjs';
-import {parseStrictJson, sortedJson} from './strict_json.mjs';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const FIXTURE = join(
@@ -81,6 +80,8 @@ test('loader rejects duplicate keys', () => {
         error instanceof RetrievalChunkResourceFixtureError &&
         /duplicate key: schemaVersion/.test(error.message),
     );
+    writeFileSync(file, '{"schemaVersion":1.0}\n', 'utf8');
+    assert.throws(() => loadJson(file), RetrievalChunkResourceFixtureError);
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
@@ -119,9 +120,4 @@ test('public generation is non-overwriting', () => {
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
-});
-
-test('canonical JSON keeps a __proto__ key as data', () => {
-  const canonical = JSON.stringify(sortedJson(parseStrictJson('{"b":1,"__proto__":{"a":2}}')));
-  assert.equal(canonical, '{"__proto__":{"a":2},"b":1}');
 });

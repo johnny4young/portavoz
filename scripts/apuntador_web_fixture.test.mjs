@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdtempSync, readdirSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {request as httpRequest} from 'node:http';
 import {createConnection} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -163,6 +163,15 @@ test('offline is repeatable without an internet dependency', async () => {
 
 test('validator rejects non-loopback, unmarked hostile content, and broken citations or redirects', () => {
   const document = loadJson(FIXTURE_PATH);
+
+  const floatDir = mkdtempSync(join(tmpdir(), 'apuntador-float-'));
+  try {
+    const floatStatus = join(floatDir, 'fixture.json');
+    writeFileSync(floatStatus, readFileSync(FIXTURE_PATH, 'utf8').replace('"status": 200,', '"status": 200.0,'));
+    assert.throws(() => loadJson(floatStatus), ApuntadorWebFixtureError);
+  } finally {
+    rmSync(floatDir, {recursive: true, force: true});
+  }
 
   const publicBind = structuredClone(document);
   publicBind.bindHost = '0.0.0.0';

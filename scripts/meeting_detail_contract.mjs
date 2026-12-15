@@ -6,7 +6,7 @@ import {mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
-import {DuplicateJsonKeyError, parseStrictJson} from './strict_json.mjs';
+import {DuplicateJsonKeyError, compareCodePoints as compareCodePoint, parseStrictJson} from './strict_json.mjs';
 
 export const REPOSITORY = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export const DEFAULT_CONTRACT = join(
@@ -336,10 +336,6 @@ export const DEFAULT_FEATURE_OWNERSHIP = Object.freeze([
 
 export class ContractError extends Error {}
 
-function compareCodePoint(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -352,7 +348,7 @@ export function readJson(filePath) {
     throw new ContractError(`cannot read contract: ${filePath}`);
   }
   try {
-    return parseStrictJson(raw);
+    return parseStrictJson(raw, {integersOnly: true});
   } catch (error) {
     if (error instanceof DuplicateJsonKeyError) {
       throw new ContractError(`duplicate JSON key: ${error.key}`);

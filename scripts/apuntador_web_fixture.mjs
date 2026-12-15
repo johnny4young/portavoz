@@ -18,7 +18,7 @@ import {
 import {createServer} from 'node:http';
 import {basename, dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {DuplicateJsonKeyError, parseStrictJson, sortedJson} from './strict_json.mjs';
+import {DuplicateJsonKeyError, canonicalJson, parseStrictJson} from './strict_json.mjs';
 
 export const SCHEMA_VERSION = 1;
 export const FIXTURE_KIND = 'apuntador-local-web-fixture';
@@ -67,7 +67,7 @@ export function loadJson(filePath, maximumBytes = 1_000_000) {
   }
   try {
     const text = new TextDecoder('utf-8', {fatal: true}).decode(raw);
-    return parseStrictJson(text);
+    return parseStrictJson(text, {integersOnly: true});
   } catch (error) {
     if (error instanceof DuplicateJsonKeyError) {
       throw new ApuntadorWebFixtureError(`duplicate key: ${error.key}`);
@@ -451,7 +451,7 @@ export function writeReadyFile(filePath, payload) {
     fd = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
     fchmodSync(fd, 0o600);
     // Ephemeral same-host readiness handshake; no fsync needed before atomic rename.
-    writeSync(fd, `${JSON.stringify(sortedJson(payload))}\n`, null, 'utf8');
+    writeSync(fd, `${canonicalJson(payload)}\n`, null, 'utf8');
     closeSync(fd);
     fd = undefined;
     renameSync(temporary, filePath);
@@ -527,7 +527,7 @@ export async function main(argv = process.argv.slice(2)) {
     if (options.readyFile !== null) {
       writeReadyFile(options.readyFile, payload);
     }
-    process.stdout.write(`${JSON.stringify(sortedJson(payload))}\n`);
+    process.stdout.write(`${canonicalJson(payload)}\n`);
 
     await new Promise(done => {
       const stop = () => {

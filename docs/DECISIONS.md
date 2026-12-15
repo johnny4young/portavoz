@@ -24739,7 +24739,9 @@ launched by `scripts/run-swift-tests.sh`, `scripts/run-ui-tests.sh`, and
 `AskWebFixtureIntegrationTests.swift`.
 
 **Decision:** Introduce a shared zero-dependency strict RFC 8259 JSON parser
-(`scripts/strict_json.mjs`) that rejects duplicate object keys, and migrate all five tools
+(`scripts/strict_json.mjs`) that rejects duplicate object keys, refuses float literals and
+unsafe integers for the int-only fixture schemas, and writes canonical JSON with keys in
+Unicode code-point order like Python's `sort_keys`, and migrate all five tools
 and their suites to Node.js ESM (`scripts/generate-live-question-training.mjs`,
 `scripts/retrieval_chunk_resource_fixture.mjs`, `scripts/apuntador_web_fixture.mjs`,
 `scripts/meeting_detail_performance.mjs`, `scripts/meeting_detail_contract.mjs` plus their

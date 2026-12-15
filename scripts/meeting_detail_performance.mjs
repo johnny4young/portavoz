@@ -5,7 +5,7 @@ import {mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {machine} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {sortedJson} from './strict_json.mjs';
+import {canonicalJson} from './strict_json.mjs';
 import {parseXml} from './verify_release_appcast.mjs';
 
 export const PROFILES = Object.freeze([
@@ -198,14 +198,14 @@ export function profileDocument(root, slug, segmentCount, interaction) {
   const profilerPath = join(root, `${slug}-time-profile.xml`);
   let profiler;
   try {
-    profiler = readFileSync(profilerPath, 'utf8');
+    profiler = new TextDecoder('utf-8', {fatal: true}).decode(readFileSync(profilerPath));
   } catch {
     throw new EvidenceError(`cannot read trace export: ${profilerPath}`);
   }
   const swiftuiLogPath = join(root, `${slug}-swiftui.log`);
   let swiftuiLog;
   try {
-    swiftuiLog = readFileSync(swiftuiLogPath, 'utf8');
+    swiftuiLog = new TextDecoder('utf-8', {fatal: true}).decode(readFileSync(swiftuiLogPath));
   } catch {
     throw new EvidenceError(`cannot read trace log: ${swiftuiLogPath}`);
   }
@@ -376,7 +376,7 @@ export function main(argv = process.argv.slice(2)) {
       options.applicationKind,
     );
     mkdirSync(dirname(options.output), {recursive: true});
-    writeFileSync(options.output, `${JSON.stringify(sortedJson(document), null, 2)}\n`, 'utf8');
+    writeFileSync(options.output, `${canonicalJson(document, 2)}\n`, 'utf8');
     process.stdout.write(`Meeting Detail performance baseline verified: ${options.output}\n`);
     return 0;
   } catch (error) {

@@ -4,13 +4,9 @@
 import {mkdirSync, realpathSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {sortedJson} from './strict_json.mjs';
+import {canonicalJson, compareCodePoints as compareCodePoint} from './strict_json.mjs';
 
 export const GENERATION = 'public-synthetic-bilingual-v1';
-
-function compareCodePoint(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
 
 export function combinations(templates, values) {
   const out = [];
@@ -224,7 +220,7 @@ export function main(argv = process.argv.slice(2)) {
     labels: examples,
   };
   mkdirSync(dirname(output), {recursive: true});
-  writeFileSync(output, `${JSON.stringify(sortedJson(payload), null, 2)}\n`, 'utf8');
+  writeFileSync(output, `${canonicalJson(payload, 2)}\n`, 'utf8');
   const counts = Object.entries(examples)
     .map(([key, value]) => `${key}=${value.length}`)
     .join(', ');

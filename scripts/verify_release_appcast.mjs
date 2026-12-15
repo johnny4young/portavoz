@@ -100,10 +100,11 @@ function parseAttributes(raw) {
     if (end === -1) {
       throw new Error(`Unterminated attribute value for ${name}`);
     }
-    const value = decodeXmlEntities(raw.slice(pos, end));
-    if (value.includes('<')) {
+    const rawValue = raw.slice(pos, end);
+    if (rawValue.includes('<')) {
       throw new Error(`Unescaped '<' in attribute ${name}`);
     }
+    const value = decodeXmlEntities(rawValue);
     attrs.push([name, value]);
     pos = end + 1;
     if (pos < raw.length && !/\s/.test(raw[pos])) {

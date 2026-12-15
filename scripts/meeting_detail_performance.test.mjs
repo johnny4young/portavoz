@@ -130,6 +130,25 @@ test('empty SwiftUI export is explicitly unavailable not zero', () => {
   }
 });
 
+test('profiler and SwiftUI log must be valid UTF-8', () => {
+  const {dir} = makeTraceRoot();
+  try {
+    const slug = PROFILES[0][0];
+    for (const name of [`${slug}-time-profile.xml`, `${slug}-swiftui.log`]) {
+      const path = join(dir, name);
+      const original = readFileSync(path);
+      writeFileSync(path, Buffer.from([0x66, 0xff, 0x66]));
+      assert.throws(
+        () => buildDocument(dir, 10),
+        e => e instanceof EvidenceError && /cannot read trace (export|log)/.test(e.message),
+      );
+      writeFileSync(path, original);
+    }
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
 test('incomplete or excess interaction samples fail closed', () => {
   const {dir, writeSignposts} = makeTraceRoot();
   try {
@@ -161,6 +180,14 @@ test('trace references are resolved and cycles fail', () => {
     );
     const table = XMLTable.read(file);
     assert.equal(table.nanoseconds(table.rows[1], 'duration'), 5_000_000);
+
+    writeFileSync(
+      file,
+      '<trace-query-result><row><duration fmt="ModifiedContent&lt;Text, _PaddingLayout&gt;">7</duration></row></trace-query-result>',
+      'utf8',
+    );
+    const escaped = XMLTable.read(file);
+    assert.equal(escaped.nanoseconds(escaped.rows[0], 'duration'), 7);
 
     writeFileSync(
       file,

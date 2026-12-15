@@ -4357,7 +4357,7 @@
     },
     {
       "path": "scripts/meeting_detail_performance.mjs",
-      "sha256": "3f4a49e6d26eadbfc4eba058512153e7cb26cb9f97823105de97a04d33a425ec"
+      "sha256": "4f49bf2ddb8c90b9695457a5d8d44bb2833a84c55b2cb878435cd15a785eb5f5"
     },
     {
       "path": "scripts/run-detail-ui-baseline.sh",
