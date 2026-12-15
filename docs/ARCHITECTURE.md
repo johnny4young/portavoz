@@ -5075,7 +5075,7 @@ counters, delta counts, wall/CPU time, and physical-footprint samples. It
 contains no transcript, source identity, unit identity, vector, query, model
 name, or path.
 
-`scripts/retrieval_chunk_resource_fixture.py` owns a canonical resource fixture
+`scripts/retrieval_chunk_resource_fixture.mjs` owns a canonical resource fixture
 separate from the judged Ask corpus: 60 public-synthetic meetings contain 480
 segments and 240 complete two-segment turns, split evenly into 120 homogeneous
 English and 120 homogeneous Spanish turns. The verifier rejects duplicate JSON
@@ -6193,7 +6193,7 @@ never prepares or downloads them. Neither a complete run nor a below-target scor
 serving engine.
 
 `Fixtures/ApuntadorWeb/public-local-v1.json` and
-`scripts/apuntador_web_fixture.py` provide a separate deterministic HTTP
+`scripts/apuntador_web_fixture.mjs` provide a separate deterministic HTTP
 authority bound only to IPv4 loopback. Fourteen exact routes cover fresh,
 stale, and missing-date pages; direct local citations; redirects; slow,
 truncated, unavailable, disconnected, and offline transport; and English/

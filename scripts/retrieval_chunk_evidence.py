@@ -691,8 +691,8 @@ def collect_evidence(
 
     fixture_verification = require_command(
         [
-            sys.executable,
-            str(root / "scripts" / "retrieval_chunk_resource_fixture.py"),
+            "node",
+            str(root / "scripts" / "retrieval_chunk_resource_fixture.mjs"),
             "verify-public",
             "--fixture",
             str(fixture),

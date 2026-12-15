@@ -72,7 +72,7 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 **Decision:** FREE never limits minutes/meetings/history (the user's local compute is free). PRO = one-time license (~US$69, $49 launch; non-consumable IAP on iOS): multi-device CloudKit sync, developer integrations (GitHub/Linear/Jira), RAG chat over history, MCP server, exportable clips, advanced Recipes, voice enrollment + automatic names, meeting-health. Paid upgrades only for major versions (MacWhisper model).
 **OSS strategy:** all code open source; PRO as an "honor-system key" — anyone who builds from source gets everything; anyone who downloads the signed binary pays.
 **Amended by D708:** a license includes 1 year of updates instead of paid major versions. Every version released by the key's expiry keeps Pro; a later version is Free until the key is renewed. A build without Polar pins, such as one built from source, unlocks every Pro feature. D707 lists what is gated today.
-**Amended by D709:** anyone who used Portavoz before Pro has every Pro feature free until March 15, 2027 ends everywhere.
+**Amended by D710:** anyone who used Portavoz before Pro has every Pro feature free until March 15, 2027 ends everywhere.
 **Rationale:** Fathom proved that unlimited free drives growth; Otter proved that stingy free kills it; MacWhisper (€59) and superwhisper ($249 lifetime) proved one-time payment in this exact category on Mac.
 
 ## D10 — Distribution
@@ -24730,7 +24730,40 @@ that issue a new key go through activation, so they reuse the old seat. Polar
 does not check a key's status on `deactivate`, so releasing a revoked key's
 activation can fail; it is kept and released by the next key.
 
-## D709 — Early users keep Pro free until the Early Adopter offer ends
+## D709 — Migrate fixtures and Meeting Detail contract tooling to Node.js (Wave 3B)
+
+**Context:** After Wave 3A (D707), five self-contained fixture and Meeting Detail contract
+utilities (`generate-live-question-training.py`, `retrieval_chunk_resource_fixture.py`,
+`apuntador_web_fixture.py`, `meeting_detail_performance.py`, and
+`meeting_detail_contract.py`) remained on Python, including the loopback web fixture
+launched by `scripts/run-swift-tests.sh`, `scripts/run-ui-tests.sh`, and
+`AskWebFixtureIntegrationTests.swift`.
+
+**Decision:** Introduce a shared zero-dependency strict RFC 8259 JSON parser
+(`scripts/strict_json.mjs`) that rejects duplicate object keys, refuses float literals and
+unsafe integers for the int-only fixture schemas, and writes canonical JSON with keys in
+Unicode code-point order like Python's `sort_keys`, and migrate all five tools
+and their suites to Node.js ESM (`scripts/generate-live-question-training.mjs`,
+`scripts/retrieval_chunk_resource_fixture.mjs`, `scripts/apuntador_web_fixture.mjs`,
+`scripts/meeting_detail_performance.mjs`, `scripts/meeting_detail_contract.mjs` plus their
+`*.test.mjs` suites). Reuse `parseXml` from `scripts/verify_release_appcast.mjs` for
+`meeting_detail_performance.mjs`, refresh the tracked SHA-256 performance-evidence digests
+in `docs/evidence/meeting-detail-interaction-contract.json`, update `scripts/run-swift-tests.sh`,
+`scripts/run-ui-tests.sh`, `scripts/run-detail-ui-baseline.sh`, `scripts/swift_test_scope.mjs`,
+`scripts/retrieval_chunk_evidence.py`, `Makefile`, Swift integration/architecture/English-source
+tests, and move the five test suites and two `verify-public` checks into
+`scripts/check-repository-hygiene.sh`, retiring 7 invocations from
+`scripts/check-legacy-tooling.sh` (60 → 53).
+
+**Consequences:** `scripts/run-swift-tests.sh` and `scripts/run-ui-tests.sh` no longer invoke
+Python for the deterministic Apuntador web fixture, all five fixture/contract gates run on
+`.nvmrc` Node LTS with zero Python dependencies, and `scripts/strict_json.mjs` provides a
+single strict-JSON parser for subsequent offline waves.
+Meeting Detail performance evidence is compared by value (parsed JSON), not by bytes: the
+Node generator's formatting (`12`, millisecond `generatedAt`) is canonical from now on, and
+the pinned digest of the tracked evidence changes only through a reviewed `snapshot`.
+
+## D710 — Early users keep Pro free until the Early Adopter offer ends
 
 Every Pro feature was free before the release that added licensing (D708), so
 an update would have taken features away from people already using them.

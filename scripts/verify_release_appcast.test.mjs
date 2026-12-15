@@ -145,6 +145,7 @@ test('parseXml rejects what an XML parser would, and accepts an empty comment', 
     ['\n<?xml version="1.0"?><rss/>', /declaration must start/],
     [`<rss xmlns:a="${SPARKLE_NAMESPACE}" xmlns:b="${SPARKLE_NAMESPACE}"><e a:s="1" b:s="2"/></rss>`, /Duplicate expanded/],
     ['<rss><e x="1"y="2"/></rss>', /Missing whitespace/],
+    ['<rss><e x="a<b"/></rss>', /Unescaped '<'/],
     ['<rss><!-- a -- b --></rss>', /'--' is not allowed/],
   ]) {
     assert.throws(() => parseXml(xml), pattern, xml);

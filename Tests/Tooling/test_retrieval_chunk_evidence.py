@@ -50,7 +50,7 @@ class FakeRunner:
             return self.result(0)
         if (
             len(command) > 2
-            and command[1].endswith("retrieval_chunk_resource_fixture.py")
+            and command[1].endswith("retrieval_chunk_resource_fixture.mjs")
         ):
             digest = self.fixture_digest or sha256(
                 (root.parent / "fixture.json").read_bytes()
@@ -207,7 +207,7 @@ class RetrievalChunkEvidenceTests(unittest.TestCase):
         self.root.mkdir()
         scripts = self.root / "scripts"
         scripts.mkdir()
-        (scripts / "retrieval_chunk_resource_fixture.py").write_text(
+        (scripts / "retrieval_chunk_resource_fixture.mjs").write_text(
             "fixture", encoding="utf-8"
         )
         self.fixture = base / "fixture.json"

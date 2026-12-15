@@ -116,7 +116,7 @@ final class EarlyUserGrantRecord {
 }
 
 extension AppStorageIsolationPolicy {
-    /// When the meeting library file was first created; the early-user grant compares it with the build (D709).
+    /// When the meeting library file was first created; the early-user grant compares it with the build (D710).
     var libraryCreatedAt: Date? {
         try? FileManager.default.attributesOfItem(atPath: meetingStoreURL.path)[.creationDate] as? Date
     }

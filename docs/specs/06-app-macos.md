@@ -3201,7 +3201,7 @@ comes from `ProPricing`: $49 with the struck $69 (`paywall-regular-price`) until
 `-require-pro-license` and seed `-seed-overdue-license` or `-seed-renewal-license`
 under the temporary store.
 
-**Early-user grant (D709).** `ProEntitlementModel.live` asks `EarlyUserGrantRecord`
+**Early-user grant (D710).** `ProEntitlementModel.live` asks `EarlyUserGrantRecord`
 once per Mac: a meeting library whose file was created before
 `PortavozBuildReleaseDate` (`ProEntitlementPolicy.qualifiesAsEarlyUser`) is an
 early user, and the answer is stored in `portavoz.proEarlyUserGranted`, so
@@ -4309,6 +4309,9 @@ reviewed detail files and assigns all 32 `MeetingDetailUITests` journeys to
 exactly one of sixteen feature owners. Screenshot names derive from test bodies;
 changing a control, route, owner, screenshot, or reviewed evidence digest
 requires an explicit snapshot update.
+Performance evidence is compared by value (parsed JSON), not by bytes; the
+Node generator's formatting is canonical, and the pinned digest of the tracked
+evidence changes only through a reviewed `snapshot`.
 
 The scale fixture now accepts an explicit bounded segment count. Performance
 automation additionally requires `-detail-performance-profile` together with

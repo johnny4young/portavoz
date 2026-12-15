@@ -22,7 +22,7 @@ public enum ProEntitlementPolicy {
     /// End of March 15, 2027 everywhere on Earth: the Early Adopter price and the early-user grant end here.
     public static let earlyAdopterEnds = Date(timeIntervalSince1970: 1_805_198_400)
 
-    /// Someone whose library predates this build used Portavoz before Pro existed (D709).
+    /// Someone whose library predates this build used Portavoz before Pro existed (D710).
     public static func qualifiesAsEarlyUser(libraryCreatedAt: Date?, buildReleaseDate: Date?) -> Bool {
         guard let libraryCreatedAt, let buildReleaseDate else { return false }
         return libraryCreatedAt < buildReleaseDate
@@ -79,7 +79,7 @@ public enum ProPlanStatus: Equatable, Sendable {
     /// The Keychain has not been read yet, or could not be: access is allowed without spending taste.
     case unread
     case pro(LicenseActivationRecord, needsRevalidation: Bool)
-    /// Someone who used Portavoz before Pro has every Pro feature, with no license, until `until` (D709).
+    /// Someone who used Portavoz before Pro has every Pro feature, with no license, until `until` (D710).
     case earlyUserGrant(until: Date)
     case offlineGraceExpired(LicenseActivationRecord)
     /// This build was released after the key's year of updates ended: Free until the key is renewed.
@@ -136,7 +136,7 @@ public final class ProEntitlementService: @unchecked Sendable {
 
     /// `requiresLicense` is false for a build without license pins: every Pro feature is on (D9).
     /// `buildReleaseDate` decides whether an expired key still covers this build; unknown counts as now.
-    /// `isEarlyUser` grants Pro without a license until `ProEntitlementPolicy.earlyAdopterEnds` (D709).
+    /// `isEarlyUser` grants Pro without a license until `ProEntitlementPolicy.earlyAdopterEnds` (D710).
     public init(
         authority: any LicenseAuthority,
         activationStore: LicenseActivationStore,
