@@ -66,6 +66,7 @@ class RunSwiftTestsTests(unittest.TestCase):
             "        'descriptor': descriptor,\n"
             "    }, destination)\n"
             "PY\n"
+            "printf '%s\\n' \"$SWIFT_OUTPUT\"\n"
             "if [ \"${SWIFT_BLOCK:-false}\" = true ]; then\n"
             "  if [ \"${SWIFT_FORK_ON_TERM:-false}\" = true ]; then\n"
             # The child starts only after the group TERM, so it never receives it.
@@ -84,7 +85,6 @@ class RunSwiftTestsTests(unittest.TestCase):
             "while :; do sleep 1; done' &\n"
             "  while :; do sleep 1; done\n"
             "fi\n"
-            "printf '%s\\n' \"$SWIFT_OUTPUT\"\n"
             "exit \"$SWIFT_EXIT_CODE\"\n",
             encoding="utf-8",
         )
@@ -437,6 +437,21 @@ class RunSwiftTestsTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
                 self.assertIsNotNone(record)
                 self.assertIn("Swift Testing ran no tests", result.stderr)
+
+    def test_a_passing_summary_wins_over_the_xctest_side_warning(self):
+        result, _, _ = self.run_runner(
+            swift_output="warning: No matching test cases were run\n"
+            "✔ Test run with 116 tests in 12 suites passed after 1.0 seconds."
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_an_interrupted_swift_testing_run_still_shows_its_output(self):
+        marker = "◇ Test lastStarted() started."
+        result, _, _ = self.run_runner(
+            interrupt_after_start=True, swift_output=marker
+        )
+        self.assertEqual(result.returncode, 143, result.stderr)
+        self.assertIn(marker, result.stdout)
 
     def test_a_failing_swift_testing_run_keeps_its_own_exit_status(self):
         result, _, _ = self.run_runner(

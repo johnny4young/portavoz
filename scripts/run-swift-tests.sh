@@ -60,6 +60,11 @@ stop_fixture() {
 cleanup() {
   stop_test
   stop_fixture
+  # An interrupted or hung Swift Testing leg never printed its log.
+  if [[ -n "$scratch_root" && -s "$scratch_root/swift-testing.log" ]]; then
+    echo "Swift Testing output before the stop:"
+    tail -n 200 "$scratch_root/swift-testing.log"
+  fi
   if [[ -n "$scratch_root" && -d "$scratch_root" ]]; then
     rm -rf -- "$scratch_root"
   fi
@@ -212,13 +217,14 @@ PY
     swift test --skip-build ${build[@]+"${build[@]}"} --filter "$suites" \
       >"$testing_log" 2>&1 || testing_status=$?
     cat "$testing_log"
-    # swift test exits 0 when the filter runs nothing; a listed suite must run.
+    # swift test exits 0 when the filter runs nothing; only the Swift Testing
+    # summary counts, as the XCTest-side warning always appears for this filter.
     if (( testing_status == 0 )) \
-        && { grep -q "No matching test cases were run" "$testing_log" \
-          || ! grep -Eq "Test run with [1-9][0-9]* tests? " "$testing_log"; }; then
+        && ! grep -Eq "Test run with [1-9][0-9]* tests? " "$testing_log"; then
       echo "Swift Testing ran no tests for the listed suites." >&2
       testing_status=2
     fi
+    rm -f "$testing_log"
   fi
   (( xctest_status == 0 )) || return "$xctest_status"
   return "$testing_status"
