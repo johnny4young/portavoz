@@ -872,7 +872,8 @@ test('hosted ui builds once, runs locale lanes, and gates after artifacts', () =
   assert.ok(workflow.includes('UI_TEST_PRODUCTS_PATH='));
   assert.ok(workflow.includes('--english-outcome "$outcome"'));
   assert.ok(!workflow.includes('--spanish-outcome'));
-  assert.ok(workflow.includes('runs-on: macos-26'));
+  assert.ok(workflow.includes("&& 'tart-macos-26' || 'macos-26'"));
+  assert.ok(workflow.includes('github.event.pull_request.head.repo.full_name == github.repository'));
   assert.ok(workflow.includes('Xcode_26.6.app/Contents/Developer'));
   for (const job of ['interruption', 'ui-tests']) {
     const match = workflow.match(new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z-]+:\\n|(?![\\s\\S]))`, 'm'));

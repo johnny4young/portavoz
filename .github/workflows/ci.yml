@@ -144,7 +144,7 @@ jobs:
   build-and-test:
     needs: scope
     if: ${{ !cancelled() && needs.scope.result != 'failure' }}
-    runs-on: macos-26
+    runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
     # A pull request never saves the cache, so its limit holds the slowest cold build plus a minute.
     # Main and manual runs keep every test, so they keep 30.
     timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || 17 }}
@@ -209,15 +209,17 @@ jobs:
           key: ${{ steps.swift_cache_key.outputs.key }}
 
   ios-portability:
-    needs: [repository-hygiene, scope]
+    needs: [repository-hygiene, scope, build-and-test]
     # Scope skips on a push, so this cannot use the default that follows a skipped need.
+    # Runs after build-and-test so each merge or PR occupies at most one macOS slot at a time.
     if: >-
       !cancelled() && needs.repository-hygiene.result == 'success' &&
+      needs.build-and-test.result == 'success' &&
       (github.event_name != 'pull_request' || needs.scope.outputs.ios_required == 'true')
     # Compile the exact future shared surface in its own current-SDK lane. A
     # failure means an iOS deployment/API break, not a duplicate macOS test or
     # an unavailable signed-container/device assertion.
-    runs-on: macos-26
+    runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
     timeout-minutes: 20
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -270,9 +272,9 @@ jobs:
           key: ${{ steps.swift_cache_key.outputs.graph_prefix }}${{ steps.swift_cache_key.outputs.bucket }}
 
   interruption:
-    needs: scope
-    if: needs.scope.outputs.interruption_controls == 'true'
-    runs-on: macos-26
+    needs: [scope, build-and-test]
+    if: ${{ !cancelled() && needs.build-and-test.result == 'success' && needs.scope.outputs.interruption_controls == 'true' }}
+    runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -320,16 +322,17 @@ jobs:
           retention-days: 7
 
   ui-tests:
-    needs: [scope, interruption]
+    needs: [scope, build-and-test, interruption]
     if: >-
       always() && !cancelled() &&
       needs.scope.result == 'success' &&
+      needs.build-and-test.result == 'success' &&
       needs.scope.outputs.required == 'true' &&
       ((needs.scope.outputs.interruption_controls == 'true' &&
         needs.interruption.result == 'success') ||
        (needs.scope.outputs.interruption_controls == 'false' &&
         needs.interruption.result == 'skipped'))
-    runs-on: macos-26
+    runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
     # UI_JOB_CEILING_MINUTES: the slowest build plus the canaries; the fit fails by name past it.
     # Only a manual full_ui run holds the complete catalog.
     timeout-minutes: ${{ inputs.full_ui && 90 || 14 }}
@@ -659,7 +662,7 @@ jobs:
     # Override implicit success(): an optional ancestor can be skipped even when
     # the gate passed. Keep cancellation and the direct gate result authoritative.
     if: ${{ !cancelled() && needs.gate.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.review_comparison_base != '' }}
-    runs-on: macos-26
+    runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && 'tart-macos-26' || 'macos-26' }}
     timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
