@@ -109,7 +109,10 @@ class RunSwiftTestsTests(unittest.TestCase):
         fake_xcrun.chmod(0o755)
 
         if fixture_mode != "real":
-            fake_python = binary / "python3"
+            real_node = shutil.which("node")
+            if real_node is None:
+                raise AssertionError("node is required on PATH")
+            fake_node = binary / "node"
             if fixture_mode == "exit":
                 body = "echo 'synthetic fixture failure' >&2\nexit 7\n"
             elif fixture_mode == "hang":
@@ -119,8 +122,17 @@ class RunSwiftTestsTests(unittest.TestCase):
                 )
             else:
                 raise ValueError(f"unsupported fixture mode: {fixture_mode}")
-            fake_python.write_text("#!/bin/sh\n" + body, encoding="utf-8")
-            fake_python.chmod(0o755)
+            fake_node.write_text(
+                "#!/bin/sh\n"
+                "case \"$1\" in\n"
+                "  *apuntador_web_fixture.mjs)\n"
+                + body
+                + "    ;;\n"
+                "esac\n"
+                f"exec \"{real_node}\" \"$@\"\n",
+                encoding="utf-8",
+            )
+            fake_node.chmod(0o755)
 
         environment = os.environ.copy()
         environment.update(

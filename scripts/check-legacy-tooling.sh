@@ -196,30 +196,21 @@ python3 -m unittest Tests.Tooling.test_exact_path_baseline
 python3 -m unittest Tests.Tooling.test_ask_quality
 python3 -m unittest Tests.Tooling.test_ask_quality_pair
 python3 -m unittest Tests.Tooling.test_ask_quality_attribution
-python3 -m unittest Tests.Tooling.test_retrieval_chunk_resource_fixture
 python3 -m unittest Tests.Tooling.test_retrieval_chunk_evidence
 python3 -m unittest Tests.Tooling.test_semantic_scale_manifest
 python3 scripts/ask_quality.py verify-public \
   --fixture Fixtures/AskQuality/public-synthetic-v1.json
 python3 scripts/ask_quality.py verify-public \
   --fixture Fixtures/AskQuality/public-synthetic-v2.json
-python3 scripts/retrieval_chunk_resource_fixture.py verify-public \
-  --fixture Fixtures/RetrievalChunkResource/public-bilingual-homogeneous-v1.json
 python3 -m unittest Tests.Tooling.test_apuntador_validation
-python3 -m unittest Tests.Tooling.test_apuntador_web_fixture
 python3 -m unittest Tests.Tooling.test_live_assist_validation
-python3 -m unittest Tests.Tooling.test_live_question_training
 python3 -m unittest Tests.Tooling.test_run_swift_tests
 python3 scripts/apuntador_validation.py verify-public \
   --fixture Fixtures/ApuntadorValidation/public-bilingual-v1.json \
   --budget docs/evidence/apuntador-validation-budget.json
-python3 scripts/apuntador_web_fixture.py verify-public \
-  --fixture Fixtures/ApuntadorWeb/public-local-v1.json
 python3 scripts/live_assist_validation.py verify-public \
   --fixture Fixtures/LiveAssistValidation/public-bilingual-v1.json \
   --budget docs/evidence/live-assist-validation-budget.json
 python3 -m unittest Tests.Tooling.test_first_install_site
 python3 -m unittest Tests.Tooling.test_run_ui_tests
-python3 -m unittest Tests.Tooling.test_meeting_detail_contract
-python3 -m unittest Tests.Tooling.test_meeting_detail_performance
 COMMANDS

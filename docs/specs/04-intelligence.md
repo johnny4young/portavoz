@@ -2318,8 +2318,8 @@ Models pipeline; D431 changes live serving, not that separate review action.
 
 Two scripts produce the bundled model; nothing in CI or `make` runs them.
 
-1. `scripts/generate-live-question-training.py Fixtures/LiveQuestionDetector/training-public-synthetic-v1.json`
-   writes the frozen public-synthetic corpus. `Tests/Tooling/test_live_question_training.py`
+1. `node scripts/generate-live-question-training.mjs Fixtures/LiveQuestionDetector/training-public-synthetic-v1.json`
+   writes the frozen public-synthetic corpus. `scripts/live_question_training.test.mjs`
    requires the output to match the checked-in file byte for byte.
 2. `xcrun swift scripts/train-live-question-classifier.swift Fixtures/LiveQuestionDetector/training-public-synthetic-v1.json OUTPUT.mlmodel`
    trains the Create ML max-entropy text classifier and writes the source
@@ -2333,7 +2333,7 @@ Two scripts produce the bundled model; nothing in CI or `make` runs them.
 Changing the corpus or the model means updating, in the same change, the corpus
 digest in the training script, `LiveQuestionAdmissionPolicy.trainingCorpusSHA256`
 and `sourceModelSHA256`, the label counts and compiled-tree digest in
-`Tests/Tooling/test_live_question_training.py`, and the figures above.
+`scripts/live_question_training.test.mjs`, and the figures above.
 
 ### Bounded live Apuntador work (D170)
 

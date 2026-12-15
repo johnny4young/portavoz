@@ -4356,12 +4356,12 @@
       "sha256": "69ed6048f597585bc0d3221cda9eed0f56d2a26a438d0e2b0604f90360bbbf71"
     },
     {
-      "path": "scripts/meeting_detail_performance.py",
-      "sha256": "fed630df24418908286118fe8a2ba142b84dfbb03a3e331ea61160a1f38be88b"
+      "path": "scripts/meeting_detail_performance.mjs",
+      "sha256": "3f4a49e6d26eadbfc4eba058512153e7cb26cb9f97823105de97a04d33a425ec"
     },
     {
       "path": "scripts/run-detail-ui-baseline.sh",
-      "sha256": "2451152802c1c460870db92b876417989c8b25480127348222e801ee57a59640"
+      "sha256": "10c7833ac9b1c25ffdf7db89444f664b496923d766d738671d81a97ea78256ce"
     }
   ],
   "performanceMeasurementLimitations": [

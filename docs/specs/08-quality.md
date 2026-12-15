@@ -3200,7 +3200,7 @@ and field behavior stay explicitly unevaluated until their separate lanes
 supply evidence.
 
 The canonical `Fixtures/ApuntadorWeb/public-local-v1.json` fixture and
-`scripts/apuntador_web_fixture.py` make web behavior repeatable without the
+`scripts/apuntador_web_fixture.mjs` make web behavior repeatable without the
 Internet. The server binds only `127.0.0.1` on an ephemeral or declared port and
 serves 14 strict routes: direct local citations; fresh, stale, and missing-date
 documents; redirect; slow response; truncated body; 503 with Retry-After;
@@ -5156,7 +5156,7 @@ resource fixture exists. This result cannot be promoted to physical Sequoia,
 independent Tahoe hardware, private-corpus, model-quality, or serving evidence.
 
 D354 supplies that missing public resource fixture without changing the judged
-quality pack. `scripts/retrieval_chunk_resource_fixture.py` deterministically
+quality pack. `scripts/retrieval_chunk_resource_fixture.mjs` deterministically
 generates and verifies 60 meetings, 480 segments, and four two-segment turns per
 meeting: exactly 120 homogeneous English and 120 homogeneous Spanish turns. It
 rejects duplicate keys, unexpected fields, noncanonical content, order drift,

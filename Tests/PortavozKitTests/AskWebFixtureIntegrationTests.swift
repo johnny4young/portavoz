@@ -181,8 +181,8 @@ private final class UnitTestWebFixtureProcess: @unchecked Sendable {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = [
-            "python3",
-            root.appendingPathComponent("scripts/apuntador_web_fixture.py").path,
+            "node",
+            root.appendingPathComponent("scripts/apuntador_web_fixture.mjs").path,
             "serve",
             "--fixture",
             root.appendingPathComponent(

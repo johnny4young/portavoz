@@ -24683,3 +24683,32 @@ step and `make check-pr` line, not in the hygiene script.
 run directly on `.nvmrc` Node LTS with zero Python dependencies, benchmark launchers enforce
 their owned deadlines through Node, and the historical CI time report lives beside the rest
 of the `ci_time_*.mjs` suite.
+
+## D708 — Migrate fixtures and Meeting Detail contract tooling to Node.js (Wave 3B)
+
+**Context:** After Wave 3A (D707), five self-contained fixture and Meeting Detail contract
+utilities (`generate-live-question-training.py`, `retrieval_chunk_resource_fixture.py`,
+`apuntador_web_fixture.py`, `meeting_detail_performance.py`, and
+`meeting_detail_contract.py`) remained on Python, including the loopback web fixture
+launched by `scripts/run-swift-tests.sh`, `scripts/run-ui-tests.sh`, and
+`AskWebFixtureIntegrationTests.swift`.
+
+**Decision:** Introduce a shared zero-dependency strict RFC 8259 JSON parser
+(`scripts/strict_json.mjs`) that rejects duplicate object keys, and migrate all five tools
+and their suites to Node.js ESM (`scripts/generate-live-question-training.mjs`,
+`scripts/retrieval_chunk_resource_fixture.mjs`, `scripts/apuntador_web_fixture.mjs`,
+`scripts/meeting_detail_performance.mjs`, `scripts/meeting_detail_contract.mjs` plus their
+`*.test.mjs` suites). Reuse `parseXml` from `scripts/verify_release_appcast.mjs` for
+`meeting_detail_performance.mjs`, refresh the tracked SHA-256 performance-evidence digests
+in `docs/evidence/meeting-detail-interaction-contract.json`, update `scripts/run-swift-tests.sh`,
+`scripts/run-ui-tests.sh`, `scripts/run-detail-ui-baseline.sh`, `scripts/swift_test_scope.mjs`,
+`scripts/retrieval_chunk_evidence.py`, `Makefile`, Swift integration/architecture/English-source
+tests, and move the five test suites and two `verify-public` checks into
+`scripts/check-repository-hygiene.sh`, retiring 7 invocations from
+`scripts/check-legacy-tooling.sh` (60 → 53).
+
+**Consequences:** `scripts/run-swift-tests.sh` and `scripts/run-ui-tests.sh` no longer invoke
+Python for the deterministic Apuntador web fixture, all five fixture/contract gates run on
+`.nvmrc` Node LTS with zero Python dependencies, and `scripts/strict_json.mjs` provides a
+single strict-JSON parser for subsequent offline waves.
+

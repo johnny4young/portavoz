@@ -336,7 +336,10 @@ class ApuntadorValidationTests(unittest.TestCase):
 
     def test_repository_wires_canonical_validation_without_product_composition(self):
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-        hygiene = (ROOT / "scripts" / "check-legacy-tooling.sh").read_text(
+        legacy_hygiene = (ROOT / "scripts" / "check-legacy-tooling.sh").read_text(
+            encoding="utf-8"
+        )
+        repo_hygiene = (ROOT / "scripts" / "check-repository-hygiene.sh").read_text(
             encoding="utf-8"
         )
         package = (ROOT / "Package.swift").read_text(encoding="utf-8")
@@ -353,11 +356,11 @@ class ApuntadorValidationTests(unittest.TestCase):
             makefile,
         )
         self.assertIn(
-            "python3 scripts/apuntador_web_fixture.py verify-public",
+            "node scripts/apuntador_web_fixture.mjs verify-public",
             makefile,
         )
-        self.assertIn("Tests.Tooling.test_apuntador_validation", hygiene)
-        self.assertIn("Tests.Tooling.test_apuntador_web_fixture", hygiene)
+        self.assertIn("Tests.Tooling.test_apuntador_validation", legacy_hygiene)
+        self.assertIn("scripts/apuntador_web_fixture.test.mjs", repo_hygiene)
         self.assertIn("Autonomous assistant validation", architecture)
         self.assertIn("Autonomous Apuntador scenario authority", quality)
         self.assertNotIn("Fixtures/ApuntadorValidation", package)

@@ -154,10 +154,10 @@ final class EnglishSourceTests: XCTestCase {
             return line.contains("f\"") || line.contains(".replace(\"")
                 || line.contains("owners = [")
         }
-        if relative == "scripts/retrieval_chunk_resource_fixture.py" {
+        if relative == "scripts/retrieval_chunk_resource_fixture.mjs" {
             // The canonical resource fixture generator carries literal
             // Spanish fixture data. Comments and explanatory prose stay English.
-            return line.trimmingCharacters(in: .whitespaces).hasPrefix("f\"")
+            return line.trimmingCharacters(in: .whitespaces).hasPrefix("`")
         }
         if relative == "scripts/meeting_memory_graph_quality.py" {
             // The canonical Meeting Memory Graph generator carries literal
@@ -168,7 +168,7 @@ final class EnglishSourceTests: XCTestCase {
                 || trimmed.hasPrefix("\"")
                 || trimmed.hasPrefix("return f\"")
         }
-        if relative == "scripts/generate-live-question-training.py" {
+        if relative == "scripts/generate-live-question-training.mjs" {
             // The checked-in classifier corpus generator carries only quoted
             // bilingual training examples; comments and policy stay English.
             return line.trimmingCharacters(in: .whitespaces).hasPrefix("\"")

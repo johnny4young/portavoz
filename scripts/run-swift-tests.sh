@@ -142,7 +142,7 @@ unset PORTAVOZ_TEST_WEB_FIXTURE_DESCRIPTOR
 # reliably from inside the test process. Own it in the invoking shell instead,
 # then pass only its atomic, content-free descriptor to the package tests.
 defer_signals
-python3 scripts/apuntador_web_fixture.py serve \
+node scripts/apuntador_web_fixture.mjs serve \
   --fixture Fixtures/ApuntadorWeb/public-local-v1.json \
   --ready-file "$fixture_ready" \
   >"$fixture_log" 2>&1 &
