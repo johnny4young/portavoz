@@ -230,7 +230,11 @@ struct ContentView: View {
         .task { await services.firstRun.resolve(in: firstRunHostID) }
         .onDisappear { services.firstRun.unregister(hostID: firstRunHostID) }
         .sheet(isPresented: Binding(
-            get: { services.firstRun.isPresented(in: firstRunHostID) },
+            get: {
+                LaunchSheetOrder.showsOnboarding(
+                    requested: services.firstRun.isPresented(in: firstRunHostID),
+                    earlyUserNoticeOnScreen: services.proEntitlement.earlyUserNoticeIsOnScreen)
+            },
             set: { services.firstRun.setPresented($0, in: firstRunHostID) }
         )) {
             OnboardingView(onFinish: services.firstRun.finish)
@@ -244,8 +248,10 @@ struct ContentView: View {
         .onDisappear { services.legacyDictation.unregister(hostID: firstRunHostID) }
         .sheet(isPresented: Binding(
             get: {
-                legacyNoticeShowing && !services.firstRun.isPresented(in: firstRunHostID)
-                    && !services.proEntitlement.earlyUserNoticeIsOnScreen
+                LaunchSheetOrder.showsLaunchNotice(
+                    requested: legacyNoticeShowing,
+                    onboardingRequested: services.firstRun.isPresented(in: firstRunHostID),
+                    earlyUserNoticeOnScreen: services.proEntitlement.earlyUserNoticeIsOnScreen)
             },
             set: { if !$0 { services.legacyDictation.dismissNotice() } }
         )) {

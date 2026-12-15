@@ -92,8 +92,13 @@ final class MeetingSyncModel {
         // Sync's own state is known only once it has started.
         guard hasLoadedState, let proAccess else { return }
         // A background check never spends taste; it only pauses sync (D708, D710).
-        let grantEnded = proAccess.takeEarlyUserGrantEnd(for: .iCloudSync)
-        guard status.isEnabled, grantEnded || !proAccess.allowsFeatureLeftOn(.crossMacSync) else { return }
+        if proAccess.earlyUserGrantEndIsPending(for: .iCloudSync) {
+            if status.isEnabled { await send(.pause) }
+            // Settled only once sync is known to be paused, so a queued or failed pause is retried.
+            if !status.isEnabled { proAccess.settleEarlyUserGrantEnd(for: .iCloudSync) }
+            return
+        }
+        guard status.isEnabled, !proAccess.allowsFeatureLeftOn(.crossMacSync) else { return }
         await send(.pause)
     }
 
@@ -112,6 +117,7 @@ final class MeetingSyncModel {
                 await drainRequestedWork()
                 return
             }
+            proAccess?.settleEarlyUserGrantEnd(for: .iCloudSync)
             await perform(workloadClass: .userInitiated) {
                 await self.client.enable()
             }

@@ -401,7 +401,7 @@ final class ProEntitlementModelTests: XCTestCase {
 
     // MARK: - Early-user grant (D710)
 
-    private static let releaseDate = Date(timeIntervalSince1970: 1_797_206_400) // 2026-12-14T00:00:00Z
+    private static let releaseDate = ProEntitlementPolicy.proFirstReleased
     private static let beforeCutoff: @Sendable () -> Date = { releaseDate.addingTimeInterval(3600) }
 
     private static func pinnedInfo(released: Date = releaseDate) -> [String: Any] {
@@ -455,6 +455,12 @@ final class ProEntitlementModelTests: XCTestCase {
         let later = await makeLiveModel(
             isolated.reopen(), libraryCreatedAt: installed, released: installed.addingTimeInterval(30 * 86400))
         XCTAssertFalse(later.isPro, "a library made by a licensed build never counts as a prior user")
+
+        // Without a recorded answer a later build still compares with the first licensed release.
+        let undecided = await makeLiveModel(
+            makeIsolatedDefaults().defaults, libraryCreatedAt: installed,
+            released: installed.addingTimeInterval(30 * 86400))
+        XCTAssertFalse(undecided.isPro, "a later build does not move the early-user line")
     }
 
     @MainActor
@@ -595,8 +601,10 @@ final class ProEntitlementModelTests: XCTestCase {
         ended.registerEarlyUserNoticeHost(window)
         XCTAssertTrue(ended.showsEarlyUserNotice(in: window, deferred: false))
         XCTAssertEqual(ended.earlyUserNotice, .ended)
-        XCTAssertTrue(ended.takeEarlyUserGrantEnd(for: .iCloudSync))
-        XCTAssertFalse(ended.takeEarlyUserGrantEnd(for: .iCloudSync), "settled once")
+        XCTAssertTrue(ended.earlyUserGrantEndIsPending(for: .iCloudSync))
+        XCTAssertTrue(ended.earlyUserGrantEndIsPending(for: .iCloudSync), "pending until confirmed off")
+        ended.settleEarlyUserGrantEnd(for: .iCloudSync)
+        XCTAssertFalse(ended.earlyUserGrantEndIsPending(for: .iCloudSync), "settled once")
         ended.dismissEarlyUserNotice()
         XCTAssertFalse(ended.showsEarlyUserNotice(in: window, deferred: false))
 
@@ -613,7 +621,7 @@ final class ProEntitlementModelTests: XCTestCase {
         licensed.registerEarlyUserNoticeHost(window)
         XCTAssertTrue(licensed.isPro)
         XCTAssertFalse(licensed.showsEarlyUserNotice(in: window, deferred: false))
-        XCTAssertFalse(licensed.takeEarlyUserGrantEnd(for: .vaultSync))
+        XCTAssertFalse(licensed.earlyUserGrantEndIsPending(for: .vaultSync))
     }
 
     @MainActor
@@ -642,6 +650,83 @@ final class ProEntitlementModelTests: XCTestCase {
         await model.revalidate()
         XCTAssertFalse(model.isPro)
         XCTAssertEqual(checks, 2, "features left on are checked when the floor ends")
+    }
+
+    @MainActor
+    func testALicensedEarlyUserUnderTheFloorWakesAtTheCutoff() async throws {
+        let offset = ProEntitlementPolicy.earlyAdopterEnds.timeIntervalSinceNow - 0.3
+        let now: @Sendable () -> Date = { Date().addingTimeInterval(offset) }
+        let secrets = VolatileSecretStore()
+        try LicenseActivationStore(secrets: secrets).save(
+            makeRecord(lastValidatedAt: now().addingTimeInterval(-31 * 86400)))
+        let offline = StubAppLicenseAuthority(activateResult: .success(makeRecord()))
+        offline.validateOutcome = .transientFailure(reason: "offline")
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: offline,
+                activationStore: LicenseActivationStore(secrets: secrets),
+                tasteStore: InMemoryProTasteStore(),
+                now: now,
+                isEarlyUser: true),
+            now: now)
+        var checks = 0
+        model.onPlanChanged = { checks += 1 }
+        let loop = Task { await model.keepValidated(every: .seconds(3600)) }
+        defer { loop.cancel() }
+        for _ in 0..<300 where model.isPro || checks < 2 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(model.isPro, "the floor ends at the cutoff, not hours later")
+        XCTAssertEqual(checks, 2)
+    }
+
+    @MainActor
+    func testTheFirstSurfaceToNoticeTheGrantEndHasTheOthersChecked() async throws {
+        let clock = MovableClock(ProEntitlementPolicy.earlyAdopterEnds.addingTimeInterval(-60))
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+                activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+                tasteStore: InMemoryProTasteStore(),
+                now: { clock.now },
+                isEarlyUser: true),
+            now: { clock.now })
+        var checks = 0
+        model.onPlanChanged = { checks += 1 }
+        await model.revalidate()
+        XCTAssertEqual(checks, 1)
+
+        // A recording finishing just after the cutoff reaches vault sync first.
+        clock.now = ProEntitlementPolicy.earlyAdopterEnds
+        XCTAssertTrue(model.earlyUserGrantEndIsPending(for: .vaultSync))
+        for _ in 0..<200 where checks < 2 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(checks, 2, "iCloud sync and the MCP live window are checked as well")
+    }
+
+    @MainActor
+    func testOnboardingAndLaunchNoticesWaitWhileTheEarlyUserNoticeIsOnScreen() async {
+        let model = await makeLiveModel(
+            makeIsolatedDefaults().defaults, libraryCreatedAt: nil, temporary: true,
+            arguments: ["-require-pro-license", EarlyUserGrantRecord.seedArgument])
+        let window = UUID()
+        model.registerEarlyUserNoticeHost(window)
+        XCTAssertTrue(model.showsEarlyUserNotice(in: window, deferred: false))
+        model.earlyUserNoticeDidAppear()
+
+        // Onboarding resolves late, while the notice is up.
+        XCTAssertFalse(LaunchSheetOrder.showsOnboarding(
+            requested: true, earlyUserNoticeOnScreen: model.earlyUserNoticeIsOnScreen))
+        XCTAssertFalse(LaunchSheetOrder.showsLaunchNotice(
+            requested: true, onboardingRequested: false, earlyUserNoticeOnScreen: model.earlyUserNoticeIsOnScreen))
+        XCTAssertTrue(model.showsEarlyUserNotice(in: window, deferred: true), "the notice on screen stays")
+
+        model.dismissEarlyUserNotice()
+        XCTAssertTrue(LaunchSheetOrder.showsOnboarding(
+            requested: true, earlyUserNoticeOnScreen: model.earlyUserNoticeIsOnScreen))
+        XCTAssertFalse(LaunchSheetOrder.showsLaunchNotice(
+            requested: true, onboardingRequested: true, earlyUserNoticeOnScreen: false))
     }
 
     private func makeRecord(lastValidatedAt: Date = Date()) -> LicenseActivationRecord {
@@ -683,9 +768,15 @@ final class RecordingProAccessGate: ProAccessGate {
     }
 
     var grantEndedSurfaces: Set<ProLeftOnSurface> = []
+    private(set) var settledSurfaces: [ProLeftOnSurface] = []
 
-    func takeEarlyUserGrantEnd(for surface: ProLeftOnSurface) -> Bool {
-        grantEndedSurfaces.remove(surface) != nil
+    func earlyUserGrantEndIsPending(for surface: ProLeftOnSurface) -> Bool {
+        grantEndedSurfaces.contains(surface)
+    }
+
+    func settleEarlyUserGrantEnd(for surface: ProLeftOnSurface) {
+        settledSurfaces.append(surface)
+        grantEndedSurfaces.remove(surface)
     }
 }
 

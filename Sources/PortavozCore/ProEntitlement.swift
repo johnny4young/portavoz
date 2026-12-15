@@ -22,10 +22,13 @@ public enum ProEntitlementPolicy {
     /// End of March 15, 2027 everywhere on Earth: the Early Adopter price and the early-user grant end here.
     public static let earlyAdopterEnds = Date(timeIntervalSince1970: 1_805_198_400)
 
-    /// Someone whose library predates this build used Portavoz before Pro existed (D710).
-    public static func qualifiesAsEarlyUser(libraryCreatedAt: Date?, buildReleaseDate: Date?) -> Bool {
-        guard let libraryCreatedAt, let buildReleaseDate else { return false }
-        return libraryCreatedAt < buildReleaseDate
+    /// The first licensed release went out on December 15, 2026; a library older than this predates Pro.
+    public static let proFirstReleased = Date(timeIntervalSince1970: 1_797_292_800)
+
+    /// Someone whose library predates the first licensed release used Portavoz before Pro existed (D710).
+    public static func qualifiesAsEarlyUser(libraryCreatedAt: Date?) -> Bool {
+        guard let libraryCreatedAt else { return false }
+        return libraryCreatedAt < proFirstReleased
     }
 
     /// Use outside a meeting spends one taste slot per calendar day, keyed by that day.

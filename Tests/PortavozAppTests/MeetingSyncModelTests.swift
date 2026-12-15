@@ -90,9 +90,16 @@ final class MeetingSyncModelTests: XCTestCase {
         gate.allows = true
         await model.send(.enable)
         try await waitUntil { model.status.isEnabled }
+        let settledByEnabling = gate.settledSurfaces.count
         gate.grantEndedSurfaces = [.iCloudSync]
+        client.pauseFails = true
         await model.enforcePro()
-        XCTAssertEqual(client.pauseCount, 2, "the early-user grant's end pauses it once")
+        XCTAssertTrue(model.status.isEnabled)
+        XCTAssertEqual(gate.settledSurfaces.count, settledByEnabling, "a pause that did not take is retried")
+        client.pauseFails = false
+        await model.enforcePro()
+        XCTAssertFalse(model.status.isEnabled, "the early-user grant's end pauses it")
+        XCTAssertEqual(gate.settledSurfaces.count, settledByEnabling + 1)
     }
 
     func testPauseDisarmsObserversWithoutDeletingLocalPolicyState() async {
@@ -417,8 +424,11 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
     func retryNow() async -> CloudMeetingSyncStatus { status }
     func includeExistingLibrary() async -> CloudMeetingSyncStatus { status }
 
+    var pauseFails = false
+
     func pause() async -> CloudMeetingSyncStatus {
         pauseCount += 1
+        if pauseFails { return status }
         status = .localOnly
         return status
     }

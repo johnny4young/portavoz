@@ -26,20 +26,24 @@ final class MCPLiveWindowModel {
         self.onPolicyChanged = onPolicyChanged
     }
 
-    func refresh() async {
-        guard !isUpdating else { return }
+    /// True when the stored policy was read and applied.
+    @discardableResult
+    func refresh() async -> Bool {
+        guard !isUpdating else { return false }
         generation &+= 1
         let requestGeneration = generation
         do {
             let enabled = try await manage.isEnabled()
-            guard !isUpdating, generation == requestGeneration else { return }
+            guard !isUpdating, generation == requestGeneration else { return false }
             isEnabled = enabled
             failure = nil
             onPolicyChanged(enabled)
+            return true
         } catch {
-            guard !isUpdating, generation == requestGeneration else { return }
+            guard !isUpdating, generation == requestGeneration else { return false }
             isEnabled = false
             onPolicyChanged(false)
+            return false
         }
     }
 
@@ -56,6 +60,7 @@ final class MCPLiveWindowModel {
             isEnabled = enabled
             failure = nil
             onPolicyChanged(enabled)
+            if enabled { proAccess?.settleEarlyUserGrantEnd(for: .mcpLiveWindow) }
         } catch {
             guard generation == requestGeneration else { return }
             failure = L10n.text("Could not update live recording access for MCP clients.")
@@ -64,11 +69,16 @@ final class MCPLiveWindowModel {
 
     /// Turns the window off when the plan no longer covers it, including one left on before Pro existed.
     func enforcePro() async {
-        await refresh()
-        guard let proAccess else { return }
+        let known = await refresh()
+        guard known, let proAccess else { return }
         // A background check never spends taste; it only turns the window off (D708, D710).
-        let grantEnded = proAccess.takeEarlyUserGrantEnd(for: .mcpLiveWindow)
-        guard isEnabled, grantEnded || !proAccess.allowsFeatureLeftOn(.developerIntegrations) else { return }
+        if proAccess.earlyUserGrantEndIsPending(for: .mcpLiveWindow) {
+            if isEnabled { await setEnabled(false) }
+            // Settled only once the window is known to be off, so a failed write is retried.
+            if !isEnabled { proAccess.settleEarlyUserGrantEnd(for: .mcpLiveWindow) }
+            return
+        }
+        guard isEnabled, !proAccess.allowsFeatureLeftOn(.developerIntegrations) else { return }
         await setEnabled(false)
     }
 }

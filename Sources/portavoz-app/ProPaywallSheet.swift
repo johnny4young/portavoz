@@ -309,3 +309,15 @@ extension View {
             }
     }
 }
+
+/// A main window shows one launch sheet at a time: onboarding goes first, and an early-user notice
+/// already on screen keeps the others waiting until it is dismissed.
+enum LaunchSheetOrder {
+    static func showsOnboarding(requested: Bool, earlyUserNoticeOnScreen: Bool) -> Bool {
+        requested && !earlyUserNoticeOnScreen
+    }
+
+    static func showsLaunchNotice(requested: Bool, onboardingRequested: Bool, earlyUserNoticeOnScreen: Bool) -> Bool {
+        requested && !onboardingRequested && !earlyUserNoticeOnScreen
+    }
+}

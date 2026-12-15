@@ -3204,8 +3204,8 @@ under the temporary store.
 
 **Early-user grant (D710).** `ProEntitlementModel.live` asks `EarlyUserGrantRecord`
 once per Mac: a meeting library whose file was created before
-`PortavozBuildReleaseDate` (`ProEntitlementPolicy.qualifiesAsEarlyUser`) is an
-early user, and the answer is stored in `portavoz.proEarlyUserGranted`, so
+`ProEntitlementPolicy.proFirstReleased` (2026-12-15T00:00:00Z,
+`qualifiesAsEarlyUser`) is an early user, and the answer is stored in `portavoz.proEarlyUserGranted`, so
 deleting meetings or a later build never changes it. Without a stored, unrevoked
 license the plan is `.earlyUserGrant(until:)` until
 `ProEntitlementPolicy.earlyAdopterEnds` (`ProPricing` reads the same constant):
@@ -3215,18 +3215,22 @@ until the cutoff `isPro` and every check stay Pro while it is
 `.offlineGraceExpired` or `.renewalRequired`; Settings, Verify, Deactivate and
 revalidation are unchanged. At the cutoff the plan is `.free` with the whole
 taste, and `onPlanChanged` checks features left on: `keepValidated` wakes at the
-cutoff, and a plan change noticed by any access check also runs it once. Each of
+cutoff under the grant or its floor, and a plan change noticed by any access
+check, including the first surface to see the end, also runs it once. Each of
 vault sync, the MCP live window and iCloud sync then asks
-`takeEarlyUserGrantEnd(for:)` once its own state is known; the first answer
-turns it off without spending taste and is stored in
-`portavoz.proEarlyUserGrantEndHandled.<surface>`. A license that covers Pro
-keeps them. Settings › Pro shows "Pro"
+`earlyUserGrantEndIsPending(for:)` once its own state is known (the MCP policy
+read must succeed), turns itself off without spending taste, and calls
+`settleEarlyUserGrantEnd(for:)` only once it is confirmed off
+(`portavoz.proEarlyUserGrantEndHandled.<surface>`); a failed or queued write
+stays pending for the next check. Turning one back on settles it too. A license
+that covers Pro keeps them. Settings › Pro shows "Pro"
 with `settings-pro-early-user` ("Pro is included free for early users until
 March 15, 2027", the last day formatted in UTC for the app language), keeps the
 key field and hides Buy. The main window shows `pro-early-user-notice` once
 (`portavoz.proEarlyUserNoticeShown`, recorded when it is dismissed). It waits for
-onboarding and any earlier launch notice; once on screen it stays, and a launch
-notice claimed later waits for it. `pro-early-user-notice-dismiss` closes it.
+onboarding and any earlier launch notice; once on screen it stays, and
+onboarding or a launch notice that resolves later waits for it
+(`LaunchSheetOrder`). `pro-early-user-notice-dismiss` closes it.
 After the cutoff, without Pro, the same sheet shows `pro-early-user-ended-notice`
 once ("Early-user Pro ended on March 15, 2027." and that the three features are
 off; `portavoz.proEarlyUserEndedNoticeShown`). A temporary store is granted only

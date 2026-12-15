@@ -24,10 +24,12 @@ final class MarkdownVaultAutoSyncModel {
 
     var isEnabled: Bool {
         didSet {
-            if isEnabled, !oldValue, let proAccess,
-               !proAccess.checkAccess(to: .developerIntegrations, meetingID: nil) {
-                isEnabled = false
-                return
+            if isEnabled, !oldValue, let proAccess {
+                guard proAccess.checkAccess(to: .developerIntegrations, meetingID: nil) else {
+                    isEnabled = false
+                    return
+                }
+                proAccess.settleEarlyUserGrantEnd(for: .vaultSync)
             }
             guard allowsAutomaticHostWrites else { return }
             defaults.set(isEnabled, forKey: Self.enabledKey)
@@ -93,9 +95,12 @@ final class MarkdownVaultAutoSyncModel {
     /// A background check never spends taste; it only turns sync off (D708, D710).
     private func mayStayOn() -> Bool {
         guard let proAccess else { return true }
-        let grantEnded = proAccess.takeEarlyUserGrantEnd(for: .vaultSync)
-        guard isEnabled else { return true }
-        return !grantEnded && proAccess.allowsFeatureLeftOn(.developerIntegrations)
+        if proAccess.earlyUserGrantEndIsPending(for: .vaultSync) {
+            // The switch is local, so the caller turning it off cannot fail.
+            proAccess.settleEarlyUserGrantEnd(for: .vaultSync)
+            return false
+        }
+        return !isEnabled || proAccess.allowsFeatureLeftOn(.developerIntegrations)
     }
 
     func clearFolder() {

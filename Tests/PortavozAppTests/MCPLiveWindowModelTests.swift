@@ -55,6 +55,29 @@ final class MCPLiveWindowModelTests: XCTestCase {
         XCTAssertFalse(gate.requests.dropFirst(asked).contains { $0.spends }, "turning it off spends nothing")
     }
 
+    func testTheGrantEndKeepsTurningTheWindowOffUntilItIsConfirmedOff() async {
+        let controller = FlakyLiveWindowController()
+        let model = MCPLiveWindowModel(manage: ManageMCPLiveWindow(controller: controller))
+        let gate = RecordingProAccessGate()
+        model.proAccess = gate
+        gate.grantEndedSurfaces = [.mcpLiveWindow]
+
+        await controller.fail(reads: true, writes: false)
+        await model.enforcePro()
+        XCTAssertTrue(gate.settledSurfaces.isEmpty, "an unreadable policy is not settled")
+
+        await controller.fail(reads: false, writes: true)
+        await model.enforcePro()
+        XCTAssertTrue(model.isEnabled)
+        XCTAssertTrue(gate.settledSurfaces.isEmpty, "a failed write is retried")
+
+        await controller.fail(reads: false, writes: false)
+        await model.enforcePro()
+        XCTAssertFalse(model.isEnabled)
+        XCTAssertEqual(gate.settledSurfaces, [.mcpLiveWindow])
+        XCTAssertFalse(gate.requests.contains { $0.spends })
+    }
+
     func testRefreshWhileSetEnabledIsInFlightDoesNotOverwritePersistedState() async {
         let controller = ControlledLiveWindowController()
         var callbacks: [Bool] = []
@@ -75,6 +98,36 @@ final class MCPLiveWindowModelTests: XCTestCase {
         XCTAssertNil(model.failure)
         XCTAssertEqual(callbacks, [true])
     }
+}
+
+private actor FlakyLiveWindowController: LiveMeetingWindowControlling {
+    struct Failure: Error {}
+    private var enabled = true
+    private var failsReads = false
+    private var failsWrites = false
+
+    func fail(reads: Bool, writes: Bool) {
+        failsReads = reads
+        failsWrites = writes
+    }
+
+    func isMCPLiveWindowEnabled() async throws -> Bool {
+        if failsReads { throw Failure() }
+        return enabled
+    }
+
+    func setMCPLiveWindowEnabled(_ enabled: Bool) async throws {
+        if failsWrites { throw Failure() }
+        self.enabled = enabled
+    }
+
+    func syncLiveRecordingCaptions(
+        _ turns: [LiveTimelineTurn],
+        channels: [UUID: AudioChannel],
+        for meetingID: MeetingID
+    ) async throws {}
+
+    func clearLiveRecordingCaptions(for meetingID: MeetingID?) async throws {}
 }
 
 private actor ControlledLiveWindowController: LiveMeetingWindowControlling {

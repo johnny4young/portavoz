@@ -94,14 +94,12 @@ final class EarlyUserGrantRecord {
     }
 
     /// The first decision stands, so deleting meetings or a later build never changes it.
-    func resolve(libraryCreatedAt: () -> Date?, buildReleaseDate: Date?) -> Bool {
+    func resolve(libraryCreatedAt: () -> Date?) -> Bool {
         guard let defaults else { return false }
         if let decided = defaults.object(forKey: Self.grantedKey) as? Bool { return decided }
-        let created = libraryCreatedAt()
-        // Without both dates there is no evidence either way, so the next launch decides.
-        guard created != nil, buildReleaseDate != nil else { return false }
-        let granted = ProEntitlementPolicy.qualifiesAsEarlyUser(
-            libraryCreatedAt: created, buildReleaseDate: buildReleaseDate)
+        // Without the library's date there is no evidence either way, so the next launch decides.
+        guard let created = libraryCreatedAt() else { return false }
+        let granted = ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: created)
         defaults.set(granted, forKey: Self.grantedKey)
         return granted
     }
@@ -110,12 +108,12 @@ final class EarlyUserGrantRecord {
 
     func markNoticeShown(_ notice: EarlyUserNotice) { set(Self.key(for: notice)) }
 
-    /// True the first time it is asked for a surface; the answer is kept so it never repeats.
-    func takeGrantEnd(for surface: ProLeftOnSurface) -> Bool {
-        let flag = Self.grantEndHandledKey + "." + surface.rawValue
-        guard !has(flag) else { return false }
-        set(flag)
-        return true
+    func grantEndSettled(for surface: ProLeftOnSurface) -> Bool { has(Self.grantEndFlag(surface)) }
+
+    func settleGrantEnd(for surface: ProLeftOnSurface) { set(Self.grantEndFlag(surface)) }
+
+    private static func grantEndFlag(_ surface: ProLeftOnSurface) -> String {
+        grantEndHandledKey + "." + surface.rawValue
     }
 
     private static func key(for notice: EarlyUserNotice) -> String {
@@ -155,9 +153,11 @@ protocol ProAccessGate: AnyObject {
     /// Background check of a feature already on, at launch, after a recording or on a plan change.
     /// Never spends taste; the caller turns the feature off when it is refused (D708, D710).
     func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool
-    /// True once per surface when the early-user grant has ended, so what it kept on is turned off
-    /// without spending taste. Ask only once the surface's own state is known (D710).
-    func takeEarlyUserGrantEnd(for surface: ProLeftOnSurface) -> Bool
+    /// True after the early-user grant ends until the surface is settled, so what it kept on is
+    /// turned off without spending taste. Ask only once the surface's own state is known (D710).
+    func earlyUserGrantEndIsPending(for surface: ProLeftOnSurface) -> Bool
+    /// Records that the surface is confirmed off, or turned on again by the user, after the grant ended.
+    func settleEarlyUserGrantEnd(for surface: ProLeftOnSurface)
 }
 
 /// The features left on in the background that the early-user grant's end turns off.
@@ -270,12 +270,16 @@ final class ProEntitlementModel: ProAccessGate {
             await revalidate()
             // A locked login keychain at launch is read again soon, not hours later.
             var wait = status == .unread ? retry : interval
-            // The early-user grant ends at a fixed instant; wake then instead of up to 6 hours later.
-            if case .earlyUserGrant(let until) = status {
-                wait = min(wait, .milliseconds(Int64(max(0, until.timeIntervalSince(now())) * 1000) + 1))
-            }
+            // The early-user grant and its floor end at a fixed instant; wake then, not up to 6 hours later.
+            if case .earlyUserGrant = status { wait = min(wait, untilGrantEnds()) }
+            if hasEarlyUserFloor { wait = min(wait, untilGrantEnds()) }
             try? await Task.sleep(for: wait)
         }
+    }
+
+    private func untilGrantEnds() -> Duration {
+        let remaining = ProEntitlementPolicy.earlyAdopterEnds.timeIntervalSince(now())
+        return .milliseconds(Int64(max(0, remaining) * 1000) + 1)
     }
 
     /// Reads the plan; a change from what features were allowed under, by any path, is checked once.
@@ -403,11 +407,22 @@ final class ProEntitlementModel: ProAccessGate {
         checkChoice(of: feature, host: .mainWindow)
     }
 
-    func takeEarlyUserGrantEnd(for surface: ProLeftOnSurface) -> Bool {
+    func earlyUserGrantEndIsPending(for surface: ProLeftOnSurface) -> Bool {
         refreshStatus()
+        // The other surfaces are checked too, whichever one noticed the end first.
+        runPendingPlanChangeLater()
         guard status != .unread, service.earlyUserGrantEnded else { return false }
-        // A licensed early user keeps what Pro covers; the surface is still settled once.
-        return earlyUserRecord.takeGrantEnd(for: surface) && !isPro
+        if isPro {
+            // A licensed early user keeps what Pro covers.
+            earlyUserRecord.settleGrantEnd(for: surface)
+            return false
+        }
+        return !earlyUserRecord.grantEndSettled(for: surface)
+    }
+
+    func settleEarlyUserGrantEnd(for surface: ProLeftOnSurface) {
+        guard service.earlyUserGrantEnded else { return }
+        earlyUserRecord.settleGrantEnd(for: surface)
     }
 
     func checkChoice(of feature: ProFeature, host: PaywallHost) -> Bool {
@@ -642,7 +657,7 @@ extension ProEntitlementModel {
         } else if usesTemporaryStore {
             endedSeed || arguments.contains(EarlyUserGrantRecord.seedArgument)
         } else {
-            earlyUserRecord.resolve(libraryCreatedAt: libraryCreatedAt, buildReleaseDate: releaseDate)
+            earlyUserRecord.resolve(libraryCreatedAt: libraryCreatedAt)
         }
         let service = ProEntitlementService(
             authority: PolarValidator(

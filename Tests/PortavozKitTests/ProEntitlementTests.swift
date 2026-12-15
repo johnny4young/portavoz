@@ -258,16 +258,13 @@ final class ProEntitlementTests: XCTestCase {
             .allowedTaste(remaining: ProEntitlementPolicy.tasteMeetingLimit))
     }
 
-    func testOnlyALibraryOlderThanTheBuildQualifiesAsAnEarlyUser() {
-        let release = Self.baseDate
-        XCTAssertTrue(ProEntitlementPolicy.qualifiesAsEarlyUser(
-            libraryCreatedAt: release.addingTimeInterval(-1), buildReleaseDate: release))
-        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(
-            libraryCreatedAt: release, buildReleaseDate: release))
-        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(
-            libraryCreatedAt: release.addingTimeInterval(60), buildReleaseDate: release))
-        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: nil, buildReleaseDate: release))
-        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: release, buildReleaseDate: nil))
+    func testOnlyALibraryOlderThanTheFirstLicensedReleaseQualifiesAsAnEarlyUser() {
+        let first = ProEntitlementPolicy.proFirstReleased
+        XCTAssertEqual(first, ISO8601DateFormatter().date(from: "2026-12-15T00:00:00Z"))
+        XCTAssertTrue(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: first.addingTimeInterval(-1)))
+        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: first))
+        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: first.addingTimeInterval(60)))
+        XCTAssertFalse(ProEntitlementPolicy.qualifiesAsEarlyUser(libraryCreatedAt: nil))
     }
 
     func testOfflineGrace30DaysAndRevalidation7Days() async throws {
