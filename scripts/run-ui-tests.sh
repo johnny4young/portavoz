@@ -177,7 +177,7 @@ selection_covers "$web_fixture_selector" && needs_web_fixture=true
 
 if [[ "$needs_web_fixture" == true ]]; then
   web_fixture_path="Fixtures/ApuntadorWeb/public-local-v1.json"
-  python3 scripts/apuntador_web_fixture.py verify-public \
+  node scripts/apuntador_web_fixture.mjs verify-public \
     --fixture "$web_fixture_path" >/dev/null
   web_fixture_payload="$(base64 < "$web_fixture_path" | tr -d '\n')"
   if [[ -z "$web_fixture_payload" \

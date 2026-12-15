@@ -179,18 +179,18 @@ test-ask-quality:
 ## No model, Internet connection, user meeting, or external account is used.
 test-apuntador-validation:
 	python3 -m unittest Tests.Tooling.test_apuntador_validation
-	python3 -m unittest Tests.Tooling.test_apuntador_web_fixture
+	node --test scripts/apuntador_web_fixture.test.mjs
 	python3 scripts/apuntador_validation.py verify-public \
 		--fixture Fixtures/ApuntadorValidation/public-bilingual-v1.json \
 		--budget docs/evidence/apuntador-validation-budget.json
-	python3 scripts/apuntador_web_fixture.py verify-public \
+	node scripts/apuntador_web_fixture.mjs verify-public \
 		--fixture Fixtures/ApuntadorWeb/public-local-v1.json
 
 ## Validate LIVE-0 fixture/scorer policy plus the app-target production-policy
 ## runner without loading an installed model or touching a meeting library.
 test-live-assist-validation:
 	python3 -m unittest Tests.Tooling.test_live_assist_validation
-	python3 -m unittest Tests.Tooling.test_live_question_training
+	node --test scripts/live_question_training.test.mjs
 	python3 scripts/live_assist_validation.py verify-public \
 		--fixture Fixtures/LiveAssistValidation/public-bilingual-v1.json \
 		--budget docs/evidence/live-assist-validation-budget.json
@@ -633,10 +633,10 @@ exact-path-baseline:
 ## Verify the reviewed Meeting Detail interaction inventory and the fail-closed
 ## Instruments report parser without launching the app or reading user data.
 test-meeting-detail-baseline:
-	python3 -m unittest \
-		Tests.Tooling.test_meeting_detail_contract \
-		Tests.Tooling.test_meeting_detail_performance
-	python3 scripts/meeting_detail_contract.py verify
+	node --test \
+		scripts/meeting_detail_contract.test.mjs \
+		scripts/meeting_detail_performance.test.mjs
+	node scripts/meeting_detail_contract.mjs verify
 
 ## Capture the disposable 5k playback-seek and 20k transcript-scroll profiles.
 ## The runner refuses the notarized app and never reads the user's library.
@@ -679,9 +679,8 @@ retrieval-chunk-evidence:
 		--output "$(PORTAVOZ_RETRIEVAL_CHUNK_OUTPUT)"
 
 test-retrieval-chunk-evidence:
-	python3 -m unittest \
-		Tests.Tooling.test_retrieval_chunk_resource_fixture \
-		Tests.Tooling.test_retrieval_chunk_evidence
+	node --test scripts/retrieval_chunk_resource_fixture.test.mjs
+	python3 -m unittest Tests.Tooling.test_retrieval_chunk_evidence
 
 ## Release performance ledger (PERF-001/PERF-008): run the unattended
 ## benchmark harnesses, evaluate every journey against its declared budget and

@@ -407,7 +407,7 @@ extension ArchitectureDependencyTests {
             "public-fixture-semantic-vector-coverage-incomplete",
             "host identity drifted across retrieval roles",
             "duplicate key:",
-            "retrieval_chunk_resource_fixture.py",
+            "retrieval_chunk_resource_fixture.mjs",
             "public-bilingual-homogeneous-v1",
             "--print-sha256",
             "require_clean_worktree(root, runner)",
@@ -421,7 +421,7 @@ extension ArchitectureDependencyTests {
                 "retrieval chunk runner is missing \(required)")
         }
         let fixtureTool = try Self.contents(
-            of: "scripts/retrieval_chunk_resource_fixture.py")
+            of: "scripts/retrieval_chunk_resource_fixture.mjs")
         let fixture = try Self.contents(
             of: "Fixtures/RetrievalChunkResource/public-bilingual-homogeneous-v1.json")
         let judgedFixture = try Self.contents(
@@ -1696,12 +1696,12 @@ extension ArchitectureDependencyTests {
         ] {
             XCTAssertTrue(view.contains(identifier), "missing \(identifier)")
         }
-        XCTAssertTrue(uiRunner.contains("scripts/apuntador_web_fixture.py"))
+        XCTAssertTrue(uiRunner.contains("scripts/apuntador_web_fixture.mjs"))
         XCTAssertTrue(uiRunner.contains(
             "TEST_RUNNER_PORTAVOZ_UI_WEB_FIXTURE_PAYLOAD"))
         XCTAssertTrue(uiRunner.contains("verify-public"))
         XCTAssertFalse(uiRunner.contains(
-            "scripts/apuntador_web_fixture.py serve"))
+            "scripts/apuntador_web_fixture.mjs serve"))
         XCTAssertFalse(uiRunner.contains("stop_web_fixture"))
         XCTAssertFalse(uiRunner.contains("web_fixture_pid"))
         XCTAssertFalse(uiRunner.contains("--ready-file"))
@@ -1722,7 +1722,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(packageRunner.contains(
             "PORTAVOZ_TEST_WEB_FIXTURE_DESCRIPTOR"))
         XCTAssertTrue(packageRunner.contains(
-            "scripts/apuntador_web_fixture.py serve"))
+            "scripts/apuntador_web_fixture.mjs serve"))
         XCTAssertTrue(packageIntegration.contains(
             "fixtureChecksum == canonicalFixtureChecksum"))
         XCTAssertTrue(packageIntegration.contains(

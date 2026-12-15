@@ -1233,7 +1233,7 @@ extension ArchitectureDependencyTests {
         let spotlightRunner = try Self.contents(
             of: "scripts/run-spotlight-scale-baseline.sh")
         let detailRunner = try Self.contents(of: "scripts/run-detail-ui-baseline.sh")
-        let detailParser = try Self.contents(of: "scripts/meeting_detail_performance.py")
+        let detailParser = try Self.contents(of: "scripts/meeting_detail_performance.mjs")
         let detailTrace = try Self.contents(
             of: "Sources/portavoz-app/MeetingDetailPerformanceTrace.swift")
         let detailUITests = try Self.contents(
