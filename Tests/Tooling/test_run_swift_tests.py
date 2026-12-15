@@ -31,6 +31,7 @@ class RunSwiftTestsTests(unittest.TestCase):
         workers: str | None = None,
         xctest_exit: int = 0,
         scope: str | None = None,
+        swift_output: str = "✔ Test run with 1 test in 1 suite passed after 0.001 seconds.",
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, object] | None, Path]:
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, True)
@@ -83,6 +84,7 @@ class RunSwiftTestsTests(unittest.TestCase):
             "while :; do sleep 1; done' &\n"
             "  while :; do sleep 1; done\n"
             "fi\n"
+            "printf '%s\\n' \"$SWIFT_OUTPUT\"\n"
             "exit \"$SWIFT_EXIT_CODE\"\n",
             encoding="utf-8",
         )
@@ -129,6 +131,7 @@ class RunSwiftTestsTests(unittest.TestCase):
                 "REAL_PYTHON": sys.executable,
                 "SWIFT_LOG": str(swift_log),
                 "SWIFT_EXIT_CODE": str(swift_exit_code),
+                "SWIFT_OUTPUT": swift_output,
                 "SWIFT_BLOCK": str(interrupt_after_start).lower(),
                 "SWIFT_WORKER_PID": str(root / "worker.pid"),
                 "SWIFT_WORKER_START_DELAY": str(worker_start_delay),
@@ -422,6 +425,26 @@ class RunSwiftTestsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIsNotNone(record)
         self.assertIn("FAILED XCTest class: PortavozTests.AlphaTests", result.stdout)
+
+    def test_a_swift_testing_filter_that_runs_nothing_fails_the_launcher(self):
+        for output in (
+            "warning: No matching test cases were run",
+            "",
+            "✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.",
+        ):
+            with self.subTest(output=output):
+                result, record, _ = self.run_runner(swift_output=output)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIsNotNone(record)
+                self.assertIn("Swift Testing ran no tests", result.stderr)
+
+    def test_a_failing_swift_testing_run_keeps_its_own_exit_status(self):
+        result, _, _ = self.run_runner(
+            swift_exit_code=1,
+            swift_output="✘ Test run with 1 test in 1 suite failed after 0.001 seconds with 1 issue.",
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertNotIn("ran no tests", result.stderr)
 
     def test_failed_readiness_assertion_releases_processes_and_pipes(self):
         self.assert_runner_failure_releases_processes(

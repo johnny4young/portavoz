@@ -1989,7 +1989,9 @@ a process, and `--record-from <log>` rebuilds the table from an xctest log.
 `scripts/xctest_nightly_only.txt` lists reviewed cases, by exact identifier, that
 only drive a benchmark harness: other runs skip them and report how many, and the
 nightly clean build runs them with `PORTAVOZ_SWIFT_INCLUDE_NIGHTLY_ONLY`.
-Swift Testing suites then run in one process through an anchored filter. Tests
+Swift Testing suites then run in one process through an anchored filter; a run
+that executes no tests (swift test exits 0 on an unmatched filter) fails the
+launcher with status 2. Tests
 that write preferences use their own suite domain rather than
 `UserDefaults.standard`, which concurrent processes share on disk.
 `scripts/run_xctest_pool.test.mjs` and `test_run_swift_tests.py` cover the

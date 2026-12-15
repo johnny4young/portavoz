@@ -207,7 +207,18 @@ print("^(" + "|".join(re.escape(name) for name in names) + ")/" if names else ""
 PY
 )" || return
   if [[ -n "$suites" ]]; then
-    swift test --skip-build ${build[@]+"${build[@]}"} --filter "$suites" || testing_status=$?
+    local testing_log="$scratch_root/swift-testing.log"
+    # Swift stays a direct child so the group stop reaches it; a pipe would not.
+    swift test --skip-build ${build[@]+"${build[@]}"} --filter "$suites" \
+      >"$testing_log" 2>&1 || testing_status=$?
+    cat "$testing_log"
+    # swift test exits 0 when the filter runs nothing; a listed suite must run.
+    if (( testing_status == 0 )) \
+        && { grep -q "No matching test cases were run" "$testing_log" \
+          || ! grep -Eq "Test run with [1-9][0-9]* tests? " "$testing_log"; }; then
+      echo "Swift Testing ran no tests for the listed suites." >&2
+      testing_status=2
+    fi
   fi
   (( xctest_status == 0 )) || return "$xctest_status"
   return "$testing_status"
