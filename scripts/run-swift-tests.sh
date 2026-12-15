@@ -60,6 +60,11 @@ stop_fixture() {
 cleanup() {
   stop_test
   stop_fixture
+  # An interrupted or hung Swift Testing leg never printed its log.
+  if [[ -n "$scratch_root" && -s "$scratch_root/swift-testing.log" ]]; then
+    echo "Swift Testing output before the stop:"
+    tail -n 200 "$scratch_root/swift-testing.log"
+  fi
   if [[ -n "$scratch_root" && -d "$scratch_root" ]]; then
     rm -rf -- "$scratch_root"
   fi
@@ -207,7 +212,19 @@ print("^(" + "|".join(re.escape(name) for name in names) + ")/" if names else ""
 PY
 )" || return
   if [[ -n "$suites" ]]; then
-    swift test --skip-build ${build[@]+"${build[@]}"} --filter "$suites" || testing_status=$?
+    local testing_log="$scratch_root/swift-testing.log"
+    # Swift stays a direct child so the group stop reaches it; a pipe would not.
+    swift test --skip-build ${build[@]+"${build[@]}"} --filter "$suites" \
+      >"$testing_log" 2>&1 || testing_status=$?
+    cat "$testing_log"
+    # swift test exits 0 when the filter runs nothing; only the Swift Testing
+    # summary counts, as the XCTest-side warning always appears for this filter.
+    if (( testing_status == 0 )) \
+        && ! grep -Eq "Test run with [1-9][0-9]* tests? " "$testing_log"; then
+      echo "Swift Testing ran no tests for the listed suites." >&2
+      testing_status=2
+    fi
+    rm -f "$testing_log"
   fi
   (( xctest_status == 0 )) || return "$xctest_status"
   return "$testing_status"
