@@ -5255,8 +5255,9 @@ Activation sends the key, the Polar organization ID and the anonymous label
 the key, the organization ID and the activation ID. No meeting data, audio,
 transcript, user name or host name is sent. The app looks at the license on
 launch and every 6 hours but calls Polar only once 7 days have passed since the
-last successful check, or when the user presses Verify now; Pro survives 30
-days without a check. A Free user without a key never contacts Polar. The site's
+last successful check (and on every look while the clock reads earlier than that
+check or the 30-day offline grace has lapsed), or when the user presses Verify
+now; Pro survives 30 days without a check. A Free user without a key never contacts Polar. The site's
 buy button loads `@polar-sh/checkout` from jsDelivr, pinned with SRI.
 
 The field-validation adapter keeps that shipped format unchanged and packages

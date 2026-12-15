@@ -46,6 +46,12 @@ private final class ThreadRecordingSecretStore: SecretStoring, @unchecked Sendab
     func delete(_ identifier: SecretIdentifier) throws { try backing.delete(identifier) }
 }
 
+private final class MovableClock: @unchecked Sendable {
+    // Tests move it only from the main actor between checks.
+    var now: Date
+    init(_ now: Date) { self.now = now }
+}
+
 final class ProEntitlementModelTests: XCTestCase {
     func testUserDefaultsTasteStoreDeduplicatesAndPersists() {
         let isolated = makeIsolatedDefaults()
@@ -472,14 +478,23 @@ final class ProEntitlementModelTests: XCTestCase {
         let model = await makeLiveModel(isolated.defaults, libraryCreatedAt: old)
         let window = UUID()
         model.registerEarlyUserNoticeHost(window)
-        XCTAssertTrue(model.presentsEarlyUserNotice(in: window))
+        XCTAssertFalse(model.showsEarlyUserNotice(in: window, deferred: true), "it waits for onboarding")
+        XCTAssertTrue(model.showsEarlyUserNotice(in: window, deferred: false))
         model.earlyUserNoticeDidAppear()
-        model.dismissEarlyUserNotice()
-        XCTAssertFalse(model.presentsEarlyUserNotice(in: window))
+        XCTAssertTrue(model.earlyUserNoticeIsOnScreen, "a launch notice claimed later waits for it")
+        XCTAssertTrue(
+            model.showsEarlyUserNotice(in: window, deferred: true), "a later notice cannot take it down")
 
+        let quitWhileUp = await makeLiveModel(isolated.reopen(), libraryCreatedAt: old)
+        quitWhileUp.registerEarlyUserNoticeHost(window)
+        XCTAssertTrue(quitWhileUp.showsEarlyUserNotice(in: window, deferred: false), "only a dismissal counts")
+
+        model.dismissEarlyUserNotice()
+        XCTAssertFalse(model.showsEarlyUserNotice(in: window, deferred: false))
+        XCTAssertFalse(model.earlyUserNoticeIsOnScreen)
         let relaunched = await makeLiveModel(isolated.reopen(), libraryCreatedAt: old)
         relaunched.registerEarlyUserNoticeHost(window)
-        XCTAssertFalse(relaunched.presentsEarlyUserNotice(in: window))
+        XCTAssertFalse(relaunched.showsEarlyUserNotice(in: window, deferred: false))
         XCTAssertNotNil(relaunched.earlyUserGrantText)
 
         let cutoff = ProEntitlementPolicy.earlyAdopterEnds
@@ -488,6 +503,51 @@ final class ProEntitlementModelTests: XCTestCase {
             ProEntitlementModel.lastDayText(before: cutoff, locale: Locale(identifier: "en_US")), "March 15, 2027")
         XCTAssertEqual(
             ProEntitlementModel.lastDayText(before: cutoff, locale: Locale(identifier: "es_CO")), "15 de marzo de 2027")
+    }
+
+    @MainActor
+    func testTheGrantEndingIsCheckedEvenWhenAnAccessCheckNoticesItFirst() async {
+        let clock = MovableClock(ProEntitlementPolicy.earlyAdopterEnds.addingTimeInterval(-60))
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+                activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+                tasteStore: InMemoryProTasteStore(),
+                now: { clock.now },
+                isEarlyUser: true),
+            now: { clock.now })
+        var checks = 0
+        model.onPlanChanged = { checks += 1 }
+        await model.revalidate()
+        XCTAssertTrue(model.isPro)
+        XCTAssertEqual(checks, 1)
+
+        clock.now = ProEntitlementPolicy.earlyAdopterEnds
+        _ = model.checkChoice(of: .crossMacSync, host: .settings)
+        await model.revalidate()
+        for _ in 0..<100 where checks < 2 { await Task.yield() }
+        XCTAssertFalse(model.isPro)
+        XCTAssertEqual(checks, 2, "features left on are checked once when the grant ends")
+    }
+
+    @MainActor
+    func testAnOpenAppWakesAtTheCutoffInsteadOfHoursLater() async throws {
+        let offset = ProEntitlementPolicy.earlyAdopterEnds.timeIntervalSinceNow - 0.2
+        let now: @Sendable () -> Date = { Date().addingTimeInterval(offset) }
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+                activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+                tasteStore: InMemoryProTasteStore(),
+                now: now,
+                isEarlyUser: true),
+            now: now)
+        let loop = Task { await model.keepValidated(every: .seconds(3600)) }
+        defer { loop.cancel() }
+        for _ in 0..<300 where model.status != .free(tasteUsed: 0, tasteLimit: 5) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(model.status, .free(tasteUsed: 0, tasteLimit: ProEntitlementPolicy.tasteMeetingLimit))
     }
 
     private func makeRecord(lastValidatedAt: Date = Date()) -> LicenseActivationRecord {

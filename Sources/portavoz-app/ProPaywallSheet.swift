@@ -296,7 +296,7 @@ extension View {
         onAppear { model.registerEarlyUserNoticeHost(hostID) }
             .onDisappear { model.unregisterEarlyUserNoticeHost(hostID) }
             .sheet(isPresented: Binding(
-                get: { model.presentsEarlyUserNotice(in: hostID) && !deferred },
+                get: { model.showsEarlyUserNotice(in: hostID, deferred: deferred) },
                 set: { if !$0 { model.dismissEarlyUserNotice() } }
             )) {
                 ProEarlyUserNoticeSheet(model: model)

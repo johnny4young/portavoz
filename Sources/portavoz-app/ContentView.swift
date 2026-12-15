@@ -243,7 +243,10 @@ struct ContentView: View {
         .task { await services.legacyDictation.claimNotice(in: firstRunHostID) }
         .onDisappear { services.legacyDictation.unregister(hostID: firstRunHostID) }
         .sheet(isPresented: Binding(
-            get: { legacyNoticeShowing && !services.firstRun.isPresented(in: firstRunHostID) },
+            get: {
+                legacyNoticeShowing && !services.firstRun.isPresented(in: firstRunHostID)
+                    && !services.proEntitlement.earlyUserNoticeIsOnScreen
+            },
             set: { if !$0 { services.legacyDictation.dismissNotice() } }
         )) {
             DictationMovedNoticeSheet(

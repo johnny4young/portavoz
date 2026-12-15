@@ -3210,12 +3210,14 @@ license the plan is `.earlyUserGrant(until:)` until
 `ProEntitlementPolicy.earlyAdopterEnds` (`ProPricing` reads the same constant):
 every check is `.allowedPro`, no taste is spent, revalidation contacts nobody,
 and the paywall never opens. At the cutoff the plan is `.free` with the whole
-taste, and `onPlanChanged` checks features left on. Settings › Pro shows "Pro"
+taste, and `onPlanChanged` checks features left on: `keepValidated` wakes at the
+cutoff, and a plan change noticed by any access check also runs it once. Settings › Pro shows "Pro"
 with `settings-pro-early-user` ("Pro is included free for early users until
 March 15, 2027", the last day formatted in UTC for the app language), keeps the
 key field and hides Buy. The main window shows `pro-early-user-notice` once
-(`portavoz.proEarlyUserNoticeShown`, recorded when it appears), after onboarding
-and any earlier launch notice, and `pro-early-user-notice-dismiss` closes it. A
+(`portavoz.proEarlyUserNoticeShown`, recorded when it is dismissed). It waits for
+onboarding and any earlier launch notice; once on screen it stays, and a launch
+notice claimed later waits for it. `pro-early-user-notice-dismiss` closes it. A
 temporary store is granted only with `-seed-early-user` and keeps both answers in
 memory; a build without Polar pins never decides.
 
@@ -3223,7 +3225,8 @@ License checks call only `https://api.polar.sh` (activate, validate, deactivate)
 Activation sends the key, organization ID and `Portavoz Mac · XXXX` label;
 validation and deactivation send the key, organization ID and activation ID.
 `keepValidated` looks every 6 hours, but Polar is called only once 7 days have
-passed since the last successful check, or on Verify now. A Free user without a
+passed since the last successful check (and on every look while the clock reads
+earlier than that check or the offline grace has lapsed), or on Verify now. A Free user without a
 key never contacts Polar.
 
 ## Settings layout (Sep 2026, D537; consolidated Nov 2026)

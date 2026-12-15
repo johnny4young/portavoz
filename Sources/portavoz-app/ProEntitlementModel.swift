@@ -76,13 +76,13 @@ final class UserDefaultsInstanceLabelStore: @unchecked Sendable {
 
 /// Remembers whether this Mac used Portavoz before Pro, decided once, and whether its notice was shown.
 /// A disposable launch keeps both in memory, so it never writes the user's real preferences.
-final class EarlyUserGrantRecord: @unchecked Sendable {
+@MainActor
+final class EarlyUserGrantRecord {
     static let grantedKey = "portavoz.proEarlyUserGranted"
     static let noticeShownKey = "portavoz.proEarlyUserNoticeShown"
     static let seedArgument = "-seed-early-user"
 
     private let defaults: UserDefaults?
-    private let lock = NSLock()
     private var volatileNoticeShown = false
 
     init(defaults: UserDefaults?) {
@@ -91,30 +91,26 @@ final class EarlyUserGrantRecord: @unchecked Sendable {
 
     /// The first decision stands, so deleting meetings or a later build never changes it.
     func resolve(libraryCreatedAt: () -> Date?, buildReleaseDate: Date?) -> Bool {
-        lock.withLock {
-            guard let defaults else { return false }
-            if let decided = defaults.object(forKey: Self.grantedKey) as? Bool { return decided }
-            let created = libraryCreatedAt()
-            // Without both dates there is no evidence either way, so the next launch decides.
-            guard created != nil, buildReleaseDate != nil else { return false }
-            let granted = ProEntitlementPolicy.qualifiesAsEarlyUser(
-                libraryCreatedAt: created, buildReleaseDate: buildReleaseDate)
-            defaults.set(granted, forKey: Self.grantedKey)
-            return granted
-        }
+        guard let defaults else { return false }
+        if let decided = defaults.object(forKey: Self.grantedKey) as? Bool { return decided }
+        let created = libraryCreatedAt()
+        // Without both dates there is no evidence either way, so the next launch decides.
+        guard created != nil, buildReleaseDate != nil else { return false }
+        let granted = ProEntitlementPolicy.qualifiesAsEarlyUser(
+            libraryCreatedAt: created, buildReleaseDate: buildReleaseDate)
+        defaults.set(granted, forKey: Self.grantedKey)
+        return granted
     }
 
     var noticeShown: Bool {
-        lock.withLock { defaults?.bool(forKey: Self.noticeShownKey) ?? volatileNoticeShown }
+        defaults?.bool(forKey: Self.noticeShownKey) ?? volatileNoticeShown
     }
 
     func markNoticeShown() {
-        lock.withLock {
-            if let defaults {
-                defaults.set(true, forKey: Self.noticeShownKey)
-            } else {
-                volatileNoticeShown = true
-            }
+        if let defaults {
+            defaults.set(true, forKey: Self.noticeShownKey)
+        } else {
+            volatileNoticeShown = true
         }
     }
 }
@@ -167,9 +163,17 @@ final class ProEntitlementModel: ProAccessGate {
     private let earlyUserRecord: EarlyUserGrantRecord
 
     private(set) var status: ProPlanStatus {
-        didSet { presentEarlyUserNoticeIfDue() }
+        didSet {
+            if Self.planChanged(from: oldValue, to: status) { planChangePending = true }
+            presentEarlyUserNoticeIfDue()
+        }
     }
+    /// A change any path noticed, such as an access check after the grant ended, runs `onPlanChanged` once.
+    @ObservationIgnored private var planChangePending = false
+    private let now: @Sendable () -> Date
     private(set) var earlyUserNoticeHostID: UUID?
+    /// Once on screen the notice stays until dismissed, and other launch notices wait for it.
+    private(set) var earlyUserNoticeIsOnScreen = false
     @ObservationIgnored private var earlyUserNoticeHosts: [UUID] = []
     private(set) var isBusy = false
     private(set) var errorMessage: String?
@@ -181,11 +185,13 @@ final class ProEntitlementModel: ProAccessGate {
     init(
         service: ProEntitlementService,
         checkoutURL: URL = PolarLicenseConfiguration.resolvedCheckoutURL(),
-        earlyUserRecord: EarlyUserGrantRecord = EarlyUserGrantRecord(defaults: nil)
+        earlyUserRecord: EarlyUserGrantRecord? = nil,
+        now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.service = service
         self.checkoutURL = checkoutURL
-        self.earlyUserRecord = earlyUserRecord
+        self.earlyUserRecord = earlyUserRecord ?? EarlyUserGrantRecord(defaults: nil)
+        self.now = now
         self.status = service.currentStatus()
     }
 
@@ -219,7 +225,12 @@ final class ProEntitlementModel: ProAccessGate {
         while !Task.isCancelled {
             await revalidate()
             // A locked login keychain at launch is read again soon, not hours later.
-            try? await Task.sleep(for: status == .unread ? retry : interval)
+            var wait = status == .unread ? retry : interval
+            // The early-user grant ends at a fixed instant; wake then instead of up to 6 hours later.
+            if case .earlyUserGrant(let until) = status {
+                wait = min(wait, .milliseconds(Int64(max(0, until.timeIntervalSince(now())) * 1000) + 1))
+            }
+            try? await Task.sleep(for: wait)
         }
     }
 
@@ -249,17 +260,23 @@ final class ProEntitlementModel: ProAccessGate {
         earlyUserNoticeHosts.removeAll { $0 == hostID }
         guard earlyUserNoticeHostID == hostID else { return }
         earlyUserNoticeHostID = nil
+        earlyUserNoticeIsOnScreen = false
         presentEarlyUserNoticeIfDue()
     }
 
-    func presentsEarlyUserNotice(in hostID: UUID) -> Bool { earlyUserNoticeHostID == hostID }
+    /// Before it appears the notice waits while `deferred` holds (onboarding or another launch notice);
+    /// once on screen a notice claimed later cannot take it down.
+    func showsEarlyUserNotice(in hostID: UUID, deferred: Bool) -> Bool {
+        earlyUserNoticeHostID == hostID && (earlyUserNoticeIsOnScreen || !deferred)
+    }
 
-    /// Recorded once the notice is on screen, so a quit before that keeps it due.
-    func earlyUserNoticeDidAppear() { earlyUserRecord.markNoticeShown() }
+    func earlyUserNoticeDidAppear() { earlyUserNoticeIsOnScreen = true }
 
+    /// Recorded only when dismissed, so a quit while it is up shows it again.
     func dismissEarlyUserNotice() {
         earlyUserRecord.markNoticeShown()
         earlyUserNoticeHostID = nil
+        earlyUserNoticeIsOnScreen = false
     }
 
     private func presentEarlyUserNoticeIfDue() {
@@ -301,6 +318,7 @@ final class ProEntitlementModel: ProAccessGate {
     func checkChoice(of feature: ProFeature, host: PaywallHost) -> Bool {
         let decision = service.accessDecision(for: feature)
         status = service.currentStatus()
+        runPendingPlanChangeLater()
         guard decision.isAllowed else {
             openPaywall(for: feature, host: host)
             return false
@@ -318,6 +336,7 @@ final class ProEntitlementModel: ProAccessGate {
     ) -> Bool {
         let decision = service.consumeAccessIfNeeded(for: feature, meetingID: meetingID)
         status = service.currentStatus()
+        runPendingPlanChangeLater()
         switch decision {
         case .allowedPro, .allowedTaste:
             return true
@@ -365,9 +384,20 @@ final class ProEntitlementModel: ProAccessGate {
 
     func revalidate(force: Bool = false) async {
         guard !isBusy else { return }
-        let before = status
         await performRevalidation(force: force)
-        if Self.planChanged(from: before, to: status) { await onPlanChanged?() }
+        await runPendingPlanChange()
+    }
+
+    private func runPendingPlanChange() async {
+        guard planChangePending else { return }
+        planChangePending = false
+        await onPlanChanged?()
+    }
+
+    /// A synchronous check cannot await the features it may turn off, so it hands them to a task.
+    private func runPendingPlanChangeLater() {
+        guard planChangePending else { return }
+        Task { await runPendingPlanChange() }
     }
 
     private static func planChanged(from before: ProPlanStatus, to after: ProPlanStatus) -> Bool {
@@ -424,6 +454,7 @@ final class ProEntitlementModel: ProAccessGate {
         case .deactivated, .alreadyInactive:
             infoMessage = L10n.text("This Mac was deactivated.")
             status = service.currentStatus()
+            planChangePending = false
             await onPlanChanged?()
             return true
         case .transientFailure:
@@ -527,7 +558,8 @@ extension ProEntitlementModel {
         return ProEntitlementModel(
             service: service,
             checkoutURL: PolarLicenseConfiguration.resolvedCheckoutURL(from: info),
-            earlyUserRecord: earlyUserRecord)
+            earlyUserRecord: earlyUserRecord,
+            now: now)
     }
 
     static let buildReleaseDateKey = "PortavozBuildReleaseDate"
