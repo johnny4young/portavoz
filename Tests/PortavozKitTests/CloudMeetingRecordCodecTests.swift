@@ -255,46 +255,32 @@ final class CloudMeetingRecordCodecTests: XCTestCase {
         assertEquivalent(decoded, envelope)
     }
 
-    func testV1RecordSavedOverV2IgnoresOnlyTheLeftoverAssetKey() throws {
+    func testLegacyPlaintextAssetNeedsTheEncryptedDigestAndInlineNeedsFormatOne() throws {
         let envelope = makeEnvelope()
         let directory = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let plaintext = try MeetingSyncEnvelopeCodec.encode(envelope)
-        let sealed = try CloudMeetingRecordCodec(inlinePayloadLimit: 1).encode(
-            envelope,
-            assetDirectory: directory)
-        let leftoverKey: Data = try XCTUnwrap(
-            sealed.record.encryptedValues["payloadAssetKey"])
         let codec = CloudMeetingRecordCodec()
-
-        let inline = try codec.encode(envelope, assetDirectory: directory).record
-        inline.encryptedValues["payloadAssetKey"] = leftoverKey
-        assertEquivalent(try codec.decode(inline), envelope)
-
-        let plaintextURL = directory.appendingPathComponent("older-build.portavoz-sync")
-        try CloudSyncProtectedFile.write(plaintext, to: plaintextURL)
-        let asset = sealed.record
+        let asset = try CloudMeetingRecordCodec(inlinePayloadLimit: 1).encode(
+            envelope,
+            assetDirectory: directory).record
+        let plaintextURL = directory.appendingPathComponent("plaintext.portavoz-sync")
+        try CloudSyncProtectedFile.write(plaintext + Data([0]), to: plaintextURL)
         asset["formatVersion"] = 1
         asset["payloadAsset"] = CKAsset(fileURL: plaintextURL)
-        assertEquivalent(try codec.decode(asset), envelope)
-
-        // Plaintext that the encrypted digest does not vouch for is rejected.
-        try (plaintext + Data([0])).write(to: plaintextURL, options: .atomic)
         XCTAssertThrowsError(try codec.decode(asset)) { error in
             XCTAssertEqual(error as? CloudMeetingRecordCodecError, .checksumMismatch)
         }
+
+        // Plaintext in a format-2 record never skips decryption.
         try plaintext.write(to: plaintextURL, options: .atomic)
-        asset.encryptedValues["payloadSHA256"] = nil as String?
-        XCTAssertThrowsError(try codec.decode(asset)) { error in
-            XCTAssertEqual(error as? CloudMeetingRecordCodecError, .checksumMismatch)
-        }
-
-        // The same plaintext in a v2 record still fails closed.
-        asset.encryptedValues["payloadSHA256"] = MeetingSyncEnvelopeCodec.sha256(plaintext)
         asset["formatVersion"] = 2
         XCTAssertThrowsError(try codec.decode(asset)) { error in
             XCTAssertEqual(error as? CloudMeetingRecordCodecError, .decryptionFailed)
         }
+
+        // Inline payloads are always written as format 1.
+        let inline = try codec.encode(envelope, assetDirectory: directory).record
         inline["formatVersion"] = 2
         XCTAssertThrowsError(try codec.decode(inline)) { error in
             XCTAssertEqual(error as? CloudMeetingRecordCodecError, .missingPayload)

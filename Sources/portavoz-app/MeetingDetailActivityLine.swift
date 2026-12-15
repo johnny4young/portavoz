@@ -189,7 +189,8 @@ struct MeetingDetailActivityLine: View {
                 PVStatusLabel(L10n.text("Synced to private iCloud"), status: .done("icloud.fill"))
                     .font(.caption.weight(.semibold))
                 Text(L10n.text(
-                    "This meeting's text was stored in encrypted fields in your private iCloud database."))
+                    // swiftlint:disable:next line_length
+                    "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database."))
                     .font(.caption2)
                     .foregroundStyle(.ink3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -197,7 +198,7 @@ struct MeetingDetailActivityLine: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(L10n.text("Synced to private iCloud"))
             .accessibilityValue(L10n.text(
-                "This meeting's text was stored in encrypted fields in your private iCloud database."))
+                "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database."))
             .accessibilityIdentifier("detail-privacy-receipt-sync")
         }
     }

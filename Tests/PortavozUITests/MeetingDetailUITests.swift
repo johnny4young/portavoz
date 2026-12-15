@@ -1168,8 +1168,8 @@ final class MeetingDetailUITests: PortavozUITestCase {
             syncDisclosure.exists,
             "the receipt must disclose the acknowledged private iCloud copy")
         let expectedSyncDescription = UITestLocale.environmentLocale == "es"
-            ? "El texto de esta reunión se guardó en campos cifrados de tu base de datos privada de iCloud."
-            : "This meeting's text was stored in encrypted fields in your private iCloud database."
+            ? "El texto de esta reunión se cifró en tu Mac antes de guardarse en tu base de datos privada de iCloud."
+            : "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database."
         XCTAssertTrue(
             syncDisclosure.waitForValue(expectedSyncDescription, timeout: 5))
         closeActivity(in: app)

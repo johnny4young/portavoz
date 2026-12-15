@@ -54,7 +54,7 @@ public struct CloudMeetingRecordCodec: Sendable {
         case asset
     }
 
-    private static let legacyFormatVersion = 1
+    private static let inlineFormatVersion = 1
     private static let encryptedAssetFormatVersion = 2
     private static let assetKeyByteCount = 32
     private static let encryptedAssetSuffix = ".enc"
@@ -169,7 +169,7 @@ public struct CloudMeetingRecordCodec: Sendable {
         }
         let formatVersion: Int? = record[Field.formatVersion]
         guard let formatVersion,
-              formatVersion == Self.legacyFormatVersion
+              formatVersion == Self.inlineFormatVersion
                 || formatVersion == Self.encryptedAssetFormatVersion
         else {
             throw CloudMeetingRecordCodecError.unsupportedFormat
@@ -207,7 +207,7 @@ public struct CloudMeetingRecordCodec: Sendable {
         let recordID = Self.recordID(for: envelope.meetingID)
         let record = try reusableRecord(existingRecord, recordID: recordID)
         record[Field.formatVersion] = asset == nil
-            ? Self.legacyFormatVersion
+            ? Self.inlineFormatVersion
             : Self.encryptedAssetFormatVersion
         record.encryptedValues[Field.payloadSHA256] = MeetingSyncEnvelopeCodec.sha256(payload)
 
@@ -250,10 +250,8 @@ public struct CloudMeetingRecordCodec: Sendable {
     ) throws -> Data {
         switch storage {
         case .inline:
-            // An older build that saves v1 over v2 leaves the v2 key behind.
             guard record[Field.assetPayload] as CKAsset? == nil,
-                  formatVersion == Self.legacyFormatVersion
-                    || !record.encryptedValues.allKeys().contains(Field.assetKey),
+                  formatVersion == Self.inlineFormatVersion,
                   let payload: Data = record.encryptedValues[Field.inlinePayload]
             else {
                 throw CloudMeetingRecordCodecError.missingPayload
@@ -267,9 +265,9 @@ public struct CloudMeetingRecordCodec: Sendable {
                 throw CloudMeetingRecordCodecError.missingPayload
             }
             let rawData = try Data(contentsOf: fileURL, options: [.mappedIfSafe])
-            // v1 assets are plaintext; `decode` admits them only when they match
-            // the digest in `encryptedValues`, whatever key a v2 save left behind.
-            guard formatVersion != Self.legacyFormatVersion else { return rawData }
+            // Format-1 assets predate client encryption; `decode` admits them
+            // only when they match the digest in `encryptedValues`.
+            guard formatVersion != Self.inlineFormatVersion else { return rawData }
             guard let keyData: Data = record.encryptedValues[Field.assetKey] else {
                 throw CloudMeetingRecordCodecError.decryptionFailed
             }

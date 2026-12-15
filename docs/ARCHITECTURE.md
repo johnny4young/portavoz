@@ -5679,8 +5679,8 @@ private-zone record per meeting. Small payloads (at most 512 KiB) use
 `encryptedValues` (`formatVersion = 1`); large payloads are client-encrypted
 with AES-GCM (authenticated to the record name) using a fresh 256-bit key
 stored in `encryptedValues["payloadAssetKey"]` before writing a unique private
-CKAsset staging file (`formatVersion = 2`, while legacy v1 unencrypted assets
-remain readable when their encrypted SHA-256 matches). Both storage paths share
+CKAsset staging file (`formatVersion = 2`; a plaintext v1 asset from a
+development build is read only when its encrypted SHA-256 matches). Both storage paths share
 the same CloudKit encrypted-field key chain (with Apple guaranteeing end-to-end
 encryption when Advanced Data Protection is enabled); local staging files and
 transport state remain owner-only `0600` protected on disk. The transport store

@@ -2705,11 +2705,10 @@ everywhere.
 The codec accepts an existing record only when its type, zone, and deterministic
 identity match, so later sends can retain CloudKit system fields/change tags.
 It validates format, storage, checksum, and meeting identity before decoding.
-A format-2 asset without its valid key never falls back to plaintext. Format-1
-records stay readable, including plaintext assets uploaded by earlier builds,
-but only when the bytes match the SHA-256 held in `encryptedValues`. An earlier
-build that saves format 1 over a format-2 record leaves `payloadAssetKey`
-behind; the codec ignores that leftover key for format 1 only.
+Inline payloads are always format 1. A format-2 asset without its valid key
+never falls back to plaintext; a format-1 asset, written by development builds
+before client encryption, is read only when its bytes match the SHA-256 held in
+`encryptedValues`.
 A meeting deletion remains an encrypted `.delete` envelope saved to that same
 record ID; the adapter must never translate it into a CKRecord delete. Audio is
 not part of either inline or asset payload.
