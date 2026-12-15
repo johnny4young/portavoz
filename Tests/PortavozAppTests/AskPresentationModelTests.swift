@@ -62,6 +62,63 @@ final class AskPresentationModelTests: XCTestCase {
         XCTAssertTrue(model.state.exchanges.isEmpty)
     }
 
+    func testOnlyAskAcrossTheLibraryIsPro() async throws {
+        let fixture = AskPresentationFixture()
+        let client = ControlledAskModelClient()
+        let meeting = AskSourceMeetingOption(
+            id: fixture.meetingID,
+            title: "Test meeting",
+            startedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        client.sourceMeetings = [meeting]
+        let gate = RecordingProAccessGate()
+        let model = AskModel(client: client)
+        model.proAccess = gate
+
+        model.submit()
+        model.updateDraft("   ")
+        model.submit()
+        model.updateDraft("question")
+        model.selectSourceMode(.meeting)
+        try await waitUntil { model.state.sourceCatalogState == .loaded }
+        model.selectSourceMeeting(meeting.id)
+        model.submit()
+        try await waitUntil { client.answerRequests == ["question"] }
+        XCTAssertTrue(gate.requests.isEmpty, "one meeting stays free")
+
+        client.completeAnswer(
+            "question",
+            with: AskMeetingAnswer(question: "question", generatedText: "ok", citations: [fixture.citation]))
+        try await waitUntil { model.state.exchanges.count == 1 }
+        model.selectSourceMode(.library)
+        model.updateDraft("library")
+        gate.allows = false
+        model.submit()
+        XCTAssertEqual(client.answerRequests, ["question"])
+        XCTAssertEqual(gate.requests, [.init(feature: .crossMeetingAsk, meetingID: nil, spends: true)])
+
+        gate.allows = true
+        model.submit()
+        try await waitUntil { client.answerRequests == ["question", "library"] }
+    }
+
+    func testMemorySurfacesReadEveryMeetingSoTheyArePro() async {
+        let gate = RecordingProAccessGate()
+        gate.allows = false
+        let model = AskModel(client: ControlledAskModelClient(), memoryClient: ControlledAskMemoryModelClient())
+        model.proAccess = gate
+
+        model.selectSurface(.personCommitments)
+        model.selectSurface(.topicDecisions)
+        XCTAssertEqual(model.state.surface, .conversation)
+        XCTAssertEqual(gate.requests, Array(
+            repeating: .init(feature: .crossMeetingAsk, meetingID: nil, spends: false), count: 2),
+            "opening a surface is navigation and spends nothing")
+
+        gate.allows = true
+        model.selectSurface(.personCommitments)
+        XCTAssertEqual(model.state.surface, .personCommitments)
+    }
+
     func testMeetingSourceRequiresAnExactBoundedSelection() async throws {
         let fixture = AskPresentationFixture()
         let client = ControlledAskModelClient()
@@ -1268,6 +1325,25 @@ final class AskPresentationModelTests: XCTestCase {
             if case .facts = model.state.outcome { return true }
             return false
         }
+    }
+
+    func testThePaletteAsksForProBeforeAskingTheLibrary() async throws {
+        let client = ControlledAskModelClient()
+        let gate = RecordingProAccessGate()
+        gate.allows = false
+        let model = CommandPaletteModel(client: client, proAccess: gate)
+        var refusals = 0
+        model.onProRefused = { refusals += 1 }
+        model.updateQuery("viernes")
+
+        model.submit()
+        XCTAssertFalse(model.state.isAnswering)
+        XCTAssertEqual(refusals, 1, "the palette must hand the refusal to the window that shows the paywall")
+        XCTAssertEqual(gate.requests, [.init(feature: .crossMeetingAsk, meetingID: nil, spends: true)])
+
+        gate.allows = true
+        model.submit()
+        try await waitUntil { client.answerRequests == ["viernes"] }
     }
 
     func testPaletteResetPreventsClosedGenerationFromPublishingIntoReopen() async throws {

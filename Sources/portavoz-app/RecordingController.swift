@@ -94,6 +94,10 @@ final class RecordingController {
     @ObservationIgnored private let defaults: UserDefaults
     var companionEnabled: Bool {
         didSet {
+            if companionEnabled, !oldValue, !admitsPro(.liveApuntador) {
+                companionEnabled = false
+                return
+            }
             defaults.set(companionEnabled, forKey: "companionEnabled")
             // The toggle is available during a recording. Enabling it while a
             // remote row is already open must start that row's silence clock;
@@ -116,6 +120,10 @@ final class RecordingController {
     var translationTarget: String? {
         didSet {
             guard translationTarget != oldValue else { return }
+            if oldValue == nil, !admitsPro(.liveTranslation) {
+                translationTarget = nil
+                return
+            }
             translations.removeAll()
             translatedSourceTexts.removeAll()
             unsupportedTranslationRowIDs.removeAll()
@@ -238,6 +246,8 @@ final class RecordingController {
     /// not bump it so in-flight model refinements can publish cleanly.
     private(set) var liveSummarySourceRevision = 0
     private(set) var meetingID = MeetingID()
+    /// Every live Pro feature asks here, whichever control turned it on.
+    @ObservationIgnored weak var proAccess: (any ProAccessGate)?
     // Internal (not private) so the companion-detection extension file
     // can read it; still write-protected by convention.
     private(set) weak var services: AppServices?
@@ -439,6 +449,7 @@ final class RecordingController {
                 liveDiarizerFeed?.finish()
             }
             phase = .recording
+            enforceProFeaturesForNewMeeting()
             if !services.usesTemporaryMeetingStore {
                 startDiskSpaceMonitoring(
                     directory: AppServices.audioRoot,
@@ -473,32 +484,6 @@ final class RecordingController {
         } else {
             liveSummarySourceRevision = 0
         }
-    }
-
-    /// Marks the displayed live summary dirty after a destructive edit (echo
-    /// removal, summarized-row change, or deleted note) so the next cleaned
-    /// checkpoint or refinement can replace stale content without freezing.
-    func invalidateLiveSummarySource() {
-        liveSummarySourceRevision &+= 1
-        liveSummaryIsExtractive = true
-        liveSummaryRefinedExtractCount = 0
-        liveSummaryCheckpoint = nil
-        summarizedCaptionIDs.removeAll()
-        if phase == .recording {
-            requestLiveSummaryRefresh()
-        }
-    }
-
-    func requestLiveSummaryRefresh() {
-        // Do not bump `liveSummarySourceRevision` on ordinary forward speech:
-        // that revision fences destructive invalidations (echo removal, reset,
-        // note deletion) so in-flight model refinements can still land while
-        // the meeting continues speaking.
-        liveSummaryCoordinator().request()
-    }
-
-    func cancelLiveSummaryWork() {
-        liveSummaryWorkCoordinator?.cancel()
     }
 
     private func startRollingSummaryIfAvailable() {
@@ -579,6 +564,32 @@ final class RecordingController {
 }
 
 extension RecordingController {
+    /// Marks the displayed live summary dirty after a destructive edit (echo
+    /// removal, summarized-row change, or deleted note) so the next cleaned
+    /// checkpoint or refinement can replace stale content without freezing.
+    func invalidateLiveSummarySource() {
+        liveSummarySourceRevision &+= 1
+        liveSummaryIsExtractive = true
+        liveSummaryRefinedExtractCount = 0
+        liveSummaryCheckpoint = nil
+        summarizedCaptionIDs.removeAll()
+        if phase == .recording {
+            requestLiveSummaryRefresh()
+        }
+    }
+
+    func requestLiveSummaryRefresh() {
+        // Do not bump `liveSummarySourceRevision` on ordinary forward speech:
+        // that revision fences destructive invalidations (echo removal, reset,
+        // note deletion) so in-flight model refinements can still land while
+        // the meeting continues speaking.
+        liveSummaryCoordinator().request()
+    }
+
+    func cancelLiveSummaryWork() {
+        liveSummaryWorkCoordinator?.cancel()
+    }
+
     private var isFailed: Bool {
         if case .failed = phase { return true }
         return false

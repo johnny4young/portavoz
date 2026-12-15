@@ -119,6 +119,7 @@ struct MeetingSyncSettingsSection: View {
     private var controls: some View {
         if !status.isEnabled {
             Button {
+                guard services.proEntitlement.checkChoice(of: .crossMacSync, host: .settings) else { return }
                 run(.enable)
             } label: {
                 Label("Enable iCloud sync", systemImage: "icloud.and.arrow.up")

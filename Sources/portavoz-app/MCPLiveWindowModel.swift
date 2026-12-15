@@ -15,6 +15,8 @@ final class MCPLiveWindowModel {
     @ObservationIgnored private let manage: ManageMCPLiveWindow
     @ObservationIgnored private let onPolicyChanged: @MainActor (Bool) -> Void
     @ObservationIgnored private var generation: UInt64 = 0
+    /// The live window is Pro: turning it on and each day it stays on spend the day's taste slot.
+    @ObservationIgnored weak var proAccess: (any ProAccessGate)?
 
     init(
         manage: ManageMCPLiveWindow,
@@ -43,6 +45,7 @@ final class MCPLiveWindowModel {
 
     func setEnabled(_ enabled: Bool) async {
         guard !isUpdating else { return }
+        if enabled, let proAccess, !proAccess.checkAccess(to: .developerIntegrations, meetingID: nil) { return }
         isUpdating = true
         generation &+= 1
         let requestGeneration = generation
@@ -57,5 +60,13 @@ final class MCPLiveWindowModel {
             guard generation == requestGeneration else { return }
             failure = L10n.text("Could not update live recording access for MCP clients.")
         }
+    }
+
+    /// Turns the window off when the plan no longer covers it, including one left on before Pro existed.
+    func enforcePro() async {
+        await refresh()
+        guard isEnabled, let proAccess,
+              !proAccess.checkAccess(to: .developerIntegrations, meetingID: nil) else { return }
+        await setEnabled(false)
     }
 }

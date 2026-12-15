@@ -29,6 +29,12 @@ CONFIG=debug
 VERSION="${PORTAVOZ_VERSION:-0.1.0}"
 BUILD="${PORTAVOZ_BUILD:-1}"
 SOURCE_COMMIT="${PORTAVOZ_RELEASE_COMMIT:-}"
+POLAR_ORGANIZATION_ID="${PORTAVOZ_POLAR_ORGANIZATION_ID:-}"
+POLAR_BENEFIT_ID="${PORTAVOZ_POLAR_BENEFIT_ID:-}"
+POLAR_CHECKOUT_URL="${PORTAVOZ_POLAR_CHECKOUT_URL:-}"
+REQUIRE_POLAR_PINS="${PORTAVOZ_REQUIRE_POLAR_PINS:-0}"
+# An expired license keeps Pro only on builds released before it expired.
+BUILD_RELEASE_DATE="${PORTAVOZ_BUILD_RELEASE_DATE:-}"
 
 if [[ -n "$SOURCE_COMMIT" && ! "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
   echo "PORTAVOZ_RELEASE_COMMIT must be one full lowercase Git SHA." >&2
@@ -65,6 +71,34 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+# Only make-release.sh requires the pins; local release builds work without them.
+if [[ "$REQUIRE_POLAR_PINS" == "1" ]]; then
+  UUID_RE='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+  if [[ -z "$POLAR_ORGANIZATION_ID" || ! "$POLAR_ORGANIZATION_ID" =~ $UUID_RE ]]; then
+    echo "A release requires PORTAVOZ_POLAR_ORGANIZATION_ID as a valid RFC 4122 UUID." >&2
+    exit 64
+  fi
+  if [[ -z "$POLAR_BENEFIT_ID" || ! "$POLAR_BENEFIT_ID" =~ $UUID_RE ]]; then
+    echo "A release requires PORTAVOZ_POLAR_BENEFIT_ID as a valid RFC 4122 UUID." >&2
+    exit 64
+  fi
+  if [[ -z "$POLAR_CHECKOUT_URL" || ! "$POLAR_CHECKOUT_URL" =~ ^https://[^[:space:]]+$ ]]; then
+    echo "A release requires PORTAVOZ_POLAR_CHECKOUT_URL as an https:// URL." >&2
+    exit 64
+  fi
+  if [[ -z "$BUILD_RELEASE_DATE" ]]; then
+    echo "A release requires PORTAVOZ_BUILD_RELEASE_DATE as a UTC ISO 8601 time." >&2
+    exit 64
+  fi
+fi
+if [[ -z "$BUILD_RELEASE_DATE" ]]; then
+  BUILD_RELEASE_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+fi
+if [[ ! "$BUILD_RELEASE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
+  echo "PORTAVOZ_BUILD_RELEASE_DATE must be a UTC ISO 8601 time like 2026-12-14T00:00:00Z." >&2
+  exit 64
+fi
 
 # A release must ship the MLX metallib (see below); resolving it first fails a
 # host without the Metal Toolchain in seconds instead of after the full build.
@@ -320,6 +354,14 @@ if [[ -n "$SOURCE_COMMIT" ]]; then
   plutil -insert PortavozSourceCommit -string "$SOURCE_COMMIT" \
     "$APP/Contents/Info.plist"
 fi
+plutil -insert PortavozPolarOrganizationID -string "$POLAR_ORGANIZATION_ID" \
+  "$APP/Contents/Info.plist"
+plutil -insert PortavozPolarBenefitID -string "$POLAR_BENEFIT_ID" \
+  "$APP/Contents/Info.plist"
+plutil -insert PortavozPolarCheckoutURL -string "$POLAR_CHECKOUT_URL" \
+  "$APP/Contents/Info.plist"
+plutil -insert PortavozBuildReleaseDate -string "$BUILD_RELEASE_DATE" \
+  "$APP/Contents/Info.plist"
 node scripts/export-localizations.mjs "$APP/Contents/Resources"
 
 # Sparkle update feed + signing key. Without assets/sparkle-public-key

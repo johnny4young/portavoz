@@ -53,8 +53,26 @@ extension RecordingController {
         }
     }
 
+    /// During a meeting a Pro feature spends that meeting's taste slot; outside one it only checks.
+    func admitsPro(_ feature: ProFeature) -> Bool {
+        guard let proAccess else { return true }
+        return phase == .recording
+            ? proAccess.checkAccess(to: feature, meetingID: meetingID)
+            : proAccess.checkChoice(of: feature)
+    }
+
+    /// A preference saved earlier is checked again against the new meeting, and turned off if refused.
+    func enforceProFeaturesForNewMeeting() {
+        if companionEnabled, !admitsPro(.liveApuntador) {
+            companionEnabled = false
+        }
+        if translationTarget != nil, !admitsPro(.liveTranslation) {
+            translationTarget = nil
+        }
+    }
+
     func requestCatchUp() {
-        guard phase == .recording else { return }
+        guard phase == .recording, admitsPro(.liveApuntador) else { return }
         nextQuestion.dismiss()
         catchUp.request(
             captions: captions,
@@ -64,7 +82,7 @@ extension RecordingController {
     }
 
     func requestNextQuestion() {
-        guard phase == .recording else { return }
+        guard phase == .recording, admitsPro(.liveApuntador) else { return }
         catchUp.dismiss()
         nextQuestion.request(
             captions: captions,
@@ -74,8 +92,13 @@ extension RecordingController {
         ) { [weak self] in self?.phase == .recording }
     }
 
+    func setInterviewAssistEnabled(_ enabled: Bool) {
+        guard !enabled || admitsPro(.liveApuntador) else { return }
+        interviewAssist.setEnabled(enabled, captions: captions)
+    }
+
     func setProactiveAssistEnabled(_ enabled: Bool) {
-        guard phase == .recording else { return }
+        guard phase == .recording, !enabled || admitsPro(.liveApuntador) else { return }
         proactiveAssist.setEnabled(
             enabled,
             captions: captions,

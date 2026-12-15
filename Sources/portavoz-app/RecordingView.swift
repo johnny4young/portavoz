@@ -61,7 +61,9 @@ struct RecordingView: View {
             case .recording:
                 // The stage: controls, the clock beside the meeting, who is
                 // talking, then the captions above the assist area.
-                RecordingToolbar(controller: controller, onCompact: enterCompactMode)
+                RecordingToolbar(
+                    controller: controller,
+                    onCompact: enterCompactMode)
                 RecordingStageHero(controller: controller, onStop: stop)
                 RecordingStatusStrip(notices: notices)
                 RecordingInputStatusView(controller: controller)

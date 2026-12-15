@@ -30,8 +30,14 @@ final class CommandPaletteModel {
     private var answerTask: Task<Void, Never>?
     private var generation = 0
 
-    init(client: any AskModelClient) {
+    /// The palette always asks the whole library, which is Pro.
+    private weak var proAccess: (any ProAccessGate)?
+    /// The paywall lives in the main window, which may be closed behind the floating palette.
+    var onProRefused: (() -> Void)?
+
+    init(client: any AskModelClient, proAccess: (any ProAccessGate)? = nil) {
         self.client = client
+        self.proAccess = proAccess
     }
 
     func reset() {
@@ -72,6 +78,10 @@ final class CommandPaletteModel {
     func submit() {
         let question = state.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !state.isAnswering else { return }
+        guard proAccess?.checkAccess(to: .crossMeetingAsk, meetingID: nil) ?? true else {
+            onProRefused?()
+            return
+        }
         generation += 1
         let requestGeneration = generation
         searchTask?.cancel()

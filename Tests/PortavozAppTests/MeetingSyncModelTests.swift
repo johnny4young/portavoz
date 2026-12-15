@@ -67,6 +67,26 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertEqual(client.remoteNotificationValues, [true, false])
     }
 
+    func testSyncIsProWhenEnabledAndWhenLeftOnFromBefore() async throws {
+        let client = TestMeetingSyncModelClient()
+        let model = MeetingSyncModel(client: client)
+        let gate = RecordingProAccessGate()
+        gate.allows = false
+        model.proAccess = gate
+        await model.start()
+
+        await model.send(.enable)
+        XCTAssertEqual(client.enableCount, 0)
+        XCTAssertEqual(gate.requests, [.init(feature: .crossMacSync, meetingID: nil, spends: true)])
+
+        gate.allows = true
+        await model.send(.enable)
+        try await waitUntil { model.status.isEnabled }
+        gate.allows = false
+        await model.enforcePro()
+        XCTAssertEqual(client.pauseCount, 1)
+    }
+
     func testPauseDisarmsObserversWithoutDeletingLocalPolicyState() async {
         let client = TestMeetingSyncModelClient()
         let model = MeetingSyncModel(client: client)

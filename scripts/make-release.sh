@@ -9,6 +9,9 @@
 #   PORTAVOZ_SIGN_IDENTITY="Developer ID Application: …"
 #   PORTAVOZ_NOTARY_PROFILE=<notarytool keychain profile>
 #   PORTAVOZ_PROVISIONING_PROFILE=<Developer ID .provisionprofile with CloudKit + APNs>
+#   PORTAVOZ_POLAR_ORGANIZATION_ID=<Polar organization UUID>
+#   PORTAVOZ_POLAR_BENEFIT_ID=<Polar license key benefit UUID>
+#   PORTAVOZ_POLAR_CHECKOUT_URL=<Polar checkout https:// URL>
 #
 # Publishing checklist afterwards:
 #   1. git tag v<version> && push (repo + tag)
@@ -40,14 +43,19 @@ require_exact_source_checkout() {
 
 require_exact_source_checkout "preflight"
 
+# Before the EXIT trap below: with one set, macOS bash 3.2 exits 0 when a :? check fails.
+: "${PORTAVOZ_PROVISIONING_PROFILE:?A release requires the Developer ID CloudKit provisioning profile}"
+: "${PORTAVOZ_SIGN_IDENTITY:?A release requires a Developer ID Application identity}"
+: "${PORTAVOZ_NOTARY_PROFILE:?A release requires a notarytool keychain profile}"
+: "${PORTAVOZ_POLAR_ORGANIZATION_ID:?A release requires PORTAVOZ_POLAR_ORGANIZATION_ID}"
+: "${PORTAVOZ_POLAR_BENEFIT_ID:?A release requires PORTAVOZ_POLAR_BENEFIT_ID}"
+: "${PORTAVOZ_POLAR_CHECKOUT_URL:?A release requires PORTAVOZ_POLAR_CHECKOUT_URL}"
+
 # Before the long build, because a release with no notes would stop only after notarizing.
 NOTES_DRAFT="$(mktemp)"
 trap 'rm -f "$NOTES_DRAFT"' EXIT
 node scripts/release_notes.mjs --changelog CHANGELOG.md --version "$VERSION" --output "$NOTES_DRAFT"
 
-: "${PORTAVOZ_PROVISIONING_PROFILE:?A release requires the Developer ID CloudKit provisioning profile}"
-: "${PORTAVOZ_SIGN_IDENTITY:?A release requires a Developer ID Application identity}"
-: "${PORTAVOZ_NOTARY_PROFILE:?A release requires a notarytool keychain profile}"
 if [[ "$PORTAVOZ_SIGN_IDENTITY" == "-" ]]; then
   echo "A release cannot use an ad-hoc signing identity." >&2
   exit 64
@@ -57,7 +65,13 @@ if [[ ! -x "$GENERATE_APPCAST" ]]; then
   exit 64
 fi
 
-PORTAVOZ_RELEASE_COMMIT="$SOURCE_COMMIT" PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE=1 \
+PORTAVOZ_RELEASE_COMMIT="$SOURCE_COMMIT" \
+  PORTAVOZ_REQUIRE_CLOUDKIT_PROFILE=1 \
+  PORTAVOZ_REQUIRE_POLAR_PINS=1 \
+  PORTAVOZ_POLAR_ORGANIZATION_ID="$PORTAVOZ_POLAR_ORGANIZATION_ID" \
+  PORTAVOZ_POLAR_BENEFIT_ID="$PORTAVOZ_POLAR_BENEFIT_ID" \
+  PORTAVOZ_POLAR_CHECKOUT_URL="$PORTAVOZ_POLAR_CHECKOUT_URL" \
+  PORTAVOZ_BUILD_RELEASE_DATE="${PORTAVOZ_BUILD_RELEASE_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" \
   scripts/make-app.sh --release --version "$VERSION" --build "$BUILD"
 # Refuse notarization if the long app build observed or ended beside a changed
 # tracked checkout. Otherwise the stamped commit could name adjacent source.

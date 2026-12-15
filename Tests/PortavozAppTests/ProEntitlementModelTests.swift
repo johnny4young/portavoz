@@ -1,0 +1,446 @@
+import Foundation
+import PlatformKit
+import PortavozCore
+@testable import PortavozTestSupport
+import XCTest
+@testable import portavoz_app
+
+private final class StubAppLicenseAuthority: LicenseAuthority, @unchecked Sendable {
+    var activateResult: Result<LicenseActivationRecord, Error>
+    var validateOutcome: LicenseValidationOutcome?
+    private(set) var validateCallCount = 0
+    var deactivateOutcome: LicenseDeactivationOutcome = .deactivated
+
+    init(activateResult: Result<LicenseActivationRecord, Error>) {
+        self.activateResult = activateResult
+    }
+
+    func activate(key: String, instanceLabel: String) async throws -> LicenseActivationRecord {
+        try activateResult.get()
+    }
+
+    func validate(record: LicenseActivationRecord) async -> LicenseValidationOutcome {
+        validateCallCount += 1
+        return validateOutcome ?? .valid(record)
+    }
+
+    func deactivate(record: LicenseActivationRecord) async -> LicenseDeactivationOutcome {
+        deactivateOutcome
+    }
+}
+
+private final class ThreadRecordingSecretStore: SecretStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var mainThreadReads: [Bool] = []
+    private let backing = VolatileSecretStore()
+
+    var reads: [Bool] { lock.withLock { mainThreadReads } }
+
+    func value(for identifier: SecretIdentifier) throws -> String? {
+        let isMain = Thread.isMainThread
+        lock.withLock { mainThreadReads.append(isMain) }
+        return try backing.value(for: identifier)
+    }
+
+    func set(_ value: String, for identifier: SecretIdentifier) throws { try backing.set(value, for: identifier) }
+    func delete(_ identifier: SecretIdentifier) throws { try backing.delete(identifier) }
+}
+
+final class ProEntitlementModelTests: XCTestCase {
+    func testUserDefaultsTasteStoreDeduplicatesAndPersists() {
+        let isolated = makeIsolatedDefaults()
+        let store = UserDefaultsProTasteStore(defaults: isolated.defaults)
+        let first = MeetingID()
+        let second = MeetingID()
+
+        store.recordMeetingID(first)
+        store.recordMeetingID(first)
+        store.recordMeetingID(second)
+
+        let reopened = UserDefaultsProTasteStore(defaults: isolated.reopen())
+        XCTAssertEqual(reopened.usedMeetingIDs(), [first, second])
+
+        reopened.clear()
+        XCTAssertTrue(store.usedMeetingIDs().isEmpty)
+    }
+
+    func testUserDefaultsInstanceLabelStorePersistsAnonymousLabel() {
+        let isolated = makeIsolatedDefaults()
+        let store = UserDefaultsInstanceLabelStore(defaults: isolated.defaults)
+        let first = store.currentLabel()
+        let second = UserDefaultsInstanceLabelStore(defaults: isolated.reopen()).currentLabel()
+
+        XCTAssertTrue(AnonymousInstanceLabel.isValid(first))
+        XCTAssertEqual(first, second)
+        XCTAssertFalse(first.contains(ProcessInfo.processInfo.hostName))
+    }
+
+    func testSettingsProCategoryMatchesSearchQueries() {
+        XCTAssertEqual(SettingsCategory.pro.rawValue, "pro")
+        XCTAssertEqual(SettingsCategory.pro.titleKey, "Pro")
+        for query in ["pro", "license", "polar", "activate", "upgrade", "pricing"] {
+            XCTAssertTrue(SettingsCategory.pro.matches(query, language: .english), query)
+        }
+    }
+
+    @MainActor
+    func testModelRequestAccessOpensPaywallAfterFiveDistinctMeetings() async throws {
+        let isolated = makeIsolatedDefaults()
+        let authority = StubAppLicenseAuthority(activateResult: .success(makeRecord()))
+        let service = ProEntitlementService(
+            authority: authority,
+            activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+            tasteStore: UserDefaultsProTasteStore(defaults: isolated.defaults))
+        let model = ProEntitlementModel(service: service)
+
+        await model.revalidate()
+        XCTAssertFalse(model.isPro)
+        XCTAssertNil(model.paywallRequest)
+
+        for _ in 0..<ProEntitlementPolicy.tasteMeetingLimit {
+            XCTAssertTrue(model.requestAccess(to: .liveTranslation, meetingID: MeetingID()))
+        }
+        XCTAssertNil(model.paywallRequest)
+
+        XCTAssertFalse(model.requestAccess(to: .crossMeetingAsk, meetingID: MeetingID(), host: .mainWindow))
+        let request = try XCTUnwrap(model.paywallRequest)
+        XCTAssertEqual(request.feature, .crossMeetingAsk)
+        XCTAssertEqual(request.host, .mainWindow)
+
+        let activated = await model.activate(licenseKey: "PORTAVOZ-TEST-1234")
+        XCTAssertTrue(activated)
+        XCTAssertTrue(model.isPro)
+        XCTAssertTrue(model.requestAccess(to: .crossMacSync, host: .settings))
+
+        let deactivated = await model.deactivateCurrentDevice()
+        XCTAssertTrue(deactivated)
+        XCTAssertFalse(model.isPro)
+    }
+
+    @MainActor
+    func testModelActivationFailurePreservesFreeStateAndShowsError() async {
+        let isolated = makeIsolatedDefaults()
+        let authority = StubAppLicenseAuthority(activateResult: .failure(LicenseAuthorityError.benefitMismatch))
+        let service = ProEntitlementService(
+            authority: authority,
+            activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+            tasteStore: UserDefaultsProTasteStore(defaults: isolated.defaults))
+        let model = ProEntitlementModel(service: service)
+
+        let activated = await model.activate(licenseKey: "WRONG-PRODUCT-KEY")
+        XCTAssertFalse(activated)
+        XCTAssertFalse(model.isPro)
+        XCTAssertNotNil(model.errorMessage)
+    }
+
+    @MainActor
+    func testVerifyNowReportsWhatPolarAnswered() async throws {
+        let authority = StubAppLicenseAuthority(activateResult: .success(makeRecord()))
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        try activationStore.save(makeRecord())
+        let model = ProEntitlementModel(service: ProEntitlementService(
+            authority: authority,
+            activationStore: activationStore,
+            tasteStore: InMemoryProTasteStore()))
+
+        await model.revalidate(force: true)
+        XCTAssertNotNil(model.infoMessage)
+        XCTAssertNil(model.errorMessage)
+
+        authority.validateOutcome = .transientFailure(reason: "network_unavailable")
+        await model.revalidate(force: true)
+        XCTAssertTrue(model.isPro, "offline grace keeps Pro")
+        XCTAssertNil(model.infoMessage, "an unanswered check must not read as verified")
+        XCTAssertNotNil(model.errorMessage)
+
+        authority.validateOutcome = .revoked(reason: "revoked")
+        await model.revalidate(force: true)
+        XCTAssertFalse(model.isPro)
+        XCTAssertNotNil(model.errorMessage, "a revoked license must say why Pro went away")
+    }
+
+    @MainActor
+    func testAccessChecksNeverReadTheKeychainOnTheMainThread() async {
+        let secrets = ThreadRecordingSecretStore()
+        let model = ProEntitlementModel(service: ProEntitlementService(
+            authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+            activationStore: LicenseActivationStore(secrets: secrets),
+            tasteStore: InMemoryProTasteStore()))
+
+        model.requestAccess(to: .liveTranslation, meetingID: MeetingID())
+        XCTAssertEqual(secrets.reads, [])
+
+        await model.revalidate()
+        XCTAssertEqual(secrets.reads, [false])
+        model.requestAccess(to: .liveTranslation, meetingID: MeetingID())
+        XCTAssertEqual(secrets.reads, [false])
+    }
+
+    @MainActor
+    func testAnOpenAppKeepsCheckingADueLicense() async throws {
+        let authority = StubAppLicenseAuthority(activateResult: .success(makeRecord()))
+        authority.validateOutcome = .transientFailure(reason: "offline")
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        try activationStore.save(makeRecord(lastValidatedAt: Date(timeIntervalSinceNow: -10 * 24 * 60 * 60)))
+        let model = ProEntitlementModel(service: ProEntitlementService(
+            authority: authority,
+            activationStore: activationStore,
+            tasteStore: InMemoryProTasteStore()))
+
+        let loop = Task { await model.keepValidated(every: .milliseconds(1)) }
+        defer { loop.cancel() }
+        let deadline = ContinuousClock.now + .seconds(10)
+        while authority.validateCallCount < 2, ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertGreaterThanOrEqual(authority.validateCallCount, 2)
+    }
+
+    @MainActor
+    func testDisposableLaunchesDoNotSpendTheUsersTaste() async {
+        for usesTemporaryStore in [true, false] {
+            let isolated = makeIsolatedDefaults()
+            let model = ProEntitlementModel.live(
+                secrets: VolatileSecretStore(),
+                defaults: isolated.defaults,
+                usesTemporaryStore: usesTemporaryStore,
+                info: [
+                    PolarLicenseConfiguration.organizationIDKey: "11111111-2222-4333-8444-555555555555",
+                    PolarLicenseConfiguration.benefitIDKey: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+                ])
+            await model.revalidate()
+            XCTAssertFalse(model.isPro)
+
+            XCTAssertTrue(model.requestAccess(to: .liveTranslation, meetingID: MeetingID()))
+
+            let spent = isolated.defaults.stringArray(forKey: UserDefaultsProTasteStore.storageKey)
+            XCTAssertEqual(spent?.count ?? 0, usesTemporaryStore ? 0 : 1)
+        }
+    }
+
+    @MainActor
+    func testABuildWithoutLicensePinsNeverShowsThePaywall() async {
+        let isolated = makeIsolatedDefaults()
+        let model = ProEntitlementModel(service: ProEntitlementService(
+            authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+            activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+            tasteStore: UserDefaultsProTasteStore(defaults: isolated.defaults),
+            requiresLicense: false))
+
+        XCTAssertTrue(model.isPro)
+        XCTAssertEqual(model.planSummaryText, "Pro · Built from source")
+        XCTAssertTrue(model.checkAccess(to: .liveTranslation, meetingID: MeetingID()))
+        XCTAssertTrue(model.checkChoice(of: .liveApuntador))
+        XCTAssertNil(model.paywallRequest)
+        XCTAssertNil(isolated.defaults.stringArray(forKey: UserDefaultsProTasteStore.storageKey))
+    }
+
+    @MainActor
+    func testAPreferenceTurnedOnOutsideAMeetingDoesNotSpendTaste() async {
+        let isolated = makeIsolatedDefaults()
+        let service = ProEntitlementService(
+            authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+            activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+            tasteStore: UserDefaultsProTasteStore(defaults: isolated.defaults),
+            tasteLimit: 1)
+        let model = ProEntitlementModel(service: service)
+        await model.revalidate()
+
+        XCTAssertTrue(model.checkChoice(of: .liveApuntador, host: .settings))
+        XCTAssertNil(isolated.defaults.stringArray(forKey: UserDefaultsProTasteStore.storageKey))
+        XCTAssertTrue(model.checkAccess(to: .liveApuntador, meetingID: MeetingID()))
+        XCTAssertFalse(model.checkChoice(of: .liveApuntador, host: .settings))
+        XCTAssertEqual(model.paywallRequest?.host, .settings)
+    }
+
+    @MainActor
+    func testOnlyABuildWithLicensePinsAsksForALicense() async {
+        let isolated = makeIsolatedDefaults()
+        func make(_ temporary: Bool, _ arguments: [String]) -> ProEntitlementModel {
+            ProEntitlementModel.live(
+                secrets: VolatileSecretStore(), defaults: isolated.defaults,
+                usesTemporaryStore: temporary, arguments: arguments, info: [:])
+        }
+        XCTAssertEqual(make(false, []).status, .unlockedBuild)
+        XCTAssertEqual(make(false, ["-require-pro-license"]).status, .unlockedBuild)
+        XCTAssertNotEqual(make(true, ["-require-pro-license"]).status, .unlockedBuild)
+    }
+
+    @MainActor
+    func testAnUnreadLicenseIsRetriedSoonAndFeaturesAreCheckedOnceItIsRead() async throws {
+        let secrets = ToggleFailingSecretStore()
+        try LicenseActivationStore(secrets: secrets).save(makeRecord())
+        secrets.failsReads = true
+        let model = ProEntitlementModel(service: ProEntitlementService(
+            authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+            activationStore: LicenseActivationStore(secrets: secrets),
+            tasteStore: InMemoryProTasteStore()))
+        var reads = 0
+        model.onPlanChanged = { reads += 1 }
+
+        XCTAssertEqual(model.status, .unread)
+        XCTAssertTrue(model.holdsLicense, "an unread license is never offered a second purchase")
+        let loop = Task { await model.keepValidated(every: .seconds(3600), retryingUnreadAfter: .milliseconds(20)) }
+        defer { loop.cancel() }
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(model.status, .unread)
+        secrets.failsReads = false
+        for _ in 0..<200 where !model.isPro {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(model.isPro)
+        XCTAssertEqual(reads, 1)
+    }
+
+    @MainActor
+    func testFeaturesLeftOnAreCheckedAgainWhenProEnds() async throws {
+        let secrets = VolatileSecretStore()
+        try LicenseActivationStore(secrets: secrets).save(makeRecord())
+        let authority = StubAppLicenseAuthority(activateResult: .success(makeRecord()))
+        let model = ProEntitlementModel(service: ProEntitlementService(
+            authority: authority,
+            activationStore: LicenseActivationStore(secrets: secrets),
+            tasteStore: InMemoryProTasteStore()))
+        var checks = 0
+        model.onPlanChanged = { checks += 1 }
+
+        await model.revalidate()
+        XCTAssertTrue(model.isPro)
+        XCTAssertEqual(checks, 1, "the first read checks features left on")
+        await model.revalidate(force: true)
+        XCTAssertEqual(checks, 1, "Pro that stays Pro checks nothing")
+
+        authority.validateOutcome = .revoked(reason: "revoked")
+        await model.revalidate(force: true)
+        XCTAssertFalse(model.isPro)
+        XCTAssertEqual(checks, 2, "losing Pro turns off what it covered")
+
+        try LicenseActivationStore(secrets: secrets).save(makeRecord())
+        authority.validateOutcome = nil
+        await model.revalidate(force: true)
+        let deactivated = await model.deactivateCurrentDevice()
+        XCTAssertTrue(deactivated)
+        XCTAssertEqual(checks, 3, "deactivating this Mac turns off what Pro covered")
+    }
+
+    @MainActor
+    func testDeactivatingWarnsOnlyOnceTheUpdatesHaveEnded() async throws {
+        func model(expiresAt: Date) async throws -> ProEntitlementModel {
+            let secrets = VolatileSecretStore()
+            let base = makeRecord()
+            try LicenseActivationStore(secrets: secrets).save(base.validated(at: base.lastValidatedAt, expiresAt: expiresAt))
+            let model = ProEntitlementModel(service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(base)),
+                activationStore: LicenseActivationStore(secrets: secrets),
+                tasteStore: InMemoryProTasteStore(),
+                buildReleaseDate: Date(timeIntervalSince1970: 0)))
+            await model.revalidate()
+            return model
+        }
+        let ended = try await model(expiresAt: Date().addingTimeInterval(-60))
+        XCTAssertTrue(ended.isPro, "a build released before the expiry keeps Pro")
+        XCTAssertTrue(ended.updatesHaveEnded)
+        let current = try await model(expiresAt: Date().addingTimeInterval(86_400))
+        XCTAssertFalse(current.updatesHaveEnded)
+    }
+
+    @MainActor
+    func testTheEarlyAdopterPriceDisappearsWhenItEnds() async {
+        let cutoff = ProPricing.earlyAdopterEnds
+        XCTAssertEqual(ISO8601DateFormatter().string(from: cutoff), "2027-03-16T12:00:00Z")
+        XCTAssertEqual(ProPricing.currentPrice(at: cutoff.addingTimeInterval(-1)), "$49")
+        XCTAssertTrue(ProPricing.isEarlyAdopter(at: cutoff.addingTimeInterval(-1)))
+        XCTAssertEqual(ProPricing.currentPrice(at: cutoff), "$69")
+        XCTAssertFalse(ProPricing.isEarlyAdopter(at: cutoff))
+    }
+
+    @MainActor
+    func testTheBuildReleaseDateComesFromTheInfoPlist() async {
+        XCTAssertNil(ProEntitlementModel.buildReleaseDate(from: nil))
+        XCTAssertNil(ProEntitlementModel.buildReleaseDate(from: [ProEntitlementModel.buildReleaseDateKey: "2026-12-14"]))
+        XCTAssertEqual(
+            ProEntitlementModel.buildReleaseDate(from: [ProEntitlementModel.buildReleaseDateKey: "2026-12-14T00:00:00Z"]),
+            Date(timeIntervalSince1970: 1_797_206_400))
+    }
+
+    @MainActor
+    func testLiveProFeaturesAskTheSharedGateWhicheverControlTurnsThemOn() async {
+        let isolated = makeIsolatedDefaults()
+        let gate = RecordingProAccessGate()
+        gate.allows = false
+        let controller = RecordingController(defaults: isolated.defaults)
+        controller.proAccess = gate
+
+        controller.companionEnabled = true
+        controller.translationTarget = "en"
+        XCTAssertFalse(controller.companionEnabled)
+        XCTAssertNil(controller.translationTarget)
+        XCTAssertFalse(isolated.defaults.bool(forKey: "companionEnabled"))
+        XCTAssertEqual(gate.requests, [
+            .init(feature: .liveApuntador, meetingID: nil, spends: false),
+            .init(feature: .liveTranslation, meetingID: nil, spends: false)
+        ])
+
+        gate.allows = true
+        controller.companionEnabled = true
+        controller.translationTarget = "en"
+        XCTAssertTrue(controller.companionEnabled)
+        XCTAssertEqual(controller.translationTarget, "en")
+
+        // A meeting starting after the taste ran out turns both off again.
+        gate.allows = false
+        controller.enforceProFeaturesForNewMeeting()
+        XCTAssertFalse(controller.companionEnabled)
+        XCTAssertNil(controller.translationTarget)
+    }
+
+    private func makeRecord(lastValidatedAt: Date = Date()) -> LicenseActivationRecord {
+        LicenseActivationRecord(
+            licenseKey: "PORTAVOZ-TEST-1234",
+            activationID: "act-ui",
+            instanceLabel: "Portavoz Mac · 7A1C",
+            benefitID: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            organizationID: "11111111-2222-4333-8444-555555555555",
+            activatedAt: lastValidatedAt,
+            lastValidatedAt: lastValidatedAt)
+    }
+}
+
+/// Records every entitlement question a model asks.
+@MainActor
+final class RecordingProAccessGate: ProAccessGate {
+    struct Request: Equatable {
+        let feature: ProFeature
+        let meetingID: MeetingID?
+        let spends: Bool
+    }
+
+    var allows = true
+    private(set) var requests: [Request] = []
+
+    func checkAccess(to feature: ProFeature, meetingID: MeetingID?) -> Bool {
+        requests.append(Request(feature: feature, meetingID: meetingID, spends: true))
+        return allows
+    }
+
+    func checkChoice(of feature: ProFeature) -> Bool {
+        requests.append(Request(feature: feature, meetingID: nil, spends: false))
+        return allows
+    }
+}
+
+private final class ToggleFailingSecretStore: SecretStoring, @unchecked Sendable {
+    struct Failure: Error {}
+    private let lock = NSLock()
+    private var failing = false
+    private let backing = VolatileSecretStore()
+    var failsReads: Bool {
+        get { lock.withLock { failing } }
+        set { lock.withLock { failing = newValue } }
+    }
+
+    func value(for identifier: SecretIdentifier) throws -> String? {
+        if failsReads { throw Failure() }
+        return try backing.value(for: identifier)
+    }
+    func set(_ value: String, for identifier: SecretIdentifier) throws { try backing.set(value, for: identifier) }
+    func delete(_ identifier: SecretIdentifier) throws { try backing.delete(identifier) }
+}

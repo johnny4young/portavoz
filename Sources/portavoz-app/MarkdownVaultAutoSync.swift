@@ -19,8 +19,16 @@ final class MarkdownVaultAutoSyncModel {
     private let allowsAutomaticHostWrites: Bool
     private let onPassStarted: (@MainActor () async -> Void)?
 
+    /// Vault sync is Pro: turning it on and each day it runs spend the day's taste slot.
+    @ObservationIgnored weak var proAccess: (any ProAccessGate)?
+
     var isEnabled: Bool {
         didSet {
+            if isEnabled, !oldValue, let proAccess,
+               !proAccess.checkAccess(to: .developerIntegrations, meetingID: nil) {
+                isEnabled = false
+                return
+            }
             guard allowsAutomaticHostWrites else { return }
             defaults.set(isEnabled, forKey: Self.enabledKey)
         }
@@ -77,6 +85,13 @@ final class MarkdownVaultAutoSyncModel {
         lastError = nil
     }
 
+    /// Turns sync off when the plan no longer covers it, including sync left on before Pro existed.
+    func enforcePro() {
+        guard isEnabled, let proAccess,
+              !proAccess.checkAccess(to: .developerIntegrations, meetingID: nil) else { return }
+        isEnabled = false
+    }
+
     func clearFolder() {
         isEnabled = false
         folderPath = nil
@@ -88,12 +103,17 @@ final class MarkdownVaultAutoSyncModel {
     /// Runs after post-capture processing finishes. Never throws or blocks capture.
     func syncRecentCompletedMeetings(limit: Int = 5) async {
         guard allowsAutomaticHostWrites, isEnabled, let folderURL else { return }
+        guard proAccess?.checkAccess(to: .developerIntegrations, meetingID: nil) ?? true else {
+            isEnabled = false
+            return
+        }
         await syncMeetings(folderURL: folderURL, limit: limit)
     }
 
     /// Explicit user-triggered sync from Settings.
     func syncNow() async {
-        guard let folderURL else { return }
+        guard let folderURL,
+              proAccess?.checkAccess(to: .developerIntegrations, meetingID: nil) ?? true else { return }
         if !allowsAutomaticHostWrites,
            ProcessInfo.processInfo.environment["PORTAVOZ_UI_TEST_VAULT_FOLDER"] == nil {
             return
