@@ -24762,3 +24762,26 @@ Meeting Detail performance evidence is compared by value (parsed JSON), not by b
 Node generator's formatting (`12`, millisecond `generatedAt`) is canonical from now on, and
 the pinned digest of the tracked evidence changes only through a reviewed `snapshot`.
 
+
+## D710 — Migrate standalone quality and graph-query harnesses to Node.js (Wave 4A)
+
+**Context:** After Wave 3B (D709), four self-contained offline quality and
+graph-query harnesses (`commitment_quality.py`, `meeting_memory_graph_quality.py`,
+`meeting_memory_graph_query_receipt.py`, and `apuntador_validation.py`) remained
+on Python with zero reverse dependencies across other Python scripts.
+
+**Decision:** Migrate all four harnesses and their test suites to zero-dependency
+Node.js ESM (`scripts/commitment_quality.mjs`, `scripts/meeting_memory_graph_quality.mjs`,
+`scripts/meeting_memory_graph_query_receipt.mjs`, `scripts/apuntador_validation.mjs`
+and their `*.test.mjs` suites), reusing `scripts/strict_json.mjs` for duplicate-key
+rejection and canonical Unicode-code-point sorted JSON output. Update `Makefile`,
+`scripts/run-meeting-memory-graph-query-receipt.sh`, `Tests/PortavozKitTests`
+(`ArchitectureDependencyTests+MeetingMemoryGraph.swift`, `EnglishSourceTests.swift`),
+and `docs/` references. Move the four test suites and three `validate`/`verify-public`
+checks into `scripts/check-repository-hygiene.sh`, retiring 7 invocations from
+`scripts/check-legacy-tooling.sh` (53 → 46).
+
+**Consequences:** Commitment quality scoring, Meeting Memory Graph fixture generation
+and canonical verification, graph-query timing receipt assembly, and Apuntador 1.0
+scenario validation all run on `.nvmrc` Node LTS with byte-identical fixture/receipt
+parity and zero Python dependencies.

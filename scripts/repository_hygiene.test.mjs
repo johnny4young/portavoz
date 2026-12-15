@@ -76,7 +76,7 @@ test('legacy tooling remains a required CI and release step', () => {
   assert.match(release, /^set -euo pipefail$/m);
   assert.match(release, /scripts\/check-repository-hygiene.sh\nscripts\/check-legacy-tooling.sh\nswift build/);
 });
-for (const failure of [false, true]) test(`legacy runner ${failure ? 'propagates failure immediately' : 'retains all 53 invocations'}`, () => {
+for (const failure of [false, true]) test(`legacy runner ${failure ? 'propagates failure immediately' : 'retains all 46 invocations'}`, () => {
   const dir = mkdtempSync(join(tmpdir(), 'legacy-contracts-'));
   try {
     const log = join(dir, 'calls');
@@ -88,7 +88,7 @@ for (const failure of [false, true]) test(`legacy runner ${failure ? 'propagates
       {encoding: 'utf8', env});
     assert.equal(result.status, failure ? 42 : 0, result.stderr);
     const calls = readFileSync(log, 'utf8').trim().split('\n');
-    assert.equal(calls.length, failure ? 1 : 53);
+    assert.equal(calls.length, failure ? 1 : 46);
     assert.ok(calls.includes('-m unittest Tests.Tooling.test_collect_field_evidence'));
     if (!failure) assert.ok(calls.includes('-m unittest Tests.Tooling.test_run_ui_tests'));
   } finally { rmSync(dir, {recursive: true, force: true}); }
