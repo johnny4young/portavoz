@@ -3422,6 +3422,16 @@
         }
       }
     },
+    "Checking your license…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando tu licencia…"
+          }
+        }
+      }
+    },
     "Choose": {
       "localizations": {
         "es": {
@@ -12938,6 +12948,16 @@
         }
       }
     },
+    "Polar may have used one of your Mac activations before the connection dropped. If the next try says the limit is reached, free that activation in your Polar customer portal.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que Polar haya usado una de las activaciones de tus Mac antes de que se cortara la conexión. Si el siguiente intento dice que se alcanzó el límite, libera esa activación en tu portal de cliente de Polar."
+          }
+        }
+      }
+    },
     "Portable preferences": {
       "localizations": {
         "es": {
@@ -13664,6 +13684,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pro"
+          }
+        }
+      }
+    },
+    "Pro features stay available while Portavoz reads your license from Keychain.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las funciones Pro siguen disponibles mientras Portavoz lee tu licencia del Llavero."
           }
         }
       }
@@ -19417,6 +19447,16 @@
         }
       }
     },
+    "This key's year of updates has ended, and Polar no longer activates it. Renew to activate it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El año de actualizaciones de esta clave terminó y Polar ya no la activa. Renueva para activarla."
+          }
+        }
+      }
+    },
     "This language needs an Apple-hosted download. Prepare it explicitly before recording.": {
       "localizations": {
         "es": {
@@ -21593,6 +21633,16 @@
         }
       }
     },
+    "Your updates have ended and this version came out later. Renew to use Pro here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus actualizaciones terminaron y esta versión salió después. Renueva para usar Pro aquí."
+          }
+        }
+      }
+    },
     "Your voice (optional)": {
       "localizations": {
         "es": {
@@ -21609,6 +21659,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu voz suena baja — acércate o usa audífonos con micrófono"
+          }
+        }
+      }
+    },
+    "Your year of updates has ended, and Polar may not activate this key again. Deactivating ends Pro on this Mac until you renew.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu año de actualizaciones terminó y es posible que Polar no vuelva a activar esta clave. Desactivar termina Pro en este Mac hasta que renueves."
           }
         }
       }

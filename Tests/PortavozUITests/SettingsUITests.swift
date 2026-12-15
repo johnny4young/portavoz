@@ -291,6 +291,7 @@ final class SettingsUITests: PortavozUITestCase {
         let verify = app.buttons["paywall-verify-button"]
         XCTAssertTrue(verify.waitForExistenceFast(timeout: 5))
         XCTAssertFalse(app.textFields["paywall-key-field"].exists)
+        XCTAssertFalse(app.buttons["paywall-buy-button"].exists, "a key holder verifies instead of buying again")
         verify.click()
         XCTAssertTrue(app.control(withIdentifier: "paywall-error").waitForExistenceFast(timeout: 5))
         attachScreenshot(of: app, named: "pr-pro-paywall-overdue")

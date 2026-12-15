@@ -26,7 +26,8 @@ struct ProPaywallSheet: View {
             header
             pricingCard
             featureList
-            actionArea
+            // Someone who already holds a key verifies or renews it instead of buying again.
+            if !model.holdsLicense || model.needsRenewal { actionArea }
             Divider()
             if model.status.activationRecord == nil {
                 activationArea
@@ -181,15 +182,15 @@ struct ProPaywallSheet: View {
     /// The key's updates ended before this version came out; a renewed key reuses this Mac's seat.
     private var renewalArea: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let coveredUntil = model.updatesCoveredUntil {
-                Text(L10n.format(
+            Text(model.updatesCoveredUntil.map {
+                L10n.format(
                     "Your updates ended on %@ and this version came out later. Renew to use Pro here.",
-                    coveredUntil.formatted(date: .long, time: .omitted)))
-                    .font(.callout)
-                    .foregroundStyle(PVDesign.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("paywall-renewal-notice")
-            }
+                    $0.formatted(date: .long, time: .omitted))
+            } ?? L10n.text("Your updates have ended and this version came out later. Renew to use Pro here."))
+                .font(.callout)
+                .foregroundStyle(PVDesign.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("paywall-renewal-notice")
             activationArea
         }
     }

@@ -218,6 +218,62 @@ final class PolarLicensingTests: XCTestCase {
         XCTAssertEqual(transport.recordedRequests[1].body["activation_id"], "act-foreign")
     }
 
+    func testActivatingAnExpiredKeyIsReportedAsExpired() async {
+        let activationPath = "/v1/customer-portal/license-keys/activate"
+        let refused = #"{"error":"NotPermitted","detail":"License key has expired."}"#
+        let pastExpiry = """
+        {
+          "id": "act-77",
+          "license_key": {
+            "organization_id": "\(Self.orgID)",
+            "benefit_id": "\(Self.benefitID)",
+            "status": "granted",
+            "expires_at": "2025-06-15T14:12:20Z"
+          }
+        }
+        """
+        let transport = StubLicenseHTTPTransport(responses: [
+            .success((Data(refused.utf8), httpResponse(statusCode: 403, path: activationPath))),
+            .success((Data(pastExpiry.utf8), httpResponse(statusCode: 200, path: activationPath))),
+        ])
+        let validator = PolarValidator(
+            configuration: makeConfig(), transport: transport, now: { Date(timeIntervalSince1970: 1_750_000_000) })
+
+        do {
+            _ = try await validator.activate(key: "OLD-KEY", instanceLabel: "Portavoz Mac · 1111")
+            XCTFail("Expected keyExpired")
+        } catch {
+            XCTAssertEqual(error as? LicenseAuthorityError, .keyExpired)
+        }
+        // A seat Polar granted is kept with its expiry; the build date decides whether it covers this version.
+        let record = try? await validator.activate(key: "OLD-KEY", instanceLabel: "Portavoz Mac · 1111")
+        XCTAssertEqual(record?.activationID, "act-77")
+        XCTAssertEqual(record?.expiresAt, Date(timeIntervalSince1970: 1_749_996_740))
+        XCTAssertEqual(transport.recordedRequests.count, 2, "the granted seat must not be released")
+    }
+
+    func testAnActivationThatMayHaveReachedPolarSaysASeatMayBeHeld() async {
+        let activationPath = "/v1/customer-portal/license-keys/activate"
+        let transport = StubLicenseHTTPTransport(responses: [
+            .failure(URLError(.timedOut)),
+            .failure(URLError(.networkConnectionLost)),
+            .success((Data("<html>".utf8), httpResponse(statusCode: 200, path: activationPath))),
+            .failure(URLError(.notConnectedToInternet)),
+        ])
+        let validator = PolarValidator(configuration: makeConfig(), transport: transport)
+        let expected: [LicenseAuthorityError] = [
+            .activationOutcomeUnknown, .activationOutcomeUnknown, .activationOutcomeUnknown, .networkUnavailable
+        ]
+        for expectedError in expected {
+            do {
+                _ = try await validator.activate(key: "KEY", instanceLabel: "Portavoz Mac · 1111")
+                XCTFail("Expected \(expectedError)")
+            } catch {
+                XCTAssertEqual(error as? LicenseAuthorityError, expectedError)
+            }
+        }
+    }
+
     func testActivateMapsActivationLimitAndInvalidErrors() async {
         let limitPayload = #"{"detail":"License key activation limit exceeded"}"#
         let transport = StubLicenseHTTPTransport(responses: [
@@ -312,7 +368,10 @@ final class PolarLicensingTests: XCTestCase {
         let known = await validator.validate(record: makeRecord(expiresAt: expiry))
         XCTAssertEqual(known, .expired(makeRecord(expiresAt: expiry).validated(at: fixedNow, expiresAt: expiry)))
         let unknown = await validator.validate(record: makeRecord())
-        XCTAssertEqual(unknown, .expired(makeRecord().validated(at: fixedNow, expiresAt: fixedNow)))
+        XCTAssertEqual(
+            unknown,
+            .expired(makeRecord().validated(at: fixedNow, expiresAt: LicenseActivationRecord.unknownExpiry)),
+            "an unknown expiry must never become now")
         let past = await validator.validate(record: makeRecord())
         XCTAssertEqual(
             past,

@@ -110,7 +110,9 @@ final class AskPresentationModelTests: XCTestCase {
         model.selectSurface(.personCommitments)
         model.selectSurface(.topicDecisions)
         XCTAssertEqual(model.state.surface, .conversation)
-        XCTAssertEqual(gate.requests.map(\.feature), [.crossMeetingAsk, .crossMeetingAsk])
+        XCTAssertEqual(gate.requests, Array(
+            repeating: .init(feature: .crossMeetingAsk, meetingID: nil, spends: false), count: 2),
+            "opening a surface is navigation and spends nothing")
 
         gate.allows = true
         model.selectSurface(.personCommitments)
@@ -1330,10 +1332,13 @@ final class AskPresentationModelTests: XCTestCase {
         let gate = RecordingProAccessGate()
         gate.allows = false
         let model = CommandPaletteModel(client: client, proAccess: gate)
+        var refusals = 0
+        model.onProRefused = { refusals += 1 }
         model.updateQuery("viernes")
 
         model.submit()
         XCTAssertFalse(model.state.isAnswering)
+        XCTAssertEqual(refusals, 1, "the palette must hand the refusal to the window that shows the paywall")
         XCTAssertEqual(gate.requests, [.init(feature: .crossMeetingAsk, meetingID: nil, spends: true)])
 
         gate.allows = true

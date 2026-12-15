@@ -58,6 +58,8 @@ final class MeetingSyncModel {
     @ObservationIgnored private var accountTask: Task<Void, Never>?
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var retryTask: Task<Void, Never>?
+    /// Cross-Mac sync is Pro: enabling it and each day it runs spend the day's taste slot.
+    @ObservationIgnored weak var proAccess: (any ProAccessGate)?
 
     init(
         client: any MeetingSyncModelClient,
@@ -83,6 +85,13 @@ final class MeetingSyncModel {
         }
     }
 
+    /// Pauses sync when the plan no longer covers it, including sync left on before Pro existed.
+    func enforcePro() async {
+        guard status.isEnabled, let proAccess,
+              !proAccess.checkAccess(to: .crossMacSync, meetingID: nil) else { return }
+        await send(.pause)
+    }
+
     func send(_ action: Action) async {
         guard !isBusy else {
             queuedActions.append(action)
@@ -94,6 +103,10 @@ final class MeetingSyncModel {
     private func performAction(_ action: Action) async {
         switch action {
         case .enable:
+            guard proAccess?.checkAccess(to: .crossMacSync, meetingID: nil) ?? true else {
+                await drainRequestedWork()
+                return
+            }
             await perform(workloadClass: .userInitiated) {
                 await self.client.enable()
             }

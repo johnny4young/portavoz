@@ -119,6 +119,8 @@ final class ProEntitlementModel: ProAccessGate {
     private(set) var errorMessage: String?
     private(set) var infoMessage: String?
     var paywallRequest: PaywallRequest?
+    /// Runs when the Keychain is first read or Pro ends, so features left on are checked against the plan.
+    @ObservationIgnored var onPlanChanged: (@MainActor () async -> Void)?
 
     init(
         service: ProEntitlementService,
@@ -135,6 +137,8 @@ final class ProEntitlementModel: ProAccessGate {
         switch status {
         case .unlockedBuild:
             L10n.text("Pro · Built from source")
+        case .unread:
+            L10n.text("Checking your license…")
         case .pro:
             L10n.text("Pro")
         case .offlineGraceExpired:
@@ -150,15 +154,33 @@ final class ProEntitlementModel: ProAccessGate {
     }
 
     /// Keeps the license checked while the app stays open; the service decides when a check is due.
-    func keepValidated(every interval: Duration = .seconds(6 * 60 * 60)) async {
+    func keepValidated(
+        every interval: Duration = .seconds(6 * 60 * 60),
+        retryingUnreadAfter retry: Duration = .seconds(30)
+    ) async {
         while !Task.isCancelled {
             await revalidate()
-            try? await Task.sleep(for: interval)
+            // A locked login keychain at launch is read again soon, not hours later.
+            try? await Task.sleep(for: status == .unread ? retry : interval)
         }
     }
 
     /// Last day a new version is covered; versions released by then keep Pro after it.
-    var updatesCoveredUntil: Date? { status.activationRecord?.expiresAt }
+    var updatesCoveredUntil: Date? {
+        guard let record = status.activationRecord, record.hasKnownExpiry else { return nil }
+        return record.expiresAt
+    }
+
+    /// Polar may not activate an expired key again, so Settings warns before freeing its seat.
+    var updatesHaveEnded: Bool {
+        guard let expiresAt = status.activationRecord?.expiresAt else { return false }
+        return expiresAt <= Date()
+    }
+
+    /// Someone who already holds a key is offered Verify or Renew, never a second purchase.
+    var holdsLicense: Bool {
+        status == .unread || status.activationRecord != nil
+    }
 
     var needsRenewal: Bool {
         if case .renewalRequired = status { return true }
@@ -240,6 +262,16 @@ final class ProEntitlementModel: ProAccessGate {
 
     func revalidate(force: Bool = false) async {
         guard !isBusy else { return }
+        let before = status
+        await performRevalidation(force: force)
+        if Self.planChanged(from: before, to: status) { await onPlanChanged?() }
+    }
+
+    private static func planChanged(from before: ProPlanStatus, to after: ProPlanStatus) -> Bool {
+        (before == .unread && after != .unread) || (before.isPro && !after.isPro)
+    }
+
+    private func performRevalidation(force: Bool) async {
         isBusy = true
         defer {
             isBusy = false
@@ -288,6 +320,8 @@ final class ProEntitlementModel: ProAccessGate {
         switch outcome {
         case .deactivated, .alreadyInactive:
             infoMessage = L10n.text("This Mac was deactivated.")
+            status = service.currentStatus()
+            await onPlanChanged?()
             return true
         case .transientFailure:
             errorMessage = L10n.text(
@@ -329,6 +363,11 @@ final class ProEntitlementModel: ProAccessGate {
             L10n.text("This license key belongs to a different product.")
         case .revokedOrExpired:
             L10n.text("This license key is no longer active.")
+        case .keyExpired:
+            L10n.text("This key's year of updates has ended, and Polar no longer activates it. Renew to activate it.")
+        case .activationOutcomeUnknown:
+            // swiftlint:disable:next line_length
+            L10n.text("Polar may have used one of your Mac activations before the connection dropped. If the next try says the limit is reached, free that activation in your Polar customer portal.")
         case .networkUnavailable:
             L10n.text("Could not connect to Polar. Check your internet connection and try again.")
         case .serverError, .unexpectedResponse:

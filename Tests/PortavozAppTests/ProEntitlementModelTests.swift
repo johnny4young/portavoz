@@ -265,6 +265,84 @@ final class ProEntitlementModelTests: XCTestCase {
     }
 
     @MainActor
+    func testAnUnreadLicenseIsRetriedSoonAndFeaturesAreCheckedOnceItIsRead() async throws {
+        let secrets = ToggleFailingSecretStore()
+        try LicenseActivationStore(secrets: secrets).save(makeRecord())
+        secrets.failsReads = true
+        let model = ProEntitlementModel(service: ProEntitlementService(
+            authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+            activationStore: LicenseActivationStore(secrets: secrets),
+            tasteStore: InMemoryProTasteStore()))
+        var reads = 0
+        model.onPlanChanged = { reads += 1 }
+
+        XCTAssertEqual(model.status, .unread)
+        XCTAssertTrue(model.holdsLicense, "an unread license is never offered a second purchase")
+        let loop = Task { await model.keepValidated(every: .seconds(3600), retryingUnreadAfter: .milliseconds(20)) }
+        defer { loop.cancel() }
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(model.status, .unread)
+        secrets.failsReads = false
+        for _ in 0..<200 where !model.isPro {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(model.isPro)
+        XCTAssertEqual(reads, 1)
+    }
+
+    @MainActor
+    func testFeaturesLeftOnAreCheckedAgainWhenProEnds() async throws {
+        let secrets = VolatileSecretStore()
+        try LicenseActivationStore(secrets: secrets).save(makeRecord())
+        let authority = StubAppLicenseAuthority(activateResult: .success(makeRecord()))
+        let model = ProEntitlementModel(service: ProEntitlementService(
+            authority: authority,
+            activationStore: LicenseActivationStore(secrets: secrets),
+            tasteStore: InMemoryProTasteStore()))
+        var checks = 0
+        model.onPlanChanged = { checks += 1 }
+
+        await model.revalidate()
+        XCTAssertTrue(model.isPro)
+        XCTAssertEqual(checks, 1, "the first read checks features left on")
+        await model.revalidate(force: true)
+        XCTAssertEqual(checks, 1, "Pro that stays Pro checks nothing")
+
+        authority.validateOutcome = .revoked(reason: "revoked")
+        await model.revalidate(force: true)
+        XCTAssertFalse(model.isPro)
+        XCTAssertEqual(checks, 2, "losing Pro turns off what it covered")
+
+        try LicenseActivationStore(secrets: secrets).save(makeRecord())
+        authority.validateOutcome = nil
+        await model.revalidate(force: true)
+        let deactivated = await model.deactivateCurrentDevice()
+        XCTAssertTrue(deactivated)
+        XCTAssertEqual(checks, 3, "deactivating this Mac turns off what Pro covered")
+    }
+
+    @MainActor
+    func testDeactivatingWarnsOnlyOnceTheUpdatesHaveEnded() async throws {
+        func model(expiresAt: Date) async throws -> ProEntitlementModel {
+            let secrets = VolatileSecretStore()
+            let base = makeRecord()
+            try LicenseActivationStore(secrets: secrets).save(base.validated(at: base.lastValidatedAt, expiresAt: expiresAt))
+            let model = ProEntitlementModel(service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(base)),
+                activationStore: LicenseActivationStore(secrets: secrets),
+                tasteStore: InMemoryProTasteStore(),
+                buildReleaseDate: Date(timeIntervalSince1970: 0)))
+            await model.revalidate()
+            return model
+        }
+        let ended = try await model(expiresAt: Date().addingTimeInterval(-60))
+        XCTAssertTrue(ended.isPro, "a build released before the expiry keeps Pro")
+        XCTAssertTrue(ended.updatesHaveEnded)
+        let current = try await model(expiresAt: Date().addingTimeInterval(86_400))
+        XCTAssertFalse(current.updatesHaveEnded)
+    }
+
+    @MainActor
     func testTheEarlyAdopterPriceDisappearsWhenItEnds() async {
         let cutoff = ProPricing.earlyAdopterEnds
         XCTAssertEqual(ISO8601DateFormatter().string(from: cutoff), "2027-03-16T12:00:00Z")
@@ -347,4 +425,22 @@ final class RecordingProAccessGate: ProAccessGate {
         requests.append(Request(feature: feature, meetingID: nil, spends: false))
         return allows
     }
+}
+
+private final class ToggleFailingSecretStore: SecretStoring, @unchecked Sendable {
+    struct Failure: Error {}
+    private let lock = NSLock()
+    private var failing = false
+    private let backing = VolatileSecretStore()
+    var failsReads: Bool {
+        get { lock.withLock { failing } }
+        set { lock.withLock { failing = newValue } }
+    }
+
+    func value(for identifier: SecretIdentifier) throws -> String? {
+        if failsReads { throw Failure() }
+        return try backing.value(for: identifier)
+    }
+    func set(_ value: String, for identifier: SecretIdentifier) throws { try backing.set(value, for: identifier) }
+    func delete(_ identifier: SecretIdentifier) throws { try backing.delete(identifier) }
 }

@@ -133,19 +133,33 @@ public struct PolarValidator: LicenseAuthority, Sendable {
             key: trimmedKey,
             organizationID: configuration.organizationID,
             label: instanceLabel)
-        let (data, response) = try await post(
-            path: "/v1/customer-portal/license-keys/activate",
-            body: body,
-            configuration: configuration)
+        let data: Data
+        let response: HTTPURLResponse
+        do {
+            (data, response) = try await post(
+                path: "/v1/customer-portal/license-keys/activate",
+                body: body,
+                configuration: configuration)
+        } catch let failure as PolarTransportFailure {
+            // Polar has no key-only lookup by label, so a request that may have landed is reported as such.
+            throw failure.mayHaveReachedServer
+                ? LicenseAuthorityError.activationOutcomeUnknown
+                : LicenseAuthorityError.networkUnavailable
+        }
 
         guard (200...299).contains(response.statusCode) else {
             throw mapActivationError(statusCode: response.statusCode, data: data)
         }
-        return try await decodeAndVerifyActivation(
-            data: data,
-            key: trimmedKey,
-            instanceLabel: instanceLabel,
-            configuration: configuration)
+        do {
+            return try await decodeAndVerifyActivation(
+                data: data,
+                key: trimmedKey,
+                instanceLabel: instanceLabel,
+                configuration: configuration)
+        } catch LicenseAuthorityError.unexpectedResponse {
+            // Polar answered 2xx, so it created an activation this Mac cannot name.
+            throw LicenseAuthorityError.activationOutcomeUnknown
+        }
     }
 
     public func validate(record: LicenseActivationRecord) async -> LicenseValidationOutcome {
@@ -247,14 +261,6 @@ public struct PolarValidator: LicenseAuthority, Sendable {
                 configuration: configuration)
             throw LicenseAuthorityError.revokedOrExpired
         }
-        if let responseExpiresAt, responseExpiresAt <= timestamp {
-            await bestEffortDeactivate(
-                key: key,
-                organizationID: configuration.organizationID,
-                activationID: decoded.id,
-                configuration: configuration)
-            throw LicenseAuthorityError.revokedOrExpired
-        }
 
         return LicenseActivationRecord(
             provider: .polar,
@@ -280,8 +286,9 @@ public struct PolarValidator: LicenseAuthority, Sendable {
         if statusCode == 404, isResourceNotFound(data) {
             // Polar answers an expired key with the same 404 as a revoked one; only the detail differs.
             if errorSummary(from: data) == Self.expiredKeyDetail {
-                let timestamp = now()
-                return .expired(record.validated(at: timestamp, expiresAt: record.expiresAt ?? timestamp))
+                // The 404 carries no date: keep the one on record, never guess it from the clock.
+                return .expired(record.validated(
+                    at: now(), expiresAt: record.expiresAt ?? LicenseActivationRecord.unknownExpiry))
             }
             return .revoked(reason: "not_found")
         }
@@ -353,7 +360,7 @@ public struct PolarValidator: LicenseAuthority, Sendable {
         do {
             return try await transport.send(request)
         } catch {
-            throw LicenseAuthorityError.networkUnavailable
+            throw PolarTransportFailure(error: error)
         }
     }
 
@@ -367,7 +374,10 @@ public struct PolarValidator: LicenseAuthority, Sendable {
             || message.contains("exceeded") {
             return .activationLimitReached
         }
-        if message.contains("revoked") || message.contains("disabled") || message.contains("expired") {
+        if message.contains("expired") {
+            return .keyExpired
+        }
+        if message.contains("revoked") || message.contains("disabled") || message.contains("no longer active") {
             return .revokedOrExpired
         }
         if [400, 403, 404, 422].contains(statusCode) {
@@ -491,5 +501,16 @@ private struct PolarValidationResponse: Decodable {
         case benefitID = "benefit_id"
         case status
         case expiresAt = "expires_at"
+    }
+}
+
+/// A request that failed in transport; a timeout or a dropped connection may have reached Polar.
+struct PolarTransportFailure: Error {
+    let error: any Error
+
+    var mayHaveReachedServer: Bool {
+        guard let code = (error as? URLError)?.code else { return true }
+        return ![.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+                 .internationalRoamingOff, .dataNotAllowed, .secureConnectionFailed].contains(code)
     }
 }

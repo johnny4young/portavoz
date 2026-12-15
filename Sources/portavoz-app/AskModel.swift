@@ -23,6 +23,7 @@ final class AskModel {
     private var sourceLoadGeneration = 0
 
     /// Asks across the library and the memory surfaces read every meeting, so they are Pro.
+    /// Opening a surface only checks; a library question spends the day's taste slot.
     weak var proAccess: (any ProAccessGate)?
 
     init(
@@ -56,13 +57,13 @@ final class AskModel {
             topicMemory?.cancelPendingWork()
         case .personCommitments:
             guard let memory,
-                  proAccess?.checkAccess(to: .crossMeetingAsk, meetingID: nil) ?? true else { return }
+                  proAccess?.checkChoice(of: .crossMeetingAsk) ?? true else { return }
             cancelPendingAnswer()
             topicMemory?.cancelPendingWork()
             memory.activate()
         case .topicDecisions:
             guard let topicMemory,
-                  proAccess?.checkAccess(to: .crossMeetingAsk, meetingID: nil) ?? true else { return }
+                  proAccess?.checkChoice(of: .crossMeetingAsk) ?? true else { return }
             cancelPendingAnswer()
             memory?.cancelPendingWork()
             topicMemory.activate()

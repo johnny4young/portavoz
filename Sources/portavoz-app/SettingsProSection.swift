@@ -15,7 +15,7 @@ struct SettingsProSection: View {
         Group {
             Section("Your plan") {
                 statusRow
-                if !model.isPro {
+                if !model.isPro, model.status != .unread {
                     tasteMeter
                     HStack(spacing: 10) {
                         if model.needsRenewal {
@@ -26,7 +26,7 @@ struct SettingsProSection: View {
                             }
                             .buttonStyle(.pvPrimary)
                             .accessibilityIdentifier("settings-pro-renew")
-                        } else {
+                        } else if !model.holdsLicense {
                             Button {
                                 openCheckout()
                             } label: {
@@ -50,7 +50,7 @@ struct SettingsProSection: View {
                 activeLicenseSection(record)
                 // A renewed key reuses this Mac's activation.
                 if model.needsRenewal { activateKeySection }
-            } else if model.status != .unlockedBuild {
+            } else if model.status != .unlockedBuild, model.status != .unread {
                 activateKeySection
             }
         }
@@ -67,11 +67,18 @@ struct SettingsProSection: View {
             .accessibilityIdentifier("settings-pro-deactivate-confirm")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text(
-                // One-line dialog message.
-                // swiftlint:disable:next line_length
-                "This frees this Mac's activation slot so you can use your key on another Mac. Your local meetings stay here."
-            )
+            if model.updatesHaveEnded {
+                Text(
+                    // swiftlint:disable:next line_length
+                    "Your year of updates has ended, and Polar may not activate this key again. Deactivating ends Pro on this Mac until you renew."
+                )
+            } else {
+                Text(
+                    // One-line dialog message.
+                    // swiftlint:disable:next line_length
+                    "This frees this Mac's activation slot so you can use your key on another Mac. Your local meetings stay here."
+                )
+            }
         }
         .task { await model.revalidate() }
     }
@@ -118,7 +125,7 @@ struct SettingsProSection: View {
     private var tasteUsage: (Int, Int)? {
         switch model.status {
         case .free(let used, let limit), .renewalRequired(_, let used, let limit): (used, limit)
-        case .unlockedBuild, .pro, .offlineGraceExpired: nil
+        case .unlockedBuild, .unread, .pro, .offlineGraceExpired: nil
         }
     }
 
@@ -159,7 +166,7 @@ struct SettingsProSection: View {
                     .font(.body.monospaced())
                     .foregroundStyle(.ink3)
             }
-            if let coveredUntil = record.expiresAt {
+            if let coveredUntil = model.updatesCoveredUntil {
                 LabeledContent("Updates included until") {
                     Text(coveredUntil, format: .dateTime.month(.abbreviated).day().year())
                         .foregroundStyle(.ink3)
@@ -215,6 +222,8 @@ struct SettingsProSection: View {
             .success
         case .offlineGraceExpired, .renewalRequired:
             .warning
+        case .unread:
+            PVStatus(tone: .quiet, symbol: "key")
         case .free:
             PVStatus(tone: .quiet, symbol: "star.circle")
         }
@@ -224,6 +233,8 @@ struct SettingsProSection: View {
         switch model.status {
         case .unlockedBuild:
             L10n.text("This copy was built without license checks, so every Pro feature is on.")
+        case .unread:
+            L10n.text("Pro features stay available while Portavoz reads your license from Keychain.")
         case .pro(let record, _):
             if let coveredUntil = record.expiresAt {
                 L10n.format(
@@ -233,11 +244,15 @@ struct SettingsProSection: View {
                 // swiftlint:disable:next line_length
                 L10n.text("Perpetual license · 1 year of included updates · Revalidates every 7 days with 30-day offline grace.")
             }
-        case .renewalRequired(let record, _, _):
-            L10n.format(
-                // swiftlint:disable:next line_length
-                "Your updates ended on %@ and this version came out later. Renew to use Pro here; earlier versions keep it.",
-                (record.expiresAt ?? .now).formatted(date: .long, time: .omitted))
+        case .renewalRequired:
+            if let ended = model.updatesCoveredUntil {
+                L10n.format(
+                    // swiftlint:disable:next line_length
+                    "Your updates ended on %@ and this version came out later. Renew to use Pro here; earlier versions keep it.",
+                    ended.formatted(date: .long, time: .omitted))
+            } else {
+                L10n.text("Your updates have ended and this version came out later. Renew to use Pro here.")
+            }
         case .offlineGraceExpired:
             L10n.text("Connect to the internet and verify this Mac to resume Pro features.")
         case .free:

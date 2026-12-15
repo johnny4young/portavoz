@@ -5640,8 +5640,11 @@ asynchronous user-managed credential operations, so Settings credential and
 publishing-command paths do not block their actor on Security.framework calls.
 `ProEntitlementService` follows the same rule: async methods read and write the
 license, and main-actor access checks use its in-memory snapshot.
-Pro checks run in the models, not the views: `AskModel`, `CommandPaletteModel`
-and `RecordingController` ask one `ProAccessGate`.
+Pro checks run in the models, not the views: `AskModel`, `CommandPaletteModel`,
+`RecordingController`, `MarkdownVaultAutoSyncModel`, `MCPLiveWindowModel` and
+`MeetingSyncModel` ask one `ProAccessGate`, and the last three check again when
+the license is first read and when Pro ends. A Settings toggle only pre-checks
+read-only so a refusal opens over Settings.
 Credential replacement uses an injected synchronous Security boundary and atomic
 value-only updates. Missing-item creation and one duplicate-add retry preserve
 that boundary without deleting prior authority. Stored malformed bytes produce

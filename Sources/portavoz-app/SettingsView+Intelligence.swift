@@ -163,9 +163,8 @@ extension SettingsView {
                 }
             }
             Button("Add structure") {
-                guard services.proEntitlement.requestAccess(
-                    to: .automaticRecipes,
-                    host: .settings) else { return }
+                // Opening the sheet only checks; a meeting that uses the structure spends its slot.
+                guard services.proEntitlement.checkChoice(of: .automaticRecipes, host: .settings) else { return }
                 editingStructure = nil
                 showingStructureSheet = true
             }

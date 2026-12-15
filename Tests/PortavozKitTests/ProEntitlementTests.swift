@@ -16,9 +16,12 @@ private final class StubLicenseAuthority: LicenseAuthority, @unchecked Sendable 
         return try activateResult.get()
     }
 
+    /// Answers from the record sent, the way Polar does for an expired key.
+    var validateHandler: ((LicenseActivationRecord) -> LicenseValidationOutcome)?
+
     func validate(record: LicenseActivationRecord) async -> LicenseValidationOutcome {
         validateCallCount += 1
-        return validateOutcome
+        return validateHandler?(record) ?? validateOutcome
     }
 
     func deactivate(record: LicenseActivationRecord) async -> LicenseDeactivationOutcome {
@@ -94,7 +97,7 @@ final class ProEntitlementTests: XCTestCase {
             now: { Self.baseDate })
 
         let limit = ProEntitlementPolicy.tasteMeetingLimit
-        XCTAssertEqual(service.currentStatus(), .free(tasteUsed: 0, tasteLimit: limit))
+        XCTAssertEqual(service.currentStatus(), .unread)
         XCTAssertEqual(
             service.consumeAccessIfNeeded(for: .liveTranslation, meetingID: MeetingID()),
             .allowedTaste(remaining: limit),
@@ -389,19 +392,94 @@ final class ProEntitlementTests: XCTestCase {
         XCTAssertEqual(authority.validateCallCount, 0)
     }
 
-    func testAskWithoutAMeetingStillSpendsATasteSlot() async throws {
+    func testUseOutsideAMeetingSpendsOneTasteSlotPerDay() async throws {
         let taste = InMemoryProTasteStore()
+        let clock = TestClock(Self.baseDate)
         let service = ProEntitlementService(
             authority: StubLicenseAuthority(),
             activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
             tasteStore: taste,
+            now: { clock.now },
             tasteLimit: 2)
         try await service.reload()
 
         XCTAssertEqual(service.consumeAccessIfNeeded(for: .crossMeetingAsk), .allowedTaste(remaining: 1))
+        XCTAssertEqual(service.consumeAccessIfNeeded(for: .developerIntegrations), .allowedTaste(remaining: 1))
+        XCTAssertEqual(taste.usedMeetingIDs().count, 1, "the same day is one slot")
+
+        clock.now = Self.baseDate.addingTimeInterval(24 * 60 * 60)
         XCTAssertEqual(service.consumeAccessIfNeeded(for: .crossMeetingAsk), .allowedTaste(remaining: 0))
+        clock.now = Self.baseDate.addingTimeInterval(2 * 24 * 60 * 60)
         XCTAssertEqual(service.consumeAccessIfNeeded(for: .crossMeetingAsk), .requiresUpgrade(.crossMeetingAsk))
         XCTAssertEqual(taste.usedMeetingIDs().count, 2)
+    }
+
+    func testReenteringAnExpiredKeyKeepsItsRealExpiry() async throws {
+        let authority = StubLicenseAuthority()
+        authority.validateHandler = { sent in
+            .expired(sent.validated(at: Self.baseDate, expiresAt: sent.expiresAt ?? LicenseActivationRecord.unknownExpiry))
+        }
+        authority.activateResult = .failure(LicenseAuthorityError.keyExpired)
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        let expiry = Self.baseDate.addingTimeInterval(-24 * 60 * 60)
+        try activationStore.save(makeRecord(expiresAt: expiry).revoked(at: Self.baseDate))
+        let service = ProEntitlementService(
+            authority: authority,
+            activationStore: activationStore,
+            tasteStore: InMemoryProTasteStore(),
+            now: { Self.baseDate },
+            buildReleaseDate: Self.baseDate)
+
+        let reused = try await service.activate(licenseKey: "PORTAVOZ-PRO-9999")
+        XCTAssertEqual(reused.expiresAt, expiry, "Polar's expired answer must not move the expiry to now")
+        guard case .renewalRequired = service.currentStatus() else {
+            return XCTFail("a build released after the expiry is not covered: \(service.currentStatus())")
+        }
+
+        // Another key with no known expiry is not reclaimed; Polar then refuses to activate it.
+        do {
+            _ = try await service.activate(licenseKey: "PORTAVOZ-PRO-OTHER")
+            XCTFail("an expired key with no known expiry must not be accepted")
+        } catch {
+            XCTAssertEqual(error as? LicenseAuthorityError, .keyExpired)
+        }
+        XCTAssertEqual(authority.activateCallCount, 1)
+    }
+
+    func testAnUnreadKeychainKeepsAccessOpenWithoutSpendingTaste() async throws {
+        let secrets = FailingSecretStore()
+        let activationStore = LicenseActivationStore(secrets: secrets)
+        try activationStore.save(makeRecord())
+        let taste = InMemoryProTasteStore()
+        let service = ProEntitlementService(
+            authority: StubLicenseAuthority(),
+            activationStore: activationStore,
+            tasteStore: taste,
+            now: { Self.baseDate })
+        secrets.failing = .read
+
+        await assertKeychainFailure { try await service.reload() }
+        XCTAssertEqual(service.currentStatus(), .unread)
+        XCTAssertTrue(service.consumeAccessIfNeeded(for: .liveApuntador, meetingID: MeetingID()).isAllowed)
+        XCTAssertTrue(taste.usedMeetingIDs().isEmpty)
+
+        secrets.failing = nil
+        try await service.reload()
+        XCTAssertTrue(service.currentStatus().isPro)
+    }
+
+    func testAClockSetFarBackEndsTheOfflineGrace() async throws {
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        let record = makeRecord()
+        try activationStore.save(record)
+        let service = ProEntitlementService(
+            authority: StubLicenseAuthority(),
+            activationStore: activationStore,
+            tasteStore: InMemoryProTasteStore(),
+            now: { Self.baseDate.addingTimeInterval(-2 * 24 * 60 * 60) })
+
+        try await service.reload()
+        XCTAssertEqual(service.currentStatus(), .offlineGraceExpired(record))
     }
 
     func testClockMovedBackStillAsksForAValidation() async throws {

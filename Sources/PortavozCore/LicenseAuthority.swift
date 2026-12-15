@@ -47,6 +47,11 @@ public struct LicenseActivationRecord: Codable, Equatable, Sendable {
         replacing(key: licenseKey, validatedAt: date, expiresAt: expiresAt)
     }
 
+    /// Polar said the key expired but no date is known: such a record covers no build.
+    public static let unknownExpiry = Date.distantPast
+
+    public var hasKnownExpiry: Bool { expiresAt.map { $0 != Self.unknownExpiry } ?? true }
+
     public func revoked(at date: Date) -> LicenseActivationRecord {
         LicenseActivationRecord(
             provider: provider,
@@ -95,6 +100,10 @@ public enum LicenseAuthorityError: Error, Equatable, Sendable {
     case activationLimitReached
     case benefitMismatch
     case revokedOrExpired
+    /// Polar no longer activates a key whose year of updates ended.
+    case keyExpired
+    /// The request may have reached Polar, so a seat may be held without this Mac knowing its ID.
+    case activationOutcomeUnknown
     case networkUnavailable
     case serverError(Int)
     case unexpectedResponse

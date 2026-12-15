@@ -8,6 +8,39 @@ import XCTest
 
 @MainActor
 final class MCPLiveWindowModelTests: XCTestCase {
+    func testTheLiveWindowIsProWhenTurnedOnAndWhenLeftOnFromBefore() async {
+        let controller = ControlledLiveWindowController()
+        let model = MCPLiveWindowModel(manage: ManageMCPLiveWindow(controller: controller))
+        let gate = RecordingProAccessGate()
+        gate.allows = false
+        model.proAccess = gate
+
+        let refused = Task { await model.setEnabled(true) }
+        for _ in 0..<50 { await Task.yield() }
+        let reached = await controller.setEnabledCallCount
+        XCTAssertEqual(reached, 0, "a refused enable must not reach the controller")
+        if reached > 0 {
+            await controller.waitForSetEnabledStart()
+            await controller.releaseSetEnabled()
+        }
+        await refused.value
+        XCTAssertFalse(model.isEnabled)
+
+        gate.allows = true
+        let enable = Task { await model.setEnabled(true) }
+        await controller.waitForSetEnabledStart()
+        await controller.releaseSetEnabled()
+        await enable.value
+        XCTAssertTrue(model.isEnabled)
+
+        gate.allows = false
+        let disable = Task { await model.enforcePro() }
+        await controller.waitForSetEnabledStart()
+        await controller.releaseSetEnabled()
+        await disable.value
+        XCTAssertFalse(model.isEnabled)
+    }
+
     func testRefreshWhileSetEnabledIsInFlightDoesNotOverwritePersistedState() async {
         let controller = ControlledLiveWindowController()
         var callbacks: [Bool] = []
@@ -33,6 +66,7 @@ final class MCPLiveWindowModelTests: XCTestCase {
 private actor ControlledLiveWindowController: LiveMeetingWindowControlling {
     private var enabled = false
     private var setEnabledStarted = false
+    private(set) var setEnabledCallCount = 0
     private var startWaiter: CheckedContinuation<Void, Never>?
     private var releaseWaiter: CheckedContinuation<Void, Never>?
 
@@ -42,6 +76,7 @@ private actor ControlledLiveWindowController: LiveMeetingWindowControlling {
 
     func setMCPLiveWindowEnabled(_ enabled: Bool) async throws {
         setEnabledStarted = true
+        setEnabledCallCount += 1
         startWaiter?.resume()
         startWaiter = nil
         await withCheckedContinuation { continuation in
@@ -59,10 +94,12 @@ private actor ControlledLiveWindowController: LiveMeetingWindowControlling {
     func clearLiveRecordingCaptions(for meetingID: MeetingID?) async throws {}
 
     func waitForSetEnabledStart() async {
-        if setEnabledStarted { return }
-        await withCheckedContinuation { continuation in
-            startWaiter = continuation
+        if !setEnabledStarted {
+            await withCheckedContinuation { continuation in
+                startWaiter = continuation
+            }
         }
+        setEnabledStarted = false
     }
 
     func releaseSetEnabled() {
