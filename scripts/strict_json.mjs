@@ -7,6 +7,11 @@ export class DuplicateJsonKeyError extends SyntaxError {
   }
 }
 
+// Plain assignment of "__proto__" would set the prototype instead of an own key.
+function defineOwn(target, key, value) {
+  Object.defineProperty(target, key, {value, writable: true, enumerable: true, configurable: true});
+}
+
 export function parseStrictJson(text) {
   const src = String(text);
   const len = src.length;
@@ -67,7 +72,7 @@ export function parseStrictJson(text) {
       if (Object.prototype.hasOwnProperty.call(result, key)) {
         throw new DuplicateJsonKeyError(key);
       }
-      result[key] = value;
+      defineOwn(result, key, value);
       skipWs();
       if (src[pos] === '}') {
         pos += 1;

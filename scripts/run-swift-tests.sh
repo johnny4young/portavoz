@@ -138,7 +138,7 @@ fixture_ready="$scratch_root/apuntador-web-fixture.json"
 fixture_log="$scratch_root/apuntador-web-fixture.log"
 unset PORTAVOZ_TEST_WEB_FIXTURE_DESCRIPTOR
 
-# GitHub-hosted XCTest runners have proven unable to launch this Python child
+# GitHub-hosted XCTest runners have proven unable to launch this fixture child
 # reliably from inside the test process. Own it in the invoking shell instead,
 # then pass only its atomic, content-free descriptor to the package tests.
 defer_signals

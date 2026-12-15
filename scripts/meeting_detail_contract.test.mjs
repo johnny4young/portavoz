@@ -205,6 +205,13 @@ test('feature source anchors, performance evidence digests, and strict JSON keys
       e => e instanceof ContractError && /unknown=.*unreviewed/.test(e.message),
     );
 
+    const protoKey = join(dir, 'proto.json');
+    writeFileSync(protoKey, `{"__proto__":{},${JSON.stringify(document).slice(1)}`, 'utf8');
+    assert.throws(
+      () => validateContract(readJson(protoKey), REPOSITORY),
+      e => e instanceof ContractError && /unknown=.*__proto__/.test(e.message),
+    );
+
     const duplicate = join(dir, 'duplicate.json');
     writeFileSync(duplicate, '{"schemaVersion":1,"schemaVersion":1}\n', 'utf8');
     assert.throws(
