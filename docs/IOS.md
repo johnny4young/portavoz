@@ -85,8 +85,9 @@ matching device-local derivations, deferring live remote work behind unsent
 local work, making remote deletion privacy-dominant, and suppressing accepted
 remote echo. IntegrationsKit now maps that envelope to one deterministic
 private-zone `MeetingReplica`: small payloads and their digest use encrypted
-values; large payloads use a private owner-only `0600` CKAsset staging file
-whose content CloudKit encrypts by default; matching records preserve system
+values; large payloads are sealed on the device with AES-GCM before they reach a
+private owner-only `0600` CKAsset staging file, and their per-record key stays in
+encrypted values; matching records preserve system
 fields; deletion saves a tombstone. A separate private owner-only `0600`
 IntegrationsKit store now persists content-free account-scoped consent/seed,
 opaque CKSyncEngine serialization, record system fields, exact attempts,
@@ -116,7 +117,7 @@ a field gate, not a unit-test claim.
   deterministic bytes, atomic validation/replay, local-derivation preservation,
   live/live deferral, deletion priority, and immutable identity fences (D93).
 - **6B2A complete — dormant record codec:** IntegrationsKit owns encrypted
-  inline CKRecord values, an encrypted-by-default CKAsset fallback for
+  inline CKRecord values, a client-encrypted (AES-GCM) CKAsset fallback for
   oversized meetings, capability-probed owner-only staging, strict validation,
   existing-record reuse, and saved deletion tombstones without creating a
   runtime (D94/D116).

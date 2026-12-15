@@ -18687,12 +18687,12 @@
         }
       }
     },
-    "This meeting's text was stored in encrypted fields in your private iCloud database.": {
+    "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El texto de esta reunión se guardó en campos cifrados de tu base de datos privada de iCloud."
+            "value": "El texto de esta reunión se cifró en tu Mac antes de guardarse en tu base de datos privada de iCloud."
           }
         }
       }

@@ -15,6 +15,10 @@ public actor CloudMeetingSyncStateStore {
     private let codec: CloudMeetingRecordCodec
     private let retryPolicy: CloudSyncRetryPolicy
     var snapshot: CloudMeetingSyncSnapshot
+    /// Ciphertext handed to CloudKit and not yet settled, oldest first. Files
+    /// from an earlier process are removed as orphans at launch.
+    private var outgoingAssets: [MeetingID: [URL]] = [:]
+    private var activeSendCycles = 0
 
     public init(
         rootDirectory: URL,
@@ -219,8 +223,7 @@ public actor CloudMeetingSyncStateStore {
             throw error
         }
         if let prior, prior.payloadFileName != fileName {
-            try? FileManager.default.removeItem(
-                at: payloadDirectory.appendingPathComponent(prior.payloadFileName))
+            removePayloadFiles([prior.payloadFileName])
         }
         return attempt
     }
@@ -250,10 +253,40 @@ public actor CloudMeetingSyncStateStore {
               (attempt.nextRetryAt ?? .distantPast) <= date
         else { return nil }
         let existingRecord = try existingRecord(for: meetingID)
-        return try codec.encodeStagedPayload(
+        let encoded = try codec.encodeStagedPayload(
             at: payloadDirectory.appendingPathComponent(attempt.payloadFileName),
             expectedSHA256: attempt.payloadSHA256,
             existingRecord: existingRecord)
+        if let assetURL = encoded.assetURL {
+            outgoingAssets[meetingID, default: []].append(assetURL)
+        }
+        return encoded
+    }
+
+    /// Removes the ciphertext behind a settled send and any older one for the
+    /// same meeting. A newer file stays: CloudKit may still be reading it.
+    func settleOutgoingAsset(of record: CKRecord) {
+        guard let meetingID = Self.meetingID(for: record.recordID),
+              let fileName = CloudMeetingRecordCodec.assetFileName(of: record),
+              let assets = outgoingAssets[meetingID],
+              let index = assets.firstIndex(where: { $0.lastPathComponent == fileName })
+        else { return }
+        assets[...index].forEach { try? FileManager.default.removeItem(at: $0) }
+        let remaining = Array(assets[(index + 1)...])
+        outgoingAssets[meetingID] = remaining.isEmpty ? nil : remaining
+    }
+
+    func beginSendCycle() {
+        activeSendCycles += 1
+    }
+
+    /// The engine only sends inside a cycle, so once the last one ends no
+    /// upload is reading these files, even if CloudKit reported no outcome.
+    func endSendCycle() {
+        activeSendCycles -= 1
+        guard activeSendCycles == 0 else { return }
+        outgoingAssets.values.joined().forEach { try? FileManager.default.removeItem(at: $0) }
+        outgoingAssets = [:]
     }
 
     public func envelope(from record: CKRecord) throws -> MeetingSyncEnvelope {
@@ -298,8 +331,7 @@ public actor CloudMeetingSyncStateStore {
             }
         }
         if let payloadFileName {
-            try? FileManager.default.removeItem(
-                at: payloadDirectory.appendingPathComponent(payloadFileName))
+            removePayloadFiles([payloadFileName])
         }
         removePayloadFiles(deferredFiles)
         return index != nil
@@ -336,8 +368,7 @@ public actor CloudMeetingSyncStateStore {
         try commitSnapshot {
             snapshot.attempts.remove(at: index)
         }
-        try? FileManager.default.removeItem(
-            at: payloadDirectory.appendingPathComponent(fileName))
+        removePayloadFiles([fileName])
     }
 
     /// One explicit user retry makes delayed and terminal attempts eligible
@@ -536,8 +567,7 @@ extension CloudMeetingSyncStateStore {
             }
         }
         if let discardedFileName {
-            try? FileManager.default.removeItem(
-                at: payloadDirectory.appendingPathComponent(discardedFileName))
+            removePayloadFiles([discardedFileName])
         }
         removePayloadFiles(deferredFiles)
     }

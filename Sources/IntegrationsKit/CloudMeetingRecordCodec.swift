@@ -1,4 +1,5 @@
 import CloudKit
+import CryptoKit
 import Foundation
 import PortavozCore
 import StorageKit
@@ -9,6 +10,7 @@ public enum CloudMeetingRecordCodecError: Error, Equatable, Sendable {
     case unsupportedFormat
     case invalidStorage
     case missingPayload
+    case decryptionFailed
     case checksumMismatch
     case payloadIdentityMismatch
 }
@@ -26,8 +28,10 @@ public struct CloudMeetingEncodedRecord: Sendable {
 }
 
 /// Converts Portavoz's transport-neutral envelope into one private-zone
-/// CloudKit record. Inline content uses encryptedValues; large content uses a
-/// CKAsset, which CloudKit encrypts by default. The local asset file receives
+/// CloudKit record. Inline content uses `encryptedValues`; large content is
+/// client-encrypted with AES-GCM using a random 256-bit per-record key stored
+/// in `encryptedValues` before writing the `CKAsset`, so both paths share the
+/// exact same CloudKit encrypted-field key chain. The local asset file receives
 /// complete file protection and never contains audio.
 public struct CloudMeetingRecordCodec: Sendable {
     public static let recordType = "MeetingReplica"
@@ -41,6 +45,7 @@ public struct CloudMeetingRecordCodec: Sendable {
         static let storage = "payloadStorage"
         static let inlinePayload = "payload"
         static let assetPayload = "payloadAsset"
+        static let assetKey = "payloadAssetKey"
         static let payloadSHA256 = "payloadSHA256"
     }
 
@@ -49,7 +54,10 @@ public struct CloudMeetingRecordCodec: Sendable {
         case asset
     }
 
-    private static let formatVersion = 1
+    private static let inlineFormatVersion = 1
+    private static let encryptedAssetFormatVersion = 2
+    private static let assetKeyByteCount = 32
+    private static let encryptedAssetSuffix = ".enc"
 
     public let inlinePayloadLimit: Int
 
@@ -68,6 +76,19 @@ public struct CloudMeetingRecordCodec: Sendable {
         record.encryptedValues[Field.payloadSHA256]
     }
 
+    static func assetFileName(of record: CKRecord) -> String? {
+        let asset: CKAsset? = record[Field.assetPayload]
+        return asset?.fileURL?.lastPathComponent
+    }
+
+    /// Unique encrypted sibling name used when `encodeStagedPayload` upgrades
+    /// an oversized staged envelope to an encrypted `CKAsset`, so concurrent or
+    /// retried encodes never overwrite a live record's ciphertext with bytes
+    /// encrypted under a different key.
+    public static func makeEncryptedAssetFileName(for payloadFileName: String) -> String {
+        "\(payloadFileName).\(UUID().uuidString.lowercased())\(encryptedAssetSuffix)"
+    }
+
     public func encode(
         _ envelope: MeetingSyncEnvelope,
         existingRecord: CKRecord? = nil,
@@ -79,25 +100,28 @@ public struct CloudMeetingRecordCodec: Sendable {
                 payload,
                 envelope: envelope,
                 existingRecord: existingRecord,
-                assetURL: nil)
+                asset: nil)
         }
 
-        let assetURL = try writeProtectedAsset(payload, to: assetDirectory)
+        let recordID = Self.recordID(for: envelope.meetingID)
+        let sealed = try encryptAssetPayload(payload, recordID: recordID)
+        let assetURL = try writeProtectedAsset(sealed.ciphertext, to: assetDirectory)
         do {
             return try encodePayload(
                 payload,
                 envelope: envelope,
                 existingRecord: existingRecord,
-                assetURL: assetURL)
+                asset: (url: assetURL, keyData: sealed.keyData))
         } catch {
             try? FileManager.default.removeItem(at: assetURL)
             throw error
         }
     }
 
-    /// Reuses the exact protected bytes admitted by the durable transport
-    /// store. An oversized CKAsset points at that same file, so retries never
-    /// regenerate content or leak an untracked temporary copy.
+    /// Encodes the exact protected bytes admitted by the durable transport
+    /// store. An oversized `CKAsset` writes AES-GCM ciphertext to a unique
+    /// `.enc` sibling so re-encodes never overwrite a live record's ciphertext
+    /// and never expose plaintext outside `encryptedValues` key custody.
     public func encodeStagedPayload(
         at payloadURL: URL,
         expectedSHA256: String,
@@ -108,11 +132,30 @@ public struct CloudMeetingRecordCodec: Sendable {
             throw CloudMeetingRecordCodecError.checksumMismatch
         }
         let envelope = try MeetingSyncEnvelopeCodec.decode(payload)
-        return try encodePayload(
-            payload,
-            envelope: envelope,
-            existingRecord: existingRecord,
-            assetURL: payload.count > inlinePayloadLimit ? payloadURL : nil)
+        guard payload.count > inlinePayloadLimit else {
+            return try encodePayload(
+                payload,
+                envelope: envelope,
+                existingRecord: existingRecord,
+                asset: nil)
+        }
+        let recordID = Self.recordID(for: envelope.meetingID)
+        let sealed = try encryptAssetPayload(payload, recordID: recordID)
+        let encryptedURL = payloadURL
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                Self.makeEncryptedAssetFileName(for: payloadURL.lastPathComponent))
+        try CloudSyncProtectedFile.write(sealed.ciphertext, to: encryptedURL)
+        do {
+            return try encodePayload(
+                payload,
+                envelope: envelope,
+                existingRecord: existingRecord,
+                asset: (url: encryptedURL, keyData: sealed.keyData))
+        } catch {
+            try? FileManager.default.removeItem(at: encryptedURL)
+            throw error
+        }
     }
 
     public func decode(_ record: CKRecord) throws -> MeetingSyncEnvelope {
@@ -125,7 +168,10 @@ public struct CloudMeetingRecordCodec: Sendable {
             throw CloudMeetingRecordCodecError.invalidRecordIdentity
         }
         let formatVersion: Int? = record[Field.formatVersion]
-        guard formatVersion == Self.formatVersion else {
+        guard let formatVersion,
+              formatVersion == Self.inlineFormatVersion
+                || formatVersion == Self.encryptedAssetFormatVersion
+        else {
             throw CloudMeetingRecordCodecError.unsupportedFormat
         }
         let storageValue: String? = record[Field.storage]
@@ -133,7 +179,7 @@ public struct CloudMeetingRecordCodec: Sendable {
             throw CloudMeetingRecordCodecError.invalidStorage
         }
 
-        let payload = try payload(from: record, storage: storage)
+        let payload = try payload(from: record, storage: storage, formatVersion: formatVersion)
         let expectedDigest: String? = record.encryptedValues[Field.payloadSHA256]
         guard expectedDigest == MeetingSyncEnvelopeCodec.sha256(payload) else {
             throw CloudMeetingRecordCodecError.checksumMismatch
@@ -149,7 +195,7 @@ public struct CloudMeetingRecordCodec: Sendable {
         _ payload: Data,
         envelope: MeetingSyncEnvelope,
         existingRecord: CKRecord?,
-        assetURL: URL?
+        asset: (url: URL, keyData: Data)?
     ) throws -> CloudMeetingEncodedRecord {
         let decoded = try MeetingSyncEnvelopeCodec.decode(payload)
         guard decoded.meetingID == envelope.meetingID,
@@ -160,19 +206,25 @@ public struct CloudMeetingRecordCodec: Sendable {
         }
         let recordID = Self.recordID(for: envelope.meetingID)
         let record = try reusableRecord(existingRecord, recordID: recordID)
-        record[Field.formatVersion] = Self.formatVersion
+        record[Field.formatVersion] = asset == nil
+            ? Self.inlineFormatVersion
+            : Self.encryptedAssetFormatVersion
         record.encryptedValues[Field.payloadSHA256] = MeetingSyncEnvelopeCodec.sha256(payload)
 
-        if let assetURL {
+        if let asset {
+            let assetURL = asset.url
             record[Field.storage] = Storage.asset.rawValue
             record.encryptedValues[Field.inlinePayload] = nil as Data?
+            record.encryptedValues[Field.assetKey] = asset.keyData
             record[Field.assetPayload] = CKAsset(fileURL: assetURL)
+            return CloudMeetingEncodedRecord(record: record, assetURL: assetURL)
         } else {
             record[Field.storage] = Storage.inline.rawValue
             record.encryptedValues[Field.inlinePayload] = payload
+            record.encryptedValues[Field.assetKey] = nil as Data?
             record[Field.assetPayload] = nil as CKAsset?
+            return CloudMeetingEncodedRecord(record: record, assetURL: nil)
         }
-        return CloudMeetingEncodedRecord(record: record, assetURL: assetURL)
     }
 
     private func reusableRecord(
@@ -191,10 +243,15 @@ public struct CloudMeetingRecordCodec: Sendable {
         return existingRecord
     }
 
-    private func payload(from record: CKRecord, storage: Storage) throws -> Data {
+    private func payload(
+        from record: CKRecord,
+        storage: Storage,
+        formatVersion: Int
+    ) throws -> Data {
         switch storage {
         case .inline:
             guard record[Field.assetPayload] as CKAsset? == nil,
+                  formatVersion == Self.inlineFormatVersion,
                   let payload: Data = record.encryptedValues[Field.inlinePayload]
             else {
                 throw CloudMeetingRecordCodecError.missingPayload
@@ -207,7 +264,53 @@ public struct CloudMeetingRecordCodec: Sendable {
             else {
                 throw CloudMeetingRecordCodecError.missingPayload
             }
-            return try Data(contentsOf: fileURL, options: [.mappedIfSafe])
+            let rawData = try Data(contentsOf: fileURL, options: [.mappedIfSafe])
+            // Format-1 assets predate client encryption; `decode` admits them
+            // only when they match the digest in `encryptedValues`.
+            guard formatVersion != Self.inlineFormatVersion else { return rawData }
+            guard let keyData: Data = record.encryptedValues[Field.assetKey] else {
+                throw CloudMeetingRecordCodecError.decryptionFailed
+            }
+            return try decryptAssetPayload(
+                rawData,
+                keyData: keyData,
+                recordID: record.recordID)
+        }
+    }
+
+    private func encryptAssetPayload(
+        _ payload: Data,
+        recordID: CKRecord.ID
+    ) throws -> (ciphertext: Data, keyData: Data) {
+        let key = SymmetricKey(size: .bits256)
+        let sealed = try AES.GCM.seal(
+            payload,
+            using: key,
+            authenticating: Data(recordID.recordName.utf8))
+        guard let combined = sealed.combined else {
+            throw CloudMeetingRecordCodecError.decryptionFailed
+        }
+        let keyData = key.withUnsafeBytes { Data($0) }
+        return (combined, keyData)
+    }
+
+    private func decryptAssetPayload(
+        _ ciphertext: Data,
+        keyData: Data,
+        recordID: CKRecord.ID
+    ) throws -> Data {
+        guard keyData.count == Self.assetKeyByteCount else {
+            throw CloudMeetingRecordCodecError.decryptionFailed
+        }
+        do {
+            let box = try AES.GCM.SealedBox(combined: ciphertext)
+            let key = SymmetricKey(data: keyData)
+            return try AES.GCM.open(
+                box,
+                using: key,
+                authenticating: Data(recordID.recordName.utf8))
+        } catch {
+            throw CloudMeetingRecordCodecError.decryptionFailed
         }
     }
 

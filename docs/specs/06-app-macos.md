@@ -2773,8 +2773,8 @@ meeting shows the tracking start date; any remote attempt shows purpose, host,
 and time plus the conservative warning that content may have left the Mac.
 D115 adds the orthogonal journal disclosure: once iCloud acknowledges any text
 generation, the headline becomes “No third-party service used” when applicable
-and `detail-privacy-receipt-sync` states that encrypted fields in the user's
-private iCloud database hold a copy. The copy remains disclosed after later
+and `detail-privacy-receipt-sync` states that the text was encrypted on the
+Mac before it was stored in the user's private iCloud database. The copy remains disclosed after later
 edits or pause. It never says end-to-end because that depends on the user's
 Advanced Data Protection setting. Accessibility boundaries are
 `detail-privacy-receipt`, `detail-privacy-receipt-sync`, and

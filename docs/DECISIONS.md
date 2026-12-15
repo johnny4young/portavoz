@@ -2683,14 +2683,16 @@ later sender can use CloudKit's change-tag conflict detection.
 **Decision:** IntegrationsKit owns one `MeetingReplica` record per meeting in a
 private custom `PortavozMeetings` zone. Its deterministic record name contains
 only the meeting UUID. Payloads up to the codec's conservative 512 KiB policy
-use `CKRecord.encryptedValues`; larger payloads use one `CKAsset`, which
-CloudKit encrypts by default. Asset staging uses a unique owner-only local file
+use `CKRecord.encryptedValues` and record format 1. Larger payloads use one
+`CKAsset` and record format 2: the client seals the bytes with AES-GCM under a
+fresh 256-bit key, authenticates them to the record name, and keeps the key in
+the encrypted field `payloadAssetKey`. CloudKit's default asset encryption is
+not relied on for content. Asset staging uses a unique owner-only local file
 and, under D116, applies complete protection and backup exclusion when the
 destination filesystem supports them. Bytes enter an empty private sibling,
 are synchronized, and publish through one same-volume atomic rename; the final
-path therefore never contains partial meeting content. The
-payload SHA-256 is also an encrypted
-field. Only format version, payload-storage selector, record type/identity, and
+path therefore never contains partial meeting content. The payload SHA-256 is
+also an encrypted field. Only format version, payload-storage selector, record type/identity, and
 the asset field itself remain outside `encryptedValues`; no transcript,
 summary, title, speaker, source-device, generation, or digest value is exposed
 as a regular queryable field.
@@ -2703,6 +2705,10 @@ everywhere.
 The codec accepts an existing record only when its type, zone, and deterministic
 identity match, so later sends can retain CloudKit system fields/change tags.
 It validates format, storage, checksum, and meeting identity before decoding.
+Inline payloads are always format 1. A format-2 asset without its valid key
+never falls back to plaintext; a format-1 asset, written by development builds
+before client encryption, is read only when its bytes match the SHA-256 held in
+`encryptedValues`.
 A meeting deletion remains an encrypted `.delete` envelope saved to that same
 record ID; the adapter must never translate it into a CKRecord delete. Audio is
 not part of either inline or asset payload.
