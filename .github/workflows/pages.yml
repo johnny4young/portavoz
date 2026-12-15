@@ -47,6 +47,33 @@ jobs:
       - name: Check site structure
         run: ./scripts/check-site.sh
 
+      # Fail closed before publishing if the Polar checkout link variable or its
+      # HTML placeholder is missing; escape for safe HTML attribute substitution.
+      - name: Inject Polar checkout URL
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
+        env:
+          PUBLIC_POLAR_CHECKOUT_PRO: ${{ vars.PUBLIC_POLAR_CHECKOUT_PRO }}
+        run: |
+          python3 - <<'PY'
+          import html
+          import os
+          import sys
+          from pathlib import Path
+
+          url = os.environ.get("PUBLIC_POLAR_CHECKOUT_PRO", "").strip()
+          if not url or not url.startswith("https://"):
+              sys.exit("PUBLIC_POLAR_CHECKOUT_PRO must be a non-empty https:// URL")
+
+          index_path = Path("site/index.html")
+          content = index_path.read_text(encoding="utf-8")
+          placeholder = "__POLAR_CHECKOUT_PRO__"
+          if placeholder not in content:
+              sys.exit(f"Missing required placeholder {placeholder} in {index_path}")
+
+          escaped = html.escape(url, quote=True)
+          index_path.write_text(content.replace(placeholder, escaped), encoding="utf-8")
+          PY
+
       # Guarded by the Cloudflare secrets so a fork (or this repo before the
       # secrets exist) doesn't fail the workflow.
       - name: Deploy to Cloudflare Pages

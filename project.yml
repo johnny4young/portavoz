@@ -86,6 +86,9 @@ targets:
               public.filename-extension:
                 - portavoz
         LSApplicationCategoryType: public.app-category.productivity
+        PortavozPolarOrganizationID: "$(PORTAVOZ_POLAR_ORGANIZATION_ID)"
+        PortavozPolarBenefitID: "$(PORTAVOZ_POLAR_BENEFIT_ID)"
+        PortavozPolarCheckoutURL: "$(PORTAVOZ_POLAR_CHECKOUT_URL)"
         NSMicrophoneUsageDescription: "Portavoz records your microphone to transcribe your side of the meeting. Audio never leaves your Mac."
         NSAudioCaptureUsageDescription: "Portavoz captures system audio to transcribe other meeting participants. Audio never leaves your Mac."
         NSRemindersFullAccessUsageDescription: "Portavoz creates a reminder only after you preview and confirm it. It is saved to the Reminders list you choose, which may sync through that account."

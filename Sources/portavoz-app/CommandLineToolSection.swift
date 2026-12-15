@@ -42,6 +42,11 @@ struct CommandLineToolSection: View {
             isOn: Binding(
                 get: { liveWindow.isEnabled },
                 set: { enabled in
+                    if enabled {
+                        guard services.proEntitlement.checkChoice(
+                            of: .developerIntegrations,
+                            host: .settings) else { return }
+                    }
                     Task { @MainActor in
                         await liveWindow.setEnabled(enabled)
                     }

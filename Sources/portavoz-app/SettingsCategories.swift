@@ -12,6 +12,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
     case intelligence
     case skills
     case data
+    case pro
 
     var id: String { rawValue }
 
@@ -24,6 +25,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .intelligence: "Intelligence"
         case .skills: "Automations"
         case .data: "Data & privacy"
+        case .pro: "Pro"
         }
     }
 
@@ -34,6 +36,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .intelligence: PVSymbol.intelligence
         case .skills: PVSymbol.automations
         case .data: PVSymbol.privacy
+        case .pro: "star.circle"
         }
     }
 
@@ -47,6 +50,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .intelligence: "Summary engine · Apuntador · voices · search"
         case .skills: "Actions · Shortcuts · providers · GitHub · CLI"
         case .data: "Privacy · iCloud sync · storage · diagnostics"
+        case .pro: "License · plan · this Mac"
         }
     }
 
@@ -82,6 +86,10 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
                 "export markdown backup folder recordings trash privacy local model credits licenses attribution",
                 "icloud cloud sync status existing library encrypted devices pause remove",
                 "background activity recovery processing jobs spotlight semantic index graph retry progress"
+            ]
+        case .pro:
+            [
+                "pro license key polar activate deactivate upgrade pricing plan taste"
             ]
         }
     }

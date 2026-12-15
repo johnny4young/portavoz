@@ -71,6 +71,7 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 
 **Decision:** FREE never limits minutes/meetings/history (the user's local compute is free). PRO = one-time license (~US$69, $49 launch; non-consumable IAP on iOS): multi-device CloudKit sync, developer integrations (GitHub/Linear/Jira), RAG chat over history, MCP server, exportable clips, advanced Recipes, voice enrollment + automatic names, meeting-health. Paid upgrades only for major versions (MacWhisper model).
 **OSS strategy:** all code open source; PRO as an "honor-system key" — anyone who builds from source gets everything; anyone who downloads the signed binary pays.
+**Amended by D708:** a license includes 1 year of updates instead of paid major versions. Every version released by the key's expiry keeps Pro; a later version is Free until the key is renewed. A build without Polar pins, such as one built from source, unlocks every Pro feature. D707 lists what is gated today.
 **Rationale:** Fathom proved that unlimited free drives growth; Otter proved that stingy free kills it; MacWhisper (€59) and superwhisper ($249 lifetime) proved one-time payment in this exact category on Mac.
 
 ## D10 — Distribution
@@ -24683,3 +24684,47 @@ step and `make check-pr` line, not in the hygiene script.
 run directly on `.nvmrc` Node LTS with zero Python dependencies, benchmark launchers enforce
 their owned deadlines through Node, and the historical CI time report lives beside the rest
 of the `ci_time_*.mjs` suite.
+
+## D708 — One Pro check in the models, and a license that outlives its updates
+
+The Pro checks lived in individual buttons. Settings, onboarding, the assist
+panel, the command palette and a language-switch suggestion could all turn on a
+Pro feature without being asked. Polar answers an expired key with the same 404
+as a revoked one, so a key whose year of updates ended would lose Pro on the
+version the customer paid for.
+
+**Decision:** (1) `ProAccessGate` is the one check. `AskModel`,
+`CommandPaletteModel` and `RecordingController` call it whichever control asks.
+During a meeting it spends that meeting's taste slot. Outside a meeting, a use
+such as a library or palette question or turning on vault sync, the MCP live
+window or iCloud sync spends one slot per calendar day; navigation, opening a
+sheet and a saved preference only check. Apuntador and translation left on are
+checked again when the next recording starts, and vault sync, the MCP live
+window and iCloud sync when the license is first read and when Pro ends; a
+refused feature is turned off. (2) Pro covers live
+Apuntador and its live assists, live translation, Ask across the whole library
+and the memory surfaces, automatic and custom Recipes, the MCP live window,
+Obsidian/Logseq vault sync, and cross-Mac sync. Ask about one meeting, notes or a
+web page, GitHub, Linear, Shortcuts and voice enrollment are free. A library
+question spends the day's taste slot. (3) A build without Polar pins is Pro
+with no taste count (D9). (4) Every build stamps `PortavozBuildReleaseDate` in its
+`Info.plist`; `make-release.sh` always sets it and `make-app.sh` refuses a
+malformed one. A key is Pro on a build released on or before its `expiresAt`. A
+later build is Free, with the taste, until the key is renewed. A missing date
+counts as now. Polar's `License key has expired.` answer and an expired
+`expires_at` are `.expired`, which keeps and re-dates the record and never
+clears it. The 404 carries no date: the record keeps the expiry it had, and one
+without any covers no build. The clock is never used as an expiry. An
+unreadable Keychain at launch keeps Pro features open without spending taste and
+is read again within 30 seconds. (5) A revoked key keeps its activation in Keychain, marked revoked. A
+new key first tries that activation and reuses it when Polar accepts it;
+otherwise the new activation replaces it and the old one is released. (6) The
+paywall shows the $49 Early Adopter price with the $69 regular price struck
+through only until March 15, 2027 ends everywhere, then $69. The site states the
+current checkout price and the regular price.
+
+**Consequences:** a Free user with Apuntador left on spends a taste slot for
+every new meeting until the taste runs out, then it turns off. Polar renewals
+that issue a new key go through activation, so they reuse the old seat. Polar
+does not check a key's status on `deactivate`, so releasing a revoked key's
+activation can fail; it is kept and released by the next key.

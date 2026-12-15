@@ -94,6 +94,12 @@ struct BackupSection: View {
         Binding(
             get: { vaultSync.isEnabled },
             set: { newValue in
+                if newValue {
+                    // Ask here so a refusal opens over Settings; the model spends the slot.
+                    guard services.proEntitlement.checkChoice(
+                        of: .developerIntegrations,
+                        host: .settings) else { return }
+                }
                 vaultSync.isEnabled = newValue
             })
     }

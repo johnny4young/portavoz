@@ -52,7 +52,9 @@ struct RecordingToolbar: View {
             .accessibilityIdentifier("recording-catch-up")
             .accessibilityHint(L10n.text(
                 "Recap the last few minutes"))
-            RecordingMoreMenu(controller: controller, onCompact: onCompact)
+            RecordingMoreMenu(
+                controller: controller,
+                onCompact: onCompact)
         }
     }
 
@@ -357,7 +359,7 @@ private struct RecordingMoreMenu: View {
     private var interviewAssistBinding: Binding<Bool> {
         Binding(
             get: { controller.interviewAssist.isEnabled },
-            set: { controller.interviewAssist.setEnabled($0, captions: controller.captions) })
+            set: { controller.setInterviewAssistEnabled($0) })
     }
 
     private var proactiveAssistBinding: Binding<Bool> {

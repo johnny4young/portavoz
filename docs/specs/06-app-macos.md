@@ -217,7 +217,7 @@ runtime constructs or warms an AVAudioEngine input graph.
 
 ## Structure
 
-`portavoz-app` is an SPM `executableTarget` (SwiftUI + Observation, @MainActor). `scripts/make-app.sh [--release]` builds it with SwiftPM's native build system (`PORTAVOZ_SCRATCH` and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path and job count) and wraps `dist/Portavoz.app`: embeds the MLX `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh` (a release fails without a valid metallib, a debug build warns; D693), Info.plist (usage descriptions in English: mic, system audio, calendar, Desktop/Documents/Downloads/removable volumes folders), embeds `Sparkle.framework` + rpath, exports `Resources/Localization/Portavoz/*.xcstrings` to `Contents/Resources/{en,es}.lproj/{Localizable,InfoPlist}.strings`, declares `CFBundleDevelopmentRegion=en` + `CFBundleLocalizations=[en, es]`, signs internal XPCs, hardened runtime (`--options runtime`) + `--timestamp` with real identity + entitlement `com.apple.security.device.audio-input` (without it, the hardened runtime blocks the mic). **No sandbox.** `--release` writes `dist/Portavoz.app.dSYM` from the bundled executable, refuses to continue when it has no debug info, and strips local and debug symbols (`strip -x -S`) before signing; `make-release.sh` keeps that dSYM under `dist/dsym/`.
+`portavoz-app` is an SPM `executableTarget` (SwiftUI + Observation, @MainActor). Every bundle stamps `PortavozBuildReleaseDate` (UTC ISO 8601; `PORTAVOZ_BUILD_RELEASE_DATE` or the build time, required by `make-release.sh`) for the Pro license rule in D708. `scripts/make-app.sh [--release]` builds it with SwiftPM's native build system (`PORTAVOZ_SCRATCH` and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path and job count) and wraps `dist/Portavoz.app`: embeds the MLX `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh` (a release fails without a valid metallib, a debug build warns; D693), Info.plist (usage descriptions in English: mic, system audio, calendar, Desktop/Documents/Downloads/removable volumes folders), embeds `Sparkle.framework` + rpath, exports `Resources/Localization/Portavoz/*.xcstrings` to `Contents/Resources/{en,es}.lproj/{Localizable,InfoPlist}.strings`, declares `CFBundleDevelopmentRegion=en` + `CFBundleLocalizations=[en, es]`, signs internal XPCs, hardened runtime (`--options runtime`) + `--timestamp` with real identity + entitlement `com.apple.security.device.audio-input` (without it, the hardened runtime blocks the mic). **No sandbox.** `--release` writes `dist/Portavoz.app.dSYM` from the bundled executable, refuses to continue when it has no debug info, and strips local and debug symbols (`strip -x -S`) before signing; `make-release.sh` keeps that dSYM under `dist/dsym/`.
 
 ### Database launch state (D319)
 
@@ -3145,6 +3145,61 @@ an ink mark at the moment, and Play moment (`-play`, which seeks the meeting).
 Below 640 pt of column the row stacks the quote under the voice and the strip
 under the quote. Notes and Web answers keep their own source chips
 (`ask-note-citation-`, `ask-web-citation-`).
+
+## Portavoz Pro entitlement (D9, D708)
+
+`ProEntitlementModel` wraps `PortavozCore.ProEntitlementService` and is the app's
+only `ProAccessGate`. `AskModel`, `CommandPaletteModel` and `RecordingController`
+hold it weakly and ask it, so every control that reaches a Pro feature goes
+through the same check:
+
+- `checkAccess(to:meetingID:)` spends a taste slot: the meeting's during a
+  recording, or the calendar day's (`ProEntitlementPolicy.dailyTasteKey`) for
+  use outside a meeting, such as a library or palette question. A meeting or
+  day already counted is not counted again. A refusal opens the paywall.
+- `checkChoice(of:)` only reads. Navigation (the By person / By topic
+  surfaces), the Add structure sheet, onboarding and Settings toggles use it;
+  Settings passes its own paywall host so a refusal opens over Settings.
+- `MarkdownVaultAutoSyncModel`, `MCPLiveWindowModel` and `MeetingSyncModel`
+  spend the day's slot when vault sync, the MCP live window or iCloud sync is
+  turned on, and vault sync again on each automatic or manual pass. Their
+  `enforcePro()` runs after launch sync starts and through `onPlanChanged`,
+  which fires once the license is first read and whenever Pro ends
+  (revalidation or deactivation); a refusal turns the feature off or pauses
+  sync.
+- A refused palette question hides the floating palette and opens the main
+  window, which hosts the `.mainWindow` paywall.
+- `RecordingController` asks for Apuntador (`companionEnabled`, catch-up,
+  suggested question, interview and proactive assists) and for translation
+  (`translationTarget`, including a language-switch suggestion). When a
+  recording starts, `enforceProFeaturesForNewMeeting()` asks again for a
+  preference left on and turns it off if refused.
+- Ask gates only the `.library` source and the By person / By topic surfaces;
+  one meeting, notes and web Ask never ask.
+
+`ProPlanStatus` is `.unlockedBuild` when the bundle has no Polar pins (no taste,
+no license UI), `.unread` until the Keychain is first read (access stays
+allowed without spending taste, Settings shows "Checking your license…", and
+the read is retried every 30 seconds instead of every 6 hours), `.pro`,
+`.offlineGraceExpired` (30 days without a check, or a clock set more than
+24 hours before the last check), `.renewalRequired` (the key's
+`expiresAt` is before `PortavozBuildReleaseDate`, or before now when the plist
+lacks it), or `.free`. Polar's expired-key 404 carries no date, so a record
+keeps the expiry it already had; with none it gets
+`LicenseActivationRecord.unknownExpiry`, which covers no build. Re-entering the
+same expired key keeps its recorded expiry; another key with no known expiry is
+not reclaimed. Polar refusing to activate an expired key is reported as
+`keyExpired`; an activation Polar grants with a past expiry is kept, and the
+build date decides. Deactivating a Mac whose updates ended warns that Polar may
+not activate the key again. A timeout, dropped connection or undecodable 2xx
+on activation reports `activationOutcomeUnknown` and points to Polar's
+customer portal, since Polar has no key-only lookup of an activation by label. Settings › Pro shows "Updates included until" for a key
+with an expiry; on `.renewalRequired` it offers Renew (`settings-pro-renew`) and
+the key field, and the paywall shows `paywall-renewal-notice`. The paywall price
+comes from `ProPricing`: $49 with the struck $69 (`paywall-regular-price`) until
+2027-03-16T12:00:00Z, then $69. UI tests stand in for a licensed build with
+`-require-pro-license` and seed `-seed-overdue-license` or `-seed-renewal-license`
+under the temporary store.
 
 ## Settings layout (Sep 2026, D537; consolidated Nov 2026)
 

@@ -215,6 +215,8 @@ final class AppLaunchModel {
         }
         Task { @MainActor in
             await services.meetingSync.start()
+            // Sync can resume after the license was read; check it against the plan here too.
+            if services.proEntitlement.status != .unread { await services.meetingSync.enforcePro() }
         }
         Task { @MainActor in
             await services.libraryMarkdownBackup.recoverAtLaunch()

@@ -125,6 +125,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 14, 2026
 
+- **⭐ Portavoz Pro & 5-meeting Pro taste** — try Live Apuntador, live ES↔EN translation, Ask across your whole library & Memory Graph, custom Recipes, the MCP live window, vault sync, and iCloud sync on 5 meetings or days with no credit card, or activate a one-time Polar.sh license key in Settings › Pro. Every version released during your year of updates keeps Pro for good, and Settings shows the date. Asking one meeting, recording, transcription, playback, exact search, basic summaries, exports, GitHub, Linear and Shortcuts stay free forever, and a copy you build from source has everything.
 - **🔐 Encrypted before it leaves your Mac** — every meeting Portavoz syncs to iCloud is encrypted on your Mac before upload; long meetings get their own key, kept in CloudKit encrypted fields, and the privacy receipt says so.
 - **🙈 Private from the start** — exclude a recording from Spotlight and Siri while it is still importing, and check in any meeting's privacy receipt what they can see.
 - **📜 Steady transcript scroll during edits** — transcripts near 200 lines now keep the same layout container for the current transcript revision so splitting, hiding, or restoring lines never rebuilds the list or shifts your scroll position.

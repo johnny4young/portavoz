@@ -8,6 +8,24 @@ import XCTest
 
 @MainActor
 final class MarkdownVaultAutoSyncModelTests: XCTestCase {
+    func testVaultSyncIsProWhenTurnedOnAndWhenItRuns() async throws {
+        let model = MarkdownVaultAutoSyncModel(store: try MeetingStore.inMemory(), defaults: makeIsolatedDefaults().defaults)
+        let gate = RecordingProAccessGate()
+        gate.allows = false
+        model.proAccess = gate
+
+        model.isEnabled = true
+        XCTAssertFalse(model.isEnabled)
+
+        gate.allows = true
+        model.isEnabled = true
+        XCTAssertTrue(model.isEnabled)
+        gate.allows = false
+        model.enforcePro()
+        XCTAssertFalse(model.isEnabled)
+        XCTAssertEqual(Set(gate.requests.map(\.spends)), [true])
+    }
+
     func testAutomaticSyncQueuedDuringAPassStaysLimited() async throws {
         let store = try MeetingStore.inMemory()
         for index in 0..<8 {

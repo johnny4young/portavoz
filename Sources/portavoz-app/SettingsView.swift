@@ -48,10 +48,10 @@ struct SettingsView: View {
     @AppStorage(BYOKSettings.companionEnabledKey) private var companionBYOKEnabled = false
     @State private var byokKey = ""
     @State private var hasStoredBYOKKey = false
-    @State private var byokAnswersReady = false
+    @State var byokAnswersReady = false
     @State private var byokMessage: String?
 
-    @AppStorage("companionUserName") private var companionUserName = ""
+    @AppStorage("companionUserName") var companionUserName = ""
     @AppStorage("mirrorAfterMeeting") private var mirrorAfterMeeting = false
 
     // Internal (not private) so the intelligence-pane extension in
@@ -147,6 +147,8 @@ struct SettingsView: View {
                     ModelsOnThisMacSection(services: services)
                     ModelCreditsSection()
                     TypefaceCreditsSection()
+                case .pro:
+                    SettingsProSection()
                 }
             }
             .formStyle(.grouped)
@@ -179,6 +181,7 @@ struct SettingsView: View {
                     pendingSkillReceiptDestination = destination
                 })
         }
+        .proPaywallSheet(model: services.proEntitlement, host: .settings)
         .onAppear {
             applyPendingCategory()
             let arguments = ProcessInfo.processInfo.arguments
@@ -782,26 +785,9 @@ extension SettingsView {
     }
 }
 
-// MARK: - Companion, BYOK & GitHub
+// MARK: - BYOK
 
 extension SettingsView {
-    // MARK: - Companion (D26)
-
-    private var companionSection: some View {
-        CompanionSettingsSection(
-            capability: services.foundationModelsCapability,
-            detectorAvailable: services.companionAvailable,
-            providerAnswersAvailable: byokAnswersReady,
-            companionEnabled: companionEnabledBinding,
-            companionUserName: $companionUserName)
-    }
-
-    private var companionEnabledBinding: Binding<Bool> {
-        Binding(
-            get: { services.recording.companionEnabled },
-            set: { services.recording.companionEnabled = $0 })
-    }
-
     private var byokSection: some View {
         BYOKSettingsSection(
             endpoint: $byokEndpoint,

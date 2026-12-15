@@ -85,6 +85,8 @@ final class AppServices {
     @ObservationIgnored let microphonePermissions: MicrophonePermissionClient
     /// Shared async credential workflow for Settings and publishing surfaces.
     @ObservationIgnored let secrets: ManageSecrets
+    /// Process-owned Portavoz Pro licensing and 5-meeting taste coordinator.
+    let proEntitlement: ProEntitlementModel
     /// Encrypted biometric stores share the same device-only Keychain adapter.
     @ObservationIgnored let voiceprintStore: VoiceprintStore
     @ObservationIgnored let voiceGallery: VoiceGallery
@@ -339,6 +341,10 @@ final class AppServices {
         let sensitiveStorage = Self.makeSensitiveStorage(usesTemporaryStore: storagePolicy.usesTemporarySensitiveStore)
         microphonePermissions = MicrophonePermissionClient()
         secrets = ManageSecrets(storage: sensitiveStorage.secrets)
+        proEntitlement = ProEntitlementModel.live(
+            secrets: sensitiveStorage.secrets,
+            defaults: defaults,
+            usesTemporaryStore: usesTemporaryMeetingStore)
         voiceprintStore = sensitiveStorage.voiceprintStore
         voiceGallery = sensitiveStorage.voiceGallery
         commitmentReminders = Self.makeCommitmentReminderModel(
@@ -394,7 +400,8 @@ final class AppServices {
             preparer: standingBriefPreparer,
             events: upcomingEventSource,
             captureState: resourceCaptureState)
-        palette = CommandPaletteController(model: CommandPaletteModel(client: askClient))
+        palette = CommandPaletteController(model: CommandPaletteModel(
+            client: askClient, proAccess: proEntitlement))
         meetingSync = Self.makeMeetingSyncModel(
             store: store, usesTemporaryStore: usesTemporaryStore,
             telemetry: workloadTelemetry, captureState: resourceCaptureState)
@@ -422,6 +429,7 @@ final class AppServices {
         installSelectedAskResolver(on: selectedAskAnswering)
         Task { @MainActor [weak self] in await self?.mcpLiveWindowModel.refresh() }
         scheduleInitialReadinessRefresh(arguments: arguments)
+        startProEntitlement()
     }
 
     private static func makeTranscriptionScheduler(

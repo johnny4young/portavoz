@@ -256,6 +256,7 @@ struct ContentView: View {
                 .tint(PVDesign.controlTint)
                 .presentationBackground(PVDesign.paper)
         }
+        .proPaywallSheet(model: services.proEntitlement, host: .mainWindow)
         .onChange(of: route) { old, new in navigation.record(from: old, to: new) }
         .onChange(of: services.pendingRoute) { _, pending in
             if let pending {

@@ -1,0 +1,446 @@
+import Foundation
+import Observation
+import PlatformKit
+import PortavozCore
+
+/// Dedicated UserDefaults-backed store for distinct meetings that used a Pro taste feature.
+/// Receives an injected `UserDefaults` so tests and disposable launches stay isolated.
+final class UserDefaultsProTasteStore: ProTasteStoring, @unchecked Sendable {
+    static let storageKey = "portavoz.proTasteMeetingIDs"
+
+    private let defaults: UserDefaults
+    private let lock = NSLock()
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    func usedMeetingIDs() -> [MeetingID] {
+        lock.withLock {
+            loadUnlocked()
+        }
+    }
+
+    func recordMeetingID(_ meetingID: MeetingID) {
+        lock.withLock {
+            var ids = loadUnlocked()
+            guard !ids.contains(meetingID) else { return }
+            ids.append(meetingID)
+            defaults.set(ids.map { $0.rawValue.uuidString }, forKey: Self.storageKey)
+        }
+    }
+
+    func clear() {
+        lock.withLock {
+            defaults.removeObject(forKey: Self.storageKey)
+        }
+    }
+
+    private func loadUnlocked() -> [MeetingID] {
+        let raw = defaults.stringArray(forKey: Self.storageKey) ?? []
+        var deduplicated: [MeetingID] = []
+        for entry in raw {
+            guard let uuid = UUID(uuidString: entry) else { continue }
+            let id = MeetingID(rawValue: uuid)
+            if !deduplicated.contains(id) {
+                deduplicated.append(id)
+            }
+        }
+        return deduplicated
+    }
+}
+
+/// Persists one anonymous device label ("Portavoz Mac · XXXX") without reading host names.
+final class UserDefaultsInstanceLabelStore: @unchecked Sendable {
+    static let storageKey = "portavoz.proLicenseInstanceLabel"
+
+    private let defaults: UserDefaults
+    private let lock = NSLock()
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    func currentLabel() -> String {
+        lock.withLock {
+            if let existing = defaults.string(forKey: Self.storageKey),
+               AnonymousInstanceLabel.isValid(existing) {
+                return existing
+            }
+            let generated = AnonymousInstanceLabel.generate()
+            defaults.set(generated, forKey: Self.storageKey)
+            return generated
+        }
+    }
+}
+
+/// The one entitlement check the models call before they run a Pro feature.
+@MainActor
+protocol ProAccessGate: AnyObject {
+    /// Spends the meeting's taste slot, or a slot of its own without a meeting; shows the paywall when refused.
+    func checkAccess(to feature: ProFeature, meetingID: MeetingID?) -> Bool
+    /// Read-only check for a preference turned on outside a meeting; shows the paywall when refused.
+    func checkChoice(of feature: ProFeature) -> Bool
+}
+
+/// The Early Adopter price ends on a date, so a build installed today must not keep advertising it.
+enum ProPricing {
+    static let regularPrice = "$69"
+    static let earlyAdopterPrice = "$49"
+    /// End of March 15, 2027 everywhere on Earth.
+    static let earlyAdopterEnds = Date(timeIntervalSince1970: 1_805_198_400)
+
+    static func isEarlyAdopter(at date: Date) -> Bool { date < earlyAdopterEnds }
+    static func currentPrice(at date: Date) -> String {
+        isEarlyAdopter(at: date) ? earlyAdopterPrice : regularPrice
+    }
+}
+
+/// Observable presentation owner for Portavoz Pro licensing and the 5-meeting Pro taste.
+@MainActor
+@Observable
+final class ProEntitlementModel: ProAccessGate {
+    enum PaywallHost: Equatable, Sendable {
+        case mainWindow
+        case settings
+    }
+
+    struct PaywallRequest: Identifiable, Equatable, Sendable {
+        let id = UUID()
+        let feature: ProFeature?
+        let host: PaywallHost
+    }
+
+    private let service: ProEntitlementService
+    let checkoutURL: URL
+
+    private(set) var status: ProPlanStatus
+    private(set) var isBusy = false
+    private(set) var errorMessage: String?
+    private(set) var infoMessage: String?
+    var paywallRequest: PaywallRequest?
+    /// Runs when the Keychain is first read or Pro ends, so features left on are checked against the plan.
+    @ObservationIgnored var onPlanChanged: (@MainActor () async -> Void)?
+
+    init(
+        service: ProEntitlementService,
+        checkoutURL: URL = PolarLicenseConfiguration.resolvedCheckoutURL()
+    ) {
+        self.service = service
+        self.checkoutURL = checkoutURL
+        self.status = service.currentStatus()
+    }
+
+    var isPro: Bool { status.isPro }
+
+    var planSummaryText: String {
+        switch status {
+        case .unlockedBuild:
+            L10n.text("Pro · Built from source")
+        case .unread:
+            L10n.text("Checking your license…")
+        case .pro:
+            L10n.text("Pro")
+        case .offlineGraceExpired:
+            L10n.text("Pro · Revalidation needed")
+        case .renewalRequired:
+            L10n.text("Free · Renew to use Pro in this version")
+        case .free(let used, let limit):
+            L10n.format(
+                "Free · %d of %d Pro taste meetings left",
+                max(0, limit - used),
+                limit)
+        }
+    }
+
+    /// Keeps the license checked while the app stays open; the service decides when a check is due.
+    func keepValidated(
+        every interval: Duration = .seconds(6 * 60 * 60),
+        retryingUnreadAfter retry: Duration = .seconds(30)
+    ) async {
+        while !Task.isCancelled {
+            await revalidate()
+            // A locked login keychain at launch is read again soon, not hours later.
+            try? await Task.sleep(for: status == .unread ? retry : interval)
+        }
+    }
+
+    /// Last day a new version is covered; versions released by then keep Pro after it.
+    var updatesCoveredUntil: Date? {
+        guard let record = status.activationRecord, record.hasKnownExpiry else { return nil }
+        return record.expiresAt
+    }
+
+    /// Polar may not activate an expired key again, so Settings warns before freeing its seat.
+    var updatesHaveEnded: Bool {
+        guard let expiresAt = status.activationRecord?.expiresAt else { return false }
+        return expiresAt <= Date()
+    }
+
+    /// Someone who already holds a key is offered Verify or Renew, never a second purchase.
+    var holdsLicense: Bool {
+        status == .unread || status.activationRecord != nil
+    }
+
+    var needsRenewal: Bool {
+        if case .renewalRequired = status { return true }
+        return false
+    }
+
+    func checkAccess(to feature: ProFeature, meetingID: MeetingID?) -> Bool {
+        requestAccess(to: feature, meetingID: meetingID)
+    }
+
+    func checkChoice(of feature: ProFeature) -> Bool {
+        checkChoice(of: feature, host: .mainWindow)
+    }
+
+    func checkChoice(of feature: ProFeature, host: PaywallHost) -> Bool {
+        let decision = service.accessDecision(for: feature)
+        status = service.currentStatus()
+        guard decision.isAllowed else {
+            openPaywall(for: feature, host: host)
+            return false
+        }
+        return true
+    }
+
+    /// Checks access for a Pro feature, consuming a meeting taste slot when Free.
+    /// Presents the paywall when taste is exhausted without locking recording or local data.
+    @discardableResult
+    func requestAccess(
+        to feature: ProFeature,
+        meetingID: MeetingID? = nil,
+        host: PaywallHost = .mainWindow
+    ) -> Bool {
+        let decision = service.consumeAccessIfNeeded(for: feature, meetingID: meetingID)
+        status = service.currentStatus()
+        switch decision {
+        case .allowedPro, .allowedTaste:
+            return true
+        case .requiresUpgrade(let blocked):
+            openPaywall(for: blocked, host: host)
+            return false
+        }
+    }
+
+    func openPaywall(for feature: ProFeature? = nil, host: PaywallHost = .mainWindow) {
+        errorMessage = nil
+        paywallRequest = PaywallRequest(feature: feature, host: host)
+    }
+
+    func dismissPaywall() {
+        paywallRequest = nil
+    }
+
+    func clearMessages() {
+        errorMessage = nil
+        infoMessage = nil
+    }
+
+    @discardableResult
+    func activate(licenseKey: String) async -> Bool {
+        guard !isBusy else { return false }
+        isBusy = true
+        errorMessage = nil
+        infoMessage = nil
+        defer { isBusy = false }
+
+        do {
+            _ = try await service.activate(licenseKey: licenseKey)
+            status = service.currentStatus()
+            infoMessage = L10n.text("Portavoz Pro activated on this Mac.")
+            return true
+        } catch let error as LicenseAuthorityError {
+            errorMessage = Self.localizedError(for: error)
+            return false
+        } catch {
+            errorMessage = Self.keychainErrorText
+            return false
+        }
+    }
+
+    func revalidate(force: Bool = false) async {
+        guard !isBusy else { return }
+        let before = status
+        await performRevalidation(force: force)
+        if Self.planChanged(from: before, to: status) { await onPlanChanged?() }
+    }
+
+    private static func planChanged(from before: ProPlanStatus, to after: ProPlanStatus) -> Bool {
+        (before == .unread && after != .unread) || (before.isPro && !after.isPro)
+    }
+
+    private func performRevalidation(force: Bool) async {
+        isBusy = true
+        defer {
+            isBusy = false
+            status = service.currentStatus()
+        }
+
+        let outcome: LicenseValidationOutcome?
+        do {
+            outcome = try await service.revalidateIfNeeded(force: force)
+        } catch {
+            infoMessage = nil
+            errorMessage = Self.keychainErrorText
+            return
+        }
+        if outcome != nil { clearMessages() }
+        switch outcome {
+        case .valid where force, .expired where force:
+            infoMessage = L10n.text("License verified.")
+        case .transientFailure where force:
+            errorMessage = Self.localizedError(for: .networkUnavailable)
+        case .revoked:
+            errorMessage = Self.localizedError(for: .revokedOrExpired)
+        case .valid, .expired, .transientFailure, nil:
+            break
+        }
+    }
+
+    @discardableResult
+    func deactivateCurrentDevice() async -> Bool {
+        guard !isBusy else { return false }
+        isBusy = true
+        errorMessage = nil
+        infoMessage = nil
+        defer {
+            isBusy = false
+            status = service.currentStatus()
+        }
+
+        let outcome: LicenseDeactivationOutcome
+        do {
+            outcome = try await service.deactivateCurrentDevice()
+        } catch {
+            errorMessage = Self.keychainErrorText
+            return false
+        }
+        switch outcome {
+        case .deactivated, .alreadyInactive:
+            infoMessage = L10n.text("This Mac was deactivated.")
+            status = service.currentStatus()
+            await onPlanChanged?()
+            return true
+        case .transientFailure:
+            errorMessage = L10n.text(
+                "Could not reach Polar to deactivate this Mac. Check your connection and try again.")
+            return false
+        }
+    }
+
+    private static var keychainErrorText: String {
+        L10n.text("Could not access the license in Keychain. Try again.")
+    }
+
+    static func featureTitle(_ feature: ProFeature) -> String {
+        switch feature {
+        case .liveApuntador:
+            L10n.text("Live Apuntador")
+        case .liveTranslation:
+            L10n.text("Live ES↔EN translation")
+        case .crossMeetingAsk:
+            L10n.text("Cross-meeting Ask & Memory Graph")
+        case .automaticRecipes:
+            L10n.text("Automatic & custom Recipes")
+        case .developerIntegrations:
+            L10n.text("MCP live window & vault sync")
+        case .crossMacSync:
+            L10n.text("Cross-Mac iCloud sync")
+        }
+    }
+
+    static func localizedError(for error: LicenseAuthorityError) -> String {
+        switch error {
+        case .unconfigured:
+            L10n.text("License activation is not configured in this build.")
+        case .invalidKey:
+            L10n.text("That license key is not valid for Portavoz Pro.")
+        case .activationLimitReached:
+            L10n.text("This license key reached its Mac activation limit. Deactivate another Mac first.")
+        case .benefitMismatch:
+            L10n.text("This license key belongs to a different product.")
+        case .revokedOrExpired:
+            L10n.text("This license key is no longer active.")
+        case .keyExpired:
+            L10n.text("This key's year of updates has ended, and Polar no longer activates it. Renew to activate it.")
+        case .activationOutcomeUnknown:
+            // swiftlint:disable:next line_length
+            L10n.text("Polar may have used one of your Mac activations before the connection dropped. If the next try says the limit is reached, free that activation in your Polar customer portal.")
+        case .networkUnavailable:
+            L10n.text("Could not connect to Polar. Check your internet connection and try again.")
+        case .serverError, .unexpectedResponse:
+            L10n.text("Polar did not accept the request right now. Try again in a moment.")
+        }
+    }
+}
+
+extension ProEntitlementModel {
+    static func live(
+        secrets: any SecretStoring,
+        defaults: UserDefaults,
+        usesTemporaryStore: Bool,
+        arguments: [String] = ProcessInfo.processInfo.arguments,
+        info: [String: Any]? = Bundle.main.infoDictionary
+    ) -> ProEntitlementModel {
+        let activationStore = LicenseActivationStore(secrets: secrets)
+        if usesTemporaryStore, arguments.contains("-seed-overdue-license") {
+            try? activationStore.save(overdueLicenseFixture)
+        }
+        if usesTemporaryStore, arguments.contains("-seed-renewal-license") {
+            try? activationStore.save(renewalLicenseFixture)
+        }
+        let labelStore = UserDefaultsInstanceLabelStore(defaults: defaults)
+        let configuration = PolarLicenseConfiguration.fromInfoDictionary(info)
+        let service = ProEntitlementService(
+            authority: PolarValidator(
+                configuration: configuration,
+                transport: URLSessionLicenseHTTPTransport()),
+            activationStore: activationStore,
+            // `defaults` is the user's real domain even in a disposable launch.
+            tasteStore: usesTemporaryStore
+                ? InMemoryProTasteStore() : UserDefaultsProTasteStore(defaults: defaults),
+            instanceLabelProvider: { labelStore.currentLabel() },
+            // A disposable launch can stand in for a licensed build to exercise the paywall.
+            requiresLicense: configuration != nil
+                || (usesTemporaryStore && arguments.contains("-require-pro-license")),
+            buildReleaseDate: buildReleaseDate(from: info))
+        return ProEntitlementModel(
+            service: service,
+            checkoutURL: PolarLicenseConfiguration.resolvedCheckoutURL(from: info))
+    }
+
+    static let buildReleaseDateKey = "PortavozBuildReleaseDate"
+
+    static func buildReleaseDate(from info: [String: Any]?) -> Date? {
+        guard let raw = info?[buildReleaseDateKey] as? String else { return nil }
+        return ISO8601DateFormatter().date(from: raw)
+    }
+
+    /// A key whose updates ended in 2001, so every build of this app is newer.
+    private static var renewalLicenseFixture: LicenseActivationRecord {
+        let ended = Date(timeIntervalSince1970: 978_307_200)
+        return LicenseActivationRecord(
+            licenseKey: "PORTAVOZ-UI-RENEW",
+            activationID: "ui-test-renew",
+            instanceLabel: AnonymousInstanceLabel.prefix + "0001",
+            benefitID: "",
+            organizationID: "",
+            activatedAt: ended.addingTimeInterval(-365 * 24 * 60 * 60),
+            lastValidatedAt: Date(),
+            expiresAt: ended)
+    }
+
+    private static var overdueLicenseFixture: LicenseActivationRecord {
+        let lastValidated = Date().addingTimeInterval(-2 * ProEntitlementPolicy.offlineGracePeriod)
+        return LicenseActivationRecord(
+            licenseKey: "PORTAVOZ-UI-TEST",
+            activationID: "ui-test",
+            instanceLabel: AnonymousInstanceLabel.prefix + "0000",
+            benefitID: "",
+            organizationID: "",
+            activatedAt: lastValidated,
+            lastValidatedAt: lastValidated)
+    }
+}

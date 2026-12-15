@@ -22,6 +22,10 @@ final class AskModel {
     private var generation = 0
     private var sourceLoadGeneration = 0
 
+    /// Asks across the library and the memory surfaces read every meeting, so they are Pro.
+    /// Opening a surface only checks; a library question spends the day's taste slot.
+    weak var proAccess: (any ProAccessGate)?
+
     init(
         client: any AskModelClient,
         memoryClient: (any AskMemoryModelClient)? = nil,
@@ -52,12 +56,14 @@ final class AskModel {
             memory?.cancelPendingWork()
             topicMemory?.cancelPendingWork()
         case .personCommitments:
-            guard let memory else { return }
+            guard let memory,
+                  proAccess?.checkChoice(of: .crossMeetingAsk) ?? true else { return }
             cancelPendingAnswer()
             topicMemory?.cancelPendingWork()
             memory.activate()
         case .topicDecisions:
-            guard let topicMemory else { return }
+            guard let topicMemory,
+                  proAccess?.checkChoice(of: .crossMeetingAsk) ?? true else { return }
             cancelPendingAnswer()
             memory?.cancelPendingWork()
             topicMemory.activate()
@@ -122,6 +128,13 @@ final class AskModel {
         loadSourceMeetings()
     }
 
+    /// Same rules `submit()` applies, so a question it would drop never reaches an access check.
+    var canSubmit: Bool {
+        guard !state.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if state.sourceMode == .web { return state.webConsentApproved && canApproveWebConsent }
+        return resolvedSource().flatMap(exchangeSource(for:)) != nil
+    }
+
     func submit() {
         let question = state.draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }
@@ -136,6 +149,10 @@ final class AskModel {
         guard let source = resolvedSource(),
               let exchangeSource = exchangeSource(for: source)
         else { return }
+        // Only Ask across the whole library is Pro; one meeting, notes and the web stay free.
+        if case .library = exchangeSource {
+            guard proAccess?.checkAccess(to: .crossMeetingAsk, meetingID: nil) ?? true else { return }
+        }
         let (requestGeneration, asked) = beginRequest(
             question: question,
             source: exchangeSource)
