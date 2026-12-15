@@ -61,7 +61,7 @@ final class ManageLocalVoiceAndModelsUseCaseTests: XCTestCase {
                 fileURL: URL(fileURLWithPath: "/missing.wav")))
             XCTFail("expected missing input")
         } catch let error as AnalyzeAudioFileError {
-            XCTAssertEqual(error, .inputFileNotFound("/missing.wav"))
+            XCTAssertEqual(error, .inputFileUnreadable("/missing.wav"))
         } catch {
             XCTFail("unexpected error: \(error)")
         }

@@ -137,6 +137,15 @@ public actor CloudMeetingSyncCoordinator {
         _ record: CKRecord,
         at date: Date = Date()
     ) async throws -> Bool {
+        try await settlingOutgoingAsset(of: record) {
+            try await settleSavedRecord(record, at: date)
+        }
+    }
+
+    private func settleSavedRecord(
+        _ record: CKRecord,
+        at date: Date
+    ) async throws -> Bool {
         let envelope = try await transportStore.envelope(from: record)
         if await transportStore.deferredReplayBlocksOutgoing(
             for: envelope.meetingID) {
@@ -206,11 +215,39 @@ public actor CloudMeetingSyncCoordinator {
         error: Error,
         at date: Date = Date()
     ) async throws -> CloudSyncFailureResolution {
+        try await settlingOutgoingAsset(of: record) {
+            try await resolveFailedRecord(record, error: error, at: date)
+        }
+    }
+
+    /// CloudKit is done reading the sent file once it reports any outcome, but
+    /// handling that outcome still decodes it.
+    private func settlingOutgoingAsset<Outcome: Sendable>(
+        of record: CKRecord,
+        _ handleOutcome: () async throws -> Outcome
+    ) async throws -> Outcome {
+        do {
+            let outcome = try await handleOutcome()
+            await transportStore.settleOutgoingAsset(of: record)
+            return outcome
+        } catch {
+            await transportStore.settleOutgoingAsset(of: record)
+            throw error
+        }
+    }
+
+    private func resolveFailedRecord(
+        _ record: CKRecord,
+        error: Error,
+        at date: Date
+    ) async throws -> CloudSyncFailureResolution {
         let envelope = try await transportStore.envelope(from: record)
         let failure = CloudSyncFailureClassifier.classify(error)
+        // A conflict record can arrive without its asset or in a newer format.
+        // Back off then, and let fetchChanges deliver the complete record.
         if failure.category == .serverConflict,
-           let serverRecord = CloudSyncFailureClassifier.serverRecord(from: error) {
-            let serverEnvelope = try await transportStore.envelope(from: serverRecord)
+           let serverRecord = CloudSyncFailureClassifier.serverRecord(from: error),
+           let serverEnvelope = try? await transportStore.envelope(from: serverRecord) {
             let serverMatchesOutgoing = try Self.samePayload(
                 record: record,
                 envelope: envelope,
@@ -229,7 +266,7 @@ public actor CloudMeetingSyncCoordinator {
                     shouldRetry: false)
             case .ignoredOwnDevice where serverMatchesOutgoing,
                  .ignoredDuplicate where serverMatchesOutgoing:
-                _ = try await handleSavedRecord(serverRecord, at: date)
+                _ = try await settleSavedRecord(serverRecord, at: date)
                 return CloudSyncFailureResolution(
                     category: .serverConflict,
                     shouldRetry: false)

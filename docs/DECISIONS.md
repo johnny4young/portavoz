@@ -71,7 +71,7 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 
 **Decision:** FREE never limits minutes/meetings/history (the user's local compute is free). PRO = one-time license (~US$69, $49 launch; non-consumable IAP on iOS): multi-device CloudKit sync, developer integrations (GitHub/Linear/Jira), RAG chat over history, MCP server, exportable clips, advanced Recipes, voice enrollment + automatic names, meeting-health. Paid upgrades only for major versions (MacWhisper model).
 **OSS strategy:** all code open source; PRO as an "honor-system key" — anyone who builds from source gets everything; anyone who downloads the signed binary pays.
-**Amended by D707:** a license includes 1 year of updates instead of paid major versions. Every version released by the key's expiry keeps Pro; a later version is Free until the key is renewed. A build without Polar pins, such as one built from source, unlocks every Pro feature. D707 lists what is gated today.
+**Amended by D708:** a license includes 1 year of updates instead of paid major versions. Every version released by the key's expiry keeps Pro; a later version is Free until the key is renewed. A build without Polar pins, such as one built from source, unlocks every Pro feature. D707 lists what is gated today.
 **Rationale:** Fathom proved that unlimited free drives growth; Otter proved that stingy free kills it; MacWhisper (€59) and superwhisper ($249 lifetime) proved one-time payment in this exact category on Mac.
 
 ## D10 — Distribution
@@ -2684,14 +2684,16 @@ later sender can use CloudKit's change-tag conflict detection.
 **Decision:** IntegrationsKit owns one `MeetingReplica` record per meeting in a
 private custom `PortavozMeetings` zone. Its deterministic record name contains
 only the meeting UUID. Payloads up to the codec's conservative 512 KiB policy
-use `CKRecord.encryptedValues`; larger payloads use one `CKAsset`, which
-CloudKit encrypts by default. Asset staging uses a unique owner-only local file
+use `CKRecord.encryptedValues` and record format 1. Larger payloads use one
+`CKAsset` and record format 2: the client seals the bytes with AES-GCM under a
+fresh 256-bit key, authenticates them to the record name, and keeps the key in
+the encrypted field `payloadAssetKey`. CloudKit's default asset encryption is
+not relied on for content. Asset staging uses a unique owner-only local file
 and, under D116, applies complete protection and backup exclusion when the
 destination filesystem supports them. Bytes enter an empty private sibling,
 are synchronized, and publish through one same-volume atomic rename; the final
-path therefore never contains partial meeting content. The
-payload SHA-256 is also an encrypted
-field. Only format version, payload-storage selector, record type/identity, and
+path therefore never contains partial meeting content. The payload SHA-256 is
+also an encrypted field. Only format version, payload-storage selector, record type/identity, and
 the asset field itself remain outside `encryptedValues`; no transcript,
 summary, title, speaker, source-device, generation, or digest value is exposed
 as a regular queryable field.
@@ -2704,6 +2706,10 @@ everywhere.
 The codec accepts an existing record only when its type, zone, and deterministic
 identity match, so later sends can retain CloudKit system fields/change tags.
 It validates format, storage, checksum, and meeting identity before decoding.
+Inline payloads are always format 1. A format-2 asset without its valid key
+never falls back to plaintext; a format-1 asset, written by development builds
+before client encryption, is read only when its bytes match the SHA-256 held in
+`encryptedValues`.
 A meeting deletion remains an encrypted `.delete` envelope saved to that same
 record ID; the adapter must never translate it into a CKRecord delete. Audio is
 not part of either inline or asset payload.
@@ -24584,12 +24590,16 @@ but brought back D697's deep-seek cascade in `MeetingDetailLayoutStabilityTests`
 
 **Decision:** `TranscriptSegmentsView` lays the transcript out in a plain `VStack`
 while it has at most `TranscriptReadingLayout.eagerItemLimit` (200) headings and
-lines, and in one `LazyVStack` past that, as D697 decided. Row identifiers,
-`scrollTo` targets and the page layout are unchanged.
+lines, and in one `LazyVStack` past that, as D697 decided. The choice is made once
+per meeting and transcript revision, when the first items arrive
+(`TranscriptReadingLayout.ContainerModeLock`), and held until either changes. Row
+identifiers, `scrollTo` targets and the page layout are unchanged.
 
 **Consequences:** Short transcripts have exact heights, so neither a scroll nor a
 seek can make them re-estimate. Long ones keep single-pass deep seeks; with
-hundreds of measured rows a noted line barely moves the estimate.
+hundreds of measured rows a noted line barely moves the estimate. Hiding, splitting
+or restoring lines across the limit keeps the container, so the reader does not lose
+their place; another meeting, or a Refine that replaces the transcript, decides again.
 `MeetingDetailLayoutStabilityTests` scrolls a four-line transcript with cards and a
 230-line one past its last cards a wheel step at a time, and seeks inside a
 150-line one, and each must settle.
@@ -24648,7 +24658,34 @@ earlier release on the same Mac reports its voices as unreadable and leaves the
 file alone. An expired voice stays on disk, encrypted and unused, until the
 gallery is next read, which the app attempts every time it opens. A clock set forward can purge early.
 
-## D707 — One Pro check in the models, and a license that outlives its updates
+## D707 — Migrate perf ledger, benchmark watchdog, and CI time history to Node.js (Wave 3A)
+
+**Context:** After Wave 2 (D705), the `repository-hygiene` CI job still ran one standalone
+Python unittest step (`Tests.Tooling.test_perf_ledger`), while `scripts/benchmark_watchdog.py`
+and `scripts/ci_time_report.py` remained self-contained Python utilities with zero Python
+consumers. Meanwhile `scripts/release_reliability.py` and `scripts/collect-field-evidence.py`
+are shared across five offline qualification harnesses and stay grouped for Wave 3B.
+
+**Decision:** Migrate all three standalone utilities and their test suites to zero-dependency
+Node.js ESM: `scripts/perf_ledger.mjs` (`scripts/perf_ledger.test.mjs`),
+`scripts/benchmark_watchdog.mjs` (`scripts/benchmark_watchdog.test.mjs`), and
+`scripts/ci_time_history.mjs` (`scripts/ci_time_history.test.mjs`). Update
+`.github/workflows/ci.yml` (`Release performance ledger rules`), `Makefile`,
+`scripts/run-perf-ledger.sh`, `scripts/run-resource-baseline.sh`,
+`scripts/run-apuntador-leak-baseline.sh`, `scripts/ci_time_slo.mjs`,
+`scripts/ci_time_review_comparison.mjs`, `Tests/Tooling/test_resource_baseline.py`, and
+`scripts/check-repository-hygiene.sh`, retiring `Tests.Tooling.test_benchmark_watchdog` and
+`Tests.Tooling.test_ci_time_report` from `scripts/check-legacy-tooling.sh` (62 → 60). Unlike
+the Python versions, the ledger and the history report exit 1 and write nothing when they
+have no harness report or no finished head to read. The ledger suite runs only in its own CI
+step and `make check-pr` line, not in the hygiene script.
+
+**Consequences:** The `Release performance ledger rules` step in CI and `make check-pr` now
+run directly on `.nvmrc` Node LTS with zero Python dependencies, benchmark launchers enforce
+their owned deadlines through Node, and the historical CI time report lives beside the rest
+of the `ci_time_*.mjs` suite.
+
+## D708 — One Pro check in the models, and a license that outlives its updates
 
 The Pro checks lived in individual buttons. Settings, onboarding, the assist
 panel, the command palette and a language-switch suggestion could all turn on a
@@ -24658,21 +24695,28 @@ version the customer paid for.
 
 **Decision:** (1) `ProAccessGate` is the one check. `AskModel`,
 `CommandPaletteModel` and `RecordingController` call it whichever control asks.
-During a meeting it spends that meeting's taste slot. Outside a meeting it only
-checks, and a saved preference such as Apuntador or translation is checked again
-when the next recording starts and turned off if refused. (2) Pro covers live
+During a meeting it spends that meeting's taste slot. Outside a meeting, a use
+such as a library or palette question or turning on vault sync, the MCP live
+window or iCloud sync spends one slot per calendar day; navigation, opening a
+sheet and a saved preference only check. Apuntador and translation left on are
+checked again when the next recording starts, and vault sync, the MCP live
+window and iCloud sync when the license is first read and when Pro ends; a
+refused feature is turned off. (2) Pro covers live
 Apuntador and its live assists, live translation, Ask across the whole library
 and the memory surfaces, automatic and custom Recipes, the MCP live window,
 Obsidian/Logseq vault sync, and cross-Mac sync. Ask about one meeting, notes or a
 web page, GitHub, Linear, Shortcuts and voice enrollment are free. A library
-question spends a taste slot of its own. (3) A build without Polar pins is Pro
+question spends the day's taste slot. (3) A build without Polar pins is Pro
 with no taste count (D9). (4) Every build stamps `PortavozBuildReleaseDate` in its
 `Info.plist`; `make-release.sh` always sets it and `make-app.sh` refuses a
 malformed one. A key is Pro on a build released on or before its `expiresAt`. A
 later build is Free, with the taste, until the key is renewed. A missing date
 counts as now. Polar's `License key has expired.` answer and an expired
 `expires_at` are `.expired`, which keeps and re-dates the record and never
-clears it. (5) A revoked key keeps its activation in Keychain, marked revoked. A
+clears it. The 404 carries no date: the record keeps the expiry it had, and one
+without any covers no build. The clock is never used as an expiry. An
+unreadable Keychain at launch keeps Pro features open without spending taste and
+is read again within 30 seconds. (5) A revoked key keeps its activation in Keychain, marked revoked. A
 new key first tries that activation and reuses it when Polar accepts it;
 otherwise the new activation replaces it and the old one is released. (6) The
 paywall shows the $49 Early Adopter price with the $69 regular price struck

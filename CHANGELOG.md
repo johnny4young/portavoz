@@ -126,9 +126,11 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 14, 2026
 
 - **⭐ Portavoz Pro & 5-meeting Pro taste** — try Live Apuntador, live ES↔EN translation, Ask across your whole library & Memory Graph, custom Recipes, the MCP live window, vault sync, and iCloud sync on 5 meetings or days with no credit card, or activate a one-time Polar.sh license key in Settings › Pro. Every version released during your year of updates keeps Pro for good, and Settings shows the date. Asking one meeting, recording, transcription, playback, exact search, basic summaries, exports, GitHub, Linear and Shortcuts stay free forever, and a copy you build from source has everything.
+- **🔐 Encrypted before it leaves your Mac** — every meeting Portavoz syncs to iCloud is encrypted on your Mac before upload; long meetings get their own key, kept in CloudKit encrypted fields, and the privacy receipt says so.
 - **🙈 Private from the start** — exclude a recording from Spotlight and Siri while it is still importing, and check in any meeting's privacy receipt what they can see.
 - **📜 Steady transcript scroll during edits** — transcripts near 200 lines now keep the same layout container for the current transcript revision so splitting, hiding, or restoring lines never rebuilds the list or shifts your scroll position.
 - **🛠️ Script-safe CLI exit codes & stderr** — every `portavoz-cli` command (including MCP and benchmark subcommands) now writes errors to `stderr` instead of `stdout` and exits with standard non-zero status codes (`64` usage, `65` unreadable input, `69` unavailable capability, `1` failure), documented in `--help`.
+- **🎯 Clearer file errors, steadier imports** — `portavoz-cli` spots a file that isn't audio before loading or downloading a model (exit `65`), says "cannot read" when permissions block it, and its semantic benchmarks exit `69` when Apple's language assets are missing; the import list in the app starts updating again after a read error once a retry succeeds.
 
 ## December 13, 2026
 

@@ -49,6 +49,7 @@ enum VoiceCommand {
                             + "Tip: record it with `portavoz-cli record --seconds 15` while speaking alone.")
                 }
                 let url = URL(fileURLWithPath: file)
+                if let status = CLIDiagnostics.rejectedAudio(atPath: url.path) { return status }
                 guard case .enrolled(let voiceprint) = try await workflow.execute(
                     .enroll(fileURL: url))
                 else { return CLIExitStatus.failure }

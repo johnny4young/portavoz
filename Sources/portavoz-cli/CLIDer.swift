@@ -62,8 +62,8 @@ enum DerCommand {
         }
 
         do {
-            let referenceTurns = DiarizationEvaluation.parseRTTM(
-                try String(contentsOfFile: reference, encoding: .utf8))
+            let referenceTurns = (try? String(contentsOfFile: reference, encoding: .utf8))
+                .map(DiarizationEvaluation.parseRTTM) ?? []
             guard !referenceTurns.isEmpty else {
                 return CLIDiagnostics.input("error: no SPEAKER records in \(reference)")
             }
@@ -95,9 +95,7 @@ enum DerCommand {
     }
 
     private static func validateInputs(file: String, reference: String) -> Int32? {
-        guard CLISupport.isReadableRegularFile(atPath: file) else {
-            return CLIDiagnostics.input("error: cannot read audio file: \(file)")
-        }
+        if let status = CLIDiagnostics.rejectedAudio(atPath: file) { return status }
         guard CLISupport.isReadableRegularFile(atPath: reference) else {
             return CLIDiagnostics.input("error: cannot read RTTM file: \(reference)")
         }

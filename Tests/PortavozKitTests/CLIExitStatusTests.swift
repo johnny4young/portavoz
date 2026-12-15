@@ -1,5 +1,9 @@
+import ApplicationKit
+import AVFoundation
 import Darwin
 import Foundation
+@testable import IntelligenceKit
+import NaturalLanguage
 @testable import PortavozCLIKit
 import PortavozCore
 import StorageKit
@@ -146,6 +150,136 @@ final class CLIExitStatusTests: XCTestCase {
         }
     }
 
+    func testMissingEmbeddingAssetsExitSixtyNine() async throws {
+        let askFixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/AskQuality/public-synthetic-v2.json")
+        let linkFixture = CommitmentLinkQualityProductBenchmarkTests.canonicalFixtureURL
+        let privateFixture = try CommitmentLinkQualityProductBenchmarkTests.writePrivateFixture(
+            to: directory.appendingPathComponent("private", isDirectory: true))
+        let output = directory.appendingPathComponent("out.json").path
+        let identity = ["--build", "test", "--commit", String(repeating: "b", count: 40)]
+
+        let missing = FailingEmbeddingRuntime(error: SentenceEmbedder.EmbedderError.assetsUnavailable)
+        let commands: [(name: String, run: () async -> Int32)] = [
+            ("bench-ask-quality", { await BenchAskQualityCommand.run(
+                ["--fixture", askFixture.path, "--output", output] + identity, runtime: missing) }),
+            ("bench-ask-attribution", { await BenchAskQualityCommand.run(
+                ["--fixture", askFixture.path, "--output", output] + identity,
+                attribution: true, runtime: missing) }),
+            ("bench-commitment-link-quality", { await BenchCommitmentLinkQualityCommand.run(
+                ["--fixture", linkFixture.path, "--output", output], runtime: missing) }),
+            ("bench-commitment-link-similarity", { await BenchCommitmentLinkSimilarityCommand.run(
+                ["--fixture", linkFixture.path, "--output", output] + identity, runtime: missing) }),
+            ("bench-private-commitment-link-similarity", { await BenchPrivateLinkSimilarityCommand.run(
+                ["--fixture", privateFixture.path, "--output", output] + identity, runtime: missing) }),
+        ]
+        for command in commands {
+            let run = await capture(command.run)
+            XCTAssertEqual(run.status, 69, command.name)
+            XCTAssertEqual(run.stdout, "", command.name)
+            XCTAssertTrue(run.stderr.hasPrefix("\(command.name) error: "), run.stderr)
+        }
+
+        let failures: [(error: any Error, status: Int32)] = [
+            (SentenceEmbedder.EmbedderError.unsupported, 69),
+            (CLIAppleSentenceBoundaryEmbeddingError.unavailable("es"), 69),
+            (RetrievalChunkEvidenceError.semanticEmbeddingUnavailable, 69),
+            (CocoaError(.fileWriteUnknown), 1),
+        ]
+        for (error, status) in failures {
+            let run = await capture { CLIDiagnostics.embeddingFailure(error, command: "bench") }
+            XCTAssertEqual(run.status, status, "\(error)")
+        }
+    }
+
+    func testAFailedAssetRequestExitsSixtyNineAndCancellationStaysCancellation() async throws {
+        try await SentenceEmbedder.requireAssets { .available }
+        let requests: [() async throws -> NLContextualEmbedding.AssetsResult] = [
+            { throw URLError(.notConnectedToInternet) },
+            { throw NSError(domain: "NLNaturalLanguageErrorDomain", code: 7) },
+            { .notAvailable },
+            { .error },
+        ]
+        for (index, request) in requests.enumerated() {
+            do {
+                try await SentenceEmbedder.requireAssets(request)
+                XCTFail("request \(index) must fail")
+            } catch {
+                let run = await capture { CLIDiagnostics.embeddingFailure(error, command: "bench") }
+                XCTAssertEqual(run.status, 69, "request \(index): \(error)")
+            }
+        }
+        do {
+            try await SentenceEmbedder.requireAssets { throw CancellationError() }
+            XCTFail("cancellation must propagate")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+    }
+
+    /// The empty model folder keeps a regression from loading the user's models.
+    func testUndecodableInputsExitSixtyFiveBeforeAnyModelLoads() async throws {
+        let text = directory.appendingPathComponent("text.wav")
+        try Data("not audio".utf8).write(to: text)
+        let audio = directory.appendingPathComponent("tone.wav")
+        try Self.writeSilentAudio(to: audio)
+        let latin1 = directory.appendingPathComponent("latin1.txt")
+        try Data([0x63, 0x61, 0x66, 0xE9]).write(to: latin1)
+        let rttm = directory.appendingPathComponent("reference.rttm")
+        try Data("SPEAKER tone 1 0.0 1.0 <NA> <NA> a <NA> <NA>\n".utf8).write(to: rttm)
+        let models = ["--models-dir", directory.appendingPathComponent("models").path]
+
+        let cases: [[String]] = [
+            ["transcribe", "--file", text.path] + models,
+            ["diarize", "--file", text.path] + models,
+            ["summarize", "--file", text.path] + models,
+            ["voice", "enroll", "--file", text.path] + models,
+            ["meetings", "refine", UUID().uuidString, "--file", text.path, "--db", dbPath] + models,
+            ["der", "--file", text.path, "--reference", rttm.path] + models,
+            ["der", "--file", audio.path, "--reference", latin1.path] + models,
+            ["bench-m2", "--batch-file", text.path] + models,
+            ["bench-live", "--file", text.path] + models,
+            ["bench-live", "--file", audio.path, "--reference", latin1.path] + models,
+            ["bench-voice-distances", "--file", text.path] + models,
+            ["bench-waveform", "--mic", text.path],
+        ]
+        for arguments in cases {
+            let run = await capture { await PortavozCLI.dispatch(arguments: arguments) }
+            XCTAssertEqual(run.status, 65, "\(arguments)")
+            XCTAssertEqual(run.stdout, "", "\(arguments)")
+            XCTAssertFalse(run.stderr.isEmpty, "\(arguments)")
+        }
+    }
+
+    func testAFileWithoutReadPermissionIsNotReportedAsMissing() async throws {
+        try XCTSkipIf(geteuid() == 0, "root ignores file permissions")
+        let locked = directory.appendingPathComponent("locked.wav")
+        try Self.writeSilentAudio(to: locked)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        for command in [["transcribe"], ["diarize"], ["voice", "enroll"]] {
+            let run = await capture {
+                await PortavozCLI.dispatch(arguments: command + ["--file", locked.path])
+            }
+            XCTAssertEqual(run.status, 65, "\(command)")
+            XCTAssertEqual(run.stderr, "error: cannot read audio file: \(locked.path)\n", "\(command)")
+        }
+        XCTAssertEqual(
+            AnalyzeAudioFileError.inputFileUnreadable("/a.wav").localizedDescription,
+            "cannot read audio file: /a.wav")
+    }
+
+    func testSilentSystemChannelWarningGoesToStderr() async {
+        let silent = await capture { RecordCommand.warnIfSystemChannelSilent(peak: 0); return 0 }
+        XCTAssertEqual(silent.stdout, "")
+        XCTAssertTrue(silent.stderr.contains("PURE SILENCE"), silent.stderr)
+
+        for peak in [nil, 0.2] as [Float?] {
+            let quiet = await capture { RecordCommand.warnIfSystemChannelSilent(peak: peak); return 0 }
+            XCTAssertEqual(quiet.stdout + quiet.stderr, "")
+        }
+    }
+
     func testNemotronAndAttributionUsageConstraintsExitSixtyFour() async throws {
         let dummyAudio = directory.appendingPathComponent("dummy.wav")
         try Data("stub".utf8).write(to: dummyAudio)
@@ -285,6 +419,13 @@ final class CLIExitStatusTests: XCTestCase {
         let stderr: String
     }
 
+    private static func writeSilentAudio(to url: URL) throws {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16_000))
+        buffer.frameLength = 16_000
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+    }
+
     private func capture(_ body: () async -> Int32) async -> Run {
         let out = directory.appendingPathComponent("stdout-\(UUID().uuidString)")
         let err = directory.appendingPathComponent("stderr-\(UUID().uuidString)")
@@ -306,5 +447,22 @@ final class CLIExitStatusTests: XCTestCase {
             status: status,
             stdout: (try? String(contentsOf: out, encoding: .utf8)) ?? "",
             stderr: (try? String(contentsOf: err, encoding: .utf8)) ?? "")
+    }
+}
+
+private struct FailingEmbeddingRuntime: SemanticEmbeddingRuntimeClient {
+    let error: any Error
+
+    var hasAvailableAssets: Bool { get async { false } }
+
+    func semanticEmbeddingProfile() async -> SemanticEmbeddingProfile? { nil }
+
+    func prepare(allowAssetDownload _: Bool) async throws { throw error }
+
+    func withPreparedEmbedding<Result: Sendable>(
+        allowAssetDownload _: Bool,
+        operation _: @Sendable (_ embedder: any SemanticTextEmbedding) async throws -> Result
+    ) async throws -> Result {
+        throw error
     }
 }

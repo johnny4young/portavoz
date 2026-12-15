@@ -5682,8 +5682,17 @@ third-party CloudKit data only when the user enables Advanced Data Protection,
 and Portavoz cannot inspect that account setting.
 
 IntegrationsKit encodes deterministic text-first envelopes and maps them to one
-private-zone record per meeting. Small payloads use encrypted record values;
-large payloads use private CKAsset staging files. Content-free `0600` probes in
+private-zone record per meeting. Small payloads (at most 512 KiB) use
+`encryptedValues` (`formatVersion = 1`); large payloads are client-encrypted
+with AES-GCM (authenticated to the record name) using a fresh 256-bit key
+stored in `encryptedValues["payloadAssetKey"]` before writing a unique private
+CKAsset staging file (`formatVersion = 2`; a plaintext v1 asset from a
+development build is read only when its encrypted SHA-256 matches). Both storage paths share
+the same CloudKit encrypted-field key chain (with Apple guaranteeing end-to-end
+encryption when Advanced Data Protection is enabled); local staging files and
+transport state remain owner-only `0600` protected on disk. The transport store
+owns each ciphertext file from encoding until CloudKit reports that send's
+outcome or the synchronization cycle ends. Content-free `0600` probes in
 the destination directory test complete-protection and backup-exclusion
 metadata independently. When supported, that metadata is applied while the
 staging sibling is empty and verified before publication. Only `EINVAL` or

@@ -95,13 +95,24 @@ test('blocking and nonblocking policies match independent historical expectation
 test('diagnostic tests are mandatory in hygiene and run on the declared Node runtime', () => {
   const hygiene = readFileSync(new URL('./check-repository-hygiene.sh', import.meta.url), 'utf8');
   assert.match(hygiene, /^set -euo pipefail$/m);
-  assert.match(hygiene, /^node --test scripts\/ci_time_\*.test.mjs scripts\/ci_swift_cache_key.test.mjs scripts\/ui_nightly_health.test.mjs scripts\/swift_test_scope.test.mjs scripts\/swift_test_failure_summary.test.mjs scripts\/pr_evidence.test.mjs scripts\/ui_test_hosted_seconds.test.mjs scripts\/ui_host.test.mjs scripts\/run_xctest_pool.test.mjs scripts\/ui_test_execution.test.mjs scripts\/check_ui_interruption_safety.test.mjs scripts\/check_ui_test_host.test.mjs scripts\/ui_test_runtime.test.mjs scripts\/ui_test_ci_gate.test.mjs scripts\/ui_test_scope.test.mjs scripts\/export_localizations.test.mjs scripts\/materialize_cloudkit_entitlements.test.mjs scripts\/release_notes.test.mjs scripts\/verify_release_appcast.test.mjs scripts\/verify_drift.test.mjs scripts\/repository_hygiene.test.mjs scripts\/mlx_metallib.test.mjs scripts\/polar_release_pins.test.mjs scripts\/dictation_ratchet.test.mjs$/m);
+  assert.match(hygiene, /^node --test scripts\/ci_time_\*.test.mjs scripts\/ci_swift_cache_key.test.mjs scripts\/ui_nightly_health.test.mjs scripts\/swift_test_scope.test.mjs scripts\/swift_test_failure_summary.test.mjs scripts\/pr_evidence.test.mjs scripts\/ui_test_hosted_seconds.test.mjs scripts\/ui_host.test.mjs scripts\/run_xctest_pool.test.mjs scripts\/ui_test_execution.test.mjs scripts\/check_ui_interruption_safety.test.mjs scripts\/check_ui_test_host.test.mjs scripts\/ui_test_runtime.test.mjs scripts\/ui_test_ci_gate.test.mjs scripts\/ui_test_scope.test.mjs scripts\/export_localizations.test.mjs scripts\/materialize_cloudkit_entitlements.test.mjs scripts\/release_notes.test.mjs scripts\/verify_release_appcast.test.mjs scripts\/verify_drift.test.mjs scripts\/benchmark_watchdog.test.mjs scripts\/repository_hygiene.test.mjs scripts\/mlx_metallib.test.mjs scripts\/polar_release_pins.test.mjs scripts\/dictation_ratchet.test.mjs$/m);
   const lane = workflow.split('  repository-hygiene:\n')[1].split('\n  lint:')[0];
   assert.match(lane, /uses: actions\/setup-node@[a-f0-9]{40}/);
   assert.match(lane, /node-version-file: .nvmrc\n\s+check-latest: true/);
   assert.match(lane, /package-manager-cache: false/);
   assert.ok(lane.indexOf('uses: actions/setup-node@') < lane.indexOf('run: scripts/check-repository-hygiene.sh'));
   assert.equal(readFileSync(new URL('../.nvmrc', import.meta.url), 'utf8').trim(), '26');
+});
+
+test('the performance ledger rules run once in CI and once in the local pre-PR gate', () => {
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const runs = text => text.split('scripts/perf_ledger.test.mjs').length - 1;
+  const hygiene = runs(read('./check-repository-hygiene.sh'));
+  const checkPR = read('../Makefile').split('\ncheck-pr:\n')[1].split('\n\n')[0];
+  assert.match(workflow, /run: scripts\/check-repository-hygiene\.sh\n/);
+  assert.match(checkPR, /^\tscripts\/check-repository-hygiene\.sh$/m);
+  assert.equal(hygiene + runs(workflow), 1);
+  assert.equal(hygiene + runs(checkPR), 1);
 });
 
 test('a diagnostic failure stops hygiene before any legacy tool executes', () => {

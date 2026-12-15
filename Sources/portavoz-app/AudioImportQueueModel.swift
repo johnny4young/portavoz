@@ -72,8 +72,8 @@ final class AudioImportQueueModel {
 
     func dismissError() {
         error = nil
-        // A failed stream has ended. Resume the read projection so dismissal
-        // cannot leave an empty queue with no way to discover admitted work.
+        // A failed stream has ended, and a later error may have replaced its message.
+        // Resume it so clearing any error cannot leave the queue without updates.
         observePage()
     }
 
@@ -98,7 +98,7 @@ final class AudioImportQueueModel {
         let failure = L10n.text("Could not change whether Spotlight sees this meeting. Try again.")
         do {
             try await client?.setMeetingExcludedFromSpotlight(excluded, meetingID: id)
-            if error == failure { error = nil }
+            if error == failure { dismissError() }
         } catch { reportFailedAction(failure) }
     }
 
@@ -212,7 +212,7 @@ final class AudioImportQueueModel {
         client?.audioImportWorkFinished()
         failedDrains = afterDrainFailure ? failedDrains + 1 : 0
         // A drain that claimed again clears the busy-library error it recovered from.
-        if !afterDrainFailure, errorFromDrain { error = nil; errorFromDrain = false }
+        if !afterDrainFailure, errorFromDrain { dismissError(); errorFromDrain = false }
         if rerun { drain = nil; kick(); return }
         let next: Date?
         if afterDrainFailure {

@@ -69,13 +69,14 @@ enum AskQualityAttributionError: Error, Equatable, LocalizedError {
 enum AskQualityAttributionBenchmark {
     static func run(
         fixture: AskQualityFixture,
-        options: AskQualityBenchmarkOptions
+        options: AskQualityBenchmarkOptions,
+        runtime: any SemanticEmbeddingRuntimeClient
     ) async throws -> AskQualityAttributionDocument {
         guard !options.allowAssetDownload else {
             throw AskQualityAttributionError.downloadsForbidden
         }
         return try await AskQualityWorkspace.withCorpus(
-            fixture: fixture, retrievalUnit: options.retrievalUnit
+            fixture: fixture, retrievalUnit: options.retrievalUnit, runtime: runtime
         ) { context in
             let corpus = try await prepare(context)
             return try await observe(

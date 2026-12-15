@@ -217,7 +217,7 @@ runtime constructs or warms an AVAudioEngine input graph.
 
 ## Structure
 
-`portavoz-app` is an SPM `executableTarget` (SwiftUI + Observation, @MainActor). Every bundle stamps `PortavozBuildReleaseDate` (UTC ISO 8601; `PORTAVOZ_BUILD_RELEASE_DATE` or the build time, required by `make-release.sh`) for the Pro license rule in D707. `scripts/make-app.sh [--release]` builds it with SwiftPM's native build system (`PORTAVOZ_SCRATCH` and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path and job count) and wraps `dist/Portavoz.app`: embeds the MLX `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh` (a release fails without a valid metallib, a debug build warns; D693), Info.plist (usage descriptions in English: mic, system audio, calendar, Desktop/Documents/Downloads/removable volumes folders), embeds `Sparkle.framework` + rpath, exports `Resources/Localization/Portavoz/*.xcstrings` to `Contents/Resources/{en,es}.lproj/{Localizable,InfoPlist}.strings`, declares `CFBundleDevelopmentRegion=en` + `CFBundleLocalizations=[en, es]`, signs internal XPCs, hardened runtime (`--options runtime`) + `--timestamp` with real identity + entitlement `com.apple.security.device.audio-input` (without it, the hardened runtime blocks the mic). **No sandbox.** `--release` writes `dist/Portavoz.app.dSYM` from the bundled executable, refuses to continue when it has no debug info, and strips local and debug symbols (`strip -x -S`) before signing; `make-release.sh` keeps that dSYM under `dist/dsym/`.
+`portavoz-app` is an SPM `executableTarget` (SwiftUI + Observation, @MainActor). Every bundle stamps `PortavozBuildReleaseDate` (UTC ISO 8601; `PORTAVOZ_BUILD_RELEASE_DATE` or the build time, required by `make-release.sh`) for the Pro license rule in D708. `scripts/make-app.sh [--release]` builds it with SwiftPM's native build system (`PORTAVOZ_SCRATCH` and `PORTAVOZ_SWIFT_JOBS` optionally set the scratch path and job count) and wraps `dist/Portavoz.app`: embeds the MLX `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh` (a release fails without a valid metallib, a debug build warns; D693), Info.plist (usage descriptions in English: mic, system audio, calendar, Desktop/Documents/Downloads/removable volumes folders), embeds `Sparkle.framework` + rpath, exports `Resources/Localization/Portavoz/*.xcstrings` to `Contents/Resources/{en,es}.lproj/{Localizable,InfoPlist}.strings`, declares `CFBundleDevelopmentRegion=en` + `CFBundleLocalizations=[en, es]`, signs internal XPCs, hardened runtime (`--options runtime`) + `--timestamp` with real identity + entitlement `com.apple.security.device.audio-input` (without it, the hardened runtime blocks the mic). **No sandbox.** `--release` writes `dist/Portavoz.app.dSYM` from the bundled executable, refuses to continue when it has no debug info, and strips local and debug symbols (`strip -x -S`) before signing; `make-release.sh` keeps that dSYM under `dist/dsym/`.
 
 ### Database launch state (D319)
 
@@ -2773,8 +2773,8 @@ meeting shows the tracking start date; any remote attempt shows purpose, host,
 and time plus the conservative warning that content may have left the Mac.
 D115 adds the orthogonal journal disclosure: once iCloud acknowledges any text
 generation, the headline becomes “No third-party service used” when applicable
-and `detail-privacy-receipt-sync` states that encrypted fields in the user's
-private iCloud database hold a copy. The copy remains disclosed after later
+and `detail-privacy-receipt-sync` states that the text was encrypted on the
+Mac before it was stored in the user's private iCloud database. The copy remains disclosed after later
 edits or pause. It never says end-to-end because that depends on the user's
 Advanced Data Protection setting. Accessibility boundaries are
 `detail-privacy-receipt`, `detail-privacy-receipt-sync`, and
@@ -3146,7 +3146,7 @@ Below 640 pt of column the row stacks the quote under the voice and the strip
 under the quote. Notes and Web answers keep their own source chips
 (`ask-note-citation-`, `ask-web-citation-`).
 
-## Portavoz Pro entitlement (D9, D707)
+## Portavoz Pro entitlement (D9, D708)
 
 `ProEntitlementModel` wraps `PortavozCore.ProEntitlementService` and is the app's
 only `ProAccessGate`. `AskModel`, `CommandPaletteModel` and `RecordingController`

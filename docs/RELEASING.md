@@ -114,6 +114,11 @@ must be deployed before publication. Create/download a **Developer ID** macOS
 provisioning profile for that App ID; an App Store or development profile is
 not a substitute for the direct-download artifact. Do not commit the profile.
 
+Production CloudKit rejects fields its schema does not know. Deploy every new
+`MeetingReplica` field before publishing a release that writes it. The encrypted
+`payloadAssetKey` (Bytes) field, written for meetings over 512 KiB, must be in
+the production schema before publishing any release that syncs.
+
 Xcode's direct-distribution profile may represent its iCloud service grant as
 the wildcard `*`. The release gate accepts that Apple-issued profile form while
 still requiring the signed app itself to narrow the entitlement to exactly

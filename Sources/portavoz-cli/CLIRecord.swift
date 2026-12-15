@@ -10,6 +10,17 @@ import TranscriptionKit
 /// With `--transcribe`, every captured channel gets its own live Parakeet
 /// job fed from the recording pipeline; segments print as they stream.
 enum RecordCommand {
+    static func warnIfSystemChannelSilent(peak: Float?) {
+        guard peak == 0 else { return }
+        CLIDiagnostics.write(
+            """
+              ⚠️ system channel recorded PURE SILENCE.
+              macOS taps yield silence when the app lacks the system-audio permission.
+              Fix: System Settings → Privacy & Security → Screen & System Audio Recording
+              → enable your terminal app (Terminal/iTerm), then fully quit and reopen it.
+            """)
+    }
+
     // CLI de desarrollo: el parser de flags es un switch inherentemente largo.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     static func run(_ arguments: [String]) async -> Int32 {
@@ -164,16 +175,8 @@ enum RecordCommand {
             if summary.files.isEmpty {
                 return CLIDiagnostics.failure(
                     "  no audio captured — check microphone/audio permissions for your terminal")
-            } else if let systemPeak = summary.peaks[.system], systemPeak == 0 {
-                print(
-                    """
-                      ⚠️ system channel recorded PURE SILENCE.
-                      macOS taps yield silence when the app lacks the system-audio permission.
-                      Fix: System Settings → Privacy & Security → Screen & System Audio Recording
-                      → enable your terminal app (Terminal/iTerm), then fully quit and reopen it.
-                    """
-                )
             }
+            warnIfSystemChannelSilent(peak: summary.peaks[.system])
             return CLIExitStatus.success
         } catch {
             _ = await session.stop()

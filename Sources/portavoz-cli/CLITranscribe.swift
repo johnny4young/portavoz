@@ -52,6 +52,7 @@ enum TranscribeCommand {
             return CLIDiagnostics.usage("error: unknown engine \(engineName) (parakeet|whisper)")
         }
         let url = URL(fileURLWithPath: file)
+        if let status = CLIDiagnostics.rejectedAudio(atPath: url.path) { return status }
 
         do {
             let workflow = platform.transcribeAudio(

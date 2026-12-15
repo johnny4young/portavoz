@@ -12,12 +12,12 @@ public protocol ApplicationInputFileAccess: Sendable {
 }
 
 public enum AnalyzeAudioFileError: Error, Equatable, LocalizedError, Sendable {
-    case inputFileNotFound(String)
+    case inputFileUnreadable(String)
 
     public var errorDescription: String? {
         switch self {
-        case .inputFileNotFound(let path):
-            "no such file: \(path)"
+        case .inputFileUnreadable(let path):
+            "cannot read audio file: \(path)"
         }
     }
 }
@@ -105,7 +105,7 @@ public struct TranscribeAudioFile: ApplicationUseCase {
         _ request: TranscribeAudioFileRequest
     ) async throws -> TranscribeAudioFileResult {
         guard await files.isReadableFile(request.fileURL) else {
-            throw AnalyzeAudioFileError.inputFileNotFound(request.fileURL.path)
+            throw AnalyzeAudioFileError.inputFileUnreadable(request.fileURL.path)
         }
         await request.progress(.transcribing(
             fileName: request.fileURL.lastPathComponent,
@@ -201,7 +201,7 @@ public struct DiarizeAudioFile: ApplicationUseCase {
 
     public func execute(_ request: DiarizeAudioFileRequest) async throws -> DiarizeAudioFileResult {
         guard await files.isReadableFile(request.fileURL) else {
-            throw AnalyzeAudioFileError.inputFileNotFound(request.fileURL.path)
+            throw AnalyzeAudioFileError.inputFileUnreadable(request.fileURL.path)
         }
         try await processor.prepare(
             clusteringThreshold: request.clusteringThreshold,
@@ -347,7 +347,7 @@ public struct SummarizeAudioFile: ApplicationUseCase {
 
     public func execute(_ request: SummarizeAudioFileRequest) async throws -> SummarizeAudioFileResult {
         guard await files.isReadableFile(request.fileURL) else {
-            throw AnalyzeAudioFileError.inputFileNotFound(request.fileURL.path)
+            throw AnalyzeAudioFileError.inputFileUnreadable(request.fileURL.path)
         }
         let meetingID = makeMeetingID()
         try await processor.prepare(progress: request.progress)

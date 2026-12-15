@@ -5,7 +5,10 @@ import PortavozCore
 import StorageKit
 
 enum BenchCommitmentLinkQualityCommand {
-    static func run(_ arguments: [String]) async -> Int32 {
+    static func run(
+        _ arguments: [String],
+        runtime: any SemanticEmbeddingRuntimeClient = CLISemanticEmbeddingRuntime()
+    ) async -> Int32 {
         let options: CommitmentLinkQualityBenchmarkOptions
         do {
             options = try CommitmentLinkQualityBenchmarkOptions(arguments: arguments)
@@ -17,7 +20,7 @@ enum BenchCommitmentLinkQualityCommand {
             let fixture = try CommitmentLinkQualityFixture.load(from: options.fixture)
             let observations = try await CommitmentLinkQualityProductBenchmark.run(
                 fixture: fixture,
-                runtime: CLISemanticEmbeddingRuntime(),
+                runtime: runtime,
                 allowAssetDownload: options.allowAssetDownload)
             try CommitmentLinkQualityPrivateJSONWriter.write(
                 observations,
@@ -28,8 +31,7 @@ enum BenchCommitmentLinkQualityCommand {
             return CLIDiagnostics.input(
                 "bench-commitment-link-quality error: invalid fixture: \(reason)")
         } catch {
-            return CLIDiagnostics.failure(
-                "bench-commitment-link-quality error: \(error.localizedDescription)")
+            return CLIDiagnostics.embeddingFailure(error, command: "bench-commitment-link-quality")
         }
     }
 }
@@ -38,7 +40,10 @@ enum BenchCommitmentLinkQualityCommand {
 /// This command is deliberately separate from the stable unscored observation
 /// schema: it cannot evaluate, approve, or serve a link suggestion.
 enum BenchCommitmentLinkSimilarityCommand {
-    static func run(_ arguments: [String]) async -> Int32 {
+    static func run(
+        _ arguments: [String],
+        runtime: any SemanticEmbeddingRuntimeClient = CLISemanticEmbeddingRuntime()
+    ) async -> Int32 {
         let options: CommitmentLinkSimilarityBenchmarkOptions
         do {
             options = try CommitmentLinkSimilarityBenchmarkOptions(arguments: arguments)
@@ -51,7 +56,7 @@ enum BenchCommitmentLinkSimilarityCommand {
             let observations = try await CommitmentLinkQualityProductBenchmark
                 .runSimilarity(
                     fixture: fixture,
-                    runtime: CLISemanticEmbeddingRuntime(),
+                    runtime: runtime,
                     build: options.build,
                     commit: options.commit,
                     allowAssetDownload: options.allowAssetDownload)
@@ -64,8 +69,7 @@ enum BenchCommitmentLinkSimilarityCommand {
             return CLIDiagnostics.input(
                 "bench-commitment-link-similarity error: invalid fixture: \(reason)")
         } catch {
-            return CLIDiagnostics.failure(
-                "bench-commitment-link-similarity error: \(error.localizedDescription)")
+            return CLIDiagnostics.embeddingFailure(error, command: "bench-commitment-link-similarity")
         }
     }
 }
@@ -75,7 +79,10 @@ enum BenchCommitmentLinkSimilarityCommand {
 /// receipt kind so private field evidence cannot be mistaken for the public
 /// synthetic authority.
 enum BenchPrivateLinkSimilarityCommand {
-    static func run(_ arguments: [String]) async -> Int32 {
+    static func run(
+        _ arguments: [String],
+        runtime: any SemanticEmbeddingRuntimeClient = CLISemanticEmbeddingRuntime()
+    ) async -> Int32 {
         let options: CommitmentLinkSimilarityBenchmarkOptions
         do {
             options = try CommitmentLinkSimilarityBenchmarkOptions(arguments: arguments)
@@ -89,7 +96,7 @@ enum BenchPrivateLinkSimilarityCommand {
             let observations = try await CommitmentLinkQualityProductBenchmark
                 .runPrivateSimilarity(
                     fixture: fixture,
-                    runtime: CLISemanticEmbeddingRuntime(),
+                    runtime: runtime,
                     build: options.build,
                     commit: options.commit,
                     allowAssetDownload: options.allowAssetDownload)
@@ -102,8 +109,7 @@ enum BenchPrivateLinkSimilarityCommand {
             return CLIDiagnostics.input(
                 "bench-private-commitment-link-similarity error: invalid fixture: \(reason)")
         } catch {
-            return CLIDiagnostics.failure(
-                "bench-private-commitment-link-similarity error: \(error.localizedDescription)")
+            return CLIDiagnostics.embeddingFailure(error, command: "bench-private-commitment-link-similarity")
         }
     }
 }
