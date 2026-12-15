@@ -5082,7 +5082,7 @@ English and 120 homogeneous Spanish turns. The verifier rejects duplicate JSON
 keys, unexpected fields, noncanonical generation, inconsistent meeting order,
 and mixed-language turns; both verifier and Swift loader cap the read itself at
 8 MiB plus one sentinel byte before decoding.
-`scripts/retrieval_chunk_evidence.py` admits only a clean source commit and that
+`scripts/retrieval_chunk_evidence.mjs` admits only a clean source commit and that
 fixture, binds every artifact to fixture/source/
 toolchain/host identity, rotates all four roles across at least three fresh
 processes, requires their non-resource structure to agree exactly, and rejects

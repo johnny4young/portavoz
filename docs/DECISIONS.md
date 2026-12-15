@@ -24785,3 +24785,28 @@ checks into `scripts/check-repository-hygiene.sh`, retiring 7 invocations from
 and canonical verification, graph-query timing receipt assembly, and Apuntador 1.0
 scenario validation all run on `.nvmrc` Node LTS with byte-identical fixture/receipt
 parity and zero Python dependencies.
+
+## D711 — Migrate Ask and retrieval-chunk quality harnesses to Node.js (Wave 4B)
+
+**Context:** After Wave 4A (D710), the five-script Ask and retrieval-chunk
+quality family (`ask_quality.py`, `ask_quality_attribution.py`,
+`ask_answer_quality.py`, `ask_quality_pair.py`, and
+`retrieval_chunk_evidence.py`) remained on Python with zero reverse
+dependencies from any other Python script.
+
+**Decision:** Migrate all five harnesses and their unit test suites to
+zero-dependency Node.js ESM (`scripts/ask_quality.mjs`,
+`scripts/ask_quality_attribution.mjs`, `scripts/ask_answer_quality.mjs`,
+`scripts/ask_quality_pair.mjs`, `scripts/retrieval_chunk_evidence.mjs` plus
+their `*.test.mjs` suites), reusing `scripts/strict_json.mjs` for duplicate-key
+rejection and canonical Unicode-code-point sorted JSON output. Update `Makefile`,
+`Tests/PortavozKitTests/Architecture/ArchitectureDependencyTests+AskRetrieval.swift`,
+`Tests/PortavozKitTests/EnglishSourceTests.swift`, and `docs/` references. Move
+all five test suites and both canonical `ask_quality.mjs verify-public` checks
+into `scripts/check-repository-hygiene.sh`, retiring 6 invocations from
+`scripts/check-legacy-tooling.sh` (46 → 40).
+
+**Consequences:** Ask retrieval/answer scoring, attribution diagnostics,
+paired candidate evaluation, and retrieval-chunk resource evidence collection
+all run on `.nvmrc` Node LTS with byte-identical v1/v2 public fixture parity
+and zero Python dependencies.

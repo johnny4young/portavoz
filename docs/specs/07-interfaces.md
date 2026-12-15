@@ -174,7 +174,7 @@ lexical/fused evidence and batched semantic candidates, and atomically writes
 one owner-only, non-overwriting `ask-quality-attribution` document. The nested
 canonical observation is unchanged; profile/coverage/stage fields belong only
 to this diagnostic envelope. Arbitrary provider/storage errors are not printed.
-`scripts/ask_quality_attribution.py --fixture <json> --observations <json>
+`scripts/ask_quality_attribution.mjs --fixture <json> --observations <json>
 --output <json>` validates and summarizes that envelope into another private
 non-serving artifact. This command does not add models, remote egress, answer
 generation, app controls, or terminal authority over the user's Library.
