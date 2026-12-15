@@ -24688,6 +24688,8 @@ of the `ci_time_*.mjs` suite.
 
 ## D708 — One Pro check in the models, and a license that outlives its updates
 
+**Amended by D710:** a background check of a feature already on never spends taste.
+
 The Pro checks lived in individual buttons. Settings, onboarding, the assist
 panel, the command palette and a language-switch suggestion could all turn on a
 Pro feature without being asked. Polar answers an expired key with the same 404
@@ -24786,15 +24788,29 @@ Without both dates nothing is recorded and the next launch decides. A build
 without Polar pins stays `.unlockedBuild` and records nothing. (4) A
 `-use-temp-store` launch never grants it unless a UI test passes
 `-seed-early-user`, and it keeps the decision and the notice in memory. (5) A
-stored, unrevoked license decides first, so a licensed early user is unaffected.
-(6) Settings › Pro shows "Pro is included free for early users until March 15,
-2027", formatted for the app's language, and the main window shows that line
-once with "After that, Pro needs a license." (7) At the cutoff the plan becomes
-`.free` with the whole 5-meeting taste, and features left on are checked again
-as when Pro ends (D708).
+stored, unrevoked license decides the plan: Settings, Verify, Deactivate, the
+renewal notice and revalidation follow it as for anyone else. Until the cutoff
+the grant is a floor for access only, so a licensed early user whose license is
+`.offlineGraceExpired` or `.renewalRequired` keeps every Pro feature without
+spending taste; after it the license state rules. (6) Settings › Pro shows "Pro
+is included free for early users until March 15, 2027", formatted for the app's
+language, and the main window shows that line once with "After that, Pro needs
+a license." (7) At the cutoff the plan becomes `.free` with the whole 5-meeting
+taste. Vault sync, iCloud sync and the MCP live window, if on, are turned off
+once without spending taste (each records it in
+`portavoz.proEarlyUserGrantEndHandled.<surface>`), and the main window says so
+once; turning one back on spends taste as for any Free user. A license that
+covers Pro keeps them on. (8) For every user, a background check of a feature
+already on (at launch, after a recording, on a plan change) never spends taste
+and turns the feature off only when access is refused. This amends D708(1):
+taste is spent when someone turns a feature on or uses it, and when a recording
+starts with Apuntador or translation left on, since that meeting uses them.
 
 **Consequences:** the grant trusts local evidence on the honor system, like a
 build from source (D9): a user who edits the preference or the file date gets
-Pro until the cutoff and no longer. Someone who installed a licensed build
+Pro until the cutoff and no longer. A clock set back before the cutoff keeps
+the grant on the same honor system; nothing checks the date against a server.
+A Free user who turned vault sync on with the taste keeps it syncing until access
+is refused, without spending more. Someone who installed a licensed build
 first, then a later one, never qualifies, even after a reinstall that keeps
 their preferences.

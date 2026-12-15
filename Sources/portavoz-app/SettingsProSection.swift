@@ -15,7 +15,8 @@ struct SettingsProSection: View {
         Group {
             Section("Your plan") {
                 statusRow
-                if !model.isPro, model.status != .unread {
+                // The license UI follows the license itself, even under the early-user floor.
+                if !model.status.isPro, model.status != .unread {
                     tasteMeter
                     HStack(spacing: 10) {
                         if model.needsRenewal {

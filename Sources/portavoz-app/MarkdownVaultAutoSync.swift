@@ -87,9 +87,15 @@ final class MarkdownVaultAutoSyncModel {
 
     /// Turns sync off when the plan no longer covers it, including sync left on before Pro existed.
     func enforcePro() {
-        guard isEnabled, let proAccess,
-              !proAccess.checkAccess(to: .developerIntegrations, meetingID: nil) else { return }
-        isEnabled = false
+        if !mayStayOn() { isEnabled = false }
+    }
+
+    /// A background check never spends taste; it only turns sync off (D708, D710).
+    private func mayStayOn() -> Bool {
+        guard let proAccess else { return true }
+        let grantEnded = proAccess.takeEarlyUserGrantEnd(for: .vaultSync)
+        guard isEnabled else { return true }
+        return !grantEnded && proAccess.allowsFeatureLeftOn(.developerIntegrations)
     }
 
     func clearFolder() {
@@ -103,7 +109,7 @@ final class MarkdownVaultAutoSyncModel {
     /// Runs after post-capture processing finishes. Never throws or blocks capture.
     func syncRecentCompletedMeetings(limit: Int = 5) async {
         guard allowsAutomaticHostWrites, isEnabled, let folderURL else { return }
-        guard proAccess?.checkAccess(to: .developerIntegrations, meetingID: nil) ?? true else {
+        guard mayStayOn() else {
             isEnabled = false
             return
         }

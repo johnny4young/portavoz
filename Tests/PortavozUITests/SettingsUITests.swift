@@ -346,6 +346,27 @@ final class SettingsUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testAnEarlyUserIsToldOnceThatTheGrantEndedAndIsOfferedPro() throws {
+        let app = try XCUIApplication.portavoz()
+        app.launchArguments += ["-require-pro-license", "-seed-early-user-ended"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        let notice = app.staticTexts["pro-early-user-ended-notice"]
+        XCTAssertTrue(notice.waitForExistenceFast(timeout: 15))
+        let text = notice.label.isEmpty ? notice.value as? String ?? "" : notice.label
+        XCTAssertTrue(["ended", "15", "2027"].allSatisfy(text.contains), text)
+        attachScreenshot(of: app, named: "pr-pro-early-user-ended-notice")
+        app.buttons["pro-early-user-notice-dismiss"].click()
+        XCTAssertTrue(notice.waitForDisappearance(timeout: 5))
+
+        XCTAssertTrue(app.openSettingsWindow())
+        XCTAssertTrue(app.openSettingsCategory("settings-category-pro", revealing: "settings-pro-detail"))
+        XCTAssertTrue(app.buttons["settings-pro-buy"].exists, "after the grant Pro is offered again")
+        XCTAssertFalse(app.staticTexts["settings-pro-early-user"].exists)
+    }
+
+    @MainActor
     func testABuildWithoutLicensePinsHasEveryProFeature() throws {
         let app = try XCUIApplication.portavoz(openSettings: true)
         app.launchPortavoz()

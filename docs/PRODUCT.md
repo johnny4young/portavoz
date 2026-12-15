@@ -63,7 +63,7 @@ conditions; do not infer a measured advantage from local execution alone.
 
 ## Target FREE vs PRO policy (one-time $49 Early Adopter / $69 regular)
 
-Free features stay free forever. PRO unlocks through a 5-meeting Pro taste (no credit card required) or a one-time Polar.sh license key (perpetual license + 1 year of included updates). Anyone who used Portavoz before the release that introduced Pro gets every Pro feature free until March 15, 2027 ends everywhere, then Free with an unused taste (D710). Current implementation status lives in
+Free features stay free forever. PRO unlocks through a 5-meeting Pro taste (no credit card required) or a one-time Polar.sh license key (perpetual license + 1 year of included updates). Anyone who used Portavoz before the release that introduced Pro gets every Pro feature free until March 15, 2027 ends everywhere, then Free with an unused taste; vault sync, iCloud sync and the MCP live window turn off then without using it (D710). Current implementation status lives in
 [ARCHITECTURE.md](ARCHITECTURE.md), [GAPS.md](GAPS.md), and the as-built
 [specs/](specs/README.md).
 

@@ -46,6 +46,7 @@ final class MeetingSyncModel {
     private let journalRestartSleep: @MainActor @Sendable (Duration) async -> Void
     private let telemetry: ResourceWorkloadTelemetry
     private var didStart = false
+    private var hasLoadedState = false
     private var remoteNotificationsEnabled = false
     private var synchronizationRequested = false
     private var accountRefreshRequested = false
@@ -83,12 +84,16 @@ final class MeetingSyncModel {
         await perform(workloadClass: .maintenance) {
             await self.client.resumeIfConsented()
         }
+        hasLoadedState = true
     }
 
     /// Pauses sync when the plan no longer covers it, including sync left on before Pro existed.
     func enforcePro() async {
-        guard status.isEnabled, let proAccess,
-              !proAccess.checkAccess(to: .crossMacSync, meetingID: nil) else { return }
+        // Sync's own state is known only once it has started.
+        guard hasLoadedState, let proAccess else { return }
+        // A background check never spends taste; it only pauses sync (D708, D710).
+        let grantEnded = proAccess.takeEarlyUserGrantEnd(for: .iCloudSync)
+        guard status.isEnabled, grantEnded || !proAccess.allowsFeatureLeftOn(.crossMacSync) else { return }
         await send(.pause)
     }
 

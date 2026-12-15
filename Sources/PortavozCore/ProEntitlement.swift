@@ -189,6 +189,12 @@ public final class ProEntitlementService: @unchecked Sendable {
         return freeStatus()
     }
 
+    /// Until the cutoff an early user keeps Pro access even while a license needs attention (D710).
+    public var earlyUserGrantIsActive: Bool { isEarlyUser && now() < ProEntitlementPolicy.earlyAdopterEnds }
+
+    /// The grant has run out; features it kept on are turned off once (D710).
+    public var earlyUserGrantEnded: Bool { isEarlyUser && now() >= ProEntitlementPolicy.earlyAdopterEnds }
+
     /// Read-only check: whether the feature would be allowed now, without spending a taste slot.
     public func accessDecision(for feature: ProFeature, meetingID: MeetingID? = nil) -> ProAccessDecision {
         if let pending = decisionBeforeFirstRead() { return pending }
@@ -197,6 +203,8 @@ public final class ProEntitlementService: @unchecked Sendable {
             return .allowedPro
         case .unread:
             return .allowedTaste(remaining: tasteLimit)
+        case .offlineGraceExpired where earlyUserGrantIsActive, .renewalRequired where earlyUserGrantIsActive:
+            return .allowedPro
         case .offlineGraceExpired:
             return .requiresUpgrade(feature)
         case .free, .renewalRequired:
@@ -224,6 +232,8 @@ public final class ProEntitlementService: @unchecked Sendable {
                 return .allowedPro
             case .unread:
                 return .allowedTaste(remaining: tasteLimit)
+            case .offlineGraceExpired where earlyUserGrantIsActive, .renewalRequired where earlyUserGrantIsActive:
+                return .allowedPro
             case .offlineGraceExpired:
                 return .requiresUpgrade(feature)
             case .free, .renewalRequired:

@@ -1,6 +1,7 @@
 import Foundation
 import PlatformKit
 import PortavozCore
+import StorageKit
 @testable import PortavozTestSupport
 import XCTest
 @testable import portavoz_app
@@ -550,6 +551,99 @@ final class ProEntitlementModelTests: XCTestCase {
         XCTAssertEqual(model.status, .free(tasteUsed: 0, tasteLimit: ProEntitlementPolicy.tasteMeetingLimit))
     }
 
+    @MainActor
+    func testVaultSyncLeftOnTurnsOffAtTheCutoffWithoutSpendingTheTaste() async throws {
+        let clock = MovableClock(ProEntitlementPolicy.earlyAdopterEnds.addingTimeInterval(-60))
+        let tasteStore = InMemoryProTasteStore()
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+                activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+                tasteStore: tasteStore,
+                now: { clock.now },
+                isEarlyUser: true),
+            now: { clock.now })
+        let vault = MarkdownVaultAutoSyncModel(
+            store: try MeetingStore.inMemory(), defaults: makeIsolatedDefaults().defaults)
+        vault.proAccess = model
+        model.onPlanChanged = { vault.enforcePro() }
+        await model.revalidate()
+        vault.isEnabled = true
+        XCTAssertTrue(vault.isEnabled)
+
+        clock.now = ProEntitlementPolicy.earlyAdopterEnds
+        await model.revalidate()
+        XCTAssertFalse(vault.isEnabled, "what the grant kept on is turned off")
+        XCTAssertTrue(tasteStore.usedMeetingIDs().isEmpty, "turning it off spends nothing")
+        XCTAssertNil(model.paywallRequest)
+
+        vault.isEnabled = true
+        XCTAssertTrue(vault.isEnabled)
+        XCTAssertEqual(tasteStore.usedMeetingIDs().count, 1, "turning it back on spends the taste")
+        vault.enforcePro()
+        XCTAssertTrue(vault.isEnabled)
+        XCTAssertEqual(tasteStore.usedMeetingIDs().count, 1, "a background check never spends it")
+    }
+
+    @MainActor
+    func testTheGrantEndingIsToldOnceAndALicensedUserKeepsWhatProCovers() async throws {
+        let ended = await makeLiveModel(
+            makeIsolatedDefaults().defaults, libraryCreatedAt: nil, temporary: true,
+            arguments: ["-require-pro-license", EarlyUserGrantRecord.endedSeedArgument])
+        XCTAssertFalse(ended.isPro)
+        let window = UUID()
+        ended.registerEarlyUserNoticeHost(window)
+        XCTAssertTrue(ended.showsEarlyUserNotice(in: window, deferred: false))
+        XCTAssertEqual(ended.earlyUserNotice, .ended)
+        XCTAssertTrue(ended.takeEarlyUserGrantEnd(for: .iCloudSync))
+        XCTAssertFalse(ended.takeEarlyUserGrantEnd(for: .iCloudSync), "settled once")
+        ended.dismissEarlyUserNotice()
+        XCTAssertFalse(ended.showsEarlyUserNotice(in: window, deferred: false))
+
+        let secrets = VolatileSecretStore()
+        try LicenseActivationStore(secrets: secrets).save(
+            makeRecord(lastValidatedAt: ProEntitlementPolicy.earlyAdopterEnds))
+        let licensed = ProEntitlementModel(service: ProEntitlementService(
+            authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+            activationStore: LicenseActivationStore(secrets: secrets),
+            tasteStore: InMemoryProTasteStore(),
+            now: { ProEntitlementPolicy.earlyAdopterEnds },
+            isEarlyUser: true))
+        await licensed.revalidate()
+        licensed.registerEarlyUserNoticeHost(window)
+        XCTAssertTrue(licensed.isPro)
+        XCTAssertFalse(licensed.showsEarlyUserNotice(in: window, deferred: false))
+        XCTAssertFalse(licensed.takeEarlyUserGrantEnd(for: .vaultSync))
+    }
+
+    @MainActor
+    func testALicensedEarlyUserOfflineTooLongKeepsProUntilTheCutoff() async throws {
+        let clock = MovableClock(ProEntitlementPolicy.earlyAdopterEnds.addingTimeInterval(-60))
+        let secrets = VolatileSecretStore()
+        try LicenseActivationStore(secrets: secrets).save(
+            makeRecord(lastValidatedAt: clock.now.addingTimeInterval(-31 * 86400)))
+        let offline = StubAppLicenseAuthority(activateResult: .success(makeRecord()))
+        offline.validateOutcome = .transientFailure(reason: "offline")
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: offline,
+                activationStore: LicenseActivationStore(secrets: secrets),
+                tasteStore: InMemoryProTasteStore(),
+                now: { clock.now },
+                isEarlyUser: true),
+            now: { clock.now })
+        var checks = 0
+        model.onPlanChanged = { checks += 1 }
+        await model.revalidate()
+        XCTAssertTrue(model.isPro)
+        XCTAssertNotNil(model.status.activationRecord, "Verify and Deactivate stay available")
+
+        clock.now = ProEntitlementPolicy.earlyAdopterEnds
+        await model.revalidate()
+        XCTAssertFalse(model.isPro)
+        XCTAssertEqual(checks, 2, "features left on are checked when the floor ends")
+    }
+
     private func makeRecord(lastValidatedAt: Date = Date()) -> LicenseActivationRecord {
         LicenseActivationRecord(
             licenseKey: "PORTAVOZ-TEST-1234",
@@ -582,6 +676,16 @@ final class RecordingProAccessGate: ProAccessGate {
     func checkChoice(of feature: ProFeature) -> Bool {
         requests.append(Request(feature: feature, meetingID: nil, spends: false))
         return allows
+    }
+
+    func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool {
+        checkChoice(of: feature)
+    }
+
+    var grantEndedSurfaces: Set<ProLeftOnSurface> = []
+
+    func takeEarlyUserGrantEnd(for surface: ProLeftOnSurface) -> Bool {
+        grantEndedSurfaces.remove(surface) != nil
     }
 }
 

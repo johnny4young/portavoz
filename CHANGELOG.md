@@ -125,7 +125,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 15, 2026
 
-- **🎁 Pro free for early users** — if you used Portavoz before Pro, every Pro feature stays on, free, until March 15, 2027; Settings › Pro shows the date, and after it you still get the 5-meeting Pro taste.
+- **🎁 Pro free for early users** — if you used Portavoz before Pro, every Pro feature stays on, free, until March 15, 2027; Settings › Pro shows the date, and after it you still get the 5-meeting Pro taste: syncs Pro kept on switch off without using it.
 
 ## December 14, 2026
 

@@ -205,6 +205,59 @@ final class ProEntitlementTests: XCTestCase {
         XCTAssertEqual(service.currentStatus(), .pro(record, needsRevalidation: false))
     }
 
+    func testALicensedEarlyUserKeepsProAccessUntilTheCutoffWhileTheLicenseNeedsAttention() async throws {
+        let cutoff = ProEntitlementPolicy.earlyAdopterEnds
+        let clock = TestClock(cutoff.addingTimeInterval(-86400))
+        let overdue = makeRecord(lastValidatedAt: clock.now.addingTimeInterval(-31 * 86400))
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        try activationStore.save(overdue)
+        let authority = StubLicenseAuthority()
+        let tasteStore = InMemoryProTasteStore()
+        let service = ProEntitlementService(
+            authority: authority,
+            activationStore: activationStore,
+            tasteStore: tasteStore,
+            now: { clock.now },
+            isEarlyUser: true)
+        try await service.reload()
+
+        XCTAssertEqual(service.currentStatus(), .offlineGraceExpired(overdue), "the license UI still sees its state")
+        XCTAssertTrue(service.earlyUserGrantIsActive)
+        XCTAssertEqual(service.accessDecision(for: .crossMacSync), .allowedPro)
+        XCTAssertEqual(service.consumeAccessIfNeeded(for: .liveApuntador, meetingID: MeetingID()), .allowedPro)
+        XCTAssertTrue(tasteStore.usedMeetingIDs().isEmpty)
+        _ = try await service.revalidateIfNeeded()
+        XCTAssertEqual(authority.validateCallCount, 1, "revalidation is still due")
+
+        clock.now = cutoff
+        XCTAssertEqual(service.accessDecision(for: .crossMacSync), .requiresUpgrade(.crossMacSync))
+    }
+
+    func testAnEarlyUserWhoseUpdatesEndedKeepsProAccessUntilTheCutoff() async throws {
+        let cutoff = ProEntitlementPolicy.earlyAdopterEnds
+        let clock = TestClock(cutoff.addingTimeInterval(-86400))
+        let ended = makeRecord(lastValidatedAt: clock.now, expiresAt: Self.baseDate)
+        let activationStore = LicenseActivationStore(secrets: VolatileSecretStore())
+        try activationStore.save(ended)
+        let service = ProEntitlementService(
+            authority: StubLicenseAuthority(),
+            activationStore: activationStore,
+            tasteStore: InMemoryProTasteStore(),
+            now: { clock.now },
+            buildReleaseDate: Self.baseDate.addingTimeInterval(86400),
+            isEarlyUser: true)
+        try await service.reload()
+
+        guard case .renewalRequired = service.currentStatus() else {
+            return XCTFail("the renewal notice still follows the license")
+        }
+        XCTAssertEqual(service.accessDecision(for: .liveTranslation), .allowedPro)
+        clock.now = cutoff
+        XCTAssertEqual(
+            service.accessDecision(for: .liveTranslation),
+            .allowedTaste(remaining: ProEntitlementPolicy.tasteMeetingLimit))
+    }
+
     func testOnlyALibraryOlderThanTheBuildQualifiesAsAnEarlyUser() {
         let release = Self.baseDate
         XCTAssertTrue(ProEntitlementPolicy.qualifiesAsEarlyUser(

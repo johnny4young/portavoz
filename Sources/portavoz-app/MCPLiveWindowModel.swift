@@ -65,8 +65,10 @@ final class MCPLiveWindowModel {
     /// Turns the window off when the plan no longer covers it, including one left on before Pro existed.
     func enforcePro() async {
         await refresh()
-        guard isEnabled, let proAccess,
-              !proAccess.checkAccess(to: .developerIntegrations, meetingID: nil) else { return }
+        guard let proAccess else { return }
+        // A background check never spends taste; it only turns the window off (D708, D710).
+        let grantEnded = proAccess.takeEarlyUserGrantEnd(for: .mcpLiveWindow)
+        guard isEnabled, grantEnded || !proAccess.allowsFeatureLeftOn(.developerIntegrations) else { return }
         await setEnabled(false)
     }
 }

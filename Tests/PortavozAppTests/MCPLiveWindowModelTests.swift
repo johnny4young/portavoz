@@ -39,6 +39,20 @@ final class MCPLiveWindowModelTests: XCTestCase {
         await controller.releaseSetEnabled()
         await disable.value
         XCTAssertFalse(model.isEnabled)
+
+        gate.allows = true
+        let again = Task { await model.setEnabled(true) }
+        await controller.waitForSetEnabledStart()
+        await controller.releaseSetEnabled()
+        await again.value
+        let asked = gate.requests.count
+        gate.grantEndedSurfaces = [.mcpLiveWindow]
+        let ended = Task { await model.enforcePro() }
+        await controller.waitForSetEnabledStart()
+        await controller.releaseSetEnabled()
+        await ended.value
+        XCTAssertFalse(model.isEnabled, "the early-user grant's end turns it off once")
+        XCTAssertFalse(gate.requests.dropFirst(asked).contains { $0.spends }, "turning it off spends nothing")
     }
 
     func testRefreshWhileSetEnabledIsInFlightDoesNotOverwritePersistedState() async {

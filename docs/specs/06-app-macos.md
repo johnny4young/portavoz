@@ -3162,11 +3162,12 @@ through the same check:
   Settings passes its own paywall host so a refusal opens over Settings.
 - `MarkdownVaultAutoSyncModel`, `MCPLiveWindowModel` and `MeetingSyncModel`
   spend the day's slot when vault sync, the MCP live window or iCloud sync is
-  turned on, and vault sync again on each automatic or manual pass. Their
-  `enforcePro()` runs after launch sync starts and through `onPlanChanged`,
-  which fires once the license is first read and whenever Pro ends
-  (revalidation or deactivation); a refusal turns the feature off or pauses
-  sync.
+  turned on, and vault sync again on Sync now. Their `enforcePro()` and the
+  automatic vault pass after a recording ask `allowsFeatureLeftOn(_:)`, which
+  only reads (D710): it runs after launch sync starts and through
+  `onPlanChanged`, which fires once the license is first read and whenever Pro
+  ends (revalidation, deactivation, or the early-user floor ending); a refusal
+  turns the feature off or pauses sync.
 - A refused palette question hides the floating palette and opens the main
   window, which hosts the `.mainWindow` paywall.
 - `RecordingController` asks for Apuntador (`companionEnabled`, catch-up,
@@ -3209,17 +3210,29 @@ deleting meetings or a later build never changes it. Without a stored, unrevoked
 license the plan is `.earlyUserGrant(until:)` until
 `ProEntitlementPolicy.earlyAdopterEnds` (`ProPricing` reads the same constant):
 every check is `.allowedPro`, no taste is spent, revalidation contacts nobody,
-and the paywall never opens. At the cutoff the plan is `.free` with the whole
+and the paywall never opens. Under a stored license the plan follows it, but
+until the cutoff `isPro` and every check stay Pro while it is
+`.offlineGraceExpired` or `.renewalRequired`; Settings, Verify, Deactivate and
+revalidation are unchanged. At the cutoff the plan is `.free` with the whole
 taste, and `onPlanChanged` checks features left on: `keepValidated` wakes at the
-cutoff, and a plan change noticed by any access check also runs it once. Settings › Pro shows "Pro"
+cutoff, and a plan change noticed by any access check also runs it once. Each of
+vault sync, the MCP live window and iCloud sync then asks
+`takeEarlyUserGrantEnd(for:)` once its own state is known; the first answer
+turns it off without spending taste and is stored in
+`portavoz.proEarlyUserGrantEndHandled.<surface>`. A license that covers Pro
+keeps them. Settings › Pro shows "Pro"
 with `settings-pro-early-user` ("Pro is included free for early users until
 March 15, 2027", the last day formatted in UTC for the app language), keeps the
 key field and hides Buy. The main window shows `pro-early-user-notice` once
 (`portavoz.proEarlyUserNoticeShown`, recorded when it is dismissed). It waits for
 onboarding and any earlier launch notice; once on screen it stays, and a launch
-notice claimed later waits for it. `pro-early-user-notice-dismiss` closes it. A
-temporary store is granted only with `-seed-early-user` and keeps both answers in
-memory; a build without Polar pins never decides.
+notice claimed later waits for it. `pro-early-user-notice-dismiss` closes it.
+After the cutoff, without Pro, the same sheet shows `pro-early-user-ended-notice`
+once ("Early-user Pro ended on March 15, 2027." and that the three features are
+off; `portavoz.proEarlyUserEndedNoticeShown`). A temporary store is granted only
+with `-seed-early-user`, or `-seed-early-user-ended`, which starts the licensing
+clock at the cutoff, and keeps every answer in memory; a build without Polar
+pins never decides.
 
 License checks call only `https://api.polar.sh` (activate, validate, deactivate).
 Activation sends the key, organization ID and `Portavoz Mac · XXXX` label;

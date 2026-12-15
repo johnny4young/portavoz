@@ -6698,6 +6698,16 @@
         }
       }
     },
+    "Early-user Pro ended on %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro gratis para los primeros usuarios terminó el %@."
+          }
+        }
+      }
+    },
     "Edit": {
       "localizations": {
         "es": {
@@ -20652,6 +20662,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usa: %@"
+          }
+        }
+      }
+    },
+    "Vault sync, iCloud sync and the MCP live window are off. Turning one back on uses your Pro taste.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sincronización del vault, la sincronización iCloud y la ventana en vivo MCP están apagadas. Volver a encender una usa tu prueba Pro."
           }
         }
       }

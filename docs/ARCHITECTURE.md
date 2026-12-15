@@ -5656,10 +5656,13 @@ license, and main-actor access checks use its in-memory snapshot.
 Pro checks run in the models, not the views: `AskModel`, `CommandPaletteModel`,
 `RecordingController`, `MarkdownVaultAutoSyncModel`, `MCPLiveWindowModel` and
 `MeetingSyncModel` ask one `ProAccessGate`, and the last three check again when
-the license is first read and when Pro ends. A Settings toggle only pre-checks
-read-only so a refusal opens over Settings. The early-user grant is decided
-once in `ProEntitlementModel.live` from the library file's creation date and
-reaches the service as a flag, so every check reads the same plan.
+the license is first read and when Pro ends. Those background checks of a
+feature already on never spend taste and only turn it off. A Settings toggle
+only pre-checks read-only so a refusal opens over Settings. The early-user grant
+is decided once in `ProEntitlementModel.live` from the library file's creation
+date and reaches the service as a flag, so every check reads the same plan;
+until the cutoff it is also an access floor under a license that needs
+attention, and its end turns those three features off once.
 Credential replacement uses an injected synchronous Security boundary and atomic
 value-only updates. Missing-item creation and one duplicate-add retry preserve
 that boundary without deleting prior authority. Stored malformed bytes produce

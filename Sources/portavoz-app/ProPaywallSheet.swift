@@ -258,7 +258,7 @@ extension View {
     }
 }
 
-/// The one notice an early user sees after updating: Pro is free until the cutoff, then needs a license.
+/// The one-time early-user notices: Pro is free until the cutoff, and, once, that it has ended.
 struct ProEarlyUserNoticeSheet: View {
     let model: ProEntitlementModel
 
@@ -269,14 +269,16 @@ struct ProEarlyUserNoticeSheet: View {
                 .foregroundStyle(PVDesign.ink2)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: model.earlyUserGrantText ?? "")
+                Text(verbatim: model.earlyUserNoticeTitle)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(PVDesign.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("pro-early-user-notice")
-                Text("After that, Pro needs a license.")
+                    .accessibilityIdentifier(
+                        model.earlyUserNotice == .ended ? "pro-early-user-ended-notice" : "pro-early-user-notice")
+                Text(verbatim: model.earlyUserNoticeDetail)
                     .font(.callout)
                     .foregroundStyle(.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("OK", action: model.dismissEarlyUserNotice)

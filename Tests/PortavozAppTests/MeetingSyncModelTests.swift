@@ -85,6 +85,14 @@ final class MeetingSyncModelTests: XCTestCase {
         gate.allows = false
         await model.enforcePro()
         XCTAssertEqual(client.pauseCount, 1)
+        XCTAssertEqual(gate.requests.last?.spends, false, "a background check never spends taste")
+
+        gate.allows = true
+        await model.send(.enable)
+        try await waitUntil { model.status.isEnabled }
+        gate.grantEndedSurfaces = [.iCloudSync]
+        await model.enforcePro()
+        XCTAssertEqual(client.pauseCount, 2, "the early-user grant's end pauses it once")
     }
 
     func testPauseDisarmsObserversWithoutDeletingLocalPolicyState() async {

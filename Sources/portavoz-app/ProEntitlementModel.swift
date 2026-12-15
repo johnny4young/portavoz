@@ -80,10 +80,14 @@ final class UserDefaultsInstanceLabelStore: @unchecked Sendable {
 final class EarlyUserGrantRecord {
     static let grantedKey = "portavoz.proEarlyUserGranted"
     static let noticeShownKey = "portavoz.proEarlyUserNoticeShown"
+    static let endedNoticeShownKey = "portavoz.proEarlyUserEndedNoticeShown"
+    static let grantEndHandledKey = "portavoz.proEarlyUserGrantEndHandled"
     static let seedArgument = "-seed-early-user"
+    /// A disposable launch whose licensing clock starts at the cutoff, so the grant has just ended.
+    static let endedSeedArgument = "-seed-early-user-ended"
 
     private let defaults: UserDefaults?
-    private var volatileNoticeShown = false
+    private var volatileFlags: Set<String> = []
 
     init(defaults: UserDefaults?) {
         self.defaults = defaults
@@ -102,15 +106,34 @@ final class EarlyUserGrantRecord {
         return granted
     }
 
-    var noticeShown: Bool {
-        defaults?.bool(forKey: Self.noticeShownKey) ?? volatileNoticeShown
+    func noticeShown(_ notice: EarlyUserNotice) -> Bool { has(Self.key(for: notice)) }
+
+    func markNoticeShown(_ notice: EarlyUserNotice) { set(Self.key(for: notice)) }
+
+    /// True the first time it is asked for a surface; the answer is kept so it never repeats.
+    func takeGrantEnd(for surface: ProLeftOnSurface) -> Bool {
+        let flag = Self.grantEndHandledKey + "." + surface.rawValue
+        guard !has(flag) else { return false }
+        set(flag)
+        return true
     }
 
-    func markNoticeShown() {
+    private static func key(for notice: EarlyUserNotice) -> String {
+        switch notice {
+        case .included: noticeShownKey
+        case .ended: endedNoticeShownKey
+        }
+    }
+
+    private func has(_ flag: String) -> Bool {
+        defaults?.bool(forKey: flag) ?? volatileFlags.contains(flag)
+    }
+
+    private func set(_ flag: String) {
         if let defaults {
-            defaults.set(true, forKey: Self.noticeShownKey)
+            defaults.set(true, forKey: flag)
         } else {
-            volatileNoticeShown = true
+            volatileFlags.insert(flag)
         }
     }
 }
@@ -129,6 +152,25 @@ protocol ProAccessGate: AnyObject {
     func checkAccess(to feature: ProFeature, meetingID: MeetingID?) -> Bool
     /// Read-only check for a preference turned on outside a meeting; shows the paywall when refused.
     func checkChoice(of feature: ProFeature) -> Bool
+    /// Background check of a feature already on, at launch, after a recording or on a plan change.
+    /// Never spends taste; the caller turns the feature off when it is refused (D708, D710).
+    func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool
+    /// True once per surface when the early-user grant has ended, so what it kept on is turned off
+    /// without spending taste. Ask only once the surface's own state is known (D710).
+    func takeEarlyUserGrantEnd(for surface: ProLeftOnSurface) -> Bool
+}
+
+/// The features left on in the background that the early-user grant's end turns off.
+enum ProLeftOnSurface: String, Sendable {
+    case vaultSync
+    case mcpLiveWindow
+    case iCloudSync
+}
+
+/// The two one-time early-user notices: Pro is included until the cutoff, and it has ended.
+enum EarlyUserNotice: Equatable, Sendable {
+    case included
+    case ended
 }
 
 /// The Early Adopter price ends on a date, so a build installed today must not keep advertising it.
@@ -163,15 +205,15 @@ final class ProEntitlementModel: ProAccessGate {
     private let earlyUserRecord: EarlyUserGrantRecord
 
     private(set) var status: ProPlanStatus {
-        didSet {
-            if Self.planChanged(from: oldValue, to: status) { planChangePending = true }
-            presentEarlyUserNoticeIfDue()
-        }
+        didSet { presentEarlyUserNoticeIfDue() }
     }
     /// A change any path noticed, such as an access check after the grant ended, runs `onPlanChanged` once.
     @ObservationIgnored private var planChangePending = false
     private let now: @Sendable () -> Date
+    /// Until the cutoff a licensed early user keeps Pro access while the license needs attention.
+    private(set) var hasEarlyUserFloor = false
     private(set) var earlyUserNoticeHostID: UUID?
+    private(set) var earlyUserNotice: EarlyUserNotice?
     /// Once on screen the notice stays until dismissed, and other launch notices wait for it.
     private(set) var earlyUserNoticeIsOnScreen = false
     @ObservationIgnored private var earlyUserNoticeHosts: [UUID] = []
@@ -193,9 +235,11 @@ final class ProEntitlementModel: ProAccessGate {
         self.earlyUserRecord = earlyUserRecord ?? EarlyUserGrantRecord(defaults: nil)
         self.now = now
         self.status = service.currentStatus()
+        self.hasEarlyUserFloor = service.earlyUserGrantIsActive
     }
 
-    var isPro: Bool { status.isPro }
+    /// Pro access: the plan's, or the early-user floor under a license that needs attention.
+    var isPro: Bool { status.isPro || hasEarlyUserFloor }
 
     var planSummaryText: String {
         switch status {
@@ -232,6 +276,15 @@ final class ProEntitlementModel: ProAccessGate {
             }
             try? await Task.sleep(for: wait)
         }
+    }
+
+    /// Reads the plan; a change from what features were allowed under, by any path, is checked once.
+    private func refreshStatus() {
+        let before = status
+        let wasPro = isPro
+        status = service.currentStatus()
+        hasEarlyUserFloor = service.earlyUserGrantIsActive
+        if Self.planChanged(from: before, to: status) || (wasPro && !isPro) { planChangePending = true }
     }
 
     /// The early-user line Settings and the one-time notice share; nil without the grant.
@@ -274,15 +327,46 @@ final class ProEntitlementModel: ProAccessGate {
 
     /// Recorded only when dismissed, so a quit while it is up shows it again.
     func dismissEarlyUserNotice() {
-        earlyUserRecord.markNoticeShown()
+        if let earlyUserNotice { earlyUserRecord.markNoticeShown(earlyUserNotice) }
         earlyUserNoticeHostID = nil
+        earlyUserNotice = nil
         earlyUserNoticeIsOnScreen = false
+        presentEarlyUserNoticeIfDue()
     }
 
     private func presentEarlyUserNoticeIfDue() {
-        guard earlyUserNoticeHostID == nil, case .earlyUserGrant = status,
-              !earlyUserRecord.noticeShown, let host = earlyUserNoticeHosts.first else { return }
+        guard earlyUserNoticeHostID == nil, let due = dueEarlyUserNotice,
+              !earlyUserRecord.noticeShown(due), let host = earlyUserNoticeHosts.first else { return }
+        earlyUserNotice = due
         earlyUserNoticeHostID = host
+    }
+
+    private var dueEarlyUserNotice: EarlyUserNotice? {
+        if case .earlyUserGrant = status { return .included }
+        guard status != .unread, !status.isPro, service.earlyUserGrantEnded else { return nil }
+        return .ended
+    }
+
+    /// The notice's first line, for the notice currently claimed.
+    var earlyUserNoticeTitle: String {
+        switch earlyUserNotice {
+        case .ended:
+            L10n.format(
+                "Early-user Pro ended on %@.",
+                Self.lastDayText(before: ProEntitlementPolicy.earlyAdopterEnds, locale: AppLanguage.current.locale))
+        case .included, nil:
+            earlyUserGrantText ?? ""
+        }
+    }
+
+    var earlyUserNoticeDetail: String {
+        switch earlyUserNotice {
+        case .ended:
+            L10n.text(
+                "Vault sync, iCloud sync and the MCP live window are off. Turning one back on uses your Pro taste.")
+        case .included, nil:
+            L10n.text("After that, Pro needs a license.")
+        }
     }
 
     /// Last day a new version is covered; versions released by then keep Pro after it.
@@ -315,9 +399,20 @@ final class ProEntitlementModel: ProAccessGate {
         checkChoice(of: feature, host: .mainWindow)
     }
 
+    func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool {
+        checkChoice(of: feature, host: .mainWindow)
+    }
+
+    func takeEarlyUserGrantEnd(for surface: ProLeftOnSurface) -> Bool {
+        refreshStatus()
+        guard status != .unread, service.earlyUserGrantEnded else { return false }
+        // A licensed early user keeps what Pro covers; the surface is still settled once.
+        return earlyUserRecord.takeGrantEnd(for: surface) && !isPro
+    }
+
     func checkChoice(of feature: ProFeature, host: PaywallHost) -> Bool {
         let decision = service.accessDecision(for: feature)
-        status = service.currentStatus()
+        refreshStatus()
         runPendingPlanChangeLater()
         guard decision.isAllowed else {
             openPaywall(for: feature, host: host)
@@ -335,7 +430,7 @@ final class ProEntitlementModel: ProAccessGate {
         host: PaywallHost = .mainWindow
     ) -> Bool {
         let decision = service.consumeAccessIfNeeded(for: feature, meetingID: meetingID)
-        status = service.currentStatus()
+        refreshStatus()
         runPendingPlanChangeLater()
         switch decision {
         case .allowedPro, .allowedTaste:
@@ -370,7 +465,7 @@ final class ProEntitlementModel: ProAccessGate {
 
         do {
             _ = try await service.activate(licenseKey: licenseKey)
-            status = service.currentStatus()
+            refreshStatus()
             infoMessage = L10n.text("Portavoz Pro activated on this Mac.")
             return true
         } catch let error as LicenseAuthorityError {
@@ -408,7 +503,7 @@ final class ProEntitlementModel: ProAccessGate {
         isBusy = true
         defer {
             isBusy = false
-            status = service.currentStatus()
+            refreshStatus()
         }
 
         let outcome: LicenseValidationOutcome?
@@ -440,7 +535,7 @@ final class ProEntitlementModel: ProAccessGate {
         infoMessage = nil
         defer {
             isBusy = false
-            status = service.currentStatus()
+            refreshStatus()
         }
 
         let outcome: LicenseDeactivationOutcome
@@ -453,7 +548,7 @@ final class ProEntitlementModel: ProAccessGate {
         switch outcome {
         case .deactivated, .alreadyInactive:
             infoMessage = L10n.text("This Mac was deactivated.")
-            status = service.currentStatus()
+            refreshStatus()
             planChangePending = false
             await onPlanChanged?()
             return true
@@ -534,11 +629,18 @@ extension ProEntitlementModel {
             || (usesTemporaryStore && arguments.contains("-require-pro-license"))
         let releaseDate = buildReleaseDate(from: info)
         let earlyUserRecord = EarlyUserGrantRecord(defaults: usesTemporaryStore ? nil : defaults)
+        let endedSeed = usesTemporaryStore && arguments.contains(EarlyUserGrantRecord.endedSeedArgument)
+        let clock: @Sendable () -> Date
+        if endedSeed {
+            clock = { max(now(), ProEntitlementPolicy.earlyAdopterEnds) }
+        } else {
+            clock = now
+        }
         // Only a licensed build decides, so a source build never records an answer for a later release.
         let isEarlyUser: Bool = if !requiresLicense {
             false
         } else if usesTemporaryStore {
-            arguments.contains(EarlyUserGrantRecord.seedArgument)
+            endedSeed || arguments.contains(EarlyUserGrantRecord.seedArgument)
         } else {
             earlyUserRecord.resolve(libraryCreatedAt: libraryCreatedAt, buildReleaseDate: releaseDate)
         }
@@ -551,7 +653,7 @@ extension ProEntitlementModel {
             tasteStore: usesTemporaryStore
                 ? InMemoryProTasteStore() : UserDefaultsProTasteStore(defaults: defaults),
             instanceLabelProvider: { labelStore.currentLabel() },
-            now: now,
+            now: clock,
             requiresLicense: requiresLicense,
             buildReleaseDate: releaseDate,
             isEarlyUser: isEarlyUser)
@@ -559,7 +661,7 @@ extension ProEntitlementModel {
             service: service,
             checkoutURL: PolarLicenseConfiguration.resolvedCheckoutURL(from: info),
             earlyUserRecord: earlyUserRecord,
-            now: now)
+            now: clock)
     }
 
     static let buildReleaseDateKey = "PortavozBuildReleaseDate"
