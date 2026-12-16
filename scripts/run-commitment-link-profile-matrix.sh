@@ -62,9 +62,9 @@ done
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-python3 scripts/commitment_link_quality.py validate-private \
+node scripts/commitment_link_quality.mjs validate-private \
   --fixture "$private_fixture" >/dev/null
-python3 scripts/commitment_link_quality.py validate-profile-matrix-destination \
+node scripts/commitment_link_quality.mjs validate-profile-matrix-destination \
   --output "$output" >/dev/null
 
 if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
@@ -119,10 +119,10 @@ cli="$bin_path/portavoz-cli"
   --build "$build" \
   --commit "$commit" \
   --asset-download never
-python3 scripts/commitment_link_quality.py validate-similarity \
+node scripts/commitment_link_quality.mjs validate-similarity \
   --fixture "$public_fixture" \
   --observations "$public_observations" >/dev/null
-python3 scripts/commitment_link_quality.py replay-similarity \
+node scripts/commitment_link_quality.mjs replay-similarity \
   --fixture "$public_fixture" \
   --observations "$public_observations" \
   --output "$public_replay" >/dev/null
@@ -133,15 +133,15 @@ python3 scripts/commitment_link_quality.py replay-similarity \
   --build "$build" \
   --commit "$commit" \
   --asset-download never
-python3 scripts/commitment_link_quality.py validate-private-similarity \
+node scripts/commitment_link_quality.mjs validate-private-similarity \
   --fixture "$private_fixture" \
   --observations "$private_observations" >/dev/null
-python3 scripts/commitment_link_quality.py replay-private-similarity \
+node scripts/commitment_link_quality.mjs replay-private-similarity \
   --fixture "$private_fixture" \
   --observations "$private_observations" \
   --output "$private_replay" >/dev/null
 
-python3 scripts/commitment_link_quality.py compare-profile-matrix \
+node scripts/commitment_link_quality.mjs compare-profile-matrix \
   --public-fixture "$public_fixture" \
   --public-observations "$public_observations" \
   --public-replay "$public_replay" \
@@ -151,7 +151,7 @@ python3 scripts/commitment_link_quality.py compare-profile-matrix \
   --expected-build "$build" \
   --expected-commit "$commit" \
   --output "$matrix" >/dev/null
-python3 scripts/commitment_link_quality.py validate-profile-matrix \
+node scripts/commitment_link_quality.mjs validate-profile-matrix \
   --public-fixture "$public_fixture" \
   --public-observations "$public_observations" \
   --public-replay "$public_replay" \

@@ -24898,3 +24898,28 @@ receipts as well as binary git worktree state digests.
 eliminates Python from the semantic-scale shell runners while preserving
 byte-for-byte receipt validation and fail-closed privacy/comparability
 contracts.
+
+## D714 — Migrate commitment-link quality and policy-review harnesses to Node.js (Wave 4d) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695–D713),
+the commitment-link evaluation and calibration-review pair
+(`scripts/commitment_link_quality.py`, `scripts/commitment_link_policy_review.py`)
+remained on Python along with 15 `Makefile` targets and
+`scripts/run-commitment-link-profile-matrix.sh`.
+
+**Decision:** introduce the shared zero-dependency Node.js publication module
+`scripts/private_research_baseline.mjs` (retaining
+`scripts/private_research_baseline.py` temporarily until the exact-path wave
+retires its remaining Python callers), migrate both commitment-link harnesses
+and their test suites to Node.js ESM (`scripts/commitment_link_quality.mjs`,
+`scripts/commitment_link_quality.test.mjs`,
+`scripts/commitment_link_policy_review.mjs`,
+`scripts/commitment_link_policy_review.test.mjs`), remove Python from
+`scripts/run-commitment-link-profile-matrix.sh` and the commitment-link
+`Makefile` targets, add both suites plus the canonical public fixture check to
+`scripts/check-repository-hygiene.sh`, and retire 3 invocations from
+`scripts/check-legacy-tooling.sh` (38 → 35).
+
+**Rationale:** retires ~2,579 lines of Python harnesses and removes Python from
+the commitment-link profile-matrix workflow while establishing the shared
+`private_research_baseline.mjs` boundary for the upcoming exact-path wave.
