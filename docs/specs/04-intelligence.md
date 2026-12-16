@@ -1990,7 +1990,7 @@ runs per query, top 10, 1k/10k/50k/100k scales, three observations per scale,
 the 1.25 timing-stability rule, and supported Tahoe majors. Hardware
 tiers reuse the existing 8 GB, 16 GB, and reference-memory resource contract.
 
-`scripts/exact_path_matrix.py` accepts a JSONL observation stream and one closed
+`scripts/exact_path_matrix.mjs` accepts a JSONL observation stream and one closed
 host profile. Exact-shape validation rejects duplicate keys, unknown fields,
 non-finite or inconsistent counts/timings, wrong configuration or engine order,
 mixed hosts, and identical copied observations. Each query observation and the
@@ -2032,7 +2032,7 @@ every profile. The scorecard exposes these predicates as
 `comparability.sameSourceCommit` and `comparability.sameToolchain` rather than
 assuming that independently valid receipts are comparable.
 
-`scripts/exact_path_cross_host.py` consumes JSONL receipts and emits one
+`scripts/exact_path_cross_host.mjs` consumes JSONL receipts and emits one
 aggregate-only `exact-path-shadow-cross-host-scorecard` to stdout. Missing
 profiles or OS majors, source/toolchain mismatch, or a valid blocked receipt
 remain visible in a blocked scorecard; malformed, duplicate, repeated-profile,
@@ -2047,7 +2047,7 @@ candidate, or alter product wiring.
 
 `docs/evidence/exact-path-baseline-admission.json` defines the distinct durable
 `explicit-scorecard-digest-and-source-v1` review boundary.
-`exact_path_baseline.py` accepts only one canonical D216 stdout
+`exact_path_baseline.mjs` accepts only one canonical D216 stdout
 scorecard whose outcome is `pass` and whose complete three-receipt input
 recomputes byte-for-byte under the active host and cross-host contracts. The
 maintainer must provide the lowercase SHA-256 of that exact scorecard file and

@@ -511,7 +511,7 @@ commitment-link-policy-review:
 ## Validate the exact-shaped, content-free host receipt boundary without
 ## running the expensive Release scale harness.
 test-exact-path-matrix:
-	python3 -m unittest Tests.Tooling.test_exact_path_matrix
+	node --test scripts/exact_path_matrix.test.mjs
 
 ## Collect three clean Release observations at every canonical exact-path
 ## scale and emit one aggregate host receipt to stdout.
@@ -530,7 +530,7 @@ exact-path-mutation-matrix:
 ## Validate the threshold-free mutation host-receipt contract with synthetic
 ## observations.
 test-exact-path-mutation-host:
-	python3 -m unittest Tests.Tooling.test_exact_path_mutation_matrix
+	node --test scripts/exact_path_mutation_matrix.test.mjs
 
 ## Collect three clean mutation observations per canonical scale and emit one
 ## content-free receipt for explicit human review.
@@ -541,7 +541,7 @@ exact-path-mutation-host:
 ## Validate the threshold-free cross-host mutation review with synthetic
 ## aggregate receipts.
 test-exact-path-mutation-cross-host:
-	python3 -m unittest Tests.Tooling.test_exact_path_mutation_cross_host
+	node --test scripts/exact_path_mutation_cross_host.test.mjs
 
 ## Compare one mutation receipt per required host profile without retaining a
 ## baseline, deriving timing ratios, or selecting an engine.
@@ -549,13 +549,13 @@ PORTAVOZ_EXACT_PATH_MUTATION_RECEIPTS ?=
 exact-path-mutation-cross-host:
 	@test -n "$(PORTAVOZ_EXACT_PATH_MUTATION_RECEIPTS)" || \
 		(echo "PORTAVOZ_EXACT_PATH_MUTATION_RECEIPTS is required" >&2; exit 64)
-	python3 scripts/exact_path_mutation_cross_host.py \
+	node scripts/exact_path_mutation_cross_host.mjs \
 		--input "$(PORTAVOZ_EXACT_PATH_MUTATION_RECEIPTS)"
 
 ## Validate private mutation-baseline admission with synthetic aggregate-only
 ## evidence. This never runs the expensive Release benchmark.
 test-exact-path-mutation-baseline:
-	python3 -m unittest Tests.Tooling.test_exact_path_mutation_baseline
+	node --test scripts/exact_path_mutation_baseline.test.mjs
 
 ## Retain one explicitly reviewed mutation scorecard and its three validated
 ## aggregate receipts. Review acknowledgement is intentionally required rather
@@ -578,7 +578,7 @@ exact-path-mutation-baseline:
 		(echo "PORTAVOZ_EXACT_PATH_MUTATION_ACCEPTED_SOURCE_COMMIT is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_EXACT_PATH_MUTATION_REVIEW_ACKNOWLEDGEMENT)" || \
 		(echo "PORTAVOZ_EXACT_PATH_MUTATION_REVIEW_ACKNOWLEDGEMENT is required" >&2; exit 64)
-	python3 scripts/exact_path_mutation_baseline.py \
+	node scripts/exact_path_mutation_baseline.mjs \
 		--receipts "$(PORTAVOZ_EXACT_PATH_MUTATION_RECEIPTS)" \
 		--scorecard "$(PORTAVOZ_EXACT_PATH_MUTATION_SCORECARD)" \
 		--output "$(PORTAVOZ_EXACT_PATH_MUTATION_BASELINE_OUTPUT)" \
@@ -588,7 +588,7 @@ exact-path-mutation-baseline:
 
 ## Validate the cross-host scorecard boundary with synthetic host receipts.
 test-exact-path-cross-host:
-	python3 -m unittest Tests.Tooling.test_exact_path_cross_host
+	node --test scripts/exact_path_cross_host.test.mjs
 
 ## Compare accepted host receipts without retaining a baseline or selecting an
 ## engine. The input is JSONL with one receipt per measured host profile.
@@ -596,13 +596,13 @@ PORTAVOZ_EXACT_PATH_RECEIPTS ?=
 exact-path-cross-host:
 	@test -n "$(PORTAVOZ_EXACT_PATH_RECEIPTS)" || \
 		(echo "PORTAVOZ_EXACT_PATH_RECEIPTS is required" >&2; exit 64)
-	python3 scripts/exact_path_cross_host.py \
+	node scripts/exact_path_cross_host.mjs \
 		--input "$(PORTAVOZ_EXACT_PATH_RECEIPTS)"
 
 ## Validate the explicit private research-baseline admission boundary with
 ## synthetic aggregate-only evidence.
 test-exact-path-baseline:
-	python3 -m unittest Tests.Tooling.test_exact_path_baseline
+	node --test scripts/exact_path_baseline.test.mjs
 
 ## Retain one reviewed passing scorecard and its validated aggregate receipts.
 ## The digest must be the lowercase `shasum -a 256` value of the canonical
@@ -622,7 +622,7 @@ exact-path-baseline:
 		(echo "PORTAVOZ_EXACT_PATH_ACCEPTED_SCORECARD_SHA256 is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_EXACT_PATH_ACCEPTED_SOURCE_COMMIT)" || \
 		(echo "PORTAVOZ_EXACT_PATH_ACCEPTED_SOURCE_COMMIT is required" >&2; exit 64)
-	python3 scripts/exact_path_baseline.py \
+	node scripts/exact_path_baseline.mjs \
 		--receipts "$(PORTAVOZ_EXACT_PATH_RECEIPTS)" \
 		--scorecard "$(PORTAVOZ_EXACT_PATH_SCORECARD)" \
 		--output "$(PORTAVOZ_EXACT_PATH_BASELINE_OUTPUT)" \
