@@ -1223,7 +1223,7 @@ extension ArchitectureDependencyTests {
         let semanticControlRunner = try Self.contents(
             of: "scripts/run-semantic-control-baseline.sh")
         let semanticManifest = try Self.contents(
-            of: "scripts/semantic_scale_manifest.py")
+            of: "scripts/semantic_scale_manifest.mjs")
         let semanticControl = try Self.contents(
             of: "docs/evidence/semantic-scale-current-control-20260813.json")
         let semanticThreeVariant = try Self.contents(
@@ -1298,19 +1298,19 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(semanticRunner.contains(
             "unable to allocate semantic scale workspace"))
         XCTAssertFalse(semanticRunner.contains("/private/tmp"))
-        XCTAssertTrue(semanticManifest.contains(#"MANIFEST_KIND = "semantic-scale-run-manifest""#))
+        XCTAssertTrue(semanticManifest.contains("MANIFEST_KIND = 'semantic-scale-run-manifest'"))
         XCTAssertTrue(semanticManifest.contains("identitySHA256"))
         XCTAssertTrue(semanticManifest.contains("retentionEligible"))
         XCTAssertTrue(semanticManifest.contains("legacy-schema-lacks-comparability-identity"))
         XCTAssertTrue(semanticManifest.contains("usedByMeasuredVectors"))
         XCTAssertTrue(semanticManifest.contains(
-            #"CONTROL_BASELINE_KIND = "semantic-scale-control-baseline""#))
+            "CONTROL_BASELINE_KIND = 'semantic-scale-control-baseline'"))
         XCTAssertTrue(semanticManifest.contains(
-            #"CROSS_HOST_MATRIX_KIND = "semantic-scale-cross-host-matrix""#))
+            "CROSS_HOST_MATRIX_KIND = 'semantic-scale-cross-host-matrix'"))
         XCTAssertTrue(semanticManifest.contains(
-            #""evaluatedStage": "measuredQueries""#))
+            "evaluatedStage: 'measuredQueries'"))
         XCTAssertTrue(semanticManifest.contains(
-            #""diagnosticStages": ["storeOpen", "corpusSeed", "warmupQueries"]"#))
+            "diagnosticStages: ['storeOpen', 'corpusSeed', 'warmupQueries']"))
         XCTAssertTrue(semanticRunner.contains(
             #"PORTAVOZ_SEMANTIC_SCALE_VARIANTS"#))
         XCTAssertTrue(semanticControlRunner.contains(
@@ -1320,7 +1320,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(semanticControlRunner.contains(
             #"PORTAVOZ_SEMANTIC_SCALE_VARIANTS=3"#))
         XCTAssertTrue(semanticControlRunner.contains(
-            #"module.validate_control_baseline"#))
+            #"module.validateControlBaseline"#))
         XCTAssertTrue(semanticControlRunner.contains(
             #"PORTAVOZ_SEMANTIC_SOURCE_ROOT="$ROOT""#))
         XCTAssertTrue(semanticControlRunner.contains(

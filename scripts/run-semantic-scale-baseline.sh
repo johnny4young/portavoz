@@ -7,7 +7,7 @@ if ! ROOT="$(cd "$SOURCE_ROOT" 2>/dev/null && pwd)"; then
     echo "error: PORTAVOZ_SEMANTIC_SOURCE_ROOT must be a readable directory" >&2
     exit 64
 fi
-MANIFEST_TOOL="$TOOL_ROOT/scripts/semantic_scale_manifest.py"
+MANIFEST_TOOL="$TOOL_ROOT/scripts/semantic_scale_manifest.mjs"
 OUTPUT="${1:-}"
 SIZES="${PORTAVOZ_SEMANTIC_SCALE_SIZES:-1000,10000,50000,100000}"
 RUNS="${PORTAVOZ_SEMANTIC_SCALE_RUNS:-20}"
@@ -51,14 +51,14 @@ if ! PARTS="$(mktemp -d "$TEMP_ROOT/portavoz-semantic-scale.XXXXXX")"; then
 fi
 trap 'rm -rf "$PARTS"' EXIT
 
-python3 "$MANIFEST_TOOL" source \
+node "$MANIFEST_TOOL" source \
     --root "$ROOT" \
     --output "$PARTS/source.snapshot"
 # shellcheck source=scripts/perf-binary.sh
 source "$TOOL_ROOT/scripts/perf-binary.sh"
 portavoz_prepare_perf_binary "$ROOT"
 
-python3 "$MANIFEST_TOOL" snapshot \
+node "$MANIFEST_TOOL" snapshot \
     --root "$ROOT" \
     --binary "$PORTAVOZ_PERF_BINARY" \
     --build-wall-ms "$PORTAVOZ_PERF_BUILD_WALL_MS" \
@@ -74,7 +74,7 @@ for raw_size in "${checkpoints[@]}"; do
         --output "$PARTS/$size.json"
 done
 
-python3 "$MANIFEST_TOOL" assemble \
+node "$MANIFEST_TOOL" assemble \
     --root "$ROOT" \
     --binary "$PORTAVOZ_PERF_BINARY" \
     --snapshot "$PARTS/run.snapshot" \

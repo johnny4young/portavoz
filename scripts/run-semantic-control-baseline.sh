@@ -11,7 +11,7 @@ if ! ROOT="$(cd "$SOURCE_ROOT" 2>/dev/null && pwd)"; then
     exit 64
 fi
 RUNNER="$TOOL_ROOT/scripts/run-semantic-scale-baseline.sh"
-MANIFEST_TOOL="$TOOL_ROOT/scripts/semantic_scale_manifest.py"
+MANIFEST_TOOL="$TOOL_ROOT/scripts/semantic_scale_manifest.mjs"
 TEMP_ROOT_CANDIDATE="${TMPDIR:-/tmp}"
 if ! TEMP_ROOT="$(cd "$TEMP_ROOT_CANDIDATE" 2>/dev/null && pwd)" ||
     [[ ! -w "$TEMP_ROOT" ]]; then
@@ -21,14 +21,14 @@ fi
 CANONICAL_OUTPUT="${1:-$TEMP_ROOT/portavoz-semantic-current-control.json}"
 DIAGNOSTIC_OUTPUT="${2:-$TEMP_ROOT/portavoz-semantic-three-variant.json}"
 
-python3 - "$CANONICAL_OUTPUT" "$DIAGNOSTIC_OUTPUT" <<'PY'
-import sys
-from pathlib import Path
+node --input-type=module -e '
+import {resolve} from "node:path";
 
-if Path(sys.argv[1]).resolve() == Path(sys.argv[2]).resolve():
-    print("error: semantic control outputs must be different paths", file=sys.stderr)
-    raise SystemExit(64)
-PY
+if (resolve(process.argv[1]) === resolve(process.argv[2])) {
+  console.error("error: semantic control outputs must be different paths");
+  process.exit(64);
+}
+' "$CANONICAL_OUTPUT" "$DIAGNOSTIC_OUTPUT"
 
 if ! PARTS="$(mktemp -d "$TEMP_ROOT/portavoz-semantic-control.XXXXXX")"; then
     echo "error: unable to allocate semantic control workspace" >&2
@@ -37,19 +37,18 @@ fi
 trap 'rm -rf "$PARTS"' EXIT
 
 cd "$ROOT"
-python3 "$MANIFEST_TOOL" source \
+node "$MANIFEST_TOOL" source \
     --root "$ROOT" \
     --output "$PARTS/source-before.json"
-python3 - "$PARTS/source-before.json" <<'PY'
-import json
-import sys
-from pathlib import Path
+node --input-type=module -e '
+import {readFileSync} from "node:fs";
 
-source = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-if not source.get("worktreeClean"):
-    print("error: repeated semantic control requires a clean worktree", file=sys.stderr)
-    raise SystemExit(64)
-PY
+const source = JSON.parse(readFileSync(process.argv[1], "utf8"));
+if (!source.worktreeClean) {
+  console.error("error: repeated semantic control requires a clean worktree");
+  process.exit(64);
+}
+' "$PARTS/source-before.json"
 
 for observation in 1 2 3; do
     PORTAVOZ_SEMANTIC_SCALE_SIZES=1000,10000,50000,100000 \
@@ -64,14 +63,14 @@ for observation in 1 2 3; do
         "$RUNNER" "$PARTS/three-variant-$observation.json"
 done
 
-python3 "$MANIFEST_TOOL" baseline \
+node "$MANIFEST_TOOL" baseline \
     "$PARTS"/canonical-{1,2,3}.json \
     --output "$PARTS/canonical-aggregate.json"
-python3 "$MANIFEST_TOOL" baseline \
+node "$MANIFEST_TOOL" baseline \
     "$PARTS"/three-variant-{1,2,3}.json \
     --output "$PARTS/three-variant-aggregate.json"
 
-python3 "$MANIFEST_TOOL" source \
+node "$MANIFEST_TOOL" source \
     --root "$ROOT" \
     --output "$PARTS/source-after.json"
 if ! cmp -s "$PARTS/source-before.json" "$PARTS/source-after.json"; then
@@ -82,30 +81,24 @@ fi
 # Validate both receipts before publishing either one. The helper's atomic
 # owner-only writer keeps a failed or interrupted publication from truncating
 # an existing receipt.
-python3 - \
+node --input-type=module -e '
+import {pathToFileURL} from "node:url";
+
+const [toolPath, src0, dst0, src1, dst1] = process.argv.slice(1);
+const module = await import(pathToFileURL(toolPath).href);
+const pairs = [[src0, dst0], [src1, dst1]];
+const validated = pairs.map(([source, destination], index) => {
+  const document = module.readJson(source, "control receipt " + index);
+  module.validateControlBaseline(document, "control receipt " + index);
+  return [destination, document];
+});
+for (const [destination, document] of validated) {
+  module.writeJson(destination, document);
+}
+' \
     "$MANIFEST_TOOL" \
     "$PARTS/canonical-aggregate.json" "$CANONICAL_OUTPUT" \
-    "$PARTS/three-variant-aggregate.json" "$DIAGNOSTIC_OUTPUT" <<'PY'
-import importlib.util
-import sys
-from pathlib import Path
-
-tool_path = Path(sys.argv[1])
-spec = importlib.util.spec_from_file_location("semantic_scale_manifest", tool_path)
-module = importlib.util.module_from_spec(spec)
-assert spec.loader is not None
-sys.modules[spec.name] = module
-spec.loader.exec_module(module)
-
-pairs = ((Path(sys.argv[2]), Path(sys.argv[3])), (Path(sys.argv[4]), Path(sys.argv[5])))
-validated = []
-for index, (source, destination) in enumerate(pairs):
-    document = module.read_json(source, f"control receipt {index}")
-    module.validate_control_baseline(document, f"control receipt {index}")
-    validated.append((destination, document))
-for destination, document in validated:
-    module.write_json(destination, document)
-PY
+    "$PARTS/three-variant-aggregate.json" "$DIAGNOSTIC_OUTPUT"
 
 echo "Semantic current-control receipt verified: $CANONICAL_OUTPUT"
 echo "Semantic three-variant diagnostic verified: $DIAGNOSTIC_OUTPUT"

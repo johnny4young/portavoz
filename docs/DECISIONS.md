@@ -24866,3 +24866,35 @@ A Free user who turned vault sync on with the taste keeps it syncing until acces
 is refused, without spending more. Someone who installed a licensed build
 first, then a later one, never qualifies, even after a reinstall that keeps
 their preferences.
+
+## D713 — Migrate field-evidence packager and semantic-scale harness to Node.js (Wave 4c) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695, D696,
+D700, D702, D705, D707, D709, D710, D711), two self-contained offline harnesses
+remained on Python along with Python invocations in both semantic-scale shell
+runners: `scripts/collect-field-evidence.py` and
+`scripts/semantic_scale_manifest.py`.
+
+**Decision:** migrate both harnesses and their test suites to zero-dependency
+Node.js ESM (`scripts/collect-field-evidence.mjs` with
+`scripts/collect_field_evidence.test.mjs` and
+`scripts/semantic_scale_manifest.mjs` with
+`scripts/semantic_scale_manifest.test.mjs`), switch
+`scripts/run-semantic-scale-baseline.sh` and
+`scripts/run-semantic-control-baseline.sh` completely to Node.js, update
+`Tests/Tooling/validate_exported_support.py` to invoke
+`node scripts/collect-field-evidence.mjs`, wire both Node test suites into
+`scripts/check-repository-hygiene.sh`, and retire the two replaced checks from
+`scripts/check-legacy-tooling.sh` (40 → 38 invocations).
+`collect-field-evidence.mjs` parses XML `Info.plist` files natively in pure JS
+(so Linux CI runs the full suite without `plutil`) while falling back to
+`/usr/bin/plutil` for binary plists on macOS, preserves exact 64-bit integer
+bounds via `JSON.parse` reviver source tokens, and keeps the `/usr/bin/sw_vers`
+and in-process observer boundary. `semantic_scale_manifest.mjs` reproduces
+exact SHA-256 digests for all checked-in control-baseline and cross-host
+receipts as well as binary git worktree state digests.
+
+**Rationale:** removes two more large Python harnesses (~3,261 lines) and
+eliminates Python from the semantic-scale shell runners while preserving
+byte-for-byte receipt validation and fail-closed privacy/comparability
+contracts.

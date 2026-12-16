@@ -151,7 +151,6 @@ Promise.all(Array.from({length: Math.min(workers, commands.length)}, () => worke
   console.log(`Legacy tooling passed: ${commands.length} checks across ${workers} workers.`);
 });
 ' <<'COMMANDS'
-python3 -m unittest Tests.Tooling.test_collect_field_evidence
 python3 -m unittest Tests.Tooling.test_release_reliability
 python3 -m unittest Tests.Tooling.test_make_release
 python3 -m unittest Tests.Tooling.test_deployment_floor
@@ -186,7 +185,6 @@ python3 -m unittest Tests.Tooling.test_exact_path_mutation_cross_host
 python3 -m unittest Tests.Tooling.test_exact_path_mutation_baseline
 python3 -m unittest Tests.Tooling.test_exact_path_cross_host
 python3 -m unittest Tests.Tooling.test_exact_path_baseline
-python3 -m unittest Tests.Tooling.test_semantic_scale_manifest
 python3 -m unittest Tests.Tooling.test_live_assist_validation
 python3 -m unittest Tests.Tooling.test_run_swift_tests
 python3 scripts/live_assist_validation.py verify-public \
