@@ -50,6 +50,9 @@ struct BackupSection: View {
                 .accessibilityIdentifier("settings-vault-choose-folder")
                 if vaultSync.folderURL != nil {
                     Button(vaultSync.isSyncing ? "Syncing…" : "Sync now") {
+                        guard services.proEntitlement.checkChoice(
+                            of: .developerIntegrations,
+                            host: .settings) else { return }
                         Task { await vaultSync.syncNow() }
                     }
                     .disabled(vaultSync.isSyncing)

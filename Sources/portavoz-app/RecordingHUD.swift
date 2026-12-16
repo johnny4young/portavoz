@@ -187,6 +187,21 @@ struct RecordingHUDView: View {
                     fill: PVDesign.now, foreground: PVDesign.onNow, action: onStop)
             }
             VStack(alignment: .leading, spacing: 6) {
+                if controller.isDiskFull {
+                    PVStatusLabel(
+                        L10n.text("Disk full. Stop now to keep what was recorded."),
+                        status: .error)
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityIdentifier("recording-hud-disk-space")
+                } else if let minutes = controller.lowDiskSpaceMinutes {
+                    PVStatusLabel(
+                        minutes > 0
+                            ? L10n.format("Low disk space — about %d min left.", minutes)
+                            : L10n.text("Disk space is running low for recording."),
+                        status: .warning)
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityIdentifier("recording-hud-disk-space")
+                }
                 if controller.microphoneCaptureFailed {
                     Label(L10n.text("Microphone capture failed. Stop and start a new recording."),
                           systemImage: "mic.slash.fill")
@@ -203,7 +218,8 @@ struct RecordingHUDView: View {
                         .foregroundStyle(PVDesign.caution)
                         .accessibilityIdentifier("recording-hud-call-ended")
                 }
-                if controller.systemCaptureHealth != .healthy {
+                if controller.systemCaptureHealth != .healthy,
+                   controller.systemCaptureHealth != .diskFull {
                     PVStatusLabel(hudCaptureHealthMessage, status: controller.systemCaptureHealth.status)
                         .font(.caption2.weight(.semibold))
                     .accessibilityIdentifier("recording-hud-system-capture-health")

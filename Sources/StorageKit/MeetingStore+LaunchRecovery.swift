@@ -173,7 +173,7 @@ extension MeetingStore {
         let dbBytes = fileSizeBytes(at: databaseURL, manager: manager)
         let walBytes = fileSizeBytes(at: URL(fileURLWithPath: databaseURL.path + "-wal"), manager: manager)
         // Reserve room for both the backup copy and SQLite migration headroom.
-        let requiredBytes = dbBytes &* 2 &+ walBytes &+ 4 * 1024 * 1024
+        let requiredBytes = requiredBackupBytes(dbBytes: dbBytes, walBytes: walBytes)
         let availableBytes = availableSpaceProvider?(parentDir)
             ?? volumeAvailableBytes(at: parentDir)
         if let availableBytes, availableBytes < requiredBytes {
@@ -248,17 +248,26 @@ extension MeetingStore {
         return number.uint64Value
     }
 
+    private static func requiredBackupBytes(dbBytes: UInt64, walBytes: UInt64) -> UInt64 {
+        let doubled = dbBytes.multipliedReportingOverflow(by: 2)
+        let base = doubled.overflow ? UInt64.max : doubled.partialValue
+        let withWAL = base.addingReportingOverflow(walBytes)
+        let withWALClamped = withWAL.overflow ? UInt64.max : withWAL.partialValue
+        let withHeadroom = withWALClamped.addingReportingOverflow(4 * 1024 * 1024)
+        return withHeadroom.overflow ? UInt64.max : withHeadroom.partialValue
+    }
+
     private static func volumeAvailableBytes(at url: URL) -> UInt64? {
         let keys: Set<URLResourceKey> = [
             .volumeAvailableCapacityKey,
             .volumeAvailableCapacityForImportantUsageKey
         ]
         guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
-        if let regular = values.volumeAvailableCapacity, regular >= 0 {
-            return UInt64(regular)
-        }
         if let important = values.volumeAvailableCapacityForImportantUsage, important >= 0 {
             return UInt64(important)
+        }
+        if let regular = values.volumeAvailableCapacity, regular >= 0 {
+            return UInt64(regular)
         }
         return nil
     }

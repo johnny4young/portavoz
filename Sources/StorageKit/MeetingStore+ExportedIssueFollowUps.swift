@@ -186,7 +186,8 @@ private extension MeetingStore {
             LEFT JOIN person ON person.id = c.canonicalPersonID AND person.deletedAt IS NULL
             WHERE c.deletedAt IS NULL AND c.status IN ('confirmed', 'done')
               AND meeting.startedAt < ? AND (\(matchClause))
-              AND (c.status = 'confirmed' OR COALESCE(link.remoteStateCheckedAt, c.updatedAt) >= ?)
+              AND (c.status = 'confirmed'
+                   OR MAX(COALESCE(link.remoteStateCheckedAt, c.updatedAt), c.updatedAt) >= ?)
         )
         SELECT l.commitmentID, l.title, l.status, l.assigneeKind, l.ownerName,
                l.dueAt, l.sourceMeetingID, l.sourceMeetingTitle, l.provider,

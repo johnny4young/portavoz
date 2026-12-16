@@ -160,6 +160,8 @@ struct BYOKSettingsSection: View {
                 try await secrets.set(value, for: .byokAPIKey)
                 if let savedHost {
                     UserDefaults.standard.set(savedHost, forKey: BYOKSettings.apiKeyEndpointHostKey)
+                } else {
+                    UserDefaults.standard.removeObject(forKey: BYOKSettings.apiKeyEndpointHostKey)
                 }
                 key = ""
                 hasStoredKey = true

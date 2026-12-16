@@ -15,6 +15,7 @@ extension MeetingDetailCoordinator {
         detail: MeetingReviewReadModel,
         summary: MeetingReviewSummary?
     ) {
+        guard sceneActions.checkProAccess(.automaticRecipes) else { return }
         CustomRecipeStore.upsert(recipe)
         regenerate(
             language: summaryLanguage(
@@ -73,7 +74,10 @@ extension MeetingDetailCoordinator {
                     summary: summary)
             },
             regenerateDetail: { regenerate(level: $0, detail: detail, summary: summary) },
-            createStructure: { flow.sheet = .newStructure },
+            createStructure: {
+                guard sceneActions.checkProChoice(.automaticRecipes) else { return }
+                flow.sheet = .newStructure
+            },
             dismissRecipeSuggestion: model.dismissSuggestedRecipe,
             dismissThinSuggestion: {
                 model.dismissThinSummarySuggestion(version: summary.version)
@@ -221,6 +225,12 @@ extension MeetingDetailCoordinator {
         summaryDetail: SummaryDetail? = nil
     ) {
         guard !flow.isRegenerating else { return }
+        guard let activeRecipe = RegenerationRecipe.resolve(
+            chosen: recipe,
+            current: summary.flatMap { CustomRecipeStore.byID($0.draft.recipeID) },
+            checkAccess: sceneActions.checkProAccess,
+            admitsQuietly: sceneActions.admitsProQuietly)
+        else { return }
         model.dismissSuggestedRecipe()
         let material: MeetingTranscriptGenerationMaterial
         if let segments {
@@ -236,9 +246,6 @@ extension MeetingDetailCoordinator {
         }
         let sourceSpeakers = speakers ?? detail.speakers
         flow.isRegenerating = true
-        let activeRecipe = recipe
-            ?? summary.flatMap { CustomRecipeStore.byID($0.draft.recipeID) }
-            ?? .general
         let level = summaryDetail ?? SummaryDetailPreference.current()
         Task {
             defer { flow.isRegenerating = false }
@@ -326,7 +333,7 @@ extension MeetingDetailCoordinator {
                 regenerate(
                     language: summaryLanguage(
                         summary?.draft.language,
-                        spokenLanguage: detail.meeting.language),
+                        spokenLanguage: draft.language ?? detail.meeting.language),
                     detail: detail,
                     summary: summary,
                     segments: draft.segments,
@@ -497,5 +504,25 @@ extension MeetingDetailCoordinator {
             flow.notesNotice = L10n.text(
                 "Enhancing didn't work this time. Try again in a moment.")
         }
+    }
+}
+
+/// The recipe a regeneration runs with. A recipe the user picks asks for Pro and may
+/// show the paywall; a regeneration they did not ask for (after Refine, a new level or
+/// language) keeps a custom recipe only when Pro admits it quietly, else uses `.general`.
+enum RegenerationRecipe {
+    static func resolve(
+        chosen: Recipe?,
+        current: Recipe?,
+        checkAccess: (ProFeature) -> Bool,
+        admitsQuietly: (ProFeature) -> Bool
+    ) -> Recipe? {
+        if let chosen {
+            guard chosen.id == Recipe.general.id || checkAccess(.automaticRecipes) else { return nil }
+            return chosen
+        }
+        guard let current else { return .general }
+        guard Recipe.isCustom(current.id) else { return current }
+        return admitsQuietly(.automaticRecipes) ? current : .general
     }
 }

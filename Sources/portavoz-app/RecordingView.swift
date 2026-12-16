@@ -423,6 +423,16 @@ extension RecordingView {
         if let micHealth = microphoneCaptureHealthNotice { list.append(micHealth) }
         if let callEnded = callEndedNotice { list.append(callEnded) }
         if let health = systemCaptureHealthNotice { list.append(health) }
+        if let message = Self.proFeaturesTurnedOffMessage(controller.proFeaturesTurnedOffAtStart) {
+            list.append(RecordingNotice(
+                id: "recording-pro-turned-off",
+                severity: .info,
+                message: message,
+                symbol: "star.circle",
+                actions: [dismissAction("recording-pro-turned-off-dismiss") {
+                    controller.dismissProFeaturesTurnedOffNotice()
+                }]))
+        }
         if controller.liveTranscriptState == .failed {
             list.append(RecordingNotice(
                 id: "recording-transcript-deferred",
@@ -490,6 +500,19 @@ extension RecordingView {
                     prominent: false) { appTapNoteDismissed = true }]))
         }
         return list
+    }
+
+    static func proFeaturesTurnedOffMessage(_ features: [ProFeature]) -> String? {
+        switch (features.contains(.liveApuntador), features.contains(.liveTranslation)) {
+        case (true, true):
+            L10n.text("Apuntador and live translation were turned off: they need Portavoz Pro.")
+        case (true, false):
+            L10n.text("Apuntador was turned off: it needs Portavoz Pro.")
+        case (false, true):
+            L10n.text("Live translation was turned off: it needs Portavoz Pro.")
+        case (false, false):
+            nil
+        }
     }
 
     /// Both sides went quiet after the call was heard. Speech dismisses it on

@@ -107,5 +107,9 @@ final class MCPServerTests: XCTestCase {
 
         let garbage = await send("{not json")
         XCTAssertEqual(((garbage?["error"] as? [String: Any])?["code"] as? Int), -32700)
+
+        let badArgs = await send(
+            #"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"echo","arguments":["not-an-object"]}}"#)
+        XCTAssertEqual(((badArgs?["error"] as? [String: Any])?["code"] as? Int), -32602)
     }
 }

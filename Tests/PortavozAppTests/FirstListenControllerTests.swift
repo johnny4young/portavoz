@@ -193,6 +193,24 @@ final class FirstListenControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testDeniedMicrophonePermissionFailsWithoutStartingCapture() async {
+        let capture = ControlledFirstListenCapture()
+        let controller = FirstListenController(
+            captureFactory: { await capture.session() },
+            captionFactory: { _ in nil },
+            microphoneAuthorization: { false })
+
+        controller.start()
+        let expected = FirstListenController.Phase.failed(
+            FirstListenError.microphonePermissionDenied.localizedDescription)
+        let failed = await waitForPhase(expected, in: controller)
+        XCTAssertTrue(failed)
+        let sessions = await capture.sessionCount
+        XCTAssertEqual(sessions, 0)
+        XCTAssertTrue(controller.capturedSamples.isEmpty)
+    }
+
+    @MainActor
     private func waitForPhase(
         _ expected: FirstListenController.Phase,
         in controller: FirstListenController

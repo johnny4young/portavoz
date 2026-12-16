@@ -148,6 +148,16 @@ final class CLIExitStatusTests: XCTestCase {
             XCTAssertEqual(run.stdout, "", "\(arguments)")
             XCTAssertFalse(run.stderr.isEmpty, "\(arguments)")
         }
+
+        let untouchedDB = directory.appendingPathComponent("should-not-be-created.sqlite").path
+        let saveRun = await capture {
+            await PortavozCLI.dispatch(
+                arguments: ["summarize", "--file", missing, "--save", "--db", untouchedDB])
+        }
+        XCTAssertEqual(saveRun.status, 65)
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: untouchedDB),
+            "summarize --save must validate input before creating a database")
     }
 
     func testMissingEmbeddingAssetsExitSixtyNine() async throws {

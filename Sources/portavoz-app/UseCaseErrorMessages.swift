@@ -45,6 +45,10 @@ enum UseCaseErrorMessages {
 
     private static func describeOtherUseCase(_ error: any Error) -> String {
         switch error {
+        case LocalVoiceCaptureError.microphonePermissionDenied:
+            L10n.text(
+                // swiftlint:disable:next line_length
+                "Microphone access is off. Allow Portavoz in System Settings › Privacy & Security › Microphone, then try again.")
         case ManageLocalVoiceIdentityError.unsupportedEnrollmentSource:
             L10n.text("This voice enrollment source is unavailable.")
         case ManageLocalVoiceIdentityError.invalidCaptureDuration:

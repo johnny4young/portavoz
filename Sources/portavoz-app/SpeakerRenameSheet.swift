@@ -94,7 +94,7 @@ struct SpeakerRenameSheet: View {
                 Button("Cancel", action: cancel)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("speaker-rename-cancel")
-                Button("Save", action: { save(text) })
+                Button("Save", action: { save(trimmedText) })
                     .buttonStyle(.pvPrimary)
                     .accessibilityIdentifier("speaker-rename-save")
             }
@@ -165,8 +165,12 @@ struct SpeakerRenameSheet: View {
         if let highlighted, visible.indices.contains(highlighted) {
             choose(visible[highlighted])
         } else {
-            save(text)
+            save(trimmedText)
         }
+    }
+
+    private var trimmedText: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func choose(_ candidate: SpeakerNameCandidate) {

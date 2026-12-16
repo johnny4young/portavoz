@@ -153,6 +153,9 @@ protocol ProAccessGate: AnyObject {
     /// Background check of a feature already on, at launch, after a recording or on a plan change.
     /// Never spends taste; the caller turns the feature off when it is refused (D708, D712).
     func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool
+    /// Spends the meeting's taste slot without the paywall, for use nobody just asked for: a
+    /// preference left on when a recording starts (D712) or a regeneration after Refine.
+    func admitsFeatureLeftOn(_ feature: ProFeature, meetingID: MeetingID) -> Bool
     /// True after the early-user grant ends until the surface is settled, so what it kept on is
     /// turned off without spending taste. Ask only once the surface's own state is known (D712).
     func earlyUserGrantEndIsPending(for surface: ProLeftOnSurface) -> Bool
@@ -254,11 +257,14 @@ final class ProEntitlementModel: ProAccessGate {
         case .renewalRequired:
             L10n.text("Free · Renew to use Pro in this version")
         case .free(let used, let limit):
-            L10n.format(
-                "Free · %d of %d Pro taste meetings left",
-                max(0, limit - used),
-                limit)
+            Self.freeTasteSummaryText(remaining: max(0, limit - used), limit: limit)
         }
+    }
+
+    private static func freeTasteSummaryText(remaining: Int, limit: Int) -> String {
+        remaining == 1
+            ? L10n.format("Free · 1 of %d Pro taste meetings left", limit)
+            : L10n.format("Free · %d of %d Pro taste meetings left", remaining, limit)
     }
 
     /// Keeps the license checked while the app stays open; the service decides when a check is due.
@@ -404,7 +410,17 @@ final class ProEntitlementModel: ProAccessGate {
     }
 
     func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool {
-        checkChoice(of: feature, host: .mainWindow)
+        let decision = service.accessDecision(for: feature)
+        refreshStatus()
+        runPendingPlanChangeLater()
+        return decision.isAllowed
+    }
+
+    func admitsFeatureLeftOn(_ feature: ProFeature, meetingID: MeetingID) -> Bool {
+        let decision = service.consumeAccessIfNeeded(for: feature, meetingID: meetingID)
+        refreshStatus()
+        runPendingPlanChangeLater()
+        return decision.isAllowed
     }
 
     func earlyUserGrantEndIsPending(for surface: ProLeftOnSurface) -> Bool {
@@ -481,6 +497,12 @@ final class ProEntitlementModel: ProAccessGate {
         do {
             _ = try await service.activate(licenseKey: licenseKey)
             refreshStatus()
+            guard isPro else {
+                errorMessage = needsRenewal
+                    ? L10n.text("Your updates have ended and this version came out later. Renew to use Pro here.")
+                    : Self.localizedError(for: .revokedOrExpired)
+                return false
+            }
             infoMessage = L10n.text("Portavoz Pro activated on this Mac.")
             return true
         } catch let error as LicenseAuthorityError {
@@ -666,7 +688,7 @@ extension ProEntitlementModel {
             activationStore: activationStore,
             // `defaults` is the user's real domain even in a disposable launch.
             tasteStore: usesTemporaryStore
-                ? InMemoryProTasteStore() : UserDefaultsProTasteStore(defaults: defaults),
+                ? disposableTasteStore(arguments: arguments) : UserDefaultsProTasteStore(defaults: defaults),
             instanceLabelProvider: { labelStore.currentLabel() },
             now: clock,
             requiresLicense: requiresLicense,
@@ -687,6 +709,17 @@ extension ProEntitlementModel {
     }
 
     /// A key whose updates ended in 2001, so every build of this app is newer.
+    /// A disposable launch can start with the taste already used, to exercise what Free refuses.
+    private static func disposableTasteStore(arguments: [String]) -> InMemoryProTasteStore {
+        let store = InMemoryProTasteStore()
+        if arguments.contains("-seed-pro-taste-used") {
+            for _ in 0..<ProEntitlementPolicy.tasteMeetingLimit {
+                store.recordMeetingID(MeetingID())
+            }
+        }
+        return store
+    }
+
     private static var renewalLicenseFixture: LicenseActivationRecord {
         let ended = Date(timeIntervalSince1970: 978_307_200)
         return LicenseActivationRecord(

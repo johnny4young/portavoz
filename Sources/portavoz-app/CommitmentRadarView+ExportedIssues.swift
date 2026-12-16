@@ -186,17 +186,28 @@ extension CommitmentRadarView {
 
     func exportedIssueBadgeText(_ link: ExportedIssueLink) -> String {
         let providerName = link.provider == .github ? "GitHub" : "Linear"
-        let stateText = remoteStateLabel(link.remoteState)
-        return "\(providerName) \(link.shortRef) · \(stateText)"
+        return Self.formatRemoteIssueBadge(
+            providerName: providerName,
+            shortRef: link.shortRef,
+            state: link.remoteState)
     }
 
-    private func remoteStateLabel(_ state: ExportedIssueRemoteState) -> String {
+    static func formatRemoteIssueBadge(
+        providerName: String,
+        shortRef: String,
+        state: ExportedIssueRemoteState
+    ) -> String {
         switch state {
-        case .open: L10n.text("Open")
-        case .closed: L10n.text("Closed")
-        case .completed: L10n.text("Completed")
-        case .canceled: L10n.text("Canceled")
-        case .unknown: L10n.text("Unknown")
+        case .open:
+            L10n.format("%@ %@ · Open", providerName, shortRef)
+        case .closed:
+            L10n.format("%@ %@ · Closed", providerName, shortRef)
+        case .completed:
+            L10n.format("%@ %@ · Completed", providerName, shortRef)
+        case .canceled:
+            L10n.format("%@ %@ · Canceled", providerName, shortRef)
+        case .unknown:
+            L10n.format("%@ %@ · Unknown", providerName, shortRef)
         }
     }
 

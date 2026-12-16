@@ -212,6 +212,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('SettingsUITests', 'testProPaneComparesPlansAndExplainsAFailedActivation'),
     testId('SettingsUITests', 'testOverdueLicenseOffersVerificationInsteadOfASecondActivation'),
     testId('SettingsUITests', 'testAVersionReleasedAfterTheUpdatesEndedOffersRenewal'),
+    testId('RecordingAssistUITests', 'testApuntadorLeftOnIsTurnedOffOnceWhenTheTasteIsUsed'),
     testId('SettingsUITests', 'testABuildWithoutLicensePinsHasEveryProFeature'),
     testId('SettingsUITests', 'testAnEarlyUserIsToldOnceThatProIsFreeUntilTheCutoff'),
     testId('SettingsUITests', 'testAnEarlyUserIsToldOnceThatTheGrantEndedAndIsOfferedPro'),

@@ -16,6 +16,12 @@ struct MenuBarContent: View {
     }
 
     private var recording: Bool { services.recording.phase == .recording }
+    private var recordingBusy: Bool {
+        switch services.recording.phase {
+        case .preparing, .processing: true
+        case .idle, .recording, .done, .failed: false
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -52,6 +58,9 @@ struct MenuBarContent: View {
                 target: target,
                 confirm: { await model.confirmBrief(target) },
                 dismiss: model.cancelBriefConfirmation)
+                .portavozLocalized()
+                .tint(PVDesign.controlTint)
+                .presentationBackground(PVDesign.paper)
         }
         .sheet(isPresented: preparedBriefBinding) {
             if let brief = model.state.preparedBrief {
@@ -61,6 +70,9 @@ struct MenuBarContent: View {
                     openMeetingMoment: openPreparedMeetingMoment,
                     record: { recordPreparedBrief(brief) },
                     dismiss: model.closePreparedBrief)
+                    .portavozLocalized()
+                    .tint(PVDesign.controlTint)
+                    .presentationBackground(PVDesign.paper)
             }
         }
     }
@@ -78,6 +90,19 @@ struct MenuBarContent: View {
                 }
                 .buttonStyle(.pvStop)
                 .accessibilityIdentifier("menu-bar-stop")
+            } else if recordingBusy {
+                Button {
+                    openMainWindow()
+                    services.pendingRoute = .recording(nil)
+                } label: {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.mini)
+                        Text(services.recording.phase == .preparing ? "Preparing…" : "Finishing…")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.pvSecondary)
+                .accessibilityIdentifier("menu-bar-record")
             } else {
                 Button {
                     openMainWindow()
@@ -157,7 +182,7 @@ struct MenuBarContent: View {
                     .accessibilityIdentifier("menu-bar-brief-prepared")
             }
             // One recording at a time: the next meeting records once this one stops.
-            if !recording {
+            if !recording, services.recording.canStart(services: services) {
                 Button {
                     openMainWindow()
                     services.pendingRoute = .recording(event)
@@ -487,20 +512,27 @@ private struct LaunchAtLoginToggle: View {
     @State private var enabled = SMAppService.mainApp.status == .enabled
 
     var body: some View {
-        Toggle("Launch at login", isOn: $enabled)
+        Toggle("Launch at login", isOn: toggleBinding)
             .toggleStyle(.checkbox)
             .font(.system(size: 13))
             .accessibilityIdentifier("menu-bar-launch-at-login")
-            .onChange(of: enabled) { _, wanted in
+            .onAppear {
+                enabled = SMAppService.mainApp.status == .enabled
+            }
+    }
+
+    private var toggleBinding: Binding<Bool> {
+        Binding(
+            get: { enabled },
+            set: { wanted in
                 do {
                     if wanted {
                         try SMAppService.mainApp.register()
                     } else {
                         try SMAppService.mainApp.unregister()
                     }
-                } catch {
-                    enabled = SMAppService.mainApp.status == .enabled
-                }
-            }
+                } catch {}
+                enabled = SMAppService.mainApp.status == .enabled
+            })
     }
 }

@@ -2,6 +2,11 @@ import ApplicationKit
 import AudioCaptureKit
 import DiarizationKit
 import Foundation
+import PlatformKit
+
+enum LocalVoiceCaptureError: Error, Equatable {
+    case microphonePermissionDenied
+}
 
 extension AppServices {
     func localVoiceIdentityStatus() async throws -> Voiceprint? {
@@ -39,7 +44,10 @@ extension AppServices {
         let arguments = ProcessInfo.processInfo.arguments
         let usesTemporaryStore = arguments.contains("-use-temp-store")
         return ManageLocalVoiceIdentity(
-            sampleCapture: AppLocalVoiceSampleCapture(),
+            sampleCapture: AppLocalVoiceSampleCapture(
+                authorizeMicrophone: { [microphonePermissions] in
+                    await microphonePermissions.authorizeIfNeeded()
+                }),
             identities: AppLocalVoiceIdentityStore(
                 storage: voiceprintStore,
                 disabled: usesTemporaryStore,
@@ -105,11 +113,17 @@ private final class AppLocalVoiceSampleExtractor: LocalVoiceSampleIdentityExtrac
 }
 
 private struct AppLocalVoiceSampleCapture: LocalVoiceSampleCapturing {
+    let authorizeMicrophone: @Sendable () async -> Bool
+
     func captureVoiceSample(
         seconds: Int,
         mode: LocalVoiceCaptureMode,
         progress: @escaping LocalVoiceEnrollmentProgressHandler
     ) async throws -> LocalVoiceSample {
+        guard await authorizeMicrophone() else {
+            throw LocalVoiceCaptureError.microphonePermissionDenied
+        }
+        try Task.checkCancellation()
         let microphone = MicrophoneSource(voiceProcessing: mode == .echoCancelled)
         let stream = try await microphone.start()
         var samples: [Float] = []

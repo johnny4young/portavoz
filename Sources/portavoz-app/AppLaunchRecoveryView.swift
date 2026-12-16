@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -115,16 +116,34 @@ struct AppLaunchRecoveryView: View {
         return failure.evidence.kind == .schemaNewerThanApp
     }
 
+    private var isInsufficientDiskSpaceFailure: Bool {
+        guard case let .databaseUnavailable(failure) = model.phase else {
+            return false
+        }
+        return failure.evidence.kind == .storageUnavailable
+            && failure.evidence.numericCode == Int(ENOSPC)
+    }
+
     private var recoveryTitle: LocalizedStringKey {
-        isNewerSchemaFailure
-            ? "Update Portavoz to open this library"
-            : "Your library couldn't be opened"
+        if isNewerSchemaFailure {
+            return "Update Portavoz to open this library"
+        }
+        if isInsufficientDiskSpaceFailure {
+            return "Not enough disk space to upgrade your library"
+        }
+        return "Your library couldn't be opened"
     }
 
     private var recoveryMessage: LocalizedStringKey {
         if isNewerSchemaFailure {
             return """
                 This library was opened by a newer version of Portavoz. \
+                Your original library has not been changed or deleted.
+                """
+        }
+        if isInsufficientDiskSpaceFailure {
+            return """
+                Free up space on this Mac so Portavoz can save a safety backup before upgrading. \
                 Your original library has not been changed or deleted.
                 """
         }

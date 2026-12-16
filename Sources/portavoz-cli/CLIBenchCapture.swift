@@ -36,8 +36,8 @@ enum BenchCaptureCommand {
                     ofItemAtPath: url.path)
                 print("Long-capture checkpoint: \(url.path)")
             } else {
-                FileHandle.standardOutput.write(data)
-                FileHandle.standardOutput.write(Data("\n".utf8))
+                try FileHandle.standardOutput.write(contentsOf: data)
+                try FileHandle.standardOutput.write(contentsOf: Data("\n".utf8))
             }
             return CLIExitStatus.success
         } catch {

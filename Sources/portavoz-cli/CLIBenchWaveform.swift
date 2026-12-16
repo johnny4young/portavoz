@@ -38,8 +38,8 @@ enum BenchWaveformCommand {
                 try data.write(to: url, options: .atomic)
                 print("Waveform benchmark evidence: \(url.path)")
             } else {
-                FileHandle.standardOutput.write(data)
-                FileHandle.standardOutput.write(Data("\n".utf8))
+                try FileHandle.standardOutput.write(contentsOf: data)
+                try FileHandle.standardOutput.write(contentsOf: Data("\n".utf8))
             }
             return CLIExitStatus.success
         } catch {
