@@ -5297,7 +5297,7 @@ generic qualification recorder. The manually dispatched, read-only
 `source-integration-evidence.yml` workflow accepts a dispatch only from
 `main`, checks out trusted `main`, and never executes a caller-selected side
 branch with its Actions-read token. Before any GitHub API query,
-`scripts/source_integration_qualification.py` requires the dispatch ref,
+`scripts/source_integration_qualification.mjs` requires the dispatch ref,
 checked-out HEAD, `GITHUB_SHA`, and requested full release commit to be the
 same clean source. Its tracked contract fixes the GitHub repository, exact
 default-branch-head policy, API version, minimum independent human approval,
@@ -5635,7 +5635,7 @@ The production packager stamps `PortavozSourceCommit` only from an explicitly
 supplied full Git SHA. The release wrapper requires that SHA to equal a clean
 tracked checkout before and after the app build, and distribution verification
 reads it back from the app copied out of the DMG before writing a receipt bound
-to version, build, commit, and DMG SHA-256. `scripts/release_reliability.py`
+to version, build, commit, and DMG SHA-256. `scripts/release_reliability.mjs`
 validates every input against
 the contract and writes an owner-only JSON/Markdown scorecard. A gate passes
 only when every declared proof is `pass`; missing, failed, incomplete, or

@@ -741,7 +741,7 @@ candidate-automation:
 ## source-integration producer. This target never dispatches a workflow or
 ## mutates GitHub; the receipt owner remains the explicit hosted workflow.
 test-source-integration-qualification:
-	python3 -m unittest Tests.Tooling.test_source_integration_qualification
+	node --test scripts/source_integration_qualification.test.mjs
 
 ## Validate the fixed English VoiceOver/Voice Control physical-evidence
 ## contract and its content-free, fail-closed owner without launching the app.
@@ -774,7 +774,7 @@ release-reliability:
 		(echo "PORTAVOZ_RELEASE_VERSION is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_RELEASE_BUILD)" || \
 		(echo "PORTAVOZ_RELEASE_BUILD is required" >&2; exit 64)
-	python3 scripts/release_reliability.py evaluate \
+	node scripts/release_reliability.mjs evaluate \
 		--version "$(PORTAVOZ_RELEASE_VERSION)" \
 		--build "$(PORTAVOZ_RELEASE_BUILD)" \
 		--commit "$(PORTAVOZ_RELEASE_COMMIT)" \
@@ -918,7 +918,7 @@ production-sync-qualification-init:
 		(echo "PORTAVOZ_RELEASE_VERSION is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_RELEASE_BUILD)" || \
 		(echo "PORTAVOZ_RELEASE_BUILD is required" >&2; exit 64)
-	python3 scripts/production_sync_qualification.py init \
+	node scripts/production_sync_qualification.mjs init \
 		--app "$(PORTAVOZ_PRODUCTION_SYNC_APP)" \
 		--workspace "$(PORTAVOZ_PRODUCTION_SYNC_WORKSPACE)" \
 		--version "$(PORTAVOZ_RELEASE_VERSION)" \
@@ -937,7 +937,7 @@ production-sync-qualification-stage:
 		(echo "PORTAVOZ_PRODUCTION_SYNC_ROLE is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_PRODUCTION_SYNC_STAGE)" || \
 		(echo "PORTAVOZ_PRODUCTION_SYNC_STAGE is required" >&2; exit 64)
-	python3 scripts/production_sync_qualification.py stage \
+	node scripts/production_sync_qualification.mjs stage \
 		--app "$(PORTAVOZ_PRODUCTION_SYNC_APP)" \
 		--workspace "$(PORTAVOZ_PRODUCTION_SYNC_WORKSPACE)" \
 		--role "$(PORTAVOZ_PRODUCTION_SYNC_ROLE)" \
@@ -946,7 +946,7 @@ production-sync-qualification-stage:
 production-sync-qualification-status:
 	@test -n "$(PORTAVOZ_PRODUCTION_SYNC_WORKSPACE)" || \
 		(echo "PORTAVOZ_PRODUCTION_SYNC_WORKSPACE is required" >&2; exit 64)
-	python3 scripts/production_sync_qualification.py status \
+	node scripts/production_sync_qualification.mjs status \
 		--evidence-root "$(PORTAVOZ_PRODUCTION_SYNC_WORKSPACE)"
 
 ## Only a complete, chained, two-host/two-account evidence set can mint the
@@ -956,7 +956,7 @@ production-sync-qualification-finalize:
 		(echo "PORTAVOZ_PRODUCTION_SYNC_WORKSPACE is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_PRODUCTION_SYNC_OUTPUT)" || \
 		(echo "PORTAVOZ_PRODUCTION_SYNC_OUTPUT is required" >&2; exit 64)
-	python3 scripts/production_sync_qualification.py finalize \
+	node scripts/production_sync_qualification.mjs finalize \
 		--evidence-root "$(PORTAVOZ_PRODUCTION_SYNC_WORKSPACE)" \
 		--output "$(PORTAVOZ_PRODUCTION_SYNC_OUTPUT)"
 

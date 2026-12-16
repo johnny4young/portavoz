@@ -41,9 +41,9 @@ final class HostSupportFieldEvidenceTests: XCTestCase {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = [repository.appendingPathComponent(
-            "Tests/Tooling/validate_exported_support.py").path, report.path]
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["node", repository.appendingPathComponent(
+            "Tests/Tooling/validate_exported_support.mjs").path, report.path]
         let output = root.appendingPathComponent("collector.log")
         XCTAssertTrue(FileManager.default.createFile(atPath: output.path, contents: nil))
         let handle = try FileHandle(forWritingTo: output)

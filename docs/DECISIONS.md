@@ -24953,3 +24953,38 @@ lines) in one cohesive wave while preserving identical fail-closed validation,
 canonical JSON output, owner-only atomic baseline publication, and exit-code
 contracts (using `process.exitCode` so > 64 KiB cross-host scorecards flush
 cleanly on pipes).
+
+## D716 — Migrate release-reliability, source-integration, and production-sync qualification harnesses to Node.js (Wave 5b) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695–D715),
+the release-reliability evaluator (`scripts/release_reliability.py`), the
+GitHub source-integration producer (`scripts/source_integration_qualification.py`),
+the staged two-Mac production CloudKit qualification owner
+(`scripts/production_sync_qualification.py`), and the Swift support-export
+roundtrip helper (`Tests/Tooling/validate_exported_support.py`) remained on
+Python along with `.github/workflows/source-integration-evidence.yml`,
+`scripts/run-release-reliability-gates.sh`, `scripts/verify-distribution.sh`,
+and six `Makefile` targets.
+
+**Decision:** migrate all four scripts and their test suites to zero-dependency
+Node.js ESM (`scripts/release_reliability.{mjs,test.mjs}`,
+`scripts/source_integration_qualification.{mjs,test.mjs}`,
+`scripts/production_sync_qualification.{mjs,test.mjs}`,
+`scripts/production_sync_qualification_packaging.test.mjs`, and
+`Tests/Tooling/validate_exported_support.mjs`). Retain
+`scripts/release_reliability.py` temporarily only until the remaining
+assistive-technology and candidate-automation Python callers migrate in the
+next waves. Switch `.github/workflows/source-integration-evidence.yml` (adding
+pinned `actions/setup-node` on `.nvmrc`), `scripts/run-release-reliability-gates.sh`,
+`scripts/verify-distribution.sh`, `Makefile`,
+`Tests/PortavozAppTests/HostSupportFieldEvidenceTests.swift`, and
+`ArchitectureDependencyTests+TestingAndDistribution.swift` to the Node.js
+owners. Wire all four new Node test suites into
+`scripts/check-repository-hygiene.sh` and retire the four replaced suites from
+`scripts/check-legacy-tooling.sh` (29 → 25).
+
+**Rationale:** removes Python from the hosted source-integration workflow,
+distribution verification, deterministic reliability gating, production-sync
+qualification, and Swift support-export roundtrip tests (~5,500 lines of Python
+retired) while preserving identical fail-closed contracts, atomic publication
+locks, XML/binary plist inspection, and canonical authority digests.
