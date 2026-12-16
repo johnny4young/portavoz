@@ -107,7 +107,7 @@ if [[ -n "$RECEIPT" ]]; then
       "$APP_COPY/Contents/Info.plist"
   )"
   DIGEST="$(shasum -a 256 "$DMG" | awk '{print $1}')"
-  python3 scripts/release_reliability.py record-distribution \
+  node scripts/release_reliability.mjs record-distribution \
     --version "$VERSION" \
     --build "$BUILD" \
     --commit "$SOURCE_COMMIT" \

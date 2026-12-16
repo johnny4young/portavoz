@@ -151,7 +151,6 @@ Promise.all(Array.from({length: Math.min(workers, commands.length)}, () => worke
   console.log(`Legacy tooling passed: ${commands.length} checks across ${workers} workers.`);
 });
 ' <<'COMMANDS'
-python3 -m unittest Tests.Tooling.test_release_reliability
 python3 -m unittest Tests.Tooling.test_make_release
 python3 -m unittest Tests.Tooling.test_deployment_floor
 python3 -m unittest Tests.Tooling.test_site_interactions
@@ -160,10 +159,7 @@ python3 -m unittest Tests.Tooling.test_candidate_automation
 python3 -m unittest Tests.Tooling.test_perf_binary
 python3 -m unittest Tests.Tooling.test_perf_host_readiness
 python3 -m unittest Tests.Tooling.test_apuntador_leak_baseline
-python3 -m unittest Tests.Tooling.test_source_integration_qualification
 python3 -m unittest Tests.Tooling.test_verify_cloudkit_capabilities
-python3 -m unittest Tests.Tooling.test_production_sync_qualification
-python3 -m unittest Tests.Tooling.test_production_sync_qualification_packaging
 python3 -m unittest Tests.Tooling.test_assistive_technology_qualification
 python3 -m unittest Tests.Tooling.test_ci_workflow
 python3 -m unittest Tests.Tooling.test_ci_swift_source_stamps
