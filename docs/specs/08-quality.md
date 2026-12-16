@@ -1451,7 +1451,7 @@ and Spanish (D76).
 
 The real-call protocol in `docs/FIELD-VALIDATION.md` revalidates every format-2/3
 support key and bounded value before atomically publishing a new owner-only
-evidence directory. `scripts/collect-field-evidence.py` rejects unknown fields,
+evidence directory. `scripts/collect-field-evidence.mjs` rejects unknown fields,
 content-bearing additions, malformed counts/digests/timestamps, mismatched app
 versions, non-Portavoz bundles, and `/Applications/Portavoz.app`. Protocol 2
 selects one of six canonical call fixtures and projects only seven stable
@@ -3526,7 +3526,7 @@ after the app build, and exposes that exact artifact digest on the final
 scorecard. The owner-only JSON/Markdown output contains no meeting
 reference or support payload. The field packager's production CLI reads exact
 Mac product/build identity only from `/usr/bin/sw_vers` and accepts no version
-override. Its in-process Python composition boundary admits an injected system
+override. Its in-process Node.js composition boundary admits an injected system
 observer solely so Linux tooling tests can exercise complete privacy, shape,
 and publication behavior without fabricating a command-line field receipt.
 Twenty-four tooling tests cover complete,
@@ -4816,7 +4816,7 @@ failure returns the explicit unavailable-workspace status before the Release
 build. Neither runner depends on macOS-only `/private/tmp`; output manifests,
 comparability identity, and retention rules are unchanged.
 
-`scripts/semantic_scale_manifest.py compare` validates exact JSON shape,
+`scripts/semantic_scale_manifest.mjs compare` validates exact JSON shape,
 scalar types, finite and monotonic distributions, sample counts, corpus/result
 arithmetic, profile dimensions, top-k completeness, host agreement, stage
 duplication, and the recomputable comparability digest. Matching schema-2
@@ -4851,7 +4851,7 @@ D346 retains repeated current-control evidence without retaining raw
 manifests. `scripts/run-semantic-control-baseline.sh` fails fast on a dirty
 checkout, alternates three one-vector and three three-vector matrices, fences
 source before publication, validates both receipts, and publishes them
-owner-only. `scripts/semantic_scale_manifest.py baseline` requires exactly three
+owner-only. `scripts/semantic_scale_manifest.mjs baseline` requires exactly three
 unique clean same-identity observations, canonical scales, 20 measured queries
 per scale, and either one canonical query vector or the separately scoped
 three-vector diagnostic. It rejects copied or missing observations, dirty
@@ -4907,7 +4907,7 @@ The host still lacks the optional Metal Toolchain, so the Dev bundle has no
 MLX metallib; that does not change the synthetic semantic-control result.
 
 D347 adds the fail-closed cross-host qualification layer without inventing
-field evidence. `scripts/semantic_scale_manifest.py cross-host` revalidates and
+field evidence. `scripts/semantic_scale_manifest.mjs cross-host` revalidates and
 embeds every supplied D346 receipt, rejects diagnostics, duplicate profiles,
 unsupported memory/OS identities, incoherent host target triples, and any
 source, Swift/Xcode, profile, fixture, query-pack, stage-policy, scale, or

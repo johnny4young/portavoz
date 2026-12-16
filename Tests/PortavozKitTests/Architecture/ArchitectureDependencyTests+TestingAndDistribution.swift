@@ -1704,13 +1704,13 @@ extension ArchitectureDependencyTests {
     func testDevelopmentAndUITestAppsCannotClaimTheReleaseIdentity() throws {
         let makefile = try Self.contents(of: "Makefile")
         let project = try Self.contents(of: "project.yml")
-        let collector = try Self.contents(of: "scripts/collect-field-evidence.py")
+        let collector = try Self.contents(of: "scripts/collect-field-evidence.mjs")
 
         XCTAssertTrue(makefile.contains("app.portavoz.mac.dev"))
         XCTAssertTrue(project.contains(
             "PRODUCT_BUNDLE_IDENTIFIER: app.portavoz.mac.uitest-host"))
         XCTAssertTrue(collector.contains(
-            #"CFBundleIdentifier") != "app.portavoz.mac.dev""#))
+            "info.CFBundleIdentifier !== 'app.portavoz.mac.dev'"))
         XCTAssertFalse(project.contains(
             "PRODUCT_BUNDLE_IDENTIFIER: app.portavoz.mac\n"))
     }
