@@ -15,10 +15,9 @@ struct OnboardingView: View {
     @State private var calendarConnected = false
     @State private var providerRecommendation: LocalSummaryProviderRecommendation?
     @State private var modelPreparation = OnboardingModelPreparation()
-    @State private var enrolling = false
     @State private var enrolled = false
     @State private var enrollMessage: String?
-    @State private var enrollTask: Task<Void, Never>?
+    @State private var enrollment = VoiceEnrollmentRun()
     @State private var listen = FirstListenController()
 
     private let lastStep = 4
@@ -49,7 +48,7 @@ struct OnboardingView: View {
                 cancelEnrollment()
             }
         }
-        .interactiveDismissDisabled(enrolling)
+        .interactiveDismissDisabled(enrollment.isRunning)
         .onDisappear {
             listen.cancel()
             cancelEnrollment()
@@ -334,7 +333,7 @@ struct OnboardingView: View {
                     PVStatusIcon(.success)
                     Text("Voice enrolled").font(.callout)
                 }
-            } else if enrolling {
+            } else if enrollment.isRunning {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text("One moment…").font(.callout).foregroundStyle(.ink3)
@@ -375,7 +374,7 @@ struct OnboardingView: View {
             if step > 0 {
                 Button("Back") { step -= 1 }
                     .buttonStyle(.pvSecondary)
-                    .disabled(enrolling)
+                    .disabled(enrollment.isRunning)
                     .accessibilityIdentifier("onboarding-back")
             }
             Button(step == lastStep ? L10n.text("Start using Portavoz") : L10n.text("Continue")) {
@@ -383,7 +382,7 @@ struct OnboardingView: View {
             }
             .keyboardShortcut(.defaultAction)
             .buttonStyle(.pvPrimary)
-            .disabled(enrolling)
+            .disabled(enrollment.isRunning)
             .accessibilityIdentifier("onboarding-continue")
         }
         .padding(20)
@@ -495,14 +494,8 @@ private extension OnboardingView {
     /// skips the second recording and derives the print from the 10 s the user
     /// already spoke in step 0 (6a-4).
     func enrollVoice(reusingFirstListen: Bool) {
-        enrollTask?.cancel()
-        enrolling = true
         enrollMessage = nil
-        enrollTask = Task { @MainActor in
-            defer {
-                enrolling = false
-                enrollTask = nil
-            }
+        enrollment.start {
             do {
                 if reusingFirstListen {
                     _ = try await services.enrollLocalVoice(from: LocalVoiceSample(
@@ -525,9 +518,7 @@ private extension OnboardingView {
     }
 
     func cancelEnrollment() {
-        enrollTask?.cancel()
-        enrollTask = nil
-        enrolling = false
+        enrollment.cancel()
     }
 
     func finish() {

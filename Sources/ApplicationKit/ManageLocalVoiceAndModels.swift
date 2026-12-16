@@ -173,6 +173,8 @@ public struct ManageLocalVoiceIdentity: ApplicationUseCase {
         }
         await progress(.extracting)
         let voiceprint = try await sampleExtractor.extractVoiceIdentity(from: sample)
+        // Someone who stepped back or skipped while extraction ran never gets a saved voice.
+        try Task.checkCancellation()
         await progress(.persisting)
         try await identities.saveVoiceIdentity(voiceprint)
         return .enrolled(voiceprint)

@@ -342,7 +342,7 @@ final class ExportedIssueLinkStorageTests: XCTestCase {
             before: upcomingStart,
             limit: 8)
         XCTAssertEqual(followUps.map(\.commitmentID), [confirmed.commitment.id])
-        XCTAssertTrue(followUps[0].isDoneLocally)
+        XCTAssertEqual(followUps.map(\.isDoneLocally), [true])
     }
 
     private func seedMeetingWithActionItem(

@@ -8,14 +8,6 @@ extension RecordingController {
             || systemCaptureHealth == .diskFull
     }
 
-    func applyCaptureHealthForTesting(
-        microphone: RecordingSystemCaptureHealth,
-        system: RecordingSystemCaptureHealth
-    ) {
-        microphoneCaptureHealth = microphone
-        systemCaptureHealth = system
-    }
-
     /// Checks available capacity on the recordings volume before/at recording
     /// start (`volumeAvailableCapacityForImportantUsageKey`) and periodically
     /// during capture (`volumeAvailableCapacityKey`), off the audio thread.

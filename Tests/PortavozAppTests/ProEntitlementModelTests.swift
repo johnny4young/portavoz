@@ -399,6 +399,42 @@ final class ProEntitlementModelTests: XCTestCase {
         XCTAssertNil(controller.translationTarget)
     }
 
+    @MainActor
+    func testFeaturesLeftOnSpendTheNewMeetingsTaste() async {
+        let isolated = makeIsolatedDefaults()
+        let gate = RecordingProAccessGate()
+        let controller = RecordingController(defaults: isolated.defaults)
+        controller.proAccess = gate
+        controller.companionEnabled = true
+        controller.translationTarget = "en"
+
+        controller.enforceProFeaturesForNewMeeting()
+        XCTAssertEqual(Array(gate.requests.suffix(2)), [
+            .init(feature: .liveApuntador, meetingID: controller.meetingID, spends: true),
+            .init(feature: .liveTranslation, meetingID: controller.meetingID, spends: true)
+        ])
+    }
+
+    @MainActor
+    func testFeatureLeftOnAtRecordingStartSpendsTasteWithoutPaywall() async {
+        let limit = ProEntitlementPolicy.tasteMeetingLimit
+        let tasteStore = InMemoryProTasteStore()
+        for _ in 0..<(limit - 1) {
+            tasteStore.recordMeetingID(MeetingID())
+        }
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+                activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+                tasteStore: tasteStore))
+        await model.revalidate()
+
+        XCTAssertTrue(model.admitsFeatureLeftOn(.liveApuntador, meetingID: MeetingID()))
+        XCTAssertEqual(tasteStore.usedMeetingIDs().count, limit)
+        XCTAssertFalse(model.admitsFeatureLeftOn(.liveTranslation, meetingID: MeetingID()))
+        XCTAssertNil(model.paywallRequest, "a starting capture never gets a paywall over it")
+    }
+
     // MARK: - Early-user grant (D712)
 
     private static let releaseDate = ProEntitlementPolicy.proFirstReleased
@@ -776,7 +812,9 @@ final class ProEntitlementModelTests: XCTestCase {
         let activated = await model.activate(licenseKey: expired.licenseKey)
         XCTAssertFalse(activated)
         XCTAssertNil(model.infoMessage)
-        XCTAssertNotNil(model.errorMessage)
+        XCTAssertEqual(
+            model.errorMessage,
+            L10n.text("Your updates have ended and this version came out later. Renew to use Pro here."))
     }
 
     @MainActor
@@ -833,6 +871,11 @@ final class RecordingProAccessGate: ProAccessGate {
 
     func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool {
         checkChoice(of: feature)
+    }
+
+    func admitsFeatureLeftOn(_ feature: ProFeature, meetingID: MeetingID) -> Bool {
+        requests.append(Request(feature: feature, meetingID: meetingID, spends: true))
+        return allows
     }
 
     var grantEndedSurfaces: Set<ProLeftOnSurface> = []

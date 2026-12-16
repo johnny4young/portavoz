@@ -6,8 +6,7 @@ import SwiftUI
 struct SettingsVoiceSection: View {
     @Environment(AppServices.self) private var services
     @State private var enrollmentDate: Date?
-    @State private var enrolling = false
-    @State private var enrollTask: Task<Void, Never>?
+    @State private var enrollment = VoiceEnrollmentRun()
     @State private var message: String?
     @State private var loadError: String?
 
@@ -40,7 +39,7 @@ struct SettingsVoiceSection: View {
                     Task { await deleteVoice() }
                 }
                 .accessibilityIdentifier("settings-voice-delete")
-            } else if enrolling {
+            } else if enrollment.isRunning {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Recording 12 seconds — speak naturally…")
@@ -65,21 +64,11 @@ struct SettingsVoiceSection: View {
             }
         }
         .task { await loadStatus() }
-        .onDisappear {
-            enrollTask?.cancel()
-            enrollTask = nil
-            enrolling = false
-        }
+        .onDisappear { enrollment.cancel() }
     }
 
     private func startEnroll() {
-        enrollTask?.cancel()
-        enrolling = true
-        enrollTask = Task { @MainActor in
-            defer {
-                enrolling = false
-                enrollTask = nil
-            }
+        enrollment.start {
             do {
                 let voiceprint = try await services.recordAndEnrollLocalVoice(
                     seconds: 12,

@@ -2985,16 +2985,6 @@
         }
       }
     },
-    "Canceled": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cancelado"
-          }
-        }
-      }
-    },
     "Canceling refine…": {
       "localizations": {
         "es": {
@@ -3776,16 +3766,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cerrar detalles"
-          }
-        }
-      }
-    },
-    "Closed": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cerrado"
           }
         }
       }
@@ -20601,16 +20581,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Respuesta de estado inesperada para %@."
-          }
-        }
-      }
-    },
-    "Unknown": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desconocido"
           }
         }
       }

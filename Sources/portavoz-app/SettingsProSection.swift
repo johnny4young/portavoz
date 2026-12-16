@@ -163,9 +163,7 @@ struct SettingsProSection: View {
                 .accessibilityIdentifier("settings-pro-activate")
             }
 
-            if !model.needsRenewal {
-                feedbackMessages
-            }
+            feedbackMessages
         }
     }
 
@@ -213,6 +211,7 @@ struct SettingsProSection: View {
                 .accessibilityIdentifier("settings-pro-deactivate")
             }
 
+            // Renewal also shows the key field, which carries the feedback once.
             if !model.needsRenewal {
                 feedbackMessages
             }

@@ -28,18 +28,16 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
     }
 
     func testDiskFullDoesNotMisreportAsMicrophoneFailure() async {
-        let isolated = makeIsolatedDefaults()
-        let controller = RecordingController(defaults: isolated.defaults)
-        XCTAssertFalse(controller.isDiskFull)
-        XCTAssertFalse(controller.microphoneCaptureFailed)
+        let diskFull = RecordingController(defaults: makeIsolatedDefaults().defaults)
+        XCTAssertFalse(diskFull.isDiskFull)
+        diskFull.receiveCaptureHealth(.diskFull(channel: .microphone))
+        XCTAssertTrue(diskFull.isDiskFull)
+        XCTAssertFalse(diskFull.microphoneCaptureFailed)
 
-        controller.applyCaptureHealthForTesting(microphone: .diskFull, system: .healthy)
-        XCTAssertTrue(controller.isDiskFull)
-        XCTAssertFalse(controller.microphoneCaptureFailed)
-
-        controller.applyCaptureHealthForTesting(microphone: .failed, system: .healthy)
-        XCTAssertFalse(controller.isDiskFull)
-        XCTAssertTrue(controller.microphoneCaptureFailed)
+        let failed = RecordingController(defaults: makeIsolatedDefaults().defaults)
+        failed.receiveCaptureHealth(.streamFailed(channel: .microphone))
+        XCTAssertFalse(failed.isDiskFull)
+        XCTAssertTrue(failed.microphoneCaptureFailed)
     }
 
     func testRemoteIssueBadgesAvoidVerbAndPluralCollisionsInSpanish() async {

@@ -194,8 +194,8 @@ final class RecordingController {
     /// verified live model was ready. Stop will recover the complete transcript
     /// from finalized audio through the durable worker.
     private(set) var liveTranscriptState = LiveTranscriptState.idle
-    var systemCaptureHealth = RecordingSystemCaptureHealth.healthy
-    var microphoneCaptureHealth = RecordingSystemCaptureHealth.healthy
+    private(set) var systemCaptureHealth = RecordingSystemCaptureHealth.healthy
+    private(set) var microphoneCaptureHealth = RecordingSystemCaptureHealth.healthy
     private(set) var diskFullDetected = false
     var lowDiskSpaceMinutes: Int?
     var microphoneCaptureFailed: Bool {

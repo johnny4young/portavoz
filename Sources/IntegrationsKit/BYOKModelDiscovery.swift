@@ -30,9 +30,9 @@ public enum BYOKModelDiscoveryError: Error, LocalizedError, Equatable {
 }
 
 /// Fetches available model identifiers via `GET /models` from a validated
-/// OpenAI-compatible endpoint. Never sends meeting content, reads bounded
-/// chunks (never byte-by-byte), and blocks redirects so credentials cannot
-/// leak to another host.
+/// OpenAI-compatible endpoint. Never sends meeting content, stops reading the
+/// buffered byte stream past `maximumResponseBytes`, and blocks redirects so
+/// credentials cannot leak to another host.
 public enum BYOKModelDiscovery {
     public static let maximumResponseBytes = 2 * 1024 * 1024
 

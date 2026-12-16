@@ -125,7 +125,12 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 15, 2026
 
-- **🛡️ Pre-release polish across onboarding, Pro, BYOK, HUD, CLI & Spanish** — onboarding First Listen and voice enrollment now ask for microphone permission before opening capture and cancel cleanly if you step back or skip; background Pro checks and recording starts never ambush you with a paywall or misreport expired keys, custom Recipes respect the Pro gate in Meeting Detail, and Settings › Pro recovers cleanly from Keychain read errors; changing your BYOK endpoint never leaks your saved API key to the new host; the floating HUD shows clear disk-full and low-disk alerts instead of a mic error; Shortcuts reopen the main window when closed; `portavoz-cli summarize --save` validates inputs before touching SQLite; and Spanish issue status badges, dates, and floating banners stay in your chosen language.
+- **🎙️ Microphone check before voice setup** — First Listen and voice enrollment ask for microphone access first and stop cleanly when you step back or skip.
+- **🔕 No surprise paywall** — background Pro checks and recording starts no longer open the paywall over your work.
+- **🔑 Your API key stays with its provider** — changing the BYOK endpoint never sends your saved key to the new host.
+- **💾 Clear disk-full alerts** — the floating HUD says when the disk is full or running low instead of reporting a microphone error.
+- **🪟 Shortcuts bring Portavoz back** — starting or stopping a recording from Shortcuts reopens the main window when it was closed.
+- **🇪🇸 Spanish that stays Spanish** — issue status badges, dates and floating banners follow your chosen language.
 - **🎁 Pro free for early users** — if you used Portavoz before Pro, every Pro feature stays on, free, until March 15, 2027; Settings › Pro shows the date, and after it you still get the 5-meeting Pro taste: syncs Pro kept on switch off without using it.
 
 ## December 14, 2026

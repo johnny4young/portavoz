@@ -153,6 +153,9 @@ protocol ProAccessGate: AnyObject {
     /// Background check of a feature already on, at launch, after a recording or on a plan change.
     /// Never spends taste; the caller turns the feature off when it is refused (D708, D712).
     func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool
+    /// A preference left on when a recording starts: spends that meeting's taste slot, since the
+    /// meeting uses it, but never shows the paywall; the caller turns it off when refused (D712).
+    func admitsFeatureLeftOn(_ feature: ProFeature, meetingID: MeetingID) -> Bool
     /// True after the early-user grant ends until the surface is settled, so what it kept on is
     /// turned off without spending taste. Ask only once the surface's own state is known (D712).
     func earlyUserGrantEndIsPending(for surface: ProLeftOnSurface) -> Bool
@@ -413,6 +416,13 @@ final class ProEntitlementModel: ProAccessGate {
         return decision.isAllowed
     }
 
+    func admitsFeatureLeftOn(_ feature: ProFeature, meetingID: MeetingID) -> Bool {
+        let decision = service.consumeAccessIfNeeded(for: feature, meetingID: meetingID)
+        refreshStatus()
+        runPendingPlanChangeLater()
+        return decision.isAllowed
+    }
+
     func earlyUserGrantEndIsPending(for surface: ProLeftOnSurface) -> Bool {
         refreshStatus()
         // The other surfaces are checked too, whichever one noticed the end first.
@@ -488,7 +498,9 @@ final class ProEntitlementModel: ProAccessGate {
             _ = try await service.activate(licenseKey: licenseKey)
             refreshStatus()
             guard isPro else {
-                errorMessage = Self.localizedError(for: .revokedOrExpired)
+                errorMessage = needsRenewal
+                    ? L10n.text("Your updates have ended and this version came out later. Renew to use Pro here.")
+                    : Self.localizedError(for: .revokedOrExpired)
                 return false
             }
             infoMessage = L10n.text("Portavoz Pro activated on this Mac.")
