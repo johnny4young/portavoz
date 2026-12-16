@@ -328,14 +328,14 @@ commitment-quality-compare:
 ## Validate the public multilingual cross-meeting link fixture and its
 ## adapter-neutral evaluator without querying a model or a meeting library.
 test-commitment-link-quality:
-	python3 -m unittest Tests.Tooling.test_commitment_link_quality
-	python3 scripts/commitment_link_quality.py validate \
+	node --test scripts/commitment_link_quality.test.mjs
+	node scripts/commitment_link_quality.mjs validate \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json
 
 ## Emit the perfect public-fixture control. It proves evaluator arithmetic,
 ## not product quality, a threshold, an engine choice, or serving readiness.
 commitment-link-quality-control:
-	@python3 scripts/commitment_link_quality.py control \
+	@node scripts/commitment_link_quality.mjs control \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json
 
 ## Run the real non-serving Storage/Application observation path over the
@@ -350,7 +350,7 @@ commitment-link-quality-product:
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_OBSERVATIONS)" \
 		--asset-download "$(PORTAVOZ_COMMITMENT_LINK_ASSET_DOWNLOAD)"
-	@python3 scripts/commitment_link_quality.py evaluate \
+	@node scripts/commitment_link_quality.mjs evaluate \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_OBSERVATIONS)"
 
@@ -373,7 +373,7 @@ commitment-link-similarity-product:
 		--build "$(PORTAVOZ_COMMITMENT_LINK_BUILD)" \
 		--commit "$(PORTAVOZ_COMMITMENT_LINK_COMMIT)" \
 		--asset-download "$(PORTAVOZ_COMMITMENT_LINK_ASSET_DOWNLOAD)"
-	@python3 scripts/commitment_link_quality.py validate-similarity \
+	@node scripts/commitment_link_quality.mjs validate-similarity \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_SIMILARITY_OBSERVATIONS)"
 
@@ -386,11 +386,11 @@ commitment-link-similarity-replay:
 		(echo "PORTAVOZ_COMMITMENT_LINK_SIMILARITY_OBSERVATIONS is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_COMMITMENT_LINK_POLICY_REPLAY)" || \
 		(echo "PORTAVOZ_COMMITMENT_LINK_POLICY_REPLAY is required" >&2; exit 64)
-	@python3 scripts/commitment_link_quality.py replay-similarity \
+	@node scripts/commitment_link_quality.mjs replay-similarity \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_SIMILARITY_OBSERVATIONS)" \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_POLICY_REPLAY)"
-	@python3 scripts/commitment_link_quality.py validate-policy-replay \
+	@node scripts/commitment_link_quality.mjs validate-policy-replay \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_SIMILARITY_OBSERVATIONS)" \
 		--replay "$(PORTAVOZ_COMMITMENT_LINK_POLICY_REPLAY)"
@@ -402,7 +402,7 @@ PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK ?=
 validate-commitment-link-private-pack:
 	@test -n "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)" || \
 		(echo "PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK is required" >&2; exit 64)
-	@python3 scripts/commitment_link_quality.py validate-private \
+	@node scripts/commitment_link_quality.mjs validate-private \
 		--fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)"
 
 ## Capture score-bearing evidence from one D251-validated private pack through
@@ -418,9 +418,9 @@ commitment-link-private-similarity-product:
 		(echo "PORTAVOZ_COMMITMENT_LINK_BUILD is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_COMMITMENT_LINK_COMMIT)" || \
 		(echo "PORTAVOZ_COMMITMENT_LINK_COMMIT is required" >&2; exit 64)
-	@python3 scripts/commitment_link_quality.py validate-private-destination \
+	@node scripts/commitment_link_quality.mjs validate-private-destination \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_SIMILARITY_OBSERVATIONS)"
-	@python3 scripts/commitment_link_quality.py validate-private \
+	@node scripts/commitment_link_quality.mjs validate-private \
 		--fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)"
 	$(XCODE) swift run -c release portavoz-cli \
 		bench-private-commitment-link-similarity \
@@ -429,7 +429,7 @@ commitment-link-private-similarity-product:
 		--build "$(PORTAVOZ_COMMITMENT_LINK_BUILD)" \
 		--commit "$(PORTAVOZ_COMMITMENT_LINK_COMMIT)" \
 		--asset-download "$(PORTAVOZ_COMMITMENT_LINK_ASSET_DOWNLOAD)"
-	@python3 scripts/commitment_link_quality.py validate-private-similarity \
+	@node scripts/commitment_link_quality.mjs validate-private-similarity \
 		--fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)" \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_SIMILARITY_OBSERVATIONS)"
 
@@ -443,13 +443,13 @@ commitment-link-private-similarity-replay:
 		(echo "PORTAVOZ_COMMITMENT_LINK_PRIVATE_SIMILARITY_OBSERVATIONS is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_POLICY_REPLAY)" || \
 		(echo "PORTAVOZ_COMMITMENT_LINK_PRIVATE_POLICY_REPLAY is required" >&2; exit 64)
-	@python3 scripts/commitment_link_quality.py validate-private-replay-destination \
+	@node scripts/commitment_link_quality.mjs validate-private-replay-destination \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_POLICY_REPLAY)"
-	@python3 scripts/commitment_link_quality.py replay-private-similarity \
+	@node scripts/commitment_link_quality.mjs replay-private-similarity \
 		--fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)" \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_SIMILARITY_OBSERVATIONS)" \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_POLICY_REPLAY)"
-	@python3 scripts/commitment_link_quality.py validate-private-policy-replay \
+	@node scripts/commitment_link_quality.mjs validate-private-policy-replay \
 		--fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)" \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_SIMILARITY_OBSERVATIONS)" \
 		--replay "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_POLICY_REPLAY)"
@@ -473,7 +473,7 @@ commitment-link-profile-matrix:
 ## Validate the explicit private calibration-review admission boundary with
 ## synthetic no-text evidence. This selects no product or serving policy.
 test-commitment-link-policy-review:
-	python3 -m unittest Tests.Tooling.test_commitment_link_policy_review
+	node --test scripts/commitment_link_policy_review.test.mjs
 
 ## Retain one explicitly reviewed D254 candidate and its observed public/private
 ## metrics as a private evaluation floor. Exact matrix digest, source commit,
@@ -499,7 +499,7 @@ commitment-link-policy-review:
 		(echo "PORTAVOZ_COMMITMENT_LINK_SELECTED_CANDIDATE is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_COMMITMENT_LINK_REVIEW_ACKNOWLEDGEMENT)" || \
 		(echo "PORTAVOZ_COMMITMENT_LINK_REVIEW_ACKNOWLEDGEMENT is required" >&2; exit 64)
-	python3 scripts/commitment_link_policy_review.py admit \
+	node scripts/commitment_link_policy_review.mjs admit \
 		--bundle "$(PORTAVOZ_COMMITMENT_LINK_PROFILE_MATRIX)" \
 		--private-fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)" \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_POLICY_REVIEW_OUTPUT)" \

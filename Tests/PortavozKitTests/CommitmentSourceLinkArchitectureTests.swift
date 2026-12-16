@@ -120,7 +120,7 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
         let mapping = try Self.contents(
             of: "Sources/portavoz-cli/CLICommitmentLinkQualityCorpusMapping.swift")
         let validator = try Self.contents(
-            of: "scripts/commitment_link_quality.py")
+            of: "scripts/commitment_link_quality.mjs")
         let appComposition = try Self.contents(
             of: "Sources/portavoz-app/AppServices+MeetingDetail.swift")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
@@ -132,8 +132,8 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
         XCTAssertTrue(runner.contains("CommitmentLinkSimilarityJSONWriter.write"))
         XCTAssertTrue(writer.contains("CLIPrivateJSONWriter.write"))
         XCTAssertTrue(mapping.contains("result.semanticHits.map"))
-        XCTAssertTrue(validator.contains("validate_similarity_observations"))
-        XCTAssertTrue(validator.contains("math.isfinite(similarity)"))
+        XCTAssertTrue(validator.contains("validateSimilarityObservations"))
+        XCTAssertTrue(validator.contains("Number.isFinite(similarity)"))
         XCTAssertTrue(validator.contains("descending similarity"))
         XCTAssertFalse(appComposition.contains("CommitmentLinkSimilarityObservation"))
         XCTAssertTrue(decisions.contains("## D249"))
@@ -147,7 +147,7 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
         let fixture = try Self.contents(
             of: "Sources/portavoz-cli/CLICommitmentLinkQualityFixture.swift")
         let validator = try Self.contents(
-            of: "scripts/commitment_link_quality.py")
+            of: "scripts/commitment_link_quality.mjs")
         let appComposition = try Self.contents(
             of: "Sources/portavoz-app/AppServices+MeetingDetail.swift")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
@@ -161,9 +161,9 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
         XCTAssertTrue(runner.contains(
             "try CommitmentLinkQualityFixture.load(from: options.fixture)"))
         XCTAssertTrue(validator.contains(
-            "validate_private_similarity_observations"))
+            "validatePrivateSimilarityObservations"))
         XCTAssertTrue(validator.contains(
-            "repository-local {label} must be covered by .gitignore"))
+            "repository-local ${label} must be covered by .gitignore"))
         XCTAssertFalse(appComposition.contains(
             "CommitmentLinkPrivateSimilarityDocument"))
         XCTAssertTrue(decisions.contains("## D252"))
@@ -173,7 +173,7 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
 
     func testPrivatePolicyReplayRemainsSeparateAndOutsideAppComposition() throws {
         let validator = try Self.contents(
-            of: "scripts/commitment_link_quality.py")
+            of: "scripts/commitment_link_quality.mjs")
         let makefile = try Self.contents(of: "Makefile")
         let appComposition = try Self.contents(
             of: "Sources/portavoz-app/AppServices+MeetingDetail.swift")
@@ -182,15 +182,15 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
         XCTAssertTrue(validator.contains(
             "commitment-link-private-similarity-policy-replay"))
         XCTAssertTrue(validator.contains(
-            "replay_private_similarity_policies"))
+            "replayPrivateSimilarityPolicies"))
         XCTAssertTrue(validator.contains(
-            "validate_private_policy_replay"))
+            "validatePrivatePolicyReplay"))
         XCTAssertTrue(makefile.contains(
             "commitment-link-private-similarity-replay"))
         XCTAssertFalse(appComposition.contains(
             "PRIVATE_POLICY_REPLAY_KIND"))
         XCTAssertFalse(appComposition.contains(
-            "replay_private_similarity_policies"))
+            "replayPrivateSimilarityPolicies"))
         XCTAssertTrue(decisions.contains("## D253"))
         XCTAssertTrue(decisions.contains(
             "Replay private commitment-link evidence without selecting policy"))
@@ -198,7 +198,7 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
 
     func testCleanProfileMatrixRemainsReviewOnlyAndOutsideAppComposition() throws {
         let validator = try Self.contents(
-            of: "scripts/commitment_link_quality.py")
+            of: "scripts/commitment_link_quality.mjs")
         let runner = try Self.contents(
             of: "scripts/run-commitment-link-profile-matrix.sh")
         let makefile = try Self.contents(of: "Makefile")
@@ -209,14 +209,14 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
         XCTAssertTrue(validator.contains(
             "commitment-link-public-private-profile-matrix"))
         XCTAssertTrue(validator.contains(
-            "compare_public_private_profile"))
+            "comparePublicPrivateProfile"))
         XCTAssertTrue(runner.contains(
             "commitment-link profile matrix requires a clean committed checkout"))
         XCTAssertTrue(runner.contains("--asset-download never"))
         XCTAssertTrue(makefile.contains("commitment-link-profile-matrix"))
         XCTAssertFalse(appComposition.contains("PROFILE_MATRIX_KIND"))
         XCTAssertFalse(appComposition.contains(
-            "compare_public_private_profile"))
+            "comparePublicPrivateProfile"))
         XCTAssertTrue(decisions.contains("## D254"))
         XCTAssertTrue(decisions.contains(
             "Compare public and private commitment-link evidence on one clean profile"))
@@ -224,7 +224,7 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
 
     func testExplicitPolicyReviewRequiresHumanEvidenceAndCannotServe() throws {
         let review = try Self.contents(
-            of: "scripts/commitment_link_policy_review.py")
+            of: "scripts/commitment_link_policy_review.mjs")
         let contract = try Self.contents(
             of: "docs/evidence/commitment-link-policy-review-admission.json")
         let makefile = try Self.contents(of: "Makefile")
@@ -235,7 +235,7 @@ final class CommitmentSourceLinkArchitectureTests: XCTestCase {
         XCTAssertTrue(review.contains("--accept-matrix-sha256"))
         XCTAssertTrue(review.contains("--accept-source-commit"))
         XCTAssertTrue(review.contains("--select-candidate"))
-        XCTAssertTrue(review.contains("require_source_checkout"))
+        XCTAssertTrue(review.contains("requireSourceCheckout"))
         XCTAssertTrue(contract.contains(
             "selected-candidate-metrics-reviewed-no-serving-approval-v1"))
         XCTAssertTrue(contract.contains("\"servingStatus\": \"not-approved\""))

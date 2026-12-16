@@ -173,10 +173,6 @@ python3 -m unittest Tests.Tooling.test_app_payload_permissions
 python3 -m unittest Tests.Tooling.test_release_symbols
 python3 -m unittest Tests.Tooling.test_ui_bundle_metadata
 python3 -m unittest Tests.Tooling.test_ui_copy_policy
-python3 -m unittest Tests.Tooling.test_commitment_link_quality
-python3 -m unittest Tests.Tooling.test_commitment_link_policy_review
-python3 scripts/commitment_link_quality.py validate \
-  --fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json
 python3 -m unittest Tests.Tooling.test_resource_baseline
 python3 -m unittest Tests.Tooling.test_resource_host_observation
 python3 -m unittest Tests.Tooling.test_exact_path_matrix
