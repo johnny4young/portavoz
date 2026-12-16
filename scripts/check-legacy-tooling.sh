@@ -175,12 +175,6 @@ python3 -m unittest Tests.Tooling.test_ui_bundle_metadata
 python3 -m unittest Tests.Tooling.test_ui_copy_policy
 python3 -m unittest Tests.Tooling.test_resource_baseline
 python3 -m unittest Tests.Tooling.test_resource_host_observation
-python3 -m unittest Tests.Tooling.test_exact_path_matrix
-python3 -m unittest Tests.Tooling.test_exact_path_mutation_matrix
-python3 -m unittest Tests.Tooling.test_exact_path_mutation_cross_host
-python3 -m unittest Tests.Tooling.test_exact_path_mutation_baseline
-python3 -m unittest Tests.Tooling.test_exact_path_cross_host
-python3 -m unittest Tests.Tooling.test_exact_path_baseline
 python3 -m unittest Tests.Tooling.test_live_assist_validation
 python3 -m unittest Tests.Tooling.test_run_swift_tests
 python3 scripts/live_assist_validation.py verify-public \

@@ -24923,3 +24923,33 @@ and their test suites to Node.js ESM (`scripts/commitment_link_quality.mjs`,
 **Rationale:** retires ~2,579 lines of Python harnesses and removes Python from
 the commitment-link profile-matrix workflow while establishing the shared
 `private_research_baseline.mjs` boundary for the upcoming exact-path wave.
+
+## D715 — Migrate exact-path read and mutation harnesses to Node.js (Wave 5a) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695–D714),
+the six exact-path read and mutation harnesses
+(`scripts/exact_path_matrix.py`, `scripts/exact_path_cross_host.py`,
+`scripts/exact_path_baseline.py`, `scripts/exact_path_mutation_matrix.py`,
+`scripts/exact_path_mutation_cross_host.py`, and
+`scripts/exact_path_mutation_baseline.py`) remained on Python alongside the
+temporary `scripts/private_research_baseline.py` compatibility module, both
+exact-path shell runners, and ten `Makefile` targets.
+
+**Decision:** extract the shared schema-4 resource-baseline contract validator
+into `scripts/resource_baseline_contract.mjs`, migrate all six exact-path read
+and mutation harnesses and their test suites to zero-dependency Node.js ESM
+(`scripts/exact_path_{matrix,cross_host,baseline}.mjs`,
+`scripts/exact_path_mutation_{matrix,cross_host,baseline}.mjs`, and matching
+`*.test.mjs` suites), retire `scripts/private_research_baseline.py` now that
+all baseline publishers use `scripts/private_research_baseline.mjs`, remove
+Python from `scripts/run-exact-path-shadow-matrix.sh`,
+`scripts/run-exact-path-mutation-host-matrix.sh`, and the exact-path `Makefile`
+targets, update `ArchitectureDependencyTests+ExactPathEvidence.swift`, wire all
+six Node test suites into `scripts/check-repository-hygiene.sh`, and retire the
+six replaced invocations from `scripts/check-legacy-tooling.sh` (35 → 29).
+
+**Rationale:** retires seven Python scripts and six Python test modules (~6,600
+lines) in one cohesive wave while preserving identical fail-closed validation,
+canonical JSON output, owner-only atomic baseline publication, and exit-code
+contracts (using `process.exitCode` so > 64 KiB cross-host scorecards flush
+cleanly on pipes).

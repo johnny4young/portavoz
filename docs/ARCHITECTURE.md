@@ -4768,7 +4768,7 @@ Host acceptance is a separate tooling-only boundary. The tracked
 fixture and measurement policies, five runs per query, three observations at
 each canonical scale, Apple Silicon, macOS 26 Tahoe, and one
 of the existing 8 GB, 16 GB, or reference-memory profiles.
-`exact_path_matrix.py` rejects duplicate JSON keys, extra fields, non-finite or
+`exact_path_matrix.mjs` rejects duplicate JSON keys, extra fields, non-finite or
 inconsistent measurements, mixed hosts, noncanonical engine order, incomplete
 result counts, and copied observations. Valid but missing, unstable, or
 top-hit/top-k-set-divergent evidence produces a complete blocked scorecard
@@ -4804,7 +4804,7 @@ cross-host scorecard; that scale is explicitly not comparable.
 Cross-host acceptance is another tooling-only boundary. The tracked
 `exact-path-cross-host-matrix.json` contract requires exactly one valid host
 receipt for each 8 GB, 16 GB, and reference-memory profile, all on macOS 26
-Tahoe. `exact_path_cross_host.py` rejects
+Tahoe. `exact_path_cross_host.mjs` rejects
 malformed, payload-bearing, duplicate, or repeated-profile receipts and emits
 one `exact-path-shadow-cross-host-scorecard` to stdout. Missing profile or OS
 coverage, a blocked host receipt, or different source commits or Swift
@@ -4829,7 +4829,7 @@ single source commit. The active checkout must be clean at that commit before
 validation, immediately before publication, and immediately after publication;
 a final mismatch withdraws the new file.
 
-`exact_path_baseline.py` revalidates every receipt and scorecard predicate,
+`exact_path_baseline.mjs` revalidates every receipt and scorecard predicate,
 canonicalizes receipts into profile order, and publishes one owner-only file
 of kind `exact-path-shadow-cross-host-research-baseline` atomically without
 replacing an existing path. Repository-local destinations must already be
@@ -4877,7 +4877,7 @@ The next evidence boundary is deliberately threshold-free. The versioned
 `exact-path-mutation-matrix.json` contract requires three complete mutation
 benchmark observations at every canonical scale from one clean Release checkout
 and one declared 8 GB, 16 GB, or reference host on macOS 26 Tahoe. The
-`exact_path_mutation_matrix.py` validator rejects unknown fields, duplicate
+`exact_path_mutation_matrix.mjs` validator rejects unknown fields, duplicate
 JSON keys or observations, mixed hosts, invalid lifecycle labels, incomplete
 batch/engine order, non-finite or non-monotonic distributions, and malformed
 agreement counts. Complete top-hit and top-k-set parity produces the explicit
@@ -4901,7 +4901,7 @@ verdict. `exact-path-mutation-cross-host-matrix.json` requires exactly one
 revalidated one-host mutation receipt for the 8 GB, 16 GB, and reference
 profiles, coverage of both supported OS majors, and one source commit plus
 Apple Swift toolchain.
-`exact_path_mutation_cross_host.py` rejects duplicate keys, repeated receipts
+`exact_path_mutation_cross_host.mjs` rejects duplicate keys, repeated receipts
 or profiles, tampered nested host evidence, unsupported contract identity, and
 non-canonical scorecards. It detaches the derived document from its inputs and
 can recompute every nested value from the three receipts. Missing coverage,
@@ -4926,10 +4926,10 @@ lowercase SHA-256, the sole source commit, and the fixed human acknowledgement
 retained, while complete evidence must still say `review-required`; admission
 does not rewrite it as a performance pass.
 
-`exact_path_mutation_baseline.py` recomputes the scorecard from receipts in
+`exact_path_mutation_baseline.mjs` recomputes the scorecard from receipts in
 canonical profile order, binds both evidence digests, and publishes one
 `exact-path-mutation-cross-host-research-baseline` through the shared
-`private_research_baseline.py` boundary. The checkout must be clean at the
+`private_research_baseline.mjs` boundary. The checkout must be clean at the
 accepted commit before reading, before publication, and after publication.
 Publication is owner-only, atomic, non-overwriting, bounded, and allowed inside
 the repository only at an already ignored destination; a final checkout change
