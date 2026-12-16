@@ -72,6 +72,7 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 **Decision:** FREE never limits minutes/meetings/history (the user's local compute is free). PRO = one-time license (~US$69, $49 launch; non-consumable IAP on iOS): multi-device CloudKit sync, developer integrations (GitHub/Linear/Jira), RAG chat over history, MCP server, exportable clips, advanced Recipes, voice enrollment + automatic names, meeting-health. Paid upgrades only for major versions (MacWhisper model).
 **OSS strategy:** all code open source; PRO as an "honor-system key" — anyone who builds from source gets everything; anyone who downloads the signed binary pays.
 **Amended by D708:** a license includes 1 year of updates instead of paid major versions. Every version released by the key's expiry keeps Pro; a later version is Free until the key is renewed. A build without Polar pins, such as one built from source, unlocks every Pro feature. D707 lists what is gated today.
+**Amended by D712:** anyone who used Portavoz before Pro has every Pro feature free until March 15, 2027 ends everywhere.
 **Rationale:** Fathom proved that unlimited free drives growth; Otter proved that stingy free kills it; MacWhisper (€59) and superwhisper ($249 lifetime) proved one-time payment in this exact category on Mac.
 
 ## D10 — Distribution
@@ -24687,6 +24688,8 @@ of the `ci_time_*.mjs` suite.
 
 ## D708 — One Pro check in the models, and a license that outlives its updates
 
+**Amended by D712:** a background check of a feature already on never spends taste.
+
 The Pro checks lived in individual buttons. Settings, onboarding, the assist
 panel, the command palette and a language-switch suggestion could all turn on a
 Pro feature without being asked. Polar answers an expired key with the same 404
@@ -24762,7 +24765,6 @@ Meeting Detail performance evidence is compared by value (parsed JSON), not by b
 Node generator's formatting (`12`, millisecond `generatedAt`) is canonical from now on, and
 the pinned digest of the tracked evidence changes only through a reviewed `snapshot`.
 
-
 ## D710 — Migrate standalone quality and graph-query harnesses to Node.js (Wave 4A)
 
 **Context:** After Wave 3B (D709), four self-contained offline quality and
@@ -24785,3 +24787,57 @@ checks into `scripts/check-repository-hygiene.sh`, retiring 7 invocations from
 and canonical verification, graph-query timing receipt assembly, and Apuntador 1.0
 scenario validation all run on `.nvmrc` Node LTS with byte-identical fixture/receipt
 parity and zero Python dependencies.
+
+## D712 — Early users keep Pro free until the Early Adopter offer ends
+
+Every Pro feature was free before the release that added licensing (D708), so
+an update would have taken features away from people already using them.
+
+**Decision:** (1) A Mac whose meeting library (`MeetingStore.defaultDatabaseURL`)
+was created before `ProEntitlementPolicy.proFirstReleased` (2026-12-15T00:00:00Z,
+the day the first licensed release shipped) is an early user and
+has every Pro feature, with no license and no taste spent, until
+`ProEntitlementPolicy.earlyAdopterEnds` (2027-03-16T12:00:00Z, the end of
+March 15 everywhere), the same instant that ends the Early Adopter price. (2)
+The library's file creation date is the signal: every earlier version created
+that file on first launch, it does not depend on whether any meeting was kept,
+an import cannot backdate it, and it needs no network. A meeting's `createdAt`
+was rejected because imports can carry older dates and an empty library would
+not count; the mere presence of preferences was rejected because UserDefaults
+carries no creation date. (3) The first licensed build that launches decides
+once and records the answer in UserDefaults
+(`portavoz.proEarlyUserGranted`), so deleting meetings never revokes the grant
+and a library created by a licensed build never qualifies under a later one: the
+line is that fixed date, never the running build's `PortavozBuildReleaseDate`,
+so a missing answer cannot move it. Without the library's date nothing is
+recorded and the next launch decides. A build
+without Polar pins stays `.unlockedBuild` and records nothing. (4) A
+`-use-temp-store` launch never grants it unless a UI test passes
+`-seed-early-user`, and it keeps the decision and the notice in memory. (5) A
+stored, unrevoked license decides the plan: Settings, Verify, Deactivate, the
+renewal notice and revalidation follow it as for anyone else. Until the cutoff
+the grant is a floor for access only, so a licensed early user whose license is
+`.offlineGraceExpired` or `.renewalRequired` keeps every Pro feature without
+spending taste; after it the license state rules. (6) Settings › Pro shows "Pro
+is included free for early users until March 15, 2027", formatted for the app's
+language, and the main window shows that line once with "After that, Pro needs
+a license." (7) At the cutoff the plan becomes `.free` with the whole 5-meeting
+taste. Vault sync, iCloud sync and the MCP live window, if on, are turned off
+once without spending taste. Each records it in
+`portavoz.proEarlyUserGrantEndHandled.<surface>` only once the feature is
+confirmed off, so a failed or queued write is retried at the next check, and
+the main window says so once; turning one back on spends taste as for any Free user. A license that
+covers Pro keeps them on. (8) For every user, a background check of a feature
+already on (at launch, after a recording, on a plan change) never spends taste
+and turns the feature off only when access is refused. This amends D708(1):
+taste is spent when someone turns a feature on or uses it, and when a recording
+starts with Apuntador or translation left on, since that meeting uses them.
+
+**Consequences:** the grant trusts local evidence on the honor system, like a
+build from source (D9): a user who edits the preference or the file date gets
+Pro until the cutoff and no longer. A clock set back before the cutoff keeps
+the grant on the same honor system; nothing checks the date against a server.
+A Free user who turned vault sync on with the taste keeps it syncing until access
+is refused, without spending more. Someone who installed a licensed build
+first, then a later one, never qualifies, even after a reinstall that keeps
+their preferences.

@@ -3162,11 +3162,12 @@ through the same check:
   Settings passes its own paywall host so a refusal opens over Settings.
 - `MarkdownVaultAutoSyncModel`, `MCPLiveWindowModel` and `MeetingSyncModel`
   spend the day's slot when vault sync, the MCP live window or iCloud sync is
-  turned on, and vault sync again on each automatic or manual pass. Their
-  `enforcePro()` runs after launch sync starts and through `onPlanChanged`,
-  which fires once the license is first read and whenever Pro ends
-  (revalidation or deactivation); a refusal turns the feature off or pauses
-  sync.
+  turned on, and vault sync again on Sync now. Their `enforcePro()` and the
+  automatic vault pass after a recording ask `allowsFeatureLeftOn(_:)`, which
+  only reads (D712): it runs after launch sync starts and through
+  `onPlanChanged`, which fires once the license is first read and whenever Pro
+  ends (revalidation, deactivation, or the early-user floor ending); a refusal
+  turns the feature off or pauses sync.
 - A refused palette question hides the floating palette and opens the main
   window, which hosts the `.mainWindow` paywall.
 - `RecordingController` asks for Apuntador (`companionEnabled`, catch-up,
@@ -3200,6 +3201,50 @@ comes from `ProPricing`: $49 with the struck $69 (`paywall-regular-price`) until
 2027-03-16T12:00:00Z, then $69. UI tests stand in for a licensed build with
 `-require-pro-license` and seed `-seed-overdue-license` or `-seed-renewal-license`
 under the temporary store.
+
+**Early-user grant (D712).** `ProEntitlementModel.live` asks `EarlyUserGrantRecord`
+once per Mac: a meeting library whose file was created before
+`ProEntitlementPolicy.proFirstReleased` (2026-12-15T00:00:00Z,
+`qualifiesAsEarlyUser`) is an early user, and the answer is stored in `portavoz.proEarlyUserGranted`, so
+deleting meetings or a later build never changes it. Without a stored, unrevoked
+license the plan is `.earlyUserGrant(until:)` until
+`ProEntitlementPolicy.earlyAdopterEnds` (`ProPricing` reads the same constant):
+every check is `.allowedPro`, no taste is spent, revalidation contacts nobody,
+and the paywall never opens. Under a stored license the plan follows it, but
+until the cutoff `isPro` and every check stay Pro while it is
+`.offlineGraceExpired` or `.renewalRequired`; Settings, Verify, Deactivate and
+revalidation are unchanged. At the cutoff the plan is `.free` with the whole
+taste, and `onPlanChanged` checks features left on: `keepValidated` wakes at the
+cutoff under the grant or its floor, and a plan change noticed by any access
+check, including the first surface to see the end, also runs it once. Each of
+vault sync, the MCP live window and iCloud sync then asks
+`earlyUserGrantEndIsPending(for:)` once its own state is known (the MCP policy
+read must succeed), turns itself off without spending taste, and calls
+`settleEarlyUserGrantEnd(for:)` only once it is confirmed off
+(`portavoz.proEarlyUserGrantEndHandled.<surface>`); a failed or queued write
+stays pending for the next check. Turning one back on settles it too. A license
+that covers Pro keeps them. Settings › Pro shows "Pro"
+with `settings-pro-early-user` ("Pro is included free for early users until
+March 15, 2027", the last day formatted in UTC for the app language), keeps the
+key field and hides Buy. The main window shows `pro-early-user-notice` once
+(`portavoz.proEarlyUserNoticeShown`, recorded when it is dismissed). It waits for
+onboarding and any earlier launch notice; once on screen it stays, and
+onboarding or a launch notice that resolves later waits for it
+(`LaunchSheetOrder`). `pro-early-user-notice-dismiss` closes it.
+After the cutoff, without Pro, the same sheet shows `pro-early-user-ended-notice`
+once ("Early-user Pro ended on March 15, 2027." and that the three features are
+off; `portavoz.proEarlyUserEndedNoticeShown`). A temporary store is granted only
+with `-seed-early-user`, or `-seed-early-user-ended`, which starts the licensing
+clock at the cutoff, and keeps every answer in memory; a build without Polar
+pins never decides.
+
+License checks call only `https://api.polar.sh` (activate, validate, deactivate).
+Activation sends the key, organization ID and `Portavoz Mac · XXXX` label;
+validation and deactivation send the key, organization ID and activation ID.
+`keepValidated` looks every 6 hours, but Polar is called only once 7 days have
+passed since the last successful check (and on every look while the clock reads
+earlier than that check or the offline grace has lapsed), or on Verify now. A Free user without a
+key never contacts Polar.
 
 ## Settings layout (Sep 2026, D537; consolidated Nov 2026)
 

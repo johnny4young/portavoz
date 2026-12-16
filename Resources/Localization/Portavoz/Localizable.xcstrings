@@ -1440,6 +1440,16 @@
         }
       }
     },
+    "After that, Pro needs a license.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después, Pro necesita una licencia."
+          }
+        }
+      }
+    },
     "Agenda": {
       "localizations": {
         "es": {
@@ -6684,6 +6694,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Precio Early Adopter hasta el 15 de marzo de 2027 · Renovación opcional tras 12 meses"
+          }
+        }
+      }
+    },
+    "Early-user Pro ended on %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro gratis para los primeros usuarios terminó el %@."
           }
         }
       }
@@ -13698,6 +13718,16 @@
         }
       }
     },
+    "Pro is included free for early users until %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro está incluido gratis para los primeros usuarios hasta el %@."
+          }
+        }
+      }
+    },
     "Pro · Built from source": {
       "localizations": {
         "es": {
@@ -20632,6 +20662,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usa: %@"
+          }
+        }
+      }
+    },
+    "Vault sync, iCloud sync and the MCP live window are off. Turning one back on uses your Pro taste.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sincronización del vault, la sincronización iCloud y la ventana en vivo MCP están apagadas. Volver a encender una usa tu prueba Pro."
           }
         }
       }

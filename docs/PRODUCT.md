@@ -63,7 +63,7 @@ conditions; do not infer a measured advantage from local execution alone.
 
 ## Target FREE vs PRO policy (one-time $49 Early Adopter / $69 regular)
 
-Free features stay free forever. PRO unlocks through a 5-meeting Pro taste (no credit card required) or a one-time Polar.sh license key (perpetual license + 1 year of included updates). Current implementation status lives in
+Free features stay free forever. PRO unlocks through a 5-meeting Pro taste (no credit card required) or a one-time Polar.sh license key (perpetual license + 1 year of included updates). Anyone who used Portavoz before the release that introduced Pro gets every Pro feature free until March 15, 2027 ends everywhere, then Free with an unused taste; vault sync, iCloud sync and the MCP live window turn off then without using it (D712). Current implementation status lives in
 [ARCHITECTURE.md](ARCHITECTURE.md), [GAPS.md](GAPS.md), and the as-built
 [specs/](specs/README.md).
 
@@ -307,7 +307,9 @@ types.** Licensing goes through a provider-neutral `LicenseAuthority` protocol
 in `PortavozCore`, implemented today by `PolarValidator` over direct HTTPS JSON
 calls to the Polar.sh Customer Portal License Keys API (`/activate`,
 `/validate`, `/deactivate`) with build-time `Info.plist` pins, Keychain storage,
-7-day periodic revalidation, and 30-day offline grace. A build without the pins,
+7-day periodic revalidation, and 30-day offline grace. A license check sends only
+the key, the organization ID, the activation ID and the anonymous
+"Portavoz Mac · XXXX" label; a Free user without a key never contacts Polar. A build without the pins,
 such as one built from source, has every Pro feature (D9).
 
 ### Pricing experiments — sequential, never simultaneous
