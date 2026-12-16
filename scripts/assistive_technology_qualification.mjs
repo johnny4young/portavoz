@@ -28,7 +28,11 @@ import {fileURLToPath} from 'node:url';
 
 import {expandHome, resolvePathNonStrict} from './private_research_baseline.mjs';
 import * as releaseReliability from './release_reliability.mjs';
-import {canonicalJson as strictCanonicalJson, compareCodePoints} from './strict_json.mjs';
+import {
+  canonicalJson as strictCanonicalJson,
+  compareCodePoints,
+  parseStrictJson,
+} from './strict_json.mjs';
 import {parseXml} from './verify_release_appcast.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -149,6 +153,15 @@ export class AssistiveQualificationError extends Error {
   constructor(message, options) {
     super(message, options);
     this.name = 'AssistiveQualificationError';
+  }
+}
+
+export class AssistiveInterruptedError extends Error {
+  constructor(signal) {
+    super(`interrupted by ${signal}`);
+    this.name = 'AssistiveInterruptedError';
+    this.signal = signal;
+    this.exitCode = signal === 'SIGINT' ? 130 : 143;
   }
 }
 
@@ -331,7 +344,8 @@ export function utcNow() {
 
 export function canonicalJson(document) {
   try {
-    return Buffer.from(strictCanonicalJson(document), 'utf8');
+    // sortKeysDeep refuses NaN, Infinity and undefined, which JSON.stringify would rewrite.
+    return Buffer.from(strictCanonicalJson(sortKeysDeep(document)), 'utf8');
   } catch (error) {
     throw new AssistiveQualificationError('document is not canonical JSON', {cause: error});
   }
@@ -380,7 +394,7 @@ export function exactString(value, label, pattern = null, {maximum = 240} = {}) 
 }
 
 export function exactInteger(value, label, {minimum = 0} = {}) {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < minimum) {
+  if (!Number.isSafeInteger(value) || value < minimum) {
     throw new AssistiveQualificationError(`${label} must be an integer >= ${minimum}`);
   }
   return value;
@@ -426,7 +440,9 @@ export function validateTimestamp(value, label) {
   return text;
 }
 
-export function loadJson(filePath, label, {maximumBytes = 1024 * 1024} = {}) {
+// Harness documents are integer-only, matching Python's int schemas; the candidate receipt
+// belongs to the release-reliability schema and may carry fractional seconds.
+export function loadJson(filePath, label, {maximumBytes = 1024 * 1024, integersOnly = true} = {}) {
   const st = pathLstat(filePath);
   if (!st || st.isSymbolicLink() || !st.isFile()) {
     throw new AssistiveQualificationError(`${label} must be a regular file`);
@@ -435,7 +451,8 @@ export function loadJson(filePath, label, {maximumBytes = 1024 * 1024} = {}) {
     throw new AssistiveQualificationError(`${label} has an invalid size`);
   }
   try {
-    return JSON.parse(readFileSync(filePath, 'utf8'));
+    const text = new TextDecoder('utf-8', {fatal: true}).decode(readFileSync(filePath));
+    return parseStrictJson(text, {integersOnly});
   } catch (error) {
     throw new AssistiveQualificationError(`${label} is not valid JSON`, {cause: error});
   }
@@ -1001,7 +1018,9 @@ export function proofFor(contract, technology, platformIdentifier) {
 
 export function validateCandidateReceipt(receiptPath) {
   requireOwnerFile(receiptPath, 'candidate qualification receipt');
-  const document = loadJson(receiptPath, 'candidate qualification receipt');
+  const document = loadJson(receiptPath, 'candidate qualification receipt', {
+    integersOnly: false,
+  });
   let receipt;
   let release;
   let scope;
@@ -1838,20 +1857,30 @@ export function createOrValidateCell(
   return [cell, document];
 }
 
-export function procPidpath(pid, {runner = defaultRunCommand, env = process.env} = {}) {
-  if (process.platform !== 'darwin') {
+// proc_pidpath equivalent: lsof reports the kernel's text mapping; the first one is the
+// main executable. ps `comm` is argv[0], which any process can spoof.
+export function procPidpath(
+  pid,
+  {runner = defaultRunCommand, env = process.env, platform = process.platform} = {},
+) {
+  if (platform !== 'darwin' || !Number.isSafeInteger(pid) || pid <= 0) {
     return null;
   }
-  const result = runner(['/bin/ps', '-p', String(pid), '-o', 'comm='], {
+  const result = runner(['/usr/sbin/lsof', '-w', '-a', '-p', String(pid), '-d', 'txt', '-Fn'], {
     check: false,
     env: {...env, LC_ALL: 'C', LANG: 'C'},
     timeout: 15,
   });
-  if (result.status !== 0) {
+  if (result.signal === null && result.status === 1 && result.stdout === '' && result.stderr === '') {
     return null;
   }
-  const comm = result.stdout.trim();
-  return comm || null;
+  const name = result.status === 0 && result.signal === null
+    ? result.stdout.split('\n').find((line) => line.startsWith('n'))
+    : undefined;
+  if (name === undefined || !isAbsolute(name.slice(1))) {
+    throw new AssistiveQualificationError('owned app executable lookup failed');
+  }
+  return name.slice(1);
 }
 
 export function processIdentity(
@@ -1880,45 +1909,33 @@ export function processIdentity(
 
 export function runningCandidatePids(
   executable,
-  {runner = defaultRunCommand, env = process.env, procPidpathImpl = null} = {},
+  {
+    runner = defaultRunCommand,
+    env = process.env,
+    procPidpathImpl = (pid) => procPidpath(pid, {runner, env}),
+  } = {},
 ) {
   const targetExecutable = resolvePathNonStrict(executable);
-  if (procPidpathImpl !== null) {
-    const result = runner(['/bin/ps', '-axo', 'pid='], {
-      check: true,
-      env: {...env, LC_ALL: 'C', LANG: 'C'},
-      timeout: 15,
-    });
-    const matches = [];
-    for (const token of result.stdout.trim().split(/\s+/)) {
-      if (!/^\d+$/.test(token)) {
-        continue;
-      }
-      const pid = Number.parseInt(token, 10);
-      const actual = procPidpathImpl(pid);
-      if (actual !== null && resolvePathNonStrict(actual) === targetExecutable) {
-        matches.push(pid);
-      }
-    }
-    return matches;
-  }
-  const result = runner(['/bin/ps', '-axo', 'pid=,comm='], {
-    check: true,
+  const result = runner(['/usr/sbin/lsof', '-w', '-a', '-d', 'txt', '-Fpn', '--', String(executable)], {
+    check: false,
     env: {...env, LC_ALL: 'C', LANG: 'C'},
-    timeout: 15,
+    timeout: 30,
   });
+  if (result.signal === null && result.status === 1 && result.stdout === '' && result.stderr === '') {
+    return [];
+  }
+  if (result.status !== 0 || result.signal !== null) {
+    throw new AssistiveQualificationError('candidate process lookup failed');
+  }
   const matches = [];
-  for (const line of result.stdout.split(/\r?\n/)) {
-    const parsed = line.match(/^\s*(\d+)\s+(.+?)\s*$/);
-    if (!parsed) {
+  for (const line of result.stdout.split('\n')) {
+    if (!/^p\d+$/.test(line)) {
       continue;
     }
-    const pid = Number.parseInt(parsed[1], 10);
-    const comm = parsed[2];
-    if (!isAbsolute(comm)) {
-      continue;
-    }
-    if (resolvePathNonStrict(comm) === targetExecutable) {
+    // Another process may map the file without it being its main executable.
+    const pid = Number.parseInt(line.slice(1), 10);
+    const actual = procPidpathImpl(pid);
+    if (actual !== null && resolvePathNonStrict(actual) === targetExecutable) {
       matches.push(pid);
     }
   }
@@ -1984,11 +2001,43 @@ export function launchArguments(contract, locale) {
   ];
 }
 
-function defaultSleep(ms) {
-  return new Promise((resolvePromise) => {
-    setTimeout(resolvePromise, ms);
+// Signals reach Node only between awaits, so waits reject on SIGINT/SIGTERM and the
+// caller's cleanup runs, as Python's KeyboardInterrupt did.
+const interruption = {signal: null, waiters: new Set()};
+
+export function interruptibleSleep(ms) {
+  if (interruption.signal !== null) {
+    return Promise.reject(new AssistiveInterruptedError(interruption.signal));
+  }
+  return new Promise((resolvePromise, rejectPromise) => {
+    const waiter = {
+      reject: rejectPromise,
+      timer: setTimeout(() => {
+        interruption.waiters.delete(waiter);
+        resolvePromise();
+      }, ms),
+    };
+    interruption.waiters.add(waiter);
   });
 }
+
+export function installInterruptHandlers() {
+  const onSignal = (signal) => {
+    if (interruption.signal !== null) {
+      return;
+    }
+    interruption.signal = signal;
+    for (const waiter of interruption.waiters) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new AssistiveInterruptedError(signal));
+    }
+    interruption.waiters.clear();
+  };
+  process.on('SIGINT', onSignal);
+  process.on('SIGTERM', onSignal);
+}
+
+const defaultSleep = interruptibleSleep;
 
 function waitForChildExit(child, timeoutMs) {
   if (typeof child.wait === 'function') {
@@ -2155,6 +2204,10 @@ export async function startLocale(
         });
       } finally {
         closeSync(logFd);
+      }
+      if (!Number.isSafeInteger(child.pid) || child.pid <= 0) {
+        child = null;
+        throw new AssistiveQualificationError('candidate app could not be launched');
       }
       const processStarted = processIdentityImpl(child.pid, appInfo.executable);
       const ready = join(runtime, 'seed-ready');
@@ -3119,13 +3172,14 @@ export function parseCliArgs(argv) {
   return {args: parsed, handler: spec.handler};
 }
 
-export async function main(argv = process.argv.slice(2), deps = {}) {
-  const stderr = deps.stderr ?? process.stderr;
+export async function runGuarded(operation, {stderr = process.stderr} = {}) {
   try {
-    const {args, handler} = parseCliArgs(argv);
-    await handler(args, deps);
-    return 0;
+    await operation();
   } catch (error) {
+    if (error instanceof AssistiveInterruptedError) {
+      stderr.write(`assistive qualification ${error.message}\n`);
+      return error.exitCode;
+    }
     if (
       error instanceof AssistiveQualificationError
       || error instanceof CommandError
@@ -3136,8 +3190,25 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     }
     throw error;
   }
+  if (interruption.signal !== null) {
+    const interrupted = new AssistiveInterruptedError(interruption.signal);
+    stderr.write(`assistive qualification ${interrupted.message}\n`);
+    return interrupted.exitCode;
+  }
+  return 0;
+}
+
+export async function main(argv = process.argv.slice(2), deps = {}) {
+  return runGuarded(
+    async () => {
+      const {args, handler} = parseCliArgs(argv);
+      await handler(args, deps);
+    },
+    {stderr: deps.stderr ?? process.stderr},
+  );
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  installInterruptHandlers();
   process.exitCode = await main();
 }

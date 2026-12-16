@@ -25023,7 +25023,10 @@ checkout, Developer ID Dev-bundle seal verification with XML/binary
 and human-observed confirmation for Voice Control, global `start-locale`
 reservation lock, disposable public-seed launch with scrubbed environment,
 immutable digest-chained observations, identity-checked graceful termination
-via `/bin/ps` executable and start-time checks, no-clobber hard-link JSON
+(executable path from the kernel's first `lsof -d txt` mapping, replacing
+Python's `proc_pidpath`, plus the `/bin/ps` start time; failed lookups refuse
+to signal), SIGINT/SIGTERM cleanup matching Python's `KeyboardInterrupt` path
+(exit 130/143), strict UTF-8 integer-only harness JSON, no-clobber hard-link JSON
 writes (`linkSync`), and atomic authority/qualification publication without
 mutating parent permissions. Switch the seven `Makefile` targets and
 `ArchitectureDependencyTests+TestingAndDistribution.swift` to the Node.js

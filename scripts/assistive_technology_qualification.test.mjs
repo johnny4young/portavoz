@@ -13,6 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import test from 'node:test';
@@ -1312,9 +1313,10 @@ test('process inspection and graceful termination enforce exact executable ident
       runner: () => ({
         status: 0,
         signal: null,
-        stdout: `  101 /bin/zsh\n  202 ${executable}\n  303 /usr/bin/other\n`,
+        stdout: `p202\nftxt\nn${executable}\n`,
         stderr: '',
       }),
+      procPidpathImpl: () => executable,
     });
     assert.deepEqual(matches, [202]);
 
@@ -1362,5 +1364,340 @@ test('CLI main handles status and fails closed with exit 1 on errors', async () 
     });
     assert.equal(badCode, 1);
     assert.match(errOut.value(), /^assistive qualification failed:/);
+  });
+});
+
+const DARWIN = process.platform === 'darwin';
+
+function lsofResult(stdout, status = 0, stderr = '') {
+  return {status, signal: null, stdout, stderr};
+}
+
+function spawnSleeper(argv0) {
+  const child = spawn('/bin/sleep', ['30'], {argv0, stdio: 'ignore'});
+  return child;
+}
+
+async function waitForExec(pid, expected) {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    if (assistive.procPidpath(pid) === expected) {
+      return;
+    }
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  throw new Error(`process ${pid} never mapped ${expected}`);
+}
+
+test('executable lookup reads the first kernel txt mapping and fails closed', () => {
+  const calls = [];
+  const runner = (command) => {
+    calls.push(command);
+    return lsofResult('p202\nftxt\nn/bin/sleep\nftxt\nn/usr/lib/dyld\n');
+  };
+  assert.equal(assistive.procPidpath(202, {runner, platform: 'darwin'}), '/bin/sleep');
+  assert.deepEqual(calls[0], ['/usr/sbin/lsof', '-w', '-a', '-p', '202', '-d', 'txt', '-Fn']);
+  assert.equal(
+    assistive.procPidpath(202, {runner: () => lsofResult('', 1), platform: 'darwin'}),
+    null,
+  );
+  assert.throws(
+    () => assistive.procPidpath(202, {runner: () => lsofResult('p202\n'), platform: 'darwin'}),
+    /executable lookup failed/,
+  );
+  assert.throws(
+    () => assistive.procPidpath(202, {runner: () => lsofResult('', 1, 'lsof: boom'), platform: 'darwin'}),
+    /executable lookup failed/,
+  );
+  assert.equal(assistive.procPidpath(undefined, {runner, platform: 'darwin'}), null);
+});
+
+test('running candidate lookup is kernel-backed and fails closed', async () => {
+  await withTempDir(async (root) => {
+    const executable = join(root, 'Portavoz Dev');
+    writeFileSync(executable, 'bin');
+    const calls = [];
+    const matches = assistive.runningCandidatePids(executable, {
+      runner: (command) => {
+        calls.push(command);
+        return lsofResult(`p101\nftxt\nn${executable}\np202\nftxt\nn${executable}\n`);
+      },
+      procPidpathImpl: (pid) => (pid === 202 ? executable : '/usr/bin/other'),
+    });
+    assert.deepEqual(matches, [202]);
+    assert.deepEqual(calls[0], ['/usr/sbin/lsof', '-w', '-a', '-d', 'txt', '-Fpn', '--', executable]);
+    assert.deepEqual(
+      assistive.runningCandidatePids(executable, {
+        runner: () => lsofResult('', 1),
+        procPidpathImpl: () => executable,
+      }),
+      [],
+    );
+    assert.throws(
+      () =>
+        assistive.runningCandidatePids(executable, {
+          runner: () => lsofResult('', 1, 'lsof: status error'),
+          procPidpathImpl: () => executable,
+        }),
+      /candidate process lookup failed/,
+    );
+  });
+});
+
+test('spoofed argv0 is never the candidate and relative argv0 is still found', {skip: !DARWIN}, async () => {
+  await withTempDir(async (root) => {
+    const executable = join(root, 'Portavoz Dev.app', 'Contents', 'MacOS', 'Portavoz Dev');
+    mkdirSync(dirname(executable), {recursive: true});
+    writeFileSync(executable, 'bin');
+    const spoofed = spawnSleeper(executable);
+    const relative = spawnSleeper('sleep-relative');
+    try {
+      await waitForExec(spoofed.pid, '/bin/sleep');
+      await waitForExec(relative.pid, '/bin/sleep');
+      assert.throws(
+        () => assistive.processIdentity(spoofed.pid, executable),
+        /another executable/,
+      );
+      assert.deepEqual(assistive.runningCandidatePids(executable), []);
+      assert.ok(assistive.runningCandidatePids('/bin/sleep').includes(relative.pid));
+      const started = assistive.processIdentity(spoofed.pid, '/bin/sleep');
+      await assert.rejects(
+        () => assistive.terminateOwnedProcess(spoofed.pid, executable, started, 1),
+        /another executable/,
+      );
+      assert.equal(spoofed.exitCode, null);
+      assert.equal(spoofed.signalCode, null);
+    } finally {
+      spoofed.kill('SIGKILL');
+      relative.kill('SIGKILL');
+    }
+  });
+});
+
+test('termination refuses a different executable or a changed start time', async () => {
+  const executable = '/Applications/Portavoz Dev.app/Contents/MacOS/Portavoz Dev';
+  const signals = [];
+  const killProcess = (pid, sig) => signals.push([pid, sig]);
+  const identityWith = (path, started) => (pid, exe) =>
+    assistive.processIdentity(pid, exe, {
+      procPidpathImpl: () => path,
+      runner: () => lsofResult(`${started}\n`),
+    });
+  await assert.rejects(
+    () =>
+      assistive.terminateOwnedProcess(4312, executable, 'Wed Aug 26 12:00:00 2026', 1, {
+        processIdentityImpl: identityWith('/usr/bin/other', 'Wed Aug 26 12:00:00 2026'),
+        killProcess,
+      }),
+    /another executable/,
+  );
+  await assert.rejects(
+    () =>
+      assistive.terminateOwnedProcess(4312, executable, 'Wed Aug 26 12:00:00 2026', 1, {
+        processIdentityImpl: identityWith(executable, 'Thu Aug 27 09:00:00 2026'),
+        killProcess,
+      }),
+    /identity changed/,
+  );
+  assert.deepEqual(signals, []);
+});
+
+test('interrupted startLocale kills the owned child and removes runtime and lock', async () => {
+  const fixture = makeFixture();
+  await withTempDir(async (directory) => {
+    const root = join(directory, 'evidence');
+    mkdirSync(root, {mode: 0o700});
+    const appInfo = {
+      path: join(directory, 'Portavoz Dev.app'),
+      executable: join(directory, 'Portavoz Dev'),
+      release: fixture.release,
+      identity: fixture.app,
+    };
+    const killCalls = [];
+    let running = true;
+    const spawnProcess = () => ({
+      pid: 4312,
+      poll: () => (running ? null : 0),
+      wait: () => 0,
+    });
+    const args = {
+      evidenceRoot: root,
+      app: appInfo.path,
+      technology: 'voice-control',
+      locale: 'en',
+      confirmTechnologyActive: 'voice-control',
+    };
+    await assert.rejects(
+      () =>
+        assistive.startLocale(
+          args,
+          startBoundaries(fixture, appInfo, {
+            spawnProcess,
+            sleep: async () => {
+              throw new assistive.AssistiveInterruptedError('SIGINT');
+            },
+            killProcess: (pid, sig) => {
+              killCalls.push([pid, sig]);
+              running = false;
+            },
+          }),
+        ),
+      assistive.AssistiveInterruptedError,
+    );
+    assert.deepEqual(killCalls, [[4312, 'SIGTERM']]);
+    const cell = assistive.cellRoot(root, 'voice-control-tahoe');
+    assert.equal(existsSync(assistive.runtimePath(cell, 'en')), false);
+    assert.equal(existsSync(join(root, '.start-locale.lock')), false);
+    const stderr = captureStream();
+    assert.equal(
+      await assistive.runGuarded(
+        () => {
+          throw new assistive.AssistiveInterruptedError('SIGTERM');
+        },
+        {stderr},
+      ),
+      143,
+    );
+    assert.match(stderr.value(), /interrupted by SIGTERM/);
+  });
+});
+
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+  test(`CLI process releases its reservation on ${signal} and exits ${code}`, async () => {
+    await withTempDir(async (directory) => {
+      chmodSync(directory, 0o700);
+      const moduleUrl = new URL('./assistive_technology_qualification.mjs', import.meta.url).href;
+      const script = join(directory, 'child.mjs');
+      writeFileSync(
+        script,
+        [
+          `import {writeFileSync} from 'node:fs';`,
+          `import * as a from ${JSON.stringify(moduleUrl)};`,
+          `const dir = process.argv[2];`,
+          `a.installInterruptHandlers();`,
+          `process.exitCode = await a.runGuarded(() => a.exclusiveReservation(dir, 'start-locale', async () => {`,
+          `  writeFileSync(dir + '/ready', '');`,
+          `  await a.interruptibleSleep(30000);`,
+          `}));`,
+        ].join('\n'),
+      );
+      const child = spawn(process.execPath, [script, directory], {stdio: ['ignore', 'ignore', 'pipe']});
+      let stderr = '';
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk;
+      });
+      for (let attempt = 0; attempt < 250 && !existsSync(join(directory, 'ready')); attempt += 1) {
+        await new Promise((done) => setTimeout(done, 20));
+      }
+      assert.equal(existsSync(join(directory, '.start-locale.lock')), true);
+      child.kill(signal);
+      const exitCode = await new Promise((done) => child.on('exit', (status) => done(status)));
+      assert.equal(exitCode, code, stderr);
+      assert.equal(existsSync(join(directory, '.start-locale.lock')), false);
+      assert.match(stderr, new RegExp(`interrupted by ${signal}`));
+    });
+  });
+}
+
+test('startLocale treats a spawn failure as a launch failure and cleans up', async () => {
+  const fixture = makeFixture();
+  await withTempDir(async (directory) => {
+    const root = join(directory, 'evidence');
+    mkdirSync(root, {mode: 0o700});
+    const appInfo = {
+      path: join(directory, 'Portavoz Dev.app'),
+      executable: join(directory, 'missing', 'Portavoz Dev'),
+      release: fixture.release,
+      identity: fixture.app,
+    };
+    const killCalls = [];
+    const boundaries = startBoundaries(fixture, appInfo, {
+      killProcess: (pid, sig) => killCalls.push([pid, sig]),
+    });
+    delete boundaries.spawnProcess;
+    await assert.rejects(
+      () =>
+        assistive.startLocale(
+          {
+            evidenceRoot: root,
+            app: appInfo.path,
+            technology: 'voice-control',
+            locale: 'en',
+            confirmTechnologyActive: 'voice-control',
+          },
+          boundaries,
+        ),
+      /candidate app could not be launched/,
+    );
+    assert.deepEqual(killCalls, []);
+    const cell = assistive.cellRoot(root, 'voice-control-tahoe');
+    assert.equal(existsSync(assistive.runtimePath(cell, 'en')), false);
+    assert.equal(existsSync(join(root, '.start-locale.lock')), false);
+  });
+});
+
+test('loadJson rejects invalid UTF-8, float-shaped and unsafe integers', async () => {
+  await withTempDir(async (root) => {
+    const target = join(root, 'doc.json');
+    const load = (bytes, options) => {
+      rmSync(target, {force: true});
+      writeFileSync(target, bytes);
+      return assistive.loadJson(target, 'doc', options);
+    };
+    assert.throws(
+      () => load(Buffer.from([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0xfe, 0x22, 0x7d])),
+      /not valid JSON/,
+    );
+    assert.throws(() => load('{"schemaVersion":1.0}'), /not valid JSON/);
+    assert.throws(() => load('{"schemaVersion":1e0}'), /not valid JSON/);
+    assert.throws(() => load('{"schemaVersion":9007199254740993}'), /not valid JSON/);
+    assert.deepEqual(load('{"schemaVersion":1}'), {schemaVersion: 1});
+    assert.deepEqual(load('{"elapsedSeconds":1.5}', {integersOnly: false}), {elapsedSeconds: 1.5});
+    assert.throws(() => assistive.exactInteger(2 ** 53, 'n'), /integer/);
+    assert.throws(() => assistive.exactInteger(1.5, 'n'), /integer/);
+    assert.equal(assistive.exactInteger(Number.MAX_SAFE_INTEGER, 'n'), Number.MAX_SAFE_INTEGER);
+  });
+});
+
+test('canonicalJson rejects non-finite numbers and undefined', () => {
+  for (const value of [NaN, Infinity, -Infinity, undefined]) {
+    assert.throws(() => assistive.canonicalJson({value}), /not canonical JSON/);
+    assert.throws(() => assistive.canonicalJson([value]), /not canonical JSON/);
+  }
+  assert.equal(assistive.canonicalJson({b: 1, a: [true, null]}).toString(), '{"a":[true,null],"b":1}');
+});
+
+test('observation chain rejects a tampered predecessor and reordered receipts', async () => {
+  const fixture = makeFixture();
+  await withTempDir(async (directory) => {
+    const context = materializeActiveLocale(fixture, directory, 'voice-control', 'en');
+    const [first, second] = fixture.contract.checkpoints;
+    const deps = activeBoundaries(fixture, context);
+    await assistive.observeCheckpoint(observeArgs(context, first.id, 'pass'), deps);
+    await assistive.observeCheckpoint(observeArgs(context, second.id, 'pass'), deps);
+    const firstPath = assistive.receiptPath(context.cellPath, 'en', first.sequence, first.id);
+    const secondPath = assistive.receiptPath(context.cellPath, 'en', second.sequence, second.id);
+    const collect = () =>
+      assistive.collectObservations(context.cellPath, 'en', {
+        manifest: fixture.manifest,
+        cellDocument: context.cell,
+        session: context.session,
+        contract: fixture.contract,
+        requireComplete: false,
+      });
+    assert.equal(collect()[0].length, 2);
+
+    const firstBytes = readFileSync(firstPath);
+    const secondBytes = readFileSync(secondPath);
+    const tampered = JSON.parse(secondBytes);
+    tampered.predecessorSHA256 = '9'.repeat(64);
+    rmSync(secondPath);
+    rewriteOwnerJson(secondPath, tampered);
+    assert.throws(collect, /chain breaks/);
+
+    rmSync(firstPath);
+    rmSync(secondPath);
+    writeFileSync(firstPath, secondBytes, {mode: 0o600});
+    writeFileSync(secondPath, firstBytes, {mode: 0o600});
+    assert.throws(collect, /differs|chain breaks/);
   });
 });
