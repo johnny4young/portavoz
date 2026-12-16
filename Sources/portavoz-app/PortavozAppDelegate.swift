@@ -117,10 +117,12 @@ final class PortavozAppDelegate:
         switch disposition {
         case .accepted, .alreadyRecording:
             services.pendingRoute = .recording(nil)
+            services.palette.openMainWindow?()
         case .alreadyStopping:
             break
         case .recoveryRequired:
             services.pendingRoute = .recordingRecovery
+            services.palette.openMainWindow?()
         case .queued, .expired, .databaseUnavailable:
             break
         }
@@ -145,14 +147,17 @@ final class PortavozAppDelegate:
             // Keep durable finalization and any typed recovery visible even if
             // the user invoked the action while browsing another meeting.
             services.pendingRoute = .recording(nil)
+            services.palette.openMainWindow?()
             stopRecordingIntentTask = Task { @MainActor [weak self] in
                 await services.recording.stop(services: services)
                 self?.stopRecordingIntentTask = nil
             }
         case .recordingIsPreparing, .alreadyStopping:
             services.pendingRoute = .recording(nil)
+            services.palette.openMainWindow?()
         case .recoveryRequired:
             services.pendingRoute = .recordingRecovery
+            services.palette.openMainWindow?()
         case .queued, .noActiveRecording:
             break
         }
@@ -166,6 +171,7 @@ final class PortavozAppDelegate:
 
         services.pendingRoute = Self.route(for: request)
         NSApp.activate(ignoringOtherApps: true)
+        services.palette.openMainWindow?()
     }
 
     @MainActor

@@ -82,7 +82,8 @@ class CIWorkflowTests(unittest.TestCase):
     def test_current_sdk_uses_one_fixed_toolchain_test_build(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 
-        self.assertIn("runs-on: macos-26", workflow)
+        self.assertIn("&& 'tart-macos-26' || 'macos-26'", workflow)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
         self.assertIn(
             "DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer",
             workflow,
@@ -230,8 +231,8 @@ class CIWorkflowTests(unittest.TestCase):
         ui = ci.split("\n  scope:\n", 1)[1]
 
         self.assertEqual(ci.count("run: scripts/check-repository-hygiene.sh"), 1)
-        self.assertEqual(ci.count("needs: [repository-hygiene, scope]\n"), 1)
-        self.assertEqual(ci.count("    needs: scope\n"), 2)
+        self.assertEqual(ci.count("needs: [repository-hygiene, scope, build-and-test]\n"), 1)
+        self.assertEqual(ci.count("    needs: scope\n"), 1)
         # scope is skipped on a main push, and the release contract requires this job there.
         self.assertIn("if: ${{ !cancelled() && needs.scope.result != 'failure' }}\n", ci)
         self.assertNotIn("python3 -m unittest Tests.Tooling", ui)
@@ -396,10 +397,10 @@ class UIPrerequisiteTests(unittest.TestCase):
     def test_native_and_product_builds_are_independent_single_owners(self):
         native = self.jobs["interruption"]
         build = self.jobs["ui-tests"]
-        self.assertIn("    needs: scope\n", native)
-        self.assertIn("runs-on: macos-26", native)
-        self.assertIn("runs-on: macos-26", build)
-        self.assertIn("if: needs.scope.outputs.interruption_controls == 'true'", native)
+        self.assertIn("    needs: [scope, build-and-test]\n", native)
+        self.assertIn("&& 'tart-macos-26' || 'macos-26'", native)
+        self.assertIn("&& 'tart-macos-26' || 'macos-26'", build)
+        self.assertIn("needs.scope.outputs.interruption_controls == 'true'", native)
         self.assertEqual(native.count("run: make test-ui-interruption-safety "), 1)
         self.assertNotIn("test-ui-build", native)
         self.assertNotIn("test-ui-interruption-safety", build)
@@ -421,7 +422,7 @@ class UIPrerequisiteTests(unittest.TestCase):
 
     def test_locales_join_both_prerequisites_even_when_native_is_skipped(self):
         lane = self.jobs["ui-tests"]
-        self.assertIn("needs: [scope, interruption]", lane)
+        self.assertIn("needs: [scope, build-and-test, interruption]", lane)
         self.assertIn("always() && !cancelled()", lane)
         self.assertIn("needs.interruption.result == 'success'", lane)
         self.assertIn("needs.interruption.result == 'skipped'", lane)

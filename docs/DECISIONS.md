@@ -24989,7 +24989,23 @@ qualification, and Swift support-export roundtrip tests (~5,500 lines of Python
 retired) while preserving identical fail-closed contracts, atomic publication
 locks, XML/binary plist inspection, and canonical authority digests.
 
-## D717 — Migrate assistive-technology qualification harness to Node.js (Dec 2026)
+## D717 — The BYOK API key stays bound to the host it was saved for (Dec 2026)
+
+**Context:** the Keychain key was attached to whatever endpoint the BYOK field
+held, so editing the endpoint sent the saved key to the new host. Keys saved by
+released versions carry no host.
+
+**Decision:** (1) Saving a key records the endpoint's lowercased host
+(`byokAPIKeyEndpointHost`), and the key is attached only to that host. (2) With
+no saved host the key is attached only to an endpoint on this Mac. (3) Once per
+install, at launch, a stored key without a host is bound to the endpoint saved
+beside it (`byokAPIKeyEndpointHostMigrated`); a key saved beside an invalid
+endpoint afterwards stays unbound until it is saved again.
+
+**Consequences:** existing BYOK users keep working on the endpoint they had at
+upgrade. Moving a key to another provider means saving it again there.
+
+## D718 — Migrate assistive-technology qualification harness to Node.js (Dec 2026)
 
 **Context:** continuing the Python-to-Node.js tooling migration (D695–D716),
 the physical VoiceOver and Voice Control qualification harness

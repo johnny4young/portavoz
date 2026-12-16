@@ -125,6 +125,12 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 15, 2026
 
+- **🎙️ Microphone check before voice setup** — First Listen and voice enrollment ask for microphone access first and stop cleanly when you step back or skip.
+- **🔕 No surprise paywall** — background Pro checks, recording starts and summaries redone after Refine no longer open the paywall over your work; a recording tells you once when Apuntador or translation was turned off.
+- **🔑 Your API key stays with its provider** — changing the BYOK endpoint never sends your saved key to the new host.
+- **💾 Clear disk-full alerts** — the floating HUD says when the disk is full or running low instead of reporting a microphone error.
+- **🪟 Shortcuts bring Portavoz back** — starting or stopping a recording from Shortcuts reopens the main window when it was closed.
+- **🇪🇸 Spanish that stays Spanish** — issue status badges, dates and floating banners follow your chosen language.
 - **🎁 Pro free for early users** — if you used Portavoz before Pro, every Pro feature stays on, free, until March 15, 2027; Settings › Pro shows the date, and after it you still get the 5-meeting Pro taste: syncs Pro kept on switch off without using it.
 
 ## December 14, 2026

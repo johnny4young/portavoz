@@ -175,6 +175,11 @@ struct ProPaywallSheet: View {
                 .accessibilityIdentifier("paywall-activate-button")
             }
 
+            Text("Sends only your license key and an anonymous Mac label to Polar on activation and every 7 days.")
+                .font(.caption)
+                .foregroundStyle(PVDesign.ink3)
+                .fixedSize(horizontal: false, vertical: true)
+
             errorText
         }
     }
@@ -185,7 +190,10 @@ struct ProPaywallSheet: View {
             Text(model.updatesCoveredUntil.map {
                 L10n.format(
                     "Your updates ended on %@ and this version came out later. Renew to use Pro here.",
-                    $0.formatted(date: .long, time: .omitted))
+                    $0.formatted(Date.FormatStyle(
+                        date: .long,
+                        time: .omitted,
+                        locale: AppLanguage.current.locale)))
             } ?? L10n.text("Your updates have ended and this version came out later. Renew to use Pro here."))
                 .font(.callout)
                 .foregroundStyle(PVDesign.ink)

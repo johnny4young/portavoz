@@ -144,7 +144,8 @@ final class ActiveCallNudgeController {
         panel.isOpaque = false
         panel.hasShadow = true
         panel.sharingType = .none
-        panel.contentView = NSHostingView(rootView: AnyView(content))
+        panel.contentView = NSHostingView(
+            rootView: AnyView(content.portavozLocalized().tint(PVDesign.controlTint)))
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: frame.maxX - 436, y: frame.maxY - 84))

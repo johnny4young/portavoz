@@ -1059,7 +1059,13 @@
       "path": "Sources/portavoz-app/MeetingDetailActivityLine.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-privacy-receipt\")",
-      "occurrences": 2
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActivityLine.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-privacy-receipt-heading\")",
+      "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailActivityLine.swift",
@@ -1095,12 +1101,6 @@
       "path": "Sources/portavoz-app/MeetingDetailActivityLine.swift",
       "category": "state",
       "source": "@State private var showsActivity = false",
-      "occurrences": 1
-    },
-    {
-      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
-      "category": "presentation",
-      "source": "createStructure: { flow.sheet = .newStructure },",
       "occurrences": 1
     },
     {
@@ -1173,6 +1173,12 @@
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
       "category": "presentation",
       "source": "flow.sheet = .confirmDecision",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
+      "category": "presentation",
+      "source": "flow.sheet = .newStructure",
       "occurrences": 1
     },
     {
@@ -3170,7 +3176,7 @@
     {
       "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
       "category": "control",
-      "source": "Button(\"Save\", action: { save(text) })",
+      "source": "Button(\"Save\", action: { save(trimmedText) })",
       "occurrences": 1
     },
     {

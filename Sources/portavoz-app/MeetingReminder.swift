@@ -60,7 +60,9 @@ final class MeetingReminderController {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
-        panel.contentView = NSHostingView(rootView: AnyView(content))
+        panel.sharingType = .none
+        panel.contentView = NSHostingView(
+            rootView: AnyView(content.portavozLocalized().tint(PVDesign.controlTint)))
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: frame.maxX - 396, y: frame.maxY - 80))
@@ -121,6 +123,7 @@ struct ReminderBannerView: View {
                     .foregroundStyle(.ink3)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(L10n.text("Dismiss reminder"))
             .accessibilityIdentifier("meeting-reminder-dismiss")
             .help("Dismiss this reminder for this meeting")
         }

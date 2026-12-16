@@ -427,7 +427,7 @@ final class AppServices {
                     retryAt: retryAt)
             })
         installSelectedAskResolver(on: selectedAskAnswering)
-        Task { @MainActor [weak self] in await self?.mcpLiveWindowModel.refresh() }
+        startLaunchRefreshes()
         scheduleInitialReadinessRefresh(arguments: arguments)
         startProEntitlement()
     }

@@ -133,7 +133,7 @@ enum MeetingToolbox {
                     """
             ) { data in
                 struct Args: Decodable { var limit: Int? }
-                let limit = (try? JSONDecoder().decode(Args.self, from: data))?.limit ?? 20
+                let limit = min((try? JSONDecoder().decode(Args.self, from: data))?.limit ?? 20, 200)
                 let meetings = try await library.meetings(limit: limit)
                 guard !meetings.isEmpty else { return "No meetings in the library yet." }
                 let formatter = ISO8601DateFormatter()
@@ -236,7 +236,7 @@ enum MeetingToolbox {
                     """
             ) { data in
                 struct Args: Decodable { var limit: Int? }
-                let limit = (try? JSONDecoder().decode(Args.self, from: data))?.limit ?? 50
+                let limit = min((try? JSONDecoder().decode(Args.self, from: data))?.limit ?? 50, 200)
                 let items = try await library.openItems(limit: limit)
                 guard !items.isEmpty else { return "No pending action items." }
                 return items.map { "- \($0.item.text) (\($0.meetingTitle))" }.joined(separator: "\n")

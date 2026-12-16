@@ -75,11 +75,17 @@ extension AppServices {
 
     /// Names the rename sheet offers. Never prompts for calendar access.
     func speakerNameCandidates(_ meetingID: MeetingID) async -> [SpeakerNameCandidate] {
-        let remembered = usesTemporaryMeetingStore ? [] : ((try? voiceGallery.voices().map(\.name)) ?? [])
+        let temporary = usesTemporaryMeetingStore
+        let gallery = voiceGallery
         let candidates = ListSpeakerNameCandidates(
             names: store,
             calendar: automaticNameCandidates,
-            rememberedVoices: { remembered },
+            rememberedVoices: {
+                guard !temporary else { return [] }
+                return await Task.detached(priority: .utility) {
+                    (try? gallery.voices().map(\.name)) ?? []
+                }.value
+            },
             ownerName: { @MainActor in RecordingController.companionOwnerName() })
         return (try? await candidates(meetingID)) ?? []
     }

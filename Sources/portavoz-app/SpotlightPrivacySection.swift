@@ -27,6 +27,7 @@ struct SpotlightPrivacySection: View {
             get: { level },
             set: { newLevel in
                 level = newLevel
+                guard !services.usesTemporaryMeetingStore else { return }
                 SpotlightIndexingPreference.set(newLevel)
                 let indexer = services.spotlightIndexer
                 Task { await indexer.requestReindex() }

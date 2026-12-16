@@ -467,7 +467,7 @@
           </div>
           <div class="pricing-price-row">
             <span class="pricing-price">$49</span>
-            <span class="pricing-regular" aria-label="Regular price $69">$69</span>
+            <span class="pricing-regular" aria-label="Precio normal $69" data-aria-es="Precio normal $69" data-aria-en="Regular price $69">$69</span>
             <span class="pricing-cadence"><span class="es">pago único</span><span class="en">one-time</span></span>
           </div>
           <p class="pricing-terms">
@@ -574,6 +574,11 @@
         if (!img || !img.getAttribute || !img.setAttribute) return;
         var localizedAlt = img.getAttribute(isEn ? "data-alt-en" : "data-alt-es");
         if (localizedAlt) img.setAttribute("alt", localizedAlt);
+      });
+      document.querySelectorAll("[data-aria-en][data-aria-es]").forEach(function (el) {
+        if (!el || !el.getAttribute || !el.setAttribute) return;
+        var localizedAria = el.getAttribute(isEn ? "data-aria-en" : "data-aria-es");
+        if (localizedAria) el.setAttribute("aria-label", localizedAria);
       });
       if (topLinks && topLinks.setAttribute) topLinks.setAttribute("aria-label", isEn ? "Primary" : "Principal");
       if (langToggle && langToggle.setAttribute) langToggle.setAttribute("aria-label", isEn ? "Language" : "Idioma");

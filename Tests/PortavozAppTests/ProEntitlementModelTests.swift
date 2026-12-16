@@ -399,6 +399,64 @@ final class ProEntitlementModelTests: XCTestCase {
         XCTAssertNil(controller.translationTarget)
     }
 
+    @MainActor
+    func testFeaturesLeftOnSpendTheNewMeetingsTaste() async {
+        let isolated = makeIsolatedDefaults()
+        let gate = RecordingProAccessGate()
+        let controller = RecordingController(defaults: isolated.defaults)
+        controller.proAccess = gate
+        controller.companionEnabled = true
+        controller.translationTarget = "en"
+
+        controller.enforceProFeaturesForNewMeeting()
+        XCTAssertEqual(Array(gate.requests.suffix(2)), [
+            .init(feature: .liveApuntador, meetingID: controller.meetingID, spends: true),
+            .init(feature: .liveTranslation, meetingID: controller.meetingID, spends: true)
+        ])
+    }
+
+    @MainActor
+    func testFeaturesRefusedAtRecordingStartAreNamedOnce() async {
+        let gate = RecordingProAccessGate()
+        let controller = RecordingController(defaults: makeIsolatedDefaults().defaults)
+        controller.proAccess = gate
+        controller.companionEnabled = true
+        controller.translationTarget = "en"
+
+        gate.allows = false
+        controller.enforceProFeaturesForNewMeeting()
+        XCTAssertEqual(controller.proFeaturesTurnedOffAtStart, [.liveApuntador, .liveTranslation])
+        XCTAssertEqual(
+            RecordingView.proFeaturesTurnedOffMessage(controller.proFeaturesTurnedOffAtStart),
+            L10n.text("Apuntador and live translation were turned off: they need Portavoz Pro."))
+
+        controller.dismissProFeaturesTurnedOffNotice()
+        XCTAssertTrue(controller.proFeaturesTurnedOffAtStart.isEmpty)
+        // Nothing is left on now, so the next recording has nothing to say.
+        controller.enforceProFeaturesForNewMeeting()
+        XCTAssertNil(RecordingView.proFeaturesTurnedOffMessage(controller.proFeaturesTurnedOffAtStart))
+    }
+
+    @MainActor
+    func testFeatureLeftOnAtRecordingStartSpendsTasteWithoutPaywall() async {
+        let limit = ProEntitlementPolicy.tasteMeetingLimit
+        let tasteStore = InMemoryProTasteStore()
+        for _ in 0..<(limit - 1) {
+            tasteStore.recordMeetingID(MeetingID())
+        }
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+                activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+                tasteStore: tasteStore))
+        await model.revalidate()
+
+        XCTAssertTrue(model.admitsFeatureLeftOn(.liveApuntador, meetingID: MeetingID()))
+        XCTAssertEqual(tasteStore.usedMeetingIDs().count, limit)
+        XCTAssertFalse(model.admitsFeatureLeftOn(.liveTranslation, meetingID: MeetingID()))
+        XCTAssertNil(model.paywallRequest, "a starting capture never gets a paywall over it")
+    }
+
     // MARK: - Early-user grant (D712)
 
     private static let releaseDate = ProEntitlementPolicy.proFirstReleased
@@ -729,6 +787,76 @@ final class ProEntitlementModelTests: XCTestCase {
             requested: true, onboardingRequested: true, earlyUserNoticeOnScreen: false))
     }
 
+    @MainActor
+    func testAllowsFeatureLeftOnNeverOpensPaywallOrSpendsTaste() async {
+        let tasteStore = InMemoryProTasteStore()
+        for _ in 0..<ProEntitlementPolicy.tasteMeetingLimit {
+            tasteStore.recordMeetingID(MeetingID())
+        }
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+                activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+                tasteStore: tasteStore))
+        await model.revalidate()
+
+        XCTAssertFalse(model.allowsFeatureLeftOn(.developerIntegrations))
+        XCTAssertNil(model.paywallRequest, "background enforcement must never pop the paywall")
+        XCTAssertEqual(tasteStore.usedMeetingIDs().count, ProEntitlementPolicy.tasteMeetingLimit)
+    }
+
+    @MainActor
+    func testActivatingExpiredKeyInRenewalRequiredDoesNotReportSuccess() async throws {
+        let pastExpiry = Date(timeIntervalSince1970: 1_700_000_000)
+        let buildDate = pastExpiry.addingTimeInterval(30 * 86_400)
+        let expired = LicenseActivationRecord(
+            licenseKey: "PORTAVOZ-EXPIRED-1234",
+            activationID: "act-expired",
+            instanceLabel: "Portavoz Mac · 7A1C",
+            benefitID: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            organizationID: "11111111-2222-4333-8444-555555555555",
+            activatedAt: pastExpiry.addingTimeInterval(-365 * 86_400),
+            lastValidatedAt: buildDate,
+            expiresAt: pastExpiry)
+        let secrets = VolatileSecretStore()
+        try LicenseActivationStore(secrets: secrets).save(expired)
+        let authority = StubAppLicenseAuthority(activateResult: .success(expired))
+        authority.validateOutcome = .expired(expired)
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: authority,
+                activationStore: LicenseActivationStore(secrets: secrets),
+                tasteStore: InMemoryProTasteStore(),
+                buildReleaseDate: buildDate))
+        await model.revalidate()
+        XCTAssertTrue(model.needsRenewal)
+
+        let activated = await model.activate(licenseKey: expired.licenseKey)
+        XCTAssertFalse(activated)
+        XCTAssertNil(model.infoMessage)
+        XCTAssertEqual(
+            model.errorMessage,
+            L10n.text("Your updates have ended and this version came out later. Renew to use Pro here."))
+    }
+
+    @MainActor
+    func testPlanSummaryTextUsesSingularKeyWhenOneTasteMeetingRemains() async {
+        let tasteStore = InMemoryProTasteStore()
+        for _ in 0..<(ProEntitlementPolicy.tasteMeetingLimit - 1) {
+            tasteStore.recordMeetingID(MeetingID())
+        }
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+                activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+                tasteStore: tasteStore))
+        await model.revalidate()
+
+        XCTAssertEqual(
+            model.planSummaryText,
+            L10n.format("Free · 1 of %d Pro taste meetings left", ProEntitlementPolicy.tasteMeetingLimit))
+    }
+
     private func makeRecord(lastValidatedAt: Date = Date()) -> LicenseActivationRecord {
         LicenseActivationRecord(
             licenseKey: "PORTAVOZ-TEST-1234",
@@ -765,6 +893,11 @@ final class RecordingProAccessGate: ProAccessGate {
 
     func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool {
         checkChoice(of: feature)
+    }
+
+    func admitsFeatureLeftOn(_ feature: ProFeature, meetingID: MeetingID) -> Bool {
+        requests.append(Request(feature: feature, meetingID: meetingID, spends: true))
+        return allows
     }
 
     var grantEndedSurfaces: Set<ProLeftOnSurface> = []

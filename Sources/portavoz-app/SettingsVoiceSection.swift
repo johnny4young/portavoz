@@ -6,7 +6,7 @@ import SwiftUI
 struct SettingsVoiceSection: View {
     @Environment(AppServices.self) private var services
     @State private var enrollmentDate: Date?
-    @State private var enrolling = false
+    @State private var enrollment = VoiceEnrollmentRun()
     @State private var message: String?
     @State private var loadError: String?
 
@@ -30,19 +30,23 @@ struct SettingsVoiceSection: View {
             } else if let enrollmentDate {
                 LabeledContent(
                     "Enrolled voice",
-                    value: enrollmentDate.formatted(date: .abbreviated, time: .shortened))
+                    value: enrollmentDate.formatted(
+                        Date.FormatStyle(
+                            date: .abbreviated,
+                            time: .shortened,
+                            locale: AppLanguage.current.locale)))
                 Button("Delete my voice", role: .destructive) {
                     Task { await deleteVoice() }
                 }
                 .accessibilityIdentifier("settings-voice-delete")
-            } else if enrolling {
+            } else if enrollment.isRunning {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Recording 12 seconds — speak naturally…")
                 }
             } else {
                 Button {
-                    Task { await enroll() }
+                    startEnroll()
                 } label: {
                     Label("Enroll my voice (12 s)", systemImage: "person.wave.2")
                 }
@@ -60,23 +64,28 @@ struct SettingsVoiceSection: View {
             }
         }
         .task { await loadStatus() }
+        .onDisappear { enrollment.cancel() }
     }
 
-    private func enroll() async {
-        enrolling = true
-        defer { enrolling = false }
-        do {
-            let voiceprint = try await services.recordAndEnrollLocalVoice(
-                seconds: 12,
-                mode: .echoCancelled)
-            enrollmentDate = voiceprint.createdAt
-            loadError = nil
-            message = L10n.text(
-                "Done: your interventions will be tagged as “Me” on any channel.")
-        } catch {
-            message = L10n.format(
-                "Could not enroll: %@",
-                UseCaseErrorMessages.describe(error))
+    private func startEnroll() {
+        enrollment.start {
+            do {
+                let voiceprint = try await services.recordAndEnrollLocalVoice(
+                    seconds: 12,
+                    mode: .echoCancelled)
+                guard !Task.isCancelled else { return }
+                enrollmentDate = voiceprint.createdAt
+                loadError = nil
+                message = L10n.text(
+                    "Done: your interventions will be tagged as “Me” on any channel.")
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                message = L10n.format(
+                    "Could not enroll: %@",
+                    UseCaseErrorMessages.describe(error))
+            }
         }
     }
 

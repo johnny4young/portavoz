@@ -279,7 +279,8 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(workflow.contains("ui-verification-"))
         XCTAssertFalse(workflow.contains("github.run_attempt == 1"))
         XCTAssertFalse(workflow.contains("github.event.before"))
-        XCTAssertTrue(workflow.contains("runs-on: macos-26"))
+        XCTAssertTrue(workflow.contains("&& 'tart-macos-26' || 'macos-26'"))
+        XCTAssertTrue(workflow.contains("github.event.pull_request.head.repo.full_name == github.repository"))
         XCTAssertTrue(workflow.contains("Xcode_26.6.app/Contents/Developer"))
 
         XCTAssertTrue(makefile.contains("test-ui-scoped: test-ui-build"))
@@ -311,7 +312,7 @@ extension ArchitectureDependencyTests {
             "Timed out while enabling automation mode"))
         XCTAssertTrue(execution.contains(
             "const hasExecutedCases = runtimeCases !== null && runtimeCases > 0"))
-        XCTAssertTrue(workflow.contains("runs-on: macos-26"))
+        XCTAssertTrue(workflow.contains("&& 'tart-macos-26' || 'macos-26'"))
         XCTAssertTrue(workflow.contains(
             "scripts/run-swift-tests.sh --disable-default-traits --only-use-versions-from-resolved-file -Xswiftc -warnings-as-errors"))
         XCTAssertFalse(workflow.contains("run: swift build"))

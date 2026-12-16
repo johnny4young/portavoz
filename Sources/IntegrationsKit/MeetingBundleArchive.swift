@@ -280,7 +280,7 @@ private extension MeetingBundleArchive {
               filename != "..",
               !filename.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F })
         else { return false }
-        let dotParts = filename.split(separator: ".")
+        let dotParts = filename.split(separator: ".", omittingEmptySubsequences: false)
         guard dotParts.count == 2 else { return false }
         let stem = String(dotParts[0]).lowercased()
         let ext = String(dotParts[1]).lowercased()

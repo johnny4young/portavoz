@@ -156,14 +156,10 @@ struct MeetingBriefArtifactView: View {
 
     private func followUpBadgeText(_ followUp: MeetingBrief.ExportedFollowUp) -> String {
         let providerName = followUp.provider == .github ? "GitHub" : "Linear"
-        let state: String = switch followUp.remoteState {
-        case .open: L10n.text("Open")
-        case .closed: L10n.text("Closed")
-        case .completed: L10n.text("Completed")
-        case .canceled: L10n.text("Canceled")
-        case .unknown: L10n.text("Unknown")
-        }
-        return "\(providerName) \(followUp.shortRef) · \(state)"
+        return CommitmentRadarView.formatRemoteIssueBadge(
+            providerName: providerName,
+            shortRef: followUp.shortRef,
+            state: followUp.remoteState)
     }
 
     private func followUpSymbol(_ followUp: MeetingBrief.ExportedFollowUp) -> String {

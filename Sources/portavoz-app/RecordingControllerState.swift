@@ -61,14 +61,23 @@ extension RecordingController {
             : proAccess.checkChoice(of: feature)
     }
 
-    /// A preference saved earlier is checked again against the new meeting, and turned off if refused.
+    /// A preference saved earlier spends the new meeting's taste slot without a paywall
+    /// over the starting capture, and is turned off if refused (D712).
     func enforceProFeaturesForNewMeeting() {
-        if companionEnabled, !admitsPro(.liveApuntador) {
+        proFeaturesTurnedOffAtStart = []
+        guard let proAccess else { return }
+        if companionEnabled, !proAccess.admitsFeatureLeftOn(.liveApuntador, meetingID: meetingID) {
             companionEnabled = false
+            proFeaturesTurnedOffAtStart.append(.liveApuntador)
         }
-        if translationTarget != nil, !admitsPro(.liveTranslation) {
+        if translationTarget != nil, !proAccess.admitsFeatureLeftOn(.liveTranslation, meetingID: meetingID) {
             translationTarget = nil
+            proFeaturesTurnedOffAtStart.append(.liveTranslation)
         }
+    }
+
+    func dismissProFeaturesTurnedOffNotice() {
+        proFeaturesTurnedOffAtStart = []
     }
 
     func requestCatchUp() {

@@ -3167,14 +3167,25 @@ through the same check:
   only reads (D712): it runs after launch sync starts and through
   `onPlanChanged`, which fires once the license is first read and whenever Pro
   ends (revalidation, deactivation, or the early-user floor ending); a refusal
-  turns the feature off or pauses sync.
+  turns the feature off or pauses sync without opening the paywall.
 - A refused palette question hides the floating palette and opens the main
   window, which hosts the `.mainWindow` paywall.
 - `RecordingController` asks for Apuntador (`companionEnabled`, catch-up,
   suggested question, interview and proactive assists) and for translation
   (`translationTarget`, including a language-switch suggestion). When a
-  recording starts, `enforceProFeaturesForNewMeeting()` asks again for a
-  preference left on and turns it off if refused.
+  recording starts, `enforceProFeaturesForNewMeeting()` asks
+  `admitsFeatureLeftOn(_:meetingID:)` for a preference left on: it spends the
+  new meeting's taste slot without showing the paywall over the starting
+  capture, and turns the preference off if refused. The recording's status
+  strip then names what was turned off once (`recording-pro-turned-off`,
+  dismissed with `recording-pro-turned-off-dismiss`); a disposable launch with
+  `-require-pro-license -seed-pro-taste-used` starts with the taste used.
+- Meeting Detail gates `.automaticRecipes`: New structure… checks the choice,
+  and a structure the user picks spends the meeting's slot and may show the
+  paywall. A regeneration nobody asked for (after Refine, a new level or
+  language) keeps a custom structure only when `admitsFeatureLeftOn` admits it,
+  and otherwise falls back to `Recipe.general` without the paywall
+  (`RegenerationRecipe`).
 - Ask gates only the `.library` source and the By person / By topic surfaces;
   one meeting, notes and web Ask never ask.
 

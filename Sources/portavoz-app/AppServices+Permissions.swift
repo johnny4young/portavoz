@@ -16,6 +16,10 @@ extension AppServices {
         await microphonePermissions.authorizeIfNeeded()
     }
 
+    var calendarAccessGranted: Bool {
+        CalendarAttendeeSource.hasAccess
+    }
+
     func requestOnboardingCalendarAccess() async -> Bool {
         await CalendarAttendeeSource.requestAccess()
     }
