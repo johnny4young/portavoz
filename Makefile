@@ -165,13 +165,13 @@ graph-scale-benchmark:
 ## Validate the adapter-neutral Ask quality contract and its canonical public
 ## 240-query multilingual fixture without loading models or user data.
 test-ask-quality:
-	python3 -m unittest Tests.Tooling.test_ask_quality
-	python3 -m unittest Tests.Tooling.test_ask_quality_pair
-	python3 -m unittest Tests.Tooling.test_ask_quality_attribution
-	python3 -m unittest Tests.Tooling.test_ask_answer_quality
-	python3 scripts/ask_quality.py verify-public \
+	node --test scripts/ask_quality.test.mjs
+	node --test scripts/ask_quality_pair.test.mjs
+	node --test scripts/ask_quality_attribution.test.mjs
+	node --test scripts/ask_answer_quality.test.mjs
+	node scripts/ask_quality.mjs verify-public \
 		--fixture Fixtures/AskQuality/public-synthetic-v1.json
-	python3 scripts/ask_quality.py verify-public \
+	node scripts/ask_quality.mjs verify-public \
 		--fixture Fixtures/AskQuality/public-synthetic-v2.json
 
 ## Validate the finite bilingual meeting/interview/note ground truth, its
@@ -652,7 +652,7 @@ ask-quality-pair:
 		(echo "PORTAVOZ_ASK_QUALITY_BUILD is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_ASK_QUALITY_OUTPUT)" || \
 		(echo "PORTAVOZ_ASK_QUALITY_OUTPUT is required" >&2; exit 64)
-	python3 scripts/ask_quality_pair.py \
+	node scripts/ask_quality_pair.mjs \
 		--fixture Fixtures/AskQuality/public-synthetic-v2.json \
 		--build "$(PORTAVOZ_ASK_QUALITY_BUILD)" \
 		--candidate "$(PORTAVOZ_ASK_QUALITY_CANDIDATE)" \
@@ -670,7 +670,7 @@ retrieval-chunk-evidence:
 		(echo "PORTAVOZ_RETRIEVAL_CHUNK_PROFILE is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_RETRIEVAL_CHUNK_OUTPUT)" || \
 		(echo "PORTAVOZ_RETRIEVAL_CHUNK_OUTPUT is required" >&2; exit 64)
-	python3 scripts/retrieval_chunk_evidence.py \
+	node scripts/retrieval_chunk_evidence.mjs \
 		--fixture Fixtures/RetrievalChunkResource/public-bilingual-homogeneous-v1.json \
 		--build "$(PORTAVOZ_RETRIEVAL_CHUNK_BUILD)" \
 		--host-profile "$(PORTAVOZ_RETRIEVAL_CHUNK_PROFILE)" \
@@ -679,7 +679,7 @@ retrieval-chunk-evidence:
 
 test-retrieval-chunk-evidence:
 	node --test scripts/retrieval_chunk_resource_fixture.test.mjs
-	python3 -m unittest Tests.Tooling.test_retrieval_chunk_evidence
+	node --test scripts/retrieval_chunk_evidence.test.mjs
 
 ## Release performance ledger (PERF-001/PERF-008): run the unattended
 ## benchmark harnesses, evaluate every journey against its declared budget and

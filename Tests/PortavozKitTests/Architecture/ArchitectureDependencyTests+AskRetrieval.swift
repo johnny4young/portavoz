@@ -71,7 +71,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(benchmarkProbe.contains("readyAfter"))
         XCTAssertTrue(benchmarkProbe.contains("outputAlreadyExists"))
 
-        let qualityHarness = try Self.contents(of: "scripts/ask_quality.py")
+        let qualityHarness = try Self.contents(of: "scripts/ask_quality.mjs")
         for required in [
             "RELATIONSHIP_COUNTS", "RETRIEVAL_FLOORS", "ANSWER_FLOORS",
             "exactFactsRankFirst", "retrievalQualityFloor",
@@ -117,7 +117,7 @@ extension ArchitectureDependencyTests {
             "The same run must emit a content-free pipeline sidecar"))
         XCTAssertTrue(quality.contains("exactly 240 judged queries"))
         XCTAssertTrue(quality.contains("portavoz-cli bench-ask-quality"))
-        XCTAssertTrue(quality.contains("scripts/ask_quality.py compare"))
+        XCTAssertTrue(quality.contains("scripts/ask_quality.mjs compare"))
         XCTAssertTrue(quality.contains("public-synthetic-v2"))
     }
 
@@ -127,10 +127,10 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(decisions.contains("## D205"))
         XCTAssertTrue(quality.contains("make ask-quality-pair"))
 
-        let pairedRunner = try Self.contents(of: "scripts/ask_quality_pair.py")
+        let pairedRunner = try Self.contents(of: "scripts/ask_quality_pair.mjs")
         for required in [
-            "git\", \"status", "swift\", \"build", "--asset-download",
-            "candidate-parity", "os.rename", "0o600", "0o700"
+            "'git', 'status'", "'swift', 'build'", "--asset-download",
+            "candidate-parity", "renameSync", "0o600", "0o700"
         ] {
             XCTAssertTrue(
                 pairedRunner.contains(required),
@@ -202,10 +202,10 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(adapter.contains(
             "local-hybrid-preindexed-conversation-window-v1-no-expansion-evidence-v1"))
 
-        let comparator = try Self.contents(of: "scripts/ask_quality.py")
+        let comparator = try Self.contents(of: "scripts/ask_quality.mjs")
         XCTAssertTrue(comparator.contains("CONVERSATION_WINDOW_ADAPTER"))
         XCTAssertTrue(comparator.contains("CANDIDATE_ADAPTERS"))
-        let runner = try Self.contents(of: "scripts/ask_quality_pair.py")
+        let runner = try Self.contents(of: "scripts/ask_quality_pair.mjs")
         XCTAssertTrue(runner.contains("--candidate"))
         XCTAssertTrue(runner.contains("conversation-window"))
 
@@ -316,12 +316,12 @@ extension ArchitectureDependencyTests {
                 "semantic-boundary benchmark mapping is missing \(required)")
         }
 
-        let comparator = try Self.contents(of: "scripts/ask_quality.py")
+        let comparator = try Self.contents(of: "scripts/ask_quality.mjs")
         XCTAssertTrue(comparator.contains(
             #"^semantic-v1\.[0-9a-f]{64}$"#))
-        let runner = try Self.contents(of: "scripts/ask_quality_pair.py")
+        let runner = try Self.contents(of: "scripts/ask_quality_pair.mjs")
         XCTAssertTrue(runner.contains("semantic-boundary"))
-        XCTAssertTrue(runner.contains("candidate_adapter_matches"))
+        XCTAssertTrue(runner.contains("candidateAdapterMatches"))
 
         for root in ["Sources/portavoz-app", "Sources/StorageKit"] {
             let productSources = try Self.sourceMatches(
@@ -347,13 +347,13 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(retrieval.contains(
             "return left.uuidString < right.uuidString"))
 
-        let runner = try Self.contents(of: "scripts/ask_quality_pair.py")
+        let runner = try Self.contents(of: "scripts/ask_quality_pair.mjs")
         for required in [
             "MINIMUM_RUNS = 3",
-            "publish_deterministic_observation(",
+            "publishDeterministicObservation(",
             "not deterministic across fresh processes",
-            #""kind": "ask-quality-determinism""#,
-            #""outcome": "deterministic""#,
+            #"kind: 'ask-quality-determinism'"#,
+            #"outcome: 'deterministic'"#,
         ] {
             XCTAssertTrue(
                 runner.contains(required),
@@ -399,7 +399,7 @@ extension ArchitectureDependencyTests {
                 "retrieval chunk evidence is missing \(required)")
         }
         let runner = try Self.contents(
-            of: "scripts/retrieval_chunk_evidence.py")
+            of: "scripts/retrieval_chunk_evidence.mjs")
         for required in [
             "MINIMUM_RUNS = 3",
             "worktree must be clean",
@@ -410,9 +410,9 @@ extension ArchitectureDependencyTests {
             "retrieval_chunk_resource_fixture.mjs",
             "public-bilingual-homogeneous-v1",
             "--print-sha256",
-            "require_clean_worktree(root, runner)",
-            #""candidateSelection": "not-evaluated""#,
-            #""performanceDecision": "not-evaluated""#,
+            "requireCleanWorktree(root, runner)",
+            #"candidateSelection: 'not-evaluated'"#,
+            #"performanceDecision: 'not-evaluated'"#,
             "0o600",
             "0o700",
         ] {

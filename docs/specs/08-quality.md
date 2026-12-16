@@ -4418,7 +4418,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   `AskQualityAttributionTests` characterizes canonical-output parity, row/vector
   conservation, batch order/limit, profile drift, cancellation, fallback,
   missing/duplicate stage evidence and payload-free encoding.
-  `scripts/ask_quality_attribution.py` validates the complete diagnostic,
+  `scripts/ask_quality_attribution.mjs` validates the complete diagnostic,
   including all twelve raw candidates per variant, and reuses canonical
   source/revision validation and quality scoring. Its semantic top-ten stage
   covers only successful original-query scans; omitted and failed scan counts
@@ -4435,7 +4435,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   passages, exact ground truth, natural EN/ES and cross-language questions,
   code-switching, spoken references, literal prefix collisions, stale ownership,
   negation, multi-reference comparison, and two abstentions. The fixture loader is
-  `scripts/ask_quality.py`, which verifies the hand-authored file's pinned
+  `scripts/ask_quality.mjs`, which verifies the hand-authored file's pinned
   canonical digest before returning a copy; bilingual facts are not duplicated
   in source prose. Identical repeated facts share one evidence identity.
   `verify-public` checks exact canonical equality and labels.
@@ -4462,7 +4462,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   exclusive lock prevent partial publication; failure removes both. Output
   inside the repository must already be ignored. The runner never opens the
   user library and never turns host/model unavailability into a quality score.
-- `scripts/ask_quality.py compare` accepts one canonical fixture plus segment
+- `scripts/ask_quality.mjs compare` accepts one canonical fixture plus segment
   control and one allowlisted speaker-turn or conversation-window candidate
   scorecard. It validates their complete
   scorecard shape, canonical quality floors, adapter roles, fixture checksum,
