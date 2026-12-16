@@ -746,7 +746,7 @@ test-source-integration-qualification:
 ## Validate the fixed English VoiceOver/Voice Control physical-evidence
 ## contract and its content-free, fail-closed owner without launching the app.
 test-assistive-technology-qualification:
-	python3 -m unittest Tests.Tooling.test_assistive_technology_qualification
+	node --test scripts/assistive_technology_qualification.test.mjs
 
 ## Run the deterministic release gates and write a receipt bound to the exact
 ## version, build, and current commit. Both release variables are required.
@@ -982,7 +982,7 @@ assistive-qualification-init:
 		(echo "PORTAVOZ_RELEASE_VERSION is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_RELEASE_BUILD)" || \
 		(echo "PORTAVOZ_RELEASE_BUILD is required" >&2; exit 64)
-	python3 scripts/assistive_technology_qualification.py init \
+	node scripts/assistive_technology_qualification.mjs init \
 		--app "$(PORTAVOZ_ASSISTIVE_APP)" \
 		--evidence-root "$(PORTAVOZ_ASSISTIVE_EVIDENCE_ROOT)" \
 		--candidate-receipt "$(PORTAVOZ_ASSISTIVE_CANDIDATE_RECEIPT)" \
@@ -1001,7 +1001,7 @@ assistive-qualification-start:
 		(echo "PORTAVOZ_ASSISTIVE_LOCALE is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_ASSISTIVE_CONFIRM_TECHNOLOGY)" || \
 		(echo "PORTAVOZ_ASSISTIVE_CONFIRM_TECHNOLOGY is required" >&2; exit 64)
-	python3 scripts/assistive_technology_qualification.py start-locale \
+	node scripts/assistive_technology_qualification.mjs start-locale \
 		--app "$(PORTAVOZ_ASSISTIVE_APP)" \
 		--evidence-root "$(PORTAVOZ_ASSISTIVE_EVIDENCE_ROOT)" \
 		--technology "$(PORTAVOZ_ASSISTIVE_TECHNOLOGY)" \
@@ -1025,7 +1025,7 @@ assistive-qualification-observe:
 		(echo "PORTAVOZ_ASSISTIVE_OUTCOME is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_ASSISTIVE_CONFIRM_OBSERVATION)" || \
 		(echo "PORTAVOZ_ASSISTIVE_CONFIRM_OBSERVATION is required" >&2; exit 64)
-	python3 scripts/assistive_technology_qualification.py observe \
+	node scripts/assistive_technology_qualification.mjs observe \
 		--app "$(PORTAVOZ_ASSISTIVE_APP)" \
 		--evidence-root "$(PORTAVOZ_ASSISTIVE_EVIDENCE_ROOT)" \
 		--technology "$(PORTAVOZ_ASSISTIVE_TECHNOLOGY)" \
@@ -1044,7 +1044,7 @@ assistive-qualification-finish:
 		(echo "PORTAVOZ_ASSISTIVE_LOCALE is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_ASSISTIVE_CONFIRM_TECHNOLOGY)" || \
 		(echo "PORTAVOZ_ASSISTIVE_CONFIRM_TECHNOLOGY is required" >&2; exit 64)
-	python3 scripts/assistive_technology_qualification.py finish-locale \
+	node scripts/assistive_technology_qualification.mjs finish-locale \
 		--app "$(PORTAVOZ_ASSISTIVE_APP)" \
 		--evidence-root "$(PORTAVOZ_ASSISTIVE_EVIDENCE_ROOT)" \
 		--technology "$(PORTAVOZ_ASSISTIVE_TECHNOLOGY)" \
@@ -1054,7 +1054,7 @@ assistive-qualification-finish:
 assistive-qualification-status:
 	@test -n "$(PORTAVOZ_ASSISTIVE_EVIDENCE_ROOT)" || \
 		(echo "PORTAVOZ_ASSISTIVE_EVIDENCE_ROOT is required" >&2; exit 64)
-	python3 scripts/assistive_technology_qualification.py status \
+	node scripts/assistive_technology_qualification.mjs status \
 		--evidence-root "$(PORTAVOZ_ASSISTIVE_EVIDENCE_ROOT)"
 
 ## Mint the authority/qualification pair only after all four physical cells
@@ -1066,7 +1066,7 @@ assistive-qualification-finalize:
 		(echo "PORTAVOZ_ASSISTIVE_CANDIDATE_RECEIPT is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_ASSISTIVE_OUTPUT)" || \
 		(echo "PORTAVOZ_ASSISTIVE_OUTPUT is required" >&2; exit 64)
-	python3 scripts/assistive_technology_qualification.py finalize \
+	node scripts/assistive_technology_qualification.mjs finalize \
 		--evidence-root "$(PORTAVOZ_ASSISTIVE_EVIDENCE_ROOT)" \
 		--candidate-receipt "$(PORTAVOZ_ASSISTIVE_CANDIDATE_RECEIPT)" \
 		--output "$(PORTAVOZ_ASSISTIVE_OUTPUT)"

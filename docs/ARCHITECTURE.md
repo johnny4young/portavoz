@@ -5421,7 +5421,7 @@ claim that a person completed the journey with an assistive technology; the
 physical run adds only that irreducible observation over the same public
 surfaces.
 
-`scripts/assistive_technology_qualification.py` owns the run, sessions,
+`scripts/assistive_technology_qualification.mjs` owns the run, sessions,
 observations, completion receipts, and final authority. Initialization requires
 one clean exact source commit, a complete exact-byte candidate-automation
 receipt, and the matching signed Dev bundle. App identity binds its executable,

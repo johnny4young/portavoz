@@ -24988,3 +24988,34 @@ distribution verification, deterministic reliability gating, production-sync
 qualification, and Swift support-export roundtrip tests (~5,500 lines of Python
 retired) while preserving identical fail-closed contracts, atomic publication
 locks, XML/binary plist inspection, and canonical authority digests.
+
+## D717 — Migrate assistive-technology qualification harness to Node.js (Dec 2026)
+
+**Context:** continuing the Python-to-Node.js tooling migration (D695–D716),
+the physical VoiceOver and Voice Control qualification harness
+(`scripts/assistive_technology_qualification.py`) and its unit suite
+(`Tests/Tooling/test_assistive_technology_qualification.py`) remained on
+Python, invoked by seven `Makefile` targets and validated by
+`ArchitectureDependencyTests+TestingAndDistribution.swift`.
+
+**Decision:** migrate the harness and its test suite to zero-dependency
+Node.js ESM (`scripts/assistive_technology_qualification.mjs` and
+`scripts/assistive_technology_qualification.test.mjs`) and retire both
+Python files. Preserve every fail-closed contract invariant: clean exact Git
+checkout, Developer ID Dev-bundle seal verification with XML/binary
+`Info.plist` parsing, `NSWorkspace.isVoiceOverEnabled` probe for VoiceOver
+and human-observed confirmation for Voice Control, global `start-locale`
+reservation lock, disposable public-seed launch with scrubbed environment,
+immutable digest-chained observations, identity-checked graceful termination
+via `/bin/ps` executable and start-time checks, no-clobber hard-link JSON
+writes (`linkSync`), and atomic authority/qualification publication without
+mutating parent permissions. Switch the seven `Makefile` targets and
+`ArchitectureDependencyTests+TestingAndDistribution.swift` to the Node.js
+owner, wire `scripts/assistive_technology_qualification.test.mjs` into
+`scripts/check-repository-hygiene.sh`, and retire
+`Tests.Tooling.test_assistive_technology_qualification` from
+`scripts/check-legacy-tooling.sh` (25 → 24).
+
+**Rationale:** removes ~3,850 lines of Python while keeping identical CLI
+contracts, fail-closed guarantees, and deterministic macOS/Linux test coverage
+on the pinned Node.js LTS runtime.

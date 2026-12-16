@@ -3656,7 +3656,7 @@ temporary-store Ask adapters and synthetic recording runtime, so routine
 qualification needs no private meeting, external Web source, microphone,
 installed model, account, or network.
 
-`scripts/assistive_technology_qualification.py` requires a clean exact commit,
+`scripts/assistive_technology_qualification.mjs` requires a clean exact commit,
 the exact-byte complete candidate-automation receipt, and the matching
 Developer-ID-signed `Portavoz Dev` bundle before it writes a run manifest. The
 stable app path is forbidden. The manifest binds version/build/commit,
