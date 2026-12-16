@@ -254,11 +254,14 @@ final class ProEntitlementModel: ProAccessGate {
         case .renewalRequired:
             L10n.text("Free · Renew to use Pro in this version")
         case .free(let used, let limit):
-            L10n.format(
-                "Free · %d of %d Pro taste meetings left",
-                max(0, limit - used),
-                limit)
+            Self.freeTasteSummaryText(remaining: max(0, limit - used), limit: limit)
         }
+    }
+
+    private static func freeTasteSummaryText(remaining: Int, limit: Int) -> String {
+        remaining == 1
+            ? L10n.format("Free · 1 of %d Pro taste meetings left", limit)
+            : L10n.format("Free · %d of %d Pro taste meetings left", remaining, limit)
     }
 
     /// Keeps the license checked while the app stays open; the service decides when a check is due.
@@ -404,7 +407,10 @@ final class ProEntitlementModel: ProAccessGate {
     }
 
     func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool {
-        checkChoice(of: feature, host: .mainWindow)
+        let decision = service.accessDecision(for: feature)
+        refreshStatus()
+        runPendingPlanChangeLater()
+        return decision.isAllowed
     }
 
     func earlyUserGrantEndIsPending(for surface: ProLeftOnSurface) -> Bool {
@@ -481,6 +487,10 @@ final class ProEntitlementModel: ProAccessGate {
         do {
             _ = try await service.activate(licenseKey: licenseKey)
             refreshStatus()
+            guard isPro else {
+                errorMessage = Self.localizedError(for: .revokedOrExpired)
+                return false
+            }
             infoMessage = L10n.text("Portavoz Pro activated on this Mac.")
             return true
         } catch let error as LicenseAuthorityError {

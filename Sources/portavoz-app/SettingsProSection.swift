@@ -15,6 +15,17 @@ struct SettingsProSection: View {
         Group {
             Section("Your plan") {
                 statusRow
+                if model.status == .unread, model.errorMessage != nil {
+                    feedbackMessages
+                    Button("Try again") {
+                        Task { @MainActor in
+                            await model.revalidate(force: true)
+                        }
+                    }
+                    .buttonStyle(.pvSecondary)
+                    .disabled(model.isBusy)
+                    .accessibilityIdentifier("settings-pro-retry-unread")
+                }
                 // The license UI follows the license itself, even under the early-user floor.
                 if !model.status.isPro, model.status != .unread {
                     tasteMeter
@@ -152,7 +163,9 @@ struct SettingsProSection: View {
                 .accessibilityIdentifier("settings-pro-activate")
             }
 
-            feedbackMessages
+            if !model.needsRenewal {
+                feedbackMessages
+            }
         }
     }
 
@@ -171,13 +184,13 @@ struct SettingsProSection: View {
             }
             if let coveredUntil = model.updatesCoveredUntil {
                 LabeledContent("Updates included until") {
-                    Text(coveredUntil, format: .dateTime.month(.abbreviated).day().year())
+                    Text(verbatim: Self.formatAbbreviatedDate(coveredUntil))
                         .foregroundStyle(.ink3)
                         .accessibilityIdentifier("settings-pro-updates-until")
                 }
             }
             LabeledContent("Last verified") {
-                Text(record.lastValidatedAt, format: .dateTime.month(.abbreviated).day().year())
+                Text(verbatim: Self.formatAbbreviatedDate(record.lastValidatedAt))
                     .foregroundStyle(.ink3)
             }
 
@@ -200,7 +213,9 @@ struct SettingsProSection: View {
                 .accessibilityIdentifier("settings-pro-deactivate")
             }
 
-            feedbackMessages
+            if !model.needsRenewal {
+                feedbackMessages
+            }
         }
     }
 
@@ -241,8 +256,9 @@ struct SettingsProSection: View {
         case .pro(let record, _):
             if let coveredUntil = record.expiresAt {
                 L10n.format(
-                    "Perpetual license · Updates included until %@ · Versions released by then keep Pro.",
-                    coveredUntil.formatted(date: .long, time: .omitted))
+                    // swiftlint:disable:next line_length
+                    "Perpetual license · Updates included until %@ · Revalidates with Polar every 7 days with 30-day offline grace.",
+                    Self.formatLongDate(coveredUntil))
             } else {
                 // swiftlint:disable:next line_length
                 L10n.text("Perpetual license · 1 year of included updates · Revalidates every 7 days with 30-day offline grace.")
@@ -252,7 +268,7 @@ struct SettingsProSection: View {
                 L10n.format(
                     // swiftlint:disable:next line_length
                     "Your updates ended on %@ and this version came out later. Renew to use Pro here; earlier versions keep it.",
-                    ended.formatted(date: .long, time: .omitted))
+                    Self.formatLongDate(ended))
             } else {
                 L10n.text("Your updates have ended and this version came out later. Renew to use Pro here.")
             }
@@ -278,5 +294,13 @@ struct SettingsProSection: View {
 
     private func openCheckout() {
         NSWorkspace.shared.open(model.checkoutURL)
+    }
+
+    private static func formatLongDate(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: AppLanguage.current.locale))
+    }
+
+    private static func formatAbbreviatedDate(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: AppLanguage.current.locale))
     }
 }

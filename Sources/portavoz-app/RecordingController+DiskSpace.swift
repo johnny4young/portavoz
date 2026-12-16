@@ -2,6 +2,20 @@ import Foundation
 import PortavozCore
 
 extension RecordingController {
+    var isDiskFull: Bool {
+        diskFullDetected
+            || microphoneCaptureHealth == .diskFull
+            || systemCaptureHealth == .diskFull
+    }
+
+    func applyCaptureHealthForTesting(
+        microphone: RecordingSystemCaptureHealth,
+        system: RecordingSystemCaptureHealth
+    ) {
+        microphoneCaptureHealth = microphone
+        systemCaptureHealth = system
+    }
+
     /// Checks available capacity on the recordings volume before/at recording
     /// start (`volumeAvailableCapacityForImportantUsageKey`) and periodically
     /// during capture (`volumeAvailableCapacityKey`), off the audio thread.
@@ -39,15 +53,21 @@ extension RecordingController {
                 }.value
                 guard !Task.isCancelled, let controller = self,
                       controller.captureHealthGeneration == generation else { return }
-                if let sampledBytes,
-                   RecordingDiskSpacePolicy.isLowDuringRecording(
-                       availableBytes: sampledBytes,
-                       channelCount: effectiveChannels) {
-                    controller.lowDiskSpaceMinutes = RecordingDiskSpacePolicy.estimatedRemainingMinutes(
+                if let sampledBytes {
+                    let isLow = RecordingDiskSpacePolicy.isLowDuringRecording(
                         availableBytes: sampledBytes,
                         channelCount: effectiveChannels)
-                } else if sampledBytes != nil {
-                    controller.lowDiskSpaceMinutes = nil
+                        || (controller.lowDiskSpaceMinutes != nil
+                            && RecordingDiskSpacePolicy.isLowAtStart(
+                                availableBytes: sampledBytes,
+                                channelCount: effectiveChannels))
+                    if isLow {
+                        controller.lowDiskSpaceMinutes = RecordingDiskSpacePolicy.estimatedRemainingMinutes(
+                            availableBytes: sampledBytes,
+                            channelCount: effectiveChannels)
+                    } else {
+                        controller.lowDiskSpaceMinutes = nil
+                    }
                 }
             }
         }

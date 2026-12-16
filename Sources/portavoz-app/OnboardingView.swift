@@ -18,6 +18,7 @@ struct OnboardingView: View {
     @State private var enrolling = false
     @State private var enrolled = false
     @State private var enrollMessage: String?
+    @State private var enrollTask: Task<Void, Never>?
     @State private var listen = FirstListenController()
 
     private let lastStep = 4
@@ -44,8 +45,15 @@ struct OnboardingView: View {
             if previous == 0, current != 0 {
                 listen.cancel()
             }
+            if previous == lastStep, current != lastStep {
+                cancelEnrollment()
+            }
         }
-        .onDisappear { listen.cancel() }
+        .interactiveDismissDisabled(enrolling)
+        .onDisappear {
+            listen.cancel()
+            cancelEnrollment()
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -274,6 +282,7 @@ struct OnboardingView: View {
         // The first listen already prompted for the mic — reflect that here.
         .onAppear {
             micGranted = services.microphonePermissionGranted
+            calendarConnected = services.calendarAccessGranted
         }
     }
 
@@ -366,6 +375,7 @@ struct OnboardingView: View {
             if step > 0 {
                 Button("Back") { step -= 1 }
                     .buttonStyle(.pvSecondary)
+                    .disabled(enrolling)
                     .accessibilityIdentifier("onboarding-back")
             }
             Button(step == lastStep ? L10n.text("Start using Portavoz") : L10n.text("Continue")) {
@@ -437,36 +447,6 @@ struct OnboardingView: View {
             }
         }
     }
-
-    /// Voiceprint enrollment → saved; each fresh diarization session samples
-    /// it without reloading the reusable Core ML weights. `reusingFirstListen`
-    /// skips the second recording and derives the print from the 10 s the user
-    /// already spoke in step 0 (6a-4).
-    private func enrollVoice(reusingFirstListen: Bool) {
-        enrolling = true
-        enrollMessage = nil
-        Task { @MainActor in
-            defer { enrolling = false }
-            do {
-                if reusingFirstListen {
-                    _ = try await services.enrollLocalVoice(from: LocalVoiceSample(
-                        samples: listen.capturedSamples,
-                        sampleRate: listen.capturedSampleRate))
-                } else {
-                    _ = try await services.recordAndEnrollLocalVoice(
-                        seconds: 12,
-                        mode: .raw)
-                }
-                enrolled = true
-            } catch {
-                enrollMessage = L10n.format("Could not enroll: %@", UseCaseErrorMessages.describe(error))
-            }
-        }
-    }
-
-    private func finish() {
-        onFinish()
-    }
 }
 
 /// A row of bars that breathe with the microphone level — the onboarding
@@ -510,6 +490,52 @@ struct FirstListenWaveform: View {
 }
 
 private extension OnboardingView {
+    /// Voiceprint enrollment → saved; each fresh diarization session samples
+    /// it without reloading the reusable Core ML weights. `reusingFirstListen`
+    /// skips the second recording and derives the print from the 10 s the user
+    /// already spoke in step 0 (6a-4).
+    func enrollVoice(reusingFirstListen: Bool) {
+        enrollTask?.cancel()
+        enrolling = true
+        enrollMessage = nil
+        enrollTask = Task { @MainActor in
+            defer {
+                enrolling = false
+                enrollTask = nil
+            }
+            do {
+                if reusingFirstListen {
+                    _ = try await services.enrollLocalVoice(from: LocalVoiceSample(
+                        samples: listen.capturedSamples,
+                        sampleRate: listen.capturedSampleRate))
+                } else {
+                    _ = try await services.recordAndEnrollLocalVoice(
+                        seconds: 12,
+                        mode: .raw)
+                }
+                guard !Task.isCancelled else { return }
+                enrolled = true
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                enrollMessage = L10n.format("Could not enroll: %@", UseCaseErrorMessages.describe(error))
+            }
+        }
+    }
+
+    func cancelEnrollment() {
+        enrollTask?.cancel()
+        enrollTask = nil
+        enrolling = false
+    }
+
+    func finish() {
+        listen.cancel()
+        cancelEnrollment()
+        onFinish()
+    }
+
     @ViewBuilder var modelPreparationStatus: some View {
         switch modelPreparation.phase {
         case .ready:

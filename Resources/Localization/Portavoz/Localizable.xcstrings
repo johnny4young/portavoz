@@ -11,6 +11,56 @@
         }
       }
     },
+    "%@ %@ · Canceled": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ · Cancelado"
+          }
+        }
+      }
+    },
+    "%@ %@ · Closed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ · Cerrado"
+          }
+        }
+      }
+    },
+    "%@ %@ · Completed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ · Completado"
+          }
+        }
+      }
+    },
+    "%@ %@ · Open": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ · Abierto"
+          }
+        }
+      }
+    },
+    "%@ %@ · Unknown": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ · Desconocido"
+          }
+        }
+      }
+    },
     "%@ asked": {
       "localizations": {
         "es": {
@@ -4701,7 +4751,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo acceder a la licencia en Keychain. Inténtalo de nuevo."
+            "value": "No se pudo acceder a la licencia en el Llavero. Inténtalo de nuevo."
           }
         }
       }
@@ -6164,6 +6214,16 @@
         }
       }
     },
+    "Disk full. Stop now to keep what was recorded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disco lleno. Detén ahora para conservar lo grabado."
+          }
+        }
+      }
+    },
     "Disk space is running low for recording.": {
       "localizations": {
         "es": {
@@ -6240,6 +6300,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descartar sugerencia de persona"
+          }
+        }
+      }
+    },
+    "Dismiss reminder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar recordatorio"
           }
         }
       }
@@ -7562,6 +7632,16 @@
         }
       }
     },
+    "Finishing…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finalizando…"
+          }
+        }
+      }
+    },
     "First confirmed discussion": {
       "localizations": {
         "es": {
@@ -7722,12 +7802,32 @@
         }
       }
     },
+    "Free up space on this Mac so Portavoz can save a safety backup before upgrading. Your original library has not been changed or deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libera espacio en este Mac para que Portavoz pueda guardar una copia de seguridad antes de actualizar. Tu biblioteca original no ha sido modificada ni eliminada."
+          }
+        }
+      }
+    },
     "Free · %d of %d Pro taste meetings left": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Gratis · te quedan %d de %d reuniones de prueba Pro"
+          }
+        }
+      }
+    },
+    "Free · 1 of %d Pro taste meetings left": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis · te queda 1 de %d reuniones de prueba Pro"
           }
         }
       }
@@ -9796,6 +9896,16 @@
         }
       }
     },
+    "Low disk space — about %d min left.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poco espacio en disco — quedan unos %d min."
+          }
+        }
+      }
+    },
     "MCP live window & vault sync": {
       "localizations": {
         "es": {
@@ -10204,6 +10314,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Micrófono"
+          }
+        }
+      }
+    },
+    "Microphone access is off. Allow Portavoz in System Settings › Privacy & Security › Microphone, then try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El acceso al micrófono está desactivado. Permite a Portavoz en Configuración del Sistema › Privacidad y seguridad › Micrófono e inténtalo de nuevo."
           }
         }
       }
@@ -11523,6 +11643,16 @@
         }
       }
     },
+    "Not enough disk space to upgrade your library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay suficiente espacio en disco para actualizar tu biblioteca"
+          }
+        }
+      }
+    },
     "Not enough free disk space to finish this download.": {
       "localizations": {
         "es": {
@@ -12808,12 +12938,12 @@
         }
       }
     },
-    "Perpetual license · Updates included until %@ · Versions released by then keep Pro.": {
+    "Perpetual license · Updates included until %@ · Revalidates with Polar every 7 days with 30-day offline grace.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Licencia perpetua · Actualizaciones incluidas hasta el %@ · Las versiones publicadas hasta entonces conservan Pro."
+            "value": "Licencia perpetua · Actualizaciones incluidas hasta el %@ · Revalida con Polar cada 7 días con 30 días de gracia sin conexión."
           }
         }
       }
@@ -16540,6 +16670,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Envía solo la pregunta detectada, nunca audio ni texto de la reunión."
+          }
+        }
+      }
+    },
+    "Sends only your license key and an anonymous Mac label to Polar on activation and every 7 days.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo envía tu clave de licencia y una etiqueta anónima del Mac a Polar al activar y cada 7 días."
           }
         }
       }

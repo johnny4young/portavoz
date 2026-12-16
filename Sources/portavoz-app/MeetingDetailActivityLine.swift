@@ -134,7 +134,7 @@ struct MeetingDetailActivityLine: View {
             VStack(alignment: .leading, spacing: 8) {
                 PVStatusLabel("Activity", status: status)
                     .font(.headline)
-                    .accessibilityIdentifier("detail-privacy-receipt")
+                    .accessibilityIdentifier("detail-privacy-receipt-heading")
                 Text(privacyReceiptHeadline(receipt))
                     .font(.callout.weight(.semibold))
                 Text(privacyReceiptExplanation(receipt))

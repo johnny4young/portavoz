@@ -729,6 +729,74 @@ final class ProEntitlementModelTests: XCTestCase {
             requested: true, onboardingRequested: true, earlyUserNoticeOnScreen: false))
     }
 
+    @MainActor
+    func testAllowsFeatureLeftOnNeverOpensPaywallOrSpendsTaste() async {
+        let tasteStore = InMemoryProTasteStore()
+        for _ in 0..<ProEntitlementPolicy.tasteMeetingLimit {
+            tasteStore.recordMeetingID(MeetingID())
+        }
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+                activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+                tasteStore: tasteStore))
+        await model.revalidate()
+
+        XCTAssertFalse(model.allowsFeatureLeftOn(.developerIntegrations))
+        XCTAssertNil(model.paywallRequest, "background enforcement must never pop the paywall")
+        XCTAssertEqual(tasteStore.usedMeetingIDs().count, ProEntitlementPolicy.tasteMeetingLimit)
+    }
+
+    @MainActor
+    func testActivatingExpiredKeyInRenewalRequiredDoesNotReportSuccess() async throws {
+        let pastExpiry = Date(timeIntervalSince1970: 1_700_000_000)
+        let buildDate = pastExpiry.addingTimeInterval(30 * 86_400)
+        let expired = LicenseActivationRecord(
+            licenseKey: "PORTAVOZ-EXPIRED-1234",
+            activationID: "act-expired",
+            instanceLabel: "Portavoz Mac · 7A1C",
+            benefitID: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+            organizationID: "11111111-2222-4333-8444-555555555555",
+            activatedAt: pastExpiry.addingTimeInterval(-365 * 86_400),
+            lastValidatedAt: buildDate,
+            expiresAt: pastExpiry)
+        let secrets = VolatileSecretStore()
+        try LicenseActivationStore(secrets: secrets).save(expired)
+        let authority = StubAppLicenseAuthority(activateResult: .success(expired))
+        authority.validateOutcome = .expired(expired)
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: authority,
+                activationStore: LicenseActivationStore(secrets: secrets),
+                tasteStore: InMemoryProTasteStore(),
+                buildReleaseDate: buildDate))
+        await model.revalidate()
+        XCTAssertTrue(model.needsRenewal)
+
+        let activated = await model.activate(licenseKey: expired.licenseKey)
+        XCTAssertFalse(activated)
+        XCTAssertNil(model.infoMessage)
+        XCTAssertNotNil(model.errorMessage)
+    }
+
+    @MainActor
+    func testPlanSummaryTextUsesSingularKeyWhenOneTasteMeetingRemains() async {
+        let tasteStore = InMemoryProTasteStore()
+        for _ in 0..<(ProEntitlementPolicy.tasteMeetingLimit - 1) {
+            tasteStore.recordMeetingID(MeetingID())
+        }
+        let model = ProEntitlementModel(
+            service: ProEntitlementService(
+                authority: StubAppLicenseAuthority(activateResult: .success(makeRecord())),
+                activationStore: LicenseActivationStore(secrets: VolatileSecretStore()),
+                tasteStore: tasteStore))
+        await model.revalidate()
+
+        XCTAssertEqual(
+            model.planSummaryText,
+            L10n.format("Free · 1 of %d Pro taste meetings left", ProEntitlementPolicy.tasteMeetingLimit))
+    }
+
     private func makeRecord(lastValidatedAt: Date = Date()) -> LicenseActivationRecord {
         LicenseActivationRecord(
             licenseKey: "PORTAVOZ-TEST-1234",

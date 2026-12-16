@@ -82,13 +82,25 @@ extension AppServices {
 
     /// Resolves the opt-in Companion client from app preferences plus the
     /// async secret workflow. IntelligenceKit receives only explicit values.
+    /// The stored Keychain API key is attached only when the current endpoint's
+    /// host matches the host for which the key was saved.
     func companionBYOKClient() async -> CompanionBYOKClient? {
-        let defaults = UserDefaults.standard
+        let endpoint = defaults.string(forKey: BYOKSettings.endpointKey) ?? ""
+        let endpointURL = BYOKSettings.endpointURL(from: endpoint)
+        let savedKeyHost = defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey)
+            ?? endpointURL?.host
+        let apiKey: String?
+        if let endpointURL,
+           BYOKSettings.canAttachStoredKey(to: endpointURL, savedKeyHost: savedKeyHost) {
+            apiKey = try? await secrets.value(for: .byokAPIKey)
+        } else {
+            apiKey = nil
+        }
         return BYOKSettings.companionClient(
             isEnabled: defaults.bool(forKey: BYOKSettings.companionEnabledKey),
-            endpoint: defaults.string(forKey: BYOKSettings.endpointKey) ?? "",
+            endpoint: endpoint,
             model: defaults.string(forKey: BYOKSettings.modelKey) ?? "",
-            apiKey: try? await secrets.value(for: .byokAPIKey),
+            apiKey: apiKey,
             gateway: dataEgressGateway)
     }
 

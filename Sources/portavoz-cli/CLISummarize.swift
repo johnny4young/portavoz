@@ -72,16 +72,8 @@ enum SummarizeCommand {
             )
         }
         let url = URL(fileURLWithPath: file)
-        let application: CLIComposition?
-        do {
-            application = save
-                ? try CLIComposition.open(dbPath: dbPath, platform: platform)
-                : nil
-        } catch {
-            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
-        }
 
-        // Resolve the provider before doing any heavy work.
+        // Resolve the provider and validate inputs before opening or creating any database.
         let provider: CLISummaryProviderConfiguration
         if let byokEndpoint {
             guard let endpoint = CLISummaryProviderConfiguration.byokEndpoint(from: byokEndpoint) else {
@@ -110,6 +102,15 @@ enum SummarizeCommand {
             provider = .onDevice
         }
         if let status = CLIDiagnostics.rejectedAudio(atPath: url.path) { return status }
+
+        let application: CLIComposition?
+        do {
+            application = save
+                ? try CLIComposition.open(dbPath: dbPath, platform: platform)
+                : nil
+        } catch {
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
+        }
 
         do {
             let workflow = try application.map {

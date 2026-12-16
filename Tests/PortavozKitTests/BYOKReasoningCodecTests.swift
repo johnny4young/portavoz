@@ -252,6 +252,36 @@ final class BYOKReasoningCodecTests: XCTestCase {
             XCTFail("unexpected error: \(error)")
         }
     }
+
+    func testBYOKModelDiscoveryThrowsResponseTooLargeOnOversizedStream() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BYOKMockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        defer {
+            BYOKMockURLProtocol.handler = nil
+            session.invalidateAndCancel()
+        }
+
+        BYOKMockURLProtocol.handler = { request in
+            let oversized = Data(repeating: UInt8(ascii: "x"), count: 1_024)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, oversized)
+        }
+
+        do {
+            _ = try await BYOKModelDiscovery.listModels(
+                endpoint: URL(string: "https://api.example.com/v1")!,
+                apiKey: nil,
+                session: session,
+                maximumResponseBytes: 128)
+            XCTFail("expected oversized response failure")
+        } catch let error as BYOKModelDiscoveryError {
+            XCTAssertEqual(error, .responseTooLarge)
+        } catch {
+            XCTFail("unexpected error: \(error)")
+        }
+    }
 }
 
 private actor ScriptedBYOKGateway: DataEgressGateway {

@@ -34,13 +34,14 @@ public enum BYOKModelDiscoveryError: Error, LocalizedError, Equatable {
 /// chunks (never byte-by-byte), and blocks redirects so credentials cannot
 /// leak to another host.
 public enum BYOKModelDiscovery {
-    private static let maximumResponseBytes = 2 * 1024 * 1024
+    public static let maximumResponseBytes = 2 * 1024 * 1024
 
     public static func listModels(
         endpoint: URL,
         apiKey: String?,
         session: URLSession? = nil,
-        timeoutInterval: TimeInterval = 15
+        timeoutInterval: TimeInterval = 15,
+        maximumResponseBytes: Int = Self.maximumResponseBytes
     ) async throws -> [String] {
         guard let validated = BYOKSettings.endpointURL(from: endpoint.absoluteString) else {
             throw BYOKModelDiscoveryError.invalidEndpoint
@@ -92,31 +93,28 @@ public enum BYOKModelDiscovery {
         session: URLSession,
         maximumBytes: Int
     ) async throws -> (Data, URLResponse) {
-        let delegate = BoundedDiscoveryTaskDelegate(maximumBytes: maximumBytes)
-        let (data, response) = try await session.data(for: request, delegate: delegate)
-        if delegate.exceededLimit || data.count > maximumBytes {
+        let delegate = RedirectBlockingDiscoveryDelegate()
+        let (bytes, response) = try await session.bytes(for: request, delegate: delegate)
+        if response.expectedContentLength > Int64(maximumBytes) {
             throw BYOKModelDiscoveryError.responseTooLarge
+        }
+        var data = Data()
+        if response.expectedContentLength > 0 {
+            data.reserveCapacity(min(Int(response.expectedContentLength), maximumBytes))
+        }
+        var iterator = bytes.makeAsyncIterator()
+        while let byte = try await iterator.next() {
+            if data.count >= maximumBytes {
+                throw BYOKModelDiscoveryError.responseTooLarge
+            }
+            data.append(byte)
         }
         return (data, response)
     }
 }
 
-/// Blocks redirects (preventing Bearer token leaks) and cancels transfers whose
-/// declared content length exceeds the model-list byte budget.
-private final class BoundedDiscoveryTaskDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    private let maximumBytes: Int
-    private let lock = NSLock()
-    private var receivedBytes = 0
-    private var limitExceeded = false
-
-    init(maximumBytes: Int) {
-        self.maximumBytes = maximumBytes
-    }
-
-    var exceededLimit: Bool {
-        lock.withLock { limitExceeded }
-    }
-
+/// Blocks HTTP redirects so Bearer tokens are never forwarded to another host.
+private final class RedirectBlockingDiscoveryDelegate: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(
         _ session: URLSession,
         task: URLSessionTask,
@@ -124,33 +122,5 @@ private final class BoundedDiscoveryTaskDelegate: NSObject, URLSessionDataDelega
         newRequest request: URLRequest
     ) async -> URLRequest? {
         nil
-    }
-
-    func urlSession(
-        _ session: URLSession,
-        dataTask: URLSessionDataTask,
-        didReceive response: URLResponse,
-        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
-    ) {
-        if response.expectedContentLength > Int64(maximumBytes) {
-            lock.withLock { limitExceeded = true }
-            completionHandler(.cancel)
-            return
-        }
-        completionHandler(.allow)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        let overflow = lock.withLock { () -> Bool in
-            receivedBytes += data.count
-            if receivedBytes > maximumBytes {
-                limitExceeded = true
-                return true
-            }
-            return false
-        }
-        if overflow {
-            dataTask.cancel()
-        }
     }
 }

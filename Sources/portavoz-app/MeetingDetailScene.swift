@@ -132,6 +132,12 @@ struct MeetingDetailScene: View {
             },
             setExcludeFromSpotlight: { excluded in
                 try await services.setMeetingExcludedFromSpotlight(excluded, meetingID: meetingID)
+            },
+            checkProChoice: { feature in
+                services.proEntitlement.checkChoice(of: feature, host: .mainWindow)
+            },
+            checkProAccess: { feature in
+                services.proEntitlement.checkAccess(to: feature, meetingID: meetingID)
             })
     }
 }
@@ -179,4 +185,6 @@ struct MeetingDetailSceneActions {
     let cancelTranscriptTranslation: @MainActor () -> Void
     let speakerNameCandidates: @MainActor () async -> [SpeakerNameCandidate]
     let setExcludeFromSpotlight: @MainActor (Bool) async throws -> Void
+    let checkProChoice: @MainActor (ProFeature) -> Bool
+    let checkProAccess: @MainActor (ProFeature) -> Bool
 }

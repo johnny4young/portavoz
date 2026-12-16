@@ -291,6 +291,60 @@ final class ExportedIssueLinkStorageTests: XCTestCase {
         XCTAssertEqual(clamped.count, 1)
     }
 
+    func testRecentlyCompletedCommitmentSurvivesStaleRemoteStateCheck() async throws {
+        let store = try MeetingStore.inMemory()
+        let base = Date(timeIntervalSince1970: 1_780_000_000)
+        let upcomingStart = base.addingTimeInterval(30 * 86_400)
+
+        let meeting = try await seedMeetingWithActionItem(
+            in: store,
+            title: "Design review",
+            speakerName: "Ana Gomez",
+            actionItemText: "Ship revised copy",
+            segmentStart: 42,
+            startedAt: base)
+        let ana = try await store.createPersonAndLink(
+            speakerID: meeting.speaker.id,
+            preferredName: "Ana Gomez",
+            source: .manualName)
+        let confirmed = try await store.confirmCommitment(
+            CommitmentConfirmation(
+                title: "Ship revised copy",
+                assignee: .person(ana.person.id),
+                dueAt: nil,
+                origin: .generatedActionItem(meeting.item.id)),
+            at: base.addingTimeInterval(60))
+        let link = try await store.recordExportedIssueLink(ExportedIssueLink(
+            meetingID: meeting.meeting.id,
+            actionItemID: meeting.item.id,
+            commitmentID: confirmed.commitment.id,
+            provider: .github,
+            externalRef: "acme/core#77",
+            issueURL: try XCTUnwrap(URL(string: "https://github.com/acme/core/issues/77")),
+            exportedAt: base.addingTimeInterval(120)))
+        // Remote state was last checked 25 days before the upcoming meeting (> 14 day window).
+        try await store.updateExportedIssueRemoteState(
+            id: link.id,
+            remoteState: .open,
+            checkedAt: base.addingTimeInterval(5 * 86_400))
+        // Completed locally 2 days before the upcoming meeting (inside the 14 day window).
+        _ = try await store.applyCommitmentTransition(
+            .complete,
+            to: confirmed.commitment.id,
+            eventID: CommitmentEventID(),
+            sourceMeetingID: nil,
+            evidence: nil,
+            at: upcomingStart.addingTimeInterval(-2 * 86_400))
+
+        let followUps = try await store.exportedFollowUpsForMeetingBrief(
+            attendees: ["Ana Gomez"],
+            relatedMeetingIDs: [],
+            before: upcomingStart,
+            limit: 8)
+        XCTAssertEqual(followUps.map(\.commitmentID), [confirmed.commitment.id])
+        XCTAssertTrue(followUps[0].isDoneLocally)
+    }
+
     private func seedMeetingWithActionItem(
         in store: MeetingStore,
         title: String,

@@ -1497,7 +1497,8 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(recording.contains("await services.companionBYOKClient()"))
         XCTAssertTrue(refresh.contains("byok: CompanionBYOKClient?"))
         XCTAssertTrue(appApplication.contains("BYOKSettings.companionClient("))
-        XCTAssertTrue(appApplication.contains("apiKey: try? await secrets.value"))
+        XCTAssertTrue(appApplication.contains("BYOKSettings.canAttachStoredKey("))
+        XCTAssertTrue(appApplication.contains("secrets.value(for: .byokAPIKey)"))
         XCTAssertFalse(byok.contains("SecretStore"))
         for source in [recording, refresh] {
             XCTAssertTrue(source.contains(

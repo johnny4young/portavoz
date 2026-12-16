@@ -61,12 +61,15 @@ extension RecordingController {
             : proAccess.checkChoice(of: feature)
     }
 
-    /// A preference saved earlier is checked again against the new meeting, and turned off if refused.
+    /// A preference saved earlier is checked quietly at recording start so an
+    /// exhausted taste turns it off without ambushing active capture with a modal
+    /// or spending a slot on an accidental/empty recording.
     func enforceProFeaturesForNewMeeting() {
-        if companionEnabled, !admitsPro(.liveApuntador) {
+        guard let proAccess else { return }
+        if companionEnabled, !proAccess.allowsFeatureLeftOn(.liveApuntador) {
             companionEnabled = false
         }
-        if translationTarget != nil, !admitsPro(.liveTranslation) {
+        if translationTarget != nil, !proAccess.allowsFeatureLeftOn(.liveTranslation) {
             translationTarget = nil
         }
     }

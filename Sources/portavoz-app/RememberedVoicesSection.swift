@@ -90,6 +90,9 @@ struct RememberedVoicesSection: View {
                     confirmConsent(voice.id, consent: consent)
                 },
                 cancel: { consentingVoice = nil })
+                .portavozLocalized()
+                .tint(PVDesign.controlTint)
+                .presentationBackground(PVDesign.paper)
         }
         .task {
             autoNameByVoice = VoiceAutoNamingPreference.isEnabled()
@@ -112,7 +115,8 @@ struct RememberedVoicesSection: View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledContent(
                 voice.name,
-                value: voice.createdAt.formatted(date: .abbreviated, time: .omitted)
+                value: voice.createdAt.formatted(
+                    Date.FormatStyle(date: .abbreviated, time: .omitted, locale: AppLanguage.current.locale))
             )
             HStack(spacing: 8) {
                 let expiringSoon = voice.isExpiringSoon()
@@ -133,7 +137,8 @@ struct RememberedVoicesSection: View {
                     .accessibilityIdentifier("settings-remembered-voice-confirm-\(voice.name)")
                 }
                 if let expiresAt = voice.expiresAt {
-                    let formatted = expiresAt.formatted(date: .abbreviated, time: .omitted)
+                    let formatted = expiresAt.formatted(
+                        Date.FormatStyle(date: .abbreviated, time: .omitted, locale: AppLanguage.current.locale))
                     if expiringSoon {
                         Text(L10n.format("Expires soon (%@)", formatted))
                             .font(.caption2)
@@ -146,6 +151,9 @@ struct RememberedVoicesSection: View {
                     }
                 }
             }
+        }
+        .accessibilityAction(named: L10n.format("Forget %@", voice.name)) {
+            remove(voice.id)
         }
         .contextMenu {
             Button(L10n.format("Forget %@", voice.name), role: .destructive) {

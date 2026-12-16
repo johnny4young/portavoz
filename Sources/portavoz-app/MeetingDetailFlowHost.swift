@@ -151,6 +151,8 @@ struct MeetingDetailFlowHost<Content: View>: View {
             }
             .sheet(item: sheetRouteBinding) { route in
                 sheetContent(route)
+                    .portavozLocalized()
+                    .tint(PVDesign.controlTint)
             }
             .fileExporter(
                 isPresented: exportBinding,

@@ -284,7 +284,8 @@ extension MeetingDetailModel {
 
     func renameSpeaker(_ original: Speaker, name: String) async -> Effect? {
         var speaker = original
-        speaker.displayName = name.isEmpty ? nil : name
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        speaker.displayName = trimmed.isEmpty ? nil : trimmed
         do {
             try await client.renameMeetingDetailSpeaker(speaker)
         } catch {
