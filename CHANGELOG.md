@@ -126,7 +126,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 15, 2026
 
 - **🎙️ Microphone check before voice setup** — First Listen and voice enrollment ask for microphone access first and stop cleanly when you step back or skip.
-- **🔕 No surprise paywall** — background Pro checks and recording starts no longer open the paywall over your work.
+- **🔕 No surprise paywall** — background Pro checks, recording starts and summaries redone after Refine no longer open the paywall over your work; a recording tells you once when Apuntador or translation was turned off.
 - **🔑 Your API key stays with its provider** — changing the BYOK endpoint never sends your saved key to the new host.
 - **💾 Clear disk-full alerts** — the floating HUD says when the disk is full or running low instead of reporting a microphone error.
 - **🪟 Shortcuts bring Portavoz back** — starting or stopping a recording from Shortcuts reopens the main window when it was closed.

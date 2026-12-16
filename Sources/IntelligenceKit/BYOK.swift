@@ -566,17 +566,32 @@ public enum BYOKSettings {
         return savedModel(in: .standard)
     }
 
-    /// Whether the stored Keychain API key may be attached to `endpoint`
-    /// (requires exact normalized host match against the key's saved host).
+    /// Set once a key saved before host tracking has been bound to its endpoint's host.
+    public static let apiKeyHostMigratedKey = "byokAPIKeyEndpointHostMigrated"
+
+    /// Whether the stored Keychain API key may be attached to `endpoint`: an exact
+    /// normalized match against the key's saved host, or, with no saved host, only
+    /// an endpoint on this Mac.
     public static func canAttachStoredKey(
         to endpoint: URL,
         savedKeyHost: String?
     ) -> Bool {
-        guard let targetHost = endpoint.host?.lowercased(),
-              let allowedHost = savedKeyHost?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+        guard let targetHost = endpoint.host?.lowercased() else { return false }
+        guard let allowedHost = savedKeyHost?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
               !allowedHost.isEmpty
-        else { return false }
+        else { return DataEgressDestination.scope(forHost: targetHost) == .localDevice }
         return targetHost == allowedHost
+    }
+
+    /// Once per install, binds a key saved before host tracking to the endpoint saved
+    /// beside it, so later endpoint edits fail closed like any other key.
+    public static func migrateStoredKeyHostIfNeeded(in defaults: UserDefaults, hasStoredKey: Bool) {
+        guard hasStoredKey, !defaults.bool(forKey: apiKeyHostMigratedKey) else { return }
+        defaults.set(true, forKey: apiKeyHostMigratedKey)
+        guard defaults.string(forKey: apiKeyEndpointHostKey) == nil,
+              let host = endpointURL(from: defaults.string(forKey: endpointKey) ?? "")?.host?.lowercased()
+        else { return }
+        defaults.set(host, forKey: apiKeyEndpointHostKey)
     }
 
     /// A usable HTTPS URL (or loopback HTTP URL) with a host, or nil. Remote

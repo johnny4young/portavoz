@@ -197,6 +197,8 @@ final class RecordingController {
     private(set) var systemCaptureHealth = RecordingSystemCaptureHealth.healthy
     private(set) var microphoneCaptureHealth = RecordingSystemCaptureHealth.healthy
     private(set) var diskFullDetected = false
+    /// Pro features left on that this recording's start turned off; the recording says so once.
+    var proFeaturesTurnedOffAtStart: [ProFeature] = []
     var lowDiskSpaceMinutes: Int?
     var microphoneCaptureFailed: Bool {
         microphoneCaptureHealth == .failed

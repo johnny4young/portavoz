@@ -1,5 +1,4 @@
 import AudioCaptureKit
-import Darwin
 import Foundation
 
 /// Dev harness. M1: dual-channel recording. M2: transcription — live
@@ -10,8 +9,7 @@ import Foundation
 /// behalf of the terminal.
 public enum PortavozCLI {
     public static func main() async -> Int32 {
-        signal(SIGPIPE, SIG_IGN)
-        return await dispatch(arguments: Array(CommandLine.arguments.dropFirst()))
+        await dispatch(arguments: Array(CommandLine.arguments.dropFirst()))
     }
 
     // The development dispatcher is inherently one branch per subcommand.

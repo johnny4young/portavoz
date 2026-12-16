@@ -225,12 +225,12 @@ extension MeetingDetailCoordinator {
         summaryDetail: SummaryDetail? = nil
     ) {
         guard !flow.isRegenerating else { return }
-        let activeRecipe = recipe
-            ?? summary.flatMap { CustomRecipeStore.byID($0.draft.recipeID) }
-            ?? .general
-        if Recipe.isCustom(activeRecipe.id) || (recipe != nil && activeRecipe.id != Recipe.general.id) {
-            guard sceneActions.checkProAccess(.automaticRecipes) else { return }
-        }
+        guard let activeRecipe = RegenerationRecipe.resolve(
+            chosen: recipe,
+            current: summary.flatMap { CustomRecipeStore.byID($0.draft.recipeID) },
+            checkAccess: sceneActions.checkProAccess,
+            admitsQuietly: sceneActions.admitsProQuietly)
+        else { return }
         model.dismissSuggestedRecipe()
         let material: MeetingTranscriptGenerationMaterial
         if let segments {
@@ -504,5 +504,25 @@ extension MeetingDetailCoordinator {
             flow.notesNotice = L10n.text(
                 "Enhancing didn't work this time. Try again in a moment.")
         }
+    }
+}
+
+/// The recipe a regeneration runs with. A recipe the user picks asks for Pro and may
+/// show the paywall; a regeneration they did not ask for (after Refine, a new level or
+/// language) keeps a custom recipe only when Pro admits it quietly, else uses `.general`.
+enum RegenerationRecipe {
+    static func resolve(
+        chosen: Recipe?,
+        current: Recipe?,
+        checkAccess: (ProFeature) -> Bool,
+        admitsQuietly: (ProFeature) -> Bool
+    ) -> Recipe? {
+        if let chosen {
+            guard chosen.id == Recipe.general.id || checkAccess(.automaticRecipes) else { return nil }
+            return chosen
+        }
+        guard let current else { return .general }
+        guard Recipe.isCustom(current.id) else { return current }
+        return admitsQuietly(.automaticRecipes) ? current : .general
     }
 }

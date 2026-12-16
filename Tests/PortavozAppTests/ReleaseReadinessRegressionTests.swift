@@ -27,6 +27,38 @@ final class ReleaseReadinessRegressionTests: XCTestCase {
         XCTAssertNil(switchedClient)
     }
 
+    func testLegacyStoredKeyIsBoundAtLaunchThenFailsClosedOnAnotherHost() async throws {
+        let defaults = makeIsolatedDefaults().defaults
+        defaults.set(true, forKey: BYOKSettings.companionEnabledKey)
+        defaults.set("https://api.openai.com/v1", forKey: BYOKSettings.endpointKey)
+        defaults.set("gpt-5-mini", forKey: BYOKSettings.modelKey)
+        let services = try AppServices(arguments: ["portavoz-app", "-use-temp-store"], defaults: defaults)
+        try await services.secrets.set("sk-secret-openai", for: .byokAPIKey)
+
+        // The launch pass may already have run; either way the key is bound once.
+        await services.migrateBYOKKeyHostIfNeeded()
+        let bound = await services.companionBYOKClient()
+        XCTAssertNotNil(bound)
+
+        defaults.set("https://api.groq.com/openai/v1", forKey: BYOKSettings.endpointKey)
+        let switched = await services.companionBYOKClient()
+        XCTAssertNil(switched)
+    }
+
+    func testStoredKeyWithoutSavedHostIsNotSentToARemoteEndpoint() async throws {
+        let defaults = makeIsolatedDefaults().defaults
+        // Already migrated: a key saved beside an invalid endpoint carries no host.
+        defaults.set(true, forKey: BYOKSettings.apiKeyHostMigratedKey)
+        defaults.set(true, forKey: BYOKSettings.companionEnabledKey)
+        defaults.set("https://api.openai.com/v1", forKey: BYOKSettings.endpointKey)
+        defaults.set("gpt-5-mini", forKey: BYOKSettings.modelKey)
+        let services = try AppServices(arguments: ["portavoz-app", "-use-temp-store"], defaults: defaults)
+        try await services.secrets.set("sk-secret-openai", for: .byokAPIKey)
+
+        let client = await services.companionBYOKClient()
+        XCTAssertNil(client)
+    }
+
     func testDiskFullDoesNotMisreportAsMicrophoneFailure() async {
         let diskFull = RecordingController(defaults: makeIsolatedDefaults().defaults)
         XCTAssertFalse(diskFull.isDiskFull)

@@ -4,6 +4,8 @@ import IntegrationsKit
 import PortavozCore
 import XCTest
 
+@testable import PortavozTestSupport
+
 final class BYOKReasoningCodecTests: XCTestCase {
     func testRequestBodySupportsMaxCompletionTokensAndOptionalTemperature() throws {
         let standard = try OpenAICompatibleChatCodec.urlRequest(
@@ -69,12 +71,30 @@ final class BYOKReasoningCodecTests: XCTestCase {
                 statusCode: 400, data: maxTokensTooLarge, current: .standard))
     }
 
+    func testLegacyStoredKeyIsBoundOnceToItsSavedEndpointHost() {
+        let defaults = makeIsolatedDefaults().defaults
+        defaults.set("https://API.openai.com/v1", forKey: BYOKSettings.endpointKey)
+        BYOKSettings.migrateStoredKeyHostIfNeeded(in: defaults, hasStoredKey: false)
+        XCTAssertNil(defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey), "no key, nothing to bind")
+
+        BYOKSettings.migrateStoredKeyHostIfNeeded(in: defaults, hasStoredKey: true)
+        XCTAssertEqual(defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey), "api.openai.com")
+
+        // Once done, a host removed later (a key saved beside an invalid endpoint) stays unbound.
+        defaults.removeObject(forKey: BYOKSettings.apiKeyEndpointHostKey)
+        BYOKSettings.migrateStoredKeyHostIfNeeded(in: defaults, hasStoredKey: true)
+        XCTAssertNil(defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey))
+    }
+
     func testStoredKeyHostMatchAndCacheKeyPathCaseSensitivity() throws {
         let openAI = URL(string: "https://api.openai.com/v1")!
         let other = URL(string: "https://evil.example.com/v1")!
         XCTAssertTrue(BYOKSettings.canAttachStoredKey(to: openAI, savedKeyHost: "API.OPENAI.COM"))
         XCTAssertFalse(BYOKSettings.canAttachStoredKey(to: other, savedKeyHost: "api.openai.com"))
         XCTAssertFalse(BYOKSettings.canAttachStoredKey(to: openAI, savedKeyHost: nil))
+        XCTAssertTrue(
+            BYOKSettings.canAttachStoredKey(to: URL(string: "http://localhost:11434/v1")!, savedKeyHost: nil),
+            "an endpoint on this Mac needs no saved host")
 
         let cache = OpenAICompatibleRequestVariantCache()
         let lowerPath = URL(string: "https://api.example.com/TeamA/v1")!

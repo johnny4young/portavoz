@@ -80,6 +80,17 @@ extension AppServices {
             onFailure: Self.logSummaryFailure)
     }
 
+    func startLaunchRefreshes() {
+        Task { @MainActor [weak self] in await self?.mcpLiveWindowModel.refresh() }
+        Task { @MainActor [weak self] in await self?.migrateBYOKKeyHostIfNeeded() }
+    }
+
+    /// Binds a stored key saved before host tracking to its endpoint, once per install.
+    func migrateBYOKKeyHostIfNeeded() async {
+        guard let hasStoredKey = try? await secrets.contains(.byokAPIKey) else { return }
+        BYOKSettings.migrateStoredKeyHostIfNeeded(in: defaults, hasStoredKey: hasStoredKey)
+    }
+
     /// Resolves the opt-in Companion client from app preferences plus the
     /// async secret workflow. IntelligenceKit receives only explicit values.
     /// The stored Keychain API key is attached only when the current endpoint's
@@ -88,7 +99,6 @@ extension AppServices {
         let endpoint = defaults.string(forKey: BYOKSettings.endpointKey) ?? ""
         let endpointURL = BYOKSettings.endpointURL(from: endpoint)
         let savedKeyHost = defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey)
-            ?? endpointURL?.host
         let apiKey: String?
         if let endpointURL,
            BYOKSettings.canAttachStoredKey(to: endpointURL, savedKeyHost: savedKeyHost) {
@@ -118,8 +128,6 @@ extension AppServices {
             apiKey = apiKeyOverride
         } else {
             let savedKeyHost = defaults.string(forKey: BYOKSettings.apiKeyEndpointHostKey)
-                ?? BYOKSettings.endpointURL(
-                    from: defaults.string(forKey: BYOKSettings.endpointKey) ?? "")?.host
             if BYOKSettings.canAttachStoredKey(to: endpoint, savedKeyHost: savedKeyHost) {
                 apiKey = try await secrets.value(for: .byokAPIKey)
             } else {

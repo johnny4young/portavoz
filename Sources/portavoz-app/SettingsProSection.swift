@@ -256,7 +256,7 @@ struct SettingsProSection: View {
             if let coveredUntil = record.expiresAt {
                 L10n.format(
                     // swiftlint:disable:next line_length
-                    "Perpetual license · Updates included until %@ · Revalidates with Polar every 7 days with 30-day offline grace.",
+                    "Perpetual license · Updates included until %@ · Versions released by then keep Pro · Revalidates with Polar every 7 days with 30-day offline grace.",
                     Self.formatLongDate(coveredUntil))
             } else {
                 // swiftlint:disable:next line_length

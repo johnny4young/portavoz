@@ -153,8 +153,8 @@ protocol ProAccessGate: AnyObject {
     /// Background check of a feature already on, at launch, after a recording or on a plan change.
     /// Never spends taste; the caller turns the feature off when it is refused (D708, D712).
     func allowsFeatureLeftOn(_ feature: ProFeature) -> Bool
-    /// A preference left on when a recording starts: spends that meeting's taste slot, since the
-    /// meeting uses it, but never shows the paywall; the caller turns it off when refused (D712).
+    /// Spends the meeting's taste slot without the paywall, for use nobody just asked for: a
+    /// preference left on when a recording starts (D712) or a regeneration after Refine.
     func admitsFeatureLeftOn(_ feature: ProFeature, meetingID: MeetingID) -> Bool
     /// True after the early-user grant ends until the surface is settled, so what it kept on is
     /// turned off without spending taste. Ask only once the surface's own state is known (D712).
@@ -688,7 +688,7 @@ extension ProEntitlementModel {
             activationStore: activationStore,
             // `defaults` is the user's real domain even in a disposable launch.
             tasteStore: usesTemporaryStore
-                ? InMemoryProTasteStore() : UserDefaultsProTasteStore(defaults: defaults),
+                ? disposableTasteStore(arguments: arguments) : UserDefaultsProTasteStore(defaults: defaults),
             instanceLabelProvider: { labelStore.currentLabel() },
             now: clock,
             requiresLicense: requiresLicense,
@@ -709,6 +709,17 @@ extension ProEntitlementModel {
     }
 
     /// A key whose updates ended in 2001, so every build of this app is newer.
+    /// A disposable launch can start with the taste already used, to exercise what Free refuses.
+    private static func disposableTasteStore(arguments: [String]) -> InMemoryProTasteStore {
+        let store = InMemoryProTasteStore()
+        if arguments.contains("-seed-pro-taste-used") {
+            for _ in 0..<ProEntitlementPolicy.tasteMeetingLimit {
+                store.recordMeetingID(MeetingID())
+            }
+        }
+        return store
+    }
+
     private static var renewalLicenseFixture: LicenseActivationRecord {
         let ended = Date(timeIntervalSince1970: 978_307_200)
         return LicenseActivationRecord(

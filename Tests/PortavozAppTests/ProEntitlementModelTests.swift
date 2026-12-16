@@ -416,6 +416,28 @@ final class ProEntitlementModelTests: XCTestCase {
     }
 
     @MainActor
+    func testFeaturesRefusedAtRecordingStartAreNamedOnce() async {
+        let gate = RecordingProAccessGate()
+        let controller = RecordingController(defaults: makeIsolatedDefaults().defaults)
+        controller.proAccess = gate
+        controller.companionEnabled = true
+        controller.translationTarget = "en"
+
+        gate.allows = false
+        controller.enforceProFeaturesForNewMeeting()
+        XCTAssertEqual(controller.proFeaturesTurnedOffAtStart, [.liveApuntador, .liveTranslation])
+        XCTAssertEqual(
+            RecordingView.proFeaturesTurnedOffMessage(controller.proFeaturesTurnedOffAtStart),
+            L10n.text("Apuntador and live translation were turned off: they need Portavoz Pro."))
+
+        controller.dismissProFeaturesTurnedOffNotice()
+        XCTAssertTrue(controller.proFeaturesTurnedOffAtStart.isEmpty)
+        // Nothing is left on now, so the next recording has nothing to say.
+        controller.enforceProFeaturesForNewMeeting()
+        XCTAssertNil(RecordingView.proFeaturesTurnedOffMessage(controller.proFeaturesTurnedOffAtStart))
+    }
+
+    @MainActor
     func testFeatureLeftOnAtRecordingStartSpendsTasteWithoutPaywall() async {
         let limit = ProEntitlementPolicy.tasteMeetingLimit
         let tasteStore = InMemoryProTasteStore()

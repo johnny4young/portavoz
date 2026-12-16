@@ -138,6 +138,9 @@ struct MeetingDetailScene: View {
             },
             checkProAccess: { feature in
                 services.proEntitlement.checkAccess(to: feature, meetingID: meetingID)
+            },
+            admitsProQuietly: { feature in
+                services.proEntitlement.admitsFeatureLeftOn(feature, meetingID: meetingID)
             })
     }
 }
@@ -187,4 +190,5 @@ struct MeetingDetailSceneActions {
     let setExcludeFromSpotlight: @MainActor (Bool) async throws -> Void
     let checkProChoice: @MainActor (ProFeature) -> Bool
     let checkProAccess: @MainActor (ProFeature) -> Bool
+    let admitsProQuietly: @MainActor (ProFeature) -> Bool
 }

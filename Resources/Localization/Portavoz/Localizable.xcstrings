@@ -2050,6 +2050,16 @@
         }
       }
     },
+    "Apuntador and live translation were turned off: they need Portavoz Pro.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se desactivaron Apuntador y la traducción en vivo: necesitan Portavoz Pro."
+          }
+        }
+      }
+    },
     "Apuntador answers from this meeting appear here.": {
       "localizations": {
         "es": {
@@ -2126,6 +2136,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Solo la pregunta para Apuntador"
+          }
+        }
+      }
+    },
+    "Apuntador was turned off: it needs Portavoz Pro.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se desactivó Apuntador: necesita Portavoz Pro."
           }
         }
       }
@@ -9676,6 +9696,16 @@
         }
       }
     },
+    "Live translation was turned off: it needs Portavoz Pro.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se desactivó la traducción en vivo: necesita Portavoz Pro."
+          }
+        }
+      }
+    },
     "Live translation will start as soon as captions are available.": {
       "localizations": {
         "es": {
@@ -12918,12 +12948,12 @@
         }
       }
     },
-    "Perpetual license · Updates included until %@ · Revalidates with Polar every 7 days with 30-day offline grace.": {
+    "Perpetual license · Updates included until %@ · Versions released by then keep Pro · Revalidates with Polar every 7 days with 30-day offline grace.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Licencia perpetua · Actualizaciones incluidas hasta el %@ · Revalida con Polar cada 7 días con 30 días de gracia sin conexión."
+            "value": "Licencia perpetua · Actualizaciones incluidas hasta el %@ · Las versiones publicadas hasta entonces conservan Pro · Revalida con Polar cada 7 días con 30 días de gracia sin conexión."
           }
         }
       }
