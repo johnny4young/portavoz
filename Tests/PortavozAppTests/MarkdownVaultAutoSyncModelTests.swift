@@ -23,7 +23,8 @@ final class MarkdownVaultAutoSyncModelTests: XCTestCase {
         gate.allows = false
         model.enforcePro()
         XCTAssertFalse(model.isEnabled)
-        XCTAssertEqual(Set(gate.requests.map(\.spends)), [true])
+        XCTAssertEqual(gate.requests.first?.spends, true, "turning sync on spends the taste")
+        XCTAssertEqual(gate.requests.last?.spends, false, "a background check never spends it")
     }
 
     func testAutomaticSyncQueuedDuringAPassStaysLimited() async throws {

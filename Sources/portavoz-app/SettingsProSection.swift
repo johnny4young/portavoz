@@ -15,7 +15,8 @@ struct SettingsProSection: View {
         Group {
             Section("Your plan") {
                 statusRow
-                if !model.isPro, model.status != .unread {
+                // The license UI follows the license itself, even under the early-user floor.
+                if !model.status.isPro, model.status != .unread {
                     tasteMeter
                     HStack(spacing: 10) {
                         if model.needsRenewal {
@@ -101,6 +102,8 @@ struct SettingsProSection: View {
                     .font(.caption)
                     .foregroundStyle(.ink3)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(
+                        model.earlyUserGrantText == nil ? "settings-pro-detail" : "settings-pro-early-user")
             }
             Spacer()
         }
@@ -125,7 +128,7 @@ struct SettingsProSection: View {
     private var tasteUsage: (Int, Int)? {
         switch model.status {
         case .free(let used, let limit), .renewalRequired(_, let used, let limit): (used, limit)
-        case .unlockedBuild, .unread, .pro, .offlineGraceExpired: nil
+        case .unlockedBuild, .unread, .pro, .offlineGraceExpired, .earlyUserGrant: nil
         }
     }
 
@@ -218,7 +221,7 @@ struct SettingsProSection: View {
 
     private var statusIndicator: PVStatus {
         switch model.status {
-        case .pro, .unlockedBuild:
+        case .pro, .unlockedBuild, .earlyUserGrant:
             .success
         case .offlineGraceExpired, .renewalRequired:
             .warning
@@ -253,6 +256,8 @@ struct SettingsProSection: View {
             } else {
                 L10n.text("Your updates have ended and this version came out later. Renew to use Pro here.")
             }
+        case .earlyUserGrant:
+            model.earlyUserGrantText ?? ""
         case .offlineGraceExpired:
             L10n.text("Connect to the internet and verify this Mac to resume Pro features.")
         case .free:

@@ -257,3 +257,67 @@ extension View {
         }
     }
 }
+
+/// The one-time early-user notices: Pro is free until the cutoff, and, once, that it has ended.
+struct ProEarlyUserNoticeSheet: View {
+    let model: ProEntitlementModel
+
+    var body: some View {
+        HStack(alignment: .top, spacing: PVDesign.space3) {
+            Image(systemName: "star.circle")
+                .font(.title)
+                .foregroundStyle(PVDesign.ink2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: model.earlyUserNoticeTitle)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(PVDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(
+                        model.earlyUserNotice == .ended ? "pro-early-user-ended-notice" : "pro-early-user-notice")
+                Text(verbatim: model.earlyUserNoticeDetail)
+                    .font(.callout)
+                    .foregroundStyle(.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("OK", action: model.dismissEarlyUserNotice)
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.pvSecondary)
+                .controlSize(.small)
+                .accessibilityIdentifier("pro-early-user-notice-dismiss")
+        }
+        .padding(PVDesign.space4)
+        .frame(width: 460)
+    }
+}
+
+extension View {
+    /// Waits while `deferred` holds, such as onboarding or another notice on the same window.
+    func proEarlyUserNotice(model: ProEntitlementModel, hostID: UUID, deferred: Bool) -> some View {
+        onAppear { model.registerEarlyUserNoticeHost(hostID) }
+            .onDisappear { model.unregisterEarlyUserNoticeHost(hostID) }
+            .sheet(isPresented: Binding(
+                get: { model.showsEarlyUserNotice(in: hostID, deferred: deferred) },
+                set: { if !$0 { model.dismissEarlyUserNotice() } }
+            )) {
+                ProEarlyUserNoticeSheet(model: model)
+                    .onAppear { model.earlyUserNoticeDidAppear() }
+                    .portavozLocalized()
+                    .tint(PVDesign.controlTint)
+                    .presentationBackground(PVDesign.paper)
+            }
+    }
+}
+
+/// A main window shows one launch sheet at a time: onboarding goes first, and an early-user notice
+/// already on screen keeps the others waiting until it is dismissed.
+enum LaunchSheetOrder {
+    static func showsOnboarding(requested: Bool, earlyUserNoticeOnScreen: Bool) -> Bool {
+        requested && !earlyUserNoticeOnScreen
+    }
+
+    static func showsLaunchNotice(requested: Bool, onboardingRequested: Bool, earlyUserNoticeOnScreen: Bool) -> Bool {
+        requested && !onboardingRequested && !earlyUserNoticeOnScreen
+    }
+}

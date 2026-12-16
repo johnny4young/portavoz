@@ -102,6 +102,8 @@
     "SettingsUITests/testIntelligencePaneExplicitlyPreparesSemanticSearch()": 19.0,
     "SettingsUITests/testOverdueLicenseOffersVerificationInsteadOfASecondActivation()": 20.0,
     "SettingsUITests/testABuildWithoutLicensePinsHasEveryProFeature()": 20.0,
+    "SettingsUITests/testAnEarlyUserIsToldOnceThatProIsFreeUntilTheCutoff()": 20.0,
+    "SettingsUITests/testAnEarlyUserIsToldOnceThatTheGrantEndedAndIsOfferedPro()": 20.0,
     "SettingsUITests/testAVersionReleasedAfterTheUpdatesEndedOffersRenewal()": 20.0,
     "SettingsUITests/testProPaneComparesPlansAndExplainsAFailedActivation()": 20.0,
     "SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch()": 13.3,

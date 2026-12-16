@@ -5247,6 +5247,19 @@ It never includes meeting text, generated output, prompts, secrets, checksums,
 full URLs, paths, stable database IDs, raw failure payloads, or reusable
 fingerprints.
 
+License checks are the other content-free path outside the gateway.
+`PolarValidator` calls only `https://api.polar.sh`, to activate, validate and
+deactivate a key, over an ephemeral, cookie-less, redirect-blocking session.
+Activation sends the key, the Polar organization ID and the anonymous label
+`Portavoz Mac · XXXX` (four random hex digits); validation and deactivation send
+the key, the organization ID and the activation ID. No meeting data, audio,
+transcript, user name or host name is sent. The app looks at the license on
+launch and every 6 hours but calls Polar only once 7 days have passed since the
+last successful check (and on every look while the clock reads earlier than that
+check or the 30-day offline grace has lapsed), or when the user presses Verify
+now; Pro survives 30 days without a check. A Free user without a key never contacts Polar. The site's
+buy button loads `@polar-sh/checkout` from jsDelivr, pinned with SRI.
+
 The field-validation adapter keeps that shipped format unchanged and packages
 it behind a separate protocol-2 manifest. Six canonical hardware/conversation
 fixtures report only seven stable evidence IDs owned by recording start,
@@ -5643,8 +5656,13 @@ license, and main-actor access checks use its in-memory snapshot.
 Pro checks run in the models, not the views: `AskModel`, `CommandPaletteModel`,
 `RecordingController`, `MarkdownVaultAutoSyncModel`, `MCPLiveWindowModel` and
 `MeetingSyncModel` ask one `ProAccessGate`, and the last three check again when
-the license is first read and when Pro ends. A Settings toggle only pre-checks
-read-only so a refusal opens over Settings.
+the license is first read and when Pro ends. Those background checks of a
+feature already on never spend taste and only turn it off. A Settings toggle
+only pre-checks read-only so a refusal opens over Settings. The early-user grant
+is decided once in `ProEntitlementModel.live` from the library file's creation
+date and reaches the service as a flag, so every check reads the same plan;
+until the cutoff it is also an access floor under a license that needs
+attention, and its end turns those three features off once.
 Credential replacement uses an injected synchronous Security boundary and atomic
 value-only updates. Missing-item creation and one duplicate-add retry preserve
 that boundary without deleting prior authority. Stored malformed bytes produce

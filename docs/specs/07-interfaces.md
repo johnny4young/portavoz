@@ -308,6 +308,19 @@ post-meeting Shortcut is an explicit local `/usr/bin/shortcuts` process surface,
 not a network adapter; its user-configured Shortcut may independently perform
 external actions outside Portavoz's process.
 
+License checks are the other content-free path outside the gateway.
+`PolarValidator` calls only `https://api.polar.sh`, to activate, validate and
+deactivate a key, over an ephemeral, cookie-less, redirect-blocking session.
+Activation sends the key, the Polar organization ID and the anonymous label
+`Portavoz Mac · XXXX` (four random hex digits); validation and deactivation send
+the key, the organization ID and the activation ID. No meeting data, audio,
+transcript, user name or host name is sent. The app looks at the license on
+launch and every 6 hours but calls Polar only once 7 days have passed since the
+last successful check (and on every look while the clock reads earlier than that
+check or the 30-day offline grace has lapsed), or when the user presses Verify
+now; Pro survives 30 days without a check. A Free user without a key never contacts Polar. The site's
+buy button loads `@polar-sh/checkout` from jsDelivr, pinned with SRI.
+
 D75 injects the opened `MeetingStore` as `DataEgressEventRecorder` for CLI Gist
 and issue publication. `summarize --save` now commits the meeting, cast, and
 transcript before an external summary call, then uses that same store-backed

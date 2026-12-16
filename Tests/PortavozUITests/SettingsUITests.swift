@@ -317,6 +317,56 @@ final class SettingsUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testAnEarlyUserIsToldOnceThatProIsFreeUntilTheCutoff() throws {
+        let app = try XCUIApplication.portavoz()
+        app.launchArguments += ["-require-pro-license", "-seed-early-user"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        // The grant ends with the Early Adopter offer; afterwards this user is Free with the taste.
+        let grantLasts = Date() < Date(timeIntervalSince1970: 1_805_198_400)
+        let notice = app.staticTexts["pro-early-user-notice"]
+        XCTAssertEqual(notice.waitForExistenceFast(timeout: grantLasts ? 15 : 3), grantLasts)
+        if grantLasts {
+            let text = notice.label.isEmpty ? notice.value as? String ?? "" : notice.label
+            // The date follows the locale: "March 15, 2027" or "15 March 2027".
+            XCTAssertTrue(["early users", "March", "15", "2027"].allSatisfy(text.contains), text)
+            attachScreenshot(of: app, named: "pr-pro-early-user-notice")
+            app.buttons["pro-early-user-notice-dismiss"].click()
+            XCTAssertTrue(notice.waitForDisappearance(timeout: 5))
+        }
+
+        XCTAssertTrue(app.openSettingsWindow())
+
+        let line = grantLasts ? "settings-pro-early-user" : "settings-pro-detail"
+        XCTAssertTrue(app.openSettingsCategory("settings-category-pro", revealing: line))
+        XCTAssertEqual(app.buttons["settings-pro-buy"].exists, !grantLasts, "an early user is not asked to buy yet")
+        XCTAssertTrue(app.textFields["settings-pro-key-field"].exists, "a bought key can still be activated")
+        if grantLasts { attachScreenshot(of: app, named: "pr-settings-pro-early-user") }
+    }
+
+    @MainActor
+    func testAnEarlyUserIsToldOnceThatTheGrantEndedAndIsOfferedPro() throws {
+        let app = try XCUIApplication.portavoz()
+        app.launchArguments += ["-require-pro-license", "-seed-early-user-ended"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        let notice = app.staticTexts["pro-early-user-ended-notice"]
+        XCTAssertTrue(notice.waitForExistenceFast(timeout: 15))
+        let text = notice.label.isEmpty ? notice.value as? String ?? "" : notice.label
+        XCTAssertTrue(["ended", "15", "2027"].allSatisfy(text.contains), text)
+        attachScreenshot(of: app, named: "pr-pro-early-user-ended-notice")
+        app.buttons["pro-early-user-notice-dismiss"].click()
+        XCTAssertTrue(notice.waitForDisappearance(timeout: 5))
+
+        XCTAssertTrue(app.openSettingsWindow())
+        XCTAssertTrue(app.openSettingsCategory("settings-category-pro", revealing: "settings-pro-detail"))
+        XCTAssertTrue(app.buttons["settings-pro-buy"].exists, "after the grant Pro is offered again")
+        XCTAssertFalse(app.staticTexts["settings-pro-early-user"].exists)
+    }
+
+    @MainActor
     func testABuildWithoutLicensePinsHasEveryProFeature() throws {
         let app = try XCUIApplication.portavoz(openSettings: true)
         app.launchPortavoz()
