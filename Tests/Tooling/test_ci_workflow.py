@@ -776,11 +776,16 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertIn('if [[ "$STATE" != "passed" || "$VERIFIED" != "true" ]]; then', self.workflow)
         self.assertIn("VERIFIED: ${{ steps.classify.outputs.verified }}", self.workflow)
 
-    def test_a_night_never_holds_more_than_three_macos_slots(self):
+    def test_a_night_never_holds_more_than_one_macos_slot(self):
+        interruption = self.workflow.split("  interruption-controls:\n", 1)[1].split("\n  # Main's seeds", 1)[0]
+        clean = self.workflow.split("  clean-build-and-test:\n", 1)[1].split("\n  # After the jobs above", 1)[0]
         shard = self.workflow.split("  shard:\n", 1)[1].split("\n  alert:\n", 1)[0]
 
+        self.assertIn("needs: [build-ui-products]\n", interruption)
+        self.assertIn("needs: [interruption-controls]\n", clean)
         self.assertIn("needs: [build-ui-products, interruption-controls, clean-build-and-test]\n", shard)
         self.assertIn("!cancelled() && needs.build-ui-products.result == 'success'", shard)
+        self.assertIn("max-parallel: 1\n", shard)
         self.assertEqual(self.workflow.split("\n  shard:\n", 1)[1].count("shard: [1, 2, 3]"), 1)
 
     def test_any_unverified_or_cancelled_job_reaches_the_alert(self):
@@ -867,7 +872,12 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertIn("key: ${{ steps.swift_cache_key.outputs.clean_key }}", clean)
 
     def test_every_macos_job_uses_the_fixed_toolchain(self):
-        self.assertEqual(self.workflow.count("runs-on: macos-26"), 4)
+        self.assertEqual(
+            self.workflow.count(
+                "runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && 'tart-macos-26' || 'macos-26' }}"
+            ),
+            4,
+        )
         self.assertEqual(self.workflow.count("DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer"), 4)
         self.assertEqual(self.workflow.count("run: scripts/verify-ci-toolchain.sh 26 26.6"), 4)
 
