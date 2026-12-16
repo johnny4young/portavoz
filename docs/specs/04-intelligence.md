@@ -971,7 +971,7 @@ escapes so the file stays inside the English-source gate.
 - **`OpenAICompatibleSummaryClient`**: public summary transport facade that cannot send without an injected `DataEgressGateway`. It declares full meeting-summary material, source meeting identity, exact destination/scope, provider/model, and operation-specific consent separately from the encoded body. Cloud calls do NOT pass through `IntelligenceScheduler` — single-flight exists because of ANE contention and does not apply to the network.
 - **`CompanionBYOKClient`**: accepts the same endpoint/model/key shape and also requires a gateway. Its separate operation declares question-only material so recent transcript context can never be smuggled through summary metadata.
 - **Receipt semantics (D75)**: the production gateway validates those declarations, persists one immutable content-free attempt, and only then exposes the body to URLSession. Receipt failure prevents the call; HTTP failure retains the attempt; redirects are rejected. Intelligence providers never create or interpret receipt rows themselves.
-- **`BYOKSettings`**: endpoint and model remain visible UserDefaults preferences (`byokEndpoint`/`byokModel`); the key is ONLY the PlatformKit Keychain value identified by `SecretIdentifier.byokAPIKey`. App composition resolves that key asynchronously through `ApplicationKit.ManageSecrets` and passes explicit opt-in/endpoint/model/key/gateway values to IntelligenceKit. `companionClient(...)` returns a client only when every value and the explicit `companionBYOKEnabled` consent are present; missing pieces fall back to on-device, never to an error. IntelligenceKit does not import or construct Keychain. The stored key is bound to the lowercased host it was saved for (`byokAPIKeyEndpointHost`): `canAttachStoredKey(to:savedKeyHost:)` attaches it only to that host, and with no saved host only to an endpoint on this Mac (D714). Once per install, `migrateStoredKeyHostIfNeeded(in:hasStoredKey:)` binds a key saved before host tracking to the endpoint saved beside it (`byokAPIKeyEndpointHostMigrated`); a key later saved beside an invalid endpoint stays unbound.
+- **`BYOKSettings`**: endpoint and model remain visible UserDefaults preferences (`byokEndpoint`/`byokModel`); the key is ONLY the PlatformKit Keychain value identified by `SecretIdentifier.byokAPIKey`. App composition resolves that key asynchronously through `ApplicationKit.ManageSecrets` and passes explicit opt-in/endpoint/model/key/gateway values to IntelligenceKit. `companionClient(...)` returns a client only when every value and the explicit `companionBYOKEnabled` consent are present; missing pieces fall back to on-device, never to an error. IntelligenceKit does not import or construct Keychain. The stored key is bound to the lowercased host it was saved for (`byokAPIKeyEndpointHost`): `canAttachStoredKey(to:savedKeyHost:)` attaches it only to that host, and with no saved host only to an endpoint on this Mac (D717). Once per install, `migrateStoredKeyHostIfNeeded(in:hasStoredKey:)` binds a key saved before host tracking to the endpoint saved beside it (`byokAPIKeyEndpointHostMigrated`); a key later saved beside an invalid endpoint stays unbound.
 - **`OpenAICompatibleSummaryProvider`**: owns only the summary prompt, JSON→`StructuredSummary` contract, and a gateway-backed summary client. It forwards `SummaryRequest.meetingID`, weaves in user notes (D28) just like on-device, and retains parity tests. Key via `PORTAVOZ_BYOK_API_KEY` in the CLI; in the app, Keychain via Settings.
 
 ## Multiple summary engines (D25/M12) — Apple FM · local Ollama · embedded MLX · cloud BYOK
@@ -1990,7 +1990,7 @@ runs per query, top 10, 1k/10k/50k/100k scales, three observations per scale,
 the 1.25 timing-stability rule, and supported Tahoe majors. Hardware
 tiers reuse the existing 8 GB, 16 GB, and reference-memory resource contract.
 
-`scripts/exact_path_matrix.py` accepts a JSONL observation stream and one closed
+`scripts/exact_path_matrix.mjs` accepts a JSONL observation stream and one closed
 host profile. Exact-shape validation rejects duplicate keys, unknown fields,
 non-finite or inconsistent counts/timings, wrong configuration or engine order,
 mixed hosts, and identical copied observations. Each query observation and the
@@ -2032,7 +2032,7 @@ every profile. The scorecard exposes these predicates as
 `comparability.sameSourceCommit` and `comparability.sameToolchain` rather than
 assuming that independently valid receipts are comparable.
 
-`scripts/exact_path_cross_host.py` consumes JSONL receipts and emits one
+`scripts/exact_path_cross_host.mjs` consumes JSONL receipts and emits one
 aggregate-only `exact-path-shadow-cross-host-scorecard` to stdout. Missing
 profiles or OS majors, source/toolchain mismatch, or a valid blocked receipt
 remain visible in a blocked scorecard; malformed, duplicate, repeated-profile,
@@ -2047,7 +2047,7 @@ candidate, or alter product wiring.
 
 `docs/evidence/exact-path-baseline-admission.json` defines the distinct durable
 `explicit-scorecard-digest-and-source-v1` review boundary.
-`exact_path_baseline.py` accepts only one canonical D216 stdout
+`exact_path_baseline.mjs` accepts only one canonical D216 stdout
 scorecard whose outcome is `pass` and whose complete three-receipt input
 recomputes byte-for-byte under the active host and cross-host contracts. The
 maintainer must provide the lowercase SHA-256 of that exact scorecard file and

@@ -328,14 +328,14 @@ commitment-quality-compare:
 ## Validate the public multilingual cross-meeting link fixture and its
 ## adapter-neutral evaluator without querying a model or a meeting library.
 test-commitment-link-quality:
-	python3 -m unittest Tests.Tooling.test_commitment_link_quality
-	python3 scripts/commitment_link_quality.py validate \
+	node --test scripts/commitment_link_quality.test.mjs
+	node scripts/commitment_link_quality.mjs validate \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json
 
 ## Emit the perfect public-fixture control. It proves evaluator arithmetic,
 ## not product quality, a threshold, an engine choice, or serving readiness.
 commitment-link-quality-control:
-	@python3 scripts/commitment_link_quality.py control \
+	@node scripts/commitment_link_quality.mjs control \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json
 
 ## Run the real non-serving Storage/Application observation path over the
@@ -350,7 +350,7 @@ commitment-link-quality-product:
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_OBSERVATIONS)" \
 		--asset-download "$(PORTAVOZ_COMMITMENT_LINK_ASSET_DOWNLOAD)"
-	@python3 scripts/commitment_link_quality.py evaluate \
+	@node scripts/commitment_link_quality.mjs evaluate \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_OBSERVATIONS)"
 
@@ -373,7 +373,7 @@ commitment-link-similarity-product:
 		--build "$(PORTAVOZ_COMMITMENT_LINK_BUILD)" \
 		--commit "$(PORTAVOZ_COMMITMENT_LINK_COMMIT)" \
 		--asset-download "$(PORTAVOZ_COMMITMENT_LINK_ASSET_DOWNLOAD)"
-	@python3 scripts/commitment_link_quality.py validate-similarity \
+	@node scripts/commitment_link_quality.mjs validate-similarity \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_SIMILARITY_OBSERVATIONS)"
 
@@ -386,11 +386,11 @@ commitment-link-similarity-replay:
 		(echo "PORTAVOZ_COMMITMENT_LINK_SIMILARITY_OBSERVATIONS is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_COMMITMENT_LINK_POLICY_REPLAY)" || \
 		(echo "PORTAVOZ_COMMITMENT_LINK_POLICY_REPLAY is required" >&2; exit 64)
-	@python3 scripts/commitment_link_quality.py replay-similarity \
+	@node scripts/commitment_link_quality.mjs replay-similarity \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_SIMILARITY_OBSERVATIONS)" \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_POLICY_REPLAY)"
-	@python3 scripts/commitment_link_quality.py validate-policy-replay \
+	@node scripts/commitment_link_quality.mjs validate-policy-replay \
 		--fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_SIMILARITY_OBSERVATIONS)" \
 		--replay "$(PORTAVOZ_COMMITMENT_LINK_POLICY_REPLAY)"
@@ -402,7 +402,7 @@ PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK ?=
 validate-commitment-link-private-pack:
 	@test -n "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)" || \
 		(echo "PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK is required" >&2; exit 64)
-	@python3 scripts/commitment_link_quality.py validate-private \
+	@node scripts/commitment_link_quality.mjs validate-private \
 		--fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)"
 
 ## Capture score-bearing evidence from one D251-validated private pack through
@@ -418,9 +418,9 @@ commitment-link-private-similarity-product:
 		(echo "PORTAVOZ_COMMITMENT_LINK_BUILD is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_COMMITMENT_LINK_COMMIT)" || \
 		(echo "PORTAVOZ_COMMITMENT_LINK_COMMIT is required" >&2; exit 64)
-	@python3 scripts/commitment_link_quality.py validate-private-destination \
+	@node scripts/commitment_link_quality.mjs validate-private-destination \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_SIMILARITY_OBSERVATIONS)"
-	@python3 scripts/commitment_link_quality.py validate-private \
+	@node scripts/commitment_link_quality.mjs validate-private \
 		--fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)"
 	$(XCODE) swift run -c release portavoz-cli \
 		bench-private-commitment-link-similarity \
@@ -429,7 +429,7 @@ commitment-link-private-similarity-product:
 		--build "$(PORTAVOZ_COMMITMENT_LINK_BUILD)" \
 		--commit "$(PORTAVOZ_COMMITMENT_LINK_COMMIT)" \
 		--asset-download "$(PORTAVOZ_COMMITMENT_LINK_ASSET_DOWNLOAD)"
-	@python3 scripts/commitment_link_quality.py validate-private-similarity \
+	@node scripts/commitment_link_quality.mjs validate-private-similarity \
 		--fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)" \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_SIMILARITY_OBSERVATIONS)"
 
@@ -443,13 +443,13 @@ commitment-link-private-similarity-replay:
 		(echo "PORTAVOZ_COMMITMENT_LINK_PRIVATE_SIMILARITY_OBSERVATIONS is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_POLICY_REPLAY)" || \
 		(echo "PORTAVOZ_COMMITMENT_LINK_PRIVATE_POLICY_REPLAY is required" >&2; exit 64)
-	@python3 scripts/commitment_link_quality.py validate-private-replay-destination \
+	@node scripts/commitment_link_quality.mjs validate-private-replay-destination \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_POLICY_REPLAY)"
-	@python3 scripts/commitment_link_quality.py replay-private-similarity \
+	@node scripts/commitment_link_quality.mjs replay-private-similarity \
 		--fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)" \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_SIMILARITY_OBSERVATIONS)" \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_POLICY_REPLAY)"
-	@python3 scripts/commitment_link_quality.py validate-private-policy-replay \
+	@node scripts/commitment_link_quality.mjs validate-private-policy-replay \
 		--fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)" \
 		--observations "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_SIMILARITY_OBSERVATIONS)" \
 		--replay "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_POLICY_REPLAY)"
@@ -473,7 +473,7 @@ commitment-link-profile-matrix:
 ## Validate the explicit private calibration-review admission boundary with
 ## synthetic no-text evidence. This selects no product or serving policy.
 test-commitment-link-policy-review:
-	python3 -m unittest Tests.Tooling.test_commitment_link_policy_review
+	node --test scripts/commitment_link_policy_review.test.mjs
 
 ## Retain one explicitly reviewed D254 candidate and its observed public/private
 ## metrics as a private evaluation floor. Exact matrix digest, source commit,
@@ -499,7 +499,7 @@ commitment-link-policy-review:
 		(echo "PORTAVOZ_COMMITMENT_LINK_SELECTED_CANDIDATE is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_COMMITMENT_LINK_REVIEW_ACKNOWLEDGEMENT)" || \
 		(echo "PORTAVOZ_COMMITMENT_LINK_REVIEW_ACKNOWLEDGEMENT is required" >&2; exit 64)
-	python3 scripts/commitment_link_policy_review.py admit \
+	node scripts/commitment_link_policy_review.mjs admit \
 		--bundle "$(PORTAVOZ_COMMITMENT_LINK_PROFILE_MATRIX)" \
 		--private-fixture "$(PORTAVOZ_COMMITMENT_LINK_PRIVATE_PACK)" \
 		--output "$(PORTAVOZ_COMMITMENT_LINK_POLICY_REVIEW_OUTPUT)" \
@@ -511,7 +511,7 @@ commitment-link-policy-review:
 ## Validate the exact-shaped, content-free host receipt boundary without
 ## running the expensive Release scale harness.
 test-exact-path-matrix:
-	python3 -m unittest Tests.Tooling.test_exact_path_matrix
+	node --test scripts/exact_path_matrix.test.mjs
 
 ## Collect three clean Release observations at every canonical exact-path
 ## scale and emit one aggregate host receipt to stdout.
@@ -530,7 +530,7 @@ exact-path-mutation-matrix:
 ## Validate the threshold-free mutation host-receipt contract with synthetic
 ## observations.
 test-exact-path-mutation-host:
-	python3 -m unittest Tests.Tooling.test_exact_path_mutation_matrix
+	node --test scripts/exact_path_mutation_matrix.test.mjs
 
 ## Collect three clean mutation observations per canonical scale and emit one
 ## content-free receipt for explicit human review.
@@ -541,7 +541,7 @@ exact-path-mutation-host:
 ## Validate the threshold-free cross-host mutation review with synthetic
 ## aggregate receipts.
 test-exact-path-mutation-cross-host:
-	python3 -m unittest Tests.Tooling.test_exact_path_mutation_cross_host
+	node --test scripts/exact_path_mutation_cross_host.test.mjs
 
 ## Compare one mutation receipt per required host profile without retaining a
 ## baseline, deriving timing ratios, or selecting an engine.
@@ -549,13 +549,13 @@ PORTAVOZ_EXACT_PATH_MUTATION_RECEIPTS ?=
 exact-path-mutation-cross-host:
 	@test -n "$(PORTAVOZ_EXACT_PATH_MUTATION_RECEIPTS)" || \
 		(echo "PORTAVOZ_EXACT_PATH_MUTATION_RECEIPTS is required" >&2; exit 64)
-	python3 scripts/exact_path_mutation_cross_host.py \
+	node scripts/exact_path_mutation_cross_host.mjs \
 		--input "$(PORTAVOZ_EXACT_PATH_MUTATION_RECEIPTS)"
 
 ## Validate private mutation-baseline admission with synthetic aggregate-only
 ## evidence. This never runs the expensive Release benchmark.
 test-exact-path-mutation-baseline:
-	python3 -m unittest Tests.Tooling.test_exact_path_mutation_baseline
+	node --test scripts/exact_path_mutation_baseline.test.mjs
 
 ## Retain one explicitly reviewed mutation scorecard and its three validated
 ## aggregate receipts. Review acknowledgement is intentionally required rather
@@ -578,7 +578,7 @@ exact-path-mutation-baseline:
 		(echo "PORTAVOZ_EXACT_PATH_MUTATION_ACCEPTED_SOURCE_COMMIT is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_EXACT_PATH_MUTATION_REVIEW_ACKNOWLEDGEMENT)" || \
 		(echo "PORTAVOZ_EXACT_PATH_MUTATION_REVIEW_ACKNOWLEDGEMENT is required" >&2; exit 64)
-	python3 scripts/exact_path_mutation_baseline.py \
+	node scripts/exact_path_mutation_baseline.mjs \
 		--receipts "$(PORTAVOZ_EXACT_PATH_MUTATION_RECEIPTS)" \
 		--scorecard "$(PORTAVOZ_EXACT_PATH_MUTATION_SCORECARD)" \
 		--output "$(PORTAVOZ_EXACT_PATH_MUTATION_BASELINE_OUTPUT)" \
@@ -588,7 +588,7 @@ exact-path-mutation-baseline:
 
 ## Validate the cross-host scorecard boundary with synthetic host receipts.
 test-exact-path-cross-host:
-	python3 -m unittest Tests.Tooling.test_exact_path_cross_host
+	node --test scripts/exact_path_cross_host.test.mjs
 
 ## Compare accepted host receipts without retaining a baseline or selecting an
 ## engine. The input is JSONL with one receipt per measured host profile.
@@ -596,13 +596,13 @@ PORTAVOZ_EXACT_PATH_RECEIPTS ?=
 exact-path-cross-host:
 	@test -n "$(PORTAVOZ_EXACT_PATH_RECEIPTS)" || \
 		(echo "PORTAVOZ_EXACT_PATH_RECEIPTS is required" >&2; exit 64)
-	python3 scripts/exact_path_cross_host.py \
+	node scripts/exact_path_cross_host.mjs \
 		--input "$(PORTAVOZ_EXACT_PATH_RECEIPTS)"
 
 ## Validate the explicit private research-baseline admission boundary with
 ## synthetic aggregate-only evidence.
 test-exact-path-baseline:
-	python3 -m unittest Tests.Tooling.test_exact_path_baseline
+	node --test scripts/exact_path_baseline.test.mjs
 
 ## Retain one reviewed passing scorecard and its validated aggregate receipts.
 ## The digest must be the lowercase `shasum -a 256` value of the canonical
@@ -622,7 +622,7 @@ exact-path-baseline:
 		(echo "PORTAVOZ_EXACT_PATH_ACCEPTED_SCORECARD_SHA256 is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_EXACT_PATH_ACCEPTED_SOURCE_COMMIT)" || \
 		(echo "PORTAVOZ_EXACT_PATH_ACCEPTED_SOURCE_COMMIT is required" >&2; exit 64)
-	python3 scripts/exact_path_baseline.py \
+	node scripts/exact_path_baseline.mjs \
 		--receipts "$(PORTAVOZ_EXACT_PATH_RECEIPTS)" \
 		--scorecard "$(PORTAVOZ_EXACT_PATH_SCORECARD)" \
 		--output "$(PORTAVOZ_EXACT_PATH_BASELINE_OUTPUT)" \
@@ -741,7 +741,7 @@ candidate-automation:
 ## source-integration producer. This target never dispatches a workflow or
 ## mutates GitHub; the receipt owner remains the explicit hosted workflow.
 test-source-integration-qualification:
-	python3 -m unittest Tests.Tooling.test_source_integration_qualification
+	node --test scripts/source_integration_qualification.test.mjs
 
 ## Validate the fixed English VoiceOver/Voice Control physical-evidence
 ## contract and its content-free, fail-closed owner without launching the app.
@@ -774,7 +774,7 @@ release-reliability:
 		(echo "PORTAVOZ_RELEASE_VERSION is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_RELEASE_BUILD)" || \
 		(echo "PORTAVOZ_RELEASE_BUILD is required" >&2; exit 64)
-	python3 scripts/release_reliability.py evaluate \
+	node scripts/release_reliability.mjs evaluate \
 		--version "$(PORTAVOZ_RELEASE_VERSION)" \
 		--build "$(PORTAVOZ_RELEASE_BUILD)" \
 		--commit "$(PORTAVOZ_RELEASE_COMMIT)" \
@@ -918,7 +918,7 @@ production-sync-qualification-init:
 		(echo "PORTAVOZ_RELEASE_VERSION is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_RELEASE_BUILD)" || \
 		(echo "PORTAVOZ_RELEASE_BUILD is required" >&2; exit 64)
-	python3 scripts/production_sync_qualification.py init \
+	node scripts/production_sync_qualification.mjs init \
 		--app "$(PORTAVOZ_PRODUCTION_SYNC_APP)" \
 		--workspace "$(PORTAVOZ_PRODUCTION_SYNC_WORKSPACE)" \
 		--version "$(PORTAVOZ_RELEASE_VERSION)" \
@@ -937,7 +937,7 @@ production-sync-qualification-stage:
 		(echo "PORTAVOZ_PRODUCTION_SYNC_ROLE is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_PRODUCTION_SYNC_STAGE)" || \
 		(echo "PORTAVOZ_PRODUCTION_SYNC_STAGE is required" >&2; exit 64)
-	python3 scripts/production_sync_qualification.py stage \
+	node scripts/production_sync_qualification.mjs stage \
 		--app "$(PORTAVOZ_PRODUCTION_SYNC_APP)" \
 		--workspace "$(PORTAVOZ_PRODUCTION_SYNC_WORKSPACE)" \
 		--role "$(PORTAVOZ_PRODUCTION_SYNC_ROLE)" \
@@ -946,7 +946,7 @@ production-sync-qualification-stage:
 production-sync-qualification-status:
 	@test -n "$(PORTAVOZ_PRODUCTION_SYNC_WORKSPACE)" || \
 		(echo "PORTAVOZ_PRODUCTION_SYNC_WORKSPACE is required" >&2; exit 64)
-	python3 scripts/production_sync_qualification.py status \
+	node scripts/production_sync_qualification.mjs status \
 		--evidence-root "$(PORTAVOZ_PRODUCTION_SYNC_WORKSPACE)"
 
 ## Only a complete, chained, two-host/two-account evidence set can mint the
@@ -956,7 +956,7 @@ production-sync-qualification-finalize:
 		(echo "PORTAVOZ_PRODUCTION_SYNC_WORKSPACE is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_PRODUCTION_SYNC_OUTPUT)" || \
 		(echo "PORTAVOZ_PRODUCTION_SYNC_OUTPUT is required" >&2; exit 64)
-	python3 scripts/production_sync_qualification.py finalize \
+	node scripts/production_sync_qualification.mjs finalize \
 		--evidence-root "$(PORTAVOZ_PRODUCTION_SYNC_WORKSPACE)" \
 		--output "$(PORTAVOZ_PRODUCTION_SYNC_OUTPUT)"
 

@@ -24899,7 +24899,97 @@ eliminates Python from the semantic-scale shell runners while preserving
 byte-for-byte receipt validation and fail-closed privacy/comparability
 contracts.
 
-## D714 — The BYOK API key stays bound to the host it was saved for (Dec 2026)
+## D714 — Migrate commitment-link quality and policy-review harnesses to Node.js (Wave 4d) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695–D713),
+the commitment-link evaluation and calibration-review pair
+(`scripts/commitment_link_quality.py`, `scripts/commitment_link_policy_review.py`)
+remained on Python along with 15 `Makefile` targets and
+`scripts/run-commitment-link-profile-matrix.sh`.
+
+**Decision:** introduce the shared zero-dependency Node.js publication module
+`scripts/private_research_baseline.mjs` (retaining
+`scripts/private_research_baseline.py` temporarily until the exact-path wave
+retires its remaining Python callers), migrate both commitment-link harnesses
+and their test suites to Node.js ESM (`scripts/commitment_link_quality.mjs`,
+`scripts/commitment_link_quality.test.mjs`,
+`scripts/commitment_link_policy_review.mjs`,
+`scripts/commitment_link_policy_review.test.mjs`), remove Python from
+`scripts/run-commitment-link-profile-matrix.sh` and the commitment-link
+`Makefile` targets, add both suites plus the canonical public fixture check to
+`scripts/check-repository-hygiene.sh`, and retire 3 invocations from
+`scripts/check-legacy-tooling.sh` (38 → 35).
+
+**Rationale:** retires ~2,579 lines of Python harnesses and removes Python from
+the commitment-link profile-matrix workflow while establishing the shared
+`private_research_baseline.mjs` boundary for the upcoming exact-path wave.
+
+## D715 — Migrate exact-path read and mutation harnesses to Node.js (Wave 5a) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695–D714),
+the six exact-path read and mutation harnesses
+(`scripts/exact_path_matrix.py`, `scripts/exact_path_cross_host.py`,
+`scripts/exact_path_baseline.py`, `scripts/exact_path_mutation_matrix.py`,
+`scripts/exact_path_mutation_cross_host.py`, and
+`scripts/exact_path_mutation_baseline.py`) remained on Python alongside the
+temporary `scripts/private_research_baseline.py` compatibility module, both
+exact-path shell runners, and ten `Makefile` targets.
+
+**Decision:** extract the shared schema-4 resource-baseline contract validator
+into `scripts/resource_baseline_contract.mjs`, migrate all six exact-path read
+and mutation harnesses and their test suites to zero-dependency Node.js ESM
+(`scripts/exact_path_{matrix,cross_host,baseline}.mjs`,
+`scripts/exact_path_mutation_{matrix,cross_host,baseline}.mjs`, and matching
+`*.test.mjs` suites), retire `scripts/private_research_baseline.py` now that
+all baseline publishers use `scripts/private_research_baseline.mjs`, remove
+Python from `scripts/run-exact-path-shadow-matrix.sh`,
+`scripts/run-exact-path-mutation-host-matrix.sh`, and the exact-path `Makefile`
+targets, update `ArchitectureDependencyTests+ExactPathEvidence.swift`, wire all
+six Node test suites into `scripts/check-repository-hygiene.sh`, and retire the
+six replaced invocations from `scripts/check-legacy-tooling.sh` (35 → 29).
+
+**Rationale:** retires seven Python scripts and six Python test modules (~6,600
+lines) in one cohesive wave while preserving identical fail-closed validation,
+canonical JSON output, owner-only atomic baseline publication, and exit-code
+contracts (using `process.exitCode` so > 64 KiB cross-host scorecards flush
+cleanly on pipes).
+
+## D716 — Migrate release-reliability, source-integration, and production-sync qualification harnesses to Node.js (Wave 5b) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695–D715),
+the release-reliability evaluator (`scripts/release_reliability.py`), the
+GitHub source-integration producer (`scripts/source_integration_qualification.py`),
+the staged two-Mac production CloudKit qualification owner
+(`scripts/production_sync_qualification.py`), and the Swift support-export
+roundtrip helper (`Tests/Tooling/validate_exported_support.py`) remained on
+Python along with `.github/workflows/source-integration-evidence.yml`,
+`scripts/run-release-reliability-gates.sh`, `scripts/verify-distribution.sh`,
+and six `Makefile` targets.
+
+**Decision:** migrate all four scripts and their test suites to zero-dependency
+Node.js ESM (`scripts/release_reliability.{mjs,test.mjs}`,
+`scripts/source_integration_qualification.{mjs,test.mjs}`,
+`scripts/production_sync_qualification.{mjs,test.mjs}`,
+`scripts/production_sync_qualification_packaging.test.mjs`, and
+`Tests/Tooling/validate_exported_support.mjs`). Retain
+`scripts/release_reliability.py` temporarily only until the remaining
+assistive-technology and candidate-automation Python callers migrate in the
+next waves. Switch `.github/workflows/source-integration-evidence.yml` (adding
+pinned `actions/setup-node` on `.nvmrc`), `scripts/run-release-reliability-gates.sh`,
+`scripts/verify-distribution.sh`, `Makefile`,
+`Tests/PortavozAppTests/HostSupportFieldEvidenceTests.swift`, and
+`ArchitectureDependencyTests+TestingAndDistribution.swift` to the Node.js
+owners. Wire all four new Node test suites into
+`scripts/check-repository-hygiene.sh` and retire the four replaced suites from
+`scripts/check-legacy-tooling.sh` (29 → 25).
+
+**Rationale:** removes Python from the hosted source-integration workflow,
+distribution verification, deterministic reliability gating, production-sync
+qualification, and Swift support-export roundtrip tests (~5,500 lines of Python
+retired) while preserving identical fail-closed contracts, atomic publication
+locks, XML/binary plist inspection, and canonical authority digests.
+
+## D717 — The BYOK API key stays bound to the host it was saved for (Dec 2026)
 
 **Context:** the Keychain key was attached to whatever endpoint the BYOK field
 held, so editing the endpoint sent the saved key to the new host. Keys saved by

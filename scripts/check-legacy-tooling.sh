@@ -151,7 +151,6 @@ Promise.all(Array.from({length: Math.min(workers, commands.length)}, () => worke
   console.log(`Legacy tooling passed: ${commands.length} checks across ${workers} workers.`);
 });
 ' <<'COMMANDS'
-python3 -m unittest Tests.Tooling.test_release_reliability
 python3 -m unittest Tests.Tooling.test_make_release
 python3 -m unittest Tests.Tooling.test_deployment_floor
 python3 -m unittest Tests.Tooling.test_site_interactions
@@ -160,10 +159,7 @@ python3 -m unittest Tests.Tooling.test_candidate_automation
 python3 -m unittest Tests.Tooling.test_perf_binary
 python3 -m unittest Tests.Tooling.test_perf_host_readiness
 python3 -m unittest Tests.Tooling.test_apuntador_leak_baseline
-python3 -m unittest Tests.Tooling.test_source_integration_qualification
 python3 -m unittest Tests.Tooling.test_verify_cloudkit_capabilities
-python3 -m unittest Tests.Tooling.test_production_sync_qualification
-python3 -m unittest Tests.Tooling.test_production_sync_qualification_packaging
 python3 -m unittest Tests.Tooling.test_assistive_technology_qualification
 python3 -m unittest Tests.Tooling.test_ci_workflow
 python3 -m unittest Tests.Tooling.test_ci_swift_source_stamps
@@ -173,18 +169,8 @@ python3 -m unittest Tests.Tooling.test_app_payload_permissions
 python3 -m unittest Tests.Tooling.test_release_symbols
 python3 -m unittest Tests.Tooling.test_ui_bundle_metadata
 python3 -m unittest Tests.Tooling.test_ui_copy_policy
-python3 -m unittest Tests.Tooling.test_commitment_link_quality
-python3 -m unittest Tests.Tooling.test_commitment_link_policy_review
-python3 scripts/commitment_link_quality.py validate \
-  --fixture Fixtures/CommitmentLinkQuality/public-synthetic-v1.json
 python3 -m unittest Tests.Tooling.test_resource_baseline
 python3 -m unittest Tests.Tooling.test_resource_host_observation
-python3 -m unittest Tests.Tooling.test_exact_path_matrix
-python3 -m unittest Tests.Tooling.test_exact_path_mutation_matrix
-python3 -m unittest Tests.Tooling.test_exact_path_mutation_cross_host
-python3 -m unittest Tests.Tooling.test_exact_path_mutation_baseline
-python3 -m unittest Tests.Tooling.test_exact_path_cross_host
-python3 -m unittest Tests.Tooling.test_exact_path_baseline
 python3 -m unittest Tests.Tooling.test_live_assist_validation
 python3 -m unittest Tests.Tooling.test_run_swift_tests
 python3 scripts/live_assist_validation.py verify-public \

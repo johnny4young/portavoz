@@ -3515,7 +3515,7 @@ Apuntador validation, installed-model coverage, authoritative performance,
 resource/memory, synthetic long capture, upgrade/recovery, and complete
 bilingual XCUITest.
 
-`scripts/release_reliability.py evaluate` accepts only exact receipts and
+`scripts/release_reliability.mjs evaluate` accepts only exact receipts and
 protocol-2 field manifests for the same release identity. A qualification
 receipt has one closed scope, every proof for that scope exactly once, no extra
 keys, and the exact version/build/commit. Missing, failed, incomplete, or
@@ -3546,7 +3546,7 @@ current independent human approval, the hosted `CI` push workflow, and the
 `repository-hygiene` jobs. `.github/workflows/source-integration-evidence.yml`
 is manual-dispatch only and grants `actions`, `contents`, and `pull-requests`
 read permissions. It accepts dispatch only from `main`, checks out trusted
-`main`, and calls `scripts/source_integration_qualification.py`; it never runs
+`main`, and calls `scripts/source_integration_qualification.mjs`; it never runs
 a caller-selected side branch with that token. The runner requires dispatch
 ref, checked-out HEAD, `GITHUB_SHA`, requested release commit, and current
 GitHub `main` head to be identical. Neither the workflow nor the script accepts
