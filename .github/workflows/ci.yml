@@ -145,9 +145,9 @@ jobs:
     needs: scope
     if: ${{ !cancelled() && needs.scope.result != 'failure' }}
     runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
-    # A pull request never saves the cache, so its limit holds the slowest cold build plus a minute.
-    # Main and manual runs keep every test, so they keep 30.
-    timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || 17 }}
+    # A pull request on hosted macOS never saves the cache, so its limit holds the slowest cold build plus a minute.
+    # Main, manual runs, and local Tart runners (which fetch the Swift cache over residential bandwidth) keep 30.
+    timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || 17 }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:

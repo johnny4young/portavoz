@@ -187,7 +187,9 @@ class CIWorkflowTests(unittest.TestCase):
         )[0]
 
         self.assertEqual(
-            build_job.count("    timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || 17 }}\n"),
+            build_job.count(
+                "    timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || 17 }}\n"
+            ),
             1,
         )
 
