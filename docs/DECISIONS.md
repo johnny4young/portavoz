@@ -25038,3 +25038,35 @@ owner, wire `scripts/assistive_technology_qualification.test.mjs` into
 **Rationale:** removes ~3,850 lines of Python while keeping identical CLI
 contracts, fail-closed guarantees, and deterministic macOS/Linux test coverage
 on the pinned Node.js LTS runtime.
+
+## D719 — Migrate performance readiness, host observation, live-assist validation, and long-capture harnesses to Node.js (Dec 2026)
+
+**Context:** continuing the Python-to-Node.js tooling migration (D695–D718),
+the performance host readiness gate (`scripts/perf_host_readiness.py`),
+bounded host CPU observation helper (`scripts/resource_host_observation.py`),
+bilingual live-assistance corpus validator/scorer (`scripts/live_assist_validation.py`),
+and accelerated long-capture report validator (`scripts/long_capture_evidence.py`)
+remained on Python, invoked by `scripts/run-perf-ledger.sh`,
+`scripts/run-live-assist-validation.sh`, `scripts/run-long-capture-baseline.sh`,
+`Makefile`, and `scripts/check-legacy-tooling.sh`.
+
+**Decision:** migrate all four harnesses and their unit suites to
+zero-dependency Node.js ESM (`scripts/perf_host_readiness.{mjs,test.mjs}`,
+`scripts/resource_host_observation.{mjs,test.mjs}`,
+`scripts/live_assist_validation.{mjs,test.mjs}`, and
+`scripts/long_capture_evidence.{mjs,test.mjs}`). Retire
+`scripts/resource_host_observation.py` and all four Python test suites
+immediately; keep `scripts/perf_host_readiness.py`,
+`scripts/live_assist_validation.py`, and `scripts/long_capture_evidence.py`
+temporarily only as Python import modules until `apuntador_leak_baseline.py`
+and `candidate_automation.py` migrate. Switch the three shell runners,
+`Makefile`, and the three `ArchitectureDependencyTests` files to the Node.js
+owners. Wire all four new Node test suites and `live_assist_validation.mjs
+verify-public` into `scripts/check-repository-hygiene.sh`, and retire the four
+replaced Python invocations from `scripts/check-legacy-tooling.sh` (24 → 20).
+
+**Rationale:** removes Python from performance readiness gating, host
+observation, live-assist validation, and long-capture verification while
+preserving identical fail-closed schemas, duplicate-key rejection, 512 MiB
+SHA-256 throughput calibration, atomic no-overwrite JSON publication, and
+deterministic test coverage on the pinned Node.js LTS runtime.

@@ -1188,7 +1188,7 @@ extension ArchitectureDependencyTests {
         let performanceBinary = try Self.contents(
             of: "scripts/perf-binary.sh")
         let performanceReadiness = try Self.contents(
-            of: "scripts/perf_host_readiness.py")
+            of: "scripts/perf_host_readiness.mjs")
         let scaleRunner = try Self.contents(
             of: "scripts/run-scale-baseline.sh")
         let semanticRunner = try Self.contents(
@@ -1273,7 +1273,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(hygiene.contains(
             "Tests.Tooling.test_perf_binary"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_perf_host_readiness"))
+            "scripts/perf_host_readiness.test.mjs"))
         XCTAssertTrue(hygiene.contains(
             "Tests.Tooling.test_apuntador_leak_baseline"))
         XCTAssertTrue(decisions.contains("## D392"))
@@ -1306,7 +1306,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(performanceBinary.contains(
             "performance binary changed after the exact Release build"))
         XCTAssertTrue(performanceReadiness.contains(
-            "required_consecutive_samples"))
+            "requiredConsecutiveSamples"))
         XCTAssertTrue(performanceReadiness.contains(
             "recognized-interference"))
         XCTAssertTrue(performanceReadiness.contains(

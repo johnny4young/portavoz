@@ -77,7 +77,7 @@ run_host_readiness() {
   # then prove active, source-independent throughput. Re-check before every
   # long harness so one early sample cannot cover a later host-state change.
   run_stage "$label performance host readiness" \
-    python3 scripts/perf_host_readiness.py \
+    node scripts/perf_host_readiness.mjs \
     --output "$output" \
     --source-commit "$PORTAVOZ_PERF_SOURCE_COMMIT" \
     --binary-sha256 "$PORTAVOZ_PERF_BINARY_SHA256" \

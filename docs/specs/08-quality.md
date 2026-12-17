@@ -812,7 +812,7 @@ while SwiftBuild produces one for each, and the pool resolves the bundle by modu
 | AudioCaptureTests / LongCaptureBenchmarkTests / RecordingLevelBufferTests / RecordingLevelRelayTests | CaptureFileWriter staging CAF, reusable grow-only PCM storage, explicit idempotent close, exact frame conservation, atomic no-overwrite publication, persisted-PCM recovery measurement, complete streaming checksum/media/health evidence, accelerated bounded-heap dual-channel publication, same-pass compact per-chunk level evidence including accepted duration, drift summary, callback-liveness and two-minute Stop-nudge policy, mic-heartbeat stall/retry/recovery integration, post-close utility-queue publication with independent channel outcomes, recoverable-source invocation, one-slot 20 Hz level presentation with complete diagnostic ingestion, duration-stable sustained-ceiling hysteresis, isolated-peak rejection, clean-audio recovery, and cancellation fencing, Downmix, **Resample.linear**, startup cleanup |
 | LiveTranscriptionAttacherTests / LiveTranslationRoutingTests / LiveTranslationStateTests / LiveTranslationWakeHubTests | Bounded newest-only hot attachment, shared cold-model join and failure cancellation, pre-attachment recovery requirement, matched live-consumer workload intervals, target-fenced translation state/results, growing-row source-revision refresh, eight-row chronological framework batches, one-wake broadcast buffering and cancellation, consent-driven lane wakeup, automatic failure-retry copy, unsupported-lane passthrough with later supported-lane progress, partial-support persistence, distinct recoverable-outage versus terminal-failure presentation, and explicit live-reader versus playback follow ownership |
 | LiveCompanionWorkCoordinatorTests / LiveSummaryWorkCoordinatorTests / LiveSummaryWindowPolicyTests | One complete active Apuntador request plus one newest pending candidate; lifecycle cancellation and fresh-session handoff; one delayed summary cycle for burst signals, one retained wake during active work, successful bounded-backlog continuation, cancelled-worker replacement, oldest-unseen 32-row/6,000-character admission, and oversized-head progress |
-| LiveAssistValidationRunnerTests / `test_live_assist_validation.py` | Strict checksum-bound bilingual corpus and budget loading; released-prefilter product-path observations without decoded ground truth or content; exact Interview, summary, and translation policies; real-owner cancel/relaunch and obsolete-publication outcomes; bounded resource samples; owner-only non-replacing observations and scorecards; and explicit installed-Foundation-Models capability refusal |
+| LiveAssistValidationRunnerTests / `live_assist_validation.test.mjs` | Strict checksum-bound bilingual corpus and budget loading; released-prefilter product-path observations without decoded ground truth or content; exact Interview, summary, and translation policies; real-owner cancel/relaunch and obsolete-publication outcomes; bounded resource samples; owner-only non-replacing observations and scorecards; and explicit installed-Foundation-Models capability refusal |
 | WaveformTests / AudioTranscoderTests / MeetingAudioWorkflowTests | Exact range-aligned Accelerate envelopes, deterministic fixed-chunk cancellation, already-cancelled caller rejection, one 600-default/2,000-maximum immutable waveform snapshot, host AAC integration, canonical-output collision preservation, all-channel verification before raw deletion, rollback after later-channel failure, live filesystem byte accounting, text-only playback degradation, role-aware reversible clear-mix ranges, injected application codec semantics, and matched waveform/media-export work |
 | AudioProcessCatalogTests | direct tap scope by bundle ID: exact app/allowed helpers accepted, lookalikes and unrelated apps rejected |
 | AcceleratorFallbackTests / SubtitleExportTests / ExportDocumentTypesTests | One cancellation-aware CPU retry with both Whisper load failures preserved; exact SRT/VTT timestamps, lexical filtering, rendered prefix-aware cue bounds, same-name speaker identity separation, line/arrow sanitization; and extension-preserving text-conforming macOS subtitle content types |
@@ -3282,7 +3282,7 @@ latency, peak-memory, energy, thermal, cancellation, and real-app gates pass,
 the challengers remain non-serving and the verified 4B descriptor remains the
 only embedded product choice.
 
-`scripts/live_assist_validation.py` validates complete identities and produces
+`scripts/live_assist_validation.mjs` validates complete identities and produces
 an owner-only, atomic, non-replacing scorecard. A completed baseline can be
 `belowTarget`; only an explicit `--require-targets` run grants scorecard target
 authority, and it still does not select a serving adapter. Dirty-source runs,
@@ -5260,7 +5260,7 @@ binary digest and the original build duration. Tooling exercises the shared
 helper against a disposable Git repository and rejects incomplete caller
 identity, SHA or source drift, and symbolic-link substitution.
 
-Before every ledger, `perf_host_readiness.py` waits for the tracked predicate
+Before every ledger, `perf_host_readiness.mjs` waits for the tracked predicate
 rather than a fixed cooldown. It requires three consecutive observations below
 the aggregate CPU/load and compiler/symbolication ceilings while the Mac is on
 AC, automatic power mode, and nominal thermal state. The wait is bounded to 300
@@ -8396,7 +8396,7 @@ creates no artifact. Separate `*-live-work-<run>.json` fragments use mode 0600
 and never replace prior evidence. The authoritative resource receipt shape and stability
 policy remain unchanged; new diagnostic overhead belongs to the measured build.
 
-`scripts/resource_host_observation.py --duration 600 --output /absolute/scratch/host.json`
+`scripts/resource_host_observation.mjs --duration 600 --output /absolute/scratch/host.json`
 is a separate, explicitly owned observation window. It samples at most once
 every two seconds for 2–900 seconds, detects parent loss, handles interruption,
 and bounds each read-only `ps` call to two seconds. Only total/recognized CPU,
