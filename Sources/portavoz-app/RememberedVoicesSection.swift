@@ -91,6 +91,7 @@ struct RememberedVoicesSection: View {
                 },
                 cancel: { consentingVoice = nil })
                 .portavozLocalized()
+                .portavozSurfaceAppearance()
                 .tint(PVDesign.controlTint)
                 .presentationBackground(PVDesign.paper)
         }

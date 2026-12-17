@@ -15,6 +15,7 @@ struct HomeBriefCard: View {
     let onBrief: () -> Void
     let onOpenLine: (MeetingID, TimeInterval?) -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.pvSurfaceAppearance) private var surfaceAppearance
 
     private static let radius: CGFloat = 16
     private static let nameWidth: CGFloat = 84
@@ -50,9 +51,12 @@ struct HomeBriefCard: View {
         .background(PVDesign.card, in: RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
-                .strokeBorder(PVDesign.line)
+                .strokeBorder(surfaceAppearance.hairlineBorderColor)
         }
-        .shadow(color: .black.opacity(0.08), radius: 10, y: 8)
+        .shadow(
+            color: .black.opacity(surfaceAppearance.flattensElevation ? 0 : 0.08),
+            radius: 10,
+            y: 8)
         .contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
         .onTapGesture { if !briefDisabled { onBrief() } }
         .accessibilityElement(children: .contain)

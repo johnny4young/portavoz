@@ -91,6 +91,7 @@ struct SettingsView: View {
         NavigationStack {
             settingsBody
         }
+        .pvWindowToolbarSurface(PVDesign.paper)
     }
 
     private var settingsBody: some View {
@@ -102,6 +103,7 @@ struct SettingsView: View {
                 switch category ?? .general {
                 case .general:
                     languageSection
+                    SettingsAppearanceSection()
                     MenuBarSection()
                     SettingsAgendaSection()
                     titleSection
@@ -167,6 +169,7 @@ struct SettingsView: View {
                 CustomRecipeStore.upsert(recipe)
                 customStructures = CustomRecipeStore.custom()
             }
+            .pvSheetSurface()
         }
         .sheet(
             item: $selectedSkillReceipt,
@@ -180,6 +183,7 @@ struct SettingsView: View {
                 openReceiptDestination: { destination in
                     pendingSkillReceiptDestination = destination
                 })
+                .pvSheetSurface()
         }
         .proPaywallSheet(model: services.proEntitlement, host: .settings)
         .onAppear {
@@ -437,6 +441,7 @@ extension SettingsView {
                 .accessibilityIdentifier("settings-title-help")
                 .popover(isPresented: $showTitleHelp, arrowEdge: .bottom) {
                     titleHelpPopover
+                        .pvPopoverSurface()
                 }
             }
             // Insertable chips: click to append the token to the template.

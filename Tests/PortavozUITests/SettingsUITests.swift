@@ -401,7 +401,19 @@ final class SettingsUITests: PortavozUITestCase {
                 XCTAssertTrue(app.control(withIdentifier: "settings-title-token-\(token)").exists, token)
             }
             XCTAssertTrue(app.control(withIdentifier: "settings-title-reset").exists)
+            let appearancePicker = app.control(withIdentifier: "settings-surface-appearance-picker")
+            XCTAssertTrue(
+                appearancePicker.exists,
+                "General settings must expose the surface appearance picker")
             attachElementScreenshot(of: window, named: "pr-settings-general-\(style.lowercased())")
+            if appearancePicker.isEnabled {
+                XCTAssertEqual(app.state, .runningForeground)
+                appearancePicker.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).click()
+                XCTAssertTrue(appearancePicker.waitForStableFrame(timeout: 5))
+                attachElementScreenshot(of: window, named: "pr-settings-general-solid-\(style.lowercased())")
+                appearancePicker.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).click()
+                XCTAssertTrue(appearancePicker.waitForStableFrame(timeout: 5))
+            }
             finishUITestApplication(app)
         }
     }

@@ -25,6 +25,7 @@ struct HowItWorksLink: View {
                 .frame(width: 320, alignment: .leading)
                 .padding(16)
                 .accessibilityIdentifier("\(identifier)-popover")
+                .pvPopoverSurface()
         }
     }
 }

@@ -47,6 +47,7 @@ struct SettingsTransferSection: View {
                 SettingsTransferReviewSheet(
                     review: review, status: model.status,
                     cancel: { model.cancelReview() }, apply: { model.apply(using: services) })
+                    .pvSheetSurface()
             }
         }
         .onDisappear { model.cancelReview() }

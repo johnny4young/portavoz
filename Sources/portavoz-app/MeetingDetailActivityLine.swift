@@ -43,6 +43,7 @@ struct MeetingDetailActivityLine: View {
                     .accessibilityHidden(true)
                     .popover(isPresented: $showsActivity, arrowEdge: .bottom) {
                         activityPopover
+                            .pvPopoverSurface()
                     }
             }
         }

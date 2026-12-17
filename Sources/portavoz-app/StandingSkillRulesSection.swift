@@ -83,6 +83,7 @@ struct StandingSkillRulesSection: View {
         .task(id: policyRevision) { await load() }
         .sheet(item: $selectedBrief) { target in
             StandingSkillBriefSheet(brief: target.brief)
+                .pvSheetSurface()
         }
     }
 }

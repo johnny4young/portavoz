@@ -49,10 +49,15 @@ final class SettingsCategorySearchTests: XCTestCase {
         XCTAssertFalse(SettingsCategory.intelligence.matches("refine", language: .english))
         XCTAssertFalse(SettingsCategory.intelligence.matches("vocabulary", language: .english))
 
-        // Talk-time mirror in General, CLI/providers in Automations, Semantic search in Intelligence,
-        // and subtitle terms like diagnostics/storage in Data & privacy.
+        // Talk-time mirror and appearance in General, CLI/providers in Automations,
+        // Semantic search in Intelligence, and subtitle terms in Data & privacy.
         XCTAssertTrue(SettingsCategory.general.matches("mirror", language: .english))
         XCTAssertTrue(SettingsCategory.general.matches("talk", language: .english))
+        XCTAssertTrue(SettingsCategory.general.matches("appearance", language: .english))
+        XCTAssertTrue(SettingsCategory.general.matches("solid", language: .english))
+        XCTAssertTrue(SettingsCategory.general.matches("glass", language: .english))
+        XCTAssertFalse(SettingsCategory.audio.matches("solid", language: .english))
+        XCTAssertFalse(SettingsCategory.intelligence.matches("appearance", language: .english))
         XCTAssertTrue(SettingsCategory.skills.matches("cli", language: .english))
         XCTAssertTrue(SettingsCategory.skills.matches("providers", language: .english))
         XCTAssertTrue(SettingsCategory.intelligence.matches("semantic", language: .english))
@@ -81,6 +86,8 @@ final class SettingsCategorySearchTests: XCTestCase {
         XCTAssertFalse(spanishCorpus(for: .intelligence).contains("vocabulario"))
         XCTAssertFalse(spanishCorpus(for: .intelligence).contains("whisper"))
         XCTAssertTrue(spanishCorpus(for: .general).contains("espejo"))
+        XCTAssertTrue(spanishCorpus(for: .general).contains("apariencia"))
+        XCTAssertTrue(spanishCorpus(for: .general).contains("sólido"))
         XCTAssertTrue(spanishCorpus(for: .skills).contains("proveedores"))
         XCTAssertTrue(spanishCorpus(for: .intelligence).contains("semántica"))
         XCTAssertTrue(spanishCorpus(for: .data).contains("diagnóstico"))

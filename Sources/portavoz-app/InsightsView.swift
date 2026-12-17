@@ -312,6 +312,7 @@ struct InsightsView: View {
                 .font(.caption)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
+                .pvPopoverSurface()
         }
     }
 

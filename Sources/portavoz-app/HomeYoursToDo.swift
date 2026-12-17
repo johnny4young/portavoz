@@ -127,6 +127,7 @@ struct HomeYoursToDo: View {
                         await onRenameSpeaker(target, newName)
                     },
                     onDismiss: { renamingRowID = nil })
+                    .pvPopoverSurface()
             }
         }
     }

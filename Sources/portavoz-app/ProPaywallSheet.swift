@@ -260,6 +260,7 @@ extension View {
                 feature: request.feature,
                 onDismiss: { model.dismissPaywall() })
                 .portavozLocalized()
+                .portavozSurfaceAppearance()
                 .tint(PVDesign.controlTint)
                 .presentationBackground(PVDesign.paper)
         }
@@ -312,6 +313,7 @@ extension View {
                 ProEarlyUserNoticeSheet(model: model)
                     .onAppear { model.earlyUserNoticeDidAppear() }
                     .portavozLocalized()
+                    .portavozSurfaceAppearance()
                     .tint(PVDesign.controlTint)
                     .presentationBackground(PVDesign.paper)
             }
