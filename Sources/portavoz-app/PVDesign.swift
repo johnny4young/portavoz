@@ -30,11 +30,16 @@ struct PVTone: Sendable {
         .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua, .aqua, .darkAqua
     ]
 
-    func nsColor(alpha: CGFloat) -> NSColor {
+    func nsColor(alpha: CGFloat, increasedAlpha: CGFloat? = nil) -> NSColor {
+        let highContrastAlpha = increasedAlpha ?? alpha
         let light = PVTone.srgb(hex(dark: false), alpha: alpha)
         let dark = PVTone.srgb(hex(dark: true), alpha: alpha)
-        let increasedLight = PVTone.srgb(hex(dark: false, increasedContrast: true), alpha: alpha)
-        let increasedDark = PVTone.srgb(hex(dark: true, increasedContrast: true), alpha: alpha)
+        let increasedLight = PVTone.srgb(
+            hex(dark: false, increasedContrast: true),
+            alpha: highContrastAlpha)
+        let increasedDark = PVTone.srgb(
+            hex(dark: true, increasedContrast: true),
+            alpha: highContrastAlpha)
         return NSColor(name: nil) { appearance in
             switch appearance.bestMatch(from: PVTone.appearances) {
             case .accessibilityHighContrastAqua: increasedLight
@@ -47,7 +52,9 @@ struct PVTone: Sendable {
 
     var color: Color { Color(nsColor: nsColor) }
 
-    func color(alpha: CGFloat) -> Color { Color(nsColor: nsColor(alpha: alpha)) }
+    func color(alpha: CGFloat, increasedAlpha: CGFloat? = nil) -> Color {
+        Color(nsColor: nsColor(alpha: alpha, increasedAlpha: increasedAlpha))
+    }
 
     static func srgb(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
         NSColor(
@@ -75,11 +82,11 @@ enum PVDesign {
         static let now = PVTone(0xB93A22, 0xFF6A4C)
         static let nowBg = PVTone(0xFBE3DB, 0x3B1710)
         static let onNow = PVTone(0xFFFFFF, 0x220C05)
-        static let green = PVTone(0x1F6F5C, 0x7FD1B9)
+        static let green = PVTone(0x1F6F5C, 0x7FD1B9, increased: (0x145243, 0x9BE0CC))
         static let greenBg = PVTone(0xE0EEE8, 0x15312B)
-        static let ok = PVTone(0x1F6F5C, 0x6FCF97)
+        static let ok = PVTone(0x1F6F5C, 0x6FCF97, increased: (0x145243, 0x9BE0CC))
         static let you = PVTone(0xF2B33D)
-        static let youInk = PVTone(0x8A5600, 0xF2B33D)
+        static let youInk = PVTone(0x8A5600, 0xF2B33D, increased: (0x6E4300, 0xF7C96B))
         static let youBg = PVTone(0xFCEBC2, 0x3A2C0C)
         static let onYou = PVTone(0x14201E)
         /// Native switch, checkbox and slider fills: the dark ink would sit
@@ -137,8 +144,9 @@ enum PVDesign {
     // MARK: Lines
 
     /// Hairlines, tracks and neutral chip fills.
-    static let line = Tone.ink.color(alpha: 0.10)
-    static let line2 = Tone.ink.color(alpha: 0.20)
+    static let line = Tone.ink.color(alpha: 0.10, increasedAlpha: 0.20)
+    static let divider = Tone.ink.color(alpha: 0.14, increasedAlpha: 0.44)
+    static let line2 = Tone.ink.color(alpha: 0.22, increasedAlpha: 0.50)
 
     // MARK: Spacing (12/16/24 core scale)
 
@@ -232,7 +240,9 @@ struct PVStatusIcon: View {
     }
 
     var body: some View {
-        Image(systemName: status.symbol).foregroundStyle(status.tint)
+        Image(systemName: status.symbol)
+            .foregroundStyle(status.tint)
+            .accessibilityHidden(true)
     }
 }
 

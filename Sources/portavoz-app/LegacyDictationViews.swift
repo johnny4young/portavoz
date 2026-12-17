@@ -13,6 +13,7 @@ struct LegacyDictationDataSection: View {
                 if model.deleteFailed {
                     Text("Could not delete them. Try again.")
                         .font(.caption)
+                        .cautionText()
                         .accessibilityIdentifier("settings-legacy-dictation-delete-failed")
                 }
             }

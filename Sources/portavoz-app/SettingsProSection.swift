@@ -106,7 +106,9 @@ struct SettingsProSection: View {
                         .font(.headline)
                         .accessibilityIdentifier("settings-pro-status")
                     if model.isBusy {
-                        ProgressView().controlSize(.small)
+                        ProgressView()
+                            .controlSize(.small)
+                            .accessibilityLabel(L10n.text("Updating license status"))
                     }
                 }
                 Text(statusDetail)

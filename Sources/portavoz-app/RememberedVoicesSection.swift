@@ -113,11 +113,14 @@ struct RememberedVoicesSection: View {
     @ViewBuilder
     private func voiceRow(_ voice: RememberedVoiceSummary) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            LabeledContent(
-                voice.name,
-                value: voice.createdAt.formatted(
-                    Date.FormatStyle(date: .abbreviated, time: .omitted, locale: AppLanguage.current.locale))
-            )
+            HStack(spacing: 8) {
+                LabeledContent(
+                    voice.name,
+                    value: voice.createdAt.formatted(
+                        Date.FormatStyle(date: .abbreviated, time: .omitted, locale: AppLanguage.current.locale))
+                )
+                forgetVoiceButton(for: voice)
+            }
             HStack(spacing: 8) {
                 let expiringSoon = voice.isExpiringSoon()
                 if !voice.hasRecordedConsent {
@@ -131,9 +134,10 @@ struct RememberedVoicesSection: View {
                         consentingVoice = voice
                     }
                     .font(.caption2.weight(.medium))
-                    .buttonStyle(.plain)
-                    .foregroundStyle(PVDesign.accent)
+                    .buttonStyle(.pvLink)
+                    .padding(.vertical, 2)
                     .disabled(isMutating)
+                    .accessibilityLabel(L10n.format("Confirm consent for %@", voice.name))
                     .accessibilityIdentifier("settings-remembered-voice-confirm-\(voice.name)")
                 }
                 if let expiresAt = voice.expiresAt {
@@ -160,6 +164,24 @@ struct RememberedVoicesSection: View {
                 remove(voice.id)
             }
         }
+    }
+
+    private func forgetVoiceButton(for voice: RememberedVoiceSummary) -> some View {
+        Button {
+            remove(voice.id)
+        } label: {
+            Image(systemName: "trash")
+                .font(.caption)
+                .foregroundStyle(PVDesign.caution)
+                .frame(minWidth: 24, minHeight: 24)
+        }
+        .buttonStyle(.plain)
+        .contentShape(Circle())
+        .contentShape(.focusEffect, Circle())
+        .disabled(isMutating)
+        .help(L10n.format("Forget %@", voice.name))
+        .accessibilityLabel(L10n.format("Forget %@", voice.name))
+        .accessibilityIdentifier("settings-remembered-voice-forget-\(voice.name)")
     }
 
     private func reload() async {
@@ -252,6 +274,7 @@ struct RememberVoiceConsentSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel, action: cancel)
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.pvSecondary)
                     .accessibilityIdentifier("voice-consent-cancel")
                 Button("Remember voice") {
                     let now = Date()
