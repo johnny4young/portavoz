@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
+import {spawnSync} from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -15,6 +15,7 @@ import {dirname, join, resolve} from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import * as baseline from './resource_baseline.mjs';
+import {loadPlist} from './ui_host.mjs';
 
 const REPOSITORY = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = '0.9.0';
@@ -226,7 +227,7 @@ function machineMetadata(profile) {
 }
 
 function loadPlistJson(filePath) {
-  return JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', filePath], {encoding: 'utf8'}));
+  return loadPlist(readFileSync(filePath));
 }
 
 test('complete matrix passes and uses nearest-rank aggregates', () => {
