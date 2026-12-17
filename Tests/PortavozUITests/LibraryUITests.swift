@@ -1785,4 +1785,97 @@ final class LibraryUITests: PortavozUITestCase {
             "the resumed worker must publish its dependent summary and refresh the detail")
         attachScreenshot(of: app, named: "durable-post-capture-recovery")
     }
+
+    @MainActor
+    func testLibrarySearchHistoryPersistsRecallsFiltersAndClears() throws {
+        let storeRoot = try UITestStorage.makeDirectory()
+        do {
+            let app = try XCUIApplication.portavoz(
+                seedDemo: true,
+                makeTemporaryDirectory: { storeRoot })
+            app.launchPortavoz()
+            defer { finishUITestApplication(app) }
+
+            XCTAssertTrue(app.waitForSeededLibraryToSettle(timeout: 30))
+
+            let search = app.textFields["library-search-field"]
+            XCTAssertTrue(search.waitForHittable(timeout: 5))
+            search.click()
+            typeText("presupuesto", in: app)
+            XCTAssertTrue(search.waitForValue("presupuesto", timeout: 5))
+            typeKey(.return, modifierFlags: [], in: app)
+
+            let firstHit = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH 'library-search-hit-'"))
+                .firstMatch
+            XCTAssertTrue(firstHit.waitForExistenceFast(timeout: 5))
+
+            let clearSearch = app.buttons["library-search-clear"]
+            XCTAssertTrue(clearSearch.waitForHittable(timeout: 5))
+            clearSearch.click()
+            XCTAssertTrue(search.waitForValue("", timeout: 5))
+
+            search.click()
+            let historyItem0 = app.buttons["library-search-history-item-0"]
+            XCTAssertTrue(historyItem0.waitForExistenceFast(timeout: 5))
+            XCTAssertTrue(historyItem0.label.contains("presupuesto"))
+
+            typeText("modelo", in: app)
+            XCTAssertTrue(search.waitForValue("modelo", timeout: 5))
+            typeKey(.return, modifierFlags: [], in: app)
+
+            XCTAssertTrue(clearSearch.waitForHittable(timeout: 5))
+            clearSearch.click()
+            XCTAssertTrue(search.waitForValue("", timeout: 5))
+            search.click()
+
+            typeKey(.upArrow, modifierFlags: [], in: app)
+            XCTAssertTrue(search.waitForValue("modelo", timeout: 5))
+            typeKey(.upArrow, modifierFlags: [], in: app)
+            XCTAssertTrue(search.waitForValue("presupuesto", timeout: 5))
+            typeKey(.downArrow, modifierFlags: [], in: app)
+            XCTAssertTrue(search.waitForValue("modelo", timeout: 5))
+            typeKey(.downArrow, modifierFlags: [], in: app)
+            XCTAssertTrue(search.waitForValue("", timeout: 5))
+
+            typeText("pre", in: app)
+            XCTAssertTrue(search.waitForValue("pre", timeout: 5))
+            XCTAssertTrue(historyItem0.waitForExistenceFast(timeout: 5))
+            XCTAssertTrue(historyItem0.label.contains("presupuesto"))
+            XCTAssertFalse(app.buttons["library-search-history-item-1"].exists)
+            attachScreenshot(of: app, named: "pr-library-search-history")
+        }
+
+        let relaunched = try XCUIApplication.portavoz(
+            makeTemporaryDirectory: { storeRoot })
+        relaunched.launchPortavoz()
+        defer { finishUITestApplication(relaunched) }
+
+        XCTAssertTrue(relaunched.waitForSeededLibraryToSettle(timeout: 30))
+
+        let search = relaunched.textFields["library-search-field"]
+        XCTAssertTrue(search.waitForHittable(timeout: 5))
+        search.click()
+
+        let item0 = relaunched.buttons["library-search-history-item-0"]
+        let item1 = relaunched.buttons["library-search-history-item-1"]
+        XCTAssertTrue(item0.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(item1.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(item0.label.contains("modelo"))
+        XCTAssertTrue(item1.label.contains("presupuesto"))
+
+        let removeFirst = relaunched.buttons["library-search-history-remove-0"]
+        XCTAssertTrue(removeFirst.waitForHittable(timeout: 5))
+        removeFirst.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) {
+                item0.exists && item0.label.contains("presupuesto") && !item1.exists
+            },
+            "removing one recent search promotes the remaining entry cleanly")
+
+        let clearHistory = relaunched.buttons["library-search-history-clear"]
+        XCTAssertTrue(clearHistory.waitForHittable(timeout: 5))
+        clearHistory.click()
+        XCTAssertTrue(item0.waitForDisappearance(timeout: 5))
+    }
 }

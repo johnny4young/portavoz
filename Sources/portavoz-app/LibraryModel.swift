@@ -47,6 +47,10 @@ protocol LibraryModelClient: AnyObject {
         expectedLabel: String,
         name: String
     ) async throws -> RenameMeetingSpeakerResult
+    func observeLibrarySearchHistory() -> AsyncThrowingStream<SearchQueryHistoryState, Error>
+    func recordLibrarySearchQuery(_ query: String, expectedGeneration: Int?) async
+    func removeLibrarySearchQuery(_ id: UUID) async throws
+    func clearLibrarySearchHistory() async throws
 }
 
 extension LibraryModelClient {
@@ -65,6 +69,19 @@ extension LibraryModelClient {
     ) async throws -> RenameMeetingSpeakerResult {
         throw RenameMeetingSpeakerError.meetingNotFound
     }
+
+    func observeLibrarySearchHistory() -> AsyncThrowingStream<SearchQueryHistoryState, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.empty)
+            continuation.finish()
+        }
+    }
+
+    func recordLibrarySearchQuery(_ query: String, expectedGeneration: Int?) async {}
+
+    func removeLibrarySearchQuery(_ id: UUID) async throws {}
+
+    func clearLibrarySearchHistory() async throws {}
 }
 
 /// Per-window presentation owner for the Library. Views render one value-state
@@ -128,6 +145,8 @@ final class LibraryModel {
         fileprivate(set) var query = ""
         fileprivate(set) var hits: [LibrarySearchHit] = []
         fileprivate(set) var searchPhase: SearchPhase = .idle
+        fileprivate(set) var searchHistory = SearchQueryHistoryState.empty
+        fileprivate(set) var searchRecall: SearchQueryRecallState?
 
         fileprivate(set) var rename: RenameState?
         fileprivate(set) var importStatus: String?
@@ -202,8 +221,14 @@ final class LibraryModel {
 
     enum Action {
         case observeLibrary
+        case observeSearchHistory
         case queryChanged(String)
         case observeSearch
+        case submitSearch
+        case selectSearchHistory(SearchQueryHistoryEntry)
+        case removeSearchHistory(UUID)
+        case clearSearchHistory
+        case openSearchHit(LibrarySearchHit)
         case beginRename(Meeting)
         case renameTitleChanged(String)
         case cancelRename
@@ -265,9 +290,35 @@ final class LibraryModel {
     @discardableResult
     func send(_ action: Action) async -> Effect? {
         await handleLoadingAction(action)
+        await handleSearchHistoryAction(action)
         await handleMutationAction(action)
         await handleAgendaAction(action)
         return await handleNavigationAction(action)
+    }
+
+    var searchHistoryClient: any LibraryModelClient { client }
+
+    func applySearchInput(
+        _ query: String,
+        recall: SearchQueryRecallState?
+    ) {
+        state.searchRecall = recall
+        state.query = query
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            state.hits = []
+            state.searchPhase = .idle
+        }
+    }
+
+    func applyObservedSearchHistory(_ history: SearchQueryHistoryState) {
+        state.searchHistory = history
+        if let recall = state.searchRecall {
+            state.searchRecall = reconciledSearchRecall(recall, entries: history.entries)
+        }
+    }
+
+    func recordSearchFailure(_ error: Error) {
+        state.lastActionError = error.localizedDescription
     }
 
     func loadSpeakerRenameContext(
@@ -331,10 +382,8 @@ private extension LibraryModel {
         case .observeLibrary:
             await observeLibrary()
         case .queryChanged(let query):
-            state.query = query
-            if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                state.hits = []
-                state.searchPhase = .idle
+            if query != state.query {
+                applySearchInput(query, recall: nil)
             }
         case .observeSearch:
             await observeSearch()

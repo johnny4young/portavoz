@@ -36,6 +36,7 @@ final class CommandPaletteController {
 
     func show() {
         model.reset()
+        model.startObservingHistory()
         panel.show(controller: self, model: model)
     }
 
@@ -52,6 +53,7 @@ final class CommandPaletteController {
     }
 
     func navigate(to hit: AskSearchResult) {
+        model.recordCurrentQuery()
         navigate(to: AskCitation(
             segmentID: hit.segmentID,
             meetingID: hit.meetingID,
@@ -129,8 +131,7 @@ private final class PalettePanel: NSPanel {
 private struct CommandPaletteView: View {
     let controller: CommandPaletteController
     let model: CommandPaletteModel
-    @State private var text = ""
-    @FocusState private var focused: Bool
+    @State private var focused = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -146,9 +147,15 @@ private struct CommandPaletteView: View {
             } else if let answer = model.state.answer {
                 Divider()
                 answerView(answer)
-            } else if !model.state.hits.isEmpty {
+            } else if !model.state.hits.isEmpty || !model.state.recentSuggestions.isEmpty {
                 Divider()
-                hitsList
+                if !model.state.hits.isEmpty {
+                    hitsList
+                }
+                if !model.state.recentSuggestions.isEmpty {
+                    if !model.state.hits.isEmpty { Divider() }
+                    historyList
+                }
             }
         }
         .frame(width: 620)
@@ -161,14 +168,22 @@ private struct CommandPaletteView: View {
         HStack(spacing: 10) {
             Image(systemName: PVSymbol.ask)
                 .foregroundStyle(PVDesign.accent)
-            TextField("Ask your week…", text: $text)
-                .textFieldStyle(.plain)
-                .font(.title3)
-                .focused($focused)
-                .onChange(of: text) { _, value in
-                    model.updateQuery(value)
-                }
-                .onSubmit { model.submit() }
+            SearchQueryTextField(
+                placeholder: L10n.text("Ask your week…"),
+                text: Binding(
+                    get: { model.state.query },
+                    set: { model.updateQuery($0) }),
+                isFocused: $focused,
+                identifier: "palette-query-field",
+                font: .preferredFont(forTextStyle: .title3),
+                onSubmit: { model.submit() },
+                onMoveUp: { model.recallPrevious() },
+                onMoveDown: { model.recallNext() },
+                onCancel: {
+                    if model.cancelRecallOrClear() { return true }
+                    controller.hide()
+                    return true
+                })
                 .accessibilityIdentifier("palette-query-field")
             Label("Library", systemImage: "books.vertical")
                 .font(.caption)
@@ -192,6 +207,59 @@ private struct CommandPaletteView: View {
             }
         }
         .padding(14)
+    }
+
+    private var historyList: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Recent searches")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.ink3)
+                .padding(.horizontal, 14)
+                .padding(.top, 4)
+            ForEach(Array(model.state.recentSuggestions.enumerated()), id: \.element.id) { index, entry in
+                let highlighted = model.state.highlightedHistoryID == entry.id
+                HStack(spacing: 6) {
+                    Button {
+                        model.selectHistory(entry)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: PVSymbol.history)
+                                .font(.caption)
+                                .foregroundStyle(highlighted ? PVDesign.accent : PVDesign.ink3)
+                                .accessibilityHidden(true)
+                            Text(verbatim: entry.query)
+                                .fontWeight(highlighted ? .semibold : .regular)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(highlighted ? .isSelected : [])
+                    .accessibilityIdentifier("palette-history-\(index)")
+
+                    Button {
+                        model.removeHistory(entry.id)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.ink3)
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L10n.text("Remove from search history"))
+                    .accessibilityLabel(L10n.format("Remove \"%@\" from search history", entry.query))
+                    .accessibilityIdentifier("palette-history-remove-\(index)")
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 5)
+                .background(
+                    highlighted ? PVDesign.accent.opacity(PVDesign.chipTint) : .clear,
+                    in: RoundedRectangle(cornerRadius: 6))
+            }
+        }
+        .padding(.vertical, 4)
     }
 
     private var hitsList: some View {

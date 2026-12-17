@@ -1,0 +1,86 @@
+import ApplicationKit
+import Foundation
+import Observation
+import PortavozCore
+
+/// Process-scoped Settings owner for device-local search query history policy and erasure.
+/// Updates visible state only after persistence confirms the write.
+@MainActor
+@Observable
+final class SearchHistorySettingsModel {
+    struct Client: Sendable {
+        var observeSettings: @Sendable () -> AsyncThrowingStream<SearchQueryHistorySettingsState, Error>
+        var setPersistenceEnabled: @Sendable (Bool) async throws -> SearchQueryHistorySettingsState
+        var clearAll: @Sendable () async throws -> SearchQueryHistorySettingsState
+    }
+
+    private(set) var isPersistenceEnabled = true
+    private(set) var totalCount = 0
+    private(set) var isUpdating = false
+    private(set) var errorMessage: String?
+
+    @ObservationIgnored private let client: Client
+    @ObservationIgnored private var latestGeneration = -1
+
+    init(client: Client) {
+        self.client = client
+    }
+
+    convenience init(manager: ManageSearchQueryHistory) {
+        self.init(client: Client(
+            observeSettings: { manager.observeSettings() },
+            setPersistenceEnabled: { try await manager.setPersistenceEnabled($0) },
+            clearAll: { try await manager.clear(scope: nil) }))
+    }
+
+    func observe() async {
+        do {
+            for try await state in client.observeSettings() {
+                guard !Task.isCancelled else { return }
+                apply(state)
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            errorMessage = L10n.text("Could not load search history settings.")
+        }
+    }
+
+    func setPersistenceEnabled(_ enabled: Bool) async {
+        guard !isUpdating else { return }
+        isUpdating = true
+        defer { isUpdating = false }
+        do {
+            let confirmed = try await client.setPersistenceEnabled(enabled)
+            apply(confirmed)
+            errorMessage = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = L10n.text("Could not update search history setting.")
+        }
+    }
+
+    func clearAll() async {
+        guard !isUpdating else { return }
+        isUpdating = true
+        defer { isUpdating = false }
+        do {
+            let confirmed = try await client.clearAll()
+            apply(confirmed)
+            errorMessage = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = L10n.text("Could not clear search history.")
+        }
+    }
+
+    private func apply(_ state: SearchQueryHistorySettingsState) {
+        guard state.generation >= latestGeneration else { return }
+        latestGeneration = state.generation
+        isPersistenceEnabled = state.isPersistenceEnabled
+        totalCount = state.totalCount
+    }
+}

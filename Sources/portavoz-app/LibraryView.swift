@@ -23,7 +23,7 @@ struct LibraryView: View {
     let onOpenActivity: () -> Void
 
     @State private var showsPrivacyNote = false
-    @FocusState private var searchFocused: Bool
+    @State private var searchFocused = false
     private let briefTimer = Timer.publish(every: 300, on: .main, in: .common).autoconnect()
 
     /// Audio the importer accepts (drag-drop or the Import button).
@@ -83,6 +83,9 @@ struct LibraryView: View {
                 .padding(.top, 8)
 
             List(selection: meetingSelection) {
+                if showsRecentSearchesSection {
+                    recentSearchesSection
+                }
                 if !state.query.isEmpty {
                     Section {
                         if state.hits.isEmpty {
@@ -90,6 +93,7 @@ struct LibraryView: View {
                         }
                         ForEach(state.hits, id: \.segmentID) { hit in
                             Button {
+                                perform(.openSearchHit(hit))
                                 onOpenSearchHit(hit)
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -198,6 +202,9 @@ struct LibraryView: View {
         }
         .task {
             _ = await model.send(.observeLibrary)
+        }
+        .task {
+            _ = await model.send(.observeSearchHistory)
         }
         // New summaries and to-dos change what Radar has to review.
         .onChange(of: state.libraryRevision) { perform(.refreshSuggestions) }
@@ -404,6 +411,76 @@ extension LibraryView {
         .accessibilityIdentifier("library-privacy-note")
     }
 
+    private var showsRecentSearchesSection: Bool {
+        guard !state.recentSearchSuggestions.isEmpty else { return false }
+        return !state.query.isEmpty || searchFocused
+    }
+
+    private var recentSearchesSection: some View {
+        Section {
+            ForEach(Array(state.recentSearchSuggestions.enumerated()), id: \.element.id) { index, entry in
+                recentSearchRow(entry, index: index)
+            }
+        } header: {
+            HStack {
+                LibrarySectionHeader("Recent searches", id: "recent-searches")
+                Spacer(minLength: 4)
+                Button("Clear") {
+                    perform(.clearSearchHistory)
+                }
+                .buttonStyle(.plain)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.ink3)
+                .accessibilityIdentifier("library-search-history-clear")
+            }
+        }
+    }
+
+    private func recentSearchRow(_ entry: SearchQueryHistoryEntry, index: Int) -> some View {
+        let highlighted = state.highlightedSearchHistoryID == entry.id
+        return HStack(spacing: 6) {
+            Button {
+                perform(.selectSearchHistory(entry))
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: PVSymbol.history)
+                        .font(.caption)
+                        .foregroundStyle(highlighted ? PVDesign.accent : PVDesign.ink3)
+                        .accessibilityHidden(true)
+                    Text(verbatim: entry.query)
+                        .font(.callout.weight(highlighted ? .semibold : .regular))
+                        .foregroundStyle(PVDesign.ink)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(highlighted ? .isSelected : [])
+            .accessibilityIdentifier("library-search-history-item-\(index)")
+
+            Button {
+                perform(.removeSearchHistory(entry.id))
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.ink3)
+                    .frame(width: 18, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(L10n.text("Remove from search history"))
+            .accessibilityLabel(L10n.format("Remove \"%@\" from search history", entry.query))
+            .accessibilityIdentifier("library-search-history-remove-\(index)")
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(
+            highlighted ? PVDesign.accent.opacity(PVDesign.chipTint) : .clear,
+            in: RoundedRectangle(cornerRadius: 6))
+        .selectionDisabled()
+    }
+
     /// Library filtering stays distinct from the global Command-K palette.
     private var searchField: some View {
         HStack(spacing: 7) {
@@ -411,24 +488,38 @@ extension LibraryView {
                 .font(.caption)
                 .foregroundStyle(.ink3)
                 .accessibilityHidden(true)
-            TextField("Search all meetings…", text: Binding(
-                get: { state.query },
-                set: { perform(.queryChanged($0)) }))
-                .textFieldStyle(.plain)
-                .focused($searchFocused)
-                .accessibilityIdentifier("library-search-field")
+            SearchQueryTextField(
+                placeholder: L10n.text("Search all meetings…"),
+                text: Binding(
+                    get: { state.query },
+                    set: { perform(.queryChanged($0)) }),
+                isFocused: $searchFocused,
+                identifier: "library-search-field",
+                onSubmit: { perform(.submitSearch) },
+                onMoveUp: { model.recallPreviousSearch() },
+                onMoveDown: { model.recallNextSearch() },
+                onCancel: { model.cancelSearchRecallOrClear() })
                 .task(id: state.query) { _ = await model.send(.observeSearch) }
+            if !state.query.isEmpty {
+                Button {
+                    model.clearSearchInput()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.ink3)
+                }
+                .buttonStyle(.plain)
+                .help(L10n.text("Clear search"))
+                .accessibilityLabel(L10n.text("Clear search"))
+                .accessibilityIdentifier("library-search-clear")
+            }
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
         .background(PVDesign.line, in: RoundedRectangle(cornerRadius: 8))
         .task(id: searchFocusRequested) {
             guard searchFocusRequested else { return }
-            // A sidebar being revealed can take focus only once it is on screen.
-            for _ in 0..<10 where !searchFocused {
-                searchFocused = true
-                try? await Task.sleep(for: .milliseconds(100))
-            }
+            searchFocused = true
             searchFocusRequested = false
         }
     }

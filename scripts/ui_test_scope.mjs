@@ -629,7 +629,7 @@ export function appFeatures(filename) {
   if (lowered.includes('dictation')) return new Set(['dictation']);
   if (lowered.includes('semanticsearchpreparation')) return new Set(['settings-intelligence']);
   if (lowered.includes('mlxmodel')) return new Set(['settings-intelligence']);
-  if (hasAnyToken(lowered, ['ask', 'commandpalette'])) return new Set(['ask', 'library']);
+  if (hasAnyToken(lowered, ['ask', 'commandpalette', 'searchquerytextfield'])) return new Set(['ask', 'library']);
   if (hasAnyToken(lowered, ['transcriptcorrection', 'transcriptstructuralcorrection'])) {
     return new Set(['meeting-correction']);
   }
@@ -786,6 +786,8 @@ export function appFeatures(filename) {
   if (hasAnyToken(lowered, ['meetingdetail', 'meetinghealth', 'mirrorcard', 'refine'])) {
     return new Set(['meeting-processing']);
   }
+  if (lowered.includes('appservices+searchhistory')) return new Set(['ask', 'library', 'settings-data']);
+  if (lowered.includes('searchhistorysettings')) return new Set(['settings-data', 'library']);
   if (lowered === 'audiosection.swift') return new Set(['settings-audio']);
   if (lowered === 'settingsvoicesection.swift') return new Set(['settings-voice']);
   if (hasAnyToken(lowered, ['settings', 'section', 'localdata', 'whispermodel', 'mlxmodel'])) {
@@ -828,6 +830,10 @@ const EXACT_LOWER_LAYER_OWNERS = Object.freeze({
   'sources/portavozcore/commitmentreplicamerge.swift': ['meeting-commitments', 'production-sync'],
   'sources/portavozcore/deferredmacwork.swift': ['background-work'],
   'sources/integrationskit/cloudkitmeetingsyncplatform.swift': ['production-sync'],
+  'sources/portavozcore/searchqueryhistory.swift': ['ask', 'library', 'settings-data'],
+  'sources/storagekit/schema+searchqueryhistory.swift': ['ask', 'library', 'settings-data'],
+  'sources/storagekit/meetingstore+searchqueryhistory.swift': ['ask', 'library', 'settings-data'],
+  'sources/applicationkit/managesearchqueryhistory.swift': ['ask', 'library', 'settings-data'],
 });
 
 const COMPANION_LOWER_LAYER_FILES = new Set([

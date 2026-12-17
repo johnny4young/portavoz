@@ -84,7 +84,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .data:
             [
                 "export markdown backup folder recordings trash privacy local model credits licenses attribution",
-                "icloud cloud sync status existing library encrypted devices pause remove",
+                "icloud cloud sync status existing library encrypted devices pause remove search history clear",
                 "background activity recovery processing jobs spotlight semantic index graph retry progress"
             ]
         case .pro:

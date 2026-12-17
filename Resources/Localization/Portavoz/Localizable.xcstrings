@@ -706,6 +706,16 @@
         }
       }
     },
+    "%d saved searches.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d búsquedas guardadas."
+          }
+        }
+      }
+    },
     "%d sources": {
       "localizations": {
         "es": {
@@ -946,6 +956,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se registró 1 intento de transferencia remota. Es posible que el contenido haya salido de este Mac."
+          }
+        }
+      }
+    },
+    "1 saved search.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 búsqueda guardada."
           }
         }
       }
@@ -3726,6 +3746,26 @@
         }
       }
     },
+    "Clear search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpiar búsqueda"
+          }
+        }
+      }
+    },
+    "Clear search history": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar historial de búsquedas"
+          }
+        }
+      }
+    },
     "Client / Sales": {
       "extractionState": "manual",
       "localizations": {
@@ -4816,6 +4856,16 @@
         }
       }
     },
+    "Could not clear search history.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo borrar el historial de búsquedas."
+          }
+        }
+      }
+    },
     "Could not confirm this commitment. Its source may have changed.": {
       "localizations": {
         "es": {
@@ -5022,6 +5072,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo cargar la memoria confirmada."
+          }
+        }
+      }
+    },
+    "Could not load search history settings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cargar la configuración del historial de búsquedas."
           }
         }
       }
@@ -5249,6 +5309,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo actualizar el acceso a grabaciones en vivo para clientes MCP."
+          }
+        }
+      }
+    },
+    "Could not update search history setting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo actualizar la configuración del historial de búsquedas."
           }
         }
       }
@@ -11523,6 +11593,16 @@
         }
       }
     },
+    "No saved searches.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin búsquedas guardadas."
+          }
+        }
+      }
+    },
     "No settings to change. Your current preferences are unchanged.": {
       "localizations": {
         "es": {
@@ -14462,6 +14542,16 @@
         }
       }
     },
+    "Recent searches": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Búsquedas recientes"
+          }
+        }
+      }
+    },
     "Recently deleted": {
       "localizations": {
         "es": {
@@ -15270,6 +15360,16 @@
         }
       }
     },
+    "Remove \"%@\" from search history": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar \"%@\" del historial de búsquedas"
+          }
+        }
+      }
+    },
     "Remove %@ of silence at the end…": {
       "localizations": {
         "es": {
@@ -15286,6 +15386,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quitar tarjeta"
+          }
+        }
+      }
+    },
+    "Remove from search history": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar del historial de búsquedas"
           }
         }
       }
@@ -16198,6 +16308,16 @@
         }
       }
     },
+    "Save recent searches": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar búsquedas recientes"
+          }
+        }
+      }
+    },
     "Save recordings in": {
       "localizations": {
         "es": {
@@ -16224,6 +16344,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Guardar archivo de soporte"
+          }
+        }
+      }
+    },
+    "Saved searches stay on this Mac only and never sync or export.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las búsquedas guardadas permanecen solo en este Mac y nunca se sincronizan ni se exportan."
           }
         }
       }
@@ -16330,6 +16460,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La búsqueda falló: %@"
+          }
+        }
+      }
+    },
+    "Search history": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historial de búsquedas"
           }
         }
       }
@@ -22173,12 +22313,12 @@
         }
       }
     },
-    "icloud cloud sync status existing library encrypted devices pause remove": {
+    "icloud cloud sync status existing library encrypted devices pause remove search history clear": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "icloud nube sincronización estado biblioteca existente cifrado dispositivos pausar quitar"
+            "value": "icloud nube sincronización estado biblioteca existente cifrada dispositivos pausar quitar historial de búsquedas borrar"
           }
         }
       }

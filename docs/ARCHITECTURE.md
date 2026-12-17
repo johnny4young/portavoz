@@ -1631,7 +1631,12 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 71. Version 71 adds `excludeFromSystemIndex` on
+The current schema version is 72. Version 72 adds `searchQueryHistoryPolicy`
+(a device-local singleton row tracking `isEnabled` and `generation`) and
+`searchQueryHistory` (scope-partitioned recent queries with normalized
+uniqueness, monotonic `sequence`, and bounded recency pruning) for Library search
+and Command Palette; both tables remain strictly local and excluded from sync,
+exports, Spotlight, and diagnostics. Version 71 adds `excludeFromSystemIndex` on
 `meeting` and `systemIndexSuppression`, so an excluded meeting and the people
 and commitments it hid stay out of Spotlight and Siri, even after it is purged.
 Version 70 adds `mcpLiveWindowPolicy`

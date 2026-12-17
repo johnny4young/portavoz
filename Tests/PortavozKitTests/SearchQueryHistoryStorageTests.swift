@@ -1,0 +1,236 @@
+import ApplicationKit
+import Foundation
+import GRDB
+import PortavozCore
+import XCTest
+
+@testable import StorageKit
+
+final class SearchQueryHistoryStorageTests: XCTestCase {
+    func testDeduplicatesNormalizesOrdersMostRecentFirstAndIsolatesScopes() async throws {
+        let store = try MeetingStore.inMemory()
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+
+        let initialSettings = try await store.searchQueryHistorySettingsState()
+        XCTAssertTrue(initialSettings.isPersistenceEnabled)
+        XCTAssertEqual(initialSettings.totalCount, 0)
+
+        let blankOutcome = try await store.recordSearchQuery("   ", scope: .library, at: base)
+        XCTAssertEqual(blankOutcome, .ignored)
+
+        let cafeOutcome = try await store.recordSearchQuery("  Café   Budget ", scope: .library, at: base)
+        XCTAssertEqual(cafeOutcome, .recorded)
+
+        let roadmapOutcome = try await store.recordSearchQuery(
+            "roadmap", scope: .library, at: base.addingTimeInterval(1))
+        XCTAssertEqual(roadmapOutcome, .recorded)
+
+        // Deduplicates across case/diacritics/whitespace and promotes recency even on equal timestamp.
+        let dedupOutcome = try await store.recordSearchQuery(
+            "cafe budget", scope: .library, at: base.addingTimeInterval(1))
+        XCTAssertEqual(dedupOutcome, .recorded)
+
+        // Command Palette keeps an independent partition and limit.
+        let paletteOutcome = try await store.recordSearchQuery(
+            "roadmap", scope: .commandPalette, at: base.addingTimeInterval(2))
+        XCTAssertEqual(paletteOutcome, .recorded)
+
+        let library = try await store.searchQueryHistoryState(scope: .library)
+        XCTAssertEqual(library.entries.map(\.query), ["cafe budget", "roadmap"])
+
+        let palette = try await store.searchQueryHistoryState(scope: .commandPalette)
+        XCTAssertEqual(palette.entries.map(\.query), ["roadmap"])
+
+        let settings = try await store.searchQueryHistorySettingsState()
+        XCTAssertEqual(settings.totalCount, 3)
+    }
+
+    func testEnforcesBoundRemovalsClearAndGenerationFenceAcrossReopen() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-history-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dbURL = root.appendingPathComponent("library.sqlite")
+
+        let cap = MeetingStore.maximumStoredSearchQueries
+        let overflow = 4
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+
+        var openedStore: MeetingStore? = try MeetingStore(databaseURL: dbURL)
+        let storeRef = try XCTUnwrap(openedStore)
+        let manager = ManageSearchQueryHistory.local(store: storeRef)
+
+        for index in 1...(cap + overflow) {
+            let outcome = try await storeRef.recordSearchQuery(
+                "query-\(index)",
+                scope: .library,
+                at: base.addingTimeInterval(TimeInterval(index)),
+                maxEntries: cap)
+            XCTAssertEqual(outcome, .recorded)
+        }
+        try await storeRef.recordSearchQuery(
+            "palette query",
+            scope: .commandPalette,
+            at: base.addingTimeInterval(100))
+
+        let capped = try await manager.loadHistory(scope: .library)
+        XCTAssertEqual(capped.entries.count, cap)
+        XCTAssertEqual(capped.entries.first?.query, "query-\(cap + overflow)")
+        XCTAssertEqual(capped.entries.last?.query, "query-\(overflow + 1)")
+
+        let removed = try XCTUnwrap(capped.entries.first)
+        try await manager.remove(id: removed.id)
+        let afterRemove = try await manager.loadHistory(scope: .library)
+        XCTAssertEqual(afterRemove.entries.count, cap - 1)
+        XCTAssertFalse(afterRemove.entries.contains { $0.id == removed.id })
+
+        // Reopen on disk to verify true persistence.
+        openedStore = nil
+        let reopened = try MeetingStore(databaseURL: dbURL)
+        let reopenedManager = ManageSearchQueryHistory.local(store: reopened)
+        let persisted = try await reopenedManager.loadHistory(scope: .library)
+        XCTAssertEqual(persisted.entries.count, cap - 1)
+        XCTAssertEqual(persisted.entries.first?.query, "query-\(cap + overflow - 1)")
+
+        let initialGen = persisted.generation
+        // Disabling persistence bumps generation and blocks future or stale-generation writes.
+        let disabledState = try await reopenedManager.setPersistenceEnabled(false)
+        XCTAssertFalse(disabledState.isPersistenceEnabled)
+        XCTAssertGreaterThan(disabledState.generation, initialGen)
+        let blockedOutcome = try await reopenedManager.record("blocked query", scope: .library)
+        XCTAssertEqual(blockedOutcome, .disabled)
+
+        let reenabled = try await reopenedManager.setPersistenceEnabled(true)
+        XCTAssertTrue(reenabled.isPersistenceEnabled)
+        let staleOutcome = try await reopenedManager.record(
+            "stale write",
+            scope: .library,
+            expectedGeneration: initialGen)
+        XCTAssertEqual(staleOutcome, .staleGeneration)
+        let freshOutcome = try await reopenedManager.record(
+            "fresh write",
+            scope: .library,
+            expectedGeneration: reenabled.generation)
+        XCTAssertEqual(freshOutcome, .recorded)
+
+        let clearedAll = try await reopenedManager.clear(scope: nil)
+        XCTAssertEqual(clearedAll.totalCount, 0)
+        XCTAssertGreaterThan(clearedAll.generation, reenabled.generation)
+        let libraryAfterClear = try await reopenedManager.loadHistory(scope: .library)
+        let paletteAfterClear = try await reopenedManager.loadHistory(scope: .commandPalette)
+        XCTAssertTrue(libraryAfterClear.entries.isEmpty)
+        XCTAssertTrue(paletteAfterClear.entries.isEmpty)
+    }
+
+    func testSchemaV71MigratesToV72WithIndexAndPolicyDefaults() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-history-upgrade-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dbURL = root.appendingPathComponent("library.sqlite")
+
+        var v71DB: DatabaseQueue? = try DatabaseQueue(path: dbURL.path)
+        let legacyDB = try XCTUnwrap(v71DB)
+        try StorageSchema.migrator().migrate(legacyDB, upTo: "v71")
+        let seededMeeting = Meeting(
+            title: "Pre-v72 Meeting",
+            startedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            endedAt: Date(timeIntervalSince1970: 1_700_000_600),
+            language: "en",
+            audioDirectory: "meetings/pre-v72",
+            retention: .deleteAfter(days: 7))
+        try await legacyDB.write { db in
+            try MeetingRecord(
+                seededMeeting,
+                createdAt: seededMeeting.startedAt,
+                updatedAt: seededMeeting.startedAt)
+                .insert(db)
+            try SegmentRecord(
+                TranscriptSegment(
+                    meetingID: seededMeeting.id,
+                    channel: .microphone,
+                    text: "upgrade verification evidence",
+                    startTime: 0,
+                    endTime: 3,
+                    isFinal: true),
+                createdAt: seededMeeting.startedAt,
+                updatedAt: seededMeeting.startedAt)
+                .insert(db)
+        }
+        v71DB = nil
+
+        let upgraded = try MeetingStore(databaseURL: dbURL)
+        try await upgraded.database.read { db in
+            let policy = try Row.fetchOne(db, sql: "SELECT id, isEnabled, generation FROM searchQueryHistoryPolicy")
+            XCTAssertEqual(policy?["id"] as Int?, 1)
+            XCTAssertEqual(policy?["isEnabled"] as Int?, 1)
+            XCTAssertEqual(policy?["generation"] as Int?, 0)
+
+            let indexes = try Row.fetchAll(db, sql: "PRAGMA index_list(searchQueryHistory)")
+                .map { $0["name"] as String }
+            XCTAssertTrue(indexes.contains("searchQueryHistory_on_scope_recency"))
+        }
+        let hits = try await upgraded.search("upgrade verification")
+        XCTAssertEqual(hits.count, 1)
+        XCTAssertEqual(hits.first?.meetingID, seededMeeting.id)
+    }
+
+    func testSearchHistoryNeverLeaksIntoSyncExportDiagnosticsOrSpotlight() async throws {
+        let store = try MeetingStore.inMemory()
+        let secretLibraryQuery = "confidential acquisition target alpha"
+        let secretPaletteQuery = "private salary layoff list"
+
+        try await store.recordSearchQuery(secretLibraryQuery, scope: .library)
+        try await store.recordSearchQuery(secretPaletteQuery, scope: .commandPalette)
+
+        let meeting = Meeting(
+            title: "Weekly Standup",
+            startedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            endedAt: Date(timeIntervalSince1970: 1_700_001_200),
+            language: "en",
+            audioDirectory: "meetings/weekly-standup",
+            retention: .deleteAfter(days: 7))
+        try await store.save(meeting)
+        let speaker = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
+        try await store.save([speaker])
+        try await store.save([TranscriptSegment(
+            meetingID: meeting.id,
+            speakerID: speaker.id,
+            channel: .microphone,
+            text: "Discussed sprint priorities and release blockers.",
+            startTime: 0,
+            endTime: 10,
+            isFinal: true)])
+
+        let deviceID = UUID()
+        let pendingSync = try await store.pendingMeetingSyncChanges()
+        let syncChange = try XCTUnwrap(pendingSync.first)
+        let envelope = try await store.meetingSyncEnvelope(for: syncChange, sourceDeviceID: deviceID)
+        let syncData = try JSONEncoder().encode(envelope)
+        let syncText = String(decoding: syncData, as: UTF8.self)
+        XCTAssertFalse(syncText.contains(secretLibraryQuery))
+        XCTAssertFalse(syncText.contains(secretPaletteQuery))
+
+        let bundleContent = try await store.meetingBundleExportContent(for: meeting.id)
+        let bundleText = String(describing: bundleContent)
+        XCTAssertFalse(bundleText.contains(secretLibraryQuery))
+        XCTAssertFalse(bundleText.contains(secretPaletteQuery))
+
+        let diagnosticsUseCase = ExportSupportDiagnostics(store: store)
+        let diagnosticsData = try await diagnosticsUseCase.execute(ExportSupportDiagnosticsRequest(
+            environment: SupportDiagnosticsEnvironment(
+                appVersion: "1.0.0",
+                buildVersion: "1",
+                operatingSystem: "15.0",
+                models: []),
+            generatedAt: Date()))
+        let diagnosticsText = String(decoding: diagnosticsData, as: UTF8.self)
+        XCTAssertFalse(diagnosticsText.contains(secretLibraryQuery))
+        XCTAssertFalse(diagnosticsText.contains(secretPaletteQuery))
+
+        let spotlight = try await store.spotlightIndexSnapshot()
+        let spotlightText = String(describing: spotlight)
+        XCTAssertFalse(spotlightText.contains(secretLibraryQuery))
+        XCTAssertFalse(spotlightText.contains(secretPaletteQuery))
+    }
+}

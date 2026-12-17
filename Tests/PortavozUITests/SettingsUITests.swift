@@ -854,6 +854,54 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(waitForUITestCondition(timeout: 5) { download.isEnabled })
     }
 
+    @MainActor
+    func testDataPaneSearchHistoryToggleAndClear() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        XCTAssertTrue(app.waitForSeededLibraryToSettle(timeout: 30))
+
+        let search = app.textFields["library-search-field"]
+        XCTAssertTrue(search.waitForHittable(timeout: 5))
+        search.click()
+        typeText("presupuesto", in: app)
+        XCTAssertTrue(search.waitForValue("presupuesto", timeout: 5))
+        typeKey(.return, modifierFlags: [], in: app)
+
+        let clearSearch = app.buttons["library-search-clear"]
+        XCTAssertTrue(clearSearch.waitForHittable(timeout: 5))
+        clearSearch.click()
+        XCTAssertTrue(search.waitForValue("", timeout: 5))
+
+        typeKey(",", modifierFlags: .command, in: app)
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-search-history-toggle",
+            in: app)
+
+        let toggle = app.control(withIdentifier: "settings-search-history-toggle")
+        XCTAssertTrue(toggle.waitForHittable(timeout: 5))
+        XCTAssertTrue(Self.isOn(toggle))
+
+        let count = app.staticTexts["settings-search-history-count"]
+        XCTAssertTrue(count.waitForLabelContaining("1", timeout: 5))
+
+        let clear = app.buttons["settings-search-history-clear"]
+        XCTAssertTrue(clear.waitForEnabled(timeout: 5))
+
+        toggle.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { !Self.isOn(toggle) },
+            "toggling persistence off must persist cleanly")
+
+        clear.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { !clear.isEnabled },
+            "clearing search history disables the clear button")
+        attachScreenshot(of: app, named: "pr-settings-search-history")
+    }
+
     /// Settings lives in its own macOS window, so a category can exist while
     /// another app owns the foreground or its activation frame is still moving.
     @MainActor
