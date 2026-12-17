@@ -13,6 +13,7 @@ fail() {
 
 [ -f site/index.html ] || fail "site/index.html is missing"
 [ -f site/styles.css ] || fail "site/styles.css is missing"
+[ -f site/release.json ] || fail "site/release.json is missing"
 [ -f site/assets/portavoz-icon.svg ] || fail "site/assets/portavoz-icon.svg is missing"
 [ -f site/assets/og.png ] || fail "site/assets/og.png is missing (social/OG card)"
 for screenshot in today meeting-detail recording-live-translation insights; do
@@ -35,6 +36,9 @@ grep -q 'CHANGELOG.md' site/index.html || fail "site/index.html must link releas
 grep -q 'id="pricing"' site/index.html || fail "site/index.html must contain the pricing section"
 grep -q 'data-polar-checkout' site/index.html || fail "site/index.html must wire Polar checkout"
 grep -q '__POLAR_CHECKOUT_PRO__' site/index.html || fail "site/index.html must contain the __POLAR_CHECKOUT_PRO__ placeholder"
+grep -q 'data-release-dmg-size' site/index.html || fail "site/index.html must display the notarized DMG size"
+grep -qi 'BYOK' site/index.html || fail "site/index.html must describe optional BYOK"
+node scripts/sync_site_release.mjs --check >/dev/null || fail "site/index.html DMG size is out of sync with site/release.json"
 
 # The site wears the design system's Night values; its :root must not drift.
 ds_dark="$(sed -n '/^\[data-theme="dark"\]/,/^}/p' docs/design/ds/tokens/colors.css)"

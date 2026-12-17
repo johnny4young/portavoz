@@ -20,13 +20,15 @@ on:
     paths:
       - "site/**"
       - ".github/workflows/pages.yml"
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages-production
   cancel-in-progress: true
 
 jobs:
@@ -46,6 +48,16 @@ jobs:
 
       - name: Check site structure
         run: ./scripts/check-site.sh
+
+      # Refresh the displayed notarized DMG size from the latest published GitHub
+      # release when deploying, then re-verify site metadata consistency.
+      - name: Sync notarized DMG size from latest release
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/sync_site_release.mjs --from-github-release latest --repo "${GITHUB_REPOSITORY}"
+          ./scripts/check-site.sh
 
       # Fail closed before publishing if the Polar checkout link variable or its
       # HTML placeholder is missing; escape for safe HTML attribute substitution.
