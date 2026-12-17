@@ -43,13 +43,13 @@ struct MarkdownText: View {
         case .coauthorBullet(let bulletText):
             // Coauthoring (D28): distinguishes bullets born from the user's notes.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("▸").foregroundStyle(PVDesign.accent)
+                Text(verbatim: "▸").foregroundStyle(PVDesign.accent)
                 inlineText(bulletText)
                     .fontWeight(.medium)
             }
         case .bullet(let bulletText):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("•").foregroundStyle(.ink3)
+                Text(verbatim: "•").foregroundStyle(.ink3)
                 inlineText(bulletText)
             }
         case .blockquote(let quoteText):
