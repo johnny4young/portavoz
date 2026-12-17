@@ -133,12 +133,12 @@ jobs:
         run: scripts/run-swift-tests.sh --disable-default-traits --only-use-versions-from-resolved-file -Xswiftc -warnings-as-errors
 
       - name: Record successful source fingerprints
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'
         run: python3 scripts/ci_swift_source_stamps.py snapshot
 
       - name: Check Swift cache size
         id: swift_cache_size
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'
         run: scripts/check-swift-cache-size.sh
 
       - name: Save the clean Swift build state
