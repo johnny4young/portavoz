@@ -323,7 +323,7 @@ test('every run restores its graph then its toolchain and tests are unconditiona
     const identity = steps.find(step => step.includes('id: swift_cache_key'));
     assert.ok(identity.includes(`node scripts/ci_swift_cache_key.mjs --lane ${lane} --commit "$GITHUB_SHA"`));
     const restore = steps.find(step => step.includes('actions/cache/restore@'));
-    assert.equal(restore.includes('if:'), false);
+    assert.ok(restore.includes("if: runner.environment == 'github-hosted'\n"));
     assert.ok(restore.includes(
       'restore-keys: |\n            ${{ steps.swift_cache_key.outputs.graph_prefix }}\n' +
       '            ${{ steps.swift_cache_key.outputs.prefix }}\n',

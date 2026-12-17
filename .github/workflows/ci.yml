@@ -145,9 +145,9 @@ jobs:
     needs: scope
     if: ${{ !cancelled() && needs.scope.result != 'failure' }}
     runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
-    # A pull request never saves the cache, so its limit holds the slowest cold build plus a minute.
-    # Main and manual runs keep every test, so they keep 30.
-    timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || 17 }}
+    # A pull request on hosted macOS never saves the cache, so its limit holds the slowest cold build plus a minute.
+    # Main, manual runs, and local Tart runners (which build cold without remote cache) keep 30.
+    timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || 17 }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -162,10 +162,12 @@ jobs:
       - name: Identify compatible Swift build state
         id: swift_cache_key
         run: node scripts/ci_swift_cache_key.mjs --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-      # Every run restores the newest seed of its graph, then of its toolchain and
-      # flags: it reuses compilation, never test results. Nightly owns the clean build.
+      # Every hosted run restores the newest seed of its graph, then of its toolchain and
+      # flags: it reuses compilation, never test results. Self-hosted runners skip remote
+      # .build transfers so they never stall on residential bandwidth or SAS expiry.
       - name: Restore compatible Swift build state
         id: swift_cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
@@ -195,11 +197,11 @@ jobs:
       # Bound storage and save only after the complete suite succeeds; do not
       # increase the repository's paid cache allowance.
       - name: Record successful source fingerprints
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
         run: python3 scripts/ci_swift_source_stamps.py snapshot
       - name: Check Swift cache size
         id: swift_cache_size
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
         run: scripts/check-swift-cache-size.sh
       - name: Save successful Swift build state
         if: steps.swift_cache_size.outputs.save == 'true'
@@ -239,6 +241,7 @@ jobs:
           echo "bucket=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - name: Restore compatible Swift build state
         id: swift_cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/ios-portability
@@ -258,11 +261,11 @@ jobs:
       - name: Compile transport-neutral iOS 26 surface
         run: scripts/check-ios-portability.sh
       - name: Record successful source fingerprints
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
         run: python3 scripts/ci_swift_source_stamps.py snapshot --receipt .build/ios-portability/ci-source-stamps.json
       - name: Check Swift cache size
         id: swift_cache_size
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'
         run: scripts/check-swift-cache-size.sh .build/ios-portability 2097152
       - name: Save successful Swift build state
         if: steps.swift_cache_size.outputs.save == 'true'
@@ -333,9 +336,9 @@ jobs:
        (needs.scope.outputs.interruption_controls == 'false' &&
         needs.interruption.result == 'skipped'))
     runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
-    # UI_JOB_CEILING_MINUTES: the slowest build plus the canaries; the fit fails by name past it.
+    # UI_JOB_CEILING_MINUTES: the slowest hosted build plus the canaries; local Tart runners build cold and keep 30.
     # Only a manual full_ui run holds the complete catalog.
-    timeout-minutes: ${{ inputs.full_ui && 90 || 14 }}
+    timeout-minutes: ${{ inputs.full_ui && 90 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || 14 }}
     outputs:
       attempt: ${{ github.run_attempt }}
       cut: ${{ steps.fit.outputs.cut }}
@@ -374,9 +377,10 @@ jobs:
         id: swift_cache_key
         run: node scripts/ci_swift_cache_key.mjs --lane build-and-test --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
-      # The seed main saves for build-and-test; this lane reads it and never saves.
+      # The seed main saves for build-and-test; hosted lanes read it and never save.
       - name: Restore compatible Swift build state
         id: swift_cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
@@ -403,7 +407,7 @@ jobs:
         env:
           TESTS: ${{ needs.scope.outputs.tests }}
           RANKED: ${{ needs.scope.outputs.ranked }}
-          CEILING: ${{ inputs.full_ui && 90 || 14 }}
+          CEILING: ${{ inputs.full_ui && 90 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || 14 }}
         run: |
           node scripts/ui_test_fit.mjs --tests "$TESTS" --ranked "$RANKED" --ceiling-minutes "$CEILING" \
             --elapsed "$(($(date +%s) - UI_JOB_STARTED))" > "$RUNNER_TEMP/ui-fit.txt"
