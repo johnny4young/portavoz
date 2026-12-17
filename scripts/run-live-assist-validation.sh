@@ -70,7 +70,7 @@ SIGN_ID="${PORTAVOZ_SIGN_IDENTITY:-}"
 cd "$ROOT"
 FIXTURE="$ROOT/Fixtures/LiveAssistValidation/public-bilingual-v1.json"
 BUDGET="$ROOT/docs/evidence/live-assist-validation-budget.json"
-python3 scripts/live_assist_validation.py verify-public \
+node scripts/live_assist_validation.mjs verify-public \
     --fixture "$FIXTURE" \
     --budget "$BUDGET"
 
@@ -152,7 +152,7 @@ if [[ "$REQUIRE_TARGETS" -eq 1 ]]; then
     SCORE_ARGUMENTS+=(--require-targets)
 fi
 set +e
-python3 scripts/live_assist_validation.py "${SCORE_ARGUMENTS[@]}"
+node scripts/live_assist_validation.mjs "${SCORE_ARGUMENTS[@]}"
 SCORE_STATUS=$?
 set -e
 [[ "$SCORE_STATUS" -le 1 ]] || fail "the scorecard contract rejected the observations"

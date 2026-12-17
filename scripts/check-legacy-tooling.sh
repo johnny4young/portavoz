@@ -157,7 +157,6 @@ python3 -m unittest Tests.Tooling.test_site_interactions
 python3 -m unittest Tests.Tooling.test_dev_install
 python3 -m unittest Tests.Tooling.test_candidate_automation
 python3 -m unittest Tests.Tooling.test_perf_binary
-python3 -m unittest Tests.Tooling.test_perf_host_readiness
 python3 -m unittest Tests.Tooling.test_apuntador_leak_baseline
 python3 -m unittest Tests.Tooling.test_verify_cloudkit_capabilities
 python3 -m unittest Tests.Tooling.test_ci_workflow
@@ -169,12 +168,7 @@ python3 -m unittest Tests.Tooling.test_release_symbols
 python3 -m unittest Tests.Tooling.test_ui_bundle_metadata
 python3 -m unittest Tests.Tooling.test_ui_copy_policy
 python3 -m unittest Tests.Tooling.test_resource_baseline
-python3 -m unittest Tests.Tooling.test_resource_host_observation
-python3 -m unittest Tests.Tooling.test_live_assist_validation
 python3 -m unittest Tests.Tooling.test_run_swift_tests
-python3 scripts/live_assist_validation.py verify-public \
-  --fixture Fixtures/LiveAssistValidation/public-bilingual-v1.json \
-  --budget docs/evidence/live-assist-validation-budget.json
 python3 -m unittest Tests.Tooling.test_first_install_site
 python3 -m unittest Tests.Tooling.test_run_ui_tests
 COMMANDS

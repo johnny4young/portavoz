@@ -35,7 +35,7 @@ swift build -c release --product portavoz-cli
     --source-commit "$COMMIT" \
     --output "$TEMP_OUTPUT"
 
-python3 scripts/long_capture_evidence.py \
+node scripts/long_capture_evidence.mjs \
     --report "$TEMP_OUTPUT" \
     --commit "$COMMIT"
 if [[ "$(git rev-parse HEAD)" != "$COMMIT" ]] \

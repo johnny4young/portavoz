@@ -189,9 +189,9 @@ test-apuntador-validation:
 ## Validate LIVE-0 fixture/scorer policy plus the app-target production-policy
 ## runner without loading an installed model or touching a meeting library.
 test-live-assist-validation:
-	python3 -m unittest Tests.Tooling.test_live_assist_validation
+	node --test scripts/live_assist_validation.test.mjs
 	node --test scripts/live_question_training.test.mjs
-	python3 scripts/live_assist_validation.py verify-public \
+	node scripts/live_assist_validation.mjs verify-public \
 		--fixture Fixtures/LiveAssistValidation/public-bilingual-v1.json \
 		--budget docs/evidence/live-assist-validation-budget.json
 	$(XCODE) swift test --filter LiveAssistValidationRunnerTests

@@ -6174,7 +6174,7 @@ cancellation/relaunch faults. A checksum-bound budget separates completed
 measurement from serving admission and gates question precision/recall, false
 prompts per hour, explicit abstention, exact deterministic policy results,
 zero late publication, first/steady latency, footprint growth, and thermal
-state. `scripts/live_assist_validation.py` accepts only complete content-free
+state. `scripts/live_assist_validation.mjs` accepts only complete content-free
 observations with one sample per declared iteration and publishes its scorecard
 without replacing an existing file. Controlled-local authority additionally
 requires a clean source, stable AC power, nominal thermal state, and Low Power

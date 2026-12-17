@@ -1089,7 +1089,7 @@ extension ArchitectureDependencyTests {
         let runner = try Self.contents(
             of: "scripts/run-long-capture-baseline.sh")
         let validator = try Self.contents(
-            of: "scripts/long_capture_evidence.py")
+            of: "scripts/long_capture_evidence.mjs")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
         XCTAssertTrue(writer.contains(
