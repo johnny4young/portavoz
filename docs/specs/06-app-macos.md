@@ -1785,7 +1785,7 @@ lifecycle without claiming microphone/system TCC, device-route, or acoustic
 behavior.
 
 The tracked `docs/evidence/resource-baseline-matrix.json` contract and
-`scripts/resource_baseline.py` sit outside the executable. They require three
+`scripts/resource_baseline.mjs` sit outside the executable. They require three
 stable Release runs for every combination of 8 GB, 16 GB, and reference-memory
 profiles with idle, recording, Stop, Refine, summary, Ask, indexing,
 recording-plus-indexing, and recording-plus-batch scenarios. Receipts accept

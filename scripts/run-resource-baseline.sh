@@ -609,7 +609,7 @@ for ((run = 1; run <= RUNS; run++)); do
     sample_arguments+=(--sample "indexing=$indexing_sample")
 done
 
-python3 scripts/resource_baseline.py assemble \
+node scripts/resource_baseline.mjs assemble \
     --version "$VERSION" \
     --build "$BUILD" \
     --commit "$COMMIT" \

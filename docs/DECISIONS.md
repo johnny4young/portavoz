@@ -25070,3 +25070,35 @@ observation, live-assist validation, and long-capture verification while
 preserving identical fail-closed schemas, duplicate-key rejection, 512 MiB
 SHA-256 throughput calibration, atomic no-overwrite JSON publication, and
 deterministic test coverage on the pinned Node.js LTS runtime.
+
+## D720 — Migrate resource baseline, Apuntador leak baseline, and candidate automation harnesses to Node.js (Dec 2026)
+
+**Context:** continuing the Python-to-Node.js tooling migration (D695–D719),
+the final three executable Python harnesses in `scripts/` — the Release
+resource baseline assembler/evaluator (`scripts/resource_baseline.py`), the
+real-app Apuntador memory-leak baseline observer/assembler
+(`scripts/apuntador_leak_baseline.py`), and the candidate qualification
+orchestrator (`scripts/candidate_automation.py`) — plus four temporary
+import-only Python shims (`scripts/release_reliability.py`,
+`scripts/perf_host_readiness.py`, `scripts/live_assist_validation.py`, and
+`scripts/long_capture_evidence.py`) remained on Python.
+
+**Decision:** migrate all three harnesses and their unit suites to
+zero-dependency Node.js ESM (`scripts/resource_baseline.{mjs,test.mjs}`,
+`scripts/apuntador_leak_baseline.{mjs,test.mjs}`, and
+`scripts/candidate_automation.{mjs,test.mjs}`). Retire all seven Python
+harnesses/shims in `scripts/` and the three replaced Python test suites in
+`Tests/Tooling/`, leaving `scripts/ci_swift_source_stamps.py` as the sole
+remaining helper in `scripts/`. Switch `scripts/run-resource-baseline.sh`,
+`scripts/run-apuntador-leak-baseline.sh`, `Makefile`,
+`scripts/ui_test_scope.{mjs,test.mjs}`, and the two `ArchitectureDependencyTests`
+files to the Node.js owners. Wire all three new Node test suites into
+`scripts/check-repository-hygiene.sh` and `scripts/ci_time_workflow.test.mjs`,
+and retire the three replaced Python invocations from
+`scripts/check-legacy-tooling.sh` (20 → 17).
+
+**Rationale:** removes ~10,000 lines of Python harness and test code from
+release qualification, resource evaluation, and leak verification while
+preserving identical fail-closed schemas, duplicate-key rejection, native RIFF/
+WAVE fixture joining, atomic owner-only publication, and deterministic test
+coverage on the pinned Node.js LTS runtime.

@@ -155,9 +155,7 @@ python3 -m unittest Tests.Tooling.test_make_release
 python3 -m unittest Tests.Tooling.test_deployment_floor
 python3 -m unittest Tests.Tooling.test_site_interactions
 python3 -m unittest Tests.Tooling.test_dev_install
-python3 -m unittest Tests.Tooling.test_candidate_automation
 python3 -m unittest Tests.Tooling.test_perf_binary
-python3 -m unittest Tests.Tooling.test_apuntador_leak_baseline
 python3 -m unittest Tests.Tooling.test_verify_cloudkit_capabilities
 python3 -m unittest Tests.Tooling.test_ci_workflow
 python3 -m unittest Tests.Tooling.test_ci_swift_source_stamps
@@ -167,7 +165,6 @@ python3 -m unittest Tests.Tooling.test_app_payload_permissions
 python3 -m unittest Tests.Tooling.test_release_symbols
 python3 -m unittest Tests.Tooling.test_ui_bundle_metadata
 python3 -m unittest Tests.Tooling.test_ui_copy_policy
-python3 -m unittest Tests.Tooling.test_resource_baseline
 python3 -m unittest Tests.Tooling.test_run_swift_tests
 python3 -m unittest Tests.Tooling.test_first_install_site
 python3 -m unittest Tests.Tooling.test_run_ui_tests

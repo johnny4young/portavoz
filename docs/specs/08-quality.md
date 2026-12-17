@@ -3736,7 +3736,7 @@ measured iteration count after the one explicitly observed preparation.
 
 **Candidate automation owner (D392–D401).**
 `docs/evidence/candidate-automation.json` is the finite executable contract for
-the eight candidate proofs. `scripts/candidate_automation.py` runs every gate
+the eight candidate proofs. `scripts/candidate_automation.mjs` runs every gate
 sequentially on one completely clean full commit and rechecks the source before
 and after each command. Candidate schema 5 compiles one exact Release CLI,
 binds every performance harness to its SHA-256, and requires three consecutive
@@ -4734,7 +4734,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   to the requested successful output and is not candidate qualification;
   failure and interruption exit statuses remain unchanged.
 
-- `scripts/resource_baseline.py assemble/evaluate`: assembles exact native
+- `scripts/resource_baseline.mjs assemble/evaluate`: assembles exact native
   fragments into one schema-4 host receipt whose required recording-input
   provenance is `public-synthetic-dual-channel-v2` at 16 kHz with 1,600-frame
   chunks and whose required runtime preparation is
