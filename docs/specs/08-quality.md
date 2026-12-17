@@ -3656,7 +3656,7 @@ temporary-store Ask adapters and synthetic recording runtime, so routine
 qualification needs no private meeting, external Web source, microphone,
 installed model, account, or network.
 
-`scripts/assistive_technology_qualification.py` requires a clean exact commit,
+`scripts/assistive_technology_qualification.mjs` requires a clean exact commit,
 the exact-byte complete candidate-automation receipt, and the matching
 Developer-ID-signed `Portavoz Dev` bundle before it writes a run manifest. The
 stable app path is forbidden. The manifest binds version/build/commit,
@@ -3672,7 +3672,12 @@ because the owner uses no undocumented active-state mechanism. Each fixed
 observation requires a separately typed checkpoint/outcome acknowledgment and
 extends one immutable SHA-256 chain. A fail remains in the chain, gracefully
 terminates only the identity-checked owned app, removes its disposable runtime
-only after confirmed exit, and blocks the cell. A cleanup timeout retains
+only after confirmed exit, and blocks the cell. Process identity is the
+kernel's main text mapping reported by `lsof` (never the spoofable argv[0])
+plus the `ps` start time; a failed lookup refuses to signal. SIGINT or SIGTERM
+stops the current wait, runs the same launch cleanup, releases the operation
+lock, and exits 130 or 143. Harness documents must be strict UTF-8 JSON with
+safe integers only. A cleanup timeout retains
 scratch state and fails explicitly. The next attempt must initialize a new run;
 the tool has no receipt-edit, delete, arbitrary-proof, or retry-to-green
 command. Starting a later locale also validates the complete immutable
@@ -3687,14 +3692,15 @@ symlinks, special or extra entries, broken chains, candidate drift, and copied
 sessions fail. Publication uses an owner-only new directory, atomic no-clobber
 files, and an authority-digest-bound generic receipt. Release evaluation now
 requires that receipt beside the unchanged
-`assistive-technology-authority`. Twenty-four tooling cases cover the fixed
+`assistive-technology-authority`. Thirty-nine tooling cases cover the fixed
 matrix and selector existence, weakened or duplicated contracts, candidate
 receipt/app/signature identity, path and publication permissions, environment
 sanitization, activation authority, host scoping, global launch serialization,
 failed-launch cleanup, strict English-before-Spanish admission, ordered
 content-free chains, immutable observation failure cleanup, fail-closed
 status/completion digests,
-complete finalization, host separation, exact inventory, and process reuse.
+complete finalization, host separation, exact inventory, process reuse,
+spoofed argv[0], spawn failure, signal cleanup, and strict JSON numbers.
 
 The mandatory D405 XCUITest is a minimum-safe deterministic accessibility
 canary, not physical assistive evidence. The full bilingual suite remains the

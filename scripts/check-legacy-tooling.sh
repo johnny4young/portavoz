@@ -160,7 +160,6 @@ python3 -m unittest Tests.Tooling.test_perf_binary
 python3 -m unittest Tests.Tooling.test_perf_host_readiness
 python3 -m unittest Tests.Tooling.test_apuntador_leak_baseline
 python3 -m unittest Tests.Tooling.test_verify_cloudkit_capabilities
-python3 -m unittest Tests.Tooling.test_assistive_technology_qualification
 python3 -m unittest Tests.Tooling.test_ci_workflow
 python3 -m unittest Tests.Tooling.test_ci_swift_source_stamps
 python3 -m unittest Tests.Tooling.test_ios_portability

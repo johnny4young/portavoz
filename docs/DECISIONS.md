@@ -25004,3 +25004,37 @@ endpoint afterwards stays unbound until it is saved again.
 
 **Consequences:** existing BYOK users keep working on the endpoint they had at
 upgrade. Moving a key to another provider means saving it again there.
+
+## D718 — Migrate assistive-technology qualification harness to Node.js (Dec 2026)
+
+**Context:** continuing the Python-to-Node.js tooling migration (D695–D716),
+the physical VoiceOver and Voice Control qualification harness
+(`scripts/assistive_technology_qualification.py`) and its unit suite
+(`Tests/Tooling/test_assistive_technology_qualification.py`) remained on
+Python, invoked by seven `Makefile` targets and validated by
+`ArchitectureDependencyTests+TestingAndDistribution.swift`.
+
+**Decision:** migrate the harness and its test suite to zero-dependency
+Node.js ESM (`scripts/assistive_technology_qualification.mjs` and
+`scripts/assistive_technology_qualification.test.mjs`) and retire both
+Python files. Preserve every fail-closed contract invariant: clean exact Git
+checkout, Developer ID Dev-bundle seal verification with XML/binary
+`Info.plist` parsing, `NSWorkspace.isVoiceOverEnabled` probe for VoiceOver
+and human-observed confirmation for Voice Control, global `start-locale`
+reservation lock, disposable public-seed launch with scrubbed environment,
+immutable digest-chained observations, identity-checked graceful termination
+(executable path from the kernel's first `lsof -d txt` mapping, replacing
+Python's `proc_pidpath`, plus the `/bin/ps` start time; failed lookups refuse
+to signal), SIGINT/SIGTERM cleanup matching Python's `KeyboardInterrupt` path
+(exit 130/143), strict UTF-8 integer-only harness JSON, no-clobber hard-link JSON
+writes (`linkSync`), and atomic authority/qualification publication without
+mutating parent permissions. Switch the seven `Makefile` targets and
+`ArchitectureDependencyTests+TestingAndDistribution.swift` to the Node.js
+owner, wire `scripts/assistive_technology_qualification.test.mjs` into
+`scripts/check-repository-hygiene.sh`, and retire
+`Tests.Tooling.test_assistive_technology_qualification` from
+`scripts/check-legacy-tooling.sh` (25 → 24).
+
+**Rationale:** removes ~3,850 lines of Python while keeping identical CLI
+contracts, fail-closed guarantees, and deterministic macOS/Linux test coverage
+on the pinned Node.js LTS runtime.

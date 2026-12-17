@@ -1614,7 +1614,7 @@ extension ArchitectureDependencyTests {
         let checkpoints = try XCTUnwrap(
             contract["checkpoints"] as? [[String: Any]])
         let owner = try Self.contents(
-            of: "scripts/assistive_technology_qualification.py")
+            of: "scripts/assistive_technology_qualification.mjs")
         let evaluator = try Self.contents(
             of: "scripts/release_reliability.mjs")
         let hygiene = try Self.contents(
@@ -1642,11 +1642,11 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(owner.contains("CodeResources"))
         XCTAssertTrue(owner.contains("Developer ID Application:"))
         XCTAssertTrue(owner.contains("NSWorkspace.sharedWorkspace.isVoiceOverEnabled"))
-        XCTAssertTrue(owner.contains(#""authority": "human-observed""#))
+        XCTAssertTrue(owner.contains("authority: 'human-observed'"))
         XCTAssertTrue(owner.contains(
-            #"exclusive_reservation(evidence_root, "start-locale")"#))
-        XCTAssertTrue(owner.contains("os.link(temporary_path, path"))
-        XCTAssertTrue(owner.contains("terminate_owned_process("))
+            "exclusiveReservation(evidenceRoot, 'start-locale'"))
+        XCTAssertTrue(owner.contains("linkSync(temporaryPath, filePath)"))
+        XCTAssertTrue(owner.contains("terminateOwnedProcess("))
         XCTAssertTrue(owner.contains(
             "failed candidate launch did not exit after graceful cleanup"))
         XCTAssertTrue(owner.contains(
@@ -1654,14 +1654,14 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(owner.lowercased().contains("sequoia"))
         XCTAssertTrue(owner.contains(
             "cryptographically attest physical hardware."))
-        XCTAssertTrue(owner.contains("canonical_document_sha256(authority)"))
-        XCTAssertFalse(owner.contains("os.chmod(output.parent"))
+        XCTAssertTrue(owner.contains("canonicalDocumentSha256(authority)"))
+        XCTAssertFalse(owner.contains("chmodSync(outputParent"))
         XCTAssertFalse(owner.contains("proof-state"))
 
         XCTAssertTrue(evaluator.contains(
             #"authorityKind: 'assistive-technology-authority'"#))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_assistive_technology_qualification"))
+            "scripts/assistive_technology_qualification.test.mjs"))
         for target in [
             "test-assistive-technology-qualification:",
             "assistive-qualification-init:",
