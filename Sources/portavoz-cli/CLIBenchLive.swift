@@ -88,9 +88,16 @@ enum BenchLiveCommand {
             case .parakeet:
                 break
             case .speech:
+                #if canImport(Speech)
+                guard #available(macOS 26.0, *) else {
+                    return CLIDiagnostics.unavailable("error: --engine speech requires macOS 26")
+                }
                 guard SpeechAnalyzerEngine.isAvailable else {
                     return CLIDiagnostics.unavailable("error: SpeechTranscriber is not available on this device")
                 }
+                #else
+                return CLIDiagnostics.unavailable("error: --engine speech requires macOS 26")
+                #endif
             case .nemotronLatin1120:
                 _ = try NemotronLatin1120Engine.validate(hints: hints)
             }
@@ -111,6 +118,10 @@ enum BenchLiveCommand {
                     transcribe: { engine.transcribe($0, hints: hints) },
                     log: { print($0) })
             case .speech:
+                #if canImport(Speech)
+                guard #available(macOS 26.0, *) else {
+                    return CLIDiagnostics.unavailable("error: --engine speech requires macOS 26")
+                }
                 let locale = try await SpeechAnalyzerEngine.ensureAssets(
                     language: language) { print($0) }
                 print("locale: \(locale.identifier)")
@@ -120,6 +131,9 @@ enum BenchLiveCommand {
                         SpeechAnalyzerEngine().transcribe($0, hints: hints, locale: locale)
                     },
                     log: { print($0) })
+                #else
+                return CLIDiagnostics.unavailable("error: --engine speech requires macOS 26")
+                #endif
             case .nemotronLatin1120:
                 let store = CLISupport.modelStore(fromModelsDir: modelsDir)
                 let engine = try await CLISupport.loadNemotronResearchEngine(

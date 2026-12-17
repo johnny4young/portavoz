@@ -366,8 +366,8 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
    app exactly as Homebrew will consume it.
 4. Generates the **EdDSA-signed `appcast.xml`** (`generate_appcast --account portavoz`), then fails closed unless one regular XML item has the exact version,
    build, GitHub DMG URL, DMG byte length, a valid-base64 64-byte EdDSA
-   signature, and `sparkle:minimumSystemVersion` 26.0, so Sparkle never offers
-   the update to a Mac that cannot open it (D585). The item must also embed that
+   signature, and `sparkle:minimumSystemVersion` 15.0, so Sparkle never offers
+   the update to a Mac that cannot open it (D720). The item must also embed that
    changelog section, rendered by `scripts/release_notes.mjs`, as its description.
 5. Renders the Homebrew **cask** with the real version + sha256.
 

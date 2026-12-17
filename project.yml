@@ -11,7 +11,7 @@ name: Portavoz
 options:
   bundleIdPrefix: app.portavoz
   deploymentTarget:
-    macOS: "26.0"
+    macOS: "15.0"
   createIntermediateGroups: true
   groupSortPosition: top
   developmentLanguage: en
@@ -41,13 +41,13 @@ packages:
     from: 2.0.0
   secreteo:
     url: https://github.com/johnny4young/secreteo.git
-    revision: 9f1015452ae92eeb023793c37d95d60ae7a33ef6
+    revision: 42dfa42dd414f9ca0cdbf694c1a48505562dc456
 
 targets:
   Portavoz:
     type: application
     platform: macOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "15.0"
     sources:
       - path: Sources/portavoz-app
       - path: Resources/Localization/Portavoz/Localizable.xcstrings
@@ -116,7 +116,7 @@ targets:
   PortavozUITests:
     type: bundle.ui-testing
     platform: macOS
-    deploymentTarget: "26.0"
+    deploymentTarget: "15.0"
     settings:
       base:
         # A UI-test bundle isn't MainActor-isolated like the app.

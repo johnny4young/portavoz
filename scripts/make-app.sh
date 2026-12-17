@@ -221,7 +221,7 @@ cp -R Resources/Fonts/Fraunces "$APP/Contents/Resources/"
 xcrun actool assets/Assets.xcassets assets/AppIcon.icon \
   --compile "$APP/Contents/Resources" --app-icon AppIcon \
   --output-partial-info-plist "$ICON_PLIST" \
-  --platform macosx --minimum-deployment-target 26.0 \
+  --platform macosx --minimum-deployment-target 15.0 \
   --output-format human-readable-text > /dev/null
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
@@ -267,7 +267,7 @@ cat > "$APP/Contents/Info.plist" << 'PLIST'
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
-    <string>26.0</string>
+    <string>15.0</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key>

@@ -5,7 +5,7 @@ let package = Package(
     name: "Portavoz",
     defaultLocalization: "en",
     platforms: [
-        .macOS(.v26),
+        .macOS(.v15),
         .iOS(.v26),
     ],
     products: [
@@ -45,7 +45,7 @@ let package = Package(
         // Dictation ownership (MIT), shared with Secreteo: 2.0 only releases a claim 1.x left behind.
         .package(
             url: "https://github.com/johnny4young/secreteo.git",
-            revision: "9f1015452ae92eeb023793c37d95d60ae7a33ef6"),
+            revision: "42dfa42dd414f9ca0cdbf694c1a48505562dc456"),
         // The on-disk model store shared with Secreteo (MIT).
         .package(url: "https://github.com/johnny4young/local-model-store.git", exact: "0.1.3"),
         // SQLite toolkit (MIT) — D4: GRDB + FTS5, never SwiftData.

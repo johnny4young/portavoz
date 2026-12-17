@@ -156,15 +156,11 @@ private extension CommitmentRadarView {
     var showsDueBoard: Bool { state.mode == .review && !state.dueBoard.isEmpty }
 
     @ToolbarContentBuilder var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
+        PVLeadingTrailingToolbar {
             ToolbarTitle("Radar")
-        }
-        .sharedBackgroundVisibility(.hidden)
-        ToolbarSpacer(.flexible)
-        ToolbarItem(placement: .automatic) {
+        } trailing: {
             modePicker
         }
-        .sharedBackgroundVisibility(.hidden)
     }
 
     var modePicker: some View {

@@ -1,5 +1,5 @@
 {
-  "originHash" : "48dceebc2636cafc1d608e058343d85e43430063c27a7a63107c5e749c756738",
+  "originHash" : "ac33b3a7cee72a364c0cb62e13fef07d9428ed7e7410221b9d97ea8f8697ce4f",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -60,7 +60,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/johnny4young/secreteo.git",
       "state" : {
-        "revision" : "9f1015452ae92eeb023793c37d95d60ae7a33ef6"
+        "revision" : "42dfa42dd414f9ca0cdbf694c1a48505562dc456"
       }
     },
     {

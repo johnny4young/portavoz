@@ -171,10 +171,15 @@ extension BenchMode {
     private static func makeAskBenchmark(
         services: AppServices
     ) async throws -> AskResourceBenchmark {
-        guard FoundationModelSummaryProvider.unavailabilityReason() == nil
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *),
+              FoundationModelSummaryProvider.unavailabilityReason() == nil
         else {
             throw BenchAskResourceError.assetsNotReady
         }
+        #else
+        throw BenchAskResourceError.assetsNotReady
+        #endif
         guard await services.semanticEmbeddingRuntime.hasAvailableAssets else {
             throw BenchAskResourceError.assetsNotReady
         }

@@ -58,6 +58,11 @@ final class AppleSpeechPreparationModelTests: XCTestCase {
         XCTAssertFalse(model.isPreparingAnotherLanguage("es"))
     }
 
+    func testSimulatedSequoiaReportsAppleSpeechUnavailableOnOS() async {
+        XCTAssertFalse(AppleSpeechChoiceControls.isOSAvailable(
+            arguments: ["portavoz-app", FoundationModelsCapability.simulatedSequoiaArgument]))
+    }
+
     func testCancelledInspectionKeepsThePreviousReceipt() async {
         let client = CancellableInspectionClient()
         let model = AppleSpeechPreparationModel(client: client)

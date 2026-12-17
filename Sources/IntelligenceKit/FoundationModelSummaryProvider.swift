@@ -16,6 +16,17 @@ public enum IntelligenceError: Error, LocalizedError {
     }
 }
 
+/// Unavailability reason strings shared across availability boundaries.
+public enum FoundationModelsAvailabilityReasons {
+    /// UI tests simulate a Mac without Apple Intelligence on any host.
+    public static let simulatedUnavailabilityArgument = "-simulate-no-apple-intelligence"
+    public static let deviceNotEligibleReason = "this device does not support Apple Intelligence"
+    public static let appleIntelligenceDisabledReason =
+        "Apple Intelligence is turned off (System Settings → Apple Intelligence & Siri)"
+    public static let modelNotReadyReason =
+        "the on-device model is still downloading; try again in a few minutes"
+}
+
 #if canImport(FoundationModels)
 import FoundationModels
 
@@ -26,18 +37,21 @@ import FoundationModels
 /// meetings are summarized incrementally: transcript chunks → dense notes
 /// (map), notes → structured summary via guided generation (reduce);
 /// note layers collapse recursively until they fit one window.
+@available(macOS 26.0, iOS 26.0, *)
 public struct FoundationModelSummaryProvider: SummaryProvider {
     /// Identity for `SummaryFingerprint` (the OS model has no queryable
     /// version; macOS updates that change it are rare enough to accept).
     public static let providerID = "foundation-models"
 
     /// UI tests simulate a Mac without Apple Intelligence on any host.
-    public static let simulatedUnavailabilityArgument = "-simulate-no-apple-intelligence"
-    public static let deviceNotEligibleReason = "this device does not support Apple Intelligence"
+    public static let simulatedUnavailabilityArgument =
+        FoundationModelsAvailabilityReasons.simulatedUnavailabilityArgument
+    public static let deviceNotEligibleReason =
+        FoundationModelsAvailabilityReasons.deviceNotEligibleReason
     public static let appleIntelligenceDisabledReason =
-        "Apple Intelligence is turned off (System Settings → Apple Intelligence & Siri)"
+        FoundationModelsAvailabilityReasons.appleIntelligenceDisabledReason
     public static let modelNotReadyReason =
-        "the on-device model is still downloading; try again in a few minutes"
+        FoundationModelsAvailabilityReasons.modelNotReadyReason
 
     public init() {}
 
@@ -469,6 +483,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
     }
 }
 
+@available(macOS 26.0, iOS 26.0, *)
 private extension FoundationModelSummaryProvider {
     /// Runs the final guided-generation pass with bounded context-overflow
     /// retries on fresh sessions. Cancellation and other errors propagate as-is.
@@ -547,6 +562,7 @@ private extension FoundationModelSummaryProvider {
 
 // MARK: - Guided generation shapes
 
+@available(macOS 26.0, iOS 26.0, *)
 @Generable(description: "One translated summary section")
 struct TranslatedSection {
     @Guide(description: "The section heading, translated")
@@ -558,6 +574,7 @@ struct TranslatedSection {
     var bullets: [String]
 }
 
+@available(macOS 26.0, iOS 26.0, *)
 @Generable(description: "A list of action items translated into another language")
 struct TranslatedItems {
     @Guide(
@@ -567,6 +584,7 @@ struct TranslatedItems {
     var items: [String]
 }
 
+@available(macOS 26.0, iOS 26.0, *)
 @Generable(description: "A structured, faithful meeting summary")
 struct GeneratedSummary {
     @Guide(description: "One-paragraph overview of what the meeting was about and its outcome")
@@ -595,6 +613,7 @@ struct GeneratedSummary {
     var actionItems: [GeneratedActionItem]
 }
 
+@available(macOS 26.0, iOS 26.0, *)
 @Generable(description: "One summary section")
 struct GeneratedSection {
     @Guide(description: "The section heading, exactly as instructed")
@@ -609,6 +628,7 @@ struct GeneratedSection {
     var bulletEvidence: [[String]]
 }
 
+@available(macOS 26.0, iOS 26.0, *)
 @Generable(description: "A single action item")
 struct GeneratedActionItem {
     @Guide(description: "What was committed to")
@@ -624,6 +644,7 @@ struct GeneratedActionItem {
     var evidence: [String]
 }
 
+@available(macOS 26.0, iOS 26.0, *)
 extension GeneratedSummary {
     var structured: StructuredSummary {
         StructuredSummary(

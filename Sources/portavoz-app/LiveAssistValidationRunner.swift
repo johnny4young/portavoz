@@ -241,6 +241,8 @@ enum LiveAssistValidationRunner {
         guard QuestionHeuristic.looksLikeQuestion(event.text) || directed
         else { return "ignore" }
 
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else { return "abstain" }
         do {
             let detected = try await FoundationModelLiveQuestionDetector().detect(
                 candidate: event.text,
@@ -260,6 +262,9 @@ enum LiveAssistValidationRunner {
         } catch {
             return "abstain"
         }
+        #else
+        return "abstain"
+        #endif
     }
 
     private static func measureScenarios<Input, Output>(

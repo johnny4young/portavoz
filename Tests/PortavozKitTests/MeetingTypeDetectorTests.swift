@@ -113,6 +113,9 @@ final class MeetingTypeDetectorIntegrationTests: XCTestCase {
     }
 
     func testClassifiesThreeTypesAndLeavesGeneralAlone() async throws {
+        guard #available(macOS 26.0, *) else {
+            throw XCTSkip("MeetingTypeDetector.detect requires macOS 26+")
+        }
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment["PORTAVOZ_MODEL_TESTS"] == "1",
             "set PORTAVOZ_MODEL_TESTS=1 to run")

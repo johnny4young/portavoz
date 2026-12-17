@@ -468,20 +468,30 @@ public struct OnDeviceAskMeetingIntelligence:
 
     public func expand(_ question: String) async throws -> [String] {
         try Task.checkCancellation()
-        guard FoundationModelSummaryProvider.unavailabilityReason() == nil
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, iOS 26.0, *),
+              FoundationModelSummaryProvider.unavailabilityReason() == nil
         else { return [question] }
         return try await RAGAnswerer().expandQuery(question)
+        #else
+        return [question]
+        #endif
     }
 
     public func answer(
         question: String,
         citations: [AskCitation]
     ) async throws -> String? {
-        guard FoundationModelSummaryProvider.unavailabilityReason() == nil
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, iOS 26.0, *),
+              FoundationModelSummaryProvider.unavailabilityReason() == nil
         else { return nil }
         return try await RAGAnswerer().answer(
             question: question,
             passages: citations.map(Self.ragPassage))
+        #else
+        return nil
+        #endif
     }
 
     public func answer(
@@ -489,7 +499,9 @@ public struct OnDeviceAskMeetingIntelligence:
         citations: [AskCitation],
         onAnswer: @escaping AskAnswerReceiver
     ) async throws -> String? {
-        guard FoundationModelSummaryProvider.unavailabilityReason() == nil
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, iOS 26.0, *),
+              FoundationModelSummaryProvider.unavailabilityReason() == nil
         else { return nil }
         return try await RAGAnswerer().streamAnswer(
             question: question,
@@ -497,13 +509,18 @@ public struct OnDeviceAskMeetingIntelligence:
             onSnapshot: { text in
                 await onAnswer(AskAnswerUpdate(text: text))
             })
+        #else
+        return nil
+        #endif
     }
 
     public func answer(
         question: String,
         evidence: AskSynthesisInput
     ) async throws -> String? {
-        guard FoundationModelSummaryProvider.unavailabilityReason() == nil,
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, iOS 26.0, *),
+              FoundationModelSummaryProvider.unavailabilityReason() == nil,
               evidence.isFactAwareGenerationReady,
               case .facts(let graphPage) = evidence.graphFacts,
               let selection = evidence.selection
@@ -546,6 +563,9 @@ public struct OnDeviceAskMeetingIntelligence:
                         selection.additionalGraphSourceCount,
                     omittedGraphFactCount:
                         selection.omittedGraphFactCount)))
+        #else
+        return nil
+        #endif
     }
 
     private static func ragPassage(_ citation: AskCitation) -> RAGPassage {

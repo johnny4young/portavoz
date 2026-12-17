@@ -1940,6 +1940,16 @@
         }
       }
     },
+    "Apple Speech requires macOS Tahoe or later. Parakeet remains available here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Speech requiere macOS Tahoe o posterior. Parakeet sigue disponible aquí."
+          }
+        }
+      }
+    },
     "Apple Translation does not support this language pair on this Mac.": {
       "localizations": {
         "es": {
@@ -1950,12 +1960,12 @@
         }
       }
     },
-    "Apple requires Apple Intelligence. Ollama and the built-in model run locally after setup. Live summaries keep a transcript-based checkpoint; your selected local engine can refine it when ready.": {
+    "Apple requires macOS 26 and Apple Intelligence. Ollama and the built-in model run locally after setup. Live summaries keep a transcript-based checkpoint on Sequoia and Tahoe; your selected local engine can refine it when ready.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple requiere Apple Intelligence. Ollama y el modelo integrado se ejecutan localmente tras configurarlos. El resumen en vivo conserva una base del texto transcrito; tu motor local seleccionado puede mejorarla cuando esté listo."
+            "value": "Apple requiere macOS 26 y Apple Intelligence. Ollama y el modelo integrado se ejecutan localmente tras configurarlos. El resumen en vivo conserva una base del texto transcrito en Sequoia y Tahoe; tu motor local seleccionado puede mejorarla cuando esté listo."
           }
         }
       }
@@ -1976,6 +1986,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Los resúmenes de Apple no están disponibles: %@. Elige Ollama o Integrado (MLX)."
+          }
+        }
+      }
+    },
+    "Apple summaries require macOS 26 and Apple Intelligence. Choose Ollama or Built-in (MLX).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los resúmenes de Apple requieren macOS 26 y Apple Intelligence. Elige Ollama o Integrado (MLX)."
+          }
+        }
+      }
+    },
+    "Apple summaries require macOS 26 and Apple Intelligence. On macOS Sequoia, choose Ollama or Built-in (MLX) in Intelligence Settings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los resúmenes de Apple requieren macOS 26 y Apple Intelligence. En macOS Sequoia, elige Ollama o Integrado (MLX) en Ajustes de Inteligencia."
           }
         }
       }
@@ -2120,12 +2150,12 @@
         }
       }
     },
-    "Apuntador listens for questions in the live captions and shows each one as a card. With an answer engine (Apple Intelligence, or a provider you enable) it drafts an answer from the meeting; without one, cards show the question only. Nothing is sent anywhere unless you enabled a provider.": {
+    "Apuntador listens for questions in the live captions and shows each one as a card. With an answer engine (Apple Intelligence on macOS Tahoe, or a provider you enable) it drafts an answer from the meeting; without one, cards show the question only. Nothing is sent anywhere unless you enabled a provider.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El Apuntador escucha preguntas en los subtítulos en vivo y muestra cada una como una tarjeta. Con un motor de respuestas (Apple Intelligence o un proveedor que actives) redacta una respuesta a partir de la reunión; sin uno, las tarjetas muestran solo la pregunta. No se envía nada a ningún lado a menos que hayas activado un proveedor."
+            "value": "Apuntador escucha preguntas en los subtítulos en vivo y muestra cada una como tarjeta. Con un motor de respuestas (Apple Intelligence en macOS Tahoe o un proveedor que actives) redacta una respuesta a partir de la reunión; sin uno, las tarjetas muestran solo la pregunta. Nada sale de tu Mac salvo que actives un proveedor."
           }
         }
       }
@@ -3135,12 +3165,12 @@
         }
       }
     },
-    "Catch-up needs Apple Intelligence. Summaries at Stop still work with your configured engine.": {
+    "Catch-up needs Apple Intelligence on macOS 26. Summaries at Stop still work with your configured engine.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ponerte al día necesita Apple Intelligence. Los resúmenes al detener siguen funcionando con tu motor configurado."
+            "value": "Ponerte al día necesita Apple Intelligence en macOS 26. Los resúmenes al detener siguen funcionando con tu motor configurado."
           }
         }
       }
@@ -12087,6 +12117,16 @@
         }
       }
     },
+    "On macOS Sequoia, cards show the question only. Generated answers need macOS Tahoe with Apple Intelligence, or a provider you enable.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En macOS Sequoia las tarjetas muestran solo la pregunta. Las respuestas generadas necesitan macOS Tahoe con Apple Intelligence, o un proveedor que actives."
+          }
+        }
+      }
+    },
     "On your Mac": {
       "localizations": {
         "es": {
@@ -14202,12 +14242,12 @@
         }
       }
     },
-    "Question suggestions need Apple Intelligence. The recording continues untouched.": {
+    "Question suggestions need Apple Intelligence on macOS 26. The recording continues untouched.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las sugerencias de preguntas necesitan Apple Intelligence. La grabación continúa sin cambios."
+            "value": "Las sugerencias de preguntas necesitan Apple Intelligence en macOS 26. La grabación continúa sin cambios."
           }
         }
       }
@@ -14298,6 +14338,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volver a comprobar las respuestas con la transcripción corregida"
+          }
+        }
+      }
+    },
+    "Re-checking Apuntador answers requires macOS 26 and Apple Intelligence.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a comprobar las respuestas del Apuntador requiere macOS 26 y Apple Intelligence."
           }
         }
       }

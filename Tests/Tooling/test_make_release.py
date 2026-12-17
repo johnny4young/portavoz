@@ -130,7 +130,7 @@ class MakeReleaseTests(unittest.TestCase):
             result = self.run_release(repository, signer)
 
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("must require macOS 26.0 or newer", result.stderr)
+            self.assertIn("must require macOS 15.0 or newer", result.stderr)
             self.assertNotIn("Release 1.0.0 ready", result.stdout)
 
     def test_a_version_missing_from_the_changelog_fails_before_build(self):
@@ -282,7 +282,7 @@ printf 'dmg' > 'dist/Portavoz-{self.version}.dmg'
         signature: str | None = None,
         url: str | None = None,
         length: int = 3,
-        minimum_system: str = "26.0",
+        minimum_system: str = "15.0",
         symlink_appcast: bool = False,
         description: str | None = None,
         corrupts_notes: bool = False,

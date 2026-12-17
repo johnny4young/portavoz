@@ -31,14 +31,11 @@ private struct MeetingDetailTitleBar<Actions: View>: ViewModifier {
             .navigationTitle(bar.title)
             .toolbar(removing: .title)
             .toolbar {
-                ToolbarItem(placement: .navigation) {
+                PVLeadingTrailingToolbar {
                     bar.frame(frame)
+                } trailing: {
+                    actions()
                 }
-                .sharedBackgroundVisibility(.hidden)
-                // A Mac toolbar puts primary actions on the leading edge; the spacer sends these trailing.
-                ToolbarSpacer(.flexible)
-                ToolbarItem(placement: .automatic) { actions() }
-                    .sharedBackgroundVisibility(.hidden)
             }
     }
 }

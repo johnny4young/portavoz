@@ -215,7 +215,12 @@ private final class AppRefineMeetingCompanion: RefineMeetingCompanion {
 
     func isRefreshAvailable() -> Bool {
         guard FoundationModelsCapability.current().isAvailable else { return false }
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else { return false }
         return UserDefaults.standard.bool(forKey: "companionEnabled")
+        #else
+        return false
+        #endif
     }
 
     func refresh(
@@ -223,6 +228,10 @@ private final class AppRefineMeetingCompanion: RefineMeetingCompanion {
         meetingID: MeetingID,
         transcriptRevision: Int
     ) async -> RefineMeetingCompanionRefresh {
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else {
+            return RefineMeetingCompanionRefresh(cards: [], completed: false)
+        }
         guard let services else {
             return RefineMeetingCompanionRefresh(cards: [], completed: false)
         }
@@ -241,6 +250,9 @@ private final class AppRefineMeetingCompanion: RefineMeetingCompanion {
             artifacts: result.artifacts,
             terminalRuns: result.terminalRuns,
             completed: result.completed)
+        #else
+        return RefineMeetingCompanionRefresh(cards: [], completed: false)
+        #endif
     }
 }
 

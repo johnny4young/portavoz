@@ -167,7 +167,7 @@ final class SettingsUITests: PortavozUITestCase {
         let providerCopy = (providerHelp.value as? String) ?? providerHelp.label
         let spanish = UITestLocale.environmentLocale == "es"
         XCTAssertTrue(providerCopy.contains(
-            spanish ? "Apple requiere Apple Intelligence" : "Apple requires Apple Intelligence"))
+            spanish ? "Apple requiere macOS 26 y Apple Intelligence" : "Apple requires macOS 26 and Apple Intelligence"))
         XCTAssertTrue(providerCopy.contains(spanish ? "motor local seleccionado" : "selected local engine"))
         _ = try uiSnapshotElement("settings-category-data", in: intelligence)
         _ = try uiSnapshotElement("settings-category-skills", in: intelligence)

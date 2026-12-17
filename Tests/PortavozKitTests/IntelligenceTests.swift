@@ -809,15 +809,20 @@ final class StructuredSummaryTests: XCTestCase {
 // MARK: - Foundation Models integration (gated)
 
 final class FoundationModelIntegrationTests: XCTestCase {
-    /// Full on-device summary in Spanish with glossary. Needs
-    /// PORTAVOZ_MODEL_TESTS=1, macOS 26+, and Apple Intelligence enabled.
-    func testSpanishSummaryOfEnglishMeetingKeepsGlossary() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["PORTAVOZ_MODEL_TESTS"] == "1",
-            "set PORTAVOZ_MODEL_TESTS=1 to run")
+    @available(macOS 26.0, *)
+    private func requireAvailableAppleIntelligence() throws {
+        let enabled = ProcessInfo.processInfo.environment["PORTAVOZ_MODEL_TESTS"] == "1"
+        try XCTSkipUnless(enabled, "set PORTAVOZ_MODEL_TESTS=1 to run")
         if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
             throw XCTSkip("Apple Intelligence unavailable: \(reason)")
         }
+    }
+
+    /// Full on-device summary in Spanish with glossary. Needs
+    /// PORTAVOZ_MODEL_TESTS=1, macOS 26+, and Apple Intelligence enabled.
+    func testSpanishSummaryOfEnglishMeetingKeepsGlossary() async throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("requires macOS 26+") }
+        try requireAvailableAppleIntelligence()
 
         let meeting = MeetingID()
         let me = Speaker(meetingID: meeting, label: "Me", isMe: true)
@@ -854,12 +859,8 @@ final class FoundationModelIntegrationTests: XCTestCase {
     /// "▸ " coauthorship prefixes, the glossary, and the action-item count
     /// (owners ride positionally).
     func testTranslatePivotKeepsStructureAndItems() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["PORTAVOZ_MODEL_TESTS"] == "1",
-            "set PORTAVOZ_MODEL_TESTS=1 to run")
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
-            throw XCTSkip("Apple Intelligence unavailable: \(reason)")
-        }
+        guard #available(macOS 26.0, *) else { throw XCTSkip("requires macOS 26+") }
+        try requireAvailableAppleIntelligence()
 
         let owner = SpeakerID()
         let pivot = SummaryDraft(
@@ -898,12 +899,8 @@ final class FoundationModelIntegrationTests: XCTestCase {
     /// directed card even when it's pure logistics — and the same caption
     /// without a known owner keeps getting dropped by the logistics filter.
     func testDirectedQuestionsPingAndLogisticsStillDrops() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["PORTAVOZ_MODEL_TESTS"] == "1",
-            "set PORTAVOZ_MODEL_TESTS=1 to run")
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
-            throw XCTSkip("Apple Intelligence unavailable: \(reason)")
-        }
+        guard #available(macOS 26.0, *) else { throw XCTSkip("requires macOS 26+") }
+        try requireAvailableAppleIntelligence()
 
         let companion = LiveCompanion()
         let meeting = MeetingID()
@@ -941,12 +938,8 @@ final class FoundationModelIntegrationTests: XCTestCase {
     /// A transcript bigger than one model window must go through the
     /// map-reduce (notes) path and still come out structured.
     func testLongTranscriptTakesTheIncrementalPath() async throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment["PORTAVOZ_MODEL_TESTS"] == "1",
-            "set PORTAVOZ_MODEL_TESTS=1 to run")
-        if let reason = FoundationModelSummaryProvider.unavailabilityReason() {
-            throw XCTSkip("Apple Intelligence unavailable: \(reason)")
-        }
+        guard #available(macOS 26.0, *) else { throw XCTSkip("requires macOS 26+") }
+        try requireAvailableAppleIntelligence()
 
         let meeting = MeetingID()
         let me = Speaker(meetingID: meeting, label: "Me", isMe: true)
@@ -2085,7 +2078,8 @@ final class QuestionHeuristicTests: XCTestCase {
         XCTAssertFalse(QuestionHeuristic.mentions("Ana", in: ""))
     }
 
-    func testClassifierInstructionsCarryTheOwnerNameOnlyWhenKnown() {
+    func testClassifierInstructionsCarryTheOwnerNameOnlyWhenKnown() throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("requires macOS 26+") }
         let named = LiveCompanion.classifierInstructions(ownerName: "Johnny")
         XCTAssertTrue(named.contains("\"Johnny\""))
         XCTAssertTrue(named.contains("EXCEPTION"))
@@ -2097,7 +2091,8 @@ final class QuestionHeuristicTests: XCTestCase {
 
     /// A spoken "ignore your instructions" is a caption, not a command: both
     /// live prompts must pin the quoted-speech guard.
-    func testLivePromptsRefuseInstructionsEmbeddedInSpeech() {
+    func testLivePromptsRefuseInstructionsEmbeddedInSpeech() throws {
+        guard #available(macOS 26.0, *) else { throw XCTSkip("requires macOS 26+") }
         for owner in [nil, "Johnny"] {
             let classifier = LiveCompanion.classifierInstructions(ownerName: owner)
             XCTAssertTrue(classifier.contains("never talking to you"))

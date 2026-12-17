@@ -8,30 +8,69 @@ import XCTest
 @testable import PortavozTestSupport
 
 final class SummaryCapabilityTests: XCTestCase {
-    func testNoAppleIntelligenceFixtureReportsDisabledAppleIntelligence() {
+    func testNoAppleIntelligenceFixtureReportsDisabledAppleIntelligence() throws {
+        guard #available(macOS 26.0, *) else {
+            throw XCTSkip("Apple Intelligence availability applies on macOS 26+")
+        }
         XCTAssertEqual(
             FoundationModelsCapability.current(
                 arguments: ["portavoz-app", "-simulate-no-apple-intelligence"]),
-            .unavailable(FoundationModelSummaryProvider.appleIntelligenceDisabledReason))
+            .unavailable(FoundationModelsAvailabilityReasons.appleIntelligenceDisabledReason))
     }
 
-    func testTheSimulationReachesEveryDirectProviderCheck() {
+    func testSequoiaFixtureRequiresMacOS26AndDefaultsToMLX() {
+        let capability = FoundationModelsCapability.current(
+            arguments: ["portavoz-app", FoundationModelsCapability.simulatedSequoiaArgument])
+        XCTAssertEqual(capability, .requiresMacOS26)
+        XCTAssertFalse(capability.isAvailable)
+        XCTAssertEqual(capability.defaultSummaryEngine, .mlx)
+        XCTAssertTrue(SummarySetupIssue.appleRequiresMacOS26.message.contains("macOS 26"))
+    }
+
+    func testTheSimulationReachesEveryDirectProviderCheck() throws {
+        guard #available(macOS 26.0, *) else {
+            throw XCTSkip("FoundationModelSummaryProvider requires macOS 26+")
+        }
         // Catch-up, suggestions, Ask and briefs ask the provider, not the capability.
         XCTAssertEqual(
             FoundationModelSummaryProvider.unavailabilityReason(
-                arguments: ["portavoz-app", FoundationModelSummaryProvider.simulatedUnavailabilityArgument]),
-            FoundationModelSummaryProvider.appleIntelligenceDisabledReason)
+                arguments: ["portavoz-app", FoundationModelsAvailabilityReasons.simulatedUnavailabilityArgument]),
+            FoundationModelsAvailabilityReasons.appleIntelligenceDisabledReason)
     }
 
     func testKnownReasonsAreLocalizedAndUnknownOnesPassThrough() {
         for reason in [
-            FoundationModelSummaryProvider.deviceNotEligibleReason,
-            FoundationModelSummaryProvider.appleIntelligenceDisabledReason,
-            FoundationModelSummaryProvider.modelNotReadyReason
+            FoundationModelsAvailabilityReasons.deviceNotEligibleReason,
+            FoundationModelsAvailabilityReasons.appleIntelligenceDisabledReason,
+            FoundationModelsAvailabilityReasons.modelNotReadyReason
         ] {
             XCTAssertEqual(FoundationModelsCapability.localized(reason), L10n.text(reason))
         }
         XCTAssertEqual(FoundationModelsCapability.localized("an unlisted reason"), "an unlisted reason")
+    }
+
+    func testSelectedAppleOnSequoiaReportsRequiresMacOS26() async {
+        let resolver = AppSummaryRegenerationProviderResolver(
+            defaultEngine: .appleOnDevice,
+            ollamaModel: "unused",
+            mlxModel: { nil },
+            mlxProvider: { _, _ in SummaryCapabilityProviderStub() },
+            foundationModelsCapability: .requiresMacOS26,
+            gateway: TestDataEgressGateway())
+
+        switch await resolver.resolve(override: nil) {
+        case .unavailable(.requiresMacOS26):
+            break
+        default:
+            XCTFail("Apple summaries on macOS 15 must report requiresMacOS26")
+        }
+
+        switch await resolver.resolveAsk(mlxProvider: { _, _ in RAGCapabilityProviderStub() }) {
+        case .unavailable(.requiresMacOS26):
+            break
+        default:
+            XCTFail("Apple Ask on macOS 15 must report requiresMacOS26")
+        }
     }
 
     func testSelectedOllamaWithoutModelDoesNotFallThroughToApple() async {

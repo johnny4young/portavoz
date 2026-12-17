@@ -11,6 +11,14 @@ struct SummaryEngineCapabilityNotice: View {
             switch capability {
             case .available:
                 EmptyView()
+            case .requiresMacOS26:
+                Label(
+                    "Apple summaries require macOS 26 and Apple Intelligence. Choose Ollama or Built-in (MLX).",
+                    systemImage: PVSymbol.error
+                )
+                .font(.caption)
+                .foregroundStyle(PVDesign.caution)
+                .accessibilityIdentifier("settings-summary-apple-unavailable")
             case .unavailable(let reason):
                 Label(
                     L10n.format(

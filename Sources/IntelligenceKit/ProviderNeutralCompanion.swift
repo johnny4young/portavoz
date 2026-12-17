@@ -316,6 +316,7 @@ extension ProviderNeutralProvenanceCompanion {
     ) async throws -> FoundationModelsResult? {
         #if canImport(FoundationModels)
         guard allowsFoundationModelChallenger,
+              #available(macOS 26.0, iOS 26.0, *),
               FoundationModelSummaryProvider.unavailabilityReason() == nil
         else { return nil }
         do {

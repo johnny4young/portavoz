@@ -90,7 +90,8 @@ public enum MeetingTypeDetector {
             return deterministic
         }
         #if canImport(FoundationModels)
-        guard segments.count >= 4,
+        guard #available(macOS 26.0, iOS 26.0, *),
+              segments.count >= 4,
               FoundationModelSummaryProvider.unavailabilityReason() == nil
         else { return nil }
         let prompt = excerpt(segments: segments, speakerCount: speakerCount)
@@ -261,6 +262,7 @@ public enum MeetingTypeDetector {
 }
 
 #if canImport(FoundationModels)
+@available(macOS 26.0, iOS 26.0, *)
 @Generable(description: "Meeting type classification")
 struct DetectedMeetingType {
     @Guide(description: "Exactly one of: standup, one-on-one, planning, interview, "
