@@ -33,7 +33,9 @@ final class PVDesignPaletteTests: XCTestCase {
         ("you as text on its tint", Tone.youInk, Tone.youBg),
         ("text on an amber fill", Tone.onYou, Tone.you),
         ("sidebar section header", Tone.ink3, Tone.paperSunk),
-        ("secondary text on a raised row", Tone.ink3, Tone.raise)
+        ("secondary text on a raised row", Tone.ink3, Tone.raise),
+        ("green citation on table card", Tone.green, Tone.card),
+        ("green citation on table header", Tone.green, Tone.paperSunk)
     ]
 
     func testEveryBoardTextPairMeetsAAInBothAppearances() {
@@ -98,6 +100,23 @@ final class PVDesignPaletteTests: XCTestCase {
             for tone in VoicePalette.hues + [VoicePalette.unnamedTone, Tone.you] {
                 let run = Self.blend(tone.dark, alpha: alpha, over: track)
                 XCTAssertGreaterThanOrEqual(Self.contrast(run, track), 3, "\(size) \(String(tone.dark, radix: 16))")
+            }
+        }
+    }
+
+    func testTableZebraRowKeepsAAInBothAppearances() {
+        for dark in [false, true] {
+            for increased in [false, true] {
+                let zebra = Self.blend(
+                    Tone.ink.hex(dark: dark, increasedContrast: increased),
+                    alpha: 0.03,
+                    over: Tone.card.hex(dark: dark, increasedContrast: increased))
+                let ratio = Self.contrast(
+                    Tone.ink.hex(dark: dark, increasedContrast: increased),
+                    zebra)
+                XCTAssertGreaterThanOrEqual(
+                    ratio, 4.5,
+                    "table zebra row is \(String(format: "%.2f", ratio)):1 (\(dark ? "dark" : "light"))")
             }
         }
     }

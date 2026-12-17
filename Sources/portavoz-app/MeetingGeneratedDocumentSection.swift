@@ -342,28 +342,23 @@ struct MeetingGeneratedDocumentSection: View {
         _ section: MeetingGeneratedDocumentPresentation.Section,
         draft: SummaryDraft
     ) -> some View {
-        let decisionByBullet = Dictionary(
-            draft.decisionEvidence
-                .filter { $0.sectionOrdinal == section.sourceOrdinal }
-                .map { ($0.bulletOrdinal, $0) },
-            uniquingKeysWith: { first, _ in first })
-        let sectionEvidenceByBullet = Dictionary(
-            draft.sectionEvidence
-                .filter { $0.sectionOrdinal == section.sourceOrdinal }
-                .map { ($0.bulletOrdinal, $0) },
-            uniquingKeysWith: { first, _ in first })
+        let decisionByBullet = MeetingGeneratedEvidenceItem.decisionEvidence(
+            in: draft, sectionOrdinal: section.sourceOrdinal)
+        let sectionEvidenceByBullet = MeetingGeneratedEvidenceItem.sectionEvidence(
+            in: draft, sectionOrdinal: section.sourceOrdinal)
         if decisionByBullet.isEmpty && sectionEvidenceByBullet.isEmpty {
             MarkdownText(text: section.body)
         } else {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(section.bulletLines.enumerated()), id: \.offset) { index, bullet in
-                    sectionBulletRow(
-                        bullet,
-                        sectionOrdinal: section.sourceOrdinal,
-                        index: index,
-                        decision: decisionByBullet[index],
-                        sectionEvidence: sectionEvidenceByBullet[index])
-                }
+            MeetingGeneratedEvidenceBody(
+                bodyText: section.body,
+                bulletLines: section.bulletLines
+            ) { index, bullet in
+                sectionBulletRow(
+                    bullet,
+                    sectionOrdinal: section.sourceOrdinal,
+                    index: index,
+                    decision: decisionByBullet[index],
+                    sectionEvidence: sectionEvidenceByBullet[index])
             }
             .onAppear {
                 if !decisionByBullet.isEmpty { actions.decisionsDidAppear() }

@@ -206,6 +206,91 @@ final class MeetingExporterTests: XCTestCase {
         }
         XCTAssertGreaterThan(document.numberOfPages, 1, "200 segments must paginate")
     }
+
+    func testTablesRenderAcrossExportFormatsWithoutCorruptingFencesOrCallouts() {
+        let tableMarkdown = """
+            | Owner | ETA | Scope |
+            |:------|---:|:----:|
+            | **Ana** | `10` | Alpha\\|Beta |
+            | Luis | 20 | Rollout |
+            """
+
+        let markdown = MeetingExporter.render(tableMarkdown, format: .markdown)
+        XCTAssertTrue(markdown.contains("| Owner | ETA | Scope |"))
+
+        let notion = MeetingExporter.render(tableMarkdown, format: .notion)
+        XCTAssertTrue(notion.contains("| Owner | ETA | Scope |"))
+        XCTAssertFalse(notion.contains("> | Owner"), "Leading Notion table must stay native Markdown")
+
+        let slack = MeetingExporter.render(tableMarkdown, format: .slack)
+        XCTAssertTrue(slack.contains("```"))
+        XCTAssertTrue(slack.contains("Owner"))
+        XCTAssertTrue(slack.contains("Alpha|Beta"))
+        XCTAssertFalse(slack.contains("**Ana**"))
+
+        let plain = MeetingExporter.render(tableMarkdown, format: .plainText)
+        XCTAssertFalse(plain.contains("```"))
+        XCTAssertTrue(plain.contains("-+-"))
+        XCTAssertTrue(plain.contains("Ana"))
+        XCTAssertFalse(plain.contains("**"))
+
+        let email = MeetingExporter.render(tableMarkdown, format: .email)
+        XCTAssertTrue(email.contains("-+-"))
+        XCTAssertFalse(email.contains("```"))
+
+        let fenced = """
+            Overview paragraph.
+
+            ```markdown
+            ## Not a heading to demote
+            | Fake | Header |
+            | --- | --- |
+            ```
+            """
+        let notionFenced = MeetingExporter.render(fenced, format: .notion)
+        XCTAssertTrue(notionFenced.contains("> Overview paragraph."))
+        XCTAssertTrue(notionFenced.contains("\n## Not a heading to demote\n"))
+
+        let demoted = MeetingExporter.demoteHeadings(in: """
+            ## Real Heading
+            ```md
+            ## Fenced Heading
+            ```
+            """)
+        XCTAssertTrue(demoted.contains("### Real Heading"))
+        XCTAssertTrue(demoted.contains("\n## Fenced Heading\n"))
+    }
+
+    func testPDFRendersTablesAndPaginatesLongTables() throws {
+        let (record, speakers, segments, _) = fixture()
+        var rows = [
+            "## Rollout Plan",
+            "",
+            "| Item | Owner | Status | Notes |",
+            "|:-----|:------|------:|:------|",
+        ]
+        for idx in 1...60 {
+            rows.append("| Task \(idx) | **Speaker \(idx % 2 + 1)** | \(idx * 5)% | Ready for launch verification |")
+        }
+        let tableSummary = SummaryDraft(
+            meetingID: meeting,
+            recipeID: "general",
+            language: "es",
+            markdown: rows.joined(separator: "\n"),
+            actionItems: [])
+        let markdown = MeetingExporter.markdown(
+            meeting: record, speakers: speakers, segments: segments, summary: tableSummary)
+        let data = try MeetingExporter.pdf(fromMarkdown: markdown)
+
+        XCTAssertTrue(data.starts(with: Data("%PDF".utf8)))
+        guard
+            let provider = CGDataProvider(data: data as CFData),
+            let document = CGPDFDocument(provider)
+        else {
+            return XCTFail("CGPDFDocument could not parse table export")
+        }
+        XCTAssertGreaterThan(document.numberOfPages, 1, "60-row table must paginate across pages")
+    }
 }
 
 final class GistPublisherTests: XCTestCase {

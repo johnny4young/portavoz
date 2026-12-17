@@ -47,32 +47,24 @@ struct AskQuestionHeader<Source: View>: View {
     }
 }
 
-/// The answer with each `[n]` drawn as the numbered marker of its evidence row.
+/// The answer with inline Markdown and each `[n]` drawn as the numbered marker of its evidence row.
 struct AskAnswerText: View {
-    let pieces: [AskEvidencePresentation.Piece]
+    let answer: String
+    let citationCount: Int
 
     var body: some View {
-        pieces
-            .reduce(Text(verbatim: "")) { text, piece in
-                switch piece {
-                case .text(let run): Text("\(text)\(Text(verbatim: run))")
-                case .marker(let number): Text("\(text)\(Self.marker(number))")
-                }
-            }
-    }
-
-    /// A thin space, then the filled number in Portavoz green.
-    private static func marker(_ number: Int) -> Text {
-        let glyph = Text(Image(systemName: "\(number).circle.fill"))
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(PVDesign.green)
-        return Text("\(Text(verbatim: "\u{2009}"))\(glyph)")
+        MarkdownInlineRenderer.textView(
+            for: answer,
+            citationCount: citationCount,
+            markerFont: .system(size: 15, weight: .semibold))
     }
 }
 
 /// The generated answer on the green tint, with what it was drawn from and its two actions.
 struct AskAnswerCard: View {
-    let pieces: [AskEvidencePresentation.Piece]
+    let answer: String
+    let document: MarkdownDocument
+    let citationCount: Int
     /// "Portavoz · from 3 voices in 3 meetings"; nil when Portavoz did not write the answer.
     let generatedFrom: String?
     let openCommitments: [CommitmentID]
@@ -85,11 +77,18 @@ struct AskAnswerCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            AskAnswerText(pieces: pieces)
-                .askAnswerText()
-                // No label override: on selectable text it recurses in SwiftUI's
-                // accessibility tree, and each numbered symbol already reads as its number.
-                .accessibilityIdentifier("ask-answer-\(identifier)")
+            if document.hasStructuredBlocks {
+                MarkdownText(document: document, citationCount: citationCount)
+                    .askAnswerText()
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("ask-answer-\(identifier)")
+            } else {
+                AskAnswerText(answer: answer, citationCount: citationCount)
+                    .askAnswerText()
+                    // No label override: on selectable text it recurses in SwiftUI's
+                    // accessibility tree, and each numbered symbol already reads as its number.
+                    .accessibilityIdentifier("ask-answer-\(identifier)")
+            }
             if let status {
                 Label(status.text, systemImage: "cpu")
                     .font(.caption)

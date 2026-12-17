@@ -791,6 +791,7 @@ export function appFeatures(filename) {
   if (hasAnyToken(lowered, ['settings', 'section', 'localdata', 'whispermodel', 'mlxmodel'])) {
     return new Set(['settings-navigation']);
   }
+  if (lowered.includes('markdown')) return new Set(['ask', 'meeting-summary']);
   return new Set();
 }
 
@@ -930,7 +931,8 @@ export function lowerLayerFeatures(path) {
     return new Set(['library', 'recording-recovery']);
   }
   if (lowered.includes('dictation')) return new Set(['dictation']);
-  if (lowered.includes('subtitle')) return new Set(['meeting-export']);
+  if (lowered.includes('subtitle') || lowered.includes('meetingexporter')) return new Set(['meeting-export']);
+  if (lowered.includes('markdowndocument')) return new Set(['ask', 'meeting-export', 'meeting-summary']);
   if (lowered.includes('recap')) return new Set(['meeting-recap']);
   if (lowered.includes('insight')) return new Set(['insights']);
   if (hasAnyToken(lowered, ['ask', 'brief'])) return new Set(['ask', 'meeting-brief', 'menu-bar-brief']);

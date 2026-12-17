@@ -123,6 +123,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 17, 2026
+
+- **📊 Markdown tables in summaries, Ask, and exports** — Pipe tables render as formatted, aligned, scrollable tables in meeting summaries, Ask replies, the command palette, and exported PDFs/Slack/Notion digests.
+
 ## December 15, 2026
 
 - **🎙️ Microphone check before voice setup** — First Listen and voice enrollment ask for microphone access first and stop cleanly when you step back or skip.
