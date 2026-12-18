@@ -423,6 +423,21 @@ final class CLIExitStatusTests: XCTestCase {
         XCTAssertFalse(run.stderr.contains("--byok-model"), run.stderr)
     }
 
+    func testInMemoryDatabaseSupportsReadOnlyCLIWithoutCreatingFilesOnDisk() async {
+        let memoryRun = await capture {
+            await PortavozCLI.dispatch(arguments: ["meetings", "list", "--db", ":memory:"])
+        }
+        XCTAssertEqual(memoryRun.status, 0, memoryRun.stderr)
+        XCTAssertTrue(memoryRun.stderr.isEmpty, memoryRun.stderr)
+
+        let missingPath = directory.appendingPathComponent("missing.sqlite").path
+        let missingRun = await capture {
+            await PortavozCLI.dispatch(arguments: ["mcp", "--db", missingPath])
+        }
+        XCTAssertEqual(missingRun.status, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missingPath))
+    }
+
     private struct Run {
         let status: Int32
         let stdout: String

@@ -183,7 +183,7 @@ test('only a missing base falls back to main; any other compare failure is unkno
   const heads = [{headSha: 'a'.repeat(40), runs: [inventoryRun(6)]}];
   const stacked = {...collector(heads), readRun: async (get, identity) => {
     const evidence = exactRun(identity.runId);
-    evidence.run.pull_requests = [{base: {ref: 'split/30'}}];
+    evidence.run.pull_requests = [{number: 7, head: {sha: identity.headSha}, base: {ref: 'split/30'}}];
     return evidence;
   }};
   const seen = [];
@@ -210,4 +210,49 @@ test('a newer run of the same pull request supersedes; another pull request does
   }};
   const rows = await collectRows(cancelled, {repository: 'o/r', heads: 3, cutoff: at(9)});
   assert.deepEqual(rows.map(entry => [entry.runId, entry.superseded]), [[1, true], [3, false], [4, false]]);
+});
+
+const collectMovedHead = async prOpenedAt => {
+  const oldSha = 'a'.repeat(40);
+  const newSha = 'b'.repeat(40);
+  const pr = {number: 452, head: {sha: newSha, ref: 'feat/moved', repo: {id: 1}}, base: {ref: 'main'}};
+  const oldRun = {
+    id: 10, head_sha: oldSha, head_branch: 'feat/moved', head_repository: {id: 1},
+    path: '.github/workflows/ci.yml', event: 'pull_request', status: 'completed', conclusion: 'cancelled',
+    workflow_id: 42, repository: {full_name: 'o/r'}, run_attempt: 1,
+    created_at: at(1), run_started_at: at(1), updated_at: at(2), pull_requests: [pr],
+  };
+  const newRun = {
+    ...oldRun, id: 11, head_sha: newSha, conclusion: 'success',
+    created_at: at(3), run_started_at: at(3), updated_at: at(6),
+  };
+  const jobsFor = (runId, headSha, conclusion) => [
+    {id: runId * 10 + 1, run_id: runId, head_sha: headSha, run_attempt: 1, name: 'build-and-test', status: 'completed',
+      conclusion, created_at: at(1), started_at: at(1), completed_at: at(4), runner_id: 1, steps: []},
+    ...(conclusion === 'success' ? [{id: runId * 10 + 2, run_id: runId, head_sha: headSha, run_attempt: 1, name: 'gate',
+      status: 'completed', conclusion: 'success', created_at: at(4), started_at: at(4), completed_at: at(5), runner_id: 1, steps: []}] : []),
+  ];
+  const get = async path => {
+    if (path.endsWith('/pulls/452')) return {created_at: prOpenedAt};
+    if (path.includes('head_sha=' + oldSha)) return {total_count: 1, workflow_runs: [oldRun]};
+    if (path.includes('head_sha=' + newSha)) return {total_count: 1, workflow_runs: [newRun]};
+    if (path.includes('/runs?')) return {total_count: 2, workflow_runs: [newRun, oldRun]};
+    if (path.endsWith('/actions/runs/10') || path.endsWith('/runs/10/attempts/1')) return oldRun;
+    if (path.endsWith('/actions/runs/11') || path.endsWith('/runs/11/attempts/1')) return newRun;
+    if (path.includes('/runs/10/attempts/1/jobs')) return {total_count: 1, jobs: jobsFor(10, oldSha, 'cancelled')};
+    if (path.includes('/runs/11/attempts/1/jobs')) return {total_count: 2, jobs: jobsFor(11, newSha, 'success')};
+    throw new Error(`unexpected path: ${path}`);
+  };
+  return collectRows(
+    {get, getText: async () => 'log', compare: async () => ({files: []})},
+    {repository: 'o/r', heads: 2, cutoff: at(9)});
+};
+
+test('collectRows keeps an older run whose open PR moved to a newer head on the same branch', async () => {
+  const rows = await collectMovedHead(at(0));
+  assert.deepEqual(rows.map(entry => [entry.runId, entry.superseded]), [[11, false], [10, true]]);
+});
+
+test('collectRows refuses a moved PR link when the PR opened after the run', async () => {
+  await assert.rejects(collectMovedHead(at(2)), /Invalid run PR association/);
 });
