@@ -34,6 +34,8 @@ concurrency:
 jobs:
   cloudflare:
     name: Deploy landing to Cloudflare Pages
+    # A prerelease must not replace the stable DMG size.
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -52,13 +54,14 @@ jobs:
       - name: Check site structure
         run: ./scripts/check-site.sh
 
-      # Show the size of the latest release's DMG; fail closed if it cannot be read.
-      - name: Sync notarized DMG size from latest release
+      # Show the published release's DMG size (latest otherwise); fail closed if it cannot be read.
+      - name: Sync notarized DMG size from the release
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          node scripts/sync_site_release.mjs --from-github-release latest --repo "${GITHUB_REPOSITORY}"
+          node scripts/sync_site_release.mjs --from-github-release "${RELEASE_TAG:-latest}" --repo "${GITHUB_REPOSITORY}"
           ./scripts/check-site.sh
 
       # Fail closed before publishing if the Polar checkout link variable or its
