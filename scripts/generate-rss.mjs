@@ -201,38 +201,15 @@ ${itemsXml}
 }
 
 function parseArgs(argv) {
-  let changelogPath = DEFAULT_CHANGELOG;
-  let outputPath = DEFAULT_OUTPUT;
-  const positional = [];
-
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === '--changelog' || arg === '--input') {
-      if (i + 1 >= argv.length) throw new Error(`Missing value for ${arg}`);
-      changelogPath = resolve(argv[++i]);
-    } else if (arg.startsWith('--changelog=')) {
-      changelogPath = resolve(arg.slice('--changelog='.length));
-    } else if (arg.startsWith('--input=')) {
-      changelogPath = resolve(arg.slice('--input='.length));
-    } else if (arg === '--output') {
-      if (i + 1 >= argv.length) throw new Error(`Missing value for ${arg}`);
-      outputPath = resolve(argv[++i]);
-    } else if (arg.startsWith('--output=')) {
-      outputPath = resolve(arg.slice('--output='.length));
-    } else if (arg.startsWith('-')) {
-      throw new Error(`Unknown option: ${arg}`);
-    } else {
-      positional.push(arg);
-    }
+  const paths = {changelogPath: DEFAULT_CHANGELOG, outputPath: DEFAULT_OUTPUT};
+  const keys = new Map([['--changelog', 'changelogPath'], ['--output', 'outputPath']]);
+  for (let i = 0; i < argv.length; i += 2) {
+    const key = keys.get(argv[i]);
+    if (!key) throw new Error(`Unknown argument: ${argv[i]}`);
+    if (i + 1 >= argv.length) throw new Error(`Missing value for ${argv[i]}`);
+    paths[key] = resolve(argv[i + 1]);
   }
-
-  if (positional.length > 2) {
-    throw new Error(`Unexpected arguments: ${positional.slice(2).join(' ')}`);
-  }
-  if (positional[0]) changelogPath = resolve(positional[0]);
-  if (positional[1]) outputPath = resolve(positional[1]);
-
-  return {changelogPath, outputPath};
+  return paths;
 }
 
 export function main(argv = process.argv.slice(2)) {

@@ -320,6 +320,10 @@ last successful check (and on every look while the clock reads earlier than that
 check or the 30-day offline grace has lapsed), or when the user presses Verify
 now; Pro survives 30 days without a check. A Free user without a key never contacts Polar. The site's
 buy button links directly to Polar's hosted checkout on `buy.polar.sh` without loading a third-party checkout script on `portavoz.app`.
+Its release-updates form loads Cloudflare Turnstile only after the visitor
+interacts with it and posts the email, language and new-apps opt-in to
+`updates.johnny4young.dev`; without a configured site key it points to
+`/rss.xml`, which the Website workflow generates from `CHANGELOG.md` at deploy.
 
 D75 injects the opened `MeetingStore` as `DataEgressEventRecorder` for CLI Gist
 and issue publication. `summarize --save` now commits the meeting, cast, and

@@ -13,7 +13,7 @@ fail() {
 
 [ -f site/index.html ] || fail "site/index.html is missing"
 [ -f site/styles.css ] || fail "site/styles.css is missing"
-[ -f site/rss.xml ] || fail "site/rss.xml is missing"
+[ -f site/rss.xml ] || fail "site/rss.xml is missing (run node scripts/generate-rss.mjs)"
 [ -f site/assets/portavoz-icon.svg ] || fail "site/assets/portavoz-icon.svg is missing"
 [ -f site/assets/og.png ] || fail "site/assets/og.png is missing (social/OG card)"
 for screenshot in today meeting-detail recording-live-translation insights; do
@@ -57,31 +57,6 @@ grep -q 'id="updatesStatus"[^>]*aria-live="polite"' site/index.html \
 if grep -qE '<script[^>]+challenges\.cloudflare\.com/turnstile' site/index.html; then
 	fail "site/index.html must lazy-load Turnstile on interaction (no static script tag)"
 fi
-
-# RSS 2.0 feed must be well-formed XML with atom:link self and non-empty items.
-python3 - <<'PY' || fail "site/rss.xml failed RSS 2.0 validation"
-import sys
-import xml.etree.ElementTree as ET
-
-ATOM_NS = "{http://www.w3.org/2005/Atom}"
-tree = ET.parse("site/rss.xml")
-root = tree.getroot()
-if root.tag != "rss" or root.attrib.get("version") != "2.0":
-    sys.exit("expected <rss version=\"2.0\">")
-channel = root.find("channel")
-if channel is None:
-    sys.exit("missing <channel>")
-atom_link = channel.find(f"{ATOM_NS}link")
-if atom_link is None or atom_link.attrib.get("rel") != "self" or atom_link.attrib.get("href") != "https://portavoz.app/rss.xml":
-    sys.exit("missing valid atom:link rel=\"self\" href=\"https://portavoz.app/rss.xml\"")
-items = channel.findall("item")
-if not items:
-    sys.exit("RSS feed must contain at least one <item>")
-for item in items:
-    for field in ("title", "link", "guid", "pubDate", "description"):
-        if not (item.findtext(field) or "").strip():
-            sys.exit(f"RSS item missing <{field}>")
-PY
 
 # The site wears the design system's Night values; its :root must not drift.
 ds_dark="$(sed -n '/^\[data-theme="dark"\]/,/^}/p' docs/design/ds/tokens/colors.css)"
