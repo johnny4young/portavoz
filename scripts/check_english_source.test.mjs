@@ -9,6 +9,7 @@ import {
   findDocumentationProseFailures,
   findSourceProseFailures,
   main,
+  missingInputs,
 } from './check_english_source.mjs';
 
 function withRepo(fn) {
@@ -29,11 +30,18 @@ test('flags Spanish prose in public sources and README while allowing quoted doc
   mkdirSync(join(dir, 'Sources/App'), {recursive: true});
   mkdirSync(join(dir, 'docs/specs'), {recursive: true});
   mkdirSync(join(dir, 'docs/plans'), {recursive: true});
-  writeFileSync(join(dir, 'README.md'), 'Public English README\n');
+  for (const name of ['README.md', 'CLAUDE.md', 'Makefile', 'Package.swift', 'project.yml', '.swiftlint.yml']) {
+    writeFileSync(join(dir, name), 'Public English\n');
+  }
+  for (const name of ['scripts/tool.mjs', '.github/workflows/ci.yml', 'packaging/cask.rb']) {
+    mkdirSync(join(dir, name, '..'), {recursive: true});
+    writeFileSync(join(dir, name), '// English\n');
+  }
   writeFileSync(join(dir, 'Sources/App/Good.swift'), '// English comment\nlet x = 1\n');
   writeFileSync(join(dir, 'docs/specs/01.md'), 'The button displays "Grabar reunión" and `Ajustes`.\n```swift\n// grabación\n```\n');
   writeFileSync(join(dir, 'docs/plans/local.md'), 'Nota en español ignorada en plans.\n');
   writeFileSync(join(dir, 'docs/ROADMAP.md'), 'Fase pendiente para la versión actual.\n');
+  assert.deepEqual(missingInputs(dir), []);
 
   assert.deepEqual(findSourceProseFailures(dir), []);
   assert.deepEqual(findDocumentationProseFailures(dir), []);
@@ -56,6 +64,18 @@ test('flags Spanish prose in public sources and README while allowing quoted doc
   assert.equal(code, 1);
   assert.match(err, /Spanish prose outside approved/);
   assert.match(err, /Spanish explanatory prose under docs/);
+}));
+
+test('missing or empty inputs fail closed instead of passing with nothing scanned', () => withRepo(dir => {
+  let err = '';
+  assert.equal(main([], {root: dir, stderr: {write(chunk) { err += chunk; }}}), 1);
+  assert.match(err, /failed closed/);
+  for (const expected of ['README.md', 'Package.swift', 'Sources/ (no scanned files)', 'docs/ (no Markdown files)']) {
+    assert.ok(missingInputs(dir).includes(expected), expected);
+  }
+  mkdirSync(join(dir, 'docs'), {recursive: true});
+  writeFileSync(join(dir, 'docs/notes.txt'), 'not Markdown\n');
+  assert.ok(missingInputs(dir).includes('docs/ (no Markdown files)'));
 }));
 
 test('documentationProse strips inline code, quotes, and markdown link targets', () => {

@@ -107,6 +107,31 @@ test('rejects non-metadata changes, red latest nightly, non-ancestor, and non-el
   assert.equal(notAncestor.mode, 'not-ancestor');
 }));
 
+test('a rename into site/ reports both sides, an unknown nightly fails, and only completed runs count', () => withGitRepo(({dir, git, commitFile}) => {
+  commitFile('Sources/App.swift', 'let a = 1\n');
+  const baseSha = commitFile('site/index.html', '<p>Hi</p>\n');
+  git('mv', 'Sources/App.swift', 'site/App.swift');
+  git('commit', '-q', '-m', 'move');
+  const movedSha = git('rev-parse', 'HEAD');
+
+  const renamed = verifyNightlyForRelease({root: dir, commit: movedSha, fetchRuns: () => [runRecord(baseSha)]});
+  assert.equal(renamed.ok, false);
+  assert.equal(renamed.mode, 'non-metadata-changes');
+  assert.deepEqual(renamed.nonMetadata, ['Sources/App.swift']);
+
+  const unknown = verifyNightlyForRelease({root: dir, commit: baseSha, fetchRuns: () => [runRecord('f'.repeat(40))]});
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.mode, 'not-ancestor');
+
+  const pending = verifyNightlyForRelease({
+    root: dir,
+    commit: baseSha,
+    fetchRuns: () => [runRecord(baseSha, {databaseId: 2002, status: 'in_progress', conclusion: ''}), runRecord(baseSha)],
+  });
+  assert.equal(pending.ok, true);
+  assert.equal(pending.runId, 1001);
+}));
+
 test('CLI outputs actionable failure message and JSON mode', () => withGitRepo(({dir, commitFile}) => {
   const baseSha = commitFile('Sources/App.swift', 'let a = 1\n');
   const scriptSha = commitFile('scripts/make-release.sh', '#!/bin/sh\n');

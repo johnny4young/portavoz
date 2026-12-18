@@ -270,10 +270,27 @@ export function findDocumentationProseFailures(root = ROOT) {
   return failures;
 }
 
+// A missing or empty input fails instead of passing with nothing scanned.
+export function missingInputs(root = ROOT) {
+  const missing = ROOT_FILES.filter(rel => !existsSync(join(root, rel)));
+  const scanned = filesToScan(root);
+  for (const dirName of SCANNED_ROOTS) {
+    if (!scanned.some(rel => rel.startsWith(`${dirName}/`))) missing.push(`${dirName}/ (no scanned files)`);
+  }
+  const docs = walkRelativeFiles(join(root, 'docs')).filter(item => item.endsWith('.md'));
+  if (docs.length === 0) missing.push('docs/ (no Markdown files)');
+  return missing;
+}
+
 export function main(argv = process.argv.slice(2), {root = ROOT, stderr = process.stderr} = {}) {
   if (argv.length > 0) {
     stderr.write('Usage: check_english_source.mjs\n');
     return 64;
+  }
+  const missing = missingInputs(root);
+  if (missing.length > 0) {
+    stderr.write(`English source check failed closed; missing inputs:\n${missing.join('\n')}\n`);
+    return 1;
   }
   const sourceFailures = findSourceProseFailures(root);
   const docFailures = findDocumentationProseFailures(root);
