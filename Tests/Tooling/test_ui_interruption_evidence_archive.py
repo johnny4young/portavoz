@@ -27,6 +27,7 @@ class UIInterruptionEvidenceArchiveTests(unittest.TestCase):
             build.mkdir(parents=True)
             (build / "Disposable.app").write_text("not evidence")
             (evidence / "InterruptionProof.xcodeproj").mkdir()
+            (evidence / "ui-test-window-probe").write_bytes(b"\xcf\xfa compiled probe")
             (evidence / "control.ips").write_text("unexpected but retained")
             archive = root / "receipt.tar.gz"
 

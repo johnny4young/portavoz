@@ -13,7 +13,7 @@ cd "$source_directory"
 shopt -s nullglob
 evidence=()
 for entry in *; do
-  [[ "$entry" == build || "$entry" == *.xcodeproj ]] || evidence+=( "$entry" )
+  [[ "$entry" == build || "$entry" == *.xcodeproj || "$entry" == ui-test-window-probe ]] || evidence+=( "$entry" )
 done
 if (( ${#evidence[@]} == 0 )); then
   echo "No interruption-control evidence to archive." >&2
@@ -21,7 +21,7 @@ if (( ${#evidence[@]} == 0 )); then
 fi
 
 # Upload one archive of all evidence except the disposable fixture's DerivedData
-# and generated project, instead of tens of thousands of tiny build files.
+# generated project and compiled window probe, instead of tens of thousands of tiny build files.
 partial="${archive}.partial-$$"
 trap 'rm -f "$partial"' EXIT
 COPYFILE_DISABLE=1 tar -czf "$partial" -- "${evidence[@]}"

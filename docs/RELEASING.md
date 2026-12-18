@@ -51,7 +51,7 @@ bottom; the numbered sections below hold the detail behind each step.
    <version> --output <scratch>/notes.html`. Merge it by squash when its CI is
    green. **Its merge commit is the release commit.**
 3. **Prove the release commit.**
-   - The `CI` push run on that commit is green (Linux hygiene + lint; macOS `build-and-test` already passed on the merged PR).
+   - The `CI` push run on that commit is green (Linux hygiene + lint only: the release-prep PR changes only `CHANGELOG.md`, `README.md` and `site/**`, so neither it nor the push run builds on macOS; the Swift proof is the last code PR's `build-and-test` plus the nightly ancestor check below, or dispatch `gh workflow run ci.yml --ref main` before tagging).
    - Full UI catalog (`ui-nightly.yml` has no daily cron — dispatch it manually on demand): run `node scripts/verify_nightly_for_release.mjs` at the release
      commit after `git fetch origin` (D721). It passes when the release commit is
      on `origin/main` and the newest `ui-nightly.yml` run on `main` is finished

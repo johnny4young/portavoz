@@ -5914,7 +5914,7 @@ that method, the tests using an edited helper and the canaries, and a change
 outside any function runs its class. A string-catalog change runs the tests that
 quote a changed key or its previous/new English value as Xcode compiles
 it, plus the canaries. A pull request always runs the canaries, and the rest must
-fit a test budget; what does not fit is named and left to nightly. A Spanish-only change needs no UI evidence. A dependency
+fit a test budget; what does not fit is named and left to a full-catalog dispatch. A Spanish-only change needs no UI evidence. A dependency
 lock change runs the canaries and the owners of the moved pins. Shared-harness
 changes run the canaries and a harness self-test of the app handoffs. A manifest
 or seed-fixture change, a pin without an owner, an unreadable catalogue or lock,
@@ -5922,13 +5922,13 @@ and unknown non-Swift paths run the same set and report `scope-unknown` with the
 command that dispatches the full run. The test list and its owners live in
 `scripts/ui_test_catalog.mjs`, the rules in `scripts/ui_test_scope.mjs`, and editing
 either selects no UI test; Tooling tests own them. The selection records how many
-cases it defers. The complete English catalogue runs every night on
+cases it defers. The complete English catalogue runs only on manual dispatch (no cron): on
 `main` in four shards balanced by measured hosted timings
-(`.github/workflows/ui-nightly.yml`) and on demand through the `full_ui` dispatch
+(`.github/workflows/ui-nightly.yml`), or through the `full_ui` dispatch
 input. A nightly shard succeeds only with
 verified evidence; a hosted-automation advisory fails the run. An unverified or
-cancelled night opens or updates one issue, and `ui-nightly-watch.yml` keeps
-another open while verified evidence on `main` is older than 48 hours. `ci-time-slo.yml`
+cancelled run opens or updates one issue; `ui-nightly-watch.yml` is also dispatch-only
+and opens another while verified evidence on `main` is older than 48 hours. `ci-time-slo.yml`
 keeps one issue open each day while the newest 20 pull request heads miss the
 execution or total p95. A push run
 on `main` ends with an `alert` job that keeps one issue open while the newest push
