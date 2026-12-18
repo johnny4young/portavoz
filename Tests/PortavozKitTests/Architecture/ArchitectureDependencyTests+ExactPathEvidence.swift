@@ -691,7 +691,9 @@ extension ArchitectureDependencyTests {
             contract["maximumTimingP95ToP50Ratio"] as? Double,
             1.25)
 
+        // The evaluator imports its contract validation from the shared contract module.
         let evaluator = try Self.contents(of: "scripts/resource_baseline.mjs")
+            + Self.contents(of: "scripts/resource_baseline_contract.mjs")
         let hygiene = try Self.contents(
             of: "scripts/check-repository-hygiene.sh")
             + Self.contents(of: "scripts/check-legacy-tooling.sh")
