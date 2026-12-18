@@ -5823,6 +5823,12 @@ macOS 15 Sequoia, Foundation Models resolves as unavailable (`requiresMacOS26`),
 Apple Speech live transcription reports its macOS 26 requirement in Settings,
 and the app falls back to supported on-device engines (Parakeet/Whisper and
 MLX/Ollama/BYOK). No source carries an availability check below those floors.
+`scripts/make-app.sh` embeds every Swift back-deployment library the
+executable loads through `@rpath` (today `libswiftCompatibilitySpan.dylib`) from
+the active toolchain into `Contents/Frameworks` and signs it with the app;
+`scripts/swift-backdeploy-libs.sh --verify` fails packaging and the payload gate
+when one is missing, because the build Mac's own `/usr/lib/swift` copy would
+otherwise hide the gap until launch on Sequoia.
 The app is
 built from SwiftPM's native build system and wrapped by `scripts/make-app.sh`,
 which embeds the xcodebuild-compiled MLX metallib only after checking its

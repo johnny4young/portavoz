@@ -29,6 +29,20 @@ VALID_METALLIB = b"MTLB\x00\x00\x00\x00" + b"".join(
 )
 
 
+FAKE_OTOOL = """#!/bin/sh
+case "$(basename "$2")" in
+  portavoz-app)
+    case "$1" in
+      -hv) echo "MH_MAGIC_64 ARM64 ALL 0x00 EXECUTE" ;;
+      -L) printf '%s:\\n\\t@rpath/libswiftCompatibilitySpan.dylib (compatibility version 0.0.0)\\n' "$2" ;;
+      -l) printf '          cmd LC_RPATH\\n         path @executable_path/../Frameworks (offset 12)\\n' ;;
+    esac ;;
+  libswift*.dylib) [ "$1" = -hv ] && echo "MH_MAGIC_64 ARM64 E USR00 DYLIB" ;;
+  *) echo "$2: is not an object file" ;;
+esac
+"""
+
+
 def make_app(
     root: Path,
     *,
@@ -40,6 +54,7 @@ def make_app(
     cli_link: str | None = "../MacOS/portavoz-app",
     mcp_answers: bool = True,
     mlx_metallib: bytes | None = VALID_METALLIB,
+    embeds_span: bool = True,
 ) -> Path:
     """A synthetic app whose binary reports what a real one would report.
 
@@ -70,6 +85,10 @@ def make_app(
         f"exit {0 if loadable else 1}\n",
         encoding="utf-8",
     )
+    if embeds_span:
+        frameworks = app / "Contents/Frameworks"
+        frameworks.mkdir(parents=True)
+        (frameworks / "libswiftCompatibilitySpan.dylib").write_text("dylib", encoding="utf-8")
     if cli_link is not None:
         helpers = app / "Contents/Helpers"
         helpers.mkdir(parents=True)
@@ -135,9 +154,24 @@ class AppPayloadPermissionTests(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, accepted, result.stderr)
 
     def run_payload_gate(self, app: Path) -> subprocess.CompletedProcess:
+        # The synthetic executable is a script; otool reports it as the real
+        # Mach-O would, loading the Span back-deployment library through @rpath.
+        fake_bin = app.parent / "fake-bin"
+        fake_bin.mkdir(exist_ok=True)
+        otool = fake_bin / "otool"
+        otool.write_text(FAKE_OTOOL, encoding="utf-8")
+        otool.chmod(0o755)
+        env = {**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}"}
         return subprocess.run(
-            [str(PAYLOAD), str(app)], capture_output=True, text=True, check=False
+            [str(PAYLOAD), str(app)], capture_output=True, text=True, check=False, env=env
         )
+
+    def test_payload_gate_requires_the_embedded_swift_back_deployment_library(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = make_app(Path(directory), resolved=None, embeds_span=False)
+            completed = self.run_payload_gate(app)
+            self.assertEqual(completed.returncode, 65)
+            self.assertIn("does not embed libswiftCompatibilitySpan.dylib", completed.stderr)
 
     def test_payload_gate_accepts_an_app_that_resolves_inside_itself(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -405,7 +405,10 @@ resolved only on the build machine, so a clean install quit at the first
 recording. The same gate requires `Contents/Helpers/portavoz-cli`, the relative
 link to the app executable that serves the command-line tool, and an MCP
 `initialize` answer from it against a throwaway library (D582). The cask
-template's `binary` stanza links that tool into the Homebrew `bin`.
+template's `binary` stanza links that tool into the Homebrew `bin`. It also
+requires every Swift back-deployment library the executable loads through
+`@rpath` to be embedded in `Contents/Frameworks` (D721), checked statically
+because the release host's own `/usr/lib/swift` copy would let the launch pass.
 
 The distribution verifier is intentionally stricter than opening the DMG. A
 stapled outer image can open while a cask-extracted app has no embedded ticket

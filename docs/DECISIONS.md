@@ -25126,6 +25126,10 @@ and App Intents `IntentModes`) behind `#if canImport(...)` and
 `@available(macOS 26.0, *)` / `#available(macOS 26.0, *)`, restoring explicit
 `requiresMacOS26` capability states, Sequoia fallback guidance in Settings, and
 `openAppWhenRun` compatibility extensions on Start/Stop recording intents.
+`scripts/make-app.sh` embeds and signs the Swift back-deployment libraries the
+executable loads through `@rpath` (`libswiftCompatibilitySpan.dylib`), and
+`scripts/swift-backdeploy-libs.sh --verify` fails packaging and the payload gate
+when one is missing.
 
 **Rationale:** lowering the floor to macOS 15.0 restores Sequoia compatibility
 without reintroducing macOS 14.4 fallbacks or changing the hosted CI runner
