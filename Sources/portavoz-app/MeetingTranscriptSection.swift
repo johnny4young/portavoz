@@ -63,6 +63,7 @@ struct MeetingTranscriptSection: View {
             SuppressedTranscriptCorrectionsSheet(
                 contexts: values.structureProjection.suppressedContexts,
                 restore: actions.restructure)
+                .pvSheetSurface()
         }
     }
 
@@ -78,6 +79,7 @@ struct MeetingTranscriptSection: View {
                         confirm: { title, assignee, dueAt in
                             await target.commitments.confirm(target.candidate, title, assignee, dueAt)
                         })
+                        .pvSheetSurface()
                 }
         }
     }

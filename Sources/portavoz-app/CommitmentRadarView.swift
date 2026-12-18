@@ -81,6 +81,7 @@ struct CommitmentRadarView: View {
                     await model.send(.reschedule(item.id, dueAt))
                     rescheduleItem = nil
                 })
+                .pvSheetSurface()
         }
         .alert(
             "Couldn’t complete",
@@ -114,6 +115,7 @@ struct CommitmentRadarView: View {
         }
         .sheet(isPresented: reminderDraftSheetBinding) {
             ReminderDraftSheet(model: reminderDrafts)
+                .pvSheetSurface()
         }
     }
 }
@@ -443,6 +445,7 @@ private extension CommitmentRadarView {
                 }
                 .frame(width: 560)
                 .frame(maxHeight: 420)
+                .pvPopoverSurface()
             }
         }
         .padding(16)

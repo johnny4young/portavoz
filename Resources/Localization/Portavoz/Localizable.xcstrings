@@ -1840,6 +1840,16 @@
         }
       }
     },
+    "Appearance": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apariencia"
+          }
+        }
+      }
+    },
     "Apple (on-device)": {
       "localizations": {
         "es": {
@@ -8122,6 +8132,16 @@
         }
       }
     },
+    "Glass / System": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cristal / Sistema"
+          }
+        }
+      }
+    },
     "Go ahead, speak…": {
       "localizations": {
         "es": {
@@ -9000,12 +9020,12 @@
         }
       }
     },
-    "Language · menu bar · calendar · talk time": {
+    "Language · appearance · menu bar · calendar · talk time": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Idioma · barra de menú · calendario · tiempo de habla"
+            "value": "Idioma · apariencia · barra de menú · calendario · tiempo de habla"
           }
         }
       }
@@ -17104,6 +17124,16 @@
         }
       }
     },
+    "Solid / Flat": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sólido / Plano"
+          }
+        }
+      }
+    },
     "Some audio channels could not be read and were omitted from the exported file.": {
       "localizations": {
         "es": {
@@ -18205,6 +18235,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archivo de soporte guardado — no incluye contenido de reuniones."
+          }
+        }
+      }
+    },
+    "Surface appearance": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Superficie de la interfaz"
           }
         }
       }
@@ -21999,6 +22039,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "respondida en tu Mac · %@"
+          }
+        }
+      }
+    },
+    "appearance surface solid flat glass transparency contrast": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "apariencia superficie sólido plano cristal vidrio transparencia contraste"
           }
         }
       }

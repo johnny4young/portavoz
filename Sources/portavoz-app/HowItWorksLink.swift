@@ -31,6 +31,7 @@ struct HowItWorksLink: View {
                 .padding(16)
                 .presentationBackground(PVDesign.paper)
                 .accessibilityIdentifier("\(identifier)-popover")
+                .pvPopoverSurface()
         }
     }
 }

@@ -161,6 +161,7 @@ struct MeetingGeneratedDocumentSection: View {
                 SummaryCorrectionSheet(
                     initialText: claim.feedback?.correctionText ?? "",
                     save: saveFeedback(claim))
+                    .pvSheetSurface()
             }
         }
     }

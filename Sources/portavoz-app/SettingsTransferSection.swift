@@ -50,6 +50,7 @@ struct SettingsTransferSection: View {
                     .portavozLocalized()
                     .tint(PVDesign.controlTint)
                     .presentationBackground(PVDesign.paper)
+                    .pvSheetSurface()
             }
         }
         .onDisappear { model.cancelReview() }

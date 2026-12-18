@@ -60,6 +60,7 @@ struct MeetingCommitmentInboxSection: View {
                     confirm: { title, assignee, dueAt in
                         await actions.confirm(candidate, title, assignee, dueAt)
                     })
+                    .pvSheetSurface()
             }
         }
     }

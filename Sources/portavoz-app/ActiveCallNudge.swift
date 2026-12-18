@@ -145,7 +145,11 @@ final class ActiveCallNudgeController {
         panel.hasShadow = true
         panel.sharingType = .none
         panel.contentView = NSHostingView(
-            rootView: AnyView(content.portavozLocalized().tint(PVDesign.controlTint)))
+            rootView: AnyView(
+                content
+                    .portavozLocalized()
+                    .portavozSurfaceAppearance()
+                    .tint(PVDesign.controlTint)))
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
             panel.setFrameOrigin(NSPoint(x: frame.maxX - 436, y: frame.maxY - 84))
@@ -237,7 +241,7 @@ struct ActiveCallBannerView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(width: 420)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .pvFloatingPanelSurface(cornerRadius: 12, material: .ultraThinMaterial)
     }
 }
 

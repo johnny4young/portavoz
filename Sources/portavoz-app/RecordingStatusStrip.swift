@@ -84,6 +84,7 @@ struct RecordingStatusStrip: View {
             .frame(width: 360, alignment: .leading)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("recording-status-secondary")
+            .pvPopoverSurface()
         }
     }
 

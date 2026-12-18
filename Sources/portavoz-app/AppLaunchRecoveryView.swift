@@ -107,6 +107,7 @@ struct AppLaunchRecoveryView: View {
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .pvWindowBackdropSurface(PVDesign.paper)
     }
 
     private var isNewerSchemaFailure: Bool {
@@ -201,6 +202,7 @@ struct AppLaunchOpeningView: View {
                 .foregroundStyle(.ink3)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .pvWindowBackdropSurface(PVDesign.paper)
         .accessibilityIdentifier("launch-recovery-opening")
     }
 }

@@ -390,9 +390,11 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testGeneralPaneSwitchesAndFootnotesReadInBothAppearances() throws {
-        for style in ["Light", "Dark"] {
+        // Seeded, never clicked: the picker would write the real preferences domain.
+        for (style, surface) in [("Light", "system"), ("Dark", "solid")] {
             let app = try XCUIApplication.portavoz(openSettings: true)
             app.launchArguments += XCUIApplication.appearanceArguments(dark: style == "Dark")
+            app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] = #"{"surfaceAppearance":"\#(surface)"}"#
             app.launchPortavoz()
             openCategory(
                 "settings-category-general",
@@ -413,7 +415,12 @@ final class SettingsUITests: PortavozUITestCase {
             let dateToken = app.buttons["settings-title-token-date"]
             XCTAssertFalse(dateToken.label.contains("{date}"))
             XCTAssertTrue(app.control(withIdentifier: "settings-title-reset").exists)
-            attachElementScreenshot(of: window, named: "pr-settings-general-\(style.lowercased())")
+            let appearancePicker = app.control(withIdentifier: "settings-surface-appearance-picker")
+            XCTAssertTrue(
+                appearancePicker.exists,
+                "General settings must expose the surface appearance picker")
+            attachElementScreenshot(
+                of: window, named: "pr-settings-general-\(surface)-\(style.lowercased())")
             finishUITestApplication(app)
         }
     }

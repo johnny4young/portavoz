@@ -89,6 +89,7 @@ private extension CommitmentReviewQueueView {
                 confirm: { title, assignee, dueAt in
                     await model.confirmReview(item, title: title, assignee: assignee, dueAt: dueAt)
                 })
+                .pvSheetSurface()
         }
     }
 

@@ -88,6 +88,7 @@ struct SettingsView: View {
         NavigationStack {
             settingsBody
         }
+        .pvWindowToolbarSurface(PVDesign.paper)
     }
 
     private var settingsBody: some View {
@@ -99,6 +100,7 @@ struct SettingsView: View {
                 switch category ?? .general {
                 case .general:
                     languageSection
+                    SettingsAppearanceSection()
                     MenuBarSection()
                     SettingsAgendaSection()
                     SettingsTitleSection()
@@ -167,6 +169,7 @@ struct SettingsView: View {
             .portavozLocalized()
             .tint(PVDesign.controlTint)
             .presentationBackground(PVDesign.paper)
+            .pvSheetSurface()
         }
         .sheet(
             item: $selectedSkillReceipt,
@@ -183,6 +186,7 @@ struct SettingsView: View {
             .portavozLocalized()
             .tint(PVDesign.controlTint)
             .presentationBackground(PVDesign.paper)
+            .pvSheetSurface()
         }
         .proPaywallSheet(model: services.proEntitlement, host: .settings)
         .onAppear {

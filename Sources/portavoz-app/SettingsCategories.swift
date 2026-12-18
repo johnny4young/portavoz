@@ -46,7 +46,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
 
     var subtitleKey: String {
         switch self {
-        case .general: "Language · menu bar · calendar · talk time"
+        case .general: "Language · appearance · menu bar · calendar · talk time"
         case .audio: "Microphone · transcription · Whisper · vocabulary"
         case .intelligence: "Summary engine · Apuntador · voices · search"
         case .skills: "Actions · Shortcuts · providers · GitHub · CLI"
@@ -64,6 +64,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .general:
             [
                 "language english spanish menu bar launch login",
+                "appearance surface solid flat glass transparency contrast",
                 "reminder calendar agenda title template mirror talk time participation",
                 "active call nudge zoom teams slack meet"
             ]
@@ -230,6 +231,7 @@ struct SettingsTitleSection: View {
                 .accessibilityIdentifier("settings-title-help")
                 .popover(isPresented: $showTitleHelp, arrowEdge: .bottom) {
                     titleHelpPopover
+                        .pvPopoverSurface()
                 }
             }
             HStack(spacing: 6) {
