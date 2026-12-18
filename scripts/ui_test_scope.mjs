@@ -1701,21 +1701,13 @@ export function shardTests(root, index, count) {
   if (!(index >= 1 && index <= count)) {
     throw new RangeError('a shard must be K/N with 1 <= K <= N');
   }
-  const budgets = JSON.parse(
-    readUtf8(join(root, 'docs/evidence/ui-test-runtime-budget.json')),
-  );
-  const seconds = budgets.testBudgetsSeconds;
-  const missing = ALL_TESTS.filter(
-    (test) => !Object.prototype.hasOwnProperty.call(seconds, runtimeBudgetKey(test)),
-  );
-  if (missing.length > 0) {
-    throw new RangeError(`tests without runtime budget: ${missing.join(', ')}`);
-  }
+  const seconds = hostedSeconds(root);
+  const costs = new Map(ALL_TESTS.map((test) => [test, caseSeconds(test, seconds)]));
   const loads = new Array(count).fill(0.0);
   const owners = new Map();
   const ordered = [...ALL_TESTS].sort((left, right) => {
-    const lCost = seconds[runtimeBudgetKey(left)];
-    const rCost = seconds[runtimeBudgetKey(right)];
+    const lCost = costs.get(left);
+    const rCost = costs.get(right);
     if (lCost !== rCost) return rCost - lCost;
     return compareStrings(left, right);
   });
@@ -1725,7 +1717,7 @@ export function shardTests(root, index, count) {
       if (loads[candidate] < loads[bestShard]) bestShard = candidate;
     }
     owners.set(test, bestShard);
-    loads[bestShard] += seconds[runtimeBudgetKey(test)];
+    loads[bestShard] += costs.get(test);
   }
   return Object.freeze(ALL_TESTS.filter((test) => owners.get(test) === index - 1));
 }

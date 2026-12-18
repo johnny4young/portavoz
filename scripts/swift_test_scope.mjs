@@ -31,6 +31,9 @@ export const RUNS_THE_SUITE = new Set([
   'scripts/xctest_class_seconds.json',
   'scripts/xctest_nightly_only.txt',
 ]);
+// The `file: StaticString = #filePath, line: UInt = #line` pair only locates a failure;
+// strip it before testing whether a source locates the checkout.
+export const ASSERTION_FILE_PATH_PARAM = /\bfile:\s*StaticString\s*=\s*#filePath\s*,\s*line:\s*UInt\s*=\s*#line\b/g;
 // A source that locates the checkout can read any tracked file.
 export const READS_CHECKOUT = /#filePath|\brepoRoot\b|\brepositoryRoot\b/;
 export const DECLARATION = /^\s*(?:@\w+\s+)*(?:final\s+)?(?:class|struct|extension)\s+(\w+)\b/gm;
@@ -75,7 +78,7 @@ export function readingClasses(root, targets = TESTS) {
   sources.sort();
   for (const source of sources) {
     const text = readFileSync(source, 'utf8');
-    if (READS_CHECKOUT.test(text)) {
+    if (READS_CHECKOUT.test(text.replace(ASSERTION_FILE_PATH_PARAM, ''))) {
       for (const match of text.matchAll(DECLARATION)) {
         if (match[1].endsWith('Tests')) {
           names.add(match[1]);

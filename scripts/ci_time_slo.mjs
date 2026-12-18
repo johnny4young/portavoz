@@ -175,6 +175,7 @@ export async function collectRows({get, getText, compare, inventoryOf = collectR
   const finished = inventory.heads.filter(head => head.runs.every(run => run.status === 'completed')).slice(0, heads);
   if (finished.length < heads) throw new Error(`Only ${finished.length} finished heads of ${heads}`);
   const prRunStarts = new Map();
+  const prCreated = new Map();
   for (const run of inventory.heads.flatMap(head => head.runs)) {
     for (const number of run.prNumbers) prRunStarts.set(number, [...(prRunStarts.get(number) ?? []), run.createdAt]);
   }
@@ -183,6 +184,13 @@ export async function collectRows({get, getText, compare, inventoryOf = collectR
     for (const entry of head.runs) {
       const prNumber = entry.prNumbers.length === 1 ? entry.prNumbers[0] : null;
       const evidence = await readRun(get, {repository, runId: entry.runId, headSha: head.headSha, prNumber});
+      // A link to a newer head is only this run's own when the PR was already open when the run
+      // started; a branch recreated for another PR must not claim older runs.
+      for (const pr of evidence.run.pull_requests.filter(link => link.head.sha !== head.headSha)) {
+        if (!prCreated.has(pr.number)) prCreated.set(pr.number, (await get(`repos/${repository}/pulls/${pr.number}`))?.created_at);
+        const opened = Date.parse(prCreated.get(pr.number));
+        if (!Number.isFinite(opened) || opened > Date.parse(evidence.run.created_at)) throw new Error('Invalid run PR association');
+      }
       const changes = await changesFor(compare, repository, evidence.run);
       const starts = entry.prNumbers.flatMap(number => prRunStarts.get(number) ?? []);
       for (const attempt of evidence.attempts) {
