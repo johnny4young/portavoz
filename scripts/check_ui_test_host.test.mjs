@@ -488,3 +488,63 @@ test('hygiene owns preflight policy without UI workflow duplication', () => {
   assert.ok(!workflow.includes('scripts/check_ui_test_host.test.mjs'));
   assert.ok(workflow.includes('make test-ui-run'));
 });
+
+test('SystemHostProbe reuses an existing executable probeBinary without recompiling', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-host-probe-reuse-'));
+  try {
+    const binary = join(dir, 'ui-test-window-probe');
+    writeFileSync(binary, '#!/bin/sh\nexit 0\n', 'utf8');
+    chmodSync(binary, 0o755);
+    const invocations = [];
+    const probe = new preflight.SystemHostProbe({
+      probeBinary: binary,
+      commandRunner: (args) => {
+        invocations.push(args);
+        return {
+          returncode: 0,
+          stdout: '{"notificationCenter":0,"securityAgent":0,"secureInput":false}',
+          stderr: '',
+        };
+      },
+    });
+    assert.deepEqual(probe._blockingWindowCounts(), {
+      notificationCenterWindows: 0,
+      securityAgentWindows: 0,
+      secureInput: false,
+    });
+    assert.deepEqual(invocations, [[binary]]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('SystemHostProbe compiles probeBinary once when absent and main rejects invalid --probe-binary', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-host-probe-build-'));
+  try {
+    const binary = join(dir, 'ui-test-window-probe');
+    const invocations = [];
+    const probe = new preflight.SystemHostProbe({
+      probeBinary: binary,
+      commandRunner: (args) => {
+        invocations.push(args[0]);
+        if (args[0] === '/usr/bin/xcrun') {
+          writeFileSync(binary, '#!/bin/sh\nexit 0\n', 'utf8');
+          chmodSync(binary, 0o755);
+          return { returncode: 0, stdout: '', stderr: '' };
+        }
+        return {
+          returncode: 0,
+          stdout: '{"notificationCenter":0,"securityAgent":0,"secureInput":false}',
+          stderr: '',
+        };
+      },
+    });
+    probe._blockingWindowCounts();
+    probe._blockingWindowCounts();
+    assert.deepEqual(invocations, ['/usr/bin/xcrun', binary, binary]);
+    assert.equal(preflight.main(['--probe-binary', '   ']), 2);
+    assert.equal(preflight.main(['--unknown-flag']), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

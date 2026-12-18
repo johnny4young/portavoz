@@ -21,14 +21,15 @@ All explanatory tracked documentation under `docs/` is written in **English**. L
 ## Commands
 
 ```sh
-scripts/check-repository-hygiene.sh # Bash/Node only; Node LTS line in .nvmrc
+make check-pr                        # full local pre-PR gate (hygiene, legacy tooling, perf ledger, swiftlint, strict tests)
+scripts/check-repository-hygiene.sh  # Bash/Node only; Node LTS line in .nvmrc
 # CI additionally requires scripts/check-legacy-tooling.sh until migration completes.
 swift build
 swift build -Xswiftc -warnings-as-errors # production-target diagnostics only
 swift test    # if it fails with "no such module": DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 scripts/run-swift-tests.sh -Xswiftc -warnings-as-errors # required before commit; same test-target diagnostics as current-SDK CI
 make test-recording-stress               # 25 repeated recording/recovery runs
-make test-ui-changed UI_BASE=origin/main  # feature-level XCUITest selected from the diff
+make test-ui-changed UI_BASE=origin/main  # local feature-level XCUITest selected from the diff
 make test-ui-release                      # explicit full English release gate
 ```
 
@@ -56,13 +57,13 @@ library) and asserts against `accessibilityIdentifier`s.
   reports `scope-unknown`. On a PR the canaries always run and candidates fit what
   remains of the job after its build; what does not fit is named as `ui-budget-cut`
   and nightly owns it.
-  No path selects the full catalog by itself: it runs nightly on `main` in four
-  shards and on demand with
-  `gh workflow run ci.yml --ref <branch> -f full_ui=true`. Add a test with
-  its feature, or in `NIGHTLY_ONLY_TESTS` when a unit test owns the contract. An unverified night
-  opens an issue; evidence older than 48 hours opens another, and new scope
-  reductions wait until it closes.
-  `make test-ui-en` and `make test-ui-release` are the explicit full-suite gates.
+  No path selects the full catalog by itself: PR CI runs only `build-and-test`
+  on macOS (skipped on docs/site/metadata PRs), and `push: main` skips macOS
+  entirely. Run UI tests, interruption safety (`make test-ui-interruption-safety`),
+  and iOS portability (`scripts/check-ios-portability.sh`) locally before merge,
+  or dispatch them on demand via `gh workflow run ci.yml --ref <branch> -f full_ui=true`
+  or `gh workflow run ui-nightly.yml --ref main` (no daily cron schedule).
+  `make test-ui-en` and `make test-ui-release` are the explicit local full-suite gates.
 - XCUITest runs in English only. Spanish is covered by `LocalizationTests`: every
   visible literal is cataloged, every key has a translated Spanish value with the
   same placeholders, and Spanish may equal English only for an explicit list of

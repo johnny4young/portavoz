@@ -389,10 +389,14 @@ export function runCase(
   { commandRunner = command } = {},
 ) {
   requireCondition(
-    commandRunner(['node', 'scripts/check-ui-test-host.mjs'], join(output, `${name}-preflight.log`), {
-      environment,
-      timeout: 90,
-    }) === 0,
+    commandRunner(
+      ['node', 'scripts/check-ui-test-host.mjs', '--probe-binary', join(output, 'ui-test-window-probe')],
+      join(output, `${name}-preflight.log`),
+      {
+        environment,
+        timeout: 90,
+      },
+    ) === 0,
     'host preflight failed; no UI control started',
   );
   const effects = join(owned, name);
