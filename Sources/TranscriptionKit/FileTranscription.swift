@@ -31,21 +31,70 @@ public struct FileTranscription: Sendable {
         processingTime > 0 ? audioDuration / processingTime : 0
     }
 
-    /// Applies opt-in learned vocabulary corrections to the segments on the
-    /// concurrent executor, never on a main-actor caller. `text` stays the
-    /// engine's raw output: every caller of this method reads `segments`.
+    /// Applies explicit learned/alias rules and 0-shot deterministic vocabulary
+    /// normalization off the main actor, keeping `rawText` only on segments
+    /// whose text changed. `text` stays the engine's raw output.
     @concurrent
     public func applyingLearnedCorrections(
-        _ corrections: [VocabularyCorrection]
+        _ corrections: [VocabularyCorrection],
+        glossary: [GlossaryEntry] = [],
+        lexicon: VocabularyLexicon = .system
     ) async -> FileTranscription {
-        let matcher = VocabularyCorrectionMatcher(corrections)
-        guard !matcher.isEmpty else { return self }
+        let updated = VocabularyNormalizer.apply(
+            glossary: glossary,
+            corrections: corrections,
+            to: segments,
+            lexicon: lexicon)
         return FileTranscription(
             text: text,
-            segments: matcher.applyDetectingLanguage(to: segments),
+            segments: updated,
             audioDuration: audioDuration,
             processingTime: processingTime,
             detectedSpeechSeconds: detectedSpeechSeconds)
+    }
+}
+
+extension VocabularyNormalizer {
+    /// Applies explicit learned/alias pairs plus 0-shot normalization across a
+    /// transcript's segments, falling back to the homogeneous language when a
+    /// segment has none. Preserves the earliest `rawText` on modified segments.
+    public static func apply(
+        glossary: [GlossaryEntry],
+        corrections: [VocabularyCorrection],
+        to segments: [TranscriptSegment],
+        lexicon: VocabularyLexicon = .system
+    ) -> [TranscriptSegment] {
+        let explicitRules = corrections + GlossaryStore.aliasCorrections(from: glossary)
+        let matcher = VocabularyCorrectionMatcher(explicitRules)
+        guard !matcher.isEmpty || !glossary.isEmpty else { return segments }
+        let fallback = matcher.hasLanguageScopedRules
+            ? SpokenLanguageDetector.homogeneousLanguage(in: segments)
+            : nil
+        let explicitTargets = Set(explicitRules.map {
+            $0.right.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        })
+        let terms = GlossaryStore.plainTerms(glossary)
+        return segments.map { segment in
+            let afterExplicit = matcher.apply(
+                to: segment.text,
+                language: segment.language ?? fallback)
+            let normalized = terms.isEmpty
+                ? afterExplicit
+                : applying(
+                    terms,
+                    to: afterExplicit,
+                    claimed: { span in
+                        let key = span.folding(
+                            options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                        return explicitTargets.contains(key)
+                    },
+                    lexicon: lexicon)
+            guard normalized != segment.text else { return segment }
+            var copy = segment
+            copy.rawText = copy.rawText ?? segment.text
+            copy.text = normalized
+            return copy
+        }
     }
 }
 

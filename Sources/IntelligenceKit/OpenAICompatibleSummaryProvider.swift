@@ -95,6 +95,7 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
         let mapSystem = PromptFactory.notesInstructions(
             targetLanguage: request.targetLanguage,
             glossary: request.glossary,
+            glossaryEntries: request.glossaryEntries,
             detail: request.detail)
         var current = transcript
         for _ in 0..<Self.maximumCondensePasses where current.count > budget {
@@ -172,6 +173,7 @@ public struct OpenAICompatibleSummaryProvider: SummaryProvider {
                 recipe: request.recipe,
                 targetLanguage: request.targetLanguage,
                 glossary: request.glossary,
+                glossaryEntries: request.glossaryEntries,
                 hasUserNotes: !notes.isEmpty,
                 detail: request.detail) + "\n" + schemaNote,
             user: PromptFactory.summaryPrompt(

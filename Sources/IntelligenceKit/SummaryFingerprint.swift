@@ -38,10 +38,13 @@ public enum SummaryFingerprint {
             promptVersion,
             providerID,
             request.recipe.id,
-            // The glossary also corrects mishearings now; a glossary-free request keeps its identity.
-            request.glossary.isEmpty
+            // The glossary carries typed roles, aliases, and notes (`g3`); empty requests keep their identity.
+            request.glossary.isEmpty && request.glossaryEntries.isEmpty
                 ? ""
-                : "\(PromptFactory.glossaryDirectiveVersion):" + request.glossary.joined(separator: ","),
+                : "\(PromptFactory.glossaryDirectiveVersion):"
+                    + GlossaryStore.fingerprintPayload(
+                        entries: request.glossaryEntries,
+                        flatTerms: request.glossary),
             notes,
             transcript
         ].joined(separator: "\u{1F}")  // unit separator: fields can't bleed

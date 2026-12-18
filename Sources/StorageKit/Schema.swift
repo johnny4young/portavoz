@@ -302,6 +302,7 @@ public enum StorageSchema {
         registerLiveRecordingWindowMigration(in: &migrator)
         registerSpotlightExclusionMigration(in: &migrator)
         registerSearchQueryHistoryMigration(in: &migrator)
+        registerSegmentRawTextMigration(in: &migrator)
 
         return migrator
     }

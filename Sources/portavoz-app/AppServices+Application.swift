@@ -326,6 +326,10 @@ private struct AppSummaryRegenerationPreferences: SummaryRegenerationPreferences
     func glossary() -> [String] {
         LearnedVocabularyStore.mergedVocabulary()
     }
+
+    func glossaryEntries() -> [GlossaryEntry] {
+        LearnedVocabularyStore.loadGlossaryEntries()
+    }
 }
 
 struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolver {

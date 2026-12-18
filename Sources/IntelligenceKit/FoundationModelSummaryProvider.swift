@@ -345,6 +345,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
             notesCharacterCount: effectiveNotes.count)
         let condensed = try await condense(
             material, targetLanguage: request.targetLanguage, glossary: request.glossary,
+            glossaryEntries: request.glossaryEntries,
             detail: request.detail,
             priority: priority,
             reduceBudget: materialBudget)
@@ -363,6 +364,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
     /// is long enough that even its notes overflow.
     private func condense(
         _ text: String, targetLanguage: String, glossary: [String],
+        glossaryEntries: [GlossaryEntry] = [],
         detail: SummaryDetail = .standard,
         priority: IntelligenceScheduler.Priority,
         reduceBudget: Int = TranscriptFormatter.onDeviceReduceBudget,
@@ -383,6 +385,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                 total: chunks.count,
                 targetLanguage: targetLanguage,
                 glossary: glossary,
+                glossaryEntries: glossaryEntries,
                 detail: detail,
                 priority: priority))
         }
@@ -392,7 +395,8 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
         }
         return try await condense(
             combined,
-            targetLanguage: targetLanguage, glossary: glossary, detail: detail,
+            targetLanguage: targetLanguage, glossary: glossary,
+            glossaryEntries: glossaryEntries, detail: detail,
             priority: priority, reduceBudget: reduceBudget, depth: depth + 1)
     }
 
@@ -407,6 +411,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
         total: Int,
         targetLanguage: String,
         glossary: [String],
+        glossaryEntries: [GlossaryEntry] = [],
         detail: SummaryDetail = .standard,
         priority: IntelligenceScheduler.Priority
     ) async throws -> [String] {
@@ -415,7 +420,8 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
             // extraction preserves decisions, owners, deadlines, blockers, and
             // [E#] tags across recursive map-reduce levels on long meetings.
             let instructions = PromptFactory.notesInstructions(
-                targetLanguage: targetLanguage, glossary: glossary, detail: detail)
+                targetLanguage: targetLanguage, glossary: glossary,
+                glossaryEntries: glossaryEntries, detail: detail)
             let prompt = PromptFactory.notesPrompt(chunk: chunk, index: index, total: total)
             let note = try await condenseSingleChunk(
                 instructions: instructions,
@@ -443,6 +449,7 @@ public struct FoundationModelSummaryProvider: SummaryProvider {
                     total: retryChunks.count,
                     targetLanguage: targetLanguage,
                     glossary: glossary,
+                    glossaryEntries: glossaryEntries,
                     detail: detail,
                     priority: priority))
             }
@@ -504,7 +511,7 @@ private extension FoundationModelSummaryProvider {
                     instructions: PromptFactory.summaryInstructions(
                         recipe: request.recipe,
                         targetLanguage: request.targetLanguage,
-                        glossary: request.glossary,
+                        glossary: request.glossary, glossaryEntries: request.glossaryEntries,
                         hasUserNotes: !notesToSend.isEmpty,
                         detail: request.detail))
                 // Greedy decoding: summaries want faithfulness, not creativity —
@@ -529,12 +536,9 @@ private extension FoundationModelSummaryProvider {
                 if let nextMaterialBudget = TranscriptFormatter.nextOnDeviceRetryBudget(
                     for: currentMaterial.count) {
                     let tightened = try await condense(
-                        currentMaterial,
-                        targetLanguage: request.targetLanguage,
-                        glossary: request.glossary,
-                        detail: request.detail,
-                        priority: priority,
-                        reduceBudget: nextMaterialBudget)
+                        currentMaterial, targetLanguage: request.targetLanguage,
+                        glossary: request.glossary, glossaryEntries: request.glossaryEntries,
+                        detail: request.detail, priority: priority, reduceBudget: nextMaterialBudget)
                     if tightened.count < currentMaterial.count {
                         currentMaterial = tightened
                         continue
@@ -543,12 +547,9 @@ private extension FoundationModelSummaryProvider {
                 if let nextNotesBudget = TranscriptFormatter.nextOnDeviceRetryBudget(
                     for: currentNotes.count) {
                     let tightenedNotes = try await condense(
-                        currentNotes,
-                        targetLanguage: request.targetLanguage,
-                        glossary: request.glossary,
-                        detail: request.detail,
-                        priority: priority,
-                        reduceBudget: nextNotesBudget)
+                        currentNotes, targetLanguage: request.targetLanguage,
+                        glossary: request.glossary, glossaryEntries: request.glossaryEntries,
+                        detail: request.detail, priority: priority, reduceBudget: nextNotesBudget)
                     if tightenedNotes.count < currentNotes.count {
                         currentNotes = tightenedNotes
                         continue

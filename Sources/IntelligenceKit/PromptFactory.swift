@@ -82,6 +82,7 @@ public enum PromptFactory {
         recipe: Recipe,
         targetLanguage: String,
         glossary: [String],
+        glossaryEntries: [GlossaryEntry] = [],
         hasUserNotes: Bool = false,
         detail: SummaryDetail = .standard
     ) -> String {
@@ -101,7 +102,10 @@ public enum PromptFactory {
         lines.append(
             "Return exactly one structured section entry for every listed section, "
                 + "in the same order; keep its bullets empty when nothing applies.")
-        lines.append(languageDirective(targetLanguage: targetLanguage, glossary: glossary))
+        lines.append(languageDirective(
+            targetLanguage: targetLanguage,
+            glossary: glossary,
+            glossaryEntries: glossaryEntries))
         lines.append(
             "Speakers are labeled in the transcript. Refer to each speaker only by their exact "
                 + "label (such as \"Me\" or \"S1\") or a name stated in the material; never "
@@ -171,6 +175,7 @@ public enum PromptFactory {
     public static func notesInstructions(
         targetLanguage: String,
         glossary: [String],
+        glossaryEntries: [GlossaryEntry] = [],
         detail: SummaryDetail = .standard
     ) -> String {
         [
@@ -181,7 +186,10 @@ public enum PromptFactory {
             "Preserve every source tag such as [E1] exactly beside the fact it supports.",
             "Write at most \(detail.noteBullets) terse bullet points, no preamble.",
             sourceMaterialGuard(),
-            languageDirective(targetLanguage: targetLanguage, glossary: glossary)
+            languageDirective(
+                targetLanguage: targetLanguage,
+                glossary: glossary,
+                glossaryEntries: glossaryEntries)
         ].joined(separator: "\n")
     }
 
@@ -302,7 +310,7 @@ public enum PromptFactory {
     /// EXCERPT earns — follow-ups on what was just said, or a bridge to a
     /// still-open objective — never generic interview filler.
     public static func nextQuestionInstructions(
-        targetLanguage: String, glossary: [String]
+        targetLanguage: String, glossary: [String], glossaryEntries: [GlossaryEntry] = []
     ) -> String {
         [
             "You suggest what a meeting participant should ask NEXT.",
@@ -312,7 +320,10 @@ public enum PromptFactory {
                 + "something the excerpt already answers.",
             "One question per line, no preamble, no numbering, no advice.",
             sourceMaterialGuard(),
-            languageDirective(targetLanguage: targetLanguage, glossary: glossary)
+            languageDirective(
+                targetLanguage: targetLanguage,
+                glossary: glossary,
+                glossaryEntries: glossaryEntries)
         ].joined(separator: "\n")
     }
 
@@ -320,7 +331,7 @@ public enum PromptFactory {
     /// or just joined, and the answer must cover ONLY the supplied excerpt —
     /// a second whole-meeting summary would defeat the point.
     public static func catchUpInstructions(
-        targetLanguage: String, glossary: [String]
+        targetLanguage: String, glossary: [String], glossaryEntries: [GlossaryEntry] = []
     ) -> String {
         [
             "You catch a meeting participant up on ONLY the last few minutes they missed.",
@@ -328,14 +339,17 @@ public enum PromptFactory {
                 + "in the excerpt; never anything older than it.",
             "No preamble, no headings, no advice.",
             sourceMaterialGuard(),
-            languageDirective(targetLanguage: targetLanguage, glossary: glossary)
+            languageDirective(
+                targetLanguage: targetLanguage,
+                glossary: glossary,
+                glossaryEntries: glossaryEntries)
         ].joined(separator: "\n")
     }
 
     /// Instructions for translating a FINISHED summary (D25's pivot):
     /// re-expression only — structure, order and content are frozen.
     public static func translationInstructions(
-        targetLanguage: String, glossary: [String]
+        targetLanguage: String, glossary: [String], glossaryEntries: [GlossaryEntry] = []
     ) -> String {
         [
             "You translate a finished meeting summary into another language.",
@@ -344,7 +358,10 @@ public enum PromptFactory {
                 + "same markdown structure, same bullets in the same order, "
                 + "no content added, removed or reworded beyond translation.",
             "Keep any \"▸ \" bullet prefixes exactly where they are.",
-            languageDirective(targetLanguage: targetLanguage, glossary: glossary)
+            languageDirective(
+                targetLanguage: targetLanguage,
+                glossary: glossary,
+                glossaryEntries: glossaryEntries)
         ].joined(separator: "\n")
     }
 
@@ -381,28 +398,6 @@ public enum PromptFactory {
         ].joined(separator: "\n")
     }
 
-    /// Bump when the glossary directive changes enough that cached summaries
-    /// with a non-empty glossary should regenerate.
-    static let glossaryDirectiveVersion = "g2"
-
-    /// The bilingual core: output language + glossary terms kept verbatim.
-    /// Acceptance (M4): a Spanish summary of an English meeting must keep
-    /// the glossary untranslated.
-    static func languageDirective(targetLanguage: String, glossary: [String]) -> String {
-        let name = languageName(for: targetLanguage)
-        var directive =
-            "Write every part of the output in \(name), regardless of the language spoken in the meeting."
-        if !glossary.isEmpty {
-            directive +=
-                " Keep these terms exactly as written, never translated: "
-                + glossary.joined(separator: ", ") + "."
-                + " They are the preferred spellings when those names or terms appear;"
-                + " if the material has a close mishearing that sounds like one of them and fits the context,"
-                + " write the term as listed, but never replace ordinary words that already make sense."
-        }
-        return directive
-    }
-
     /// "es" → "Spanish (español)": a small model follows a spelled-out
     /// language name far more reliably than a BCP-47 tag.
     static func languageName(for tag: String) -> String {
@@ -416,5 +411,94 @@ public enum PromptFactory {
         default:
             return tag
         }
+    }
+}
+
+extension PromptFactory {
+    /// Bump when the glossary directive changes enough that cached summaries
+    /// with a non-empty glossary should regenerate.
+    static let glossaryDirectiveVersion = "g3"
+    private static let glossaryCharacterBudget = 600
+    private static let glossaryTermLimit = 40
+
+    /// The bilingual core: output language + bounded verbatim glossary with
+    /// optional typed entity roles and alias disambiguation.
+    static func languageDirective(
+        targetLanguage: String,
+        glossary: [String],
+        glossaryEntries: [GlossaryEntry] = []
+    ) -> String {
+        let name = languageName(for: targetLanguage)
+        var directive =
+            "Write every part of the output in \(name), regardless of the language spoken in the meeting."
+        let rendered = renderedGlossaryBlock(entries: glossaryEntries, flatTerms: glossary)
+        if !rendered.isEmpty {
+            directive += " " + rendered
+        }
+        return directive
+    }
+
+    private struct GlossaryBuckets {
+        var seen = Set<String>()
+        var allTerms: [String] = []
+        var people: [String] = []
+        var nonHumans: [String] = []
+        var aliasMappings: [String] = []
+
+        mutating func add(_ entry: GlossaryEntry) {
+            guard allTerms.count < glossaryTermLimit,
+                  seen.insert(entry.canonical.lowercased()).inserted
+            else { return }
+            allTerms.append(entry.canonical)
+            if !entry.aliases.isEmpty {
+                aliasMappings.append("\(entry.aliases.joined(separator: "/")) → \(entry.canonical)")
+            }
+            let described = entry.roleOrNote.map { "\(entry.canonical) (\($0))" } ?? entry.canonical
+            switch entry.kind {
+            case .person: people.append(described)
+            case .organization, .product: nonHumans.append(described)
+            case .term: break
+            }
+        }
+
+        mutating func addFlat(_ raw: String) {
+            let term = GlossaryStore.sanitizeTerm(raw)
+            guard allTerms.count < glossaryTermLimit,
+                  !term.isEmpty,
+                  seen.insert(term.lowercased()).inserted
+            else { return }
+            allTerms.append(term)
+        }
+    }
+
+    private static func renderedGlossaryBlock(
+        entries: [GlossaryEntry],
+        flatTerms: [String]
+    ) -> String {
+        var buckets = GlossaryBuckets()
+        for entry in GlossaryStore.sanitized(entries) { buckets.add(entry) }
+        for raw in flatTerms { buckets.addFlat(raw) }
+        guard !buckets.allTerms.isEmpty else { return "" }
+
+        var parts = [
+            "Keep these terms exactly as written, never translated: "
+                + buckets.allTerms.joined(separator: ", ") + "."
+                + " If the material has a close mishearing that sounds like one of them and fits the context,"
+                + " write the term as listed, but never replace ordinary words that already make sense."
+        ]
+        if !buckets.aliasMappings.isEmpty {
+            parts.append("Known mishearings or aliases: " + buckets.aliasMappings.joined(separator: "; ") + ".")
+        }
+        if !buckets.people.isEmpty {
+            parts.append("People (human participants): " + buckets.people.joined(separator: ", ") + ".")
+        }
+        if !buckets.nonHumans.isEmpty {
+            parts.append(
+                "Organizations/Products (" + buckets.nonHumans.joined(separator: ", ")
+                    + ") are companies or systems — never assign them as speakers or action-item owners.")
+        }
+        let joined = parts.joined(separator: " ")
+        guard joined.count > glossaryCharacterBudget else { return joined }
+        return String(joined.prefix(glossaryCharacterBudget - 1)) + "."
     }
 }

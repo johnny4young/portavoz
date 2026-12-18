@@ -139,7 +139,8 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
                 channel: .system,
                 speechDetector: speechDetector)
         }
-        return await result.applyingLearnedCorrections(corrections)
+        let glossary = LearnedVocabularyStore.loadGlossaryEntries()
+        return await result.applyingLearnedCorrections(corrections, glossary: glossary)
     }
 
     func diarize(audio: ImportedMeetingAudio) async throws -> [SpeakerTurn] {

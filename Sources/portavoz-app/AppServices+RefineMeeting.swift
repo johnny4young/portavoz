@@ -156,6 +156,7 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
             throw AppRefineMeetingError.transcriberUnavailable
         }
         let corrections = LearnedVocabularyStore.load()
+        let glossary = LearnedVocabularyStore.loadGlossaryEntries()
         let result = try await services.workloadTelemetry.measure(
             ResourceWorkloadDescriptor(
                 workloadClass: .userInitiated,
@@ -168,7 +169,7 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
                 channel: channel,
                 speechDetector: speechDetector)
         }
-        return await result.applyingLearnedCorrections(corrections)
+        return await result.applyingLearnedCorrections(corrections, glossary: glossary)
     }
 
     func diarize(fileURL: URL) async throws -> [SpeakerTurn] {

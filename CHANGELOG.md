@@ -4,6 +4,10 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## Unreleased
+
+- **📚 Smarter vocabulary & typed glossary** — Portavoz now fixes known casing, split compounds (`fast api` → `FastAPI`), spoken dots (`node dot js` → `Node.js`), and safe bilingual phonetic mishearings automatically from your Vocabulary list on the very first meeting, keeps the original raw text for every rewritten line, and lets you tag entries as **Term**, **Person**, **Organization**, or **Product** (with optional aliases and context notes) so companies and tools are never mistaken for speakers or action-item owners.
+
 ## 2.5.0 — December 17, 2026
 
 **Local-first Pro, encrypted sync, and privacy controls.**

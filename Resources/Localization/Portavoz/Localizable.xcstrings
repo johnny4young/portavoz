@@ -1540,6 +1540,16 @@
         }
       }
     },
+    "Aliases": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alias"
+          }
+        }
+      }
+    },
     "All": {
       "localizations": {
         "es": {
@@ -4526,6 +4536,16 @@
         }
       }
     },
+    "Context note": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota de contexto"
+          }
+        }
+      }
+    },
     "Continue": {
       "localizations": {
         "es": {
@@ -6918,6 +6938,16 @@
         }
       }
     },
+    "Edit \"%@\"": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar «%@»"
+          }
+        }
+      }
+    },
     "Edit %@": {
       "localizations": {
         "es": {
@@ -7218,6 +7248,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enter para una respuesta completa con fuentes."
+          }
+        }
+      }
+    },
+    "Entity type": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipo de entidad"
           }
         }
       }
@@ -12784,6 +12824,16 @@
         }
       }
     },
+    "Organization": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organización"
+          }
+        }
+      }
+    },
     "Original": {
       "localizations": {
         "es": {
@@ -14201,6 +14251,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Procesando en este Mac"
+          }
+        }
+      }
+    },
+    "Product": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Producto"
           }
         }
       }
@@ -18542,6 +18602,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tokens de plantilla"
+          }
+        }
+      }
+    },
+    "Term": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Término"
           }
         }
       }

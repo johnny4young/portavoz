@@ -42,6 +42,7 @@ public struct VocabularyCorrectionMatcher: Sendable {
             let updated = apply(to: segment.text, language: segment.language ?? fallbackLanguage)
             guard updated != segment.text else { return segment }
             var copy = segment
+            copy.rawText = copy.rawText ?? segment.text
             copy.text = updated
             return copy
         }
