@@ -25122,3 +25122,40 @@ green run.
 
 **Consequences:** narrows D597/D601 for release qualification only; any other
 change since the nightly still requires a fresh run on the release commit.
+
+## D722 — Support macOS 15 Sequoia as the deployment floor while guarding macOS 26 APIs (Dec 2026)
+
+**Context:** D585 and D599 raised Portavoz's minimum deployment target to macOS
+26 Tahoe after GitHub Actions retired `macos-15`, removing `#available(macOS 26, *)`
+guards across the codebase. Users on macOS 15 Sequoia still represent a large
+share of Apple Silicon Macs, and Portavoz's core workflows — Process Tap audio
+capture, Parakeet/Whisper transcription, Pyannote diarization, MLX/Ollama
+summaries, Spotlight `IndexedEntity`, and live translation through SwiftUI's
+`.translationTask` — are all natively supported on macOS 15.0. Headless
+transcript translation (`TranslationSession(installedSource:target:)`) is not.
+
+**Decision:** lower the macOS deployment target from `26.0` to `15.0` across
+`Package.swift`, `project.yml`, `project-ui-runner.yml`, `scripts/make-app.sh`
+(`LSMinimumSystemVersion` and `actool`), `scripts/build-appintents-metadata.sh`,
+`scripts/verify_release_appcast.mjs` (`sparkle:minimumSystemVersion`), and
+`packaging/Casks/portavoz.rb` (`depends_on macos: :sequoia`), while keeping the
+iOS floor at `26.0` and hosted CI on `macos-26` + Xcode 26.6 (D574). Guard all
+macOS 26-only APIs (`FoundationModels`, `SpeechAnalyzer`/`SpeechTranscriber`,
+and App Intents `IntentModes`) behind `#if canImport(...)` and
+`@available(macOS 26.0, *)` / `#available(macOS 26.0, *)`, restoring explicit
+`requiresMacOS26` capability states, Sequoia fallback guidance in Settings, and
+`openAppWhenRun` compatibility extensions on Start/Stop recording intents.
+Below macOS 26 a stored Apple Speech live choice resolves to Parakeet, Meeting
+Detail's Translate menu is disabled with its macOS Tahoe requirement, and First
+Listen says its live captions need macOS Tahoe. `scripts/make-app.sh` embeds and
+signs the Swift back-deployment libraries the executable loads through `@rpath`
+(`libswiftCompatibilitySpan.dylib`) and drops toolchain rpaths;
+`scripts/swift-backdeploy-libs.sh --verify` fails packaging and the payload gate
+when one is missing, when an absolute rpath outside `/usr/lib/swift` remains, or
+when FoundationModels, CoreAI or Speech is linked strongly.
+
+**Rationale:** lowering the floor to macOS 15.0 restores Sequoia compatibility
+without reintroducing macOS 14.4 fallbacks or changing the hosted CI runner
+topology. Compiling with `MACOSX_DEPLOYMENT_TARGET = 15.0` under the Xcode 26
+SDK enforces availability safety at compile time across all targets while
+preserving full Foundation Models and SpeechAnalyzer functionality on macOS 26+.

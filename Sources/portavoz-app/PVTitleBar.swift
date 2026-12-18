@@ -1,4 +1,25 @@
 import CoreGraphics
+import SwiftUI
+
+/// Leading navigation item and trailing actions without Tahoe's shared toolbar bezel.
+struct PVLeadingTrailingToolbar<Leading: View, Trailing: View>: ToolbarContent {
+    @ViewBuilder let leading: () -> Leading
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .navigation) { leading() }
+                .sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.flexible)
+            ToolbarItem(placement: .automatic) { trailing() }
+                .sharedBackgroundVisibility(.hidden)
+        } else {
+            // A Mac toolbar puts `.primaryAction` on the leading edge; `.automatic` sits trailing.
+            ToolbarItem(placement: .navigation) { leading() }
+            ToolbarItem(placement: .automatic) { trailing() }
+        }
+    }
+}
 
 /// Room the window takes from a detail pane's title-bar row.
 enum PVTitleBar {

@@ -105,7 +105,7 @@ test('accepts a valid signed appcast with CDATA or entity-escaped notes and cust
 test('rejects mismatched version, minimum system version, URL, length, signature, notes, symlinks, and bad XML', () => {
   const cases = [
     [{xmlVersion: '9.9.9'}, /version\/build does not match/],
-    [{minimumSystem: '15.0'}, /must require macOS 26\.0 or newer/],
+    [{minimumSystem: '14.4'}, /must require macOS 15\.0 or newer/],
     [{url: 'https://example.com/Portavoz-1.0.0.dmg'}, /enclosure URL does not match/],
     [{length: '999'}, /enclosure length does not match/],
     [{signature: null}, /enclosure is not signed/],

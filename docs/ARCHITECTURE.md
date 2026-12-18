@@ -5813,14 +5813,28 @@ thermal or battery behavior, physical devices, or two-device convergence.
 
 ## Packaging and platform operation
 
-The package minimum is macOS 26 Tahoe. The bundle's
+The package minimum is macOS 15.0 Sequoia. The bundle's
 `LSMinimumSystemVersion`, the signed appcast's `sparkle:minimumSystemVersion`
-and the Homebrew cask carry the same floor, so neither Sparkle nor Homebrew
+and the Homebrew cask (`depends_on macos: :sequoia`) carry the same floor, so neither Sparkle nor Homebrew
 offers a newer release to an older Mac. The shared targets declare an iOS 26
-floor. No source checks `macOS 26` availability, so Foundation Models and
-SpeechAnalyzer adapters compile unconditionally; a Mac without Apple
-Intelligence resolves the Foundation Models capability as unavailable with the
-system's reason. No source carries an availability check below those floors.
+floor. Foundation Models, SpeechAnalyzer, and macOS 26 App Intent mode adapters
+compile behind `#if canImport(...)` and `macOS 26.0` availability guards; on
+macOS 15 Sequoia, Foundation Models resolves as unavailable (`requiresMacOS26`),
+Apple Speech live transcription reports its macOS 26 requirement in Settings
+and a stored Apple Speech choice resolves to Parakeet, Meeting Detail's
+transcript Translate menu is disabled (headless `TranslationSession` needs macOS
+26; live `.translationTask` translation still runs), First Listen explains that
+its captions need macOS Tahoe, and summaries fall back to MLX or Ollama.
+`MacOSTahoe.isRunning()` is the shared runtime check. No source carries an
+availability check below those floors.
+`scripts/make-app.sh` embeds every Swift back-deployment library the
+executable loads through `@rpath` (today `libswiftCompatibilitySpan.dylib`) from
+the active toolchain into `Contents/Frameworks`, drops absolute toolchain
+rpaths, and signs the copies with the app; `scripts/swift-backdeploy-libs.sh
+--verify` fails packaging and the payload gate when one is missing, when an
+absolute rpath outside `/usr/lib/swift` remains, or when FoundationModels, CoreAI
+or Speech is linked strongly, because the build Mac's own frameworks and
+`/usr/lib/swift` would otherwise hide the gap until launch on Sequoia.
 The app is
 built from SwiftPM's native build system and wrapped by `scripts/make-app.sh`,
 which embeds the xcodebuild-compiled MLX metallib only after checking its
@@ -5847,9 +5861,9 @@ the main actor capture `self` weakly at their outermost boundary. Hosted
 CI uses the
 explicit macos-26/Xcode 26.6 pair for every macOS lane; `DEVELOPER_DIR` is
 verified instead of selecting the newest installed Xcode, and `xcrun` must
-resolve Swift inside that Xcode. Hosted CI qualifies macOS 26 only, which is
-also the deployment floor; 1.2.0 is the last release that installs on macOS 15
-Sequoia or 14 Sonoma.
+resolve Swift inside that Xcode. Hosted CI compiles for the macOS 15.0
+deployment target on macos-26 runners; 1.2.0 is the last release that installs
+on macOS 14.4 Sonoma.
 CI runs on pull requests and pushes to main and can also be dispatched by hand,
 so a push whose event GitHub dropped can still be qualified on main; a
 dispatched run follows the push cache policy.
@@ -6513,7 +6527,7 @@ open meeting/person commitments/confirmed commitment — plus the three entity
 types and their three string queries; no dictation action is published. On macOS 26+, Start and Stop declare
 `supportedModes = [.foreground(.immediate)]`; the SDK-documented deprecated
 compatibility property preserves the same foreground behavior on the macOS
-14.4/15 deployment range. `perform()` uses a buffered process-local handoff
+15 deployment range. `perform()` uses a buffered process-local handoff
 consumed by `PortavozAppDelegate`, never a LaunchServices URL lookup.
 
 Start routes through the existing pending recording route. Stop receives one
@@ -6646,7 +6660,7 @@ The Swift package requires the reviewed upstream FluidAudio release `0.18.5`
 plus TDT top-K output backing and RNNT decoder tensor reuse; resampling uses the
 SDK's default medium mastering quality.
 Swift 6.2 dependency traits retain ASR/VAD and Diarizer while excluding unused
-TTS resources and NeMo linkage; the macOS 26/iOS 26 deployment floors and
+TTS resources and NeMo linkage; the macOS 15/iOS 26 deployment floors and
 curated model artifacts are unchanged.
 The decision ledger owns every immutable dependency admission; `docs/GAPS.md`
 tracks unqualified upstream behavior (0.18.5's window-seam decoding changes still

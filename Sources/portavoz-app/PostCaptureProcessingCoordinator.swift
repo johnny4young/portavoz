@@ -303,13 +303,15 @@ extension AppServices {
             break
         }
 
-        if foundationModelsCapability.isAvailable {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *), foundationModelsCapability.isAvailable {
             return PostCaptureSummaryProviderSelection(
                 provider: FoundationModelSummaryProvider(),
                 providerID: FoundationModelSummaryProvider.providerID,
                 modelID: "system-language-model",
                 modelRevision: nil)
         }
+        #endif
         return nil
     }
 }

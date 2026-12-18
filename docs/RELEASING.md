@@ -38,6 +38,12 @@ bottom; the numbered sections below hold the detail behind each step.
    - `README.md`: the `**Current release: <version>.` status line.
    - `site/index.html`: both spans of `release-kicker`, `Portavoz <version> ·
      <tagline>` in Spanish and English.
+   - **First release built at the macOS 15 floor (D722) only:** flip the
+     released-floor copy from Tahoe to Sequoia in the same PR — the README
+     platform badge and status line, both `site/index.html` requirement spans
+     (keeping the 1.2.0 link for macOS 14.4 Sonoma only), and the two tests that
+     pin them (`test_readme_badge_names_the_released_floor`,
+     `test_readme_states_the_released_macos_26_floor`).
 
    Check it with `scripts/check-repository-hygiene.sh` (it fails while the
    kicker names another version than the top release heading) and
@@ -371,8 +377,8 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
    app exactly as Homebrew will consume it.
 4. Generates the **EdDSA-signed `appcast.xml`** (`generate_appcast --account portavoz`), then fails closed unless one regular XML item has the exact version,
    build, GitHub DMG URL, DMG byte length, a valid-base64 64-byte EdDSA
-   signature, and `sparkle:minimumSystemVersion` 26.0, so Sparkle never offers
-   the update to a Mac that cannot open it (D585). The item must also embed that
+   signature, and `sparkle:minimumSystemVersion` 15.0, so Sparkle never offers
+   the update to a Mac that cannot open it (D722). The item must also embed that
    changelog section, rendered by `scripts/release_notes.mjs`, as its description.
 5. Renders the Homebrew **cask** with the real version + sha256.
 
@@ -410,7 +416,10 @@ resolved only on the build machine, so a clean install quit at the first
 recording. The same gate requires `Contents/Helpers/portavoz-cli`, the relative
 link to the app executable that serves the command-line tool, and an MCP
 `initialize` answer from it against a throwaway library (D582). The cask
-template's `binary` stanza links that tool into the Homebrew `bin`.
+template's `binary` stanza links that tool into the Homebrew `bin`. It also
+requires every Swift back-deployment library the executable loads through
+`@rpath` to be embedded in `Contents/Frameworks` (D722), checked statically
+because the release host's own `/usr/lib/swift` copy would let the launch pass.
 
 The distribution verifier is intentionally stricter than opening the DMG. A
 stapled outer image can open while a cask-extracted app has no embedded ticket

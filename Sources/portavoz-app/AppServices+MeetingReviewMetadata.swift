@@ -37,9 +37,14 @@ private struct AppMeetingReviewMetadataGenerator: MeetingReviewMetadataGeneratin
 
     func chapterTitle(for text: String) async throws -> String? {
         guard foundationModelsAvailable else { return nil }
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else { return nil }
         let result = await ChapterTitler.title(forChapterText: text)
         try Task.checkCancellation()
         return result
+        #else
+        return nil
+        #endif
     }
 
     func meetingTitle(
@@ -47,11 +52,16 @@ private struct AppMeetingReviewMetadataGenerator: MeetingReviewMetadataGeneratin
         currentTitle: String
     ) async throws -> String? {
         guard foundationModelsAvailable else { return nil }
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else { return nil }
         let result = await TitleSuggester.suggest(
             summaryMarkdown: summaryMarkdown,
             currentTitle: currentTitle)
         try Task.checkCancellation()
         return result
+        #else
+        return nil
+        #endif
     }
 
     func meetingRecipe(
@@ -73,11 +83,16 @@ private struct AppMeetingReviewMetadataGenerator: MeetingReviewMetadataGeneratin
             return deterministic
         }
         guard foundationModelsAvailable else { return nil }
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else { return nil }
         let result = await MeetingTypeDetector.detect(
             segments: segments,
             speakerCount: speakerCount,
             title: title)
         try Task.checkCancellation()
         return result
+        #else
+        return nil
+        #endif
     }
 }

@@ -1154,6 +1154,12 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
       "category": "presentation",
+      "source": "flow.alert = .summarySetup(.appleRequiresMacOS26)",
+      "occurrences": 2
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
+      "category": "presentation",
       "source": "flow.alert = .summarySetup(.appleUnavailable(reason))",
       "occurrences": 2
     },

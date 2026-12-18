@@ -65,7 +65,19 @@ struct MeetingTranscriptTranslationControls: View {
         }
     }
 
+    /// Headless transcript translation needs macOS 26; Sequoia keeps live translation only.
+    @ViewBuilder
     private var menu: some View {
+        if MacOSTahoe.isRunning() {
+            translateMenu
+        } else {
+            translateMenu
+                .disabled(true)
+                .help("Transcript translation requires macOS Tahoe or later.")
+        }
+    }
+
+    private var translateMenu: some View {
         Menu {
             ForEach(TranscriptTranslation.languages.sorted(), id: \.self) { code in
                 Button(Self.name(code)) { translate(code) }

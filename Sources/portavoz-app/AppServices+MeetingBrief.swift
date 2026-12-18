@@ -77,7 +77,9 @@ struct AppOnDeviceMeetingBriefSynthesizer: MeetingBriefSynthesizing {
         eventTitle: String,
         sources: [MeetingBrief.SynthesisSource]
     ) async throws -> [MeetingBrief.SynthesisPoint] {
-        guard FoundationModelSummaryProvider.unavailabilityReason() == nil
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *),
+              FoundationModelSummaryProvider.unavailabilityReason() == nil
         else { return [] }
         let passages = sources.map {
             RAGPassage(
@@ -96,6 +98,9 @@ struct AppOnDeviceMeetingBriefSynthesizer: MeetingBriefSynthesizing {
                 text: point.text,
                 sourceIndex: sourceIndex)
         }
+        #else
+        return []
+        #endif
     }
 }
 

@@ -10,7 +10,7 @@ import {isEntryPoint} from './entry_point.mjs';
 export const SPARKLE_NAMESPACE = "http://www.andymatuschak.org/xml-namespaces/sparkle";
 export const MAXIMUM_APPCAST_BYTES = 1_048_576;
 // Must match LSMinimumSystemVersion, so Sparkle never offers the update to an older Mac.
-export const MINIMUM_SYSTEM_VERSION = "26.0";
+export const MINIMUM_SYSTEM_VERSION = "15.0";
 
 export class AppcastValidationError extends Error {}
 

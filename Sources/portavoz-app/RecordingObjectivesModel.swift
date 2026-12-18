@@ -39,7 +39,12 @@ final class RecordingObjectivesModel {
     @ObservationIgnored private let check: Check
 
     init(check: @escaping Check = { objectives, window in
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else { return [] }
         return await ObjectiveCheckDetector.addressedIndexes(objectives: objectives, window: window)
+        #else
+        return []
+        #endif
     }) {
         self.check = check
     }

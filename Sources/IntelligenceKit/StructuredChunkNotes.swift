@@ -32,6 +32,7 @@ public enum StructuredChunkNotesFormatter {
 #if canImport(FoundationModels)
 import FoundationModels
 
+@available(macOS 26.0, iOS 26.0, *)
 @Generable(description: "Structured factual notes extracted from one meeting transcript chunk")
 struct CondensedChunkNotes {
     @Guide(

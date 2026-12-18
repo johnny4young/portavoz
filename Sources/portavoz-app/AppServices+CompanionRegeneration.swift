@@ -30,8 +30,17 @@ private final class AppCompanionRegenerationProvider: CompanionRegenerationProvi
                "-simulate-apuntador-refresh-success") {
             return fixturePass(for: request)
         }
-        if case .unavailable(let reason) = services.foundationModelsCapability {
+        switch services.foundationModelsCapability {
+        case .requiresMacOS26:
+            return .unavailable(.requiresMacOS26)
+        case .unavailable(let reason):
             return .unavailable(.appleOnDevice(reason: reason))
+        case .available:
+            break
+        }
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else {
+            return .unavailable(.requiresMacOS26)
         }
         let refreshed = await CompanionRefresh.regenerate(
             from: request.material,
@@ -42,6 +51,9 @@ private final class AppCompanionRegenerationProvider: CompanionRegenerationProvi
             artifacts: refreshed.artifacts,
             terminalRuns: refreshed.terminalRuns,
             completed: refreshed.completed))
+        #else
+        return .unavailable(.requiresMacOS26)
+        #endif
     }
 
     private func fixturePass(

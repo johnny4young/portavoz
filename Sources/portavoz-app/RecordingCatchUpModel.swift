@@ -29,10 +29,14 @@ final class RecordingCatchUpModel {
         isRecording: @escaping @MainActor () -> Bool
     ) {
         guard isRecording(), state != .generating else { return }
-        guard FoundationModelSummaryProvider.unavailabilityReason() == nil
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *),
+              FoundationModelSummaryProvider.unavailabilityReason() == nil
         else {
             state = .unavailable(L10n.text(
-                "Catch-up needs Apple Intelligence. Summaries at Stop still work with your configured engine."))
+                // One-line UI copy.
+                // swiftlint:disable:next line_length
+                "Catch-up needs Apple Intelligence on macOS 26. Summaries at Stop still work with your configured engine."))
             return
         }
         let clip = CatchUpPolicy.clip(captions)
@@ -79,6 +83,10 @@ final class RecordingCatchUpModel {
                 self.task = nil
             }
         }
+        #else
+        state = .unavailable(L10n.text(
+            "Catch-up needs Apple Intelligence on macOS 26. Summaries at Stop still work with your configured engine."))
+        #endif
     }
 
     func dismiss() {

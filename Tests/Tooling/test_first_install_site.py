@@ -53,10 +53,11 @@ class FirstInstallSiteTests(unittest.TestCase):
         latest = re.search(r"^## (\d+\.\d+\.\d+) ", (ROOT / "CHANGELOG.md").read_text(), re.M).group(1)
         self.assertEqual(re.findall(r"Portavoz (\d+\.\d+\.\d+)", kicker), [latest, latest])
 
-    def test_readme_states_the_macos_26_floor(self):
+    def test_readme_states_the_released_macos_26_floor(self):
+        # Flipped to Sequoia by the first release built at the macOS 15 floor (RELEASING.md).
         readme = (ROOT / "README.md").read_text()
         self.assertIn("Releases after 1.2.0 require macOS 26 Tahoe", readme)
-        self.assertIn("Swift 6.3 on macOS 26+", readme)
+        self.assertIn("targeting **macOS 15.0 Sequoia+**", readme)
         self.assertNotIn("macOS 14.4+**", readme)
 
 

@@ -6,6 +6,10 @@ import Translation
 /// reported, never downloaded here; Settings owns the deliberate download.
 struct AppleTextTranslator: TextTranslating {
     func translate(_ text: String, from source: String, to target: String) async throws -> String {
+        // Headless TranslationSession(installedSource:target:) requires macOS 26.
+        guard #available(macOS 26.0, *) else {
+            throw TranslationUnavailable(.unsupported)
+        }
         let source = Locale.Language(identifier: source)
         let target = Locale.Language(identifier: target)
         switch await LanguageAvailability().status(from: source, to: target) {

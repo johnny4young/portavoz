@@ -41,6 +41,12 @@ if ! "$ROOT/scripts/build-mlx-metallib.sh" --verify "$METALLIB"; then
   exit 65
 fi
 
+# Checked statically: the build Mac's own /usr/lib/swift copy would let the
+# launch below pass without them.
+if ! "$ROOT/scripts/swift-backdeploy-libs.sh" --verify "$APP"; then
+  exit 65
+fi
+
 # The app itself reports which bundle it resolved. Anything outside this copy
 # means the install depends on the build machine's directories.
 if ! STATUS="$("$APP/Contents/MacOS/portavoz-app" --bundled-assets-status)"; then

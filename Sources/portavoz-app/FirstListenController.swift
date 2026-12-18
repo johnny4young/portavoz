@@ -233,7 +233,8 @@ final class FirstListenController {
     private static func startLiveCaptionFeed(
         apply: @escaping @MainActor @Sendable (String, String) -> Void
     ) async -> FirstListenCaptionFeed? {
-        guard SpeechAnalyzerEngine.isAvailable else { return nil }
+        #if canImport(Speech)
+        guard #available(macOS 26.0, *), SpeechAnalyzerEngine.isAvailable else { return nil }
         let locale: Locale
         do {
             locale = try await SpeechAnalyzerEngine.ensureAssets(language: nil)
@@ -269,6 +270,9 @@ final class FirstListenController {
                 continuation.finish()
             },
             wait: { await consume.value })
+        #else
+        return nil
+        #endif
     }
 
     private func applyCaption(settled: String, volatile: String) {

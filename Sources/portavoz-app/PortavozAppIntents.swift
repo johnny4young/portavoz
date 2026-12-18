@@ -11,6 +11,7 @@ struct StartRecordingIntent: AppIntent {
     static let title: LocalizedStringResource = "Start recording"
     static let description = IntentDescription(
         "Starts a new Portavoz meeting recording.")
+    @available(macOS 26.0, *)
     static let supportedModes: IntentModes = [.foreground(.immediate)]
 
     @MainActor
@@ -35,6 +36,7 @@ struct StopRecordingIntent: AppIntent {
     static let title: LocalizedStringResource = "Stop recording"
     static let description = IntentDescription(
         "Stops the current Portavoz meeting recording.")
+    @available(macOS 26.0, *)
     static let supportedModes: IntentModes = [.foreground(.immediate)]
 
     @MainActor
@@ -512,6 +514,17 @@ struct OpenCommitmentIntent: OpenIntent {
             catalog: catalog)
         return .result(dialog: IntentDialog(dialog))
     }
+}
+
+// `IntentModes` starts at macOS 26; preserve the compatibility property for Sequoia.
+@available(*, deprecated)
+extension StartRecordingIntent {
+    static var openAppWhenRun: Bool { true }
+}
+
+@available(*, deprecated)
+extension StopRecordingIntent {
+    static var openAppWhenRun: Bool { true }
 }
 
 /// SDK-only process handoff shared by the intent and the app delegate.

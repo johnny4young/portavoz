@@ -221,7 +221,7 @@ cp -R Resources/Fonts/Fraunces "$APP/Contents/Resources/"
 xcrun actool assets/Assets.xcassets assets/AppIcon.icon \
   --compile "$APP/Contents/Resources" --app-icon AppIcon \
   --output-partial-info-plist "$ICON_PLIST" \
-  --platform macosx --minimum-deployment-target 26.0 \
+  --platform macosx --minimum-deployment-target 15.0 \
   --output-format human-readable-text > /dev/null
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
@@ -267,7 +267,7 @@ cat > "$APP/Contents/Info.plist" << 'PLIST'
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
-    <string>26.0</string>
+    <string>15.0</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key>
@@ -395,6 +395,10 @@ ln -s ../MacOS/portavoz-app "$APP/Contents/Helpers/portavoz-cli"
 # `chmod -R` below leaves links alone; a restrictive umask would hide this one.
 chmod -h 755 "$APP/Contents/Helpers/portavoz-cli"
 
+# Below macOS 26 the executable loads Swift back-deployment libraries
+# (libswiftCompatibilitySpan) from Contents/Frameworks; a missing one fails here.
+scripts/swift-backdeploy-libs.sh --embed "$APP"
+
 # Notarization demands the hardened runtime + secure timestamp; the
 # timestamp needs a real certificate, so it's skipped when ad-hoc.
 SIGN_FLAGS=(--force --options runtime)
@@ -414,6 +418,10 @@ codesign "${SIGN_FLAGS[@]}" --sign "$SIGN_ID" "$APP/Contents/Frameworks/Sparkle.
 codesign "${SIGN_FLAGS[@]}" --sign "$SIGN_ID" "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" 2>/dev/null || true
 codesign "${SIGN_FLAGS[@]}" --sign "$SIGN_ID" "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app" 2>/dev/null || true
 codesign "${SIGN_FLAGS[@]}" --sign "$SIGN_ID" "$APP/Contents/Frameworks/Sparkle.framework"
+for swift_lib in "$APP"/Contents/Frameworks/libswift*.dylib; do
+  [[ -e "$swift_lib" ]] || continue
+  codesign "${SIGN_FLAGS[@]}" --sign "$SIGN_ID" "$swift_lib"
+done
 codesign "${SIGN_FLAGS[@]}" --sign "$SIGN_ID" \
   --entitlements "$SIGN_ENTITLEMENTS" "$APP"
 

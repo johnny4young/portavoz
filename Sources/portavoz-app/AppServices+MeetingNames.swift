@@ -206,10 +206,17 @@ private struct AppMeetingSpeakerNameProposer: MeetingSpeakerNameProposing {
         let suggestions: [NameSuggestion]
         switch try await SpeakerNamingRouter.route(engine: engine, ollamaModel: ollamaModel, probe: probe) {
         case .appleOnDevice:
+            #if canImport(FoundationModels)
+            guard #available(macOS 26.0, *) else {
+                throw SpeakerNamingSetupError.setupRequired(.appleRequiresMacOS26)
+            }
             suggestions = try await SpeakerNamer(priority: workload.priority).suggestNames(
                 segments: segments,
                 speakers: speakers,
                 attendeeCandidates: attendeeCandidates)
+            #else
+            throw SpeakerNamingSetupError.setupRequired(.appleRequiresMacOS26)
+            #endif
         case .mlx(let directory):
             let namer = try await mlxNamer(directory)
             suggestions = try await namer.suggestNames(

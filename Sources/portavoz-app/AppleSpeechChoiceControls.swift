@@ -11,49 +11,61 @@ struct AppleSpeechChoiceControls: View {
     private var model: AppleSpeechPreparationModel { services.appleSpeechPreparation }
     private var selectedApple: Bool { selection == LiveSpeechSelection.appleSpeech.rawValue }
     private var languageHint: String? { ["en", "es"].contains(language) ? language : nil }
+    private var isAppleSpeechOSAvailable: Bool {
+        LiveSpeechSelection.isAppleSpeechAvailable()
+    }
 
     var body: some View {
         Picker("Live transcription engine", selection: $selection) {
             Text("Parakeet (multilingual)").tag(LiveSpeechSelection.parakeet.rawValue)
             Text("Apple Speech (fixed language)")
                 .tag(LiveSpeechSelection.appleSpeech.rawValue)
+                .disabled(!isAppleSpeechOSAvailable)
         }
         .accessibilityIdentifier("\(identifierPrefix)-engine")
         .task(id: "\(selection)-\(language)") {
-            if selectedApple { await model.refresh(language: languageHint) }
+            if selectedApple, isAppleSpeechOSAvailable { await model.refresh(language: languageHint) }
         }
 
         if selectedApple {
-            let phase = model.phase(for: languageHint)
-            Text(statusText(for: phase))
-                .font(.caption)
-                .foregroundStyle(phase == .ready ? PVDesign.ink3 : PVDesign.caution)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(statusText(for: phase))
-                .accessibilityIdentifier("\(identifierPrefix)-apple-status")
-            if phase == .needsDownload || phase == .blockedByCapture {
-                if model.isPreparingAnotherLanguage(languageHint) {
-                    ProgressView("Preparing the Apple Speech language asset…")
-                        .controlSize(.small)
-                        .accessibilityIdentifier("\(identifierPrefix)-apple-progress")
-                } else {
-                    Button(phase == .blockedByCapture
-                        ? L10n.text("Try preparing Apple Speech again")
-                        : L10n.text("Prepare Apple Speech")) {
-                        Task { await model.prepare(language: languageHint) }
-                    }
-                    .accessibilityIdentifier("\(identifierPrefix)-apple-prepare")
-                }
-            } else if phase == .failed {
-                Button("Check Apple Speech again") {
-                    Task { await model.refresh(language: languageHint) }
-                }
-                .accessibilityIdentifier("\(identifierPrefix)-apple-retry")
-            } else if phase == .checking || phase == .preparing {
-                ProgressView()
-                    .controlSize(.small)
+            if !isAppleSpeechOSAvailable {
+                Text("Apple Speech requires macOS Tahoe or later, so live transcription uses Parakeet on this Mac.")
+                    .font(.caption)
+                    .foregroundStyle(PVDesign.caution)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("\(identifierPrefix)-apple-status")
+            } else {
+                let phase = model.phase(for: languageHint)
+                Text(statusText(for: phase))
+                    .font(.caption)
+                    .foregroundStyle(phase == .ready ? PVDesign.ink3 : PVDesign.caution)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(statusText(for: phase))
-                    .accessibilityIdentifier("\(identifierPrefix)-apple-progress")
+                    .accessibilityIdentifier("\(identifierPrefix)-apple-status")
+                if phase == .needsDownload || phase == .blockedByCapture {
+                    if model.isPreparingAnotherLanguage(languageHint) {
+                        ProgressView("Preparing the Apple Speech language asset…")
+                            .controlSize(.small)
+                            .accessibilityIdentifier("\(identifierPrefix)-apple-progress")
+                    } else {
+                        Button(phase == .blockedByCapture
+                            ? L10n.text("Try preparing Apple Speech again")
+                            : L10n.text("Prepare Apple Speech")) {
+                            Task { await model.prepare(language: languageHint) }
+                        }
+                        .accessibilityIdentifier("\(identifierPrefix)-apple-prepare")
+                    }
+                } else if phase == .failed {
+                    Button("Check Apple Speech again") {
+                        Task { await model.refresh(language: languageHint) }
+                    }
+                    .accessibilityIdentifier("\(identifierPrefix)-apple-retry")
+                } else if phase == .checking || phase == .preparing {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel(statusText(for: phase))
+                        .accessibilityIdentifier("\(identifierPrefix)-apple-progress")
+                }
             }
         }
     }

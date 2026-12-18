@@ -117,6 +117,9 @@ final class LiveTranscriptionAttacherTests: XCTestCase {
     }
 
     func testAppleRangeRevisionsCarryPreviewMarkerBeforeCorrectedFinal() async throws {
+        guard #available(macOS 26.0, *) else {
+            throw XCTSkip("SpeechAnalyzerLiveEngine requires macOS 26+")
+        }
         for (localeID, volatile, corrected) in [
             ("en_US", "We have two items", "We had two items"),
             ("es_ES", "Tenemos dos puntos", "Teníamos dos puntos")
@@ -155,6 +158,9 @@ final class LiveTranscriptionAttacherTests: XCTestCase {
     }
 
     func testAppleSystemFeedCannotBeMisattributedToMicrophone() async throws {
+        guard #available(macOS 26.0, *) else {
+            throw XCTSkip("SpeechAnalyzerLiveEngine requires macOS 26+")
+        }
         let probe = LiveTranscriptionProbe()
         let (segments, continuation) = AsyncThrowingStream.makeStream(
             of: TranscriptSegment.self)
@@ -183,6 +189,9 @@ final class LiveTranscriptionAttacherTests: XCTestCase {
     }
 
     func testAppleOverlappingMeetingFinalsForceDurableRecovery() async throws {
+        guard #available(macOS 26.0, *) else {
+            throw XCTSkip("SpeechAnalyzerLiveEngine requires macOS 26+")
+        }
         let probe = LiveTranscriptionProbe()
         let (segments, continuation) = AsyncThrowingStream.makeStream(
             of: TranscriptSegment.self)

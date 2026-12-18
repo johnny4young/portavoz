@@ -19,6 +19,16 @@ final class LiveSpeechSelectionTests: XCTestCase {
         XCTAssertEqual(LiveSpeechSelection.meeting(defaults: defaults), .appleSpeech)
     }
 
+    func testAppleSpeechChosenOnTahoeFallsBackToParakeetBelowMacOS26() async throws {
+        let defaults = makeIsolatedDefaults().defaults
+        defaults.set(LiveSpeechSelection.appleSpeech.rawValue, forKey: LiveSpeechSelection.meetingKey)
+        let sequoia = ["portavoz-app", FoundationModelsCapability.simulatedSequoiaArgument]
+        XCTAssertEqual(LiveSpeechSelection.meeting(defaults: defaults, arguments: sequoia), .parakeet)
+        XCTAssertEqual(defaults.string(forKey: LiveSpeechSelection.meetingKey),
+                       LiveSpeechSelection.appleSpeech.rawValue,
+                       "the Tahoe choice survives for a later upgrade")
+    }
+
     func testSelectedAppleWithAutomaticLanguageNeverStartsAModelLoad() async throws {
         let defaults = makeIsolatedDefaults().defaults
         defaults.set(LiveSpeechSelection.appleSpeech.rawValue,

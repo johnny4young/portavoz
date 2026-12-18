@@ -136,6 +136,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 18, 2026
 
+- **🌲 Runs on macOS 15 Sequoia and later** — Portavoz now runs on macOS 15 Sequoia with local Parakeet/Whisper transcription, diarization, search, and Ollama/MLX summaries, while keeping Apple Intelligence, Apple Speech and transcript translation for macOS 26 Tahoe+.
 - **🕘 Recent search history** — Library search and ⌘K remember recent queries on this Mac with instant filtering, ↑/↓ recall, per-item removal, and a switch to pause or clear history in Settings › Data & privacy.
 - **🪟 Solid or Glass surfaces in Settings** — switch Portavoz between macOS Glass/System chrome and crisp opaque Solid/Flat windows, panels, sheets and popovers under Settings › General, while always honoring Reduce Transparency and Increase Contrast.
 

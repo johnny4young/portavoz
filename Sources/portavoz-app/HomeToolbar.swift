@@ -9,7 +9,7 @@ struct HomeToolbar: ToolbarContent {
     let onOpenAutomations: () -> Void
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
+        PVLeadingTrailingToolbar {
             HStack(alignment: .firstTextBaseline, spacing: HomeToolbarLayout.spacing) {
                 Text(layout.title)
                     .font(.body.weight(.bold))
@@ -22,11 +22,7 @@ struct HomeToolbar: ToolbarContent {
             .lineLimit(1)
             .fixedSize()
             .padding(.leading, HomeToolbarLayout.titleInset)
-        }
-        .sharedBackgroundVisibility(.hidden)
-        // A Mac toolbar puts primary actions on the leading edge; the spacer sends these trailing.
-        ToolbarSpacer(.flexible)
-        ToolbarItem(placement: .automatic) {
+        } trailing: {
             HStack(spacing: HomeToolbarLayout.spacing) {
                 HomeAsk(width: layout.askWidth, suggestions: suggestions, onAsk: onAsk)
                 if let automations = layout.automations {
@@ -49,7 +45,6 @@ struct HomeToolbar: ToolbarContent {
             }
             .padding(.trailing, HomeToolbarLayout.trailingInset)
         }
-        .sharedBackgroundVisibility(.hidden)
     }
 }
 

@@ -457,9 +457,11 @@ extension ArchitectureDependencyTests {
                 .count - 1,
             2,
             "Start and Stop must use Tahoe's immediate foreground mode")
-        XCTAssertFalse(
-            intents.contains("openAppWhenRun"),
-            "supportedModes is the only foreground contract on the macOS 26 floor")
+        XCTAssertEqual(
+            intents.components(separatedBy: "static var openAppWhenRun: Bool { true }")
+                .count - 1,
+            2,
+            "Start and Stop must preserve the pre-Tahoe foreground contract")
         // Dictation moved to Secreteo: no action starts it, and launch arms no trigger or ownership claim.
         XCTAssertFalse(intents.contains("Dictat"))
         XCTAssertFalse(appDelegate.contains("dictation"))

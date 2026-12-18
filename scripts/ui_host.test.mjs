@@ -40,7 +40,7 @@ function specs() {
     sources: [{path: 'Tests'}],
     type: 'bundle',
     platform: 'macOS',
-    deploymentTarget: '26.0',
+    deploymentTarget: '15.0',
     settings: {base: {A: '1'}},
   };
   const runner = {
@@ -52,7 +52,7 @@ function specs() {
     packages: {Portavoz: {path: '.'}},
   };
   project.targets.Portavoz = {
-    deploymentTarget: '26.0',
+    deploymentTarget: '15.0',
     settings: {base: {[HOST_IDENTIFIER_KEY]: IDENTIFIER}},
     info: {properties: {CFBundleDevelopmentRegion: 'en'}},
   };
@@ -261,7 +261,7 @@ test('tracked project specs satisfy UI host contract and plist parity', {skip: !
   }
   assert.equal(plist.CFBundleIdentifier, IDENTIFIER);
   assert.equal(plist.CFBundleExecutable, 'Portavoz');
-  assert.equal(plist.LSMinimumSystemVersion, '26.0');
+  assert.equal(plist.LSMinimumSystemVersion, '15.0');
   assert.notEqual(plist.CFBundleIdentifier, shipping.CFBundleIdentifier);
   assert.deepEqual(plist.UTExportedTypeDeclarations, shipping.UTExportedTypeDeclarations);
 

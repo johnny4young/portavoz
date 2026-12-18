@@ -118,9 +118,18 @@ extension AppServices {
     /// does not need to know which model owns a live engine.
     func acquireLiveTranscriptionRuntime() async throws -> LiveTranscriptionRuntime {
         if LiveSpeechSelection.meeting(defaults: defaults) == .appleSpeech {
+            #if canImport(Speech)
+            guard #available(macOS 26.0, *) else {
+                throw TranscriptionError.engineUnavailable(
+                    "Apple Speech requires macOS Tahoe or later")
+            }
             let engine = try await SpeechAnalyzerLiveEngine.acquireInstalled(
                 language: MeetingLanguagePreferences.transcript(defaults: defaults).languageHint)
             return LiveTranscriptionRuntime(engine: engine, lane: .appleSpeech) {}
+            #else
+            throw TranscriptionError.engineUnavailable(
+                "Apple Speech requires macOS Tahoe or later")
+            #endif
         }
         return liveTranscriptionRuntime(try await acquireLiveSpeechRuntime())
     }

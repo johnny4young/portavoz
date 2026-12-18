@@ -71,17 +71,13 @@ struct AskView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
+        PVLeadingTrailingToolbar {
             ToolbarTitle("Ask")
-        }
-        .sharedBackgroundVisibility(.hidden)
-        ToolbarSpacer(.flexible)
-        ToolbarItem(placement: .automatic) {
+        } trailing: {
             if model.memory != nil || model.topicMemory != nil {
                 surfacePicker
             }
         }
-        .sharedBackgroundVisibility(.hidden)
     }
 
     /// Answers read as a page; the composer and its follow-ups stay at the foot.

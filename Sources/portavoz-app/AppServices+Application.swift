@@ -225,6 +225,8 @@ extension AppServices {
         switch summaryEngine {
         case .appleOnDevice:
             guard foundationModelsCapability.isAvailable else { return nil }
+            #if canImport(FoundationModels)
+            guard #available(macOS 26.0, *) else { return nil }
             return try await withLiveSummaryRefinementTimeout(.seconds(12)) {
                 try await self.workloadTelemetry.measure(descriptor) {
                     try await FoundationModelSummaryProvider().summarizeNotes(
@@ -233,6 +235,9 @@ extension AppServices {
                         priority: .background).markdown
                 }
             }
+            #else
+            return nil
+            #endif
         case .ollama:
             guard let ollamaModel else { return nil }
             let provider = OllamaService.summaryProvider(
@@ -365,10 +370,22 @@ struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolv
             break
         }
 
-        if case .unavailable(let reason) = foundationModelsCapability {
+        switch foundationModelsCapability {
+        case .requiresMacOS26:
+            return .unavailable(.requiresMacOS26)
+        case .unavailable(let reason):
             return .unavailable(.appleOnDevice(reason: reason))
+        case .available:
+            break
+        }
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else {
+            return .unavailable(.requiresMacOS26)
         }
         return .available(AppFoundationSummaryRegenerationProvider())
+        #else
+        return .unavailable(.requiresMacOS26)
+        #endif
     }
 
     /// Samples the same explicit engine choice for manual Ask without
@@ -397,10 +414,22 @@ struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolv
             break
         }
 
-        if case .unavailable(let reason) = foundationModelsCapability {
+        switch foundationModelsCapability {
+        case .requiresMacOS26:
+            return .unavailable(.requiresMacOS26)
+        case .unavailable(let reason):
             return .unavailable(.appleOnDevice(reason: reason))
+        case .available:
+            break
+        }
+        #if canImport(FoundationModels)
+        guard #available(macOS 26.0, *) else {
+            return .unavailable(.requiresMacOS26)
         }
         return .available(RAGAnswerer())
+        #else
+        return .unavailable(.requiresMacOS26)
+        #endif
     }
 }
 
@@ -435,6 +464,8 @@ private struct AppDirectSummaryRegenerationProvider: SummaryRegenerationProvider
     }
 }
 
+#if canImport(FoundationModels)
+@available(macOS 26.0, *)
 private struct AppFoundationSummaryRegenerationProvider: SummaryRegenerationProvider {
     let providerID = FoundationModelSummaryProvider.providerID
     let modelID = "system-language-model"
@@ -458,3 +489,4 @@ private struct AppFoundationSummaryRegenerationProvider: SummaryRegenerationProv
             glossary: glossary)
     }
 }
+#endif

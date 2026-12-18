@@ -72,7 +72,16 @@ extension SpeakerNamingEngineProbe {
     /// the local Ollama server lists the chosen model.
     static func live(mlxDirectory: @escaping @Sendable () async -> URL?) -> Self {
         Self(
-            appleUnavailableReason: { FoundationModelSummaryProvider.unavailabilityReason() },
+            appleUnavailableReason: {
+                #if canImport(FoundationModels)
+                guard #available(macOS 26.0, *) else {
+                    return "Apple on-device naming requires macOS 26"
+                }
+                return FoundationModelSummaryProvider.unavailabilityReason()
+                #else
+                return "Apple on-device naming requires macOS 26"
+                #endif
+            },
             mlxDirectory: mlxDirectory,
             ollamaHasModel: { model in
                 ollamaLists(model, in: await OllamaService.models().map(\.name))

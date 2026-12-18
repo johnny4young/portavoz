@@ -67,6 +67,11 @@ enum BenchMode {
 
         Task.detached {
             do {
+                #if canImport(Speech)
+                guard #available(macOS 26.0, *) else {
+                    print("error: SpeechAnalyzer bench requires macOS 26")
+                    exit(1)
+                }
                 guard SpeechAnalyzerEngine.isAvailable else {
                     print("error: SpeechTranscriber is not available on this device")
                     exit(1)
@@ -85,6 +90,10 @@ enum BenchMode {
                 print("")
                 print(result.report)
                 exit(0)
+                #else
+                print("error: SpeechAnalyzer bench requires macOS 26")
+                exit(1)
+                #endif
             } catch {
                 print("error: \(error.localizedDescription)")
                 exit(1)
