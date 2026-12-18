@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+// Generate site/rss.xml (RSS 2.0) from the CHANGELOG.md releases whose tag is published.
+// Zero dependencies. Fails non-zero without writing if no published release is found.
+
+import {readFileSync, writeFileSync} from 'node:fs';
+import {dirname, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+import {isEntryPoint} from './entry_point.mjs';
+import {render, section} from './release_notes.mjs';
+
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(SCRIPT_DIR, '..');
+const DEFAULT_CHANGELOG = resolve(REPO_ROOT, 'CHANGELOG.md');
+const DEFAULT_OUTPUT = resolve(REPO_ROOT, 'site', 'rss.xml');
+
+const SITE_URL = 'https://portavoz.app/';
+const FEED_URL = 'https://portavoz.app/rss.xml';
+const RELEASES_BASE_URL = 'https://github.com/johnny4young/portavoz/releases/tag/v';
+
+const RELEASE_HEADING_RE = /^## (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?) — (\S.*?)\s*$/;
+const MONTH_NAMES = new Map([
+  ['january', 0],
+  ['february', 1],
+  ['march', 2],
+  ['april', 3],
+  ['may', 4],
+  ['june', 5],
+  ['july', 6],
+  ['august', 7],
+  ['september', 8],
+  ['october', 9],
+  ['november', 10],
+  ['december', 11],
+]);
+
+export function escapeXml(text) {
+  return String(text)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;');
+}
+
+export function parseReleaseDateToRfc822(rawDate) {
+  const trimmed = String(rawDate).trim();
+  let year;
+  let monthIndex;
+  let day;
+
+  const namedMatch = /^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/.exec(trimmed);
+  if (namedMatch) {
+    const month = MONTH_NAMES.get(namedMatch[1].toLowerCase());
+    if (month === undefined) {
+      throw new Error(`Unrecognized month in release date: "${trimmed}"`);
+    }
+    monthIndex = month;
+    day = Number(namedMatch[2]);
+    year = Number(namedMatch[3]);
+  } else {
+    const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (!isoMatch) {
+      throw new Error(`Unsupported release date format: "${trimmed}"`);
+    }
+    year = Number(isoMatch[1]);
+    monthIndex = Number(isoMatch[2]) - 1;
+    day = Number(isoMatch[3]);
+  }
+
+  const date = new Date(Date.UTC(year, monthIndex, day, 0, 0, 0));
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== monthIndex ||
+    date.getUTCDate() !== day
+  ) {
+    throw new Error(`Invalid calendar date: "${trimmed}"`);
+  }
+
+  return date.toUTCString();
+}
+
+function extractSubtitle(lines) {
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const boldLine = /^\*\*([^*]+)\*\*$/.exec(line);
+    return boldLine ? boldLine[1].trim() : null;
+  }
+  return null;
+}
+
+export function parseReleases(changelogText) {
+  const text = changelogText.replace(/\r\n/g, '\n');
+  const releases = [];
+
+  for (const line of text.split('\n')) {
+    const match = RELEASE_HEADING_RE.exec(line);
+    if (!match) continue;
+
+    const version = match[1];
+    const pubDate = parseReleaseDateToRfc822(match[2]);
+    // Same renderer and Markdown limits as the Sparkle release notes.
+    const descriptionHtml = render(text, version).trim();
+    const subtitle = extractSubtitle(section(text, version));
+    const title = subtitle ? `Portavoz ${version} — ${subtitle}` : `Portavoz ${version}`;
+    const link = `${RELEASES_BASE_URL}${version}`;
+
+    releases.push({version, title, link, pubDate, descriptionHtml});
+  }
+
+  if (releases.length === 0) {
+    throw new Error('No release entries found in changelog');
+  }
+
+  return releases;
+}
+
+/** Every release must parse, so PR CI catches a bad heading before its tag exists. */
+export function buildRss(changelogText, publishedTags) {
+  const releases = parseReleases(changelogText).filter(release => publishedTags.has(`v${release.version}`));
+  if (releases.length === 0) {
+    throw new Error('No changelog release has a published tag');
+  }
+  const lastBuildDate = releases[0].pubDate;
+
+  const itemsXml = releases
+    .map(
+      release => `    <item>
+      <title>${escapeXml(release.title)}</title>
+      <link>${escapeXml(release.link)}</link>
+      <guid isPermaLink="true">${escapeXml(release.link)}</guid>
+      <pubDate>${escapeXml(release.pubDate)}</pubDate>
+      <description>${escapeXml(release.descriptionHtml)}</description>
+    </item>`,
+    )
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Portavoz Releases</title>
+    <link>${SITE_URL}</link>
+    <description>Release notes for Portavoz, the local-first meeting assistant for Mac.</description>
+    <language>en</language>
+    <lastBuildDate>${escapeXml(lastBuildDate)}</lastBuildDate>
+    <atom:link href="${FEED_URL}" rel="self" type="application/rss+xml"/>
+${itemsXml}
+  </channel>
+</rss>
+`;
+}
+
+function parseArgs(argv) {
+  const paths = {changelogPath: DEFAULT_CHANGELOG, outputPath: DEFAULT_OUTPUT, tagsPath: null};
+  const keys = new Map([['--changelog', 'changelogPath'], ['--output', 'outputPath'], ['--published-tags', 'tagsPath']]);
+  for (let i = 0; i < argv.length; i += 2) {
+    const key = keys.get(argv[i]);
+    if (!key) throw new Error(`Unknown argument: ${argv[i]}`);
+    if (i + 1 >= argv.length) throw new Error(`Missing value for ${argv[i]}`);
+    paths[key] = resolve(argv[i + 1]);
+  }
+  if (!paths.tagsPath) throw new Error('--published-tags <file> is required');
+  return paths;
+}
+
+export function main(argv = process.argv.slice(2)) {
+  try {
+    const {changelogPath, outputPath, tagsPath} = parseArgs(argv);
+    const changelogText = readFileSync(changelogPath, 'utf8');
+    const tags = new Set(readFileSync(tagsPath, 'utf8').split('\n').map(tag => tag.trim()).filter(Boolean));
+    const xml = buildRss(changelogText, tags);
+    writeFileSync(outputPath, xml, 'utf8');
+    return 0;
+  } catch (error) {
+    process.stderr.write(`generate-rss: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+}
+
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
+  process.exit(main());
+}

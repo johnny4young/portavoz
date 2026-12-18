@@ -80,7 +80,7 @@ struct AskMemoryBlockersView: View {
             }
         }
         .padding(10)
-        .background(.background.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+        .pvSubtleCardSurface(cornerRadius: 8)
     }
 
     @ViewBuilder

@@ -52,7 +52,8 @@ body {
 a { color: inherit; }
 
 a:focus-visible,
-button:focus-visible {
+button:focus-visible,
+input:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: 3px;
 }
@@ -227,6 +228,8 @@ button:focus-visible {
 .mobile-nav .mobile-nav-cta {
   margin-top: 8px;
   justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
   background: var(--amber);
   color: var(--paper);
   font-weight: 600;
@@ -319,9 +322,10 @@ button:focus-visible {
 .download-primary,
 .btn-download {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 6px 9px;
   min-height: 52px;
   padding: 14px 22px;
   border: 1px solid var(--amber);
@@ -333,6 +337,19 @@ button:focus-visible {
   text-decoration: none;
   box-shadow: 0 14px 32px -16px color-mix(in srgb, var(--amber) 75%, transparent);
   transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dmg-size {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.78em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--paper) 22%, transparent);
+  background: color-mix(in srgb, var(--paper) 12%, transparent);
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .download-primary:hover,
@@ -1241,6 +1258,189 @@ section#privacy { text-align: center; }
   color: var(--ink-3);
 }
 
+/* ── Release updates signup ─────────────────────────────────────────── */
+
+.updates-section {
+  border-top: 1px solid var(--line);
+  padding: 56px 24px 64px;
+  scroll-margin-top: calc(var(--nav-h) + 8px);
+}
+
+.updates-card {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 28px 30px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.updates-card h2 {
+  font-family: "Fraunces", serif;
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 560;
+  font-variation-settings: "SOFT" 50;
+  text-align: left;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.updates-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.updates-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.updates-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.updates-field label {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  line-height: 1.2;
+}
+
+.updates-field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 15px;
+  border-radius: 11px;
+  border: 1px solid var(--line-hi);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: max(1rem, 1em);
+  line-height: 1.4;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.updates-field input::placeholder {
+  color: var(--ink-3);
+}
+
+.updates-field input:hover {
+  border-color: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+
+.updates-field input:user-invalid,
+.updates-field input[aria-invalid="true"] {
+  border-color: var(--madder);
+}
+
+.updates-submit {
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 11px 22px;
+  border-radius: 11px;
+  border: 1px solid var(--amber);
+  background: var(--amber);
+  color: var(--paper);
+  font: 600 15.5px/1.2 "Instrument Sans", system-ui, sans-serif;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+}
+
+.updates-submit:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+}
+
+.updates-submit:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+.updates-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.updates-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+.updates-turnstile {
+  min-height: 0;
+}
+
+.updates-turnstile[hidden] {
+  display: none;
+}
+
+.updates-status {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 75%, var(--card));
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.updates-status[hidden] {
+  display: none;
+}
+
+.updates-status[data-state="success"] {
+  border-color: color-mix(in srgb, var(--amber) 48%, transparent);
+  background: color-mix(in srgb, var(--amber) 10%, var(--paper));
+  color: var(--ink);
+}
+
+.updates-status[data-state="error"] {
+  border-color: color-mix(in srgb, var(--madder) 48%, transparent);
+  background: color-mix(in srgb, var(--madder) 10%, var(--paper));
+  color: var(--ink);
+}
+
+.updates-status a,
+.updates-note a {
+  color: var(--amber);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.updates-note {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.updates-note code {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 13px;
+}
+
 /* ── Footer ─────────────────────────────────────────────────────────── */
 
 footer {
@@ -1422,6 +1622,11 @@ footer nav a:hover { color: var(--ink); }
 
   .closing-cta { padding: 24px 16px; }
   .closing-cta .brew code { font-size: 11.5px; }
+
+  .updates-section { padding: 40px 18px 48px; }
+  .updates-card { padding: 22px 18px; }
+  .updates-row { flex-direction: column; align-items: stretch; }
+  .updates-submit { width: 100%; }
 
   footer { padding: 28px 18px 36px; flex-direction: column; align-items: flex-start; gap: 14px; }
   footer nav { gap: 6px 16px; }

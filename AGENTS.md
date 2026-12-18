@@ -56,7 +56,7 @@ library) and asserts against `accessibilityIdentifier`s.
   reports `scope-unknown`. On a PR the canaries always run and candidates fit what
   remains of the job after its build; what does not fit is named as `ui-budget-cut`
   and nightly owns it.
-  No path selects the full catalog by itself: it runs nightly on `main` in three
+  No path selects the full catalog by itself: it runs nightly on `main` in four
   shards and on demand with
   `gh workflow run ci.yml --ref <branch> -f full_ui=true`. Add a test with
   its feature, or in `NIGHTLY_ONLY_TESTS` when a unit test owns the contract. An unverified night

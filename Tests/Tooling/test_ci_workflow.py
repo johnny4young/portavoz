@@ -36,7 +36,12 @@ class CIWorkflowTests(unittest.TestCase):
             self.assertNotIn("--disable-default-traits", (ROOT / path).read_text(encoding="utf-8"), path)
         nightly = (ROOT / ".github/workflows/ui-nightly.yml").read_text(encoding="utf-8")
         products = nightly.split("  build-ui-products:\n", 1)[1].split("\n  interruption-controls:", 1)[0]
-        self.assertIn("run: make test-ui-build\n", products)
+        self.assertIn("run: make test-ui-host-products-mlx\n", products)
+        makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("test-ui-host-products-mlx:\n\tscripts/build-ui-host-products.sh --with-mlx\n", makefile)
+        builder = (ROOT / "scripts/build-ui-host-products.sh").read_text(encoding="utf-8")
+        self.assertIn('flags=("${flags[@]:1}")', builder)
+        self.assertIn('mlx_bundle="$(scripts/build-mlx-metallib.sh)"', builder)
 
     def test_a_build_without_default_traits_never_rewrites_the_lock_file(self):
         # SwiftPM otherwise drops the pins of every package the traits leave out.
@@ -188,6 +193,7 @@ class CIWorkflowTests(unittest.TestCase):
     def test_remote_swift_build_cache_runs_only_on_github_hosted_runners(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         nightly = (ROOT / ".github/workflows/ui-nightly.yml").read_text(encoding="utf-8")
+        clean = nightly.split("  clean-build-and-test:\n", 1)[1].split("\n  # After the jobs above", 1)[0]
 
         self.assertEqual(
             ci.count(
@@ -198,16 +204,27 @@ class CIWorkflowTests(unittest.TestCase):
             3,
         )
         self.assertEqual(
-            ci.count(
-                "if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
-                " && steps.swift_cache.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'"
-            ),
-            4,
-        )
-        self.assertEqual(
-            nightly.count("if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'"),
+            ci.count("if: steps.swift_cache_size.outputs.save == 'true' && runner.environment == 'github-hosted'\n"),
             2,
         )
+        self.assertEqual(
+            ci.count("if: steps.swift_cache_size.outputs.save == 'true' && runner.environment != 'github-hosted'\n"),
+            2,
+        )
+        self.assertEqual(
+            ci.count("      - name: Restore local Swift build state\n        id: local_swift_cache\n        if: runner.environment != 'github-hosted'\n"),
+            3,
+        )
+        self.assertEqual(
+            nightly.count("if: steps.swift_cache_size.outputs.save == 'true' && runner.environment == 'github-hosted'\n"),
+            1,
+        )
+        self.assertEqual(
+            nightly.count("if: steps.swift_cache_size.outputs.save == 'true' && runner.environment != 'github-hosted'\n"),
+            2,
+        )
+        # Nightly clean-build-and-test remains an authoritative clean build (no .build restore).
+        self.assertNotIn("--namespace swift-build", clean.split("Clean build and complete test suite", 1)[0])
 
     def test_build_lane_cuts_only_the_pull_request_ceiling(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(
@@ -789,12 +806,12 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertNotIn("freshness", self.workflow)
         self.assertNotIn("actions: read", self.workflow)
 
-    def test_three_shards_share_one_build_and_cover_the_validated_catalog(self):
-        self.assertEqual(self.workflow.count("run: make test-ui-build"), 1)
+    def test_four_shards_share_one_build_and_cover_the_validated_catalog(self):
+        self.assertEqual(self.workflow.count("run: make test-ui-host-products-mlx"), 1)
         self.assertEqual(self.workflow.count("run: make test-ui-run"), 1)
         self.assertIn("node scripts/ui_test_scope.mjs --validate-catalog --all --format github", self.workflow)
-        self.assertIn("shard: [1, 2, 3]", self.workflow)
-        self.assertIn('--all --shard "${{ matrix.shard }}/3" --format github', self.workflow)
+        self.assertIn("shard: [1, 2, 3, 4]", self.workflow)
+        self.assertIn('--all --shard "${{ matrix.shard }}/4" --format github', self.workflow)
         self.assertIn("fail-fast: false", self.workflow)
         self.assertIn("UI_TEST_LOCALES: en", self.workflow)
         self.assertIn('UI_TEST_ENFORCE_RUNTIME_BUDGET: "false"', self.workflow)
@@ -809,17 +826,19 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertIn('if [[ "$STATE" != "passed" || "$VERIFIED" != "true" ]]; then', self.workflow)
         self.assertIn("VERIFIED: ${{ steps.classify.outputs.verified }}", self.workflow)
 
-    def test_a_night_never_holds_more_than_one_macos_slot(self):
+    def test_a_night_never_holds_more_than_two_macos_slots(self):
         interruption = self.workflow.split("  interruption-controls:\n", 1)[1].split("\n  # Main's seeds", 1)[0]
         clean = self.workflow.split("  clean-build-and-test:\n", 1)[1].split("\n  # After the jobs above", 1)[0]
         shard = self.workflow.split("  shard:\n", 1)[1].split("\n  alert:\n", 1)[0]
 
-        self.assertIn("needs: [build-ui-products]\n", interruption)
-        self.assertIn("needs: [interruption-controls]\n", clean)
+        # Lightweight interruption controls overlap with build-ui-products, while
+        # clean-build-and-test waits for build-ui-products so two compiles never contend.
+        self.assertNotIn("needs:", interruption)
+        self.assertIn("needs: [build-ui-products]\n", clean)
         self.assertIn("needs: [build-ui-products, interruption-controls, clean-build-and-test]\n", shard)
         self.assertIn("!cancelled() && needs.build-ui-products.result == 'success'", shard)
-        self.assertIn("max-parallel: 1\n", shard)
-        self.assertEqual(self.workflow.split("\n  shard:\n", 1)[1].count("shard: [1, 2, 3]"), 1)
+        self.assertIn("max-parallel: 2\n", shard)
+        self.assertEqual(self.workflow.split("\n  shard:\n", 1)[1].count("shard: [1, 2, 3, 4]"), 1)
 
     def test_any_unverified_or_cancelled_job_reaches_the_alert(self):
         alert = self.workflow.split("\n  alert:\n", 1)[1]

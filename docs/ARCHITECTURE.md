@@ -1545,7 +1545,7 @@ rides the automation-count refresh. The sidebar lists past meetings only; the ag
 sent unless the user asks and opens Settings on Data & privacy. Today,
 Insights, the menu-bar panel, onboarding and the Settings sidebar repeat no
 disclaimer; feature-specific on-device claims remain limited to
-operations that cannot use a remote provider. Colour is ink on paper: `PVDesign` holds every token as a light/dark `PVTone` mirrored in `docs/design/ds/tokens/colors.css`; chrome is ink, voices own the hues (`VoicePalette`: you in amber plus five; `VoiceCast` in ApplicationKit decides which five, greys unnamed voices and folds the rest into "Others · n"), red marks only the present and green marks generated content. Secondary text is ink 3 through the `.ink3` shape style, never a system grey; an architecture ratchet rejects `.secondary` and `.tertiary` text outside `PVDesign.swift`. Every animation goes through `PVMotion`, which drops the easing under Reduce Motion; an architecture ratchet rejects `withAnimation`, `.animation(` and per-frame timelines elsewhere. Titles, section heads and display numerals use the bundled Fraunces variable font through `PVFont` and `.pvDisplay(_:)` roles, falling back to New York when it cannot register; body text and controls stay SF. A state's tint and glyph come from `PVStatus`, which each domain state names once in `PVStatus+Domains.swift`; cards on paper use `pvCardSurface`, wells `pvWell`, and an architecture ratchet rejects system `.quaternary` fills, native `.bordered` buttons and `PVDesign.ok` outside `PVDesign.swift`. Every SF Symbol the app draws is a `PVSymbol` constant (one per concept, in `PVDesign.swift`); `sparkles` is reserved for `ChipLabel` (`ChipLabel.generatedSymbol` lends it to other generated content), and an architecture ratchet keeps retired glyph literals out of view code. Positions on a recording's time axis are set in SF Mono through `PVFont.timeCode`; clock-of-day labels stay SF. The app icon, the menu-bar mark, New recording and the brand files all draw the three-strand geometry in `PortavozMark`: `MenuBarIcon` and the single-colour SwiftUI `PortavozMarkGlyph` render it at runtime, and `scripts/make-icons.sh` compiles it into the Icon Composer document `assets/AppIcon.icon` (light and dark), the legacy `AppIcon.icns`, the SVGs and the social card.
+operations that cannot use a remote provider. Colour is ink on paper: `PVDesign` holds every token as a light/dark `PVTone` mirrored in `docs/design/ds/tokens/colors.css`; chrome is ink, voices own the hues (`VoicePalette`: you in amber plus five; `VoiceCast` in ApplicationKit decides which five, greys unnamed voices and folds the rest into "Others · n"), red marks only the present and green marks generated content. Secondary text is ink 3 through the `.ink3` shape style, never a system grey; an architecture ratchet rejects `.secondary` and `.tertiary` text outside `PVDesign.swift`. Every animation goes through `PVMotion`, which drops the easing under Reduce Motion; an architecture ratchet rejects `withAnimation`, `.animation(` and per-frame timelines elsewhere. Surface chrome routes through `SurfaceAppearance`, switching between Glass/System materials and opaque Solid/Flat paper surfaces while always honoring Reduce Transparency and Increase Contrast. Titles, section heads and display numerals use the bundled Fraunces variable font through `PVFont` and `.pvDisplay(_:)` roles, falling back to New York when it cannot register; body text and controls stay SF. A state's tint and glyph come from `PVStatus`, which each domain state names once in `PVStatus+Domains.swift`; cards on paper use `pvCardSurface`, wells `pvWell`, and an architecture ratchet rejects system `.quaternary` fills, native `.bordered` buttons and `PVDesign.ok` outside `PVDesign.swift`. Every SF Symbol the app draws is a `PVSymbol` constant (one per concept, in `PVDesign.swift`); `sparkles` is reserved for `ChipLabel` (`ChipLabel.generatedSymbol` lends it to other generated content), and an architecture ratchet keeps retired glyph literals out of view code. Positions on a recording's time axis are set in SF Mono through `PVFont.timeCode`; clock-of-day labels stay SF. The app icon, the menu-bar mark, New recording and the brand files all draw the three-strand geometry in `PortavozMark`: `MenuBarIcon` and the single-colour SwiftUI `PortavozMarkGlyph` render it at runtime, and `scripts/make-icons.sh` compiles it into the Icon Composer document `assets/AppIcon.icon` (light and dark), the legacy `AppIcon.icns`, the SVGs and the social card.
 
 ## Verified model lifecycle
 
@@ -1631,7 +1631,12 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 71. Version 71 adds `excludeFromSystemIndex` on
+The current schema version is 72. Version 72 adds `searchQueryHistoryPolicy`
+(a device-local singleton row tracking `isEnabled` and `generation`) and
+`searchQueryHistory` (scope-partitioned recent queries with normalized
+uniqueness, monotonic `sequence`, and bounded recency pruning) for Library search
+and Command Palette; both tables remain strictly local and excluded from sync,
+exports, Spotlight, and diagnostics. Version 71 adds `excludeFromSystemIndex` on
 `meeting` and `systemIndexSuppression`, so an excluded meeting and the people
 and commitments it hid stay out of Spotlight and Siri, even after it is purged.
 Version 70 adds `mcpLiveWindowPolicy`
@@ -5259,6 +5264,14 @@ last successful check (and on every look while the clock reads earlier than that
 check or the 30-day offline grace has lapsed), or when the user presses Verify
 now; Pro survives 30 days without a check. A Free user without a key never contacts Polar. The site's
 buy button links directly to Polar's hosted checkout on `buy.polar.sh` without loading a third-party checkout script on `portavoz.app`.
+Its release-updates form never submits natively (`method="dialog"`, no
+`action`), so without the page script nothing is sent. Pressing Subscribe
+loads Cloudflare Turnstile for the first time and then posts the email,
+language and new-apps opt-in to `updates.johnny4young.dev`, which a line under
+the field names. Without a configured site key nothing loads or posts, and the
+form points to `/rss.xml`, which the Website workflow generates at deploy from
+`CHANGELOG.md` releases whose GitHub release is published (drafts and
+prereleases excluded).
 
 The field-validation adapter keeps that shipped format unchanged and packages
 it behind a separate protocol-2 manifest. Six canonical hardware/conversation
@@ -5460,7 +5473,7 @@ proof order, six installed-model classes, seven upgrade/recovery classes, nine
 resource scenarios, four real-app memory-leak scenarios, the English UI locale,
 and
 the performance-ledger partition.
-`scripts/candidate_automation.py` requires a completely clean checkout, fixes
+`scripts/candidate_automation.mjs` requires a completely clean checkout, fixes
 one full source commit, and rechecks that identity around every sequential
 gate. It builds the exact Release CLI once, binds every scale, semantic, and
 Spotlight harness to that executable's SHA-256, then requires fresh content-
@@ -5898,7 +5911,7 @@ command that dispatches the full run. The test list and its owners live in
 `scripts/ui_test_catalog.mjs`, the rules in `scripts/ui_test_scope.mjs`, and editing
 either selects no UI test; Tooling tests own them. The selection records how many
 cases it defers. The complete English catalogue runs every night on
-`main` in three shards balanced by runtime budget
+`main` in four shards balanced by measured hosted timings
 (`.github/workflows/ui-nightly.yml`) and on demand through the `full_ui` dispatch
 input. A nightly shard succeeds only with
 verified evidence; a hosted-automation advisory fails the run. An unverified or
@@ -5942,8 +5955,11 @@ runtime. One `build-for-testing` result is reused across selected locales.
 On one Mac, locales run sequentially because macOS XCUITest shares host
 services and a parallel pass would measure contention rather than product
 behavior. The hosted workflow keeps that rule per host while removing the
-serial wall clock: nightly's `build-ui-products` job writes the exact products as an
-`xctestproducts` bundle (`UI_TEST_PRODUCTS_PATH`) and each shard restores that bundle and runs
+serial wall clock: nightly's `build-ui-products` job compiles `portavoz-app` via SwiftPM with
+default traits (`EmbeddedMLX`), embeds the verified `mlx-swift_Cmlx.bundle`, wraps it into the
+disposable host with the `project-ui-runner.yml` runner, writes the exact products as an
+`xctestproducts` bundle (`UI_TEST_PRODUCTS_PATH`), and each shard restores that bundle (from the
+local VirtioFS host cache on Tart or the workflow artifact on GitHub-hosted) and runs
 `test-without-building`. A pull request's single UI job has no second compiler: it wraps the
 SwiftPM app into the disposable host, builds only the runner from `project-ui-runner.yml`, and
 fits its ranked candidates into what remains of the job. One Linux classifier reads the

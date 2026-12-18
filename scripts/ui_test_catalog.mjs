@@ -43,6 +43,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('LibraryUITests', 'testSeededMeetingsGroupByRecency'),
     testId('LibraryUITests', 'testSidebarSecondaryTextReadsInInkInBothAppearances'),
     testId('LibraryUITests', 'testSidebarShowsThisWeekAndEarlierHeadersAtLaunch'),
+    testId('LibraryUITests', 'testLibrarySearchHistoryPersistsRecallsFiltersAndClears'),
   ]),
   'audio-imports': Object.freeze([
     testId('AudioImportUITests', 'testSingleMeetingBundleReachesDetailWithoutChangingTheOriginal'),
@@ -192,6 +193,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('SettingsUITests', 'testLanguageToggleSwitchesVisibleTextWithoutRelaunch'),
     testId('SettingsUITests', 'testCategoryNavigationRevealsEachPane'),
     testId('SettingsUITests', 'testGeneralPaneSwitchesAndFootnotesReadInBothAppearances'),
+    testId('SettingsUITests', 'testSettingsSidebarKeyboardNavigationAndVoiceOverLabels'),
   ]),
   'settings-integrations': Object.freeze([
     testId('CommandLineToolUITests', 'testIntegrationsInstallsAndRemovesTheCommandLineToolLink'),
@@ -220,6 +222,7 @@ export const FEATURE_TESTS = Object.freeze({
   'settings-data': Object.freeze([
     testId('SettingsUITests', 'testSyncPaneKeepsOptInAndExistingLibrarySeparate'),
     testId('SettingsUITests', 'testDataPaneExportsARedactedSupportFileAndAReadableBackup'),
+    testId('SettingsUITests', 'testDataPaneSearchHistoryToggleAndClear'),
     testId('ModelsOnThisMacUITests', 'testTheDataPaneListsAModelAnotherAppAlsoUses'),
   ]),
   'production-sync': Object.freeze([

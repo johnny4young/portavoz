@@ -367,7 +367,7 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
 4. Generates the **EdDSA-signed `appcast.xml`** (`generate_appcast --account portavoz`), then fails closed unless one regular XML item has the exact version,
    build, GitHub DMG URL, DMG byte length, a valid-base64 64-byte EdDSA
    signature, and `sparkle:minimumSystemVersion` 15.0, so Sparkle never offers
-   the update to a Mac that cannot open it (D720). The item must also embed that
+   the update to a Mac that cannot open it (D721). The item must also embed that
    changelog section, rendered by `scripts/release_notes.mjs`, as its description.
 5. Renders the Homebrew **cask** with the real version + sha256.
 
@@ -648,9 +648,12 @@ gh workflow run update-cask.yml -f tag=v<version>      # bumps johnny4young/home
   tag (`git log v<prev>..HEAD`). A "Highlights" list, then "Also in this
   release", ending with *"runs 100% on your Mac. Update from within Portavoz, or
   `brew upgrade --cask portavoz`."*
-- **Site kicker**: point both language spans of `release-kicker` in
+- **Site kicker & DMG size**: point both language spans of `release-kicker` in
   `site/index.html` at the new version and title. Hygiene fails while it names
-  a version other than the top release heading in `CHANGELOG.md`.
+  a version other than the top release heading in `CHANGELOG.md`. Publishing
+  the release redeploys the site from `main`, and every deploy rewrites the
+  `data-release-dmg-size` labels from the `releases/latest` DMG. Refresh the
+  committed labels with `node scripts/sync_site_release.mjs --from-github-release latest`.
 - **Dictation ratchet**: the 2.0 README and site edits remove dictation copy, so
   hygiene fails until `fnm exec -- node scripts/dictation_ratchet.mjs --write`
   lowers `scripts/dictation_ratchet_baseline.json` in the same commit.

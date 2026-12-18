@@ -91,7 +91,7 @@ export const HARNESS_FILES = new Set([
   'scripts/make-ui-host.sh',
   'scripts/ui_host.mjs',
   'scripts/ui_test_fit.mjs',
-  'scripts/candidate_automation.py',
+  'scripts/candidate_automation.mjs',
   'scripts/check-ui-test-host.mjs',
   'scripts/check-ui-interruption-safety.mjs',
   'scripts/check-url-scheme-handlers.sh',
@@ -149,7 +149,7 @@ export const APUNTADOR_LEAK_EVIDENCE_FILES = new Set([
   'Sources/portavoz-app/BenchMode+ResourceAsk.swift',
   'Sources/portavoz-app/BenchMode+ResourceIndexing.swift',
   'Sources/portavoz-app/BenchResourceScenarioProbe.swift',
-  'scripts/apuntador_leak_baseline.py',
+  'scripts/apuntador_leak_baseline.mjs',
   'scripts/run-apuntador-leak-baseline.sh',
   'docs/evidence/apuntador-leak-baseline.json',
 ]);
@@ -629,7 +629,7 @@ export function appFeatures(filename) {
   if (lowered.includes('dictation')) return new Set(['dictation']);
   if (lowered.includes('semanticsearchpreparation')) return new Set(['settings-intelligence']);
   if (lowered.includes('mlxmodel')) return new Set(['settings-intelligence']);
-  if (hasAnyToken(lowered, ['ask', 'commandpalette'])) return new Set(['ask', 'library']);
+  if (hasAnyToken(lowered, ['ask', 'commandpalette', 'searchquerytextfield'])) return new Set(['ask', 'library']);
   if (hasAnyToken(lowered, ['transcriptcorrection', 'transcriptstructuralcorrection'])) {
     return new Set(['meeting-correction']);
   }
@@ -786,11 +786,14 @@ export function appFeatures(filename) {
   if (hasAnyToken(lowered, ['meetingdetail', 'meetinghealth', 'mirrorcard', 'refine'])) {
     return new Set(['meeting-processing']);
   }
+  if (lowered.includes('appservices+searchhistory')) return new Set(['ask', 'library', 'settings-data']);
+  if (lowered.includes('searchhistorysettings')) return new Set(['settings-data', 'library']);
   if (lowered === 'audiosection.swift') return new Set(['settings-audio']);
   if (lowered === 'settingsvoicesection.swift') return new Set(['settings-voice']);
   if (hasAnyToken(lowered, ['settings', 'section', 'localdata', 'whispermodel', 'mlxmodel'])) {
     return new Set(['settings-navigation']);
   }
+  if (lowered.includes('markdown')) return new Set(['ask', 'meeting-summary']);
   return new Set();
 }
 
@@ -828,6 +831,10 @@ const EXACT_LOWER_LAYER_OWNERS = Object.freeze({
   'sources/portavozcore/commitmentreplicamerge.swift': ['meeting-commitments', 'production-sync'],
   'sources/portavozcore/deferredmacwork.swift': ['background-work'],
   'sources/integrationskit/cloudkitmeetingsyncplatform.swift': ['production-sync'],
+  'sources/portavozcore/searchqueryhistory.swift': ['ask', 'library', 'settings-data'],
+  'sources/storagekit/schema+searchqueryhistory.swift': ['ask', 'library', 'settings-data'],
+  'sources/storagekit/meetingstore+searchqueryhistory.swift': ['ask', 'library', 'settings-data'],
+  'sources/applicationkit/managesearchqueryhistory.swift': ['ask', 'library', 'settings-data'],
 });
 
 const COMPANION_LOWER_LAYER_FILES = new Set([
@@ -930,7 +937,8 @@ export function lowerLayerFeatures(path) {
     return new Set(['library', 'recording-recovery']);
   }
   if (lowered.includes('dictation')) return new Set(['dictation']);
-  if (lowered.includes('subtitle')) return new Set(['meeting-export']);
+  if (lowered.includes('subtitle') || lowered.includes('meetingexporter')) return new Set(['meeting-export']);
+  if (lowered.includes('markdowndocument')) return new Set(['ask', 'meeting-export', 'meeting-summary']);
   if (lowered.includes('recap')) return new Set(['meeting-recap']);
   if (lowered.includes('insight')) return new Set(['insights']);
   if (hasAnyToken(lowered, ['ask', 'brief'])) return new Set(['ask', 'meeting-brief', 'menu-bar-brief']);
@@ -1695,21 +1703,13 @@ export function shardTests(root, index, count) {
   if (!(index >= 1 && index <= count)) {
     throw new RangeError('a shard must be K/N with 1 <= K <= N');
   }
-  const budgets = JSON.parse(
-    readUtf8(join(root, 'docs/evidence/ui-test-runtime-budget.json')),
-  );
-  const seconds = budgets.testBudgetsSeconds;
-  const missing = ALL_TESTS.filter(
-    (test) => !Object.prototype.hasOwnProperty.call(seconds, runtimeBudgetKey(test)),
-  );
-  if (missing.length > 0) {
-    throw new RangeError(`tests without runtime budget: ${missing.join(', ')}`);
-  }
+  const seconds = hostedSeconds(root);
+  const costs = new Map(ALL_TESTS.map((test) => [test, caseSeconds(test, seconds)]));
   const loads = new Array(count).fill(0.0);
   const owners = new Map();
   const ordered = [...ALL_TESTS].sort((left, right) => {
-    const lCost = seconds[runtimeBudgetKey(left)];
-    const rCost = seconds[runtimeBudgetKey(right)];
+    const lCost = costs.get(left);
+    const rCost = costs.get(right);
     if (lCost !== rCost) return rCost - lCost;
     return compareStrings(left, right);
   });
@@ -1719,7 +1719,7 @@ export function shardTests(root, index, count) {
       if (loads[candidate] < loads[bestShard]) bestShard = candidate;
     }
     owners.set(test, bestShard);
-    loads[bestShard] += seconds[runtimeBudgetKey(test)];
+    loads[bestShard] += costs.get(test);
   }
   return Object.freeze(ALL_TESTS.filter((test) => owners.get(test) === index - 1));
 }

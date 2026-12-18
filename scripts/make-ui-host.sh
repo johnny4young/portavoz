@@ -17,6 +17,10 @@ cp "$executable" "$app/Contents/MacOS/Portavoz"
 cp -a "$bin_dir/Sparkle.framework" "$app/Contents/Frameworks/"
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$app/Contents/MacOS/Portavoz"
 cp -R "$bin_dir/Portavoz_IntelligenceKit.bundle" "$app/Contents/Resources/"
+if [[ -n "${PORTAVOZ_MLX_BUNDLE:-}" ]]; then
+  [[ -d "$PORTAVOZ_MLX_BUNDLE" ]] || { echo "MLX metallib bundle not found: $PORTAVOZ_MLX_BUNDLE" >&2; exit 66; }
+  cp -R "$PORTAVOZ_MLX_BUNDLE" "$app/Contents/Resources/"
+fi
 cp -R Resources/Fonts/Fraunces "$app/Contents/Resources/"
 node scripts/export-localizations.mjs "$app/Contents/Resources"
 scripts/build-appintents-metadata.sh "$app/Contents/Resources" debug

@@ -1202,7 +1202,7 @@ test('harness, fixture, and leak-evidence paths follow exact safety boundaries',
   assert.ok(isSubset(CONSERVATIVE_TESTS, navSel.tests));
   assert.ok(isSubset(FEATURE_TESTS['settings-skills'], navSel.tests));
 
-  assert.ok(HARNESS_FILES.has('scripts/candidate_automation.py'));
+  assert.ok(HARNESS_FILES.has('scripts/candidate_automation.mjs'));
   for (const path of [...HARNESS_FILES].sort()) {
     if (path === 'Sources/portavoz-app/SettingsSkillReceiptNavigation.swift') continue;
     const sel = selectPaths([path]);
@@ -1558,10 +1558,10 @@ test('fixtures, lower layers, unknowns, and smoke subsets preserve contracts', (
   assert.ok(SMOKE_TESTS.length < ALL_TESTS.length);
 });
 
-test('shards partition the catalog with balanced budgets and CLI validates flags', () => {
+test('shards partition the catalog with balanced measured timings and CLI validates flags', () => {
   const budget = JSON.parse(readFileSync(join(ROOT, 'docs/evidence/ui-test-runtime-budget.json'), 'utf8'));
-  const seconds = budget.testBudgetsSeconds;
-  const shards = [1, 2, 3].map((i) => uiScope.shardTests(ROOT, i, 3));
+  const seconds = uiScope.hostedSeconds(ROOT);
+  const shards = [1, 2, 3, 4].map((i) => uiScope.shardTests(ROOT, i, 4));
   const flattened = shards.flat();
   assert.equal(flattened.length, new Set(flattened).size);
   assertSetsEqual(flattened, ALL_TESTS);
@@ -1569,13 +1569,13 @@ test('shards partition the catalog with balanced budgets and CLI validates flags
     assert.ok(shard.length > 0);
     const shardSet = new Set(shard);
     assert.deepEqual([...shard], ALL_TESTS.filter((t) => shardSet.has(t)));
-    return shard.reduce((sum, t) => sum + seconds[uiScope.runtimeBudgetKey(t)], 0);
+    return shard.reduce((sum, t) => sum + uiScope.caseSeconds(t, seconds), 0);
   });
   const maxTotal = Math.max(...totals);
   const minTotal = Math.min(...totals);
   assert.ok(maxTotal - minTotal <= 0.05 * maxTotal);
-  for (const index of [0, 4]) {
-    assert.throws(() => uiScope.shardTests(ROOT, index, 3), RangeError);
+  for (const index of [0, 5]) {
+    assert.throws(() => uiScope.shardTests(ROOT, index, 4), RangeError);
   }
 
   assert.equal(uiScope.fullSuiteTotalError(budget, ALL_TESTS.length), null);
@@ -1585,14 +1585,14 @@ test('shards partition the catalog with balanced budgets and CLI validates flags
 
   const errLines = [];
   assert.equal(
-    uiScope.main(['--shard', '2/3', 'Sources/portavoz-app/ContentView.swift'], {
+    uiScope.main(['--shard', '2/4', 'Sources/portavoz-app/ContentView.swift'], {
       writeStdout: () => {},
       writeStderr: (t) => errLines.push(t),
     }),
     2,
   );
   assert.ok(errLines.join('\n').includes('--shard requires --all'));
-  for (const invalid of ['0/3', '4/3', 'two/3']) {
+  for (const invalid of ['0/4', '5/4', 'two/4']) {
     assert.equal(
       uiScope.main(['--all', '--shard', invalid], { writeStdout: () => {}, writeStderr: () => {} }),
       2,
@@ -1600,7 +1600,7 @@ test('shards partition the catalog with balanced budgets and CLI validates flags
   }
   const outLines = [];
   assert.equal(
-    uiScope.main(['--all', '--shard', '2/3', '--format', 'shell'], {
+    uiScope.main(['--all', '--shard', '2/4', '--format', 'shell'], {
       writeStdout: (t) => outLines.push(t),
       writeStderr: () => {},
     }),
@@ -1615,7 +1615,7 @@ test('shards partition the catalog with balanced budgets and CLI validates flags
   assert.equal(exports.UI_TEST_REQUIRED, 'true');
   assert.equal(exports.UI_TEST_LOCALES, 'en');
   const unquoted = exports.UI_TESTS.replace(/^'|'$/g, '');
-  assert.deepEqual(unquoted.split(' '), [...uiScope.shardTests(ROOT, 2, 3)]);
+  assert.deepEqual(unquoted.split(' '), [...uiScope.shardTests(ROOT, 2, 4)]);
 });
 
 test('catalog validation enforces real repo and rejects every policy violation', () => {

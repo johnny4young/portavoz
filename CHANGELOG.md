@@ -134,9 +134,16 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
-## December 16, 2026
+## December 18, 2026
 
 - **🌲 Runs on macOS 15 Sequoia and later** — Portavoz now runs on macOS 15 Sequoia with local Parakeet/Whisper transcription, diarization, search, and Ollama/MLX/BYOK summaries, while keeping Apple Intelligence and Apple Speech active on macOS 26 Tahoe+.
+- **🕘 Recent search history** — Library search and ⌘K remember recent queries on this Mac with instant filtering, ↑/↓ recall, per-item removal, and a switch to pause or clear history in Settings › Data & privacy.
+- **🪟 Solid or Glass surfaces in Settings** — switch Portavoz between macOS Glass/System chrome and crisp opaque Solid/Flat windows, panels, sheets and popovers under Settings › General, while always honoring Reduce Transparency and Increase Contrast.
+
+## December 17, 2026
+
+- **📊 Markdown tables in summaries, Ask, and exports** — Pipe tables render as formatted, aligned, scrollable tables in meeting summaries, Ask replies, the command palette, and exported PDFs/Slack/Notion digests.
+- **🌞 Sharper Settings in Light Mode & with the keyboard** — Settings reads cleanly in Light Mode and Increase Contrast, arrow keys and Tab walk the sidebar, search field, and custom structure editor, Escape closes sheets, and VoiceOver announces selected models, tokens, and controls in context.
 
 ## December 15, 2026
 

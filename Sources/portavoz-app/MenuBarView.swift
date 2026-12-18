@@ -47,6 +47,7 @@ struct MenuBarContent: View {
         .padding(.top, 16)
         .padding(.bottom, 8)
         .frame(width: 330)
+        .pvMenuBarSurface()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("menu-bar-panel")
         .task { await model.observe() }
@@ -59,6 +60,7 @@ struct MenuBarContent: View {
                 confirm: { await model.confirmBrief(target) },
                 dismiss: model.cancelBriefConfirmation)
                 .portavozLocalized()
+                .portavozSurfaceAppearance()
                 .tint(PVDesign.controlTint)
                 .presentationBackground(PVDesign.paper)
         }
@@ -71,6 +73,7 @@ struct MenuBarContent: View {
                     record: { recordPreparedBrief(brief) },
                     dismiss: model.closePreparedBrief)
                     .portavozLocalized()
+                    .portavozSurfaceAppearance()
                     .tint(PVDesign.controlTint)
                     .presentationBackground(PVDesign.paper)
             }

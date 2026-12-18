@@ -236,8 +236,8 @@ so its grammar stays portable. Malformed or revision-mismatched history fails
 closed before a renderer or publisher receives content.
 
 - `SubtitleExport` (Jul 2026): SRT and WebVTT from the diarized transcript with caption discipline — consecutive rows merge only when their `SpeakerID` matches and the rendered cue, including its speaker prefix, remains within six seconds and 84 characters. Transcript text and user-assigned speaker names collapse line whitespace and neutralize the timestamp arrow; integer-millisecond timestamps use SRT's comma and VTT's period exactly; nonlexical rows never become cues. Reached from the Meeting Detail export menu, `PrepareMeetingDocument`, and the CLI export formats `srt`/`vtt`.
-- `MeetingExporter.render(_:format:)` (Jul 2026): the single channel renderer for Portavoz-authored Markdown — plain text strips markers, Slack emits mrkdwn (`*bold*`, `•` bullets, no `#`), Markdown passes through canonical. Both the summary copy and the shareable recap ride it, so a channel convention is fixed in one place.
-- `MeetingExporter`: canonical Markdown (title/metadata/summary with demoted headings/pending items/attributed transcript) and **PDF via pure CoreText** (without AppKit — builds for iOS; US Letter pagination verified with CGPDFDocument).
+- `MeetingExporter.render(_:format:)` (Jul 2026; GFM tables Dec 2026): the single channel renderer for Portavoz-authored Markdown — plain text strips markers (code fence lines included) and aligns tables, Slack emits mrkdwn (`*bold*`, `•` bullets, no `#`) with tables in fenced monospace blocks, Notion keeps pipe tables intact instead of wrapping them in callouts, and Markdown passes through canonical. Both summary copy and shareable recaps ride it so channel conventions stay in one place.
+- `MeetingExporter`: canonical Markdown (title/metadata/summary with demoted headings skipping fenced code/pending items/attributed transcript) and **PDF via pure CoreText** (without AppKit — builds for iOS; US Letter pagination verified with `CGPDFDocument`, rendering GFM tables with column alignment, inline styles, and repeating headers across page breaks; a row taller than the space left continues on the next page). A code fence counts only when a later line closes it, so one stray marker stays literal text instead of swallowing the rest of the document; the same rule applies in `MarkdownDocument`.
 - **Single-meeting document preparation/publication (D103/D105):**
   ApplicationKit loads one coherent current detail/General-summary projection.
   Meeting Detail receives canonical Markdown/PDF/SRT/WebVTT bytes and its
@@ -320,6 +320,14 @@ last successful check (and on every look while the clock reads earlier than that
 check or the 30-day offline grace has lapsed), or when the user presses Verify
 now; Pro survives 30 days without a check. A Free user without a key never contacts Polar. The site's
 buy button links directly to Polar's hosted checkout on `buy.polar.sh` without loading a third-party checkout script on `portavoz.app`.
+Its release-updates form never submits natively (`method="dialog"`, no
+`action`), so without the page script nothing is sent. Pressing Subscribe
+loads Cloudflare Turnstile for the first time and then posts the email,
+language and new-apps opt-in to `updates.johnny4young.dev`, which a line under
+the field names. Without a configured site key nothing loads or posts, and the
+form points to `/rss.xml`, which the Website workflow generates at deploy from
+`CHANGELOG.md` releases whose GitHub release is published (drafts and
+prereleases excluded).
 
 D75 injects the opened `MeetingStore` as `DataEgressEventRecorder` for CLI Gist
 and issue publication. `summarize --save` now commits the meeting, cast, and

@@ -4,12 +4,6 @@ import PortavozCore
 
 /// What the "Who said it" page draws for one answer, independent of SwiftUI.
 enum AskEvidencePresentation {
-    /// A run of answer text, or the `[n]` marker of citation `n`.
-    enum Piece: Equatable {
-        case text(String)
-        case marker(Int)
-    }
-
     enum Speaker: Equatable {
         /// The evidence read has not landed yet.
         case pending
@@ -35,34 +29,6 @@ enum AskEvidencePresentation {
         func meeting(now: Date = Date(), calendar: Calendar = .current) -> String {
             guard let startedAt else { return title }
             return "\(title) · \(AskEvidencePresentation.day(startedAt, now: now, calendar: calendar))"
-        }
-    }
-
-    /// Splits `[n]` markers that point at a citation out of the answer; a
-    /// space before a marker goes, as the marker sits against its word.
-    static func pieces(of answer: String, citationCount: Int) -> [Piece] {
-        var pieces: [Piece] = []
-        var rest = Substring(answer)
-        while let match = rest.firstMatch(of: #/ ?\[(\d{1,2})\]/#) {
-            guard let number = Int(match.output.1), number >= 1, number <= citationCount else {
-                append(String(rest[..<match.range.upperBound]), to: &pieces)
-                rest = rest[match.range.upperBound...]
-                continue
-            }
-            append(String(rest[..<match.range.lowerBound]), to: &pieces)
-            pieces.append(.marker(number))
-            rest = rest[match.range.upperBound...]
-        }
-        append(String(rest), to: &pieces)
-        return pieces
-    }
-
-    private static func append(_ text: String, to pieces: inout [Piece]) {
-        guard !text.isEmpty else { return }
-        if case .text(let previous) = pieces.last {
-            pieces[pieces.count - 1] = .text(previous + text)
-        } else {
-            pieces.append(.text(text))
         }
     }
 

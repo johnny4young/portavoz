@@ -206,7 +206,7 @@ run_under_leaks live-assist-released \
     --live-assist-source-state clean \
     --live-assist-iterations "$ITERATIONS"
 live_released_log="$LEAK_LOG"
-python3 scripts/apuntador_leak_baseline.py observe \
+node scripts/apuntador_leak_baseline.mjs observe \
     --scenario live-assist-released \
     --log "$live_released_log" \
     --evidence "observations=$live_released/observations.json" \
@@ -226,7 +226,7 @@ run_under_leaks live-assist-bundled-question \
     --live-assist-source-state clean \
     --live-assist-iterations "$ITERATIONS"
 live_bundled_log="$LEAK_LOG"
-python3 scripts/apuntador_leak_baseline.py observe \
+node scripts/apuntador_leak_baseline.mjs observe \
     --scenario live-assist-bundled-question \
     --log "$live_bundled_log" \
     --evidence "observations=$live_bundled/observations.json" \
@@ -245,7 +245,7 @@ run_under_leaks ask \
     --bench-resource-timeout 900 \
     --bench-resource-process-timeout "$TIMEOUT_SECONDS"
 ask_log="$LEAK_LOG"
-python3 scripts/apuntador_leak_baseline.py observe \
+node scripts/apuntador_leak_baseline.mjs observe \
     --scenario ask \
     --log "$ask_log" \
     --evidence "pipeline=$ask_root/ask-pipeline-1.json" \
@@ -265,14 +265,14 @@ run_under_leaks semantic-indexing \
     --bench-resource-timeout 900 \
     --bench-resource-process-timeout "$TIMEOUT_SECONDS"
 indexing_log="$LEAK_LOG"
-python3 scripts/apuntador_leak_baseline.py observe \
+node scripts/apuntador_leak_baseline.mjs observe \
     --scenario semantic-indexing \
     --log "$indexing_log" \
     --evidence "resource=$indexing_root/indexing-1.json" \
     --exit-code 0 --commit "$COMMIT" --build "$BUILD" \
     --output "$FRAGMENTS/4-semantic-indexing.json"
 
-python3 scripts/apuntador_leak_baseline.py assemble \
+node scripts/apuntador_leak_baseline.mjs assemble \
     --version "$VERSION" --build "$BUILD" --commit "$COMMIT" \
     --fragment "$FRAGMENTS/1-live-assist-released.json" \
     --fragment "$FRAGMENTS/2-live-assist-bundled-question.json" \

@@ -33,7 +33,9 @@ final class PVDesignPaletteTests: XCTestCase {
         ("you as text on its tint", Tone.youInk, Tone.youBg),
         ("text on an amber fill", Tone.onYou, Tone.you),
         ("sidebar section header", Tone.ink3, Tone.paperSunk),
-        ("secondary text on a raised row", Tone.ink3, Tone.raise)
+        ("secondary text on a raised row", Tone.ink3, Tone.raise),
+        ("green citation on table card", Tone.green, Tone.card),
+        ("green citation on table header", Tone.green, Tone.paperSunk)
     ]
 
     func testEveryBoardTextPairMeetsAAInBothAppearances() {
@@ -102,6 +104,23 @@ final class PVDesignPaletteTests: XCTestCase {
         }
     }
 
+    func testTableZebraRowKeepsAAInBothAppearances() {
+        for dark in [false, true] {
+            for increased in [false, true] {
+                let zebra = Self.blend(
+                    Tone.ink.hex(dark: dark, increasedContrast: increased),
+                    alpha: 0.03,
+                    over: Tone.card.hex(dark: dark, increasedContrast: increased))
+                let ratio = Self.contrast(
+                    Tone.ink.hex(dark: dark, increasedContrast: increased),
+                    zebra)
+                XCTAssertGreaterThanOrEqual(
+                    ratio, 4.5,
+                    "table zebra row is \(String(format: "%.2f", ratio)):1 (\(dark ? "dark" : "light"))")
+            }
+        }
+    }
+
     func testVoicePaletteMatchesTheSharedHueCount() {
         XCTAssertEqual(VoicePalette.hues.count, VoiceHue.paletteSize)
     }
@@ -116,6 +135,40 @@ final class PVDesignPaletteTests: XCTestCase {
         // so the Increase Contrast branch is checked on the resolver.
         XCTAssertEqual(Tone.ink3.hex(dark: false, increasedContrast: true), Tone.ink2.light)
         XCTAssertEqual(Tone.ink3.hex(dark: true, increasedContrast: true), Tone.ink2.dark)
+    }
+
+    func testSettingsSelectionAndPaywallCloseReadInLightAndIncreasedContrast() {
+        for increased in [false, true] {
+            let paper = Tone.paper.hex(dark: false, increasedContrast: increased)
+            let paperSunk = Tone.paperSunk.hex(dark: false, increasedContrast: increased)
+            let ink = Tone.ink.hex(dark: false, increasedContrast: increased)
+            let ink2 = Tone.ink2.hex(dark: false, increasedContrast: increased)
+
+            let tint = increased ? PVDesign.chipTintIncreased : PVDesign.chipTint
+            let selectedFill = Self.blend(ink, alpha: tint, over: paperSunk)
+            XCTAssertGreaterThanOrEqual(Self.contrast(ink, selectedFill), 7.0)
+
+            let closeBg = Self.blend(ink, alpha: PVDesign.chipOfferAlpha, over: paper)
+            XCTAssertGreaterThanOrEqual(Self.contrast(ink2, closeBg), 4.5)
+        }
+        let card = Tone.card.hex(dark: false, increasedContrast: true)
+        let paper = Tone.paper.hex(dark: false, increasedContrast: true)
+        XCTAssertGreaterThanOrEqual(
+            Self.contrast(Tone.green.hex(dark: false, increasedContrast: true), card), 7.0)
+        XCTAssertGreaterThanOrEqual(
+            Self.contrast(Tone.youInk.hex(dark: false, increasedContrast: true), paper), 7.0)
+    }
+
+    func testIncreasedContrastLinesKeepNonTextContrastAcrossSurfaces() {
+        for dark in [false, true] {
+            let ink = Tone.ink.hex(dark: dark, increasedContrast: true)
+            let surfaces = [Tone.paper, Tone.paperSunk, Tone.card, Tone.raise]
+                .map { $0.hex(dark: dark, increasedContrast: true) }
+            for surface in surfaces {
+                let border = Self.blend(ink, alpha: PVDesign.line2IncreasedAlpha, over: surface)
+                XCTAssertGreaterThanOrEqual(Self.contrast(border, surface), 3.0)
+            }
+        }
     }
 
     private static func hex(of color: NSColor, in appearance: NSAppearance) -> UInt32? {

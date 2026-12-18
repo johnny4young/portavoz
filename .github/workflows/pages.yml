@@ -19,60 +19,77 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "CHANGELOG.md"
+      - "scripts/generate-rss.mjs"
+      - "scripts/inject_site_config.mjs"
+      - "scripts/release_notes.mjs"
       - ".github/workflows/pages.yml"
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages-production
   cancel-in-progress: true
 
 jobs:
   cloudflare:
     name: Deploy landing to Cloudflare Pages
+    # A prerelease must not replace the stable DMG size.
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
+      # A release event's own ref is the tag, which can predate later site fixes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || '' }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           check-latest: true
           package-manager-cache: false
 
+      # Only published, non-prerelease tags reach the feed; a failed lookup fails the deploy.
+      - name: Generate RSS feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags="$RUNNER_TEMP/published-tags.txt"
+          gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+            --limit 1000 --json tagName --jq '.[].tagName' > "$tags"
+          node scripts/generate-rss.mjs --published-tags "$tags"
+
       - name: Check site structure
         run: ./scripts/check-site.sh
 
-      # Fail closed before publishing if the Polar checkout link variable or its
-      # HTML placeholder is missing; escape for safe HTML attribute substitution.
-      - name: Inject Polar checkout URL
+      # A release deploy must show its own DMG size. A push deploy that cannot
+      # read releases/latest keeps the committed, gate-checked size.
+      - name: Sync notarized DMG size from the release
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ! node scripts/sync_site_release.mjs --from-github-release "${RELEASE_TAG:-latest}" --repo "${GITHUB_REPOSITORY}"; then
+            [ "${GITHUB_EVENT_NAME}" = push ] || exit 1
+            echo "::warning::Release lookup failed; deploying the committed DMG size."
+          fi
+          ./scripts/check-site.sh
+
+      # Fail closed on the Polar checkout link; Turnstile site key defaults to ""
+      # when unset so the form falls back cleanly to /rss.xml.
+      - name: Inject Polar checkout URL and Turnstile site key
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
         env:
           PUBLIC_POLAR_CHECKOUT_PRO: ${{ vars.PUBLIC_POLAR_CHECKOUT_PRO }}
-        run: |
-          python3 - <<'PY'
-          import html
-          import os
-          import sys
-          from pathlib import Path
-
-          url = os.environ.get("PUBLIC_POLAR_CHECKOUT_PRO", "").strip()
-          if not url or not url.startswith("https://"):
-              sys.exit("PUBLIC_POLAR_CHECKOUT_PRO must be a non-empty https:// URL")
-
-          index_path = Path("site/index.html")
-          content = index_path.read_text(encoding="utf-8")
-          placeholder = "__POLAR_CHECKOUT_PRO__"
-          if placeholder not in content:
-              sys.exit(f"Missing required placeholder {placeholder} in {index_path}")
-
-          escaped = html.escape(url, quote=True)
-          index_path.write_text(content.replace(placeholder, escaped), encoding="utf-8")
-          PY
+          PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
+        run: node scripts/inject_site_config.mjs site/index.html
 
       # Guarded by the Cloudflare secrets so a fork (or this repo before the
       # secrets exist) doesn't fail the workflow.

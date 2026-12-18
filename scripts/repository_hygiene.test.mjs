@@ -88,7 +88,7 @@ for (const failure of [false, true]) test(`legacy runner ${failure ? 'propagates
       {encoding: 'utf8', env});
     assert.equal(result.status, failure ? 42 : 0, result.stderr);
     const calls = readFileSync(log, 'utf8').trim().split('\n');
-    assert.equal(calls.length, failure ? 1 : 20);
+    assert.equal(calls.length, failure ? 1 : 17);
     assert.ok(calls.includes('-m unittest Tests.Tooling.test_make_release'));
     if (!failure) assert.ok(calls.includes('-m unittest Tests.Tooling.test_run_ui_tests'));
   } finally { rmSync(dir, {recursive: true, force: true}); }

@@ -244,7 +244,7 @@ extension ArchitectureDependencyTests {
         let execution = try Self.contents(of: "scripts/ui_test_execution.mjs")
         let swiftLint = try Self.contents(of: "scripts/run-ci-swiftlint.sh")
         let xcodegen = try Self.contents(of: "scripts/install-ci-xcodegen.sh")
-        let candidate = try Self.contents(of: "scripts/candidate_automation.py")
+        let candidate = try Self.contents(of: "scripts/candidate_automation.mjs")
         let scope = try Self.contents(of: "scripts/ui_test_scope.mjs")
             + Self.contents(of: "scripts/ui_test_catalog.mjs")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
@@ -344,7 +344,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(scope.contains("HARNESS_FILES"))
         XCTAssertTrue(scope.contains("scripts/ui_test_runtime.mjs"))
         XCTAssertTrue(scope.contains("scripts/ui_test_ci_gate.mjs"))
-        XCTAssertTrue(scope.contains("scripts/candidate_automation.py"))
+        XCTAssertTrue(scope.contains("scripts/candidate_automation.mjs"))
         XCTAssertTrue(scope.contains(".github/workflows/ci.yml"))
         XCTAssertTrue(scope.contains("docs/evidence/ui-test-runtime-budget.json"))
         XCTAssertTrue(decisions.contains("## D425"))
@@ -1182,7 +1182,7 @@ extension ArchitectureDependencyTests {
                 "semantic-indexing",
             ])
 
-        let runner = try Self.contents(of: "scripts/candidate_automation.py")
+        let runner = try Self.contents(of: "scripts/candidate_automation.mjs")
         let performanceRunner = try Self.contents(
             of: "scripts/run-perf-ledger.sh")
         let performanceBinary = try Self.contents(
@@ -1198,7 +1198,7 @@ extension ArchitectureDependencyTests {
         let leakRunner = try Self.contents(
             of: "scripts/run-apuntador-leak-baseline.sh")
         let leakValidator = try Self.contents(
-            of: "scripts/apuntador_leak_baseline.py")
+            of: "scripts/apuntador_leak_baseline.mjs")
         let makefile = try Self.contents(of: "Makefile")
         let hygiene = try Self.contents(
             of: "scripts/check-repository-hygiene.sh")
@@ -1210,34 +1210,34 @@ extension ArchitectureDependencyTests {
             of: "Tests/PortavozKitTests/RAGTests.swift")
         for required in [
             "scripts/run-release-reliability-gates.sh",
-            "make\", \"test-apuntador-validation",
+            "'make',\n    'test-apuntador-validation'",
             "scripts/run-perf-ledger.sh",
-            "run_candidate_performance_gate",
-            "build_candidate_performance_binary",
+            "runCandidatePerformanceGate",
+            "buildCandidatePerformanceBinary",
             "Exact performance Release build",
             "PORTAVOZ_PERF_BINARY_SHA256",
             "PORTAVOZ_PERF_HOST_MAXIMUM_INTERFERENCE_CPU_PERCENT",
             "PORTAVOZ_PERF_HOST_MAXIMUM_CALIBRATION_WALL_MILLISECONDS",
             "performance-regression-confirmation",
-            "accepted_exit_codes=(0, 2)",
-            "PORTAVOZ_PERF_STRICT\": \"0",
+            "acceptedExitCodes: [0, 2]",
+            "PORTAVOZ_PERF_STRICT: '0'",
             "scripts/run-resource-baseline.sh",
             "scripts/run-apuntador-leak-baseline.sh",
             "scripts/run-long-capture-baseline.sh",
-            "make\", \"test-ui-release",
-            "validate_performance_ledger",
-            "validate_resource_receipt",
-            "validate_memory_leak_receipt",
-            "validate_long_capture",
-            "validate_ui_receipts",
-            "validate_public_model_fixture",
-            "render_public_conversation",
+            "['make', 'test-ui-release']",
+            "validatePerformanceLedger",
+            "validateResourceReceipt",
+            "validateMemoryLeakReceipt",
+            "validateLongCapture",
+            "validateUiReceipts",
+            "validatePublicModelFixture",
+            "renderPublicConversation",
             "EXPECTED_CONVERSATION_SEQUENCE",
             "--data-format=LEI16@16000",
             "MINIMUM_CONVERSATION_DURATION_SECONDS",
-            "PORTAVOZ_MODEL_TESTS\": \"1",
-            "PORTAVOZ_PERF_WAVEFORM_MIC\": None",
-            "PORTAVOZ_SIGN_IDENTITY\": \"-",
+            "PORTAVOZ_MODEL_TESTS: '1'",
+            "PORTAVOZ_PERF_WAVEFORM_MIC: null",
+            "PORTAVOZ_SIGN_IDENTITY: '-'",
             "candidate qualification requires a completely clean worktree",
         ] {
             XCTAssertTrue(runner.contains(required), "missing \(required)")
@@ -1259,23 +1259,23 @@ extension ArchitectureDependencyTests {
             "--live-assist-iterations must match the fixed value 100"))
         XCTAssertTrue(leakValidator.contains("SCHEMA_VERSION = 3"))
         XCTAssertTrue(leakValidator.contains(
-            "\"ask\": 10"))
+            "ask: 10"))
         XCTAssertTrue(leakValidator.contains(
             "live-assist evidence iteration count does not match the contract"))
         XCTAssertTrue(leakValidator.contains(
-            "live_assist_validation.LiveAssistValidationError, OSError"))
+            "LiveAssistValidationError"))
         XCTAssertTrue(leakValidator.contains(
             "leak evidence could not be hashed"))
         XCTAssertTrue(makefile.contains(
             "release-reliability long-capture-baseline candidate-automation"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_candidate_automation"))
+            "scripts/candidate_automation.test.mjs"))
         XCTAssertTrue(hygiene.contains(
             "Tests.Tooling.test_perf_binary"))
         XCTAssertTrue(hygiene.contains(
             "scripts/perf_host_readiness.test.mjs"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_apuntador_leak_baseline"))
+            "scripts/apuntador_leak_baseline.test.mjs"))
         XCTAssertTrue(decisions.contains("## D392"))
         XCTAssertTrue(decisions.contains("## D393"))
         XCTAssertTrue(decisions.contains("## D401"))

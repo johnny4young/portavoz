@@ -15,6 +15,8 @@ struct TypefaceCreditsSection: View {
                     .accessibilityIdentifier("settings-typeface-credit-license")
                 Link("Third-party notices", destination: Self.noticesURL)
                     .font(.caption)
+                    .underline()
+                    .foregroundStyle(PVDesign.accent)
                     .accessibilityIdentifier("settings-third-party-notices")
             }
         } header: {

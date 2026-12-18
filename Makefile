@@ -39,7 +39,7 @@ PORTAVOZ_LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Framewo
 	test-exact-path-cross-host exact-path-cross-host test-exact-path-baseline exact-path-baseline \
 	test-meeting-detail-baseline meeting-detail-baseline \
 	test-recording-stress test-model-gated test-ui-real-audio test-ui test-ui-en test-ui-es \
-	test-ui-release test-ui-scoped test-ui-build test-ui-host-products test-ui-run test-ui-changed \
+	test-ui-release test-ui-scoped test-ui-build test-ui-host-products test-ui-host-products-mlx test-ui-run test-ui-changed \
 	test-ui-preflight project app install \
 	production-sync-qualification-app production-sync-qualification-init \
 	production-sync-qualification-stage production-sync-qualification-status \
@@ -200,7 +200,7 @@ test-live-assist-validation:
 ## The real baseline below still owns task-port evidence; unit tests never
 ## pretend that a mocked leak report is product qualification.
 test-apuntador-leak-baseline:
-	python3 -m unittest Tests.Tooling.test_apuntador_leak_baseline
+	node --test scripts/apuntador_leak_baseline.test.mjs
 
 PORTAVOZ_APUNTADOR_LEAK_OUTPUT ?=
 
@@ -734,7 +734,7 @@ candidate-automation:
 		(echo "PORTAVOZ_RELEASE_VERSION is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_RELEASE_BUILD)" || \
 		(echo "PORTAVOZ_RELEASE_BUILD is required" >&2; exit 64)
-	scripts/candidate_automation.py --version "$(PORTAVOZ_RELEASE_VERSION)" \
+	node scripts/candidate_automation.mjs --version "$(PORTAVOZ_RELEASE_VERSION)" \
 		--build "$(PORTAVOZ_RELEASE_BUILD)" $(if $(PORTAVOZ_CANDIDATE_OUTPUT),--output "$(PORTAVOZ_CANDIDATE_OUTPUT)")
 
 ## Validate the pure, read-only GitHub authority used by the remote
@@ -839,6 +839,10 @@ test-ui-build: project
 ## A pull request's UI products: the app from SwiftPM, only the runner from Xcode.
 test-ui-host-products:
 	scripts/build-ui-host-products.sh
+
+## Nightly UI products: SwiftPM app with EmbeddedMLX and cached metallib, runner from Xcode.
+test-ui-host-products-mlx:
+	scripts/build-ui-host-products.sh --with-mlx
 
 ## Run one or more locales from the prepared products. Preflight happens here,
 ## immediately before automation rather than before a potentially long build.

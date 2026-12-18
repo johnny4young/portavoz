@@ -465,7 +465,13 @@ seed therefore cannot keep a PR red. A failed build/test is not
 retried cold to manufacture a pass. Save occurs only after the full suite passes
 and only at or below a 6 GiB on-disk graph limit; an oversized graph warns and saves
 nothing.
-The segment download timeout is two minutes. No repository cache billing or
+The segment download timeout is two minutes. Self-hosted Tart runners skip remote
+`actions/cache` transfers for `.build` and instead use `scripts/ci_local_cache.mjs`
+over the VirtioFS host share (`/Volumes/My Shared Files/ci-cache/portavoz/`, keeping
+the newest two archives per namespace with atomic renames and falling back cleanly
+when the share is absent) under the same identity keys, source-stamp freshness gate
+and size limits, plus local caching for `xcodegen`, the Node toolcache,
+`mlx-metallib`, and nightly UI products. No repository cache billing or
 quota setting changes. Downloaded model caches, the user library, secrets, UI
 result bundles and release products are outside the cached path. Checked-in
 build resources, including the bundled classifier, remain part of `.build`.
@@ -595,9 +601,13 @@ wraps the app through `scripts/make-ui-host.sh`. `scripts/ui_host.mjs` writes th
 `project.yml` and sets it as the `UITargetAppPath` of the `xctestrun`. The host keeps the
 disposable bundle identifier, URL type, exported file type, localizations, App Intents
 metadata and ad-hoc local entitlements, and has no updater keys, document claim, CLI link or
-metallib. A failed lane uploads the host's crash reports with its result bundle. Nightly and
-`make test-ui-release` still build the full `project.yml`; the SwiftPM host runs the whole catalog only on
-a manual `full_ui`. `scripts/ui_host.mjs verify` runs before the build and refuses a runner that drifts from
+metallib. A failed lane uploads the host's crash reports with its result bundle. Nightly runs
+`make test-ui-host-products-mlx` (`scripts/build-ui-host-products.sh --with-mlx`),
+which builds `portavoz-app` through SwiftPM with default traits (`EmbeddedMLX`),
+embeds the verified `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh`
+(cached by Xcode build and `mlx-swift` pin), and injects the host with `--keep-video`
+so nightly failures still retain video; local `make test-ui-release` still builds
+`project.yml`. `scripts/ui_host.mjs verify` runs before the build and refuses a runner that drifts from
 `project.yml`, or a host key that would act like the shipping app. A UI test
 imports no package: `Tests/Support/MeetingBundleFixture.swift` writes its bundle by hand and
 `MeetingBundleTests` proves the production codec reads it. Every attempt selects again from
@@ -1998,7 +2008,7 @@ that write preferences use their own suite domain rather than
 batching, the per-class accounting, crashes, hangs, a process failing after its
 suites, targeted passthrough and the process-group stop. A documentation, website, CI-configuration or tooling
 pull request runs only the classes that locate the checkout through `#filePath`
-or a repository root (D600, D620): `scripts/swift_test_scope.test.mjs` checks
+or a repository root — ignoring the `file: StaticString = #filePath, line: UInt = #line` assertion defaults (D600, D620): `scripts/swift_test_scope.test.mjs` checks
 that every Swift test naming a repository path is selected, that build, test,
 suite-runner, resource and fixture changes select everything, that a scan
 finding no reader fails, and that the CLI fails closed to the complete suite. A strict `swift build` alone does not compile
@@ -3040,11 +3050,14 @@ The string catalog compares English keys between the base and head revisions:
 UI tests that quote a changed key, or one of its literal fragments of at least
 twelve characters between placeholders, are selected with the canaries; a
 change that only edits Spanish values selects nothing. The nightly workflow runs the complete catalogue on
-`main` as three shards balanced greedily by
-`docs/evidence/ui-test-runtime-budget.json` (`--all --shard K/N`), classifies
+`main` as four shards balanced greedily by measured hosted timings
+(`docs/evidence/ui-test-hosted-seconds.json`, falling back to
+`docs/evidence/ui-test-runtime-budget.json`; `--all --shard K/N`), classifies
 each shard with the pull-request gate, fails any shard whose result is not
-verified evidence, and runs the interruption controls and the clean build with the
-complete Swift suite, holding at most three macOS runners at once. It fires off-peak at 03:23 UTC. Its `alert` job opens or
+verified evidence, overlaps interruption controls with `build-ui-products`, runs
+the clean build with the complete Swift suite after `build-ui-products` so two
+full Swift compiles never contend, and runs shards with `max-parallel: 2`,
+holding at most two macOS runners at once. It fires off-peak at 03:23 UTC. Its `alert` job opens or
 updates one issue when any needed job ended as anything but success, cancelled
 included, and closes it automatically once a `main` run passes (D695). `ui-nightly-watch.yml` runs on every `main` push, on its own schedule
 and by dispatch, because a schedule that never fires cannot report itself: it
@@ -3062,7 +3075,10 @@ It reads run metadata, compare file lists and build-and-test logs only. Dispatch
 lower the limits to prove the alarm; anything but a plain positive integer is refused, and
 a history that is unreadable, still changing after three tries, or has fewer measured
 ordinary attempts than half the window fails the job instead of opening or closing the
-issue. Heads count from an hour back, so finished runs stop changing between reads, and a
+issue. GitHub lists an open pull request on its older runs with the pull request's current
+head, so a run's pull request link is accepted when that head is the run's commit or when it
+names the run's own branch in the same repository and was opened before the run started (one extra pull request read); any other link fails the job. Heads count
+from an hour back, so finished runs stop changing between reads, and a
 failed or timed-out attempt stays in the p95 even when a newer run cancelled it (D638). Run `node --test scripts/ci_time_slo.test.mjs`.
 Pull requests run the interruption controls
 only when one of their behavior files changes: `INTERRUPTION_CONTROL_FILES` no
@@ -3736,7 +3752,7 @@ measured iteration count after the one explicitly observed preparation.
 
 **Candidate automation owner (D392–D401).**
 `docs/evidence/candidate-automation.json` is the finite executable contract for
-the eight candidate proofs. `scripts/candidate_automation.py` runs every gate
+the eight candidate proofs. `scripts/candidate_automation.mjs` runs every gate
 sequentially on one completely clean full commit and rechecks the source before
 and after each command. Candidate schema 5 compiles one exact Release CLI,
 binds every performance harness to its SHA-256, and requires three consecutive
@@ -4734,7 +4750,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   to the requested successful output and is not candidate qualification;
   failure and interruption exit statuses remain unchanged.
 
-- `scripts/resource_baseline.py assemble/evaluate`: assembles exact native
+- `scripts/resource_baseline.mjs assemble/evaluate`: assembles exact native
   fragments into one schema-4 host receipt whose required recording-input
   provenance is `public-synthetic-dual-channel-v2` at 16 kHz with 1,600-frame
   chunks and whose required runtime preparation is

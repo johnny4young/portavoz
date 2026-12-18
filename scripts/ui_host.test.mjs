@@ -90,9 +90,11 @@ test('the host becomes the target app and its crashes are emphasized', () => {
   assert.ok(target.BundleIdentifiersForCrashReportEmphasis.includes(IDENTIFIER));
 });
 
-test('the pull request lane captures screenshots instead of video', () => {
-  const target = injectHost(runDocument(), IDENTIFIER)[RUNNER_TARGET];
-  assert.equal(target.PreferredScreenCaptureFormat, 'screenshots');
+test('the pull request lane captures screenshots instead of video while nightly keeps video', () => {
+  const prTarget = injectHost(runDocument(), IDENTIFIER)[RUNNER_TARGET];
+  assert.equal(prTarget.PreferredScreenCaptureFormat, 'screenshots');
+  const nightlyTarget = injectHost(runDocument(), IDENTIFIER, {keepVideo: true})[RUNNER_TARGET];
+  assert.equal(Object.hasOwn(nightlyTarget, 'PreferredScreenCaptureFormat'), false);
 });
 
 test('a missing host refuses to inject', () => {
@@ -196,9 +198,11 @@ test('every launch turns off window and scroll animations', () => {
 test('only the pull request lane builds the products that drop video', () => {
   const pullRequest = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   const nightly = readFileSync(join(ROOT, '.github/workflows/ui-nightly.yml'), 'utf8');
-  assert.ok(pullRequest.includes('make test-ui-host-products'));
-  assert.ok(nightly.includes('make test-ui-build'));
-  assert.equal(nightly.includes('test-ui-host-products'), false);
+  const builder = readFileSync(join(ROOT, 'scripts/build-ui-host-products.sh'), 'utf8');
+  assert.ok(pullRequest.includes('make test-ui-host-products\n'));
+  assert.ok(nightly.includes('make test-ui-host-products-mlx\n'));
+  assert.equal(nightly.includes('make test-ui-host-products\n'), false);
+  assert.ok(builder.includes('inject_args=(--keep-video)'));
 });
 
 test('the UI host contract runs before anything compiles', () => {
