@@ -76,6 +76,8 @@ struct SearchQueryTextField: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
+        /// About one second, enough for a revealed sidebar to come on screen.
+        static let focusAttempts = 20
         var parent: SearchQueryTextField
         private weak var observedWindow: NSWindow?
         private var windowUpdateObserver: (any NSObjectProtocol)?
@@ -128,14 +130,11 @@ struct SearchQueryTextField: NSViewRepresentable {
             guard let window = field.window else { return }
             let currentlyFocused = isFieldFocused(field, in: window)
 
-            if changedBySwiftUI {
-                if parent.isFocused, !currentlyFocused {
-                    scheduleFocus(field, in: window)
-                } else if !parent.isFocused, currentlyFocused {
-                    scheduleBlur(field, in: window)
-                }
-            } else if parent.isFocused, !currentlyFocused, !lastObservedFocus {
+            guard changedBySwiftUI else { return }
+            if parent.isFocused, !currentlyFocused {
                 scheduleFocus(field, in: window)
+            } else if !parent.isFocused, currentlyFocused {
+                scheduleBlur(field, in: window)
             }
         }
 
@@ -198,7 +197,7 @@ struct SearchQueryTextField: NSViewRepresentable {
         private func scheduleFocus(_ field: NSTextField, in window: NSWindow) {
             focusTask?.cancel()
             focusTask = Task { @MainActor [weak self, weak field, weak window] in
-                for attempt in 0...10 {
+                for attempt in 0...Self.focusAttempts {
                     if attempt > 0 {
                         try? await Task.sleep(for: .milliseconds(50))
                     }
@@ -218,6 +217,10 @@ struct SearchQueryTextField: NSViewRepresentable {
                         return
                     }
                 }
+                // Release a request that never landed so it cannot steal focus later.
+                guard !Task.isCancelled, let self else { return }
+                self.lastSwiftUIFocus = false
+                self.parent.isFocused = false
             }
         }
 

@@ -9,7 +9,7 @@ extension LibraryModel {
         guard let next = SearchQueryRecallState.moveUp(
             current: state.searchRecall,
             currentQuery: state.query,
-            entries: state.searchHistory.entries)
+            entries: state.searchHistory.recallableEntries)
         else { return false }
         applySearchInput(next.query, recall: next.recall)
         return true
@@ -20,7 +20,7 @@ extension LibraryModel {
         guard let next = SearchQueryRecallState.moveDown(
             current: state.searchRecall,
             currentQuery: state.query,
-            entries: state.searchHistory.entries,
+            entries: state.searchHistory.recallableEntries,
             suggestionLimit: Self.visibleSearchSuggestionsLimit)
         else { return false }
         applySearchInput(next.query, recall: next.recall)
@@ -68,7 +68,7 @@ extension LibraryModel.State {
     var recentSearchSuggestions: [SearchQueryHistoryEntry] {
         SearchQueryRecallState.visibleSuggestions(
             recall: searchRecall,
-            entries: searchHistory.entries,
+            entries: searchHistory.recallableEntries,
             query: query,
             limit: LibraryModel.visibleSearchSuggestionsLimit)
     }

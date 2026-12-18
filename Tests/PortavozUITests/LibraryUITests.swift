@@ -1851,7 +1851,8 @@ final class LibraryUITests: PortavozUITestCase {
         relaunched.launchPortavoz()
         defer { finishUITestApplication(relaunched) }
 
-        XCTAssertTrue(relaunched.waitForSeededLibraryToSettle(timeout: 30))
+        // The relaunch reopens the same library without reseeding, so no seed-ready signal exists.
+        XCTAssertTrue(relaunched.prepareForInteraction(timeout: 30))
 
         let search = relaunched.textFields["library-search-field"]
         XCTAssertTrue(search.waitForHittable(timeout: 5))

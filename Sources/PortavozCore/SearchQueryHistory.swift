@@ -46,6 +46,11 @@ public struct SearchQueryHistoryState: Equatable, Sendable {
         self.generation = generation
         self.entries = entries
     }
+
+    /// Entries a surface may suggest or recall; none while saving is off.
+    public var recallableEntries: [SearchQueryHistoryEntry] {
+        isPersistenceEnabled ? entries : []
+    }
 }
 
 /// Device-local search-history policy and total entry count for Settings.

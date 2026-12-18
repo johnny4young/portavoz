@@ -1,6 +1,8 @@
+import AppKit
 import ApplicationKit
 import Foundation
 import PortavozCore
+import SwiftUI
 import XCTest
 
 @testable import portavoz_app
@@ -100,6 +102,35 @@ final class LibrarySearchHistoryTests: XCTestCase {
         XCTAssertTrue(client.recordedQueries.isEmpty)
     }
 
+    func testDisabledHistoryHidesSuggestionsAndRecallOnBothSurfaces() async throws {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let entries = ["roadmap", "budget"].enumerated().map { offset, query in
+            SearchQueryHistoryEntry(
+                id: UUID(), scope: .library, query: query,
+                lastSearchedAt: now.addingTimeInterval(-Double(offset)))
+        }
+        let disabled = SearchQueryHistoryState(isPersistenceEnabled: false, generation: 1, entries: entries)
+
+        let client = SearchHistoryLibraryClientStub()
+        let model = LibraryModel(client: client, searchDelay: .zero)
+        let observeTask = Task { _ = await model.send(.observeSearchHistory) }
+        defer { observeTask.cancel() }
+        client.emitHistory(disabled)
+        try await waitUntil { model.state.searchHistory.generation == 1 }
+        XCTAssertTrue(model.state.recentSearchSuggestions.isEmpty)
+        XCTAssertFalse(model.recallPreviousSearch())
+        XCTAssertFalse(model.recallNextSearch())
+
+        let historyClient = StubPaletteHistoryClient()
+        let palette = CommandPaletteModel(client: StubPaletteAskClient(), historyClient: historyClient)
+        palette.startObservingHistory()
+        historyClient.emit(disabled)
+        try await waitUntil { palette.state.searchHistory.generation == 1 }
+        XCTAssertTrue(palette.state.recentSuggestions.isEmpty)
+        XCTAssertFalse(palette.recallPrevious())
+        XCTAssertFalse(palette.recallNext())
+    }
+
     func testSettingsModelAppliesConfirmedWritesAndFailsClosed() async throws {
         let settingsStream = AsyncThrowingStream<SearchQueryHistorySettingsState, Error>.makeStream()
         let failToggle = FlagBox(false)
@@ -160,6 +191,61 @@ final class LibrarySearchHistoryTests: XCTestCase {
         await model.clearAll()
         XCTAssertEqual(model.totalCount, 0)
         XCTAssertNil(model.errorMessage)
+    }
+
+    func testRecentSearchesSectionChangesTheSidebarListIdentity() async {
+        let hidden = LibraryView.sectionKeys(
+            query: "", showsRecentSearches: false, showsNoMeetings: false, groupKeys: ["this-week"])
+        let shown = LibraryView.sectionKeys(
+            query: "", showsRecentSearches: true, showsNoMeetings: false, groupKeys: ["this-week"])
+        XCTAssertNotEqual(hidden, shown)
+        XCTAssertNotEqual(
+            LibraryView.sectionKeys(query: "q", showsRecentSearches: false, showsNoMeetings: false, groupKeys: []),
+            LibraryView.sectionKeys(query: "q", showsRecentSearches: true, showsNoMeetings: false, groupKeys: []))
+    }
+
+    func testUnansweredFocusRequestIsReleasedAndNeverRetriedByLaterUpdates() async throws {
+        let focus = FlagBox(false)
+        let fieldView = SearchQueryTextField(
+            placeholder: "",
+            text: .constant(""),
+            isFocused: Binding(get: { focus.value }, set: { focus.value = $0 }),
+            identifier: "test-search-field")
+        let coordinator = SearchQueryTextField.Coordinator(fieldView)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 40),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        let field = FocusAwareSearchNSTextField(string: "")
+        field.isHidden = true
+        window.contentView?.addSubview(field)
+
+        focus.value = true
+        coordinator.applyFocusBindingChangeIfNeeded(to: field)
+        try await waitUntil(timeout: 3) { !focus.value }
+
+        field.isHidden = false
+        coordinator.applyFocusBindingChangeIfNeeded(to: field)
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertFalse(window.firstResponder === field.currentEditor() || window.firstResponder === field)
+    }
+
+    func testCommandPaletteRemoveWaitsForAnEarlierRecord() async throws {
+        let historyClient = GatedPaletteHistoryClient()
+        let model = CommandPaletteModel(client: StubPaletteAskClient(), historyClient: historyClient)
+        model.startObservingHistory()
+        let entry = SearchQueryHistoryEntry(
+            id: UUID(), scope: .commandPalette, query: "hiring plan",
+            lastSearchedAt: Date(timeIntervalSince1970: 1_700_000_000))
+        historyClient.emit(SearchQueryHistoryState(isPersistenceEnabled: true, generation: 1, entries: [entry]))
+        try await waitUntil { model.state.searchHistory.entries == [entry] }
+
+        model.selectHistory(entry)
+        try await waitUntil { historyClient.recordStarted }
+        model.removeHistory(entry.id)
+        try await Task.sleep(for: .milliseconds(50))
+        historyClient.releaseRecord()
+        try await waitUntil { historyClient.log.count == 2 }
+        XCTAssertEqual(historyClient.log, ["record", "remove"])
     }
 
     func testCommandPaletteModelRecallsFiltersAndRecordsQueries() async throws {
@@ -344,4 +430,34 @@ private func waitUntil(
         try await Task.sleep(for: .milliseconds(10))
     }
     XCTFail("Condition was not satisfied within \(timeout)s")
+}
+
+private final class GatedPaletteHistoryClient: CommandPaletteHistoryClient, @unchecked Sendable {
+    private let stream = AsyncThrowingStream<SearchQueryHistoryState, Error>.makeStream()
+    private var gate: CheckedContinuation<Void, Never>?
+    private(set) var recordStarted = false
+    private(set) var log: [String] = []
+
+    func emit(_ state: SearchQueryHistoryState) {
+        stream.continuation.yield(state)
+    }
+
+    func releaseRecord() {
+        gate?.resume()
+        gate = nil
+    }
+
+    func observeCommandPaletteSearchHistory() -> AsyncThrowingStream<SearchQueryHistoryState, Error> {
+        stream.stream
+    }
+
+    func recordCommandPaletteSearchQuery(_ query: String, expectedGeneration: Int?) async {
+        recordStarted = true
+        await withCheckedContinuation { gate = $0 }
+        log.append("record")
+    }
+
+    func removeCommandPaletteSearchQuery(_ id: UUID) async {
+        log.append("remove")
+    }
 }

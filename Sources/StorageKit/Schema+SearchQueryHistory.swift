@@ -39,7 +39,7 @@ extension StorageSchema {
             }
             try db.execute(sql: """
                 CREATE INDEX searchQueryHistory_on_scope_recency
-                ON searchQueryHistory(scope, lastSearchedAt DESC, sequence DESC, id ASC)
+                ON searchQueryHistory(scope, sequence DESC)
                 """)
         }
     }

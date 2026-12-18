@@ -284,8 +284,24 @@ extension LibraryView {
     }
 
     private func sectionKeys(_ groups: [MeetingGroup]) -> [String] {
-        guard state.query.isEmpty else { return ["results"] }
-        return (state.showsNoMeetings ? ["meetings"] : []) + groups.map(\.key)
+        Self.sectionKeys(
+            query: state.query,
+            showsRecentSearches: showsRecentSearchesSection,
+            showsNoMeetings: state.showsNoMeetings,
+            groupKeys: groups.map(\.key))
+    }
+
+    /// A section inserted above the first header must change the List identity,
+    /// or AppKit keeps the old offset and hides that header.
+    static func sectionKeys(
+        query: String,
+        showsRecentSearches: Bool,
+        showsNoMeetings: Bool,
+        groupKeys: [String]
+    ) -> [String] {
+        let leading = showsRecentSearches ? ["recent-searches"] : []
+        guard query.isEmpty else { return leading + ["results"] }
+        return leading + (showsNoMeetings ? ["meetings"] : []) + groupKeys
     }
 
     /// The selected meeting is a raised card in place of the native highlight;
@@ -421,18 +437,18 @@ extension LibraryView {
             ForEach(Array(state.recentSearchSuggestions.enumerated()), id: \.element.id) { index, entry in
                 recentSearchRow(entry, index: index)
             }
-        } header: {
-            HStack {
-                LibrarySectionHeader("Recent searches", id: "recent-searches")
-                Spacer(minLength: 4)
-                Button("Clear") {
-                    perform(.clearSearchHistory)
-                }
-                .buttonStyle(.plain)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.ink3)
-                .accessibilityIdentifier("library-search-history-clear")
+            // A row, not the header: the sidebar flattens headers into one text, hiding the button.
+            Button("Clear") {
+                perform(.clearSearchHistory)
             }
+            .buttonStyle(.plain)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(.ink3)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .selectionDisabled()
+            .accessibilityIdentifier("library-search-history-clear")
+        } header: {
+            LibrarySectionHeader("Recent searches", id: "recent-searches")
         }
     }
 

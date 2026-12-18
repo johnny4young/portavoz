@@ -35,7 +35,7 @@ final class CommandPaletteModel {
         var recentSuggestions: [SearchQueryHistoryEntry] {
             SearchQueryRecallState.visibleSuggestions(
                 recall: recall,
-                entries: searchHistory.entries,
+                entries: searchHistory.recallableEntries,
                 query: query,
                 limit: CommandPaletteModel.visibleSuggestionsLimit)
         }
@@ -52,6 +52,8 @@ final class CommandPaletteModel {
     private var searchTask: Task<Void, Never>?
     private var answerTask: Task<Void, Never>?
     private var historyTask: Task<Void, Never>?
+    /// Tail of the ordered history-write chain, so a remove cannot be undone by an earlier record.
+    private var historyWriteTail: Task<Void, Never>?
     private var generation = 0
 
     /// The palette always asks the whole library, which is Pro.
@@ -77,7 +79,7 @@ final class CommandPaletteModel {
                     guard let self, !Task.isCancelled else { return }
                     self.state.searchHistory = snapshot
                     if let recall = self.state.recall {
-                        self.state.recall = recall.reconciled(with: snapshot.entries)
+                        self.state.recall = recall.reconciled(with: snapshot.recallableEntries)
                     }
                 }
             } catch {}
@@ -112,7 +114,7 @@ final class CommandPaletteModel {
         guard let next = SearchQueryRecallState.moveUp(
             current: state.recall,
             currentQuery: state.query,
-            entries: state.searchHistory.entries)
+            entries: state.searchHistory.recallableEntries)
         else { return false }
         applyQueryUpdate(next.query, recall: next.recall)
         return true
@@ -124,7 +126,7 @@ final class CommandPaletteModel {
         guard let next = SearchQueryRecallState.moveDown(
             current: state.recall,
             currentQuery: state.query,
-            entries: state.searchHistory.entries,
+            entries: state.searchHistory.recallableEntries,
             suggestionLimit: Self.visibleSuggestionsLimit)
         else { return false }
         applyQueryUpdate(next.query, recall: next.recall)
@@ -147,8 +149,16 @@ final class CommandPaletteModel {
 
     func removeHistory(_ id: UUID) {
         guard let historyClient else { return }
-        Task {
+        enqueueHistoryWrite {
             await historyClient.removeCommandPaletteSearchQuery(id)
+        }
+    }
+
+    private func enqueueHistoryWrite(_ write: @escaping @Sendable () async -> Void) {
+        let previous = historyWriteTail
+        historyWriteTail = Task {
+            await previous?.value
+            await write()
         }
     }
 
@@ -158,7 +168,7 @@ final class CommandPaletteModel {
               let normalized = SearchQueryNormalizer.normalizeDisplay(state.query)
         else { return }
         let expectedGeneration = state.searchHistory.generation
-        Task {
+        enqueueHistoryWrite {
             await historyClient.recordCommandPaletteSearchQuery(
                 normalized,
                 expectedGeneration: expectedGeneration)

@@ -885,7 +885,8 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(Self.isOn(toggle))
 
         let count = app.staticTexts["settings-search-history-count"]
-        XCTAssertTrue(count.waitForLabelContaining("1", timeout: 5))
+        // macOS exposes static text through its value, not its label.
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { (count.value as? String)?.contains("1") == true })
 
         let clear = app.buttons["settings-search-history-clear"]
         XCTAssertTrue(clear.waitForEnabled(timeout: 5))

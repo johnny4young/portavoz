@@ -45,6 +45,17 @@ final class SearchQueryHistoryStorageTests: XCTestCase {
         XCTAssertEqual(settings.totalCount, 3)
     }
 
+    func testNewestWriteLeadsAndSurvivesTheCapWhenTheClockMovesBack() async throws {
+        let store = try MeetingStore.inMemory()
+        let base = Date(timeIntervalSince1970: 1_700_000_000)
+        try await store.recordSearchQuery("before skew", scope: .library, at: base, maxEntries: 2)
+        try await store.recordSearchQuery("older", scope: .library, at: base.addingTimeInterval(-60), maxEntries: 2)
+        try await store.recordSearchQuery("after skew", scope: .library, at: base.addingTimeInterval(-120), maxEntries: 2)
+
+        let library = try await store.searchQueryHistoryState(scope: .library)
+        XCTAssertEqual(library.entries.map(\.query), ["after skew", "older"])
+    }
+
     func testEnforcesBoundRemovalsClearAndGenerationFenceAcrossReopen() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("portavoz-history-\(UUID().uuidString)")

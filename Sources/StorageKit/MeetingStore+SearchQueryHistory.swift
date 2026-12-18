@@ -97,7 +97,7 @@ extension MeetingStore {
                     ) VALUES (?, ?, ?, ?, ?, ?)
                     ON CONFLICT(scope, normalizedQuery) DO UPDATE SET
                         query = excluded.query,
-                        lastSearchedAt = MAX(searchQueryHistory.lastSearchedAt, excluded.lastSearchedAt),
+                        lastSearchedAt = excluded.lastSearchedAt,
                         sequence = excluded.sequence
                     """,
                 arguments: [
@@ -116,7 +116,7 @@ extension MeetingStore {
                       AND id NOT IN (
                           SELECT id FROM searchQueryHistory
                           WHERE scope = ?
-                          ORDER BY lastSearchedAt DESC, sequence DESC, id ASC
+                          ORDER BY sequence DESC
                           LIMIT ?
                       )
                     """,
@@ -253,7 +253,7 @@ private extension MeetingStore {
                 SELECT id, scope, query, lastSearchedAt
                 FROM searchQueryHistory
                 WHERE scope = ?
-                ORDER BY lastSearchedAt DESC, sequence DESC, id ASC
+                ORDER BY sequence DESC
                 LIMIT ?
                 """,
             arguments: [scope.rawValue, limit])
