@@ -59,10 +59,11 @@ test('buildRss escapes markup and advertises its own feed URL', () => {
   assert.equal(escapeXml(`a&b<c>"'`), 'a&amp;b&lt;c&gt;&quot;&apos;');
 });
 
-test('release dates must be real calendar days', () => {
+test('release headings and sections must parse', () => {
   assert.throws(() => parseReleaseDateToRfc822('February 30, 2026'), /Invalid calendar date/);
   assert.throws(() => parseReleaseDateToRfc822('Smarch 1, 2026'), /Unrecognized month/);
-  assert.throws(() => parseReleases('## 1.0.0 — December 1, 2026\n\n'), /empty changelog section/);
+  assert.throws(() => parseReleases('## 1.0.0 — December 1, 2026\n\n'), /empty section/);
+  assert.throws(() => parseReleases('## 1.0.0 — December 1, 2026\n\n- See [notes](https://x.test).\n'), /cannot show/);
 });
 
 test('main writes the feed, and fails without writing when no release parses', () => {
@@ -72,4 +73,11 @@ test('main writes the feed, and fails without writing when no release parses', (
   for (const changelog of ['', '# What\'s new\n\n## November 21, 2026\n\n- Ledger only.\n']) {
     assert.deepEqual(runMain(changelog), {code: 1, xml: null});
   }
+});
+
+test('the repository CHANGELOG.md builds a feed whose links are all https', () => {
+  const xml = buildRss(readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8'));
+  const links = [...xml.matchAll(/<(?:link|guid)\b[^>]*>([^<]*)</g)].map(match => match[1]);
+  assert.ok(links.length > 2);
+  for (const link of links) assert.match(link, /^https:\/\//);
 });

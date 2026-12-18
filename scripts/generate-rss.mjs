@@ -7,6 +7,7 @@ import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {isEntryPoint} from './entry_point.mjs';
+import {render, section} from './release_notes.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(SCRIPT_DIR, '..');
@@ -17,7 +18,7 @@ const SITE_URL = 'https://portavoz.app/';
 const FEED_URL = 'https://portavoz.app/rss.xml';
 const RELEASES_BASE_URL = 'https://github.com/johnny4young/portavoz/releases/tag/v';
 
-const RELEASE_HEADING_RE = /^## (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\s+[—–-]\s+(.+?)\s*$/;
+const RELEASE_HEADING_RE = /^## (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?) — (\S.*?)\s*$/;
 const MONTH_NAMES = new Map([
   ['january', 0],
   ['february', 1],
@@ -40,20 +41,6 @@ export function escapeXml(text) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
-}
-
-function escapeHtml(text) {
-  return String(text)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
-}
-
-function renderInlineHtml(text) {
-  let escaped = escapeHtml(text);
-  escaped = escaped.replace(/\*\*([^\n]+?)\*\*/g, '<strong>$1</strong>');
-  escaped = escaped.replace(/`([^\n]+?)`/g, '<code>$1</code>');
-  return escaped;
 }
 
 export function parseReleaseDateToRfc822(rawDate) {
@@ -94,36 +81,6 @@ export function parseReleaseDateToRfc822(rawDate) {
   return date.toUTCString();
 }
 
-function renderBodyHtml(lines) {
-  const blocks = [];
-  let inList = false;
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (line.startsWith('- ')) {
-      if (!inList) {
-        blocks.push('<ul>');
-        inList = true;
-      }
-      blocks.push(`<li>${renderInlineHtml(line.slice(2))}</li>`);
-      continue;
-    }
-    if (inList) {
-      blocks.push('</ul>');
-      inList = false;
-    }
-    if (line) {
-      blocks.push(`<p>${renderInlineHtml(line)}</p>`);
-    }
-  }
-
-  if (inList) {
-    blocks.push('</ul>');
-  }
-
-  return blocks.join('\n');
-}
-
 function extractSubtitle(lines) {
   for (const rawLine of lines) {
     const line = rawLine.trim();
@@ -135,27 +92,18 @@ function extractSubtitle(lines) {
 }
 
 export function parseReleases(changelogText) {
-  const lines = changelogText.replace(/\r\n/g, '\n').split('\n');
+  const text = changelogText.replace(/\r\n/g, '\n');
   const releases = [];
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const match = RELEASE_HEADING_RE.exec(lines[i]);
+  for (const line of text.split('\n')) {
+    const match = RELEASE_HEADING_RE.exec(line);
     if (!match) continue;
 
     const version = match[1];
     const pubDate = parseReleaseDateToRfc822(match[2]);
-    const bodyLines = [];
-    for (let j = i + 1; j < lines.length; j += 1) {
-      if (lines[j].startsWith('## ')) break;
-      bodyLines.push(lines[j]);
-    }
-
-    const descriptionHtml = renderBodyHtml(bodyLines);
-    if (!descriptionHtml) {
-      throw new Error(`Release ${version} has an empty changelog section`);
-    }
-
-    const subtitle = extractSubtitle(bodyLines);
+    // Same renderer and Markdown limits as the Sparkle release notes.
+    const descriptionHtml = render(text, version).trim();
+    const subtitle = extractSubtitle(section(text, version));
     const title = subtitle ? `Portavoz ${version} — ${subtitle}` : `Portavoz ${version}`;
     const link = `${RELEASES_BASE_URL}${version}`;
 

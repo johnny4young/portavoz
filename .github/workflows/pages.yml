@@ -21,6 +21,8 @@ on:
       - "site/**"
       - "CHANGELOG.md"
       - "scripts/generate-rss.mjs"
+      - "scripts/inject_site_config.mjs"
+      - "scripts/release_notes.mjs"
       - ".github/workflows/pages.yml"
   release:
     types: [published]
@@ -80,29 +82,7 @@ jobs:
         env:
           PUBLIC_POLAR_CHECKOUT_PRO: ${{ vars.PUBLIC_POLAR_CHECKOUT_PRO }}
           PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
-        run: |
-          python3 - <<'PY'
-          import html
-          import os
-          import sys
-          from pathlib import Path
-
-          url = os.environ.get("PUBLIC_POLAR_CHECKOUT_PRO", "").strip()
-          if not url or not url.startswith("https://"):
-              sys.exit("PUBLIC_POLAR_CHECKOUT_PRO must be a non-empty https:// URL")
-
-          turnstile_key = os.environ.get("PUBLIC_TURNSTILE_SITE_KEY", "").strip()
-
-          index_path = Path("site/index.html")
-          content = index_path.read_text(encoding="utf-8")
-          for placeholder in ("__POLAR_CHECKOUT_PRO__", "__TURNSTILE_SITE_KEY__"):
-              if placeholder not in content:
-                  sys.exit(f"Missing required placeholder {placeholder} in {index_path}")
-
-          content = content.replace("__POLAR_CHECKOUT_PRO__", html.escape(url, quote=True))
-          content = content.replace("__TURNSTILE_SITE_KEY__", html.escape(turnstile_key, quote=True))
-          index_path.write_text(content, encoding="utf-8")
-          PY
+        run: node scripts/inject_site_config.mjs site/index.html
 
       # Guarded by the Cloudflare secrets so a fork (or this repo before the
       # secrets exist) doesn't fail the workflow.

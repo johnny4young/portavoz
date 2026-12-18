@@ -74,9 +74,9 @@ ds_amber="$(token_value "$(sed -n '/^:root {/,/^}/p' docs/design/ds/tokens/color
 [ -n "$site_amber" ] && [ "$site_amber" = "$ds_amber" ] \
 	|| fail "site --amber ($site_amber) must equal the DS --you ($ds_amber)"
 
-# No insecure URLs (SVG/XML namespace identifiers are not fetches).
-if grep -RIn --exclude='*.svg' 'http://' site \
-	| grep -vE '^site/rss\.xml:[0-9]+:<rss version="2\.0" xmlns:atom="http://www\.w3\.org/2005/Atom">$' >/dev/null 2>&1; then
+# No insecure URLs. SVG namespaces are not fetches, and the generated feed
+# quotes release-note text; its own links are fixed https constants.
+if grep -RIn --exclude='*.svg' --exclude='rss.xml' 'http://' site >/dev/null 2>&1; then
 	fail "site/ must not use insecure http:// URLs"
 fi
 
