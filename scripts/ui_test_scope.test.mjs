@@ -1202,7 +1202,7 @@ test('harness, fixture, and leak-evidence paths follow exact safety boundaries',
   assert.ok(isSubset(CONSERVATIVE_TESTS, navSel.tests));
   assert.ok(isSubset(FEATURE_TESTS['settings-skills'], navSel.tests));
 
-  assert.ok(HARNESS_FILES.has('scripts/candidate_automation.py'));
+  assert.ok(HARNESS_FILES.has('scripts/candidate_automation.mjs'));
   for (const path of [...HARNESS_FILES].sort()) {
     if (path === 'Sources/portavoz-app/SettingsSkillReceiptNavigation.swift') continue;
     const sel = selectPaths([path]);

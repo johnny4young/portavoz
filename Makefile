@@ -200,7 +200,7 @@ test-live-assist-validation:
 ## The real baseline below still owns task-port evidence; unit tests never
 ## pretend that a mocked leak report is product qualification.
 test-apuntador-leak-baseline:
-	python3 -m unittest Tests.Tooling.test_apuntador_leak_baseline
+	node --test scripts/apuntador_leak_baseline.test.mjs
 
 PORTAVOZ_APUNTADOR_LEAK_OUTPUT ?=
 
@@ -734,7 +734,7 @@ candidate-automation:
 		(echo "PORTAVOZ_RELEASE_VERSION is required" >&2; exit 64)
 	@test -n "$(PORTAVOZ_RELEASE_BUILD)" || \
 		(echo "PORTAVOZ_RELEASE_BUILD is required" >&2; exit 64)
-	scripts/candidate_automation.py --version "$(PORTAVOZ_RELEASE_VERSION)" \
+	node scripts/candidate_automation.mjs --version "$(PORTAVOZ_RELEASE_VERSION)" \
 		--build "$(PORTAVOZ_RELEASE_BUILD)" $(if $(PORTAVOZ_CANDIDATE_OUTPUT),--output "$(PORTAVOZ_CANDIDATE_OUTPUT)")
 
 ## Validate the pure, read-only GitHub authority used by the remote

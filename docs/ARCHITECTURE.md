@@ -5460,7 +5460,7 @@ proof order, six installed-model classes, seven upgrade/recovery classes, nine
 resource scenarios, four real-app memory-leak scenarios, the English UI locale,
 and
 the performance-ledger partition.
-`scripts/candidate_automation.py` requires a completely clean checkout, fixes
+`scripts/candidate_automation.mjs` requires a completely clean checkout, fixes
 one full source commit, and rechecks that identity around every sequential
 gate. It builds the exact Release CLI once, binds every scale, semantic, and
 Spotlight harness to that executable's SHA-256, then requires fresh content-

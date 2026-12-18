@@ -91,7 +91,7 @@ export const HARNESS_FILES = new Set([
   'scripts/make-ui-host.sh',
   'scripts/ui_host.mjs',
   'scripts/ui_test_fit.mjs',
-  'scripts/candidate_automation.py',
+  'scripts/candidate_automation.mjs',
   'scripts/check-ui-test-host.mjs',
   'scripts/check-ui-interruption-safety.mjs',
   'scripts/check-url-scheme-handlers.sh',
@@ -149,7 +149,7 @@ export const APUNTADOR_LEAK_EVIDENCE_FILES = new Set([
   'Sources/portavoz-app/BenchMode+ResourceAsk.swift',
   'Sources/portavoz-app/BenchMode+ResourceIndexing.swift',
   'Sources/portavoz-app/BenchResourceScenarioProbe.swift',
-  'scripts/apuntador_leak_baseline.py',
+  'scripts/apuntador_leak_baseline.mjs',
   'scripts/run-apuntador-leak-baseline.sh',
   'docs/evidence/apuntador-leak-baseline.json',
 ]);

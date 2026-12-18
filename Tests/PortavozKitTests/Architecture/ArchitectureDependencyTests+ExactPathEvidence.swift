@@ -691,15 +691,17 @@ extension ArchitectureDependencyTests {
             contract["maximumTimingP95ToP50Ratio"] as? Double,
             1.25)
 
-        let evaluator = try Self.contents(of: "scripts/resource_baseline.py")
+        // The evaluator imports its contract validation from the shared contract module.
+        let evaluator = try Self.contents(of: "scripts/resource_baseline.mjs")
+            + Self.contents(of: "scripts/resource_baseline_contract.mjs")
         let hygiene = try Self.contents(
             of: "scripts/check-repository-hygiene.sh")
             + Self.contents(of: "scripts/check-legacy-tooling.sh")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
         XCTAssertTrue(evaluator.contains(
-            #"if all(row["state"] == "pass" for row in measurements)"#))
-        XCTAssertTrue(evaluator.contains("object_pairs_hook=reject_duplicate_keys"))
-        XCTAssertTrue(evaluator.contains("os.chmod(temporary, 0o600)"))
+            #"measurements.every((row) => row.state === 'pass')"#))
+        XCTAssertTrue(evaluator.contains("parseStrictJson"))
+        XCTAssertTrue(evaluator.contains("chmodSync(temporary, 0o600)"))
         XCTAssertTrue(evaluator.contains(
             "contract.maximumTimingP95ToP50Ratio must be <= 1.25"))
         XCTAssertTrue(evaluator.contains(
@@ -713,7 +715,7 @@ extension ArchitectureDependencyTests {
                 "Resource evidence must not admit payload field \(forbidden)")
         }
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_resource_baseline"))
+            "scripts/resource_baseline.test.mjs"))
         XCTAssertTrue(decisions.contains("## D149"))
         XCTAssertTrue(decisions.contains("## D150"))
         XCTAssertTrue(decisions.contains("## D444"))
@@ -1031,7 +1033,7 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(runner.contains(
             #"open -W -n "$APP/Contents/MacOS/portavoz-app""#))
         XCTAssertTrue(runner.contains(
-            "resource_baseline.py assemble"))
+            "resource_baseline.mjs assemble"))
         XCTAssertTrue(runner.contains(
             #"sample_arguments+=(--sample "idle=$idle_sample")"#))
         XCTAssertTrue(runner.contains(
