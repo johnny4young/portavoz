@@ -249,6 +249,25 @@ extension AppServices: LibraryModelClient {
         requestSearchReconciliation()
         return result
     }
+
+    func observeLibrarySearchHistory() -> AsyncThrowingStream<SearchQueryHistoryState, Error> {
+        searchQueryHistory.observeHistory(scope: .library)
+    }
+
+    func recordLibrarySearchQuery(_ query: String, expectedGeneration: Int?) async {
+        _ = try? await searchQueryHistory.record(
+            query,
+            scope: .library,
+            expectedGeneration: expectedGeneration)
+    }
+
+    func removeLibrarySearchQuery(_ id: UUID) async throws {
+        try await searchQueryHistory.remove(id: id)
+    }
+
+    func clearLibrarySearchHistory() async throws {
+        _ = try await searchQueryHistory.clear(scope: .library)
+    }
 }
 
 private func makeApplicationLibraryStream(

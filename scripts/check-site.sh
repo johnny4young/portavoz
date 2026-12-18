@@ -39,6 +39,9 @@ grep -q 'href="__POLAR_CHECKOUT_PRO__"' site/index.html \
 if grep -qE '@polar-sh/checkout|embed\.global\.js|data-polar-checkout' site/index.html; then
 	fail "site/index.html must link directly to Polar checkout (no embedded @polar-sh/checkout script)"
 fi
+grep -q 'data-release-dmg-size' site/index.html || fail "site/index.html must display the notarized DMG size"
+grep -qi 'BYOK' site/index.html || fail "site/index.html must describe optional BYOK"
+node scripts/sync_site_release.mjs --check >/dev/null || fail "site/index.html DMG size labels must agree"
 grep -qE '<link rel="alternate" type="application/rss\+xml"[^>]*href="/rss\.xml"' site/index.html \
 	|| fail "site/index.html must advertise /rss.xml as an alternate RSS link"
 grep -q 'href="/rss.xml">RSS</a>' site/index.html \

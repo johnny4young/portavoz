@@ -1,69 +1,102 @@
+import PortavozCore
 import SwiftUI
 
-/// Block-level markdown for our own documents (headings, bullets,
-/// checkboxes, quotes) with inline styling (**bold**, *italic*, `code`)
-/// via AttributedString. Covers exactly what Portavoz generates; a full
-/// CommonMark renderer would be a dependency without a payoff here.
+/// Block-level markdown renderer for summaries, notes, and Ask responses:
+/// headings, bullets, checkboxes, coauthoring marks, quotes, fenced code, and GFM tables.
 struct MarkdownText: View {
-    let text: String
+    let document: MarkdownDocument
+    var citationCount: Int = 0
+
+    init(text: String, citationCount: Int = 0) {
+        self.document = MarkdownDocument.parse(text)
+        self.citationCount = citationCount
+    }
+
+    init(document: MarkdownDocument, citationCount: Int = 0) {
+        self.document = document
+        self.citationCount = citationCount
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ForEach(
-                Array(text.split(separator: "\n", omittingEmptySubsequences: false).enumerated()),
-                id: \.offset
-            ) { _, rawLine in
-                let line = String(rawLine)
-                if line.hasPrefix("# ") {
-                    Text(inline(String(line.dropFirst(2))))
-                        .font(.title2.bold())
-                        .padding(.top, 4)
-                } else if line.hasPrefix("## ") {
-                    Text(inline(String(line.dropFirst(3))))
-                        .font(.headline)
-                        .padding(.top, 8)
-                } else if line.hasPrefix("### ") {
-                    Text(inline(String(line.dropFirst(4))))
-                        .font(.subheadline.bold())
-                        .padding(.top, 6)
-                } else if line.hasPrefix("- [x] ") || line.hasPrefix("- [ ] ") {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: line.hasPrefix("- [x] ") ? "checkmark.square" : "square")
-                            .foregroundStyle(.ink3)
-                            .imageScale(.small)
-                        Text(inline(String(line.dropFirst(6))))
-                            .strikethrough(line.hasPrefix("- [x] "))
-                    }
-                } else if line.hasPrefix("- ▸ ") {
-                    // Coauthoring (D28): a bullet born from one of your notes.
-                    // Granola-style: the marker distinguishes it from a pure
-                    // AI summary ("this came from what YOU flagged").
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("▸").foregroundStyle(PVDesign.accent)
-                        Text(inline(String(line.dropFirst(4))))
-                            .fontWeight(.medium)
-                    }
-                } else if line.hasPrefix("- ") {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("•").foregroundStyle(.ink3)
-                        Text(inline(String(line.dropFirst(2))))
-                    }
-                } else if line.hasPrefix("> ") {
-                    Text(inline(String(line.dropFirst(2))))
-                        .font(.callout)
-                        .foregroundStyle(.ink3)
-                } else if !line.isEmpty {
-                    Text(inline(line))
-                }
+            ForEach(Array(document.blocks.enumerated()), id: \.offset) { _, block in
+                blockView(block)
             }
         }
+        .tint(PVDesign.green)
         .textSelection(.enabled)
     }
 
-    private func inline(_ line: String) -> AttributedString {
-        (try? AttributedString(
-            markdown: line,
-            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(line)
+    @ViewBuilder
+    private func blockView(_ block: MarkdownBlock) -> some View {
+        switch block {
+        case .heading(let level, let headingText):
+            headingView(level: level, text: headingText)
+        case .checkbox(let checked, let itemText):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: checked ? "checkmark.square" : "square")
+                    .foregroundStyle(.ink3)
+                    .imageScale(.small)
+                inlineText(itemText)
+                    .strikethrough(checked)
+            }
+        case .coauthorBullet(let bulletText):
+            // Coauthoring (D28): distinguishes bullets born from the user's notes.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: "▸").foregroundStyle(PVDesign.accent)
+                inlineText(bulletText)
+                    .fontWeight(.medium)
+            }
+        case .bullet(let bulletText):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: "•").foregroundStyle(.ink3)
+                inlineText(bulletText)
+            }
+        case .blockquote(let quoteText):
+            inlineText(quoteText)
+                .font(.callout)
+                .foregroundStyle(.ink3)
+        case .codeBlock(_, let code):
+            ScrollView(.horizontal, showsIndicators: true) {
+                Text(verbatim: code)
+                    .font(.callout.monospaced())
+                    .tracking(0)
+                    .foregroundStyle(PVDesign.ink)
+                    .padding(.horizontal, PVDesign.space3)
+                    .padding(.vertical, PVDesign.space2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .fixedSize(horizontal: false, vertical: true)
+            .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
+            .padding(.vertical, 2)
+        case .paragraph(let paragraphText):
+            inlineText(paragraphText)
+        case .table(let table):
+            MarkdownTableView(table: table, citationCount: citationCount)
+                .padding(.vertical, 4)
+        }
+    }
+
+    @ViewBuilder
+    private func headingView(level: Int, text: String) -> some View {
+        switch level {
+        case 1:
+            inlineText(text)
+                .font(.title2.bold())
+                .padding(.top, 4)
+        case 2:
+            inlineText(text)
+                .font(.headline)
+                .padding(.top, 8)
+        default:
+            inlineText(text)
+                .font(.subheadline.bold())
+                .padding(.top, 6)
+        }
+    }
+
+    private func inlineText(_ raw: String) -> Text {
+        MarkdownInlineRenderer.textView(for: raw, citationCount: citationCount)
     }
 }

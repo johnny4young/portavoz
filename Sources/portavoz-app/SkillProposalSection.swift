@@ -62,9 +62,10 @@ struct SkillProposalSection: View {
 
         if snapshot == nil, !loadFailed {
             HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.small).accessibilityHidden(true)
                 Text("Loading suggested actions…")
             }
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings-skills-proposals-loading")
         } else if loadFailed {
             VStack(alignment: .leading, spacing: 8) {
@@ -219,15 +220,17 @@ struct SkillProposalSection: View {
                     reviewIdentifier("resident", offer: offer))
         } else if reviewingOfferID == offer.id {
             HStack(spacing: 5) {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.small).accessibilityHidden(true)
                 Text("Opening…")
             }
             .font(.caption)
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier(
                 reviewIdentifier("progress", offer: offer))
         } else if reviewFailedOfferID != offer.id {
             Button("Review in context") { review(offer) }
                 .buttonStyle(.borderless)
+                .foregroundStyle(PVDesign.accent)
                 .accessibilityLabel(positionedAccessibilityLabel(
                     L10n.format(
                         "Review %@ in context",
@@ -246,15 +249,17 @@ struct SkillProposalSection: View {
     ) -> some View {
         if dismissingOfferID == offer.id {
             HStack(spacing: 5) {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.small).accessibilityHidden(true)
                 Text("Dismissing…")
             }
             .font(.caption)
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier(
                 dismissalIdentifier("progress", offer: offer))
         } else if dismissalFailedOfferID != offer.id {
             Button("Dismiss") { dismiss(offer) }
                 .buttonStyle(.borderless)
+                .foregroundStyle(PVDesign.accent)
                 .accessibilityLabel(positionedAccessibilityLabel(
                     L10n.format(
                         "Dismiss %@",

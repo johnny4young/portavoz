@@ -312,6 +312,7 @@ private struct RecordingMoreMenu: View {
             .frame(width: 260, alignment: .leading)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("recording-more-panel")
+            .pvPopoverSurface()
         }
         .onChange(of: showsPanel) { _, presented in
             if !presented {

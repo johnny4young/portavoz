@@ -228,6 +228,8 @@ input:focus-visible {
 .mobile-nav .mobile-nav-cta {
   margin-top: 8px;
   justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
   background: var(--amber);
   color: var(--paper);
   font-weight: 600;
@@ -320,9 +322,10 @@ input:focus-visible {
 .download-primary,
 .btn-download {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 6px 9px;
   min-height: 52px;
   padding: 14px 22px;
   border: 1px solid var(--amber);
@@ -334,6 +337,19 @@ input:focus-visible {
   text-decoration: none;
   box-shadow: 0 14px 32px -16px color-mix(in srgb, var(--amber) 75%, transparent);
   transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+
+.dmg-size {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.78em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--paper) 22%, transparent);
+  background: color-mix(in srgb, var(--paper) 12%, transparent);
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .download-primary:hover,

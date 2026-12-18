@@ -60,6 +60,7 @@ struct PortavozApp: App {
             } else {
                 AppLaunchRootView(model: launch)
                     .portavozLocalized()
+                    .portavozSurfaceAppearance()
                     .windowMinimumSize(width: 900, height: 560)
                     .tint(PVDesign.controlTint)
                     .background {
@@ -91,6 +92,7 @@ struct PortavozApp: App {
         ) {
             AppLaunchMenuBarContent(model: launch)
                 .portavozLocalized()
+                .portavozSurfaceAppearance()
                 .tint(PVDesign.controlTint)
         } label: {
             MenuBarStatusLabel(clock: launch.services?.menuBarClock)
@@ -102,6 +104,7 @@ struct PortavozApp: App {
             } else {
                 AppLaunchSettingsRoot(model: launch)
                     .portavozLocalized()
+                    .portavozSurfaceAppearance()
                     .tint(PVDesign.controlTint)
             }
         }

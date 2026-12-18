@@ -52,6 +52,7 @@ struct AppleSpeechChoiceControls: View {
             } else if phase == .checking || phase == .preparing {
                 ProgressView()
                     .controlSize(.small)
+                    .accessibilityLabel(statusText(for: phase))
                     .accessibilityIdentifier("\(identifierPrefix)-apple-progress")
             }
         }

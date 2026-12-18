@@ -97,6 +97,9 @@ final class AppServices {
     let localDataLedger: LocalDataLedgerModel
     /// One process-wide owner for the dictation rows a 1.x library kept.
     let legacyDictation: LegacyDictationModel
+    /// Device-local search query history manager and shared Settings owner.
+    @ObservationIgnored let searchQueryHistory: ManageSearchQueryHistory
+    let searchHistorySettings: SearchHistorySettingsModel
     /// One content-free projection receives typed events from the five
     /// existing background owners. It never polls or schedules work itself.
     let backgroundWork: BackgroundWorkCenterModel
@@ -326,6 +329,9 @@ final class AppServices {
             preopenedStore: preopenedStore)
         legacyDictation = Self.makeLegacyDictationModel(
             store: store, defaults: defaults, arguments: arguments, usesTemporaryStore: usesTemporaryStore)
+        let searchQueryHistory = ManageSearchQueryHistory.local(store: store)
+        self.searchQueryHistory = searchQueryHistory
+        searchHistorySettings = SearchHistorySettingsModel(manager: searchQueryHistory)
         let backgroundWork = BackgroundWorkCenterModel()
         self.backgroundWork = backgroundWork
         postCaptureProcessing = PostCaptureProcessingSupervisor(
@@ -401,7 +407,9 @@ final class AppServices {
             events: upcomingEventSource,
             captureState: resourceCaptureState)
         palette = CommandPaletteController(model: CommandPaletteModel(
-            client: askClient, proAccess: proEntitlement))
+            client: askClient,
+            proAccess: proEntitlement,
+            historyClient: AppCommandPaletteHistoryClient(manager: searchQueryHistory)))
         meetingSync = Self.makeMeetingSyncModel(
             store: store, usesTemporaryStore: usesTemporaryStore,
             telemetry: workloadTelemetry, captureState: resourceCaptureState)
@@ -540,6 +548,9 @@ final class AppServices {
         memoryGraphProjectionSupervisor.kick()
     }
 
+}
+
+extension AppServices {
     // MARK: - Summary engine (D25/M12)
 
     var summaryEngine: SummaryEngine {
@@ -584,10 +595,6 @@ final class AppServices {
         if await localCompanionAnswerer() != nil { return true }
         return await companionBYOKClient() != nil
     }
-
-}
-
-extension AppServices {
 
     static func makeModelStore(usesTemporaryStore: Bool) -> ModelStore {
         let identifier = Bundle.main.bundleIdentifier ?? "app.portavoz.mac.unbundled"

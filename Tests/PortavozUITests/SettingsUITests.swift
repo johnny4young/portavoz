@@ -187,6 +187,12 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             whisperDownload.exists,
             "a clean install must offer proactive Whisper preparation before Refine")
+        let turboRow = app.buttons["settings-whisper-turbo"]
+        let compactRow = app.buttons["settings-whisper-compact"]
+        // Read-only: choosing a variant would write the host's real defaults.
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
+            turboRow.exists && compactRow.exists && turboRow.isSelected != compactRow.isSelected
+        }, "exactly one Whisper variant must expose the selected trait")
         let settingsWindow = app.windows.containing(
             .any,
             identifier: "settings-whisper-turbo"
@@ -265,8 +271,11 @@ final class SettingsUITests: PortavozUITestCase {
         // The struck regular price shows only while the Early Adopter offer lasts.
         let offerLasts = Date() < Date(timeIntervalSince1970: 1_805_198_400)
         XCTAssertEqual(app.control(withIdentifier: "paywall-regular-price").exists, offerLasts)
+        XCTAssertEqual(
+            app.buttons["paywall-dismiss-button"].label,
+            UITestLocale.environmentLocale == "es" ? "Cerrar" : "Close")
         attachScreenshot(of: app, named: "pr-pro-paywall")
-        app.buttons["paywall-dismiss-button"].click()
+        typeKey(.escape, modifierFlags: [], in: app, modalAnchor: "paywall-dismiss-button")
         XCTAssertTrue(app.buttons["paywall-buy-button"].waitForDisappearance(timeout: 5))
 
         let key = app.textFields["settings-pro-key-field"]
@@ -381,9 +390,11 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testGeneralPaneSwitchesAndFootnotesReadInBothAppearances() throws {
-        for style in ["Light", "Dark"] {
+        // Seeded, never clicked: the picker would write the real preferences domain.
+        for (style, surface) in [("Light", "system"), ("Dark", "solid")] {
             let app = try XCUIApplication.portavoz(openSettings: true)
             app.launchArguments += XCUIApplication.appearanceArguments(dark: style == "Dark")
+            app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] = #"{"surfaceAppearance":"\#(surface)"}"#
             app.launchPortavoz()
             openCategory(
                 "settings-category-general",
@@ -400,8 +411,16 @@ final class SettingsUITests: PortavozUITestCase {
             for token in ["date", "time", "seq", "weekday"] {
                 XCTAssertTrue(app.control(withIdentifier: "settings-title-token-\(token)").exists, token)
             }
+            XCTAssertTrue(app.buttons["settings-title-help"].exists)
+            let dateToken = app.buttons["settings-title-token-date"]
+            XCTAssertFalse(dateToken.label.contains("{date}"))
             XCTAssertTrue(app.control(withIdentifier: "settings-title-reset").exists)
-            attachElementScreenshot(of: window, named: "pr-settings-general-\(style.lowercased())")
+            let appearancePicker = app.control(withIdentifier: "settings-surface-appearance-picker")
+            XCTAssertTrue(
+                appearancePicker.exists,
+                "General settings must expose the surface appearance picker")
+            attachElementScreenshot(
+                of: window, named: "pr-settings-general-\(surface)-\(style.lowercased())")
             finishUITestApplication(app)
         }
     }
@@ -525,8 +544,9 @@ final class SettingsUITests: PortavozUITestCase {
     @MainActor
     func testIntelligencePaneCreatesACustomStructure() throws {
         // The Intelligence pane lets you author your own summary structures;
-        // "Add structure" opens the editor sheet with a name field.
+        // "Add structure" opens the editor sheet and Tab traverses out of sections.
         let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchArguments += XCUIApplication.appearanceArguments(dark: false)
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
 
@@ -541,12 +561,29 @@ final class SettingsUITests: PortavozUITestCase {
             "the Intelligence pane must offer the custom-structure creator")
         add.click()
 
+        let nameField = app.textFields["structure-name"]
         XCTAssertTrue(
-            app.textFields["structure-name"].waitForExistenceFast(timeout: 5),
+            nameField.waitForExistenceFast(timeout: 5),
             "Add structure must open the editor sheet with a name field")
         XCTAssertTrue(app.control(withIdentifier: "structure-instructions").exists)
         XCTAssertTrue(app.control(withIdentifier: "structure-cancel").exists)
-        XCTAssertTrue(app.control(withIdentifier: "structure-save").exists)
+        let save = app.buttons["structure-save"]
+        XCTAssertTrue(save.exists)
+        XCTAssertFalse(save.isEnabled)
+
+        nameField.click()
+        typeText("Brief Check", in: app, modalAnchor: "structure-name")
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { save.isEnabled })
+        typeKey(.tab, modifierFlags: [], in: app, modalAnchor: "structure-name")
+        typeKey(.tab, modifierFlags: .capsLock, in: app, modalAnchor: "structure-name")
+        typeText("Concise bullets", in: app, modalAnchor: "structure-name")
+        let instructions = app.control(withIdentifier: "structure-instructions")
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
+            ((instructions.value as? String) ?? "").contains("Concise bullets")
+        }, "Tab must move out of the sections editor into extra instructions")
+        attachScreenshot(of: app, named: "pr-custom-structure-light")
+        typeKey(.escape, modifierFlags: [], in: app, modalAnchor: "structure-name")
+        XCTAssertTrue(nameField.waitForDisappearance(timeout: 5))
     }
 
     @MainActor
@@ -714,7 +751,12 @@ final class SettingsUITests: PortavozUITestCase {
             in: consentApp)
         XCTAssertTrue(consentApp.control(withIdentifier: "settings-remembered-voices-auto-name").exists)
         XCTAssertTrue(consentApp.staticTexts["settings-remembered-voice-unconsented-Ana"].exists)
-        XCTAssertTrue(consentApp.buttons["settings-remembered-voice-confirm-Ana"].exists)
+        let confirmAna = consentApp.buttons["settings-remembered-voice-confirm-Ana"]
+        XCTAssertTrue(confirmAna.exists)
+        XCTAssertTrue(confirmAna.label.contains("Ana"))
+        let forgetAna = consentApp.buttons["settings-remembered-voice-forget-Ana"]
+        XCTAssertTrue(forgetAna.exists)
+        XCTAssertTrue(forgetAna.label.contains("Ana"))
         let expiringLabel = consentApp.staticTexts["settings-remembered-voice-expiring-Carlos"]
         XCTAssertTrue(expiringLabel.exists)
         let settingsWindow = consentApp.windows.containing(
@@ -738,6 +780,11 @@ final class SettingsUITests: PortavozUITestCase {
         attachScreenshot(of: consentApp, named: "pr-consent-sheet")
         consentApp.buttons["voice-consent-cancel"].click()
         XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
+
+        forgetAna.click()
+        let forgetConfirm = consentApp.buttons["settings-remembered-voice-forget-confirm"]
+        XCTAssertTrue(forgetConfirm.waitForExistenceFast(timeout: 5), "forgetting a voice asks first")
+        XCTAssertTrue(consentApp.buttons["settings-remembered-voice-forget-cancel"].exists)
     }
 
     @MainActor
@@ -791,6 +838,9 @@ final class SettingsUITests: PortavozUITestCase {
         // Automation pins a 16 GB Mac: Balanced is the default with nothing
         // downloaded, and weights too large for that memory cannot download.
         XCTAssertTrue(app.buttons["settings-mlx-select-balanced"].waitForSelection(timeout: 5))
+        XCTAssertFalse(
+            ((app.buttons["settings-mlx-select-balanced"].value as? String) ?? "").isEmpty,
+            "the selector must announce its download status to VoiceOver")
         XCTAssertTrue(app.buttons["settings-mlx-download-balanced"].isEnabled)
         for suffix in ["pro-24", "pro-max"] {
             XCTAssertFalse(app.buttons["settings-mlx-download-\(suffix)"].isEnabled, suffix)
@@ -852,6 +902,93 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(download.waitForExistenceFast(timeout: 5))
         XCTAssertTrue(compact.waitForSelection(timeout: 5), "cancel returns to the active model")
         XCTAssertTrue(waitForUITestCondition(timeout: 5) { download.isEnabled })
+    }
+
+    @MainActor
+    func testDataPaneSearchHistoryToggleAndClear() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        XCTAssertTrue(app.waitForSeededLibraryToSettle(timeout: 30))
+
+        let search = app.textFields["library-search-field"]
+        XCTAssertTrue(search.waitForHittable(timeout: 5))
+        search.click()
+        typeText("presupuesto", in: app)
+        XCTAssertTrue(search.waitForValue("presupuesto", timeout: 5))
+        typeKey(.return, modifierFlags: [], in: app)
+
+        let clearSearch = app.buttons["library-search-clear"]
+        XCTAssertTrue(clearSearch.waitForHittable(timeout: 5))
+        clearSearch.click()
+        XCTAssertTrue(search.waitForValue("", timeout: 5))
+
+        typeKey(",", modifierFlags: .command, in: app)
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-search-history-toggle",
+            in: app)
+
+        let toggle = app.control(withIdentifier: "settings-search-history-toggle")
+        XCTAssertTrue(toggle.waitForHittable(timeout: 5))
+        XCTAssertTrue(Self.isOn(toggle))
+
+        let count = app.staticTexts["settings-search-history-count"]
+        // macOS exposes static text through its value, not its label.
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { (count.value as? String)?.contains("1") == true })
+
+        let clear = app.buttons["settings-search-history-clear"]
+        XCTAssertTrue(clear.waitForEnabled(timeout: 5))
+
+        toggle.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { !Self.isOn(toggle) },
+            "toggling persistence off must persist cleanly")
+
+        clear.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { !clear.isEnabled },
+            "clearing search history disables the clear button")
+        attachScreenshot(of: app, named: "pr-settings-search-history")
+    }
+
+    @MainActor
+    func testSettingsSidebarKeyboardNavigationAndVoiceOverLabels() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchArguments += XCUIApplication.appearanceArguments(dark: false)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        let general = app.buttons["settings-category-general"]
+        let audio = app.buttons["settings-category-audio"]
+        XCTAssertTrue(general.waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(general.waitForSelection(timeout: 5))
+        XCTAssertFalse(audio.isSelected)
+
+        // Arrow keys walk categories directly once focus is on the sidebar.
+        general.click()
+        typeKey(.downArrow, modifierFlags: [], in: app)
+        XCTAssertTrue(audio.waitForSelection(timeout: 5), "down arrow moves to Audio & transcription")
+        XCTAssertFalse(general.isSelected)
+        typeKey(.upArrow, modifierFlags: [], in: app)
+        XCTAssertTrue(general.waitForSelection(timeout: 5), "up arrow returns to General")
+
+        // Search filters down cleanly and offers an explicit clear control.
+        let search = app.textFields["settings-search-field"]
+        search.click()
+        typeText("zzzz-no-match", in: app)
+        XCTAssertTrue(app.staticTexts["settings-search-empty"].waitForExistenceFast(timeout: 5))
+        let clear = app.buttons["settings-search-clear"]
+        XCTAssertTrue(clear.waitForExistenceFast(timeout: 5))
+        clear.click()
+        XCTAssertTrue(general.waitForExistenceFast(timeout: 5))
+        XCTAssertEqual((search.value as? String) ?? "", "")
+        typeText("zzzz", in: app)
+        XCTAssertTrue(clear.waitForExistenceFast(timeout: 5))
+        typeKey(.escape, modifierFlags: .capsLock, in: app)
+        XCTAssertTrue(clear.waitForDisappearance(timeout: 5), "Escape clears search with Caps Lock on")
+        attachScreenshot(of: app, named: "pr-settings-light-accessibility")
     }
 
     /// Settings lives in its own macOS window, so a category can exist while

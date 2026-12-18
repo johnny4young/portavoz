@@ -104,14 +104,15 @@ export function safeString(value, path, pattern) {
 }
 
 export function enumValue(value, path, allowed) {
-  if (typeof value !== 'string' || !allowed.has(value)) {
-    throw new ResourceBaselineError(`${path} must be one of: ${[...allowed].sort(compareCodePoints).join(', ')}`);
+  const allowedSet = allowed instanceof Set ? allowed : new Set(Object.keys(allowed));
+  if (typeof value !== 'string' || !allowedSet.has(value)) {
+    throw new ResourceBaselineError(`${path} must be one of: ${[...allowedSet].sort(compareCodePoints).join(', ')}`);
   }
   return value;
 }
 
 export function integer(value, path, minimum = 0) {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < minimum) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum) {
     throw new ResourceBaselineError(`${path} must be an integer >= ${minimum}`);
   }
   return value;
@@ -153,7 +154,7 @@ export function loadJson(filePath, label, maximumBytes = 2 * 1024 * 1024) {
   }
   let text;
   try {
-    text = new TextDecoder('utf-8', {fatal: true}).decode(readFileSync(expanded));
+    text = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(readFileSync(expanded));
   } catch {
     throw new ResourceBaselineError(`${label} is not valid UTF-8 JSON`);
   }

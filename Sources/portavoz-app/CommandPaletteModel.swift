@@ -3,12 +3,20 @@ import Foundation
 import Observation
 import PortavozCore
 
+protocol CommandPaletteHistoryClient: AnyObject, Sendable {
+    func observeCommandPaletteSearchHistory() -> AsyncThrowingStream<SearchQueryHistoryState, Error>
+    func recordCommandPaletteSearchQuery(_ query: String, expectedGeneration: Int?) async
+    func removeCommandPaletteSearchQuery(_ id: UUID) async
+}
+
 /// Process-scoped presentation owner for ⌘K. Every panel generation cancels
 /// the preceding search/answer tasks so a closed palette cannot republish into
 /// a later invocation.
 @MainActor
 @Observable
 final class CommandPaletteModel {
+    nonisolated static let visibleSuggestionsLimit = 4
+
     struct PaletteAnswer: Equatable {
         let question: String
         let text: String
@@ -21,13 +29,31 @@ final class CommandPaletteModel {
         fileprivate(set) var hits: [AskSearchResult] = []
         fileprivate(set) var answer: PaletteAnswer?
         fileprivate(set) var isAnswering = false
+        fileprivate(set) var searchHistory = SearchQueryHistoryState.empty
+        fileprivate(set) var recall: SearchQueryRecallState?
+
+        var recentSuggestions: [SearchQueryHistoryEntry] {
+            SearchQueryRecallState.visibleSuggestions(
+                recall: recall,
+                entries: searchHistory.recallableEntries,
+                query: query,
+                limit: CommandPaletteModel.visibleSuggestionsLimit)
+        }
+
+        var highlightedHistoryID: UUID? {
+            recall?.selectedEntry?.id
+        }
     }
 
     private(set) var state = State()
 
     private let client: any AskModelClient
+    private let historyClient: (any CommandPaletteHistoryClient)?
     private var searchTask: Task<Void, Never>?
     private var answerTask: Task<Void, Never>?
+    private var historyTask: Task<Void, Never>?
+    /// Tail of the ordered history-write chain, so a remove cannot be undone by an earlier record.
+    private var historyWriteTail: Task<Void, Never>?
     private var generation = 0
 
     /// The palette always asks the whole library, which is Pro.
@@ -35,17 +61,39 @@ final class CommandPaletteModel {
     /// The paywall lives in the main window, which may be closed behind the floating palette.
     var onProRefused: (() -> Void)?
 
-    init(client: any AskModelClient, proAccess: (any ProAccessGate)? = nil) {
+    init(
+        client: any AskModelClient,
+        proAccess: (any ProAccessGate)? = nil,
+        historyClient: (any CommandPaletteHistoryClient)? = nil
+    ) {
         self.client = client
         self.proAccess = proAccess
+        self.historyClient = historyClient
+    }
+
+    func startObservingHistory() {
+        guard historyTask == nil, let historyClient else { return }
+        historyTask = Task { [weak self] in
+            do {
+                for try await snapshot in historyClient.observeCommandPaletteSearchHistory() {
+                    guard let self, !Task.isCancelled else { return }
+                    self.state.searchHistory = snapshot
+                    if let recall = self.state.recall {
+                        self.state.recall = recall.reconciled(with: snapshot.recallableEntries)
+                    }
+                }
+            } catch {}
+        }
     }
 
     func reset() {
         generation += 1
         searchTask?.cancel()
         answerTask?.cancel()
+        historyTask?.cancel()
         searchTask = nil
         answerTask = nil
+        historyTask = nil
         state = State()
     }
 
@@ -57,11 +105,83 @@ final class CommandPaletteModel {
         // in-flight answer, leaving the palette showing hits, no answer, and
         // nothing to restart it.
         guard text != state.query else { return }
+        applyQueryUpdate(text, recall: nil)
+    }
+
+    @discardableResult
+    func recallPrevious() -> Bool {
+        guard !state.isAnswering, state.answer == nil else { return false }
+        guard let next = SearchQueryRecallState.moveUp(
+            current: state.recall,
+            currentQuery: state.query,
+            entries: state.searchHistory.recallableEntries)
+        else { return false }
+        applyQueryUpdate(next.query, recall: next.recall)
+        return true
+    }
+
+    @discardableResult
+    func recallNext() -> Bool {
+        guard !state.isAnswering, state.answer == nil else { return false }
+        guard let next = SearchQueryRecallState.moveDown(
+            current: state.recall,
+            currentQuery: state.query,
+            entries: state.searchHistory.recallableEntries,
+            suggestionLimit: Self.visibleSuggestionsLimit)
+        else { return false }
+        applyQueryUpdate(next.query, recall: next.recall)
+        return true
+    }
+
+    @discardableResult
+    func cancelRecallOrClear() -> Bool {
+        if let recall = state.recall {
+            applyQueryUpdate(recall.savedDraft, recall: nil)
+            return true
+        }
+        return false
+    }
+
+    func selectHistory(_ entry: SearchQueryHistoryEntry) {
+        applyQueryUpdate(entry.query, recall: nil)
+        recordCurrentQuery()
+    }
+
+    func removeHistory(_ id: UUID) {
+        guard let historyClient else { return }
+        enqueueHistoryWrite {
+            await historyClient.removeCommandPaletteSearchQuery(id)
+        }
+    }
+
+    private func enqueueHistoryWrite(_ write: @escaping @Sendable () async -> Void) {
+        let previous = historyWriteTail
+        historyWriteTail = Task {
+            await previous?.value
+            await write()
+        }
+    }
+
+    func recordCurrentQuery() {
+        guard let historyClient,
+              state.searchHistory.isPersistenceEnabled,
+              let normalized = SearchQueryNormalizer.normalizeDisplay(state.query)
+        else { return }
+        let expectedGeneration = state.searchHistory.generation
+        enqueueHistoryWrite {
+            await historyClient.recordCommandPaletteSearchQuery(
+                normalized,
+                expectedGeneration: expectedGeneration)
+        }
+    }
+
+    private func applyQueryUpdate(_ text: String, recall: SearchQueryRecallState?) {
         generation += 1
         let requestGeneration = generation
         searchTask?.cancel()
         answerTask?.cancel()
         answerTask = nil
+        state.recall = recall
         state.query = text
         state.answer = nil
         state.isAnswering = false
@@ -82,6 +202,8 @@ final class CommandPaletteModel {
             onProRefused?()
             return
         }
+        state.recall = nil
+        recordCurrentQuery()
         generation += 1
         let requestGeneration = generation
         searchTask?.cancel()

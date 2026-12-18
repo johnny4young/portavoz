@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 180
+    "expectedCaseCount": 183
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -62,6 +62,7 @@
     "LibraryUITests/testLaunchRecoversInterruptedStagingAudio()": 20.0,
     "LibraryUITests/testLaunchResumesDurablePostCaptureProcessing()": 20.0,
     "LibraryUITests/testLibraryRendersRecordButtonAndActionChips()": 20.0,
+    "LibraryUITests/testLibrarySearchHistoryPersistsRecallsFiltersAndClears()": 25.0,
     "LibraryUITests/testLiveTranscriptYieldsFollowWhileReadingHistory()": 20.0,
     "LibraryUITests/testLiveTranslationUsesADistinctLabeledRail()": 20.0,
     "LibraryUITests/testOwnedTokenPreviewRetiresWithoutEnteringCanonicalCaption()": 20.0,
@@ -133,6 +134,7 @@
     "LegacyDictationUITests/testTheDataPaneDeletesLegacyDictationHistory()": 25.0,
     "SettingsUITests/testCategoryNavigationRevealsEachPane()": 24.352,
     "SettingsUITests/testDataPaneExportsARedactedSupportFileAndAReadableBackup()": 40.0,
+    "SettingsUITests/testDataPaneSearchHistoryToggleAndClear()": 20.0,
     "SettingsUITests/testGeneralPaneSwitchesAndFootnotesReadInBothAppearances()": 20.0,
     "ModelsOnThisMacUITests/testTheDataPaneListsAModelAnotherAppAlsoUses()": 30.0,
     "SettingsUITests/testIntelligencePaneCreatesACustomStructure()": 20.0,
@@ -144,6 +146,7 @@
     "SettingsUITests/testAVersionReleasedAfterTheUpdatesEndedOffersRenewal()": 25.0,
     "SettingsUITests/testProPaneComparesPlansAndExplainsAFailedActivation()": 25.0,
     "SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch()": 20.0,
+    "SettingsUITests/testSettingsSidebarKeyboardNavigationAndVoiceOverLabels()": 25.0,
     "SettingsUITests/testLocalDataLedgerShowsExactCountsAndHonestNetworkPolicy()": 20.0,
     "SettingsUITests/testSyncPaneKeepsOptInAndExistingLibrarySeparate()": 20.0,
     "SettingsUITests/testUnreadableVoiceStorageStaysVisibleAndOffersExplicitRecovery()": 20.0,

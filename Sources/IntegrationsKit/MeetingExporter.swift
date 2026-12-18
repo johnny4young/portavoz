@@ -104,10 +104,20 @@ public enum MeetingExporter {
     /// The summary's own `##` headings become `###` so they nest under
     /// the document's "## Summary" section instead of colliding with it.
     static func demoteHeadings(in markdown: String) -> String {
-        markdown
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { $0.hasPrefix("## ") ? "#\($0)" : String($0) }
-            .joined(separator: "\n")
+        let lines = MarkdownDocument.normalizedLines(markdown)
+        var activeFence: MarkdownDocument.CodeFence?
+        return lines.indices.map { index in
+            let line = lines[index]
+            if let fence = activeFence {
+                if fence.isClosed(by: line) { activeFence = nil }
+                return line
+            }
+            if let opening = MarkdownDocument.closedFenceOpening(in: lines, at: index) {
+                activeFence = opening
+                return line
+            }
+            return line.hasPrefix("## ") ? "#\(line)" : line
+        }.joined(separator: "\n")
     }
 
     static func displayName(_ speaker: Speaker) -> String {
@@ -174,96 +184,157 @@ public enum MeetingExporter {
 
     /// Formats Markdown for direct paste into Notion: converts the opening
     /// overview paragraph into a callout quote and normalizes `▸ ` coauthoring
-    /// bullets to native `- ` list items while keeping headings and checkboxes.
+    /// bullets to native `- ` list items while keeping headings, tables, and checkboxes.
     private static func renderNotion(_ markdown: String) -> String {
+        let lines = MarkdownDocument.normalizedLines(markdown)
         var out: [String] = []
         var seenHeading = false
-        for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(rawLine)
+        var activeFence: MarkdownDocument.CodeFence?
+        var index = 0
+
+        while index < lines.count {
+            let line = lines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let fence = activeFence {
+                if fence.isClosed(by: line) { activeFence = nil }
+                out.append(line)
+                index += 1
+                continue
+            }
+            if let opening = MarkdownDocument.closedFenceOpening(in: lines, at: index) {
+                activeFence = opening
+                out.append(line)
+                index += 1
+                continue
+            }
+            if let (_, nextIndex) = MarkdownDocument.parseTable(in: lines, startingAt: index) {
+                // Notion renders GFM pipe tables natively; never wrap them in callouts.
+                out.append(contentsOf: lines[index..<nextIndex])
+                index = nextIndex
+                continue
+            }
             if trimmed.hasPrefix("#") {
                 seenHeading = true
                 out.append(line)
-                continue
-            }
-            if !seenHeading, !trimmed.isEmpty {
+            } else if !seenHeading, !trimmed.isEmpty {
                 out.append("> \(trimmed)")
-                continue
-            }
-            if trimmed.hasPrefix("▸ ") {
+            } else if trimmed.hasPrefix("▸ ") {
                 out.append("- " + trimmed.dropFirst(2))
-                continue
+            } else {
+                out.append(line)
             }
-            out.append(line)
+            index += 1
         }
         return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
     }
 
     /// Formats a clean, syntax-free email digest ready to paste into Mail/Gmail.
     private static func renderEmail(_ markdown: String) -> String {
+        let lines = MarkdownDocument.normalizedLines(markdown)
         var out: [String] = []
-        for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(rawLine)
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let hashes = trimmed.firstIndex(where: { $0 != "#" }), trimmed.hasPrefix("#") {
-                let heading = inlines(
-                    trimmed[hashes...].trimmingCharacters(in: .whitespaces),
-                    slack: false)
-                out.append("\(heading):")
+        var activeFence: MarkdownDocument.CodeFence?
+        var index = 0
+
+        while index < lines.count {
+            let line = lines[index]
+            // Mail shows fence markers literally, so only the code lines are kept.
+            if let fence = activeFence {
+                if fence.isClosed(by: line) {
+                    activeFence = nil
+                } else {
+                    out.append(line)
+                }
+                index += 1
                 continue
             }
-            if let range = trimmed.range(of: #"^[-*] \[( |x)\] "#, options: .regularExpression) {
-                let done = trimmed[range].contains("x")
-                let text = inlines(String(trimmed[range.upperBound...]), slack: false)
-                out.append(done ? "- [Done] \(text)" : "- [ ] \(text)")
+            if let opening = MarkdownDocument.closedFenceOpening(in: lines, at: index) {
+                activeFence = opening
+                index += 1
                 continue
             }
-            if let range = trimmed.range(of: #"^([-*] |▸ )"#, options: .regularExpression) {
-                let text = inlines(String(trimmed[range.upperBound...]), slack: false)
-                out.append("- \(text)")
+            if let (table, nextIndex) = MarkdownDocument.parseTable(in: lines, startingAt: index) {
+                out.append(contentsOf: formatPlainTable(table, wrapInFence: false))
+                index = nextIndex
                 continue
             }
-            out.append(inlines(line, slack: false))
+            out.append(renderEmailLine(line))
+            index += 1
         }
         return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
     }
 
-    /// Line-by-line rewrite of the summary markdown. Plain text drops every
-    /// marker; Slack keeps emphasis as mrkdwn. Both turn `#` headings and
-    /// `-`/`▸` bullets into readable lines (Slack renders neither `#` nor `[ ]`).
+    private static func renderEmailLine(_ line: String) -> String {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if let hashes = trimmed.firstIndex(where: { $0 != "#" }), trimmed.hasPrefix("#") {
+            let heading = inlines(
+                trimmed[hashes...].trimmingCharacters(in: .whitespaces),
+                slack: false)
+            return "\(heading):"
+        }
+        if let range = trimmed.range(of: #"^[-*] \[( |x)\] "#, options: .regularExpression) {
+            let done = trimmed[range].contains("x")
+            let text = inlines(String(trimmed[range.upperBound...]), slack: false)
+            return done ? "- [Done] \(text)" : "- [ ] \(text)"
+        }
+        if let range = trimmed.range(of: #"^([-*] |▸ )"#, options: .regularExpression) {
+            let text = inlines(String(trimmed[range.upperBound...]), slack: false)
+            return "- \(text)"
+        }
+        return inlines(line, slack: false)
+    }
+
+    /// Rewrites summary markdown for Slack or plain text, keeping GFM tables
+    /// aligned and readable in channels that do not render pipe tables.
     private static func renderLines(_ markdown: String, slack: Bool) -> String {
+        let lines = MarkdownDocument.normalizedLines(markdown)
         var out: [String] = []
-        for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
-            var line = String(rawLine)
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
+        var activeFence: MarkdownDocument.CodeFence?
+        var index = 0
 
-            // Headings: `## Text` → bold (Slack) or bare text (plain).
-            if let hashes = trimmed.firstIndex(where: { $0 != "#" }), trimmed.hasPrefix("#") {
-                let text = trimmed[hashes...].trimmingCharacters(in: .whitespaces)
-                out.append(slack ? "*\(inlines(text, slack: true))*" : inlines(text, slack: false))
+        while index < lines.count {
+            let line = lines[index]
+            // Slack renders fences; plain text keeps only the code lines.
+            if let fence = activeFence {
+                let closes = fence.isClosed(by: line)
+                if closes { activeFence = nil }
+                if slack || !closes { out.append(line) }
+                index += 1
                 continue
             }
-
-            // Checkbox list items: `- [ ] Text` / `- [x] Text`.
-            if let range = trimmed.range(of: #"^[-*] \[( |x)\] "#, options: .regularExpression) {
-                let done = trimmed[range].contains("x")
-                let text = String(trimmed[range.upperBound...])
-                let box = done ? "✓" : "☐"
-                out.append("• \(box) \(inlines(text, slack: slack))")
+            if let opening = MarkdownDocument.closedFenceOpening(in: lines, at: index) {
+                activeFence = opening
+                if slack { out.append(line) }
+                index += 1
                 continue
             }
-
-            // Plain bullets: `- Text`, `* Text`, or the coauthoring `▸ Text`.
-            if let range = trimmed.range(of: #"^([-*] |▸ )"#, options: .regularExpression) {
-                let text = String(trimmed[range.upperBound...])
-                out.append("• \(inlines(text, slack: slack))")
+            if let (table, nextIndex) = MarkdownDocument.parseTable(in: lines, startingAt: index) {
+                out.append(contentsOf: formatPlainTable(table, wrapInFence: slack))
+                index = nextIndex
                 continue
             }
-
-            line = inlines(line, slack: slack)
-            out.append(line)
+            out.append(renderLine(line, slack: slack))
+            index += 1
         }
         return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
+    }
+
+    private static func renderLine(_ line: String, slack: Bool) -> String {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if let hashes = trimmed.firstIndex(where: { $0 != "#" }), trimmed.hasPrefix("#") {
+            let text = trimmed[hashes...].trimmingCharacters(in: .whitespaces)
+            return slack ? "*\(inlines(text, slack: true))*" : inlines(text, slack: false)
+        }
+        if let range = trimmed.range(of: #"^[-*] \[( |x)\] "#, options: .regularExpression) {
+            let done = trimmed[range].contains("x")
+            let text = String(trimmed[range.upperBound...])
+            let box = done ? "✓" : "☐"
+            return "• \(box) \(inlines(text, slack: slack))"
+        }
+        if let range = trimmed.range(of: #"^([-*] |▸ )"#, options: .regularExpression) {
+            let text = String(trimmed[range.upperBound...])
+            return "• \(inlines(text, slack: slack))"
+        }
+        return inlines(line, slack: slack)
     }
 
     /// Rewrites inline emphasis: plain text strips `**`/`*`/`_`; Slack folds
@@ -289,84 +360,30 @@ public enum MeetingExporter {
         }
     }
 
-    /// Typesets exporter markdown into a paginated PDF.
+    /// Typesets exporter markdown (including GFM tables) into a paginated PDF.
     public static func pdf(fromMarkdown markdown: String) throws -> Data {
-        try pdf(from: attributedString(fromMarkdown: markdown))
+        try pdf(from: pdfItems(fromMarkdown: markdown))
     }
 
-    /// Minimal markdown-to-attributed mapping: `#`/`##`/`###` headings,
-    /// `-` bullets and `>` metadata; everything else is body text.
+    /// Flattened attributed-string representation for callers outside PDF pagination.
     static func attributedString(fromMarkdown markdown: String) -> NSAttributedString {
-        let body = CTFontCreateWithName("Helvetica" as CFString, 11, nil)
-        let h1 = CTFontCreateWithName("Helvetica-Bold" as CFString, 20, nil)
-        let h2 = CTFontCreateWithName("Helvetica-Bold" as CFString, 14, nil)
-        let h3 = CTFontCreateWithName("Helvetica-Bold" as CFString, 12, nil)
-        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
-        let colorKey = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
-        let gray = CGColor(gray: 0.35, alpha: 1)
-
         let output = NSMutableAttributedString()
-        for rawLine in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(rawLine)
-            let rendered: NSAttributedString
-            if line.hasPrefix("# ") {
-                rendered = NSAttributedString(
-                    string: String(line.dropFirst(2)) + "\n", attributes: [fontKey: h1])
-            } else if line.hasPrefix("## ") {
-                rendered = NSAttributedString(
-                    string: "\n" + String(line.dropFirst(3)) + "\n", attributes: [fontKey: h2])
-            } else if line.hasPrefix("### ") {
-                rendered = NSAttributedString(
-                    string: "\n" + String(line.dropFirst(4)) + "\n", attributes: [fontKey: h3])
-            } else if line.hasPrefix("> ") {
-                rendered = NSAttributedString(
-                    string: String(line.dropFirst(2)) + "\n",
-                    attributes: [fontKey: body, colorKey: gray])
-            } else if line.hasPrefix("- ") {
-                // Strip the transcript's own bold markers; PDF styling is ours.
-                let text = String(line.dropFirst(2)).replacingOccurrences(of: "**", with: "")
-                rendered = NSAttributedString(
-                    string: "•  \(text)\n", attributes: [fontKey: body])
-            } else if line.isEmpty {
-                rendered = NSAttributedString(string: "\n", attributes: [fontKey: body])
-            } else {
-                rendered = NSAttributedString(
-                    string: line.replacingOccurrences(of: "**", with: "") + "\n",
-                    attributes: [fontKey: body])
+        let codeFont = CTFontCreateWithName("Courier" as CFString, 10, nil)
+        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+        for item in pdfItems(fromMarkdown: markdown) {
+            switch item {
+            case .text(let attributed):
+                output.append(attributed)
+            case .table(let table):
+                let plainLines = formatPlainTable(table, wrapInFence: false).joined(separator: "\n")
+                output.append(NSAttributedString(string: plainLines + "\n", attributes: [fontKey: codeFont]))
             }
-            output.append(rendered)
         }
         return output
     }
 
     static func pdf(from attributed: NSAttributedString) throws -> Data {
-        let data = NSMutableData()
-        var mediaBox = CGRect(x: 0, y: 0, width: 612, height: 792)  // US Letter
-        guard
-            let consumer = CGDataConsumer(data: data as CFMutableData),
-            let context = CGContext(consumer: consumer, mediaBox: &mediaBox, nil)
-        else {
-            throw ExportError.pdfContextFailed
-        }
-
-        let framesetter = CTFramesetterCreateWithAttributedString(attributed)
-        let inset = mediaBox.insetBy(dx: 54, dy: 54)
-        let path = CGPath(rect: inset, transform: nil)
-
-        var location = 0
-        while location < attributed.length {
-            context.beginPDFPage(nil)
-            let frame = CTFramesetterCreateFrame(
-                framesetter, CFRange(location: location, length: 0), path, nil)
-            CTFrameDraw(frame, context)
-            context.endPDFPage()
-
-            let visible = CTFrameGetVisibleStringRange(frame)
-            guard visible.length > 0 else { break }
-            location += visible.length
-        }
-        context.closePDF()
-        return data as Data
+        try pdf(from: [.text(attributed)])
     }
 }
 

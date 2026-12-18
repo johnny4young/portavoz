@@ -45,6 +45,7 @@ struct MeetingActionItemsView: View {
                     confirm: { title, assignee, dueAt in
                         await commitmentActions.confirm(candidate, title, assignee, dueAt)
                     })
+                    .pvSheetSurface()
             }
         }
     }

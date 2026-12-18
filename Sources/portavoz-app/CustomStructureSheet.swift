@@ -4,7 +4,13 @@ import SwiftUI
 /// Create or edit a custom summary structure: a name, the sections (one per
 /// line), and optional shaping instructions. Saving hands back the `Recipe`.
 struct CustomStructureSheet: View {
+    private enum Focus: Hashable {
+        case name, instructions
+    }
+
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @FocusState private var focusedField: Focus?
     /// The structure being edited, or nil for a brand-new one.
     let existing: Recipe?
     let onSave: (Recipe) -> Void
@@ -41,16 +47,27 @@ struct CustomStructureSheet: View {
 
             TextField("Name", text: $name, prompt: Text("Hangout"))
                 .textFieldStyle(.roundedBorder)
+                .focused($focusedField, equals: .name)
                 .accessibilityIdentifier("structure-name")
 
             VStack(alignment: .leading, spacing: 4) {
+                let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+                let border = colorSchemeContrast == .increased ? PVDesign.ink3 : PVDesign.line2
                 Text("Sections — one per line").font(.caption).foregroundStyle(.ink3)
                 TextEditor(text: $sectionsText)
                     .font(.body.monospaced())
-                    .frame(height: 92)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .strokeBorder(PVDesign.line2))
+                    .scrollContentBackground(.hidden)
+                    .foregroundStyle(PVDesign.ink)
+                    .padding(6)
+                    .frame(height: 96)
+                    .background(PVDesign.raise, in: shape)
+                    .overlay(shape.strokeBorder(border, lineWidth: 1))
+                    .onKeyPress(.tab, phases: [.down, .repeat]) { press in
+                        guard press.modifiers.held.subtracting(.shift).isEmpty else { return .ignored }
+                        focusedField = press.modifiers.contains(.shift) ? .name : .instructions
+                        return .handled
+                    }
+                    .accessibilityLabel(L10n.text("Sections — one per line"))
                     .accessibilityIdentifier("structure-sections")
             }
 
@@ -61,6 +78,8 @@ struct CustomStructureSheet: View {
                 )
                 .lineLimit(2...4)
                 .textFieldStyle(.roundedBorder)
+                .focused($focusedField, equals: .instructions)
+                .accessibilityLabel(L10n.text("Extra instructions (optional)"))
                 .accessibilityIdentifier("structure-instructions")
             }
 
@@ -68,6 +87,7 @@ struct CustomStructureSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.pvSecondary)
                     .accessibilityIdentifier("structure-cancel")
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)

@@ -32,6 +32,7 @@ struct ContentView: View {
     let services: AppServices
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.pvSurfaceAppearance) private var surfaceAppearance
     @State private var route: Route?
     @State private var columnVisibility = NavigationSplitViewVisibility.automatic
     @State private var searchFocusRequested = false
@@ -161,6 +162,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { PVDesign.paper.ignoresSafeArea() }
         }
+        .pvWindowToolbarSurface(PVDesign.paper)
         .focusedSceneValue(\.libraryCommands, LibraryCommandActions(
             navigate: { route = $0 },
             canStep: { navigation.canStep($0, from: route) },
@@ -178,6 +180,7 @@ struct ContentView: View {
                         openSettings()
                     })
             }
+            .pvSharedBackgroundHidden(surfaceAppearance.usesSolidSurfaces)
         }
         .task {
             // The value-scoped main WindowGroup reuses its primary window
@@ -239,6 +242,7 @@ struct ContentView: View {
         )) {
             OnboardingView(onFinish: services.firstRun.finish)
                 .portavozLocalized()
+                .portavozSurfaceAppearance()
                 .environment(services)
                 .tint(PVDesign.controlTint)
                 .presentationBackground(PVDesign.paper)
@@ -259,6 +263,7 @@ struct ContentView: View {
                 model: services.legacyDictation, dismiss: services.legacyDictation.dismissNotice)
                 .onAppear { services.legacyDictation.noticeDidAppear() }
                 .portavozLocalized()
+                .portavozSurfaceAppearance()
                 .tint(PVDesign.controlTint)
                 .presentationBackground(PVDesign.paper)
         }
