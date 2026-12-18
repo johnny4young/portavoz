@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {
   chmodSync,
@@ -9,6 +10,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -1361,6 +1363,36 @@ test('public model fixture requires real bounded audio frames', () => {
         }),
       {name: 'CandidateAutomationError', message: /empty or unbounded PCM metadata/},
     );
+
+    assert.throws(
+      () =>
+        candidate.validatePublicModelFixture(filePath, {
+          spawnSyncFn: () => ({status: null, signal: 'SIGKILL', stdout: metadata}),
+        }),
+      {name: 'CandidateAutomationError', message: /metadata is unreadable/},
+    );
+  });
+});
+
+test('prepareOutput refuses an output that appears after the existence check', () => {
+  withTempDir((dir) => {
+    const output = join(dir, 'nested', 'candidate');
+    const created = candidate.prepareOutput(output);
+    assert.equal(created, output);
+    assert.equal(statSync(output).mode & 0o777, 0o700);
+    assert.throws(() => candidate.prepareOutput(output), /candidate output already exists/);
+
+    const raced = join(dir, 'raced');
+    assert.throws(
+      () =>
+        candidate.prepareOutput(raced, {
+          pathExistsFn: () => {
+            mkdirSync(raced);
+            return false;
+          },
+        }),
+      {name: 'CandidateAutomationError', message: /candidate output already exists/},
+    );
   });
 });
 
@@ -1771,4 +1803,33 @@ test('CLI argument parsing and error exit status', () => {
     2,
   );
   assert.match(failErr.text, /candidate automation error: boom/);
+});
+
+test('cli runs main when started through a symlinked scripts path', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'candidate-entry-'));
+  try {
+    const linked = join(directory, 'scripts');
+    symlinkSync(join(ROOT, 'scripts'), linked);
+    const result = spawnSync(process.execPath, [join(linked, 'candidate_automation.mjs'), 'bogus'], {
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /unrecognized argument: bogus/);
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
+});
+
+test('loadJson rejects a UTF-8 byte order mark like the Python harness', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'candidate-bom-'));
+  try {
+    const path = join(directory, 'receipt.json');
+    writeFileSync(path, '\ufeff{"schemaVersion": 1}');
+    assert.throws(
+      () => candidate.loadJson(path, 'receipt'),
+      (error) => error instanceof candidate.CandidateAutomationError && /not valid UTF-8 JSON/.test(error.message),
+    );
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
 });

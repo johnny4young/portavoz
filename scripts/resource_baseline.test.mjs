@@ -1228,3 +1228,14 @@ test('strict UTF-8 decoding and timestamp UTC offsets are enforced', () => {
     (error) => error instanceof baseline.ResourceBaselineError && /must be an ISO-8601 timestamp/.test(error.message),
   );
 });
+
+test('loadJson rejects a UTF-8 byte order mark like the Python harness', () => {
+  withTempDir((root) => {
+    const path = join(root, 'receipt.json');
+    writeFileSync(path, '\ufeff{"schemaVersion": 4}');
+    assert.throws(
+      () => baseline.loadJson(path, 'resource receipt'),
+      (error) => error instanceof baseline.ResourceBaselineError && /not valid UTF-8 JSON/.test(error.message),
+    );
+  });
+});

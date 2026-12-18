@@ -25088,8 +25088,10 @@ zero-dependency Node.js ESM (`scripts/resource_baseline.{mjs,test.mjs}`,
 `scripts/apuntador_leak_baseline.{mjs,test.mjs}`, and
 `scripts/candidate_automation.{mjs,test.mjs}`). Retire all seven Python
 harnesses/shims in `scripts/` and the three replaced Python test suites in
-`Tests/Tooling/`, leaving `scripts/ci_swift_source_stamps.py` as the sole
-remaining helper in `scripts/`. Switch `scripts/run-resource-baseline.sh`,
+`Tests/Tooling/`, leaving `scripts/ci_swift_source_stamps.py` as the only
+Python file in `scripts/`. The inline `python3` `plistlib` entitlement checks in
+`scripts/run-resource-baseline.sh` and `scripts/run-apuntador-leak-baseline.sh`
+stay on Python for now. Switch `scripts/run-resource-baseline.sh`,
 `scripts/run-apuntador-leak-baseline.sh`, `Makefile`,
 `scripts/ui_test_scope.{mjs,test.mjs}`, and the two `ArchitectureDependencyTests`
 files to the Node.js owners. Wire all three new Node test suites into

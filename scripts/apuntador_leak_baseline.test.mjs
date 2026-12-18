@@ -9,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -513,4 +514,33 @@ test('hostIdentity and toolchainIdentity parse command output via DI', () => {
     },
   });
   assert.deepEqual(toolchain, FAKE_TOOLCHAIN);
+});
+
+test('cli runs main when started through a symlinked scripts path', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'apuntador-entry-'));
+  try {
+    const linked = join(directory, 'scripts');
+    symlinkSync(join(ROOT, 'scripts'), linked);
+    const result = spawnSync(process.execPath, [join(linked, 'apuntador_leak_baseline.mjs'), 'bogus'], {
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /unknown command: bogus/);
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
+});
+
+test('loadJson rejects a UTF-8 byte order mark like the Python harness', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'apuntador-bom-'));
+  try {
+    const path = join(directory, 'receipt.json');
+    writeFileSync(path, '\ufeff{"schemaVersion": 3}');
+    assert.throws(
+      () => loadJson(path, 'receipt'),
+      (error) => error instanceof ApuntadorLeakBaselineError && /not valid UTF-8 JSON/.test(error.message),
+    );
+  } finally {
+    rmSync(directory, {recursive: true, force: true});
+  }
 });

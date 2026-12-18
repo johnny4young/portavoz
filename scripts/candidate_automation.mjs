@@ -26,6 +26,7 @@ import {basename, dirname, extname, isAbsolute, join, relative, resolve} from 'n
 import {fileURLToPath} from 'node:url';
 
 import * as apuntadorLeakBaseline from './apuntador_leak_baseline.mjs';
+import {isEntryPoint} from './entry_point.mjs';
 import * as longCaptureEvidence from './long_capture_evidence.mjs';
 import * as perfHostReadiness from './perf_host_readiness.mjs';
 import * as releaseReliability from './release_reliability.mjs';
@@ -110,7 +111,8 @@ export const SKIPPED_PATTERN = /([0-9]+)\s+tests?\s+skipped/;
 const HEX_40 = /^[0-9a-f]{40}$/;
 const HEX_64 = /^[0-9a-f]{64}$/;
 const STRICT_INT = /^[-+]?[0-9]+$/;
-const UTF8_DECODER = new TextDecoder('utf-8', {fatal: true});
+// ignoreBOM keeps a leading BOM so strict JSON parsing rejects it, as Python's json.loads did.
+const UTF8_DECODER = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 
 export class CandidateAutomationError extends Error {
   constructor(message, options) {
@@ -2329,7 +2331,7 @@ export function validatePublicModelFixture(
   let duration;
   try {
     const result = spawnSyncFn('afinfo', ['-x', filePath], {encoding: 'utf8'});
-    if (result.error || (result.status ?? 0) !== 0) {
+    if (result.error || result.status !== 0) {
       throw new Error('afinfo failed');
     }
     const document = parseXml(result.stdout ?? '');
@@ -2641,12 +2643,21 @@ export function candidateReceipt({version, build, commit, proofs}) {
   return receipt;
 }
 
-export function prepareOutput(inputPath) {
+export function prepareOutput(inputPath, {pathExistsFn = pathExists} = {}) {
   const output = resolve(expandHome(inputPath));
-  if (pathExists(output)) {
+  if (pathExistsFn(output)) {
     throw new CandidateAutomationError(`candidate output already exists: ${output}`);
   }
-  mkdirSync(output, {recursive: true, mode: 0o700});
+  mkdirSync(dirname(output), {recursive: true});
+  // Non-recursive so a directory or symlink created after the check fails closed.
+  try {
+    mkdirSync(output, {mode: 0o700});
+  } catch (error) {
+    if (error?.code === 'EEXIST') {
+      throw new CandidateAutomationError(`candidate output already exists: ${output}`, {cause: error});
+    }
+    throw error;
+  }
   chmodSync(output, 0o700);
   return output;
 }
@@ -3041,6 +3052,6 @@ export function main(
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
   process.exitCode = main();
 }

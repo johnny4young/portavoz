@@ -20,6 +20,7 @@ import {machine} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
+import {isEntryPoint} from './entry_point.mjs';
 import * as liveAssistValidation from './live_assist_validation.mjs';
 import * as resourceBaseline from './resource_baseline.mjs';
 import {
@@ -67,7 +68,8 @@ export const EXPECTED_POLICIES = Object.freeze({
   stacks: 'withheld',
 });
 
-const UTF8_DECODER = new TextDecoder('utf-8', {fatal: true});
+// ignoreBOM keeps a leading BOM so strict JSON parsing rejects it, as Python's json.loads did.
+const UTF8_DECODER = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const ISO_TIMESTAMP_PATTERN =
   /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})?$/;
 
@@ -1281,6 +1283,6 @@ export function main(
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntryPoint(process.argv[1], fileURLToPath(import.meta.url))) {
   process.exitCode = main();
 }
