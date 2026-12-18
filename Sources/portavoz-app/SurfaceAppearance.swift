@@ -28,6 +28,11 @@ struct ResolvedSurfaceAppearance: Equatable, Sendable {
         reduceTransparency: false,
         increasedContrast: false)
 
+    /// The choice Settings shows: Solid, locked, while macOS forces opaque surfaces.
+    var displayedPreference: SurfaceAppearance {
+        forcedBySystemAccessibility ? .solid : preference
+    }
+
     /// Hairline color for cards and solid panels, darkened under Increase Contrast.
     var hairlineBorderColor: Color {
         increasesBorderContrast ? PVDesign.line2 : PVDesign.line
@@ -69,26 +74,19 @@ extension EnvironmentValues {
     }
 }
 
-@propertyWrapper
-private struct PVResolvedSurface: DynamicProperty {
+private struct PortavozSurfaceAppearanceModifier: ViewModifier {
     @AppStorage(SurfaceAppearance.storageKey) private var appearanceRaw =
         SurfaceAppearance.system.rawValue
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
-    var wrappedValue: ResolvedSurfaceAppearance {
-        .resolve(
-            preference: .fromStorage(appearanceRaw),
-            reduceTransparency: reduceTransparency,
-            increasedContrast: colorSchemeContrast == .increased)
-    }
-}
-
-private struct PortavozSurfaceAppearanceModifier: ViewModifier {
-    @PVResolvedSurface private var resolved
-
     func body(content: Content) -> some View {
-        content.environment(\.pvSurfaceAppearance, resolved)
+        content.environment(
+            \.pvSurfaceAppearance,
+            .resolve(
+                preference: .fromStorage(appearanceRaw),
+                reduceTransparency: reduceTransparency,
+                increasedContrast: colorSchemeContrast == .increased))
     }
 }
 
@@ -118,18 +116,6 @@ private struct PVMaterialFallbackSurfaceModifier: ViewModifier {
     }
 }
 
-private struct PVMenuBarSurfaceModifier: ViewModifier {
-    @Environment(\.pvSurfaceAppearance) private var surfaceAppearance
-
-    func body(content: Content) -> some View {
-        content.background {
-            if surfaceAppearance.usesSolidSurfaces {
-                PVDesign.paper.ignoresSafeArea()
-            }
-        }
-    }
-}
-
 private struct PVWindowBackdropSurfaceModifier: ViewModifier {
     let background: Color
 
@@ -144,6 +130,8 @@ private struct PVWindowBackdropSurfaceModifier: ViewModifier {
     }
 }
 
+/// Branches only on values, never around `content`, so flipping the
+/// appearance keeps the wrapped window's view identity and state.
 private struct PVWindowToolbarSurfaceModifier: ViewModifier {
     let background: Color
 
@@ -151,44 +139,14 @@ private struct PVWindowToolbarSurfaceModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        let decorated = applyToolbarBackground(to: content)
+        let solid = surfaceAppearance.usesSolidSurfaces
+        let decorated = content
+            .toolbarBackground(solid ? AnyShapeStyle(background) : AnyShapeStyle(.bar), for: .windowToolbar)
+            .toolbarBackgroundVisibility(solid ? .visible : .automatic, for: .windowToolbar)
         if #available(macOS 26, *) {
-            decorated.scrollEdgeEffectHidden(surfaceAppearance.usesSolidSurfaces, for: .top)
+            decorated.scrollEdgeEffectHidden(solid, for: .top)
         } else {
             decorated
-        }
-    }
-
-    @ViewBuilder
-    private func applyToolbarBackground(to content: Content) -> some View {
-        if surfaceAppearance.usesSolidSurfaces {
-            content
-                .toolbarBackground(background, for: .windowToolbar)
-                .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-        } else {
-            content
-        }
-    }
-}
-
-private struct PVModalSurfaceModifier: ViewModifier {
-    let fillInnerBackground: Bool
-
-    @PVResolvedSurface private var surfaceAppearance
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        let localizedTree = content.portavozSurfaceAppearance()
-        if surfaceAppearance.usesSolidSurfaces {
-            if fillInnerBackground {
-                localizedTree
-                    .background(PVDesign.paper)
-                    .presentationBackground(PVDesign.paper)
-            } else {
-                localizedTree.presentationBackground(PVDesign.paper)
-            }
-        } else {
-            localizedTree
         }
     }
 }
@@ -220,7 +178,7 @@ extension View {
 
     /// MenuBarExtra panel background that becomes opaque paper in Solid mode.
     func pvMenuBarSurface() -> some View {
-        modifier(PVMenuBarSurfaceModifier())
+        pvWindowBackdropSurface(PVDesign.paper)
     }
 
     /// Window root backdrop that stays system-native in Glass mode and opaque paper in Solid mode.
@@ -235,12 +193,12 @@ extension View {
 
     /// Standardizes sheet presentation chrome onto opaque paper when Solid surfaces are active.
     func pvSheetSurface() -> some View {
-        modifier(PVModalSurfaceModifier(fillInnerBackground: false))
+        pvWindowBackdropSurface(PVDesign.paper).portavozSurfaceAppearance()
     }
 
     /// Standardizes popover chrome onto opaque paper when Solid surfaces are active.
     func pvPopoverSurface() -> some View {
-        modifier(PVModalSurfaceModifier(fillInnerBackground: true))
+        pvWindowBackdropSurface(PVDesign.paper).portavozSurfaceAppearance()
     }
 }
 

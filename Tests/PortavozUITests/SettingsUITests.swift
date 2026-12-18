@@ -381,9 +381,11 @@ final class SettingsUITests: PortavozUITestCase {
 
     @MainActor
     func testGeneralPaneSwitchesAndFootnotesReadInBothAppearances() throws {
-        for style in ["Light", "Dark"] {
+        // Seeded, never clicked: the picker would write the real preferences domain.
+        for (style, surface) in [("Light", "system"), ("Dark", "solid")] {
             let app = try XCUIApplication.portavoz(openSettings: true)
             app.launchArguments += XCUIApplication.appearanceArguments(dark: style == "Dark")
+            app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] = #"{"surfaceAppearance":"\#(surface)"}"#
             app.launchPortavoz()
             openCategory(
                 "settings-category-general",
@@ -405,15 +407,8 @@ final class SettingsUITests: PortavozUITestCase {
             XCTAssertTrue(
                 appearancePicker.exists,
                 "General settings must expose the surface appearance picker")
-            attachElementScreenshot(of: window, named: "pr-settings-general-\(style.lowercased())")
-            if appearancePicker.isEnabled {
-                XCTAssertEqual(app.state, .runningForeground)
-                appearancePicker.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).click()
-                XCTAssertTrue(appearancePicker.waitForStableFrame(timeout: 5))
-                attachElementScreenshot(of: window, named: "pr-settings-general-solid-\(style.lowercased())")
-                appearancePicker.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)).click()
-                XCTAssertTrue(appearancePicker.waitForStableFrame(timeout: 5))
-            }
+            attachElementScreenshot(
+                of: window, named: "pr-settings-general-\(surface)-\(style.lowercased())")
             finishUITestApplication(app)
         }
     }

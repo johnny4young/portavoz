@@ -19,13 +19,9 @@ struct SettingsAppearanceSection: View {
         }
     }
 
-    /// Shows the effective surface, so a macOS override reads as a locked Solid choice.
     private var surfaceAppearanceBinding: Binding<SurfaceAppearance> {
         Binding(
-            get: {
-                surfaceAppearance.forcedBySystemAccessibility
-                    ? .solid : SurfaceAppearance.fromStorage(surfaceAppearanceRaw)
-            },
+            get: { surfaceAppearance.displayedPreference },
             set: { surfaceAppearanceRaw = $0.rawValue })
     }
 }

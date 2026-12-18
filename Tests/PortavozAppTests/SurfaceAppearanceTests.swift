@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import SwiftUI
 import XCTest
 
@@ -55,6 +56,51 @@ final class SurfaceAppearanceTests: XCTestCase {
         }
     }
 
+    func testSettingsShowsLockedSolidWhileAccessibilityForcesOpaqueSurfaces() {
+        for preference in [SurfaceAppearance.system, .solid] {
+            let free = ResolvedSurfaceAppearance.resolve(
+                preference: preference, reduceTransparency: false, increasedContrast: false)
+            XCTAssertEqual(free.displayedPreference, preference)
+            for (reduce, contrast) in [(true, false), (false, true)] {
+                let forced = ResolvedSurfaceAppearance.resolve(
+                    preference: preference, reduceTransparency: reduce, increasedContrast: contrast)
+                XCTAssertEqual(forced.displayedPreference, .solid)
+            }
+        }
+    }
+
+    /// Flipping the surface must not swap the wrapped tree, or windows lose
+    /// scroll, focus and typed text.
+    @MainActor
+    func testFlippingSurfaceKeepsWrappedViewIdentity() async {
+        let host = SurfaceFlipHost()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SurfaceFlipRoot(host: host))
+        await settle(window)
+        XCTAssertEqual(host.appearances, 1)
+
+        for preference in [SurfaceAppearance.solid, .system, .solid] {
+            host.resolved = .resolve(
+                preference: preference, reduceTransparency: false, increasedContrast: false)
+            await settle(window)
+        }
+        XCTAssertEqual(host.appearances, 1, "a surface flip must keep the wrapped view's identity")
+        window.close()
+    }
+
+    @MainActor
+    private func settle(_ window: NSWindow) async {
+        for _ in 0..<3 {
+            try? await Task.sleep(for: .milliseconds(30))
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+    }
+
     func testSolidSurfaceTokensAreOpaqueInLightAndDarkAppearances() throws {
         let opaqueSurfaces: [(String, Color)] = [
             ("paper", PVDesign.paper),
@@ -78,5 +124,24 @@ final class SurfaceAppearanceTests: XCTestCase {
                     "\(name) must remain opaque in \(appearanceName.rawValue)")
             }
         }
+    }
+}
+
+@MainActor
+@Observable
+private final class SurfaceFlipHost {
+    var resolved = ResolvedSurfaceAppearance.systemDefault
+    var appearances = 0
+}
+
+private struct SurfaceFlipRoot: View {
+    let host: SurfaceFlipHost
+
+    var body: some View {
+        Color.clear
+            .onAppear { host.appearances += 1 }
+            .pvWindowToolbarSurface()
+            .pvWindowBackdropSurface()
+            .environment(\.pvSurfaceAppearance, host.resolved)
     }
 }
