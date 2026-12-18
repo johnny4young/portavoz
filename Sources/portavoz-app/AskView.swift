@@ -181,10 +181,19 @@ struct AskView: View {
                     .accessibilityIdentifier("ask-cancel")
                 }
                 if let answerText = model.state.pendingAnswerText {
-                    Text(verbatim: answerText)
-                        .askAnswerText()
-                        .accessibilityIdentifier("ask-pending-answer")
-                        .askAnswerSurface()
+                    let document = MarkdownDocument.parse(answerText)
+                    if document.hasStructuredBlocks {
+                        MarkdownText(document: document)
+                            .askAnswerText()
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("ask-pending-answer")
+                            .askAnswerSurface()
+                    } else {
+                        Text(MarkdownInlineRenderer.attributed(answerText))
+                            .askAnswerText()
+                            .accessibilityIdentifier("ask-pending-answer")
+                            .askAnswerSurface()
+                    }
                 }
                 if !model.state.pendingCitations.isEmpty {
                     Text("Sources found")
@@ -226,7 +235,9 @@ struct AskView: View {
                 sourceBadge(exchange.source, identifier: "ask-exchange-source")
             }
             AskAnswerCard(
-                pieces: exchange.answerPieces,
+                answer: exchange.answer,
+                document: exchange.answerDocument,
+                citationCount: exchange.citations.count,
                 generatedFrom: generatedFrom(exchange),
                 openCommitments: exchange.evidence?.openCommitments ?? [],
                 copied: copiedExchange == exchange.id,

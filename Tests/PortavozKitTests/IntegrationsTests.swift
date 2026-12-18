@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import PDFKit
 import PlatformKit
 import PortavozCore
 import XCTest
@@ -205,6 +206,115 @@ final class MeetingExporterTests: XCTestCase {
             return XCTFail("CGPDFDocument could not parse the export")
         }
         XCTAssertGreaterThan(document.numberOfPages, 1, "200 segments must paginate")
+    }
+
+    func testTablesRenderAcrossExportFormatsWithoutCorruptingFencesOrCallouts() {
+        let tableMarkdown = """
+            | Owner | ETA | Scope |
+            |:------|---:|:----:|
+            | **Ana** | `10` | Alpha\\|Beta |
+            | Luis | 20 | Rollout |
+            """
+
+        let markdown = MeetingExporter.render(tableMarkdown, format: .markdown)
+        XCTAssertTrue(markdown.contains("| Owner | ETA | Scope |"))
+
+        let notion = MeetingExporter.render(tableMarkdown, format: .notion)
+        XCTAssertTrue(notion.contains("| Owner | ETA | Scope |"))
+        XCTAssertFalse(notion.contains("> | Owner"), "Leading Notion table must stay native Markdown")
+
+        let slack = MeetingExporter.render(tableMarkdown, format: .slack)
+        XCTAssertTrue(slack.contains("```"))
+        XCTAssertTrue(slack.contains("Owner"))
+        XCTAssertTrue(slack.contains("Alpha|Beta"))
+        XCTAssertFalse(slack.contains("**Ana**"))
+
+        let plain = MeetingExporter.render(tableMarkdown, format: .plainText)
+        XCTAssertFalse(plain.contains("```"))
+        XCTAssertTrue(plain.contains("-+-"))
+        XCTAssertTrue(plain.contains("Ana"))
+        XCTAssertFalse(plain.contains("**"))
+
+        let email = MeetingExporter.render(tableMarkdown, format: .email)
+        XCTAssertTrue(email.contains("-+-"))
+        XCTAssertFalse(email.contains("```"))
+
+        let fenced = """
+            Overview paragraph.
+
+            ```markdown
+            ## Not a heading to demote
+            | Fake | Header |
+            | --- | --- |
+            ```
+            """
+        let notionFenced = MeetingExporter.render(fenced, format: .notion)
+        XCTAssertTrue(notionFenced.contains("> Overview paragraph."))
+        XCTAssertTrue(notionFenced.contains("\n## Not a heading to demote\n"))
+
+        let demoted = MeetingExporter.demoteHeadings(in: """
+            ## Real Heading
+            ```md
+            ## Fenced Heading
+            ```
+            """)
+        XCTAssertTrue(demoted.contains("### Real Heading"))
+        XCTAssertTrue(demoted.contains("\n## Fenced Heading\n"))
+    }
+
+    func testFenceMarkersStayOutOfPlainExportsAndUnclosedFencesStayText() {
+        let fenced = "## Notes\n```markdown\n**kept**\n```\nAfter"
+        XCTAssertEqual(MeetingExporter.render(fenced, format: .plainText), "Notes\n**kept**\nAfter\n")
+        XCTAssertEqual(MeetingExporter.render(fenced, format: .email), "Notes:\n**kept**\nAfter\n")
+        XCTAssertEqual(
+            MeetingExporter.render(fenced, format: .slack), "*Notes*\n```markdown\n**kept**\n```\nAfter\n")
+
+        let unclosed = "```\n## Later\n- item"
+        XCTAssertEqual(MeetingExporter.demoteHeadings(in: unclosed), "```\n### Later\n- item")
+        XCTAssertTrue(MeetingExporter.render(unclosed, format: .plainText).hasSuffix("Later\n• item\n"))
+        let pdfText = MeetingExporter.pdfItems(fromMarkdown: unclosed).compactMap { item -> String? in
+            if case .text(let attributed) = item { return attributed.string }
+            return nil
+        }.joined()
+        XCTAssertFalse(pdfText.contains("## Later"), "an unclosed fence must not turn later lines into code")
+    }
+
+    func testPDFTableRowTallerThanAPageContinuesOnTheNextPage() throws {
+        let longCell = (1...1500).map { "word\($0)" }.joined(separator: " ") + " tailmarker"
+        let markdown = "| A | B | C | D |\n|---|---|---|---|\n| x | \(longCell) | y | z |"
+        let pdf = try XCTUnwrap(PDFDocument(data: MeetingExporter.pdf(fromMarkdown: markdown)))
+        XCTAssertGreaterThan(pdf.pageCount, 1)
+        XCTAssertTrue(pdf.string?.contains("tailmarker") == true, "a tall cell must not lose its end")
+    }
+
+    func testPDFTableExtractionPreservesCellTextAndRepeatsHeaderAcrossPages() throws {
+        var lines = [
+            "# Launch Status",
+            "",
+            "| Workstream | Owner | Progress |",
+            "|:-----------|:------|---------:|",
+        ]
+        for idx in 1...55 {
+            lines.append("| Item-\(idx) | **Owner-\(idx % 3)** | \(idx)% |")
+        }
+
+        let data = try MeetingExporter.pdf(fromMarkdown: lines.joined(separator: "\n"))
+        let pdf = try XCTUnwrap(PDFDocument(data: data))
+        XCTAssertGreaterThan(pdf.pageCount, 1, "55-row PDF table must paginate")
+
+        let page1Text = try XCTUnwrap(pdf.page(at: 0)?.string)
+        XCTAssertTrue(page1Text.contains("Workstream"))
+        XCTAssertTrue(page1Text.contains("Item-1"))
+
+        for pageIndex in 1..<pdf.pageCount {
+            let pageText = try XCTUnwrap(pdf.page(at: pageIndex)?.string)
+            XCTAssertTrue(
+                pageText.contains("Workstream"),
+                "Paginated PDF table should repeat header row on page \(pageIndex + 1)")
+        }
+
+        let lastPageText = try XCTUnwrap(pdf.page(at: pdf.pageCount - 1)?.string)
+        XCTAssertTrue(lastPageText.contains("Item-55"))
     }
 }
 

@@ -52,7 +52,7 @@ extension AskModel {
         }
         /// What the page draws, built once per change rather than per render.
         private(set) var rows: [AskEvidencePresentation.Row]
-        let answerPieces: [AskEvidencePresentation.Piece]
+        let answerDocument: MarkdownDocument
         let askedAt: Date
         /// From the question to the answer, before evidence rows load.
         let answeredIn: Duration?
@@ -84,7 +84,7 @@ extension AskModel {
             self.source = source
             self.evidence = evidence
             rows = AskEvidencePresentation.rows(citations: citations, evidence: evidence)
-            answerPieces = AskEvidencePresentation.pieces(of: answer, citationCount: citations.count)
+            answerDocument = MarkdownDocument.parse(answer)
             self.askedAt = askedAt
             self.answeredIn = answeredIn
         }

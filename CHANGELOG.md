@@ -140,6 +140,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 17, 2026
 
+- **📊 Markdown tables in summaries, Ask, and exports** — Pipe tables render as formatted, aligned, scrollable tables in meeting summaries, Ask replies, the command palette, and exported PDFs/Slack/Notion digests.
 - **🌞 Sharper Settings in Light Mode & with the keyboard** — Settings reads cleanly in Light Mode and Increase Contrast, arrow keys and Tab walk the sidebar, search field, and custom structure editor, Escape closes sheets, and VoiceOver announces selected models, tokens, and controls in context.
 
 ## December 15, 2026

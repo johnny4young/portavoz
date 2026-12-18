@@ -5333,3 +5333,7 @@ confirmed turns and anchored markers/notes via `PortavozCore.LiveTimelineFormatt
 with real wall-clock `HH:mm` timestamps, copy via `PasteboardCopy` without
 interrupting capture or live transcription cadence, and show a brief confirmation
 only after the pasteboard write succeeds.
+
+### Markdown table rendering
+
+`PortavozCore.MarkdownDocument` parses block-level Markdown including GitHub-flavored pipe tables (left/center/right alignment markers, escaped `\|` cells, uneven rows, optional outer pipes, and `<br>` normalization outside code spans). `MarkdownText`, `MarkdownTableView` (`markdown-table`), and `MarkdownInlineRenderer` render tables with header fills, 1 pt dividers, zebra body rows, wrapped cell typography, `[n]` citation substitution inside formatted runs without breaking surrounding emphasis, and bounded horizontal scrolling on narrow panes in Light and Dark appearances. They power meeting summaries (including evidence-backed sections via `MeetingGeneratedEvidenceBody`), Ask responses (completed and streaming), and the Command Palette.
