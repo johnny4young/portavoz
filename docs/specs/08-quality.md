@@ -97,7 +97,7 @@ value-first text semantics. The Topic and Skills phases share this bounded
 observation helper. Citation clicks
 and exact playback seeks still use live elements, and no snapshot crosses a
 user action. A change to the shared snapshot helper alone runs the canaries and
-the harness self-test (D616), and the complete catalog runs nightly.
+the harness self-test (D616), and the complete catalog runs on a manual dispatch.
 The existing iterative snapshot traversal is shared with detail
 evidence and publication-receipt tests without changing those assertions. This
 reduces repeated cross-process observations, not launches, jobs, screenshots,
@@ -257,21 +257,19 @@ gate that runs beside the macOS lanes (D617)). Each behavioral Swift lane owns o
 test invocation, so compilation and tests use the same flags instead of a
 build/test pair that can compile twice. The iOS portability lane owns only its
 sequential destination compiles and cannot claim runtime/device behavior. It
-runs on every `main` push and manual run, and on a pull request only when it changes
-`Package.swift` or `Package.resolved` (D633).
+runs locally and on manual dispatch only; a pull request or `main` push never runs it
+(superseding the D633 trigger).
 
 A push run on `main` ends with an `alert` job (`scripts/ui_nightly_health.mjs push-alert`). It
-needs `repository-hygiene`, `lint`, `build-and-test` and `ios-portability`, the same four jobs as
-the release contract, and treats anything but success in one of them as red. Red opens the one
+needs `repository-hygiene` and `lint` (macOS lanes do not run on `main` pushes), and treats anything but success in one of them as red. Red opens the one
 issue titled `CI on main is red`, assigned to the repository owner, or comments on it; green closes it. A run writes nothing once a
 higher run number exists, because each `main` commit runs on its own and an older one can finish
 last. A rerun keeps its number, so a rerun of the newest run can close the issue and a rerun of an
-older one stays quiet. The `ci-push` job in `ui-nightly-watch.yml` (`push-watch`) runs on every
-`main` push, on its schedule and by dispatch: it waits while the newest run is in flight, and
-otherwise opens a missing issue or closes one from those four jobs' conclusions, so a failed alert
-or a run that started no job still reaches the issue and a failed alert alone is not a red `main`.
-A push usually finds its own new run in flight, so that repair can come up to a day late, from the
-15:53 UTC schedule or a dispatch.
+older one stays quiet. The `ci-push` job in `ui-nightly-watch.yml` (`push-watch`) now runs by
+dispatch only: it waits while the newest run is in flight, and otherwise opens a missing issue or
+closes one from the push run's conclusions, so a failed alert or a run that started no job still
+reaches the issue and a failed alert alone is not a red `main`. With no schedule or push trigger,
+that repair happens only when someone dispatches it.
 Either job fails on an unreadable API instead of reading as healthy. `alert` skips on pull requests
 and `gate` does not need it, so it adds no required check (D634).
 
@@ -339,9 +337,9 @@ request never saves the cache, so an image or Xcode change builds it cold. Cold
 minutes are 15:13 rounded up, plus one. In `ui-tests`, the slowest build left the
 fit 581 s into the job, the ten canaries need about 177 s, and the fit has overrun
 its 570-second budget by up to 67 s; its 14 minutes cover that plus teardown, plus
-one. Main pushes and manual runs keep 30 minutes for `build-and-test`; a manual
+one. Manual runs keep 30 minutes for `build-and-test` (a push to `main` runs no macOS lane); a manual
 `full_ui` run keeps 90 for `ui-tests`, one without it gets 14 and still fits its
-selection, and nightly jobs keep their own limits.
+selection, and the full-catalog workflow's jobs keep their own limits.
 
 Summaries use nearest-rank percentiles and keep ordinary failures, timeouts and
 superseded attempts visible. Missing measurements are counted and cannot produce
@@ -414,8 +412,8 @@ key generation; no broad key substitutes for an unknown identity. Each successfu
 commit saves one seed as identity, graph and full commit SHA, and an exact hit stops a
 rerun from saving it twice. Every run restores the newest seed of its graph, then of its
 identity, never across identities or flags, so a dependency change recompiles what moved
-instead of starting cold. `main` no longer builds cold. The nightly
-`clean-build-and-test` job builds from nothing, runs the complete suite and saves a seed
+instead of starting cold. `main` no longer builds cold. The `clean-build-and-test`
+job of a dispatched `ui-nightly.yml` builds from nothing, runs the complete suite and saves a seed
 under the graph as `clean-<commit>`, which later runs continue from, and
 is the clean-build authority; a green incremental build proves nothing about a clean one.
 A seed whose fingerprints fail or that `swift package resolve` refuses is discarded before
@@ -451,9 +449,9 @@ Both complete test invocations are unconditional, including current-SDK
 warnings-as-errors. No `--skip-build`, test filtering, retries, smaller test
 counts or cached success receipts are introduced. The fixed OS/toolchain matrix,
 iOS compile, strict lint, Linux policy tests, UI scopes/locales/assertions
-and runtime budgets are unchanged. Every `main` push or
-manual run on `main` restores like any other run, and only those runs record
-fingerprints, measure and save a seed; the nightly clean build is the cold-build
+and runtime budgets are unchanged. Every manual run on `main`
+restores like any other run, and only those runs record
+fingerprints, measure and save a seed; the dispatched clean build is the cold-build
 evidence. Pull requests restore but never save:
 a PR-created cache would be reachable only from its own merge ref under GitHub's
 [cache access rules](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)
@@ -570,7 +568,7 @@ covers these cases against synthetic Git revisions and an uncommitted working
 file. They are selector contracts, not real-app UI runs.
 
 `scripts/ui_test_catalog.mjs` sorts the catalog into three (D621). `PR_TESTS` are the
-canaries and the feature groups, `NIGHTLY_ONLY_TESTS` run every night and on a pull
+canaries and the feature groups, `NIGHTLY_ONLY_TESTS` run in the full-catalog workflow and on a pull
 request only when the diff edits that method, and `ON_DEMAND_TESTS` run only through
 `make public-screenshots`. An edited test selects that method, and an edited helper the
 tests that run it, through their bodies or other helpers; a lifecycle method, a property,
@@ -580,7 +578,7 @@ the candidates: edited methods and harness self-tests first, then helper consume
 by feature tier and fewest seconds. After its build, the UI job's `scripts/ui_test_fit.mjs` adds them
 while their hosted p90 and xcodebuild's overhead fit what remains of 570 seconds, less 15 for
 teardown (D622). The rest are not dropped: `cut` names them in the job
-summary, a `ui-budget-cut` notice, the gate's result and the lane receipt, and nightly owns them. A
+summary, a `ui-budget-cut` notice, the gate's result and the lane receipt, and a full-catalog dispatch owns them. A
 late build runs the canaries alone and never cuts one. When even they cannot end before the job's
 14-minute timeout (`UI_JOB_CEILING_MINUTES`, D641) less teardown, the fit fails with a
 `ui-late-build` error instead of letting the timeout kill a test; a manual `full_ui` run passes its
@@ -619,8 +617,9 @@ selection rather than falling back to the parent (D542). `full_ui=true` on a man
 the complete English catalog.
 
 `gate` is the one check a merge needs. It runs with `if: always()`, needs every lane and refuses
-whatever it cannot prove: hygiene, lint, scope and `build-and-test` must succeed; `ios-portability` must
-succeed on a PR that changes the package manifest or lock and on a manual run, and skip on any other PR; a skipped UI lane needs scope's explicit `required=false` and
+whatever it cannot prove: hygiene, lint and scope must succeed, and `build-and-test` must succeed, or skip on a
+PR whose scope says no Swift is required; `ios-portability`, the interruption controls and the UI lane are
+manual-dispatch lanes, so a PR run requires them skipped and a manual run requires `ios-portability` to succeed; a skipped UI lane needs scope's explicit `required=false` and
 reason; the interruption controls must match the selection. A required UI lane needs its job's success,
 the classifier's `passed`, and a lane receipt of this head and of the attempt that ran, with tests executed,
 none missing, and the same cases as the runtime receipt. The known automation-mode timeout therefore leaves the PR red instead of green with no
@@ -1994,11 +1993,11 @@ Current-SDK diagnostic closure uses `scripts/run-swift-tests.sh -Xswiftc
 processes at a time. A class fails when its suite fails, when it runs a different
 number of cases than listed, or when it has not finished after 300 seconds. After a
 crash or a hang, the classes that process never reached run in a new one. The
-nightly clean build sets `PORTAVOZ_XCTEST_BATCH_SEED` to vary which classes share
+clean build of a dispatched `ui-nightly.yml` sets `PORTAVOZ_XCTEST_BATCH_SEED` to vary which classes share
 a process, and `--record-from <log>` rebuilds the table from an xctest log.
 `scripts/xctest_nightly_only.txt` lists reviewed cases, by exact identifier, that
 only drive a benchmark harness: other runs skip them and report how many, and the
-nightly clean build runs them with `PORTAVOZ_SWIFT_INCLUDE_NIGHTLY_ONLY`.
+clean build runs them with `PORTAVOZ_SWIFT_INCLUDE_NIGHTLY_ONLY`.
 Swift Testing suites then run in one process through an anchored filter; a run
 that executes no tests (swift test exits 0 on an unmatched filter) fails the
 launcher with status 2. Tests
@@ -3041,7 +3040,7 @@ the canaries and the owners of the pins that moved. `Package.swift`, seed fixtur
 a pin without an owner, an unreadable catalog or lock, unowned resources and app
 resources such as `Info.plist` report `scope-unknown` with the conservative set and
 the command for a full run; a parse error is never zero tests. Every selection
-reports how many cases it defers to nightly. `full_ui` on a manual `ci.yml` run
+reports how many cases it defers to the full-catalog dispatch. `full_ui` on a manual `ci.yml` run
 runs the complete catalog, and false runs the selection against `main`. The gate's
 detection of an omitted selector, zero tests, a crashed host and a cancelled lane is
 pinned in `scripts/ui_test_ci_gate.test.mjs`; the gate compares selected and executed cases
@@ -3049,7 +3048,7 @@ itself instead of trusting the receipt's diagnostics.
 The string catalog compares English keys between the base and head revisions:
 UI tests that quote a changed key, or one of its literal fragments of at least
 twelve characters between placeholders, are selected with the canaries; a
-change that only edits Spanish values selects nothing. The nightly workflow runs the complete catalogue on
+change that only edits Spanish values selects nothing. The `ui-nightly.yml` workflow, dispatched manually, runs the complete catalogue on
 `main` as four shards balanced greedily by measured hosted timings
 (`docs/evidence/ui-test-hosted-seconds.json`, falling back to
 `docs/evidence/ui-test-runtime-budget.json`; `--all --shard K/N`), classifies
@@ -3057,12 +3056,11 @@ each shard with the pull-request gate, fails any shard whose result is not
 verified evidence, overlaps interruption controls with `build-ui-products`, runs
 the clean build with the complete Swift suite after `build-ui-products` so two
 full Swift compiles never contend, and runs shards with `max-parallel: 2`,
-holding at most two macOS runners at once. It fires off-peak at 03:23 UTC. Its `alert` job opens or
+holding at most two macOS runners at once. It has no schedule. Its `alert` job opens or
 updates one issue when any needed job ended as anything but success, cancelled
-included, and closes it automatically once a `main` run passes (D695). `ui-nightly-watch.yml` runs on every `main` push, on its own schedule
-and by dispatch, because a schedule that never fires cannot report itself: it
+included, and closes it automatically once a `main` run passes (D695). `ui-nightly-watch.yml` is dispatch-only (no push or schedule trigger): when dispatched, it
 keeps one issue open while the newest verified run on `main` is older than 48
-hours and closes it once fresh evidence returns. Only a scheduled or dispatched
+hours and closes it once fresh evidence returns. Only a dispatched
 run from this repository counts as verified, aged from its latest attempt, and
 only issues the workflow opened are reused. An unreadable API fails that job
 instead of reading as healthy (D615). `ci-time-slo.yml` runs daily at 06:17 UTC and by
@@ -3080,9 +3078,8 @@ head, so a run's pull request link is accepted when that head is the run's commi
 names the run's own branch in the same repository and was opened before the run started (one extra pull request read); any other link fails the job. Heads count
 from an hour back, so finished runs stop changing between reads, and a
 failed or timed-out attempt stays in the p95 even when a newer run cancelled it (D638). Run `node --test scripts/ci_time_slo.test.mjs`.
-Pull requests run the interruption controls
-only when one of their behavior files changes: `INTERRUPTION_CONTROL_FILES` no
-longer lists the workflow, the Makefile or the selector, and the nightly run still
+The interruption controls run only on manual dispatch, and only when one of their behavior files changes: `INTERRUPTION_CONTROL_FILES` no
+longer lists the workflow, the Makefile or the selector, and the full-catalog dispatch still
 covers those owners. The
 Meeting Detail primary column selects the journeys that open a meeting, including
 recording input, recovery and Skills, because its pane layout decides which detail
@@ -5441,7 +5438,7 @@ preserved English receipt and missing Spanish receipt distinguish orchestration
 exhaustion from a product assertion, skip, malformed receipt, or green retry.
 
 The `ui-tests` job keeps a 90-minute global orchestration ceiling only on a
-manual complete run, and 14 minutes on a pull request (D641). The 90 minutes were sized for one
+manual complete run, and 14 minutes on any other dispatch (D641). The 90 minutes were sized for one
 build plus both complete sequential locales with bounded
 hosted variance and cleanup/upload/classification headroom. Neither is a product
 or per-test runtime budget: selectors, assertions, test waits, the controlled-

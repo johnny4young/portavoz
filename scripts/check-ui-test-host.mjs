@@ -13,6 +13,7 @@ import { accessSync, constants as fsConstants, mkdtempSync, rmSync, statSync } f
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 
@@ -102,8 +103,9 @@ export class HostBlockers {
 }
 
 export class SystemHostProbe {
-  constructor({ workspace, commandRunner = defaultCommandRunner }) {
-    this._windowProbeBinary = join(workspace, 'ui-test-window-probe');
+  constructor({ workspace, probeBinary, commandRunner = defaultCommandRunner }) {
+    this._windowProbeBinary = probeBinary ?? join(workspace, 'ui-test-window-probe');
+    this._reuseExistingProbeBinary = probeBinary !== undefined;
     this._commandRunner = commandRunner;
     this._windowProbeIsReady = false;
   }
@@ -130,8 +132,24 @@ export class SystemHostProbe {
     return parseProcessInventory(result.stdout);
   }
 
+  static _isExecutableFile(filePath) {
+    try {
+      if (statSync(filePath).isFile()) {
+        accessSync(filePath, fsConstants.X_OK);
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
   _compileWindowProbeIfNeeded() {
     if (this._windowProbeIsReady) return;
+    if (this._reuseExistingProbeBinary && SystemHostProbe._isExecutableFile(this._windowProbeBinary)) {
+      this._windowProbeIsReady = true;
+      return;
+    }
     let result;
     try {
       result = this._commandRunner(
@@ -148,16 +166,7 @@ export class SystemHostProbe {
     } catch {
       throw new ProbeFailure('blocking-window probe build unavailable');
     }
-    let executable = false;
-    try {
-      if (statSync(this._windowProbeBinary).isFile()) {
-        accessSync(this._windowProbeBinary, fsConstants.X_OK);
-        executable = true;
-      }
-    } catch {
-      executable = false;
-    }
-    if (result.returncode !== 0 || !executable) {
+    if (result.returncode !== 0 || !SystemHostProbe._isExecutableFile(this._windowProbeBinary)) {
       throw new ProbeFailure('blocking-window probe build unavailable');
     }
     this._windowProbeIsReady = true;
@@ -393,12 +402,35 @@ export function notificationCenterOverride(environment = process.env) {
   throw new ProbeFailure(`${ALLOW_NOTIFICATION_CENTER_ENV} must be exactly true or false`);
 }
 
-export function main() {
+export function main(argv = process.argv.slice(2)) {
   let directory = null;
   try {
+    let values;
+    try {
+      ({ values } = parseArgs({
+        args: argv,
+        strict: true,
+        allowPositionals: false,
+        options: {
+          'probe-binary': { type: 'string' },
+        },
+      }));
+    } catch {
+      throw new ProbeFailure('invalid host preflight arguments');
+    }
+    const probeBinaryArg = values['probe-binary'];
+    if (probeBinaryArg !== undefined && !probeBinaryArg.trim()) {
+      throw new ProbeFailure('--probe-binary must be a non-empty path');
+    }
     const allowNotificationCenterAlerts = notificationCenterOverride(process.env);
-    directory = mkdtempSync(join(tmpdir(), 'portavoz-ui-host-preflight-'));
-    return runPreflight(new SystemHostProbe({ workspace: directory }), {
+    let probe;
+    if (probeBinaryArg !== undefined) {
+      probe = new SystemHostProbe({ probeBinary: resolve(probeBinaryArg) });
+    } else {
+      directory = mkdtempSync(join(tmpdir(), 'portavoz-ui-host-preflight-'));
+      probe = new SystemHostProbe({ workspace: directory });
+    }
+    return runPreflight(probe, {
       writeLine: (line) => console.log(line),
       allowNotificationCenterAlerts,
     });

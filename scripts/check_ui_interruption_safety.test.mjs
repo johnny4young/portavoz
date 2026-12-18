@@ -359,7 +359,7 @@ test('timed out control fails closed', () => {
     mkdirSync(owned);
     const calls = [];
     const fakeCommand = (args) => {
-      calls.push(args[0]);
+      calls.push(args);
       if (args[0] === 'xcodebuild') {
         const error = new Error('timed out');
         error.code = 'ETIMEDOUT';
@@ -379,7 +379,13 @@ test('timed out control fails closed', () => {
       ),
       /exceeded its time limit/,
     );
-    assert.deepEqual(calls, ['node', 'xcodebuild']);
+    assert.deepEqual(calls.map((args) => args[0]), ['node', 'xcodebuild']);
+    assert.deepEqual(calls[0], [
+      'node',
+      'scripts/check-ui-test-host.mjs',
+      '--probe-binary',
+      join(dir, 'ui-test-window-probe'),
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

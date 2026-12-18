@@ -51,8 +51,8 @@ bottom; the numbered sections below hold the detail behind each step.
    <version> --output <scratch>/notes.html`. Merge it by squash when its CI is
    green. **Its merge commit is the release commit.**
 3. **Prove the release commit.**
-   - The `CI` push run on that commit is green.
-   - Nightly UI: run `node scripts/verify_nightly_for_release.mjs` at the release
+   - The `CI` push run on that commit is green (Linux hygiene + lint only: the release-prep PR changes only `CHANGELOG.md`, `README.md` and `site/**`, so neither it nor the push run builds on macOS; the Swift proof is the last code PR's `build-and-test` plus the nightly ancestor check below, or dispatch `gh workflow run ci.yml --ref main` before tagging).
+   - Full UI catalog (`ui-nightly.yml` has no daily cron — dispatch it manually on demand): run `node scripts/verify_nightly_for_release.mjs` at the release
      commit after `git fetch origin` (D721). It passes when the release commit is
      on `origin/main` and the newest `ui-nightly.yml` run on `main` is finished
      and green for that exact commit, OR for an ancestor whose only diff to
@@ -156,7 +156,7 @@ scripts/check-repository-hygiene.sh
   receipt" below), which generates its own public `say` fixtures and never
   inherits a private `PORTAVOZ_TEST_WAV`; run the standalone target here only
   as an early local check with fixtures of your own.
-- The newest **Nightly UI** run on `main` must be green and cover the commit you release (D597, D601, D721):
+- The newest **Nightly UI** (`ui-nightly.yml`, dispatched manually on `main` — no daily cron) run on `main` must be green and cover the commit you release (D597, D601, D721):
   `node scripts/verify_nightly_for_release.mjs` must exit 0 — accepting either an
   exact `headSha` match or an ancestor whose only diff to `HEAD` is
   `CHANGELOG.md`, `README.md`, and `site/**` (the preparation PR files).

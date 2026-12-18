@@ -16,7 +16,7 @@ the process in [SECURITY.md](SECURITY.md), never through a public issue.
 - **UI evidence follows impact.** Give every interactive control an
   `accessibilityIdentifier`; use `make test-ui-changed UI_BASE=origin/main` to
   run the feature-level XCUITest selectors chosen from the diff. No path runs the
-  complete English suite by itself: it runs nightly and with `full_ui` on a dispatch.
+  complete English suite by itself: it runs only on a manual dispatch (`ui-nightly.yml`, or `ci.yml` with `full_ui`).
   Spanish is checked by `LocalizationTests`, not by a UI pass.
 - **Domain types live in `PortavozCore`**; workflows live in `ApplicationKit`.
   Kits depend on Core (`AudioPlaybackKit` on nothing), never on `ApplicationKit` or on each other, except the
