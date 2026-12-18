@@ -509,6 +509,10 @@
         <span class="es">Con una licencia Pro, Portavoz solo contacta <code>api.polar.sh</code> para activar, verificar o liberar la clave. Al activar envía la clave, el ID de organización de Polar y una etiqueta anónima como «Portavoz Mac · 7A1C»; al verificar o liberar, la clave, el ID de organización y el ID de activación. Nunca envía reuniones, audio, transcripciones, tu nombre ni el de tu Mac. Revisa la licencia al abrir y cada 6 horas, pero solo contacta Polar cuando pasaron 7 días desde la última verificación exitosa, si el reloj de tu Mac marca una hora anterior a esa verificación o cuando pulsas Verificar ahora, y Pro sigue 30 días sin conexión. Sin clave, nunca contacta Polar. Al pulsar el botón de compra se abre el checkout de Polar directamente en <code>buy.polar.sh</code>; <code>portavoz.app</code> no carga ningún script de checkout de terceros.</span>
         <span class="en">With a Pro license, Portavoz contacts only <code>api.polar.sh</code>, to activate, verify, or release the key. Activating sends the key, Polar's organization ID, and an anonymous label like "Portavoz Mac · 7A1C"; verifying or releasing sends the key, the organization ID, and the activation ID. It never sends meetings, audio, transcripts, your name, or your Mac's name. It looks at the license on launch and every 6 hours, but contacts Polar only once 7 days have passed since the last successful check, when your Mac's clock reads earlier than that check, or when you press Verify now, and Pro keeps working 30 days offline. Without a key, it never contacts Polar. Clicking the buy button opens Polar's checkout directly on <code>buy.polar.sh</code>; no third-party checkout script is loaded on <code>portavoz.app</code>.</span>
       </p>
+      <p class="privacy-body" id="updates-privacy">
+        <span class="es">Si te suscribes a los avisos de lanzamiento, este sitio envía tu correo, tu idioma y tu elección sobre nuevas apps a <code>updates.johnny4young.dev</code>, solo para escribirte cuando salga una versión de Portavoz y, si marcaste la casilla, cuando lance nuevas apps. Al pulsar Suscribirme se carga Cloudflare Turnstile para frenar el spam; antes no se carga.</span>
+        <span class="en">If you subscribe to release updates, this site sends your email, language, and new-apps choice to <code>updates.johnny4young.dev</code>, only to email you when a Portavoz version ships and, if you ticked the box, when new apps launch. Pressing Subscribe loads Cloudflare Turnstile to stop spam; it never loads before that.</span>
+      </p>
 
       <div class="closing-cta">
         <div class="closing-copy">
@@ -574,8 +578,8 @@
             </button>
           </div>
           <p class="updates-note" id="updatesDisclosure">
-            <span class="es">Tu correo llega a <code>updates.johnny4young.dev</code>. <a href="#privacy">Privacidad</a></span>
-            <span class="en">Your email goes to <code>updates.johnny4young.dev</code>. <a href="#privacy">Privacy</a></span>
+            <span class="es">Tu correo llega a <code>updates.johnny4young.dev</code>. <a href="#updates-privacy">Privacidad</a></span>
+            <span class="en">Your email goes to <code>updates.johnny4young.dev</code>. <a href="#updates-privacy">Privacy</a></span>
           </p>
           <label class="updates-check" for="updatesCrossPromo">
             <input type="checkbox" id="updatesCrossPromo" name="crossPromo">
@@ -834,7 +838,11 @@
           s.src = TURNSTILE_SRC;
           s.async = true;
           s.defer = true;
-          s.onload = function () { resolve(!!(win.turnstile && typeof win.turnstile.render === "function")); };
+          s.onload = function () {
+            var ready = !!(win.turnstile && typeof win.turnstile.render === "function");
+            if (!ready) turnstileScriptPromise = null;
+            resolve(ready);
+          };
           s.onerror = function () {
             turnstileScriptPromise = null;
             resolveTokenWaiters("");
@@ -866,6 +874,10 @@
               "error-callback": function () {
                 turnstileToken = "";
                 resolveTokenWaiters("");
+              },
+              "timeout-callback": function () {
+                turnstileToken = "";
+                resolveTokenWaiters("");
               }
             });
             return true;
@@ -887,7 +899,8 @@
               if (done) return;
               done = true;
               resolve(turnstileToken);
-            }, 6000);
+            // An interactive challenge can take a while; its callbacks end the wait first.
+            }, 120000);
             pendingTokenResolvers.push(function (token) {
               if (done) return;
               done = true;

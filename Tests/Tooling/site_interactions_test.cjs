@@ -47,17 +47,17 @@ function setup({readFails = false, writeFails = false, storageDenied = false, sa
     head: {appendChild: node => { appendedScripts.push(node); return node; }},
     createElement: tag => ({tagName: tag.toUpperCase()}),
     getElementById: key => ids[key], querySelectorAll: selector => selector === '.thumb' ? [thumb, thumb2] : [en]});
-  const timers = new Map(); let timerID = 0;
+  const timers = new Map(), delays = new Map(); let timerID = 0;
   const storage = {
     getItem: () => { if (readFails) throw Error('blocked read'); return saved; },
     setItem: () => { if (writeFails) throw Error('blocked write'); }};
   const context = {document, navigator: {clipboard}, fetch: fetchImpl || undefined,
-    setTimeout: callback => { timers.set(++timerID, callback); return timerID; },
+    setTimeout: (callback, delay) => { timers.set(++timerID, callback); delays.set(timerID, delay); return timerID; },
     clearTimeout: id => timers.delete(id)};
   // Some browsers throw SecurityError from the localStorage accessor itself.
   Object.defineProperty(context, 'localStorage', {get: () => { if (storageDenied) throw Error('SecurityError'); return storage; }});
   vm.runInNewContext(script, context);
-  return {root, en, hint, brew, lb, image, close, thumb, thumb2, document, timers, context,
+  return {root, en, hint, brew, lb, image, close, thumb, thumb2, document, timers, delays, context,
     updatesForm, updatesEmail, updatesCrossPromo, updatesSubmit, updatesTurnstile, updatesStatus, appendedScripts};
 }
 async function tests() {
@@ -149,7 +149,14 @@ async function tests() {
       const line = new RegExp(`<span class="${lang}">([\\s\\S]*?)</span>\\s*(?=<span|$)`).exec(disclosure[1].trim());
       assert.ok(line, lang);
       assert.match(line[1], /updates\.johnny4young\.dev/, lang);
-      assert.match(line[1], /href="#privacy"/, lang);
+      assert.match(line[1], /href="#updates-privacy"/, lang);
+    }
+    const section = /<section id="privacy">([\s\S]*?)<\/section>/.exec(html)[1];
+    const notice = /<p\b[^>]*id="updates-privacy"[^>]*>([\s\S]*?)<\/p>/.exec(section);
+    assert.ok(notice, 'the privacy section must describe the updates list');
+    for (const lang of ['es', 'en']) {
+      const text = new RegExp(`<span class="${lang}">([\\s\\S]*?)</span>`).exec(notice[1])[1];
+      for (const fact of [/updates\.johnny4young\.dev/, /Cloudflare Turnstile/]) assert.match(text, fact, lang);
     }
     assert.ok(html.indexOf('id="updatesDisclosure"') > html.indexOf('id="updatesEmail"'), 'disclosure sits under the field');
   });
@@ -228,6 +235,38 @@ async function tests() {
       assert.equal(s.updatesStatus.getAttribute('data-state'), 'error', String(code));
       assert.match(s.updatesStatus.innerHTML, expectedPattern, String(code));
     }
+  });
+  await test('updates submit waits for a slow Turnstile challenge instead of failing early', async () => {
+    const tokens = [];
+    const s = setup({turnstileSiteKey: 'k', fetchImpl: async (url, init) => { tokens.push(JSON.parse(init.body).turnstileToken); return {status: 200, ok: true}; }});
+    let widget;
+    s.context.turnstile = {render: (el, opts) => { widget = opts; return 'w'; }, reset() {}};
+    s.updatesEmail.value = 'reader@example.com';
+    const pending = s.updatesForm.events.submit({preventDefault() {}});
+    await new Promise(setImmediate);
+    const waits = [...s.delays].filter(([id]) => s.timers.has(id)).map(([, delay]) => delay);
+    assert.ok(waits.length > 0 && Math.min(...waits) >= 60000, `token wait too short: ${waits}`);
+    assert.equal(s.updatesStatus.getAttribute('data-state'), 'pending');
+    assert.equal(typeof widget['timeout-callback'], 'function');
+    widget.callback('tok-late');
+    await pending;
+    assert.deepEqual(tokens, ['tok-late']);
+    assert.equal(s.updatesStatus.getAttribute('data-state'), 'success');
+  });
+  await test('updates submit retries Turnstile when api.js loads without its API', async () => {
+    const s = setup({turnstileSiteKey: 'k', fetchImpl: async () => ({status: 200, ok: true})});
+    s.updatesEmail.value = 'reader@example.com';
+    let pending = s.updatesForm.events.submit({preventDefault() {}});
+    await new Promise(setImmediate);
+    s.appendedScripts[0].onload();
+    await pending;
+    assert.equal(s.updatesStatus.getAttribute('data-state'), 'error');
+    s.updatesEmail.value = 'reader@example.com';
+    pending = s.updatesForm.events.submit({preventDefault() {}});
+    await new Promise(setImmediate);
+    assert.equal(s.appendedScripts.length, 2, 'a failed load must not be cached');
+    s.appendedScripts[1].onload();
+    await pending;
   });
   completed = true;
   process.exitCode = failures.length ? 1 : 0;
