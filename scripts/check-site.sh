@@ -13,6 +13,7 @@ fail() {
 
 [ -f site/index.html ] || fail "site/index.html is missing"
 [ -f site/styles.css ] || fail "site/styles.css is missing"
+[ -f site/rss.xml ] || fail "site/rss.xml is missing"
 [ -f site/assets/portavoz-icon.svg ] || fail "site/assets/portavoz-icon.svg is missing"
 [ -f site/assets/og.png ] || fail "site/assets/og.png is missing (social/OG card)"
 for screenshot in today meeting-detail recording-live-translation insights; do
@@ -38,6 +39,46 @@ grep -q 'href="__POLAR_CHECKOUT_PRO__"' site/index.html \
 if grep -qE '@polar-sh/checkout|embed\.global\.js|data-polar-checkout' site/index.html; then
 	fail "site/index.html must link directly to Polar checkout (no embedded @polar-sh/checkout script)"
 fi
+grep -qE '<link rel="alternate" type="application/rss\+xml"[^>]*href="/rss\.xml"' site/index.html \
+	|| fail "site/index.html must advertise /rss.xml as an alternate RSS link"
+grep -q 'href="/rss.xml">RSS</a>' site/index.html \
+	|| fail "site/index.html must include an RSS link in the footer"
+grep -q 'id="updatesForm"' site/index.html \
+	|| fail "site/index.html must contain the release-updates form"
+grep -q 'data-turnstile-site-key="__TURNSTILE_SITE_KEY__"' site/index.html \
+	|| fail "site/index.html must carry the __TURNSTILE_SITE_KEY__ placeholder on the updates form"
+grep -q 'https://updates.johnny4young.dev/api/subscribe' site/index.html \
+	|| fail "site/index.html must point the updates form to updates.johnny4young.dev/api/subscribe"
+grep -q 'id="updatesStatus"[^>]*aria-live="polite"' site/index.html \
+	|| fail "site/index.html must expose an aria-live=\"polite\" updates status region"
+if grep -qE '<script[^>]+challenges\.cloudflare\.com/turnstile' site/index.html; then
+	fail "site/index.html must lazy-load Turnstile on interaction (no static script tag)"
+fi
+
+# RSS 2.0 feed must be well-formed XML with atom:link self and non-empty items.
+python3 - <<'PY' || fail "site/rss.xml failed RSS 2.0 validation"
+import sys
+import xml.etree.ElementTree as ET
+
+ATOM_NS = "{http://www.w3.org/2005/Atom}"
+tree = ET.parse("site/rss.xml")
+root = tree.getroot()
+if root.tag != "rss" or root.attrib.get("version") != "2.0":
+    sys.exit("expected <rss version=\"2.0\">")
+channel = root.find("channel")
+if channel is None:
+    sys.exit("missing <channel>")
+atom_link = channel.find(f"{ATOM_NS}link")
+if atom_link is None or atom_link.attrib.get("rel") != "self" or atom_link.attrib.get("href") != "https://portavoz.app/rss.xml":
+    sys.exit("missing valid atom:link rel=\"self\" href=\"https://portavoz.app/rss.xml\"")
+items = channel.findall("item")
+if not items:
+    sys.exit("RSS feed must contain at least one <item>")
+for item in items:
+    for field in ("title", "link", "guid", "pubDate", "description"):
+        if not (item.findtext(field) or "").strip():
+            sys.exit(f"RSS item missing <{field}>")
+PY
 
 # The site wears the design system's Night values; its :root must not drift.
 ds_dark="$(sed -n '/^\[data-theme="dark"\]/,/^}/p' docs/design/ds/tokens/colors.css)"
@@ -56,7 +97,8 @@ ds_amber="$(token_value "$(sed -n '/^:root {/,/^}/p' docs/design/ds/tokens/color
 	|| fail "site --amber ($site_amber) must equal the DS --you ($ds_amber)"
 
 # No insecure URLs (SVG/XML namespace identifiers are not fetches).
-if grep -RIn --exclude='*.svg' 'http://' site >/dev/null 2>&1; then
+if grep -RIn --exclude='*.svg' 'http://' site \
+	| grep -vE '^site/rss\.xml:[0-9]+:<rss version="2\.0" xmlns:atom="http://www\.w3\.org/2005/Atom">$' >/dev/null 2>&1; then
 	fail "site/ must not use insecure http:// URLs"
 fi
 

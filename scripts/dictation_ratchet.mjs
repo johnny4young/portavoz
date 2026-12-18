@@ -12,7 +12,7 @@ const rewrite = `run: fnm exec -- node scripts/dictation_ratchet.mjs --write, th
 // English and Spanish (dictado, dicta); "dictab" only occurs in (un)predictable.
 const mention = () => /dicta(?!b)/gi;
 // Append-only history would churn on every release; the ratchet's own files name the pattern.
-const excluded = new Set(['CHANGELOG.md', 'docs/DECISIONS.md', 'docs/release-announcements.md',
+const excluded = new Set(['CHANGELOG.md', 'site/rss.xml', 'docs/DECISIONS.md', 'docs/release-announcements.md',
   baselinePath, 'scripts/dictation_ratchet.mjs', 'scripts/dictation_ratchet.test.mjs']);
 const attributes = String.raw`(?:@\w+(?:\([^)]*\))?\s+)*`;
 const importOf = module => new RegExp(String.raw`(?:^|\n)\s*${attributes}import\s+(?:\w+\s+)?${module}\b`, 'g');

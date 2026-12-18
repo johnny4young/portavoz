@@ -8,6 +8,7 @@
   <meta name="description" content="Asistente de reuniones local-first para Mac: transcripción multilingüe, traducción en vivo, voces separadas, búsqueda privada y resúmenes on-device.">
   <link rel="icon" href="assets/portavoz-icon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://portavoz.app/">
+  <link rel="alternate" type="application/rss+xml" title="Portavoz Releases" href="/rss.xml">
   <meta property="og:title" content="Portavoz — Every voice has an owner, and you own them all">
   <meta property="og:description" content="Local-first meeting assistant for Mac. Multilingual live transcription, private search, clear playback, and on-device summaries.">
   <meta property="og:image" content="https://portavoz.app/assets/og.png">
@@ -527,6 +528,62 @@
       </div>
     </div>
   </section>
+
+  <section id="updates" class="updates-section">
+    <div class="section-wrap">
+      <div class="updates-card">
+        <h2 id="updatesHeading">
+          <span class="es">Avisos de lanzamiento</span>
+          <span class="en">Release updates</span>
+        </h2>
+        <form
+          id="updatesForm"
+          class="updates-form"
+          action="https://updates.johnny4young.dev/api/subscribe"
+          method="POST"
+          novalidate
+          data-turnstile-site-key="__TURNSTILE_SITE_KEY__"
+          aria-labelledby="updatesHeading"
+        >
+          <div class="updates-row">
+            <div class="updates-field">
+              <label for="updatesEmail">
+                <span class="es">Correo</span>
+                <span class="en">Email</span>
+              </label>
+              <input
+                id="updatesEmail"
+                name="email"
+                type="email"
+                required
+                autocomplete="email"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                enterkeyhint="done"
+                placeholder="tu@correo.com"
+                data-placeholder-es="tu@correo.com"
+                data-placeholder-en="you@example.com"
+              >
+            </div>
+            <button type="submit" id="updatesSubmit" class="updates-submit">
+              <span class="es">Suscribirme</span>
+              <span class="en">Subscribe</span>
+            </button>
+          </div>
+          <label class="updates-check" for="updatesCrossPromo">
+            <input type="checkbox" id="updatesCrossPromo" name="crossPromo">
+            <span>
+              <span class="es">También avísame cuando lance nuevas apps</span>
+              <span class="en">Also notify me when new apps launch</span>
+            </span>
+          </label>
+          <div class="updates-turnstile" id="updatesTurnstile" hidden></div>
+          <p class="updates-status" id="updatesStatus" role="status" aria-live="polite" hidden></p>
+        </form>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer>
@@ -540,6 +597,7 @@
     <a href="https://github.com/johnny4young/portavoz/releases" target="_blank" rel="noopener"><span class="es">Descargas</span><span class="en">Releases</span></a>
     <a href="https://github.com/johnny4young/homebrew-tap" target="_blank" rel="noopener">Homebrew tap</a>
     <a href="https://github.com/johnny4young/portavoz/blob/main/LICENSE" target="_blank" rel="noopener">FSL-1.1-MIT</a>
+    <a href="/rss.xml">RSS</a>
   </nav>
 </footer>
 
@@ -557,6 +615,12 @@
     var cStage = document.getElementById("constellationStage");
     var lb = document.getElementById("lightbox");
     var lbImg = document.getElementById("lbImg");
+    var updatesForm = document.getElementById("updatesForm");
+    var updatesEmail = document.getElementById("updatesEmail");
+    var updatesCrossPromo = document.getElementById("updatesCrossPromo");
+    var updatesSubmit = document.getElementById("updatesSubmit");
+    var updatesTurnstile = document.getElementById("updatesTurnstile");
+    var updatesStatus = document.getElementById("updatesStatus");
 
     function syncLangUI(lang) {
       var isEn = lang === "en";
@@ -596,6 +660,10 @@
         cToggle.setAttribute("aria-label", isEn
           ? (paused ? "Play animation" : "Pause animation")
           : (paused ? "Reanudar animación" : "Pausar animación"));
+      }
+      if (updatesEmail && updatesEmail.getAttribute && updatesEmail.setAttribute) {
+        var localizedPlaceholder = updatesEmail.getAttribute(isEn ? "data-placeholder-en" : "data-placeholder-es");
+        if (localizedPlaceholder) updatesEmail.setAttribute("placeholder", localizedPlaceholder);
       }
     }
 
@@ -714,6 +782,241 @@
       if (lbLauncher) lbLauncher.focus();
       lbLauncher = null;
     });
+
+    // Release-updates signup with privacy-first lazy Turnstile (zero third-party scripts on initial load).
+    if (updatesForm && updatesEmail && updatesSubmit && updatesStatus) {
+      var win = typeof window !== "undefined" ? window : globalThis;
+      var TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      var SUBSCRIBE_URL = "https://updates.johnny4young.dev/api/subscribe";
+      var rawKey = String(updatesForm.getAttribute("data-turnstile-site-key") || "").trim();
+      var siteKey = rawKey && rawKey !== "__TURNSTILE_SITE_KEY__" ? rawKey : "";
+      var turnstileWidgetId = null;
+      var turnstileToken = "";
+      var turnstileScriptPromise = null;
+      var pendingTokenResolvers = [];
+      var submitting = false;
+
+      function setUpdatesStatus(state, esHtml, enHtml) {
+        updatesStatus.innerHTML = '<span class="es">' + esHtml + '</span><span class="en">' + enHtml + '</span>';
+        updatesStatus.setAttribute("data-state", state);
+        updatesStatus.hidden = false;
+      }
+
+      function clearEmailError() {
+        if (updatesEmail.getAttribute("aria-invalid") === "true") {
+          updatesEmail.setAttribute("aria-invalid", "false");
+          if (typeof updatesEmail.removeAttribute === "function") {
+            updatesEmail.removeAttribute("aria-describedby");
+          }
+        }
+      }
+
+      function resolveTokenWaiters(token) {
+        var waiters = pendingTokenResolvers.splice(0, pendingTokenResolvers.length);
+        waiters.forEach(function (fn) { fn(token); });
+      }
+
+      function loadTurnstileScript() {
+        if (!siteKey) return Promise.resolve(false);
+        if (win.turnstile && typeof win.turnstile.render === "function") return Promise.resolve(true);
+        if (turnstileScriptPromise) return turnstileScriptPromise;
+        if (!document.createElement || !document.head || typeof document.head.appendChild !== "function") {
+          return Promise.resolve(false);
+        }
+        turnstileScriptPromise = new Promise(function (resolve) {
+          var s = document.createElement("script");
+          s.src = TURNSTILE_SRC;
+          s.async = true;
+          s.defer = true;
+          s.onload = function () { resolve(!!(win.turnstile && typeof win.turnstile.render === "function")); };
+          s.onerror = function () {
+            turnstileScriptPromise = null;
+            resolveTokenWaiters("");
+            resolve(false);
+          };
+          document.head.appendChild(s);
+        });
+        return turnstileScriptPromise;
+      }
+
+      function mountTurnstile() {
+        if (!siteKey || !updatesTurnstile) return Promise.resolve(false);
+        return loadTurnstileScript().then(function (ok) {
+          if (!ok || !win.turnstile || typeof win.turnstile.render !== "function") return false;
+          if (turnstileWidgetId !== null) return true;
+          updatesTurnstile.hidden = false;
+          try {
+            turnstileWidgetId = win.turnstile.render(updatesTurnstile, {
+              sitekey: siteKey,
+              theme: "dark",
+              language: root.getAttribute("data-lang") || "es",
+              callback: function (token) {
+                turnstileToken = token || "";
+                resolveTokenWaiters(turnstileToken);
+              },
+              "expired-callback": function () {
+                turnstileToken = "";
+              },
+              "error-callback": function () {
+                turnstileToken = "";
+                resolveTokenWaiters("");
+              }
+            });
+            return true;
+          } catch (e) {
+            turnstileWidgetId = null;
+            return false;
+          }
+        });
+      }
+
+      function ensureTurnstileToken() {
+        if (turnstileToken) return Promise.resolve(turnstileToken);
+        return mountTurnstile().then(function (mounted) {
+          if (!mounted) return "";
+          if (turnstileToken) return turnstileToken;
+          return new Promise(function (resolve) {
+            var done = false;
+            var timer = setTimeout(function () {
+              if (done) return;
+              done = true;
+              resolve(turnstileToken);
+            }, 6000);
+            pendingTokenResolvers.push(function (token) {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              resolve(token);
+            });
+          });
+        });
+      }
+
+      function resetTurnstile() {
+        turnstileToken = "";
+        if (win.turnstile && typeof win.turnstile.reset === "function" && turnstileWidgetId !== null) {
+          try { win.turnstile.reset(turnstileWidgetId); } catch (e) {}
+        }
+      }
+
+      function isValidEmail(value) {
+        if (typeof updatesEmail.checkValidity === "function") {
+          return updatesEmail.checkValidity();
+        }
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+      }
+
+      function onFirstInteract() {
+        if (!siteKey) return;
+        mountTurnstile();
+      }
+      updatesForm.addEventListener("focusin", onFirstInteract);
+      updatesForm.addEventListener("pointerdown", onFirstInteract);
+      updatesEmail.addEventListener("input", clearEmailError);
+
+      updatesForm.addEventListener("submit", async function (e) {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (submitting) return;
+
+        var email = String(updatesEmail.value || "").trim();
+        updatesEmail.value = email;
+        if (!email || !isValidEmail(email)) {
+          updatesEmail.setAttribute("aria-invalid", "true");
+          updatesEmail.setAttribute("aria-describedby", "updatesStatus");
+          setUpdatesStatus(
+            "error",
+            "Escribe un correo válido, por ejemplo tu@correo.com.",
+            "Enter a valid email address, such as you@example.com."
+          );
+          if (typeof updatesEmail.focus === "function") updatesEmail.focus();
+          return;
+        }
+        clearEmailError();
+
+        if (!siteKey) {
+          setUpdatesStatus(
+            "info",
+            'Las suscripciones por correo todavía no están activas aquí. Mientras tanto, sigue los lanzamientos por <a href="/rss.xml">RSS</a>.',
+            'Email updates aren\u2019t active here yet. In the meantime, follow releases via <a href="/rss.xml">RSS</a>.'
+          );
+          return;
+        }
+
+        submitting = true;
+        updatesSubmit.disabled = true;
+        updatesSubmit.setAttribute("aria-busy", "true");
+        setUpdatesStatus("pending", "Enviando…", "Subscribing…");
+
+        try {
+          var token = await ensureTurnstileToken();
+          if (!token) {
+            setUpdatesStatus(
+              "error",
+              'Completa la verificación antispam e inténtalo de nuevo, o sigue los lanzamientos por <a href="/rss.xml">RSS</a>.',
+              'Complete the spam check and try again, or follow releases via <a href="/rss.xml">RSS</a>.'
+            );
+            return;
+          }
+
+          var fetchFn = typeof win.fetch === "function" ? win.fetch : (typeof fetch === "function" ? fetch : null);
+          if (!fetchFn) throw new Error("fetch unavailable");
+
+          var res = await fetchFn(SUBSCRIBE_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({
+              email: email,
+              product: "portavoz",
+              lang: root.getAttribute("data-lang") || "es",
+              crossPromo: !!(updatesCrossPromo && updatesCrossPromo.checked),
+              source: "site",
+              turnstileToken: token
+            })
+          });
+
+          resetTurnstile();
+
+          if (res && (res.status === 200 || res.ok)) {
+            updatesEmail.value = "";
+            if (updatesCrossPromo) updatesCrossPromo.checked = false;
+            setUpdatesStatus(
+              "success",
+              "Listo. Revisa tu correo para confirmar la suscripción.",
+              "Done. Check your inbox to confirm your subscription."
+            );
+          } else if (res && res.status === 429) {
+            setUpdatesStatus(
+              "error",
+              "Demasiados intentos en poco tiempo. Espera unos minutos e inténtalo de nuevo.",
+              "Too many attempts. Wait a few minutes and try again."
+            );
+          } else if (res && res.status === 400) {
+            setUpdatesStatus(
+              "error",
+              "No pudimos validar tu correo o la verificación. Revísalo e inténtalo de nuevo.",
+              "We couldn\u2019t validate your email or check. Review it and try again."
+            );
+          } else {
+            setUpdatesStatus(
+              "error",
+              'El servicio de avisos no está disponible ahora mismo. Inténtalo más tarde o usa <a href="/rss.xml">RSS</a>.',
+              'The updates service is unavailable right now. Try again later or use <a href="/rss.xml">RSS</a>.'
+            );
+          }
+        } catch (err) {
+          resetTurnstile();
+          setUpdatesStatus(
+            "error",
+            "Error de conexión. Revisa tu red e inténtalo de nuevo.",
+            "Network error. Check your connection and try again."
+          );
+        } finally {
+          submitting = false;
+          updatesSubmit.disabled = false;
+          updatesSubmit.setAttribute("aria-busy", "false");
+        }
+      });
+    }
   })();
 </script>
 </body>

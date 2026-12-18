@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Portavoz Releases</title>
+    <link>https://portavoz.app/</link>
+    <description>Release notes for Portavoz, the local-first meeting assistant for Mac.</description>
+    <language>en</language>
+    <lastBuildDate>Thu, 17 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <atom:link href="https://portavoz.app/rss.xml" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>Portavoz 2.5.0 — Local-first Pro, encrypted sync, and privacy controls.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v2.5.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v2.5.0</guid>
+      <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Local-first Pro, encrypted sync, and privacy controls.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;⭐ Portavoz Pro &amp;amp; 5-meeting Pro taste&lt;/strong&gt; — try Live Apuntador, live ES↔EN translation, Ask across your whole library &amp;amp; Memory Graph, custom Recipes, the MCP live window, vault sync, and iCloud sync on 5 meetings or days with no credit card, or unlock Pro with a one-time license key in Settings › Pro; early users keep Pro free until March 15, 2027, while core recording, transcription, playback, single-meeting Ask, exports, GitHub, Linear, and Shortcuts stay free forever.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🔐 Encrypted iCloud sync &amp;amp; Spotlight privacy&lt;/strong&gt; — meetings synced to iCloud are encrypted on your Mac before upload (with per-meeting keys in CloudKit encrypted fields for large meetings), Spotlight and Siri let you choose titles only, summaries, or full transcripts (excluding sensitive meetings even during import), and remembered voices ask for consent and retention.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;⏱️ Live call timeline, closed-loop issues &amp;amp; MCP live window&lt;/strong&gt; — copy a chronological call timeline with wall-clock timestamps and markers in one click, check remote GitHub and Linear issue status on demand from Radar with one-click Mark done and Pre-Meeting Brief follow-ups, and optionally let local MCP clients read a bounded live window of your active call.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🛡️ Resilient recording, disk-full protection &amp;amp; database safety&lt;/strong&gt; — Portavoz checks free disk space before and during capture with clear floating HUD alerts, preserves live captions and notes if post-stop transcription fails, picks up calls joined after Record (including Bluetooth and Safari), backs up your library before schema upgrades, and shares long meetings with audio via streaming &lt;code&gt;.portavoz&lt;/code&gt; archives.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🤖 Reasoning-ready BYOK &amp;amp; script-safe CLI&lt;/strong&gt; — OpenAI-compatible providers discover &lt;code&gt;/models&lt;/code&gt; in Settings, adapt automatically to reasoning models, and keep API keys bound to their host; &lt;code&gt;portavoz-cli&lt;/code&gt; adds standard non-zero exit codes, stderr errors, live app sync on saved summaries, and safer Shortcuts recording handoffs.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;⚖️ Fair Source license &amp;amp; polish everywhere&lt;/strong&gt; — Portavoz 2.5.0+ ships under FSL-1.1-MIT (converting to MIT after two years; versions through 2.4.0 stay MIT), keeps speaker names and fixes across Re-transcribe with steady transcript scroll, tightens microphone and paywall checks, and completes Spanish localization.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 2.4.0 — Names first, models that fit your Mac.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v2.4.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v2.4.0</guid>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Names first, models that fit your Mac.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;🏷️ Names before the summary&lt;/strong&gt; — a remembered voice or a 1:1 calendar invite names the speaker before the summary is written, so it says &quot;Ana&quot; instead of &quot;S1&quot;, with one-click Undo; names it isn&apos;t sure about wait as ready-made suggestions in the meeting and in Today, where you can name S1 right beside its to-do, and Suggest names runs on the engine you chose.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🧠 Built-in models that fit your Mac&lt;/strong&gt; — pick one of four verified local models by memory, from Compact · Qwen3.5 4B to Maximum · Qwen3.5 35B, pause or resume its download, and keep summarizing with the model you have until the new one is verified.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;✅ Summaries you can trust&lt;/strong&gt; — Decisions lists only what the meeting agreed on, local models report running out of room instead of dropping sections or to-dos, and your vocabulary fixes misheard names in the summary.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📝 Learned spellings&lt;/strong&gt; — fix a misheard word once and tick &lt;strong&gt;Remember for future meetings&lt;/strong&gt;; Portavoz corrects it in later transcripts, including the recording you just stopped.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🗣️ One person, one voice&lt;/strong&gt; — voices are numbered in the order they speak, and a voice split in two offers a one-tap merge.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📅 The right meeting and the right apps&lt;/strong&gt; — back-to-back calls pick up the meeting you are joining, declined meetings are never suggested, more call apps are recognized while chat apps stay out unless you are in a call, and the mini panel drags anywhere.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 2.3.0 — Sharper briefs, live signals, your tools.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v2.3.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v2.3.0</guid>
+      <pubDate>Mon, 30 Nov 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Sharper briefs, live signals, your tools.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;📋 Executive Brief, due dates &amp;amp; new templates&lt;/strong&gt; — summaries open on a scannable Executive Brief (overview, decisions, and to-dos with owner and due-date chips), add built-in &lt;strong&gt;Design / ADR&lt;/strong&gt;, &lt;strong&gt;Client / Sales&lt;/strong&gt;, and &lt;strong&gt;Weekly Sync&lt;/strong&gt; templates with automatic pre-detection, cite sources across blockers and open questions, and copy cleanly for Slack, Notion, and Email.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🌐 Bilingual citations &amp;amp; stronger long-meeting summaries&lt;/strong&gt; — cross-language summaries keep verified clickable &lt;code&gt;[E#]&lt;/code&gt; sources naming who spoke beside the timestamp, Apple Intelligence extracts structured decisions, commitments, blockers, and &lt;code&gt;[E#]&lt;/code&gt; tags per chunk before reducing, embedded MLX gains hierarchical chunking for &amp;gt;60 min calls and automatic JSON repair, and local note budgets expand to 1,600 characters while prioritizing marked notes.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;✨ Proactive live Apuntador &amp;amp; calm signals&lt;/strong&gt; — recording uses a slim editorial header, promotes the live summary to its own &lt;strong&gt;Summary&lt;/strong&gt; tab, adds one-click &lt;strong&gt;Decision / Action / Question&lt;/strong&gt; note markers (&lt;code&gt;⌃⇧D/A/Q&lt;/code&gt;), surfaces a calm single-slot signal strip for commitments, decisions, language switches, talk balance, and calendar wrap-ups, supports one-click Apuntador activation with past-meeting memory and local Ollama/MLX answers, brings live translation and cards into the floating HUD and menu bar, and links passive call nudges to active calendar events with a &lt;strong&gt;Mini-panel&lt;/strong&gt; start option.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📌 Linear issues &amp;amp; automatic Markdown vault sync&lt;/strong&gt; — create cited Linear issues right beside GitHub issues from Meeting Detail action items with review-first confirmation and Keychain API key management, or enable opt-in automatic Markdown vault sync (Obsidian / Logseq) in Settings › Your data without ever overwriting your own notes outside Portavoz&apos;s managed block.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;⚡ Faster &amp;amp; smoother&lt;/strong&gt; — diagnostics exports, sync cleanup, CLI linking, and audio checks stay off the main thread, and the landing page ships faster WebP captures.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 2.2.0 — Who said it, everywhere.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v2.2.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v2.2.0</guid>
+      <pubDate>Sun, 29 Nov 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Who said it, everywhere.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;🗒️ Notes in the margin&lt;/strong&gt; — each decision and commitment sits beside the transcript line that produced it, with who asked, who owns it and when it&apos;s due; the margin splits into Marginalia, Apuntador and People, and your edits to the transcript reach the Voices table, strips, brief and Ask.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🎙️ Recording as a live stage&lt;/strong&gt; — a big clock, who is speaking now, a strip of who spoke when up to a red &quot;now&quot; edge, Apuntador beside the voices, and a footer naming your microphone, call-safe capture and language; the menu bar shows the live meeting too.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📞 One-click &quot;Record call?&quot;&lt;/strong&gt; — Portavoz notices a call starting in Zoom, Teams, Slack, Discord, Webex, FaceTime or a browser, even without a calendar event, and offers a calm banner to start recording.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🗣️ Ask answers with who said it&lt;/strong&gt; — an answer reads like a page, with who said each quote, when, and a Play moment button, plus follow-up questions ready above the composer.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📅 Radar by due date&lt;/strong&gt; — To review opens on columns from Overdue through next week, and each suggestion says who said it and who owns it, ready to confirm without leaving Radar.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;⌨️ Back, forward and the keyboard everywhere&lt;/strong&gt; — ⌘[ and ⌘] step between Today, Ask, Insights, Radar and your meetings, arrow keys walk tab rows, and every icon-only control speaks to VoiceOver.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;⚡ Faster, lighter, safer&lt;/strong&gt; — instant launch and faster search in big libraries, less memory on long meetings, recording that recovers instead of stalling, owner-only files and HTTPS for external models.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 2.1.0 — Voices first, on paper.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v2.1.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v2.1.0</guid>
+      <pubDate>Sun, 22 Nov 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Voices first, on paper.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;🖋️ Ink on paper&lt;/strong&gt; — warm paper and ink in light and dark, a soft serif for titles, and a new three-strand icon: colour now means something, with amber for you, a hue per voice, red only for the live moment and green for what Portavoz wrote.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;⏳ Count down to your next call&lt;/strong&gt; — Today opens on your next meeting with who&apos;s invited, what each person said last time, Record (⌘R) and Open brief, then who spoke today on an hour axis and the to-dos that say who asked for them.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;⏱️ See who spoke when&lt;/strong&gt; — every meeting carries a flat voice strip, and each meeting page gets a Voices table with share, talk time, turns and Only; big meetings keep you and five voices in colour.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📜 One page per meeting&lt;/strong&gt; — date, serif title and summary as a lede, a transcript in chapters with who spoke in the margin, and a player docked along the bottom, all in one scroll that fits any window.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🧭 Back, forward and where you came from&lt;/strong&gt; — the meeting title bar shows &quot;Today › Meeting name&quot; with back and forward (⌘[ and ⌘]), and reopening a meeting resumes where you stopped listening.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🧘 Easier to read, calmer to watch&lt;/strong&gt; — secondary text in a darker ink, time codes in one mono face, and Reduce Motion respected across recording, onboarding, captions and Ask.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 2.0.0 — All about your meetings.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v2.0.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v2.0.0</guid>
+      <pubDate>Sun, 15 Nov 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;All about your meetings.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;🎙️ Dictation moved to Secreteo&lt;/strong&gt; — global dictation is now its own app; your old dictation history stays on this Mac until its retention period ends, or until you delete it in Settings › Your data.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🪶 Recording takes less of your Mac&lt;/strong&gt; — the recording window no longer redoes its layout many times a second for the mic meter, the clock and each new caption.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 1.5.1 — Lighter on your Mac.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v1.5.1</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v1.5.1</guid>
+      <pubDate>Thu, 12 Nov 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Lighter on your Mac.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;🔒 Keep speech models ready&lt;/strong&gt; — shared Parakeet models stay on disk while a meeting, dictation or command-line transcription still uses them.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🪶 Lighter model checks&lt;/strong&gt; — verifying a downloaded model no longer loads the whole file into memory.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🪶 Refine stays light on long recordings&lt;/strong&gt; — checking a long audio file before Refine no longer holds the whole file in memory.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📦 A lighter download&lt;/strong&gt; — Portavoz now ships without its debug symbols, so downloads and updates are smaller.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 1.5.0 — Download a model once.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v1.5.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v1.5.0</guid>
+      <pubDate>Thu, 05 Nov 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Download a model once.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;📦 Download a model once&lt;/strong&gt; — models now live in one folder every build and app on your Mac can share, and yours move there without downloading again.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🧩 See who shares your models&lt;/strong&gt; — Settings lists the models on this Mac, how much room each takes and which other apps use them.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 1.4.0 — One dictation app at a time.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v1.4.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v1.4.0</guid>
+      <pubDate>Thu, 05 Nov 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;One dictation app at a time.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;🤝 One dictation app at a time&lt;/strong&gt; — if another app handles dictation on your Mac, Portavoz says so in Settings and the menu bar, never pastes twice, and lets you switch back with one click.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📝 What changed, before you update&lt;/strong&gt; — the update window now shows the notes for the new version.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;💬 Short answers stay in&lt;/strong&gt; — a quiet “Sí”, “OK” or “De acuerdo” into your microphone stays in the transcript instead of being dropped as noise.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🧠 Thinking models answer cleanly&lt;/strong&gt; — Ollama and cloud models that reason before answering no longer break your summary or leak their reasoning, and say so plainly when they run out of room.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🔒 Recording notifications stay with their call&lt;/strong&gt; — a withdrawn call-ended question stays dismissed, and an old notification cannot stop a newer recording.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🍺 Clean Homebrew installs&lt;/strong&gt; — installing or upgrading Portavoz with Homebrew no longer prints a deprecation warning.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 1.3.0 — Dictation that writes it the way you mean it.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v1.3.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v1.3.0</guid>
+      <pubDate>Sat, 31 Oct 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Dictation that writes it the way you mean it.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;✨ Polish and recipes&lt;/strong&gt; — a Polish text mode fixes grammar, punctuation and false starts with your summary engine on this Mac, and recipes shape it: Formal, Friendly, Bullet list, Concise or your own.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🪄 Rewrite anything you select&lt;/strong&gt; — select text in any app, pick Polish or a recipe from the menu bar or with ⌃⌥⌘R, or just say how, then check the preview and press Return.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;✏️ Fix it by voice, once&lt;/strong&gt; — start a dictation with “change Friday to Monday” to correct only what Portavoz just pasted, and press Always write so it spells that word your way from then on.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🎯 Parakeet Ultra by default&lt;/strong&gt; — dictation switches to the more accurate model as soon as you download it from Settings or onboarding; nothing downloads on its own.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🌐 English ↔ Spanish, on your Mac&lt;/strong&gt; — translate a dictation as it pastes, read a meeting&apos;s transcript in the other language, and export it translated.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🗂️ Your dictations, if you want them&lt;/strong&gt; — an opt-in private history you can search, ask about in either language, add to a meeting&apos;s notes, share with local agents, count in statistics and drive from Shortcuts.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🎙️ Meetings that know who spoke&lt;/strong&gt; — a remembered voice that clearly matches names the speaker (one Undo clears it), lookalike voices stay quiet, and summaries come Concise, Standard or Detailed with renames applied right away.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🔈 Cleaner meetings&lt;/strong&gt; — speaker echo stays out of your microphone, Refine skips silence and stops inventing words, a quiet call asks whether it ended, transcripts keep their question marks, and the player skips dead air, jumps where you click and can cut a silent tail.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📥 Also&lt;/strong&gt; — the command-line tool and MCP server ship inside the app, capitals that fit the sentence, and Spanish all the way.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;1.3.0 requires macOS 26 Tahoe. Macs on macOS 15 Sequoia or earlier keep 1.2.0.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 1.2.0 — Dictation that keeps up with you.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v1.2.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v1.2.0</guid>
+      <pubDate>Tue, 20 Oct 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Dictation that keeps up with you.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;🎯 Parakeet Ultra for dictation&lt;/strong&gt; — an optional, more accurate dictation model (a 613 MB download you can cancel) with a third fewer word errors and much better mixed English and Spanish; meetings keep using Parakeet.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🎙️ It hears your first word&lt;/strong&gt; — the microphone opens the moment you press the shortcut, even while the model loads, and an hourglass tells you to keep talking; optionally load the model at launch and add start/stop sounds.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🌐 Hold Fn to dictate&lt;/strong&gt; — hold Fn, Right Option or Right Command while you speak and let go to paste; shortcuts with those keys keep working, and Fn never ends a dictation you started another way.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;⏸️ It stops when you do, and never pastes silence&lt;/strong&gt; — turn on &quot;Stop after a pause&quot; to finish hands-free, while a tiny on-device voice detector keeps silence and background noise out of your text.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;↩️ Paste last&lt;/strong&gt; — dictated into the wrong place, or the text couldn&apos;t be sent? Paste it again within 15 minutes from the menu bar or ⌃⌥⌘V; it lives only in memory and is forgotten when your Mac sleeps or locks.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📍 A dictation strip that stays out of the way&lt;/strong&gt; — it opens under your text cursor, drags anywhere, can shrink to a floating sound wave and timer, and &quot;not verified&quot; notices close by themselves.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📥 Also&lt;/strong&gt; — an audio import queue for several files at once, &quot;new line&quot; and &quot;new paragraph&quot; by voice, credits for every on-device model, and clearer recovery when a download needs more disk space.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;1.2.0 is qualified on macOS 26 Tahoe. Portavoz 1.1.0 is the last release officially supported on macOS 15 Sequoia.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 1.1.0 — Less noise, one place for everything.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v1.1.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v1.1.0</guid>
+      <pubDate>Thu, 17 Sep 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Less noise, one place for everything.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;🗨️ One Apuntador, always visible&lt;/strong&gt; — a chip beside the assist tabs says Listening, Questions only, Off or Unavailable with the one action that changes it; Settings shows the same status, and setup introduces Apuntador, Radar and Automations in one step.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;📣 One line of status while you record&lt;/strong&gt; — the recording bar keeps Translate, Apuntador and Catch me up in view, tucks the rest into a More menu, and replaces a stack of banners with the one notice that matters now.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🗂️ The meeting page fits your screen&lt;/strong&gt; — summary, commitments and notes take only the space they need so the transcript gets the rest; People, Apuntador and Chapters share one side column with a lens picker; privacy and action history sit in a small chip under the title.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🌅 Today leads with your next meeting&lt;/strong&gt; — the next call is the hero with its countdown, brief and record button; Ask is a field with three ready questions; Ask, Radar and the library lost their clutter.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;⚙️ Settings, seven panes and a window you can resize&lt;/strong&gt; — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;🎯 Plainer words, one icon per idea, warnings unlike errors&lt;/strong&gt; — &quot;sources&quot; instead of &quot;evidence&quot;, &quot;activity&quot; instead of &quot;receipts&quot;, one privacy line instead of five, a single icon for each concept, and an orange circle for &quot;keep an eye on it&quot; versus a red triangle for &quot;stopped&quot;.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 1.0.1 — Recording starts on every Mac.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v1.0.1</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v1.0.1</guid>
+      <pubDate>Tue, 15 Sep 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Recording starts on every Mac.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;🎙️ Recording starts on every Mac&lt;/strong&gt; — a fresh install no longer quits when you press record: the app now reads its bundled Apuntador question model from inside the app, instead of depending on the machine that built the release.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 1.0.0 — Today&apos;s agenda, yesterday&apos;s answers.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v1.0.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v1.0.0</guid>
+      <pubDate>Fri, 11 Sep 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Today&apos;s agenda, yesterday&apos;s answers.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Your day starts on Today&lt;/strong&gt; — the agenda with a countdown, a brief and an event-linked recording per meeting, the open to-dos, the meetings to resume, and one-click questions for Ask.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Ask answers with evidence, from the sources you choose&lt;/strong&gt; — exact search first, local semantic recall when you enable it, the public page you point at, the local engine you pick, and answers that stream while they are written and stop at their deadline.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Commitment Radar and confirmed decisions&lt;/strong&gt; — promises stay in view, know when they are yours, wait for your confirmation, can become reminders, and file by topic in a meeting memory graph that rebuilds in seconds.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Portavoz proposes, you confirm&lt;/strong&gt; — Skills turn action items into GitHub or Linear issues, email recaps, secret Gists and reminders only after your review; every run leaves a receipt that reopens its source, and approvals really expire.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Apuntador while the room waits&lt;/strong&gt; — live answers, catch-up, suggested questions, objectives, interview help grounded in your own notes, and proactive help that is never autopilot, on every supported Mac.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Fix the transcript, keep the source&lt;/strong&gt; — split, merge and correct lines; search, Spotlight, semantic recall, summaries and Apuntador all learn the fix without touching the recording.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Recordings that survive the real world&lt;/strong&gt; — a mic or headphone switch, a busy disk, a transcription hiccup at Stop, a crash mid-processing, a broken library or a damaged audio file no longer cost you the meeting.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Native Mac workflows&lt;/strong&gt; — Siri and Shortcuts start and stop recordings and open exact work, Spotlight indexes your private work, your next meeting comes with a brief, and reminders heal themselves.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Lighter on long meetings&lt;/strong&gt; — AI tasks yield to live recording, semantic backfill and backups step aside, and captions, waveforms and meters stay smooth for hours.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Bilingual and accessible throughout&lt;/strong&gt; — Spanish everywhere in Meeting Detail, and individually addressable accessibility controls across the live panel, Companion cards, Skills and notes.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+    <item>
+      <title>Portavoz 0.7.0 — Live help, safer recordings.</title>
+      <link>https://github.com/johnny4young/portavoz/releases/tag/v0.7.0</link>
+      <guid isPermaLink="true">https://github.com/johnny4young/portavoz/releases/tag/v0.7.0</guid>
+      <pubDate>Tue, 28 Jul 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;&lt;strong&gt;Live help, safer recordings.&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Recording that protects the call and the result&lt;/strong&gt; — call-safe capture avoids taking over voice processing, Stop preserves the strongest valid audio and transcript state, and recovery explains exactly what is safe.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Multilingual captions that remain the source of truth&lt;/strong&gt; — every actor keeps the language they spoke, live translation renders separately, and Refine becomes a reviewable draft instead of silently replacing the meeting.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Apuntador while the room is waiting&lt;/strong&gt; — live answers, catch-up, suggested questions, objectives, and talk balance help during the meeting without uploading it by default.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Private recall that reaches the right second&lt;/strong&gt; — accent-insensitive bilingual search, optional local semantic matches, Ask, Spotlight, MCP, and citations all converge on the same durable meeting evidence.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;A clearer review loop&lt;/strong&gt; — reversible clear playback, dismissible suggestions, enhanced notes, recaps, subtitles, chapters, privacy receipts, and actionable processing recovery make finished meetings easier to trust and use.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Native Mac workflows&lt;/strong&gt; — Shortcuts, Spotlight, Siri, the menu bar, global dictation, mouse push-to-talk, calendar briefs, and meeting-end automations bring Portavoz into the rest of macOS.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Measured local performance&lt;/strong&gt; — scoped reads, bounded observation, background model preparation, and release benchmarks keep large libraries and active recordings responsive.&lt;/li&gt;
+&lt;/ul&gt;</description>
+    </item>
+  </channel>
+</rss>
