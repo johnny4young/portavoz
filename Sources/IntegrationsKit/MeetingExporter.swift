@@ -106,12 +106,13 @@ public enum MeetingExporter {
     static func demoteHeadings(in markdown: String) -> String {
         let lines = MarkdownDocument.normalizedLines(markdown)
         var activeFence: MarkdownDocument.CodeFence?
-        return lines.map { line in
+        return lines.indices.map { index in
+            let line = lines[index]
             if let fence = activeFence {
                 if fence.isClosed(by: line) { activeFence = nil }
                 return line
             }
-            if let opening = MarkdownDocument.parseFenceOpening(line) {
+            if let opening = MarkdownDocument.closedFenceOpening(in: lines, at: index) {
                 activeFence = opening
                 return line
             }
@@ -200,7 +201,7 @@ public enum MeetingExporter {
                 index += 1
                 continue
             }
-            if let opening = MarkdownDocument.parseFenceOpening(line) {
+            if let opening = MarkdownDocument.closedFenceOpening(in: lines, at: index) {
                 activeFence = opening
                 out.append(line)
                 index += 1
@@ -236,15 +237,18 @@ public enum MeetingExporter {
 
         while index < lines.count {
             let line = lines[index]
+            // Mail shows fence markers literally, so only the code lines are kept.
             if let fence = activeFence {
-                if fence.isClosed(by: line) { activeFence = nil }
-                out.append(line)
+                if fence.isClosed(by: line) {
+                    activeFence = nil
+                } else {
+                    out.append(line)
+                }
                 index += 1
                 continue
             }
-            if let opening = MarkdownDocument.parseFenceOpening(line) {
+            if let opening = MarkdownDocument.closedFenceOpening(in: lines, at: index) {
                 activeFence = opening
-                out.append(line)
                 index += 1
                 continue
             }
@@ -289,15 +293,17 @@ public enum MeetingExporter {
 
         while index < lines.count {
             let line = lines[index]
+            // Slack renders fences; plain text keeps only the code lines.
             if let fence = activeFence {
-                if fence.isClosed(by: line) { activeFence = nil }
-                out.append(line)
+                let closes = fence.isClosed(by: line)
+                if closes { activeFence = nil }
+                if slack || !closes { out.append(line) }
                 index += 1
                 continue
             }
-            if let opening = MarkdownDocument.parseFenceOpening(line) {
+            if let opening = MarkdownDocument.closedFenceOpening(in: lines, at: index) {
                 activeFence = opening
-                out.append(line)
+                if slack { out.append(line) }
                 index += 1
                 continue
             }

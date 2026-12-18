@@ -107,6 +107,13 @@ public struct MarkdownDocument: Sendable, Equatable {
         return CodeFence(scalar: first, length: count, language: info.isEmpty ? nil : info)
     }
 
+    /// The fence opened at `index` when a later line closes it. An unclosed fence
+    /// stays literal text, so one stray marker cannot swallow the rest of a document.
+    public static func closedFenceOpening(in lines: [String], at index: Int) -> CodeFence? {
+        guard let fence = parseFenceOpening(lines[index]) else { return nil }
+        return lines[(index + 1)...].contains(where: fence.isClosed(by:)) ? fence : nil
+    }
+
     public static func parseTable(
         in lines: [String],
         startingAt index: Int
@@ -155,7 +162,7 @@ public struct MarkdownDocument: Sendable, Equatable {
             let line = lines[index]
             let trimmed = trimHorizontalWhitespace(line)
 
-            if let fence = parseFenceOpening(trimmed) {
+            if let fence = closedFenceOpening(in: lines, at: index) {
                 let (codeBlock, nextIndex) = parseCodeBlock(
                     lines: lines,
                     startingAfter: index,

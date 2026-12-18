@@ -73,7 +73,7 @@ extension MeetingExporter {
                 index += 1
                 continue
             }
-            if let opening = MarkdownDocument.parseFenceOpening(line) {
+            if let opening = MarkdownDocument.closedFenceOpening(in: lines, at: index) {
                 activeFence = opening
                 index += 1
                 continue
@@ -279,10 +279,11 @@ extension MeetingExporter {
         let bodyCells = table.rows.map {
             pdfCellStrings(row: $0, alignments: table.alignments, isHeader: false, fonts: fonts)
         }
-        let headerHeight = pdfRowHeight(
-            cells: headerCells, colWidths: colWidths, padX: padX, padY: padY, maxHeight: state.printable.height)
+        let headerHeight = min(
+            state.printable.height / 2,
+            pdfRowHeight(cells: headerCells, colWidths: colWidths, padX: padX, padY: padY))
         let bodyHeights = bodyCells.map {
-            pdfRowHeight(cells: $0, colWidths: colWidths, padX: padX, padY: padY, maxHeight: state.printable.height)
+            pdfRowHeight(cells: $0, colWidths: colWidths, padX: padX, padY: padY)
         }
 
         let layout = PDFTableLayout(
@@ -291,7 +292,7 @@ extension MeetingExporter {
             colWidths: colWidths,
             padX: padX,
             padY: padY)
-        let minimumStartHeight = headerHeight + (bodyHeights.first ?? 0)
+        let minimumStartHeight = headerHeight + min(bodyHeights.first ?? 0, state.printable.height / 2)
         if !state.pageOpen || state.cursorY - state.printable.minY < minimumStartHeight {
             state.startNewPage()
         }
@@ -333,10 +334,12 @@ extension MeetingExporter {
         state: inout PDFPaginationState
     ) {
         for (index, row) in bodyCells.enumerated() {
-            let rowHeight = bodyHeights[index]
-            if state.cursorY - rowHeight < state.printable.minY {
-                state.startNewPage()
-                if state.cursorY - layout.headerHeight - rowHeight >= state.printable.minY {
+            var cells = row
+            var rowHeight = bodyHeights[index]
+            // A row taller than the space left continues on the next page under a repeated header.
+            while true {
+                if state.cursorY - rowHeight < state.printable.minY {
+                    state.startNewPage()
                     drawPDFTableRow(
                         PDFTableRowSpec(
                             cells: layout.headerCells,
@@ -346,23 +349,32 @@ extension MeetingExporter {
                         layout: layout,
                         state: &state)
                 }
+                let drawn = drawPDFTableRow(
+                    PDFTableRowSpec(
+                        cells: cells,
+                        height: min(rowHeight, state.cursorY - state.printable.minY),
+                        isHeader: false,
+                        rowIndex: index + 1),
+                    layout: layout,
+                    state: &state)
+                let rest = zip(cells, drawn).map { cell, length in
+                    cell.attributedSubstring(from: NSRange(location: length, length: cell.length - length))
+                }
+                guard rest.contains(where: { $0.length > 0 }), drawn.contains(where: { $0 > 0 }) else { break }
+                cells = rest
+                rowHeight = pdfRowHeight(
+                    cells: cells, colWidths: layout.colWidths, padX: layout.padX, padY: layout.padY)
             }
-            drawPDFTableRow(
-                PDFTableRowSpec(
-                    cells: row,
-                    height: rowHeight,
-                    isHeader: false,
-                    rowIndex: index + 1),
-                layout: layout,
-                state: &state)
         }
     }
 
+    /// Draws one row and returns how many characters of each cell fit.
+    @discardableResult
     private static func drawPDFTableRow(
         _ row: PDFTableRowSpec,
         layout: PDFTableLayout,
         state: inout PDFPaginationState
-    ) {
+    ) -> [Int] {
         let context = state.context
         let rowBottom = state.cursorY - row.height
         let rowRect = CGRect(
@@ -383,6 +395,7 @@ extension MeetingExporter {
         context.setLineWidth(0.5)
 
         var x = state.printable.minX
+        var drawn = row.cells.map { _ in 0 }
         for (col, colWidth) in layout.colWidths.enumerated() {
             let cellRect = CGRect(x: x, y: rowBottom, width: colWidth, height: row.height)
             context.stroke(cellRect)
@@ -400,6 +413,7 @@ extension MeetingExporter {
                     CGPath(rect: textRect, transform: nil),
                     nil)
                 CTFrameDraw(frame, context)
+                drawn[col] = CTFrameGetVisibleStringRange(frame).length
             }
             x += colWidth
         }
@@ -413,6 +427,7 @@ extension MeetingExporter {
         }
 
         state.cursorY = rowBottom
+        return drawn
     }
 
     private static func pdfColumnWidths(
@@ -510,8 +525,7 @@ extension MeetingExporter {
         cells: [NSAttributedString],
         colWidths: [CGFloat],
         padX: CGFloat,
-        padY: CGFloat,
-        maxHeight: CGFloat
+        padY: CGFloat
     ) -> CGFloat {
         var tallest: CGFloat = 14
         for (col, colWidth) in colWidths.enumerated() where col < cells.count {
@@ -524,7 +538,7 @@ extension MeetingExporter {
                 nil)
             tallest = max(tallest, ceil(fit.height))
         }
-        return min(maxHeight, tallest + 2 * padY)
+        return tallest + 2 * padY
     }
 
     private static func bottomY(of frame: CTFrame, in rect: CGRect) -> CGFloat {

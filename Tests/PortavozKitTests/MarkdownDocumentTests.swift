@@ -162,6 +162,14 @@ final class MarkdownDocumentTests: XCTestCase {
         ])
     }
 
+    func testUnclosedFenceStaysLiteralText() {
+        XCTAssertEqual(MarkdownDocument.parse("```swift\n## Later\n- item").blocks, [
+            .paragraph("```swift"),
+            .heading(level: 2, text: "Later"),
+            .bullet(text: "item"),
+        ])
+    }
+
     func testTerminatesTableOnBlankLineHeadingBulletOrNonPipeParagraph() {
         let markdown = """
             | Col | Value |

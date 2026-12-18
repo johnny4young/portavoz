@@ -262,6 +262,31 @@ final class MeetingExporterTests: XCTestCase {
         XCTAssertTrue(demoted.contains("\n## Fenced Heading\n"))
     }
 
+    func testFenceMarkersStayOutOfPlainExportsAndUnclosedFencesStayText() {
+        let fenced = "## Notes\n```markdown\n**kept**\n```\nAfter"
+        XCTAssertEqual(MeetingExporter.render(fenced, format: .plainText), "Notes\n**kept**\nAfter\n")
+        XCTAssertEqual(MeetingExporter.render(fenced, format: .email), "Notes:\n**kept**\nAfter\n")
+        XCTAssertEqual(
+            MeetingExporter.render(fenced, format: .slack), "*Notes*\n```markdown\n**kept**\n```\nAfter\n")
+
+        let unclosed = "```\n## Later\n- item"
+        XCTAssertEqual(MeetingExporter.demoteHeadings(in: unclosed), "```\n### Later\n- item")
+        XCTAssertTrue(MeetingExporter.render(unclosed, format: .plainText).hasSuffix("Later\n• item\n"))
+        let pdfText = MeetingExporter.pdfItems(fromMarkdown: unclosed).compactMap { item -> String? in
+            if case .text(let attributed) = item { return attributed.string }
+            return nil
+        }.joined()
+        XCTAssertFalse(pdfText.contains("## Later"), "an unclosed fence must not turn later lines into code")
+    }
+
+    func testPDFTableRowTallerThanAPageContinuesOnTheNextPage() throws {
+        let longCell = (1...1500).map { "word\($0)" }.joined(separator: " ") + " tailmarker"
+        let markdown = "| A | B | C | D |\n|---|---|---|---|\n| x | \(longCell) | y | z |"
+        let pdf = try XCTUnwrap(PDFDocument(data: MeetingExporter.pdf(fromMarkdown: markdown)))
+        XCTAssertGreaterThan(pdf.pageCount, 1)
+        XCTAssertTrue(pdf.string?.contains("tailmarker") == true, "a tall cell must not lose its end")
+    }
+
     func testPDFTableExtractionPreservesCellTextAndRepeatsHeaderAcrossPages() throws {
         var lines = [
             "# Launch Status",
