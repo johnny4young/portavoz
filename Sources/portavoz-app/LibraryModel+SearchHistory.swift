@@ -62,34 +62,14 @@ extension LibraryModel {
             break
         }
     }
-
-    func reconciledSearchRecall(
-        _ recall: SearchQueryRecallState,
-        entries: [SearchQueryHistoryEntry]
-    ) -> SearchQueryRecallState? {
-        let validIDs = Set(entries.map(\.id))
-        let remaining = recall.candidates.filter { validIDs.contains($0.id) }
-        guard !remaining.isEmpty else { return nil }
-        let clampedIndex = min(recall.selectedIndex, remaining.count - 1)
-        return SearchQueryRecallState(
-            direction: recall.direction,
-            savedDraft: recall.savedDraft,
-            candidates: remaining,
-            selectedIndex: clampedIndex)
-    }
 }
 
 extension LibraryModel.State {
     var recentSearchSuggestions: [SearchQueryHistoryEntry] {
-        if let searchRecall {
-            if searchRecall.direction == .listNavigation {
-                return searchRecall.candidates
-            }
-            return Array(searchRecall.candidates.prefix(LibraryModel.visibleSearchSuggestionsLimit))
-        }
-        return SearchQueryHistoryFilter.suggestions(
-            from: searchHistory.entries,
-            matching: query,
+        SearchQueryRecallState.visibleSuggestions(
+            recall: searchRecall,
+            entries: searchHistory.entries,
+            query: query,
             limit: LibraryModel.visibleSearchSuggestionsLimit)
     }
 

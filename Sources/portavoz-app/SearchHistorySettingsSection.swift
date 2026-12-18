@@ -27,9 +27,6 @@ struct SearchHistorySettingsSection: View {
                     .foregroundStyle(PVDesign.caution)
                     .accessibilityIdentifier("settings-search-history-error")
             }
-            Text("Saved searches stay on this Mac only and never sync or export.")
-                .font(.caption)
-                .foregroundStyle(.ink3)
         }
         .task { await model.observe() }
     }

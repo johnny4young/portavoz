@@ -33,15 +33,10 @@ final class CommandPaletteModel {
         fileprivate(set) var recall: SearchQueryRecallState?
 
         var recentSuggestions: [SearchQueryHistoryEntry] {
-            if let recall {
-                if recall.direction == .listNavigation {
-                    return recall.candidates
-                }
-                return Array(recall.candidates.prefix(CommandPaletteModel.visibleSuggestionsLimit))
-            }
-            return SearchQueryHistoryFilter.suggestions(
-                from: searchHistory.entries,
-                matching: query,
+            SearchQueryRecallState.visibleSuggestions(
+                recall: recall,
+                entries: searchHistory.entries,
+                query: query,
                 limit: CommandPaletteModel.visibleSuggestionsLimit)
         }
 
@@ -82,7 +77,7 @@ final class CommandPaletteModel {
                     guard let self, !Task.isCancelled else { return }
                     self.state.searchHistory = snapshot
                     if let recall = self.state.recall {
-                        self.state.recall = self.reconciledRecall(recall, entries: snapshot.entries)
+                        self.state.recall = recall.reconciled(with: snapshot.entries)
                     }
                 }
             } catch {}
@@ -188,20 +183,6 @@ final class CommandPaletteModel {
         searchTask = Task { [weak self] in
             await self?.search(query, generation: requestGeneration)
         }
-    }
-
-    private func reconciledRecall(
-        _ recall: SearchQueryRecallState,
-        entries: [SearchQueryHistoryEntry]
-    ) -> SearchQueryRecallState? {
-        let validIDs = Set(entries.map(\.id))
-        let remaining = recall.candidates.filter { validIDs.contains($0.id) }
-        guard !remaining.isEmpty else { return nil }
-        return SearchQueryRecallState(
-            direction: recall.direction,
-            savedDraft: recall.savedDraft,
-            candidates: remaining,
-            selectedIndex: min(recall.selectedIndex, remaining.count - 1))
     }
 
     func submit() {

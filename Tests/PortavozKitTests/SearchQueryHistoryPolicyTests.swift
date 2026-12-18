@@ -169,4 +169,28 @@ final class SearchQueryHistoryPolicyTests: XCTestCase {
         XCTAssertEqual(restored?.query, "bud")
         XCTAssertNil(restored?.recall)
     }
+
+    func testRecallReconcilesRemovedEntriesAndDrivesVisibleSuggestions() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let entries = ["alpha", "beta", "gamma"].enumerated().map { offset, query in
+            SearchQueryHistoryEntry(
+                id: UUID(), scope: .library, query: query,
+                lastSearchedAt: now.addingTimeInterval(-Double(offset)))
+        }
+        let recall = SearchQueryRecallState(
+            direction: .reverseChronological, savedDraft: "", candidates: entries, selectedIndex: 2)
+
+        // Removing the selected oldest entry clamps onto the new last candidate.
+        let reconciled = recall.reconciled(with: Array(entries.prefix(2)))
+        XCTAssertEqual(reconciled?.candidates, Array(entries.prefix(2)))
+        XCTAssertEqual(reconciled?.selectedEntry, entries[1])
+        XCTAssertNil(recall.reconciled(with: []))
+
+        XCTAssertEqual(
+            SearchQueryRecallState.visibleSuggestions(recall: recall, entries: entries, query: "", limit: 2),
+            Array(entries.prefix(2)))
+        XCTAssertEqual(
+            SearchQueryRecallState.visibleSuggestions(recall: nil, entries: entries, query: "gam", limit: 2),
+            [entries[2]])
+    }
 }

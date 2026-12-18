@@ -9,8 +9,6 @@ public protocol SearchQueryHistoryStoring: Sendable {
         limit: Int
     ) async throws -> SearchQueryHistoryState
 
-    func searchQueryHistorySettingsState() async throws -> SearchQueryHistorySettingsState
-
     func observeSearchQueryHistory(
         scope: SearchQueryScope,
         limit: Int
@@ -74,10 +72,6 @@ public struct ManageSearchQueryHistory: Sendable {
     ) async throws -> SearchQueryHistoryState {
         let resolvedLimit = clampedLimit(limit)
         return try await store.searchQueryHistoryState(scope: scope, limit: resolvedLimit)
-    }
-
-    public func loadSettings() async throws -> SearchQueryHistorySettingsState {
-        try await store.searchQueryHistorySettingsState()
     }
 
     public func observeHistory(

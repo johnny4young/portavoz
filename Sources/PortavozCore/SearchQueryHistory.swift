@@ -172,6 +172,34 @@ public struct SearchQueryRecallState: Equatable, Sendable {
         return candidates[selectedIndex]
     }
 
+    /// Rows a search surface lists: the active recall list, else filtered recent queries.
+    public static func visibleSuggestions(
+        recall: SearchQueryRecallState?,
+        entries: [SearchQueryHistoryEntry],
+        query: String,
+        limit: Int
+    ) -> [SearchQueryHistoryEntry] {
+        guard let recall else {
+            return SearchQueryHistoryFilter.suggestions(from: entries, matching: query, limit: limit)
+        }
+        if recall.direction == .listNavigation {
+            return recall.candidates
+        }
+        return Array(recall.candidates.prefix(limit))
+    }
+
+    /// Drops candidates no longer saved and clamps the selection; nil when none remain.
+    public func reconciled(with entries: [SearchQueryHistoryEntry]) -> SearchQueryRecallState? {
+        let savedIDs = Set(entries.map(\.id))
+        let remaining = candidates.filter { savedIDs.contains($0.id) }
+        guard !remaining.isEmpty else { return nil }
+        return SearchQueryRecallState(
+            direction: direction,
+            savedDraft: savedDraft,
+            candidates: remaining,
+            selectedIndex: min(selectedIndex, remaining.count - 1))
+    }
+
     /// Steps backward on Up: recalls newest history when empty, or steps up the active list.
     public static func moveUp(
         current: SearchQueryRecallState?,

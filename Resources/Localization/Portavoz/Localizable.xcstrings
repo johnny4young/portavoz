@@ -16348,16 +16348,6 @@
         }
       }
     },
-    "Saved searches stay on this Mac only and never sync or export.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las búsquedas guardadas permanecen solo en este Mac y nunca se sincronizan ni se exportan."
-          }
-        }
-      }
-    },
     "Saving recovery copy…": {
       "localizations": {
         "es": {

@@ -313,7 +313,7 @@ final class LibraryModel {
     func applyObservedSearchHistory(_ history: SearchQueryHistoryState) {
         state.searchHistory = history
         if let recall = state.searchRecall {
-            state.searchRecall = reconciledSearchRecall(recall, entries: history.entries)
+            state.searchRecall = recall.reconciled(with: history.entries)
         }
     }
 
