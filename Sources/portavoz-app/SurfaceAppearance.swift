@@ -2,69 +2,31 @@ import Foundation
 import SwiftUI
 
 /// Per-app window, panel, and floating control surface preference.
-enum SurfaceAppearance: String, CaseIterable, Identifiable, Sendable {
+enum SurfaceAppearance: String, Sendable {
     case system
     case solid
 
     static let storageKey = "surfaceAppearance"
 
-    var id: String { rawValue }
-
     static func fromStorage(_ rawValue: String?) -> SurfaceAppearance {
-        guard let rawValue,
-              let value = SurfaceAppearance(rawValue: rawValue)
-        else {
-            return .system
-        }
-        return value
-    }
-
-    static func current(in defaults: UserDefaults = .standard) -> SurfaceAppearance {
-        fromStorage(defaults.string(forKey: storageKey))
-    }
-
-    static func save(_ appearance: SurfaceAppearance, in defaults: UserDefaults = .standard) {
-        defaults.set(appearance.rawValue, forKey: storageKey)
-    }
-
-    var titleKey: String {
-        switch self {
-        case .system: "Glass / System"
-        case .solid: "Solid / Flat"
-        }
-    }
-
-    var accessibilityIdentifierSuffix: String {
-        switch self {
-        case .system: "system"
-        case .solid: "solid"
-        }
+        rawValue.flatMap(SurfaceAppearance.init(rawValue:)) ?? .system
     }
 }
 
-/// Effective surface contract combining the user preference, system
-/// accessibility settings, and OS Liquid Glass availability.
+/// Effective surface contract combining the user preference with the system
+/// Reduce Transparency and Increase Contrast settings.
 struct ResolvedSurfaceAppearance: Equatable, Sendable {
     let preference: SurfaceAppearance
     let usesSolidSurfaces: Bool
-    let usesGlassChrome: Bool
-    let usesTranslucentMaterials: Bool
     let flattensElevation: Bool
     let increasesBorderContrast: Bool
+    /// macOS accessibility forces opaque surfaces whatever the preference says.
     let forcedBySystemAccessibility: Bool
-
-    static var runtimeSupportsLiquidGlass: Bool {
-        if #available(macOS 26, *) {
-            return true
-        }
-        return false
-    }
 
     static let systemDefault = resolve(
         preference: .system,
         reduceTransparency: false,
-        increasedContrast: false,
-        supportsLiquidGlass: runtimeSupportsLiquidGlass)
+        increasedContrast: false)
 
     /// Hairline color for cards and solid panels, darkened under Increase Contrast.
     var hairlineBorderColor: Color {
@@ -81,24 +43,18 @@ struct ResolvedSurfaceAppearance: Equatable, Sendable {
         increasesBorderContrast ? 1 : 0.5
     }
 
-    /// System Reduce Transparency and Increase Contrast override
-    /// translucent chrome so legibility and contrast contracts hold.
     static func resolve(
         preference: SurfaceAppearance,
         reduceTransparency: Bool,
-        increasedContrast: Bool,
-        supportsLiquidGlass: Bool = runtimeSupportsLiquidGlass
+        increasedContrast: Bool
     ) -> ResolvedSurfaceAppearance {
         let accessibilityForcesSolid = reduceTransparency || increasedContrast
-        let usesSolidSurfaces = preference == .solid || accessibilityForcesSolid
         return ResolvedSurfaceAppearance(
             preference: preference,
-            usesSolidSurfaces: usesSolidSurfaces,
-            usesGlassChrome: supportsLiquidGlass && !usesSolidSurfaces,
-            usesTranslucentMaterials: !usesSolidSurfaces,
+            usesSolidSurfaces: preference == .solid || accessibilityForcesSolid,
             flattensElevation: preference == .solid || increasedContrast,
             increasesBorderContrast: increasedContrast,
-            forcedBySystemAccessibility: preference == .system && accessibilityForcesSolid)
+            forcedBySystemAccessibility: accessibilityForcesSolid)
     }
 }
 

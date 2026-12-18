@@ -16,20 +16,16 @@ struct SettingsAppearanceSection: View {
             .pickerStyle(.segmented)
             .disabled(surfaceAppearance.forcedBySystemAccessibility)
             .accessibilityIdentifier("settings-surface-appearance-picker")
-            if surfaceAppearance.forcedBySystemAccessibility {
-                Text(
-                    "Opaque surfaces are currently enforced by macOS Reduce Transparency or Increase Contrast."
-                )
-                    .font(.caption)
-                    .foregroundStyle(.ink3)
-                    .accessibilityIdentifier("settings-surface-appearance-forced-note")
-            }
         }
     }
 
+    /// Shows the effective surface, so a macOS override reads as a locked Solid choice.
     private var surfaceAppearanceBinding: Binding<SurfaceAppearance> {
         Binding(
-            get: { SurfaceAppearance.fromStorage(surfaceAppearanceRaw) },
+            get: {
+                surfaceAppearance.forcedBySystemAccessibility
+                    ? .solid : SurfaceAppearance.fromStorage(surfaceAppearanceRaw)
+            },
             set: { surfaceAppearanceRaw = $0.rawValue })
     }
 }

@@ -12237,16 +12237,6 @@
         }
       }
     },
-    "Opaque surfaces are currently enforced by macOS Reduce Transparency or Increase Contrast.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las superficies opacas están activadas por Reducir transparencia o Aumentar el contraste en macOS."
-          }
-        }
-      }
-    },
     "Open": {
       "localizations": {
         "es": {
