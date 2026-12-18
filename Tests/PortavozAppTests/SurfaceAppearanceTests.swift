@@ -22,7 +22,6 @@ final class SurfaceAppearanceTests: XCTestCase {
         XCTAssertFalse(resolved.flattensElevation)
         XCTAssertFalse(resolved.increasesBorderContrast)
         XCTAssertFalse(resolved.forcedBySystemAccessibility)
-        XCTAssertEqual(resolved.raisedBorderWidth, 0.5)
     }
 
     func testSolidPreferenceUsesOpaqueFlatSurfaces() {
@@ -33,7 +32,6 @@ final class SurfaceAppearanceTests: XCTestCase {
         XCTAssertFalse(resolved.increasesBorderContrast)
         XCTAssertFalse(resolved.forcedBySystemAccessibility)
         XCTAssertEqual(resolved.solidPanelBorderWidth, 0.75)
-        XCTAssertEqual(resolved.raisedBorderWidth, 0.5)
     }
 
     func testReduceTransparencyAndIncreaseContrastForceSolidWhateverThePreference() {
@@ -52,7 +50,6 @@ final class SurfaceAppearanceTests: XCTestCase {
             XCTAssertTrue(highContrast.increasesBorderContrast)
             XCTAssertTrue(highContrast.forcedBySystemAccessibility)
             XCTAssertEqual(highContrast.solidPanelBorderWidth, 1)
-            XCTAssertEqual(highContrast.raisedBorderWidth, 1)
         }
     }
 

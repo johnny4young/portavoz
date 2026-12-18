@@ -248,6 +248,12 @@
     {
       "path": "Sources/portavoz-app/CustomStructureSheet.swift",
       "category": "state",
+      "source": "@FocusState private var focusedField: Focus?",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CustomStructureSheet.swift",
+      "category": "state",
       "source": "@State private var instructions: String",
       "occurrences": 1
     },

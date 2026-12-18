@@ -43,11 +43,6 @@ struct ResolvedSurfaceAppearance: Equatable, Sendable {
         increasesBorderContrast ? 1 : 0.75
     }
 
-    /// Stroke width for raised paper controls and containers.
-    var raisedBorderWidth: CGFloat {
-        increasesBorderContrast ? 1 : 0.5
-    }
-
     static func resolve(
         preference: SurfaceAppearance,
         reduceTransparency: Bool,

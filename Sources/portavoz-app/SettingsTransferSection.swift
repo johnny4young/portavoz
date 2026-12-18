@@ -47,6 +47,9 @@ struct SettingsTransferSection: View {
                 SettingsTransferReviewSheet(
                     review: review, status: model.status,
                     cancel: { model.cancelReview() }, apply: { model.apply(using: services) })
+                    .portavozLocalized()
+                    .tint(PVDesign.controlTint)
+                    .presentationBackground(PVDesign.paper)
                     .pvSheetSurface()
             }
         }
@@ -68,7 +71,7 @@ private struct SettingsTransferReviewSheet: View {
             Text("Vocabulary is merged. Other listed values replace your current preferences.")
                 .foregroundStyle(.ink3)
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 12) {
                     ForEach(PortableSettingsKey.allCases, id: \.self) { key in
                         if let value = review.changes[key] {
                             VStack(alignment: .leading, spacing: 6) {
@@ -76,13 +79,17 @@ private struct SettingsTransferReviewSheet: View {
                                 Text("Current value").font(.caption).foregroundStyle(.ink3)
                                 Text(display(review.before[key]))
                                     .textSelection(.enabled)
+                                    .accessibilityHint(Text("Current value"))
                                     .accessibilityIdentifier("settings-preferences-before-" + key.rawValue)
                                 Text("After import").font(.caption).foregroundStyle(.ink3)
                                 Text(display(value))
                                     .textSelection(.enabled)
+                                    .accessibilityHint(Text("After import"))
                                     .accessibilityIdentifier("settings-preferences-change-" + key.rawValue)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12)
+                            .pvCardSurface(cornerRadius: PVDesign.radiusSmall)
                         }
                     }
                 }
@@ -97,6 +104,7 @@ private struct SettingsTransferReviewSheet: View {
                 Spacer()
                 Button("Cancel", action: cancel)
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.pvSecondary)
                     .accessibilityIdentifier("settings-preferences-cancel")
                 Button("Apply preferences", action: apply)
                     .keyboardShortcut(.defaultAction)

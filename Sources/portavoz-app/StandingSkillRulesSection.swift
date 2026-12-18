@@ -13,11 +13,14 @@ private struct StandingSkillBriefTarget: Identifiable {
 /// AUTO-5c — explicit creation and review for the only unattended authority
 /// currently admitted by the closed catalogue.
 struct StandingSkillRulesSection: View {
+    private enum Focus { case keepRule }
+
     private static let logger = Logger(
         subsystem: "app.portavoz.mac",
         category: "standing-skill-control")
 
     @Environment(AppServices.self) private var services
+    @FocusState private var focusedField: Focus?
 
     let policyRevision: Int
     @Binding var externalMutationInFlight: Bool
@@ -83,6 +86,9 @@ struct StandingSkillRulesSection: View {
         .task(id: policyRevision) { await load() }
         .sheet(item: $selectedBrief) { target in
             StandingSkillBriefSheet(brief: target.brief)
+                .portavozLocalized()
+                .tint(PVDesign.controlTint)
+                .presentationBackground(PVDesign.paper)
                 .pvSheetSurface()
         }
     }
@@ -99,9 +105,10 @@ private extension StandingSkillRulesSection {
 
     private var loadingContent: some View {
         HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
+            ProgressView().controlSize(.small).accessibilityHidden(true)
             Text("Loading automatic actions…")
         }
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("settings-standing-loading")
     }
 
@@ -193,6 +200,7 @@ private extension StandingSkillRulesSection {
                 .foregroundStyle(.ink3)
                 HStack {
                     Button("Keep rule") { deleteConfirmationID = nil }
+                        .focused($focusedField, equals: .keepRule)
                         .accessibilityIdentifier(
                             "settings-standing-delete-cancel")
                     Button("Delete rule", role: .destructive) {
@@ -211,6 +219,7 @@ private extension StandingSkillRulesSection {
             } else {
                 Button("Delete automatic action", role: .destructive) {
                     deleteConfirmationID = item.id
+                    focusedField = .keepRule
                 }
                 .accessibilityIdentifier("settings-standing-delete")
                 .disabled(durableMutationDisabled)
@@ -225,7 +234,7 @@ private extension StandingSkillRulesSection {
         _ snapshot: StandingSkillAutomationCenterSnapshot
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Divider()
+            PVDivider()
             HStack {
                 Text("Automatic action history")
                     .font(.callout.weight(.semibold))
@@ -287,6 +296,7 @@ private extension StandingSkillRulesSection {
                 Button("Review prepared brief") {
                     Task { await loadBrief(receipt.record.proposalID) }
                 }
+                .accessibilityHint(historyStatus(receipt))
                 .accessibilityIdentifier(
                     "settings-standing-history-review-"
                         + receipt.record.proposalID.uuidString.lowercased())
@@ -297,6 +307,7 @@ private extension StandingSkillRulesSection {
                 Button("Retry preparation") {
                     Task { await retry(receipt.record.proposalID) }
                 }
+                .accessibilityHint(historyStatus(receipt))
                 .accessibilityIdentifier(
                     "settings-standing-history-retry-"
                         + receipt.record.proposalID.uuidString.lowercased())
@@ -496,6 +507,8 @@ private struct StandingSkillBriefSheet: View {
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.pvPrimary)
                     .accessibilityIdentifier("standing-brief-close")
             }
         }

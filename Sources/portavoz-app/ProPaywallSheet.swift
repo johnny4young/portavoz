@@ -10,6 +10,7 @@ struct ProPaywallSheet: View {
     let feature: ProFeature?
     let onDismiss: () -> Void
 
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var licenseKeyInput = ""
 
     private static let includedFeatures: [ProFeature] = [
@@ -28,7 +29,7 @@ struct ProPaywallSheet: View {
             featureList
             // Someone who already holds a key verifies or renews it instead of buying again.
             if !model.holdsLicense || model.needsRenewal { actionArea }
-            Divider()
+            PVDivider()
             if model.status.activationRecord == nil {
                 activationArea
             } else if model.needsRenewal {
@@ -68,13 +69,18 @@ struct ProPaywallSheet: View {
             Button {
                 onDismiss()
             } label: {
+                let borderWidth: CGFloat = colorSchemeContrast == .increased ? 1 : 0.5
                 Image(systemName: "xmark")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(PVDesign.ink3)
+                    .foregroundStyle(PVDesign.ink2)
                     .frame(width: 24, height: 24)
-                    .background(PVDesign.line, in: Circle())
+                    .background(PVDesign.chipOfferBg, in: Circle())
+                    .overlay { Circle().strokeBorder(PVDesign.line2, lineWidth: borderWidth) }
             }
             .buttonStyle(.plain)
+            .contentShape(Circle())
+            .contentShape(.focusEffect, Circle())
+            .keyboardShortcut(.cancelAction)
             .accessibilityLabel(L10n.text("Close"))
             .accessibilityIdentifier("paywall-dismiss-button")
         }

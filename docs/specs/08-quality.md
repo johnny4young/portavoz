@@ -1998,7 +1998,7 @@ that write preferences use their own suite domain rather than
 batching, the per-class accounting, crashes, hangs, a process failing after its
 suites, targeted passthrough and the process-group stop. A documentation, website, CI-configuration or tooling
 pull request runs only the classes that locate the checkout through `#filePath`
-or a repository root (D600, D620): `scripts/swift_test_scope.test.mjs` checks
+or a repository root — ignoring the `file: StaticString = #filePath, line: UInt = #line` assertion defaults (D600, D620): `scripts/swift_test_scope.test.mjs` checks
 that every Swift test naming a repository path is selected, that build, test,
 suite-runner, resource and fixture changes select everything, that a scan
 finding no reader fails, and that the CLI fails closed to the complete suite. A strict `swift build` alone does not compile
@@ -3040,11 +3040,14 @@ The string catalog compares English keys between the base and head revisions:
 UI tests that quote a changed key, or one of its literal fragments of at least
 twelve characters between placeholders, are selected with the canaries; a
 change that only edits Spanish values selects nothing. The nightly workflow runs the complete catalogue on
-`main` as three shards balanced greedily by
-`docs/evidence/ui-test-runtime-budget.json` (`--all --shard K/N`), classifies
+`main` as four shards balanced greedily by measured hosted timings
+(`docs/evidence/ui-test-hosted-seconds.json`, falling back to
+`docs/evidence/ui-test-runtime-budget.json`; `--all --shard K/N`), classifies
 each shard with the pull-request gate, fails any shard whose result is not
-verified evidence, and runs the interruption controls and the clean build with the
-complete Swift suite, holding at most three macOS runners at once. It fires off-peak at 03:23 UTC. Its `alert` job opens or
+verified evidence, overlaps interruption controls with `build-ui-products`, runs
+the clean build with the complete Swift suite after `build-ui-products` so two
+full Swift compiles never contend, and runs shards with `max-parallel: 2`,
+holding at most two macOS runners at once. It fires off-peak at 03:23 UTC. Its `alert` job opens or
 updates one issue when any needed job ended as anything but success, cancelled
 included, and closes it automatically once a `main` run passes (D695). `ui-nightly-watch.yml` runs on every `main` push, on its own schedule
 and by dispatch, because a schedule that never fires cannot report itself: it

@@ -32,7 +32,9 @@ struct MeetingDetailPlayerSection: View {
             if let player = values.player {
                 MeetingDetailPlayerSlotLayout {
                     VStack(spacing: 0) {
-                        PVHairlineDivider()
+                        Rectangle()
+                            .fill(PVDesign.line)
+                            .frame(height: 1)
                         VStack(alignment: .leading, spacing: 8) {
                             MeetingPlayerBar(
                                 player: player,

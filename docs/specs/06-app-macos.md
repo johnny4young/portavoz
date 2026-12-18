@@ -9,9 +9,13 @@ Record/Return and Ask actions through the same route owner, with adaptive
 horizontal/vertical layout and opt-in transfer copy. It does not start work
 until an action is chosen. Meeting selection keeps native sidebar keyboard
 selection with the board's raised card in place of the native highlight, which `SidebarNativeHighlightOff` turns off (D668); voice-mix cues and all existing route/control identifiers remain intact.
-Settings category buttons share readable type and restrained selected tint;
-their accessible name is the category, their subtitle is a hint, and selected
-state is semantic rather than color-only. The Settings search has a stable ID.
+Settings category buttons share readable ink type, restrained selected tint,
+and adaptive Light/Increased Contrast borders; their accessible name is the
+category, their subtitle is a hint, and selected state is semantic rather than
+color-only. Arrow keys walk filtered sidebar categories, `Return` or `Escape` in
+the Settings search field (`settings-search-field`) selects or clears search,
+and Settings sheets apply explicit paper backgrounds, localization, `Cancel`/`Escape`
+shortcuts, and VoiceOver grouping across model pickers and progress states.
 Summary-engine help says Apple requires Apple Intelligence and describes the
 provider-neutral live checkpoint and optional refinement by the selected local
 engine. Apple readiness

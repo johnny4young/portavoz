@@ -5896,7 +5896,7 @@ command that dispatches the full run. The test list and its owners live in
 `scripts/ui_test_catalog.mjs`, the rules in `scripts/ui_test_scope.mjs`, and editing
 either selects no UI test; Tooling tests own them. The selection records how many
 cases it defers. The complete English catalogue runs every night on
-`main` in three shards balanced by runtime budget
+`main` in four shards balanced by measured hosted timings
 (`.github/workflows/ui-nightly.yml`) and on demand through the `full_ui` dispatch
 input. A nightly shard succeeds only with
 verified evidence; a hosted-automation advisory fails the run. An unverified or

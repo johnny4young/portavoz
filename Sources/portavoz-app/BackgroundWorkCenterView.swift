@@ -113,6 +113,7 @@ private struct BackgroundWorkRow: View {
                         performAction(snapshot.owner)
                     }
                     .controlSize(.small)
+                    .accessibilityHint(ownerTitle)
                     .accessibilityIdentifier(
                         "background-work-action-\(snapshot.owner.rawValue)")
                 }

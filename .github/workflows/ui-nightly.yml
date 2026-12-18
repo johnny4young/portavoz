@@ -71,8 +71,6 @@ jobs:
           retention-days: 1
 
   interruption-controls:
-    needs: [build-ui-products]
-    if: ${{ !cancelled() }}
     runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && 'tart-macos-26' || 'macos-26' }}
     timeout-minutes: 30
     env:
@@ -102,9 +100,10 @@ jobs:
         run: make test-ui-interruption-safety UI_INTERRUPTION_RESULTS="$RUNNER_TEMP/ui-interruption-safety"
 
   # Main's seeds are incremental, so this is the authority for a clean build, and later
-  # runs continue from its seed.
+  # runs continue from its seed. Waits on build-ui-products so two full Swift/C++
+  # compiles never contend on a two-slot Tart host.
   clean-build-and-test:
-    needs: [interruption-controls]
+    needs: [build-ui-products]
     if: ${{ !cancelled() }}
     runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && 'tart-macos-26' || 'macos-26' }}
     timeout-minutes: 45
@@ -148,8 +147,8 @@ jobs:
           path: .build
           key: ${{ steps.swift_cache_key.outputs.clean_key }}
 
-  # After the jobs above, serialized to one macOS slot at a time so hosted macOS
-  # queue contention or a single local Tart runner never stalls the night.
+  # After the jobs above, cap shard parallelism to two macOS slots so local two-slot
+  # Tart hosts saturate cleanly without starving hosted runners shared across repos.
   shard:
     needs: [build-ui-products, interruption-controls, clean-build-and-test]
     if: ${{ !cancelled() && needs.build-ui-products.result == 'success' }}
@@ -157,9 +156,9 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
@@ -186,9 +185,9 @@ jobs:
           zstd -d --rm "$RUNNER_TEMP/ui-archive/ui-products.tar.zst"
           tar -xf "$RUNNER_TEMP/ui-archive/ui-products.tar" -C "$RUNNER_TEMP/ui-products"
 
-      - name: Select shard ${{ matrix.shard }} of 3
+      - name: Select shard ${{ matrix.shard }} of 4
         id: select
-        run: node scripts/ui_test_scope.mjs --all --shard "${{ matrix.shard }}/3" --format github >> "$GITHUB_OUTPUT"
+        run: node scripts/ui_test_scope.mjs --all --shard "${{ matrix.shard }}/4" --format github >> "$GITHUB_OUTPUT"
 
       - name: Run shard ${{ matrix.shard }} in English
         id: ui
