@@ -60,7 +60,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/johnny4young/secreteo.git",
       "state" : {
-        "revision" : "42dfa42dd414f9ca0cdbf694c1a48505562dc456"
+        "revision" : "02d258696cc188917e7e2dea0c5eb514b001b942"
       }
     },
     {

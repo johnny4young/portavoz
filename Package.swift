@@ -45,7 +45,7 @@ let package = Package(
         // Dictation ownership (MIT), shared with Secreteo: 2.0 only releases a claim 1.x left behind.
         .package(
             url: "https://github.com/johnny4young/secreteo.git",
-            revision: "42dfa42dd414f9ca0cdbf694c1a48505562dc456"),
+            revision: "02d258696cc188917e7e2dea0c5eb514b001b942"),
         // The on-disk model store shared with Secreteo (MIT).
         .package(url: "https://github.com/johnny4young/local-model-store.git", exact: "0.1.3"),
         // SQLite toolkit (MIT) — D4: GRDB + FTS5, never SwiftData.
