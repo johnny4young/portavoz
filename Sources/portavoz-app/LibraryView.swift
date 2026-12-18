@@ -24,6 +24,7 @@ struct LibraryView: View {
 
     @State private var showsPrivacyNote = false
     @State private var searchFocused = false
+    @Environment(\.pvSurfaceAppearance) private var surfaceAppearance
     private let briefTimer = Timer.publish(every: 300, on: .main, in: .common).autoconnect()
 
     /// Audio the importer accepts (drag-drop or the Import button).
@@ -137,6 +138,7 @@ struct LibraryView: View {
                 }
             }
             .listStyle(.sidebar)
+            .scrollContentBackground(surfaceAppearance.usesSolidSurfaces ? .hidden : .automatic)
             // The board's 16 pt under the search field as a safe-area inset: macOS 26
             // draws a negative sidebar margin by default and macOS 27 ignores contentMargins.
             .contentMargins(.top, 0, for: .scrollContent)
@@ -185,6 +187,7 @@ struct LibraryView: View {
                     brief: brief,
                     route: $route,
                     onOpenMeetingMoment: onOpenMeeting)
+                    .pvSheetSurface()
             }
         }
         .sheet(isPresented: $showsImportQueue) {
@@ -192,6 +195,7 @@ struct LibraryView: View {
                 route = .meeting(id)
                 showsImportQueue = false
             }
+            .pvSheetSurface()
         }
         // Each accepted audio URL is admitted; never silently keep only the first.
         .dropDestination(for: URL.self) { urls, _ in
@@ -562,6 +566,7 @@ extension LibraryView {
                 .accessibilityHidden(true)
                 .popover(isPresented: $showsPrivacyNote, arrowEdge: .top) {
                     privacyNote
+                        .pvPopoverSurface()
                 }
             Spacer(minLength: 0)
         }

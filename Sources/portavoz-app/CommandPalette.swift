@@ -100,6 +100,7 @@ private final class CommandPalettePanelController {
                 controller: controller,
                 model: model)
                 .portavozLocalized()
+                .portavozSurfaceAppearance()
                 .tint(PVDesign.controlTint))
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
@@ -159,7 +160,7 @@ private struct CommandPaletteView: View {
             }
         }
         .frame(width: 620)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .pvFloatingPanelSurface(cornerRadius: 16, material: .regularMaterial)
         .onExitCommand { controller.hide() }
         .onAppear { focused = true }
     }
@@ -292,11 +293,25 @@ private struct CommandPaletteView: View {
     }
 
     private func answerView(_ answer: CommandPaletteModel.PaletteAnswer) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(answer.text)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        let document = MarkdownDocument.parse(answer.text)
+        return VStack(alignment: .leading, spacing: 8) {
+            if document.hasStructuredBlocks {
+                ScrollView {
+                    MarkdownText(document: document, citationCount: answer.citations.count)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 340)
+                .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("palette-answer")
+            } else {
+                MarkdownInlineRenderer.textView(
+                    for: answer.text,
+                    citationCount: answer.citations.count,
+                    markerFont: .system(size: 13, weight: .semibold))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("palette-answer")
+            }
             if let status = AskAnswerPresentation.statusText(
                 for: answer.generationOutcome,
                 hasCitations: !answer.citations.isEmpty

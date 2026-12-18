@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 182
+    "expectedCaseCount": 183
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -146,6 +146,7 @@
     "SettingsUITests/testAVersionReleasedAfterTheUpdatesEndedOffersRenewal()": 25.0,
     "SettingsUITests/testProPaneComparesPlansAndExplainsAFailedActivation()": 25.0,
     "SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch()": 20.0,
+    "SettingsUITests/testSettingsSidebarKeyboardNavigationAndVoiceOverLabels()": 25.0,
     "SettingsUITests/testLocalDataLedgerShowsExactCountsAndHonestNetworkPolicy()": 20.0,
     "SettingsUITests/testSyncPaneKeepsOptInAndExistingLibrarySeparate()": 20.0,
     "SettingsUITests/testUnreadableVoiceStorageStaysVisibleAndOffersExplicitRecovery()": 20.0,

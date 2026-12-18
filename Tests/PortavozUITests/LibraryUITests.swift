@@ -1717,8 +1717,9 @@ final class LibraryUITests: PortavozUITestCase {
         // "Closest passages from your meetings:" with the same citations.
         // Pinning the generated sentence made this gate fail about half the
         // time for a reason that was never a regression.
+        // Any element type: a structured answer (bullets, tables) is a container, not one text.
         XCTAssertTrue(
-            app.staticTexts["palette-answer"].waitForExistenceFast(timeout: 20),
+            app.descendants(matching: .any)["palette-answer"].waitForExistenceFast(timeout: 20),
             "Enter must use the same full Ask workflow")
         XCTAssertTrue(app.buttons["palette-copy-answer"].exists)
         let citation = app.buttons["palette-citation-0"]

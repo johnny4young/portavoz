@@ -91,7 +91,7 @@ export const HARNESS_FILES = new Set([
   'scripts/make-ui-host.sh',
   'scripts/ui_host.mjs',
   'scripts/ui_test_fit.mjs',
-  'scripts/candidate_automation.py',
+  'scripts/candidate_automation.mjs',
   'scripts/check-ui-test-host.mjs',
   'scripts/check-ui-interruption-safety.mjs',
   'scripts/check-url-scheme-handlers.sh',
@@ -149,7 +149,7 @@ export const APUNTADOR_LEAK_EVIDENCE_FILES = new Set([
   'Sources/portavoz-app/BenchMode+ResourceAsk.swift',
   'Sources/portavoz-app/BenchMode+ResourceIndexing.swift',
   'Sources/portavoz-app/BenchResourceScenarioProbe.swift',
-  'scripts/apuntador_leak_baseline.py',
+  'scripts/apuntador_leak_baseline.mjs',
   'scripts/run-apuntador-leak-baseline.sh',
   'docs/evidence/apuntador-leak-baseline.json',
 ]);
@@ -793,6 +793,7 @@ export function appFeatures(filename) {
   if (hasAnyToken(lowered, ['settings', 'section', 'localdata', 'whispermodel', 'mlxmodel'])) {
     return new Set(['settings-navigation']);
   }
+  if (lowered.includes('markdown')) return new Set(['ask', 'meeting-summary']);
   return new Set();
 }
 
@@ -936,7 +937,8 @@ export function lowerLayerFeatures(path) {
     return new Set(['library', 'recording-recovery']);
   }
   if (lowered.includes('dictation')) return new Set(['dictation']);
-  if (lowered.includes('subtitle')) return new Set(['meeting-export']);
+  if (lowered.includes('subtitle') || lowered.includes('meetingexporter')) return new Set(['meeting-export']);
+  if (lowered.includes('markdowndocument')) return new Set(['ask', 'meeting-export', 'meeting-summary']);
   if (lowered.includes('recap')) return new Set(['meeting-recap']);
   if (lowered.includes('insight')) return new Set(['insights']);
   if (hasAnyToken(lowered, ['ask', 'brief'])) return new Set(['ask', 'meeting-brief', 'menu-bar-brief']);
