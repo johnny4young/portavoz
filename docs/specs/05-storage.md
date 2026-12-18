@@ -202,7 +202,7 @@ hidden stage. A main-file or WAL size/modification change across the private
 copy also fails closed rather than publishing a mixed point in time. The source is never opened through `MeetingStore`, so no
 migration/configuration write can occur, and it is never renamed or deleted.
 
-### Schema (`v1`–`v70` migrations registered in `Sources/StorageKit/Schema.swift`)
+### Schema (`v1`–`v72` migrations registered in `Sources/StorageKit/Schema.swift`)
 
 Singular camelCase tables, 1:1 with Codable records:
 
@@ -219,6 +219,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `actionItem` | id, summaryID (FK CASCADE), meetingID, text, ownerSpeakerID?, isDone (the MUTABLE exception), tombstone |
 | `contextItem` (v3) | id, meetingID (FK CASCADE), kind (note/link/codeSnippet/file), content, timestamp (seconds from start), tombstone — user notes (D28) |
 | `mcpLiveWindowPolicy` / `liveRecordingCaption` (v70) | singleton local-only opt-in policy (`id = 1`, `allowLiveRecordingRead` defaulting OFF) and bounded ephemeral live caption mirror (FK CASCADE on `meeting`, cleared on opt-out and recording stop) |
+| `searchQueryHistoryPolicy` / `searchQueryHistory` (v72) | singleton device-local policy (`id = 1`, `isEnabled DEFAULT 1`, monotonic `generation`) and scope-partitioned recent query table (`scope`, `query`, `normalizedQuery`, `lastSearchedAt`, monotonic `sequence`) with `UNIQUE(scope, normalizedQuery)` and `searchQueryHistory_on_scope_recency` index; excluded from sync, exports, Spotlight, and diagnostics |
 | `contextItemSearch` (v45) | FTS5 external-content projection over `contextItem.content`, synchronized by insert/update/delete triggers; product note search joins the live source and owner, structurally admits only raw `kind = note` rows, and never indexes `enhancedNote` (D389) |
 | `companionCard` (v5) | id, meetingID (FK CASCADE), question, answer, kind, source, directed, askedAt, generationRunID? (v6), createdAt/updatedAt/deletedAt — reviewable Apuntador snapshot (D26) |
 | `audioAsset` (v6) | id, meetingID, channel, role, unique relativePath, optional finalized media metadata/checksum/levels, healthStatus, sourceAssetID lineage, createdAt/updatedAt/supersededAt/deletedAt |
@@ -1646,7 +1647,11 @@ selection, ordering, tombstone scope, and strict decoding therefore remain
 identical. The app maps these StorageKit edge values into storage-independent
 ApplicationKit review updates.
 
-File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v70 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
+## Search query history (v72)
+
+Schema v72 adds `searchQueryHistoryPolicy` (singleton `id = 1`, `isEnabled`, and monotonic `generation`) and `searchQueryHistory` (`id`, `scope`, `query`, `normalizedQuery`, `lastSearchedAt`, `sequence >= 1`, `UNIQUE(scope, normalizedQuery)`), indexed on `(scope, sequence DESC)`. Writes check `isEnabled` and optional `expectedGeneration` inside the SQLite write transaction so toggles or clearing atomically reject queued writes. Upserts refresh `query`, `lastSearchedAt`, and `sequence`, then prune entries beyond the configured cap; order and pruning follow `sequence` alone, so a clock moved back never misorders or prunes the newest write. Turning persistence off keeps saved rows but hides them from suggestions and recall until it is turned back on; Clear is the only erase. Rows carry no meeting identity, so permanently purging a meeting leaves any saved query that quotes its title or content until it is cleared or ages out of the cap. Neither table joins sync aggregates, exports, Markdown backups, Spotlight projections, or support diagnostics.
+
+File-backed production stores now run on a WAL-mode `DatabasePool` (concurrent readers, 5-second `busyTimeout`, mode `0600` sidecar files), superseding the original Band 3–4 single `DatabaseQueue` layout. Ephemeral test and preview stores (`MeetingStore.inMemory()`) clone a single lazily migrated v72 in-memory template via SQLite's online backup API (`sqlite3_backup`), refreshing `privacyReceiptCoverage.trackingStartedAt` per clone. The original scoped-observation slices
 added no migration; 3H adds only the schema-v7 receipt tables, while 3I adds no
 schema and leaves all existing rows and query behavior unchanged.
 
