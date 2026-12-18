@@ -118,7 +118,7 @@ release. Neither runtime layer replaces scheduling.
 
 ## On-device summaries — `FoundationModelSummaryProvider`
 
-Requires active Apple Intelligence (`unavailabilityReason()` provides the human-readable reason: ineligible device / AI turned off / model downloading). The app-owned `FoundationModelsCapability` is `available` or `unavailable(reason)`; no OS-version state exists on the macOS 26 floor.
+Requires active Apple Intelligence (`unavailabilityReason()` provides the human-readable reason: ineligible device / AI turned off / model downloading). The app-owned `FoundationModelsCapability` is `available`, `unavailable(reason)`, or `requiresMacOS26` below macOS 26 (or under `-simulate-sequoia-capabilities`), where the default summary engine becomes MLX.
 
 **3B model budgets (measured, nonnegotiable):**
 - The 4096-token window counts EVERYTHING: instructions + prompt + guided-generation schema + output. Structured-pass material ≤ 3000 chars (`TranscriptFormatter.onDeviceReduceBudget`); the user-notes block (`PromptFactory.notesBlock`, at most 800 chars, never above `TranscriptFormatter.onDeviceNotesBudget`) is subtracted from that material budget, and the final guided-generation pass retries `.exceededContextWindowSize` on fresh sessions at successively tighter budgets down to `onDeviceRetryFloor` (500 chars).

@@ -5820,15 +5820,21 @@ offers a newer release to an older Mac. The shared targets declare an iOS 26
 floor. Foundation Models, SpeechAnalyzer, and macOS 26 App Intent mode adapters
 compile behind `#if canImport(...)` and `macOS 26.0` availability guards; on
 macOS 15 Sequoia, Foundation Models resolves as unavailable (`requiresMacOS26`),
-Apple Speech live transcription reports its macOS 26 requirement in Settings,
-and the app falls back to supported on-device engines (Parakeet/Whisper and
-MLX/Ollama/BYOK). No source carries an availability check below those floors.
+Apple Speech live transcription reports its macOS 26 requirement in Settings
+and a stored Apple Speech choice resolves to Parakeet, Meeting Detail's
+transcript Translate menu is disabled (headless `TranslationSession` needs macOS
+26; live `.translationTask` translation still runs), First Listen explains that
+its captions need macOS Tahoe, and summaries fall back to MLX or Ollama.
+`MacOSTahoe.isRunning()` is the shared runtime check. No source carries an
+availability check below those floors.
 `scripts/make-app.sh` embeds every Swift back-deployment library the
 executable loads through `@rpath` (today `libswiftCompatibilitySpan.dylib`) from
-the active toolchain into `Contents/Frameworks` and signs it with the app;
-`scripts/swift-backdeploy-libs.sh --verify` fails packaging and the payload gate
-when one is missing, because the build Mac's own `/usr/lib/swift` copy would
-otherwise hide the gap until launch on Sequoia.
+the active toolchain into `Contents/Frameworks`, drops absolute toolchain
+rpaths, and signs the copies with the app; `scripts/swift-backdeploy-libs.sh
+--verify` fails packaging and the payload gate when one is missing, when an
+absolute rpath outside `/usr/lib/swift` remains, or when FoundationModels, CoreAI
+or Speech is linked strongly, because the build Mac's own frameworks and
+`/usr/lib/swift` would otherwise hide the gap until launch on Sequoia.
 The app is
 built from SwiftPM's native build system and wrapped by `scripts/make-app.sh`,
 which embeds the xcodebuild-compiled MLX metallib only after checking its

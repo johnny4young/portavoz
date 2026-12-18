@@ -14,8 +14,9 @@ struct PVLeadingTrailingToolbar<Leading: View, Trailing: View>: ToolbarContent {
             ToolbarItem(placement: .automatic) { trailing() }
                 .sharedBackgroundVisibility(.hidden)
         } else {
+            // A Mac toolbar puts `.primaryAction` on the leading edge; `.automatic` sits trailing.
             ToolbarItem(placement: .navigation) { leading() }
-            ToolbarItem(placement: .primaryAction) { trailing() }
+            ToolbarItem(placement: .automatic) { trailing() }
         }
     }
 }

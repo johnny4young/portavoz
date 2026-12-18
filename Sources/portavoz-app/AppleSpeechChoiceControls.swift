@@ -12,19 +12,7 @@ struct AppleSpeechChoiceControls: View {
     private var selectedApple: Bool { selection == LiveSpeechSelection.appleSpeech.rawValue }
     private var languageHint: String? { ["en", "es"].contains(language) ? language : nil }
     private var isAppleSpeechOSAvailable: Bool {
-        Self.isOSAvailable()
-    }
-
-    static func isOSAvailable(
-        arguments: [String] = ProcessInfo.processInfo.arguments
-    ) -> Bool {
-        guard !arguments.contains(FoundationModelsCapability.simulatedSequoiaArgument) else {
-            return false
-        }
-        #if canImport(Speech)
-        if #available(macOS 26.0, *) { return true }
-        #endif
-        return false
+        LiveSpeechSelection.isAppleSpeechAvailable()
     }
 
     var body: some View {
@@ -32,6 +20,7 @@ struct AppleSpeechChoiceControls: View {
             Text("Parakeet (multilingual)").tag(LiveSpeechSelection.parakeet.rawValue)
             Text("Apple Speech (fixed language)")
                 .tag(LiveSpeechSelection.appleSpeech.rawValue)
+                .disabled(!isAppleSpeechOSAvailable)
         }
         .accessibilityIdentifier("\(identifierPrefix)-engine")
         .task(id: "\(selection)-\(language)") {
@@ -40,7 +29,7 @@ struct AppleSpeechChoiceControls: View {
 
         if selectedApple {
             if !isAppleSpeechOSAvailable {
-                Text("Apple Speech requires macOS Tahoe or later. Parakeet remains available here.")
+                Text("Apple Speech requires macOS Tahoe or later, so live transcription uses Parakeet on this Mac.")
                     .font(.caption)
                     .foregroundStyle(PVDesign.caution)
                     .fixedSize(horizontal: false, vertical: true)

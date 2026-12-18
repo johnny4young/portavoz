@@ -38,6 +38,12 @@ bottom; the numbered sections below hold the detail behind each step.
    - `README.md`: the `**Current release: <version>.` status line.
    - `site/index.html`: both spans of `release-kicker`, `Portavoz <version> ·
      <tagline>` in Spanish and English.
+   - **First release built at the macOS 15 floor (D721) only:** flip the
+     released-floor copy from Tahoe to Sequoia in the same PR — the README
+     platform badge and status line, both `site/index.html` requirement spans
+     (keeping the 1.2.0 link for macOS 14.4 Sonoma only), and the two tests that
+     pin them (`test_readme_badge_names_the_released_floor`,
+     `test_readme_states_the_released_macos_26_floor`).
 
    Check it with `scripts/check-repository-hygiene.sh` (it fails while the
    kicker names another version than the top release heading) and

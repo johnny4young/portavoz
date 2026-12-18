@@ -1970,12 +1970,12 @@
         }
       }
     },
-    "Apple Speech requires macOS Tahoe or later. Parakeet remains available here.": {
+    "Apple Speech requires macOS Tahoe or later, so live transcription uses Parakeet on this Mac.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Speech requiere macOS Tahoe o posterior. Parakeet sigue disponible aquí."
+            "value": "Apple Speech requiere macOS Tahoe o posterior, así que la transcripción en vivo usa Parakeet en este Mac."
           }
         }
       }
@@ -9785,6 +9785,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudieron iniciar los subtítulos en vivo. El audio sigue guardándose correctamente; al detener la grabación se creará la transcripción completa."
+          }
+        }
+      }
+    },
+    "Live captions in this preview need macOS Tahoe or later. Recording still works.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los subtítulos en vivo de esta vista previa requieren macOS Tahoe o posterior. La grabación sigue funcionando."
           }
         }
       }
@@ -20580,6 +20590,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La recuperación de la transcripción se detuvo tras varios intentos. El audio y la transcripción actual siguen guardados."
+          }
+        }
+      }
+    },
+    "Transcript translation requires macOS Tahoe or later.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La traducción de la transcripción requiere macOS Tahoe o posterior."
           }
         }
       }

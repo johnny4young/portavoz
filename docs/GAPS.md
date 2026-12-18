@@ -153,10 +153,21 @@ remove it. The root cause is open, and it has not been measured on a physical Ma
 ### macOS 15 Sequoia runtime awaits a real Sequoia launch
 
 D721 lowers the floor to macOS 15 while hosted CI only builds and tests on
-macOS 26, so the guarded Foundation Models, SpeechAnalyzer and App Intents
-paths are proven at compile time and through `-simulate-sequoia-capabilities`,
-not on Sequoia itself. A release candidate needs one launch, recording,
-transcription, summary and Sparkle update on a physical or virtual macOS 15 Mac.
+macOS 26. The guarded Foundation Models, SpeechAnalyzer and App Intents paths
+are proven at compile time and by the packaging load-contract check, not on
+Sequoia. `-simulate-sequoia-capabilities` reaches only the app capability state,
+the Apple Speech choice, the Translate menu and the First Listen copy, through
+unit tests; direct `FoundationModelSummaryProvider` callers (catch-up, next
+question, Ask, meeting type, brief, objectives, speaker naming) still take the
+Tahoe path under it, and no UI test runs with it. A release candidate needs one
+launch, recording, transcription, summary and Sparkle update on a physical or
+virtual macOS 15 Mac, plus a look at the Home, Ask, Radar and Meeting Detail
+toolbars, whose trailing actions use `.automatic` placement below macOS 26.
+
+Transcript translation stays Tahoe-only: the headless
+`TranslationSession(installedSource:target:)` the worker uses needs macOS 26,
+so Sequoia disables the Translate menu. A `.translationTask`-driven path, as
+live translation uses, would bring it to Sequoia.
 
 ### Release notes in the real update window
 

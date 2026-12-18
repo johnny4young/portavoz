@@ -208,7 +208,9 @@ struct OnboardingView: View {
         case .captionsUnavailable:
             VStack(alignment: .leading, spacing: 8) {
                 PVStatusLabel("Got it.", status: .success)
-                Text("Live captions are unavailable right now. Recording still works.")
+                Text(MacOSTahoe.isRunning()
+                    ? L10n.text("Live captions are unavailable right now. Recording still works.")
+                    : L10n.text("Live captions in this preview need macOS Tahoe or later. Recording still works."))
                     .font(.caption).foregroundStyle(.ink3)
             }
         case .failed(let message):

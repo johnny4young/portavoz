@@ -59,8 +59,17 @@ final class AppleSpeechPreparationModelTests: XCTestCase {
     }
 
     func testSimulatedSequoiaReportsAppleSpeechUnavailableOnOS() async {
-        XCTAssertFalse(AppleSpeechChoiceControls.isOSAvailable(
+        XCTAssertFalse(LiveSpeechSelection.isAppleSpeechAvailable(
             arguments: ["portavoz-app", FoundationModelsCapability.simulatedSequoiaArgument]))
+    }
+
+    func testSimulatedSequoiaTurnsOffEveryTahoeOnlyFeature() async {
+        let sequoia = ["portavoz-app", FoundationModelsCapability.simulatedSequoiaArgument]
+        XCTAssertFalse(MacOSTahoe.isRunning(arguments: sequoia))
+        XCTAssertEqual(FoundationModelsCapability.current(arguments: sequoia), .requiresMacOS26)
+        if #available(macOS 26.0, *) {
+            XCTAssertTrue(MacOSTahoe.isRunning(arguments: ["portavoz-app"]))
+        }
     }
 
     func testCancelledInspectionKeepsThePreviousReceipt() async {

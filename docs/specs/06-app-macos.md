@@ -2393,8 +2393,9 @@ success without downloading models.
 First Listen owns a separate generation-fenced microphone/caption session.
 It resolves the optional SpeechAnalyzer asset before microphone start; when
 that asset or the analyzer is unavailable the caption capability resolves
-unavailable ("Live captions are unavailable on this Mac. Recording still
-works.") without changing the same capture cleanup contract. Continue, Skip, root dismissal, retry, and task
+unavailable ("Live captions are unavailable right now. Recording still
+works.", or below macOS 26 "Live captions in this preview need macOS Tahoe or
+later. Recording still works.") without changing the same capture cleanup contract. Continue, Skip, root dismissal, retry, and task
 cancellation invalidate the session, cancel the caption consumer, and await the
 microphone and analyzer teardown before any stale result can publish. This
 ordering prevents a cold framework wait from buffering live microphone chunks
@@ -3540,7 +3541,8 @@ creating an evidence package; it does not certify an unobserved real-world check
 ## Meeting transcript translation
 
 **Meeting transcript translation (D595).** The transcript header's
-`detail-transcript-translate` menu (`-en`, `-es`) calls
+`detail-transcript-translate` menu (`-en`, `-es`; disabled below macOS 26,
+where the headless `TranslationSession` does not exist) calls
 `RequestTranscriptTranslation` with the reading's transcript and correction
 revision and kicks post-capture processing. `ProcessPostCaptureJobs` claims
 `transcript-translation` only when composed with a `TranscriptTranslationWorker`,
@@ -3584,7 +3586,8 @@ ignore it.
 `meetingLiveSpeechEngine` is the
 meeting app preference. Meetings default to Parakeet; an unknown stored value,
 including 1.x's dictation-only `parakeetUltra`, resolves to Parakeet. The Settings
-picker enables Apple Speech only on macOS 26+, explains that it needs a fixed
+picker enables Apple Speech only on macOS 26+ (below it a stored Apple Speech
+choice resolves to Parakeet), explains that it needs a fixed
 English or Spanish language, and inspects installed OS assets without
 requesting an asset download. The separate Prepare button may download through
 Apple's asset owner only after an explicit click and refuses admission if

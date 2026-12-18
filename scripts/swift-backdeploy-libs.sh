@@ -1,12 +1,12 @@
 #!/bin/bash
-# Embeds or verifies the Swift back-deployment libraries the app executable
-# loads through @rpath (libswiftCompatibilitySpan and any later one). Below the
-# macOS that ships them in /usr/lib/swift, a missing copy stops the app at
-# launch, while the build Mac's own copy hides the gap. See usage().
+# Makes and checks the executable's macOS 15 load contract statically, because
+# the build Mac's own macOS 26+ frameworks and /usr/lib/swift hide every gap.
 set -euo pipefail
 unset CDPATH
 
 FRAMEWORKS_RPATH='@executable_path/../Frameworks'
+# Frameworks (or, for Speech, the only symbols used) that macOS 15 lacks.
+WEAK_ONLY_FRAMEWORKS=(FoundationModels CoreAI Speech)
 
 usage() {
   echo "usage: scripts/swift-backdeploy-libs.sh --embed <Portavoz.app> | --verify <Portavoz.app>" >&2
@@ -29,11 +29,18 @@ required_libs() {
     | LC_ALL=C sort -u
 }
 
-has_frameworks_rpath() {
-  otool -l "$1" | awk -v want="$FRAMEWORKS_RPATH" '
-    $2 == "LC_RPATH" { in_rpath = 1; next }
-    in_rpath && $1 == "path" { if ($2 == want) found = 1; in_rpath = 0 }
-    END { exit found ? 0 : 1 }'
+# "<load command> <path>" for every LC_RPATH and LC_LOAD*_DYLIB entry.
+load_commands() {
+  local commands
+  commands="$(otool -l "$1")" || return 1
+  printf '%s\n' "$commands" | awk '
+    $1 == "cmd" { cmd = $2; next }
+    (cmd == "LC_RPATH" && $1 == "path") || (cmd ~ /^LC_LOAD.*DYLIB$/ && $1 == "name") { print cmd, $2; cmd = "" }'
+}
+
+# Absolute rpaths other than the OS Swift runtime, such as the build Mac's toolchain.
+foreign_rpaths() {
+  awk '$1 == "LC_RPATH" && $2 ~ /^\// && $2 != "/usr/lib/swift" { print $2 }' <<< "$1"
 }
 
 # The newest toolchain copy of a back-deployment library.
@@ -48,9 +55,16 @@ toolchain_copy() {
 }
 
 embed() {
-  local app="$1" exe lib libs source
+  local app="$1" exe lib libs source commands rpath
   exe="$(executable_of "$app")" || return 65
   libs="$(required_libs "$exe")" || return 65
+  commands="$(load_commands "$exe")" || return 65
+  while IFS= read -r rpath; do
+    [[ -z "$rpath" ]] || install_name_tool -delete_rpath "$rpath" "$exe"
+  done <<< "$(foreign_rpaths "$commands")"
+  if ! grep -qxF "LC_RPATH $FRAMEWORKS_RPATH" <<< "$commands"; then
+    install_name_tool -add_rpath "$FRAMEWORKS_RPATH" "$exe"
+  fi
   mkdir -p "$app/Contents/Frameworks"
   for lib in $libs; do
     if ! source="$(toolchain_copy "$lib")"; then
@@ -64,11 +78,23 @@ embed() {
 }
 
 verify() {
-  local app="$1" exe lib copy libs
+  local app="$1" exe lib copy libs commands framework foreign
   exe="$(executable_of "$app")" || return 65
   libs="$(required_libs "$exe")" || return 65
+  commands="$(load_commands "$exe")" || return 65
+  foreign="$(foreign_rpaths "$commands")"
+  if [[ -n "$foreign" ]]; then
+    echo "error: $exe searches absolute rpaths outside /usr/lib/swift: $(tr '\n' ' ' <<< "$foreign")" >&2
+    return 65
+  fi
+  for framework in "${WEAK_ONLY_FRAMEWORKS[@]}"; do
+    if grep -q "^LC_LOAD_DYLIB .*/$framework\.framework/" <<< "$commands"; then
+      echo "error: $exe links $framework strongly; it would not launch on macOS 15." >&2
+      return 65
+    fi
+  done
   [[ -n "$libs" ]] || return 0
-  if ! has_frameworks_rpath "$exe"; then
+  if ! grep -qxF "LC_RPATH $FRAMEWORKS_RPATH" <<< "$commands"; then
     echo "error: $exe loads Swift back-deployment libraries but has no $FRAMEWORKS_RPATH rpath." >&2
     return 65
   fi
