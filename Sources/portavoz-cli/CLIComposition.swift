@@ -21,11 +21,16 @@ struct CLIComposition {
         platform: CLIPlatformDependencies,
         readOnly: Bool = false
     ) throws -> Self {
-        let mode: MeetingStore.OpenMode = readOnly ? .readOnly : .readWrite()
-        let databaseURL = dbPath.map { URL(fileURLWithPath: $0) } ?? MeetingStore.defaultDatabaseURL
-        let store = try MeetingStore(databaseURL: databaseURL, mode: mode)
-        if !readOnly, MeetingStore.isDefaultDatabase(databaseURL) {
-            store.enableExternalChangePosting()
+        let store: MeetingStore
+        if dbPath == ":memory:" {
+            store = try MeetingStore.inMemory()
+        } else {
+            let mode: MeetingStore.OpenMode = readOnly ? .readOnly : .readWrite()
+            let databaseURL = dbPath.map { URL(fileURLWithPath: $0) } ?? MeetingStore.defaultDatabaseURL
+            store = try MeetingStore(databaseURL: databaseURL, mode: mode)
+            if !readOnly, MeetingStore.isDefaultDatabase(databaseURL) {
+                store.enableExternalChangePosting()
+            }
         }
         let semanticRuntime = CLISemanticEmbeddingRuntime()
         return Self(

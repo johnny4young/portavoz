@@ -44,7 +44,7 @@ Portavoz records your meetings, transcribes them live, and tells apart every voi
 
 ## Status
 
-**Current release: 2.4.0. Shipping and self-updating on macOS 15 Sequoia and later.** Apple Intelligence summaries and Apple Speech live captions run on macOS 26 Tahoe+, while macOS 15 Sequoia runs local Parakeet/Whisper transcription, diarization, search, and Ollama/MLX/BYOK summaries; Macs on macOS 14.4 Sonoma keep 1.2.0, and neither Sparkle nor Homebrew offers them a newer version. Global dictation moved to its own companion app (**Secreteo**) in 2.0.0 so Portavoz stays focused exclusively on meetings. Install with Homebrew or grab the notarized DMG from [Releases](https://github.com/johnny4young/portavoz/releases); updates arrive automatically via Sparkle:
+**Current release: 2.5.0. Shipping and self-updating on macOS 15 Sequoia and later.** Apple Intelligence summaries and Apple Speech live captions run on macOS 26 Tahoe+, while macOS 15 Sequoia runs local Parakeet/Whisper transcription, diarization, search, and Ollama/MLX/BYOK summaries; Macs on macOS 14.4 Sonoma keep 1.2.0, and neither Sparkle nor Homebrew offers them a newer version. Global dictation moved to its own companion app (**Secreteo**) in 2.0.0 so Portavoz stays focused exclusively on meetings. Install with Homebrew or grab the notarized DMG from [Releases](https://github.com/johnny4young/portavoz/releases); updates arrive automatically via Sparkle:
 
 ```sh
 brew install --cask johnny4young/tap/portavoz

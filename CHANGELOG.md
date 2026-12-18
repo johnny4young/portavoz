@@ -4,6 +4,17 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## 2.5.0 — December 17, 2026
+
+**Local-first Pro, encrypted sync, and privacy controls.**
+
+- **⭐ Portavoz Pro & 5-meeting Pro taste** — try Live Apuntador, live ES↔EN translation, Ask across your whole library & Memory Graph, custom Recipes, the MCP live window, vault sync, and iCloud sync on 5 meetings or days with no credit card, or unlock Pro with a one-time license key in Settings › Pro; early users keep Pro free until March 15, 2027, while core recording, transcription, playback, single-meeting Ask, exports, GitHub, Linear, and Shortcuts stay free forever.
+- **🔐 Encrypted iCloud sync & Spotlight privacy** — meetings synced to iCloud are encrypted on your Mac before upload (with per-meeting keys in CloudKit encrypted fields for large meetings), Spotlight and Siri let you choose titles only, summaries, or full transcripts (excluding sensitive meetings even during import), and remembered voices ask for consent and retention.
+- **⏱️ Live call timeline, closed-loop issues & MCP live window** — copy a chronological call timeline with wall-clock timestamps and markers in one click, check remote GitHub and Linear issue status on demand from Radar with one-click Mark done and Pre-Meeting Brief follow-ups, and optionally let local MCP clients read a bounded live window of your active call.
+- **🛡️ Resilient recording, disk-full protection & database safety** — Portavoz checks free disk space before and during capture with clear floating HUD alerts, preserves live captions and notes if post-stop transcription fails, picks up calls joined after Record (including Bluetooth and Safari), backs up your library before schema upgrades, and shares long meetings with audio via streaming `.portavoz` archives.
+- **🤖 Reasoning-ready BYOK & script-safe CLI** — OpenAI-compatible providers discover `/models` in Settings, adapt automatically to reasoning models, and keep API keys bound to their host; `portavoz-cli` adds standard non-zero exit codes, stderr errors, live app sync on saved summaries, and safer Shortcuts recording handoffs.
+- **⚖️ Fair Source license & polish everywhere** — Portavoz 2.5.0+ ships under FSL-1.1-MIT (converting to MIT after two years; versions through 2.4.0 stay MIT), keeps speaker names and fixes across Re-transcribe with steady transcript scroll, tightens microphone and paywall checks, and completes Spanish localization.
+
 ## 2.4.0 — December 3, 2026
 
 **Names first, models that fit your Mac.**
