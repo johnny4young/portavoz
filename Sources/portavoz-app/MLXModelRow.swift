@@ -46,6 +46,9 @@ struct MLXModelRow: View {
             }
             .controlSize(.small)
             .disabled(library.isBusy(legacy.id))
+            .accessibilityHint(L10n.format(
+                "Unused older model (%@)",
+                MLXModelLibrary.bytesText(Int64(legacy.totalSizeBytes))))
             .accessibilityIdentifier("settings-mlx-delete-retired-\(legacy.id)")
         }
     }
@@ -71,6 +74,7 @@ private struct MLXProfileRow: View {
                         radio(selected)
                         Text(verbatim: "\(L10n.text(profile.titleKey)) — \(profile.modelLabel)")
                             .font(.callout)
+                            .foregroundStyle(PVDesign.ink)
                         if library.recommendedProfile.id == profile.id {
                             Text("Recommended")
                                 .font(.caption2.weight(.semibold))
@@ -81,8 +85,12 @@ private struct MLXProfileRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contentShape(
+                    .focusEffect,
+                    RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous))
                 .disabled(!installed && !library.fitsMemory(profile))
                 .accessibilityIdentifier("settings-mlx-select-\(suffix)")
+                .accessibilityValue(statusText)
                 .accessibilityAddTraits(selected ? .isSelected : [])
 
                 // Outside the button so each status keeps its own identifier.
@@ -98,36 +106,34 @@ private struct MLXProfileRow: View {
 
     private func radio(_ on: Bool) -> some View {
         Image(systemName: on ? "largecircle.fill.circle" : "circle")
-            .foregroundStyle(on ? AnyShapeStyle(PVDesign.accent) : AnyShapeStyle(.ink3))
+            .foregroundStyle(on ? AnyShapeStyle(PVDesign.accent) : AnyShapeStyle(PVDesign.ink2))
             .accessibilityHidden(true)
     }
 
     @ViewBuilder
     private var status: some View {
         switch library.state(for: profile.id) {
-        case .downloading(let done, let total):
+        case .downloading:
             VStack(alignment: .leading, spacing: 3) {
                 ProgressView(value: library.state(for: profile.id).fraction)
                     .frame(width: 180)
-                caption(L10n.format(
-                    "Downloading · %@ of %@",
-                    MLXModelLibrary.bytesText(done),
-                    MLXModelLibrary.bytesText(total)))
+                caption(statusText)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings-mlx-progress-\(suffix)")
-        case .paused(let kept, let total):
-            caption(L10n.format(
-                "Paused · %@ of %@",
-                MLXModelLibrary.bytesText(kept),
-                MLXModelLibrary.bytesText(total)))
+        case .paused:
+            caption(statusText)
                 .accessibilityIdentifier("settings-mlx-paused-\(suffix)")
-        case .failed(let message):
-            Text(message)
-                .font(.caption)
-                .cautionText()
-                .lineLimit(2)
-                .accessibilityIdentifier("settings-mlx-failed-\(suffix)")
+        case .failed:
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                PVStatusIcon(.error)
+                    .font(.caption)
+                Text(statusText)
+                    .font(.caption)
+                    .cautionText()
+                    .lineLimit(2)
+                    .accessibilityIdentifier("settings-mlx-failed-\(suffix)")
+            }
         case .idle:
             idleStatus
         }
@@ -138,20 +144,20 @@ private struct MLXProfileRow: View {
         if !checked {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                caption(L10n.text("Verifying model integrity…"))
+                caption(statusText)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings-mlx-verifying-\(suffix)")
         } else if installed {
-            caption(L10n.text("Downloaded · ") + sizeText)
+            caption(statusText)
         } else if !library.fitsMemory(profile) {
-            caption(L10n.format("Needs more memory than this Mac has · %@", sizeText))
+            caption(statusText)
                 .accessibilityIdentifier("settings-mlx-memory-\(suffix)")
         } else if library.targetID == profile.id {
-            caption(L10n.format("Becomes active after download · %@", sizeText))
+            caption(statusText)
                 .accessibilityIdentifier("settings-mlx-pending-\(suffix)")
         } else {
-            caption(L10n.text("Not downloaded · ") + sizeText)
+            caption(statusText)
         }
     }
 
@@ -161,6 +167,7 @@ private struct MLXProfileRow: View {
         case .downloading:
             HStack(spacing: 6) {
                 Button("Pause") { library.pause(profile) }
+                    .accessibilityHint(L10n.text(profile.titleKey))
                     .accessibilityIdentifier("settings-mlx-pause-\(suffix)")
                 cancelButton
             }
@@ -169,6 +176,7 @@ private struct MLXProfileRow: View {
             HStack(spacing: 6) {
                 Button("Resume") { library.startDownload(profile) }
                     .disabled(!library.canStartDownload(profile))
+                    .accessibilityHint(L10n.text(profile.titleKey))
                     .accessibilityIdentifier("settings-mlx-resume-\(suffix)")
                 cancelButton
             }
@@ -186,9 +194,40 @@ private struct MLXProfileRow: View {
                 }
                 .controlSize(.small)
                 .disabled(library.isBusy(profile.id))
+                .accessibilityHint(L10n.text(profile.titleKey))
                 .accessibilityIdentifier("settings-mlx-delete-\(suffix)")
             } else if checked {
                 downloadButton.controlSize(.small)
+            }
+        }
+    }
+
+    /// One status string for the visible caption and the select button's value.
+    private var statusText: String {
+        switch library.state(for: profile.id) {
+        case .downloading(let done, let total):
+            return L10n.format(
+                "Downloading · %@ of %@",
+                MLXModelLibrary.bytesText(done),
+                MLXModelLibrary.bytesText(total))
+        case .paused(let kept, let total):
+            return L10n.format(
+                "Paused · %@ of %@",
+                MLXModelLibrary.bytesText(kept),
+                MLXModelLibrary.bytesText(total))
+        case .failed(let message):
+            return message
+        case .idle:
+            if !checked {
+                return L10n.text("Verifying model integrity…")
+            } else if installed {
+                return L10n.text("Downloaded · ") + sizeText
+            } else if !library.fitsMemory(profile) {
+                return L10n.format("Needs more memory than this Mac has · %@", sizeText)
+            } else if library.targetID == profile.id {
+                return L10n.format("Becomes active after download · %@", sizeText)
+            } else {
+                return L10n.text("Not downloaded · ") + sizeText
             }
         }
     }
@@ -201,11 +240,13 @@ private struct MLXProfileRow: View {
                 library.state(for: profile.id) == .idle ? "Download now" : "Try again"))
         }
         .disabled(!library.canStartDownload(profile))
+        .accessibilityHint(L10n.text(profile.titleKey))
         .accessibilityIdentifier("settings-mlx-download-\(suffix)")
     }
 
     private var cancelButton: some View {
         Button("Cancel") { library.cancel(profile) }
+            .accessibilityHint(L10n.text(profile.titleKey))
             .accessibilityIdentifier("settings-mlx-cancel-\(suffix)")
     }
 

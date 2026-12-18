@@ -23,24 +23,24 @@ struct SkillReceiptInspectionSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             header
-            Divider()
+            PVDivider()
             content
             if let inspection,
                !isLoading,
                inspection.state != .failed,
                inspection.contextAvailability != .unavailable {
-                Divider()
+                PVDivider()
                 contextContent
             }
             if inspection?.state == .confirmed {
-                Divider()
+                PVDivider()
                 revocationContent
             }
             if inspection?.state == .failed {
-                Divider()
+                PVDivider()
                 recoveryContent
             }
-            Divider()
+            PVDivider()
             Label(
                 "This history contains only execution state, attempt, and time — never meeting content.",
                 systemImage: PVSymbol.privacy)
@@ -76,8 +76,13 @@ struct SkillReceiptInspectionSheet: View {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title2)
                     .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(PVDesign.ink2)
+                    .frame(minWidth: 28, minHeight: 28)
             }
             .buttonStyle(.plain)
+            .contentShape(Circle())
+            .contentShape(.focusEffect, Circle())
+            .keyboardShortcut(.cancelAction)
             .accessibilityLabel("Close details")
             .accessibilityIdentifier("skill-receipt-inspection-close")
             .disabled(isResolvingReceiptAction)
@@ -90,9 +95,10 @@ struct SkillReceiptInspectionSheet: View {
         case .reviewInContext:
             if isResolvingContext {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text("Verifying source context…")
                 }
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("skill-receipt-context-progress")
             } else if contextFailed {
                 VStack(alignment: .leading, spacing: 8) {
@@ -140,9 +146,10 @@ struct SkillReceiptInspectionSheet: View {
         case .reviewInContext:
             if isResolvingRecovery {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text("Verifying recovery context…")
                 }
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("skill-receipt-recovery-progress")
             } else if recoveryFailed {
                 VStack(alignment: .leading, spacing: 8) {
@@ -197,9 +204,10 @@ struct SkillReceiptInspectionSheet: View {
     private var revocationContent: some View {
         if isRevoking {
             HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.small).accessibilityHidden(true)
                 Text("Revoking approval…")
             }
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("skill-receipt-revoke-progress")
         } else if revocationFailed {
             VStack(alignment: .leading, spacing: 8) {
@@ -234,10 +242,11 @@ struct SkillReceiptInspectionSheet: View {
     private var content: some View {
         if isLoading, inspection == nil {
             HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.small).accessibilityHidden(true)
                 Text("Loading history…")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("skill-receipt-inspection-loading")
         } else if loadFailed || inspection == nil {
             VStack(alignment: .leading, spacing: 10) {

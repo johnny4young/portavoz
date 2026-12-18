@@ -18,12 +18,12 @@ struct WhisperModelRow: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: active ? "largecircle.fill.circle" : "circle")
                         .foregroundStyle(
-                            active ? AnyShapeStyle(PVDesign.accent) : AnyShapeStyle(.ink3))
+                            active ? AnyShapeStyle(PVDesign.accent) : AnyShapeStyle(PVDesign.ink2))
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(L10n.text(
-                            variant.compact
-                                ? "Compact — less disk" : "Turbo — best quality"))
+                        Text(variantTitle)
                             .font(.callout)
+                            .foregroundStyle(PVDesign.ink)
                         status
                         Text(L10n.format("Recommended memory: %d GB or more.", variant.minimumRAMGB))
                             .font(.caption)
@@ -36,8 +36,11 @@ struct WhisperModelRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous))
+            .accessibilityAddTraits(active ? .isSelected : [])
             .accessibilityIdentifier(
                 "settings-whisper-\(variant.accessibilitySuffix)")
 
@@ -58,18 +61,23 @@ struct WhisperModelRow: View {
                 Text(isDownloading
                     ? L10n.format("Downloading in background… %d%%", percent)
                     : L10n.text("Checking files already on this Mac…"))
-                    .frame(width: 150)
                     .font(.caption)
                     .foregroundStyle(.ink3)
             }
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier(
                 "settings-whisper-progress-\(variant.accessibilitySuffix)")
         } else if case .failed(let id, let message) = preparationState,
             id == variant.id {
-            Text(L10n.format("Preparation failed: %@", message))
-                .font(.caption)
-                .cautionText()
-                .lineLimit(2)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                PVStatusIcon(.error)
+                    .font(.caption)
+                Text(L10n.format("Preparation failed: %@", message))
+                    .font(.caption)
+                    .cautionText()
+                    .lineLimit(2)
+            }
+            .accessibilityElement(children: .combine)
         } else {
             HStack(spacing: 0) {
                 Text(L10n.text(
@@ -83,22 +91,28 @@ struct WhisperModelRow: View {
         }
     }
 
+    private var variantTitle: String {
+        L10n.text(variant.compact ? "Compact — less disk" : "Turbo — best quality")
+    }
+
     @ViewBuilder
     private var trailingAction: some View {
         if variant.downloaded && !active {
             Button("Delete", role: .destructive, action: delete)
                 .controlSize(.small)
                 .help("Free disk used by the variant you do not use")
+                .accessibilityHint(variantTitle)
                 .accessibilityIdentifier(
                     "settings-whisper-delete-\(variant.accessibilitySuffix)")
         } else if !variant.downloaded && !isThisVariantPreparing {
             Button(action: download) {
                 Text(L10n.text(isThisVariantFailed ? "Try again" : "Download now"))
             }
-                .controlSize(.small)
-                .disabled(preparationState.isPreparing)
-                .accessibilityIdentifier(
-                    "settings-whisper-download-\(variant.accessibilitySuffix)")
+            .controlSize(.small)
+            .disabled(preparationState.isPreparing)
+            .accessibilityHint(variantTitle)
+            .accessibilityIdentifier(
+                "settings-whisper-download-\(variant.accessibilitySuffix)")
         }
     }
 
