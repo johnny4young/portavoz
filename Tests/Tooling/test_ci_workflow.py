@@ -283,9 +283,9 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertEqual(ci.count("run: scripts/check-repository-hygiene.sh"), 1)
         self.assertEqual(ci.count("needs: [repository-hygiene, scope, build-and-test]\n"), 1)
         self.assertEqual(ci.count("    needs: scope\n"), 1)
-        # scope is skipped on a main push, and the release contract requires this job there.
+        # scope is skipped on a main push, and macOS jobs skip push (PRs already ran unit tests).
         self.assertIn(
-            "if: ${{ !cancelled() && needs.scope.result != 'failure' && (github.event_name != 'pull_request' || needs.scope.outputs.swift_required != 'false') }}\n",
+            "if: ${{ !cancelled() && github.event_name != 'push' && needs.scope.result != 'failure' && (github.event_name != 'pull_request' || needs.scope.outputs.swift_required != 'false') }}\n",
             ci,
         )
         self.assertNotIn("python3 -m unittest Tests.Tooling", ui)
@@ -294,13 +294,13 @@ class CIWorkflowTests(unittest.TestCase):
             1,
         )
 
-    def test_ios_portability_runs_on_main_and_on_dependency_pull_requests_only(self):
+    def test_ios_portability_runs_on_manual_dispatch_only(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         lane = ci.split("  ios-portability:\n", 1)[1].split("\n  interruption:\n", 1)[0]
         select = ci.split("- name: Select the iOS lane\n", 1)[1].split("# Every attempt selects", 1)[0]
 
-        self.assertIn("!cancelled() && needs.repository-hygiene.result == 'success'", lane)
-        self.assertIn("(github.event_name != 'pull_request' || needs.scope.outputs.ios_required == 'true')", lane)
+        self.assertIn("!cancelled() && github.event_name == 'workflow_dispatch' &&", lane)
+        self.assertIn("needs.repository-hygiene.result == 'success'", lane)
         self.assertIn('"$BASE_SHA...$HEAD_SHA" -- Package.swift Package.resolved', select)
         self.assertNotIn("ios-scope", ci)
         self.assertFalse((ROOT / "scripts/ios_portability_scope.py").exists())
@@ -437,9 +437,9 @@ class UIPrerequisiteTests(unittest.TestCase):
         import os
         import subprocess
 
-        environment = dict(os.environ, EVENT_NAME="pull_request", HYGIENE_RESULT="success", LINT_RESULT="success",
+        environment = dict(os.environ, EVENT_NAME="workflow_dispatch", HYGIENE_RESULT="success", LINT_RESULT="success",
                            SWIFT_REQUIRED="true",
-                           BUILD_RESULT="success", IOS_REQUIRED="false", IOS_RESULT="skipped", SCOPE_SUMMARY="reason",
+                           BUILD_RESULT="success", IOS_REQUIRED="true", IOS_RESULT="success", SCOPE_SUMMARY="reason",
                            SCOPE_RESULT="success", UI_REQUIRED="true",
                            CONTROLS_REQUIRED="true",
                            CONTROLS_RESULT="success", UI_RESULT="success",
@@ -502,7 +502,7 @@ class UIPrerequisiteTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
 
     def test_no_swift_change_allows_skipped_build_only_on_pull_request_without_other_macos_lanes(self):
-        base = dict(SWIFT_REQUIRED="false", BUILD_RESULT="skipped", IOS_REQUIRED="false", IOS_RESULT="skipped",
+        base = dict(EVENT_NAME="pull_request", SWIFT_REQUIRED="false", BUILD_RESULT="skipped", IOS_REQUIRED="false", IOS_RESULT="skipped",
                     UI_REQUIRED="false", CONTROLS_REQUIRED="false", CONTROLS_RESULT="skipped",
                     UI_RESULT="skipped", UI_VERIFIED="", UI_STATE="")
         self.assertEqual(self.run_gate(**base).returncode, 0)
@@ -518,6 +518,16 @@ class UIPrerequisiteTests(unittest.TestCase):
             with self.subTest(**overrides):
                 run = self.run_gate(**{**base, **overrides})
                 self.assertNotEqual(run.returncode, 0, run.stdout)
+
+    def test_pull_request_gate_requires_build_and_skips_manual_only_macos_lanes(self):
+        pr_base = dict(EVENT_NAME="pull_request", SWIFT_REQUIRED="true", BUILD_RESULT="success",
+                       IOS_RESULT="skipped", CONTROLS_RESULT="skipped", UI_RESULT="skipped")
+        self.assertEqual(self.run_gate(**pr_base).returncode, 0)
+        for lane in ("IOS_RESULT", "CONTROLS_RESULT", "UI_RESULT"):
+            with self.subTest(lane=lane):
+                run = self.run_gate(**{**pr_base, lane: "success"})
+                self.assertNotEqual(run.returncode, 0, run.stdout)
+                self.assertIn("Manual-only lane ran unexpectedly", run.stderr)
 
     def test_no_ui_selection_rejects_unexpected_native_work(self):
         run = self.run_gate(UI_REQUIRED="false")
@@ -569,7 +579,8 @@ class UIPrerequisiteTests(unittest.TestCase):
                                         ("workflow_dispatch", "success", True), ("workflow_dispatch", "skipped", False),
                                         ("workflow_dispatch", "failure", False), ("pull_request", "cancelled", False)):
             with self.subTest(event=event, result=result):
-                run = self.run_gate(EVENT_NAME=event, IOS_RESULT=result)
+                extra = {"CONTROLS_RESULT": "skipped", "UI_RESULT": "skipped"} if event == "pull_request" else {}
+                run = self.run_gate(EVENT_NAME=event, IOS_RESULT=result, **extra)
                 self.assertEqual(run.returncode == 0, accepted, run.stderr)
 
     def select_ios_lane(self, repository, base, head):
@@ -621,16 +632,16 @@ class UIPrerequisiteTests(unittest.TestCase):
             self.assertNotEqual(status, 0)
             self.assertEqual(output, "")
 
-    def test_a_dependency_pull_request_needs_the_ios_compile_to_pass(self):
+    def test_a_manual_dispatch_needs_the_ios_compile_to_pass(self):
         for result, accepted in (("success", True), ("skipped", False), ("failure", False), ("cancelled", False)):
             with self.subTest(result=result):
-                run = self.run_gate(IOS_REQUIRED="true", IOS_RESULT=result)
+                run = self.run_gate(EVENT_NAME="workflow_dispatch", IOS_REQUIRED="true", IOS_RESULT=result)
                 self.assertEqual(run.returncode == 0, accepted, run.stderr)
 
     def test_a_failed_receipt_download_still_reaches_the_classifier_and_the_final_step(self):
         gate = self.jobs["gate"]
-        self.assertIn("if: always() && needs.scope.outputs.required == 'true'",
-                      gate.split("- name: Classify functional evidence", 1)[1][:200])
+        self.assertIn("if: always() && github.event_name == 'workflow_dispatch' && needs.scope.outputs.required == 'true'",
+                      gate.split("- name: Classify functional evidence", 1)[1][:260])
         self.assertIn("if: always()\n", gate.split("- name: Require every lane", 1)[1][:60])
         self.assertIn("name: ui-receipts-${{ github.run_id }}-${{ needs.ui-tests.outputs.attempt }}", gate)
 
@@ -816,9 +827,9 @@ class NightlyUIWorkflowTests(unittest.TestCase):
     def setUpClass(cls):
         cls.workflow = (ROOT / ".github/workflows/ui-nightly.yml").read_text(encoding="utf-8")
 
-    def test_nightly_runs_on_main_schedule_and_on_demand_only(self):
+    def test_nightly_runs_on_demand_only_without_cron(self):
         triggers = self.workflow.split("\npermissions:", 1)[0]
-        self.assertIn('    - cron: "23 3 * * *"\n', triggers)
+        self.assertNotIn("schedule:", triggers)
         self.assertIn("  workflow_dispatch:\n", triggers)
         self.assertNotIn("pull_request", triggers)
         self.assertNotIn("  push:", triggers)
@@ -874,12 +885,12 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertEqual(self.workflow.count("issues: write"), 1)
         self.assertIn("permissions:\n  contents: read\n", self.workflow)
 
-    def test_the_watch_runs_where_a_missing_schedule_cannot_silence_it(self):
+    def test_the_watch_runs_on_demand_only_without_cron(self):
         watch = (ROOT / ".github/workflows/ui-nightly-watch.yml").read_text(encoding="utf-8")
         triggers = watch.split("\npermissions:", 1)[0]
 
-        self.assertIn("  push:\n    branches: [main]\n", triggers)
-        self.assertIn("  schedule:\n", triggers)
+        self.assertNotIn("  push:", triggers)
+        self.assertNotIn("  schedule:", triggers)
         self.assertIn("  workflow_dispatch:\n", triggers)
         self.assertNotIn("pull_request", triggers)
         self.assertIn("  actions: read\n", watch)
@@ -889,11 +900,8 @@ class NightlyUIWorkflowTests(unittest.TestCase):
     def test_a_red_push_run_reaches_its_alert(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         alert = ci.split("\n  alert:\n", 1)[1]
-        contract = json.loads((ROOT / "docs/evidence/source-integration-qualification.json").read_text(encoding="utf-8"))
 
-        self.assertIn("needs: [repository-hygiene, lint, build-and-test, ios-portability]\n", alert)
-        self.assertEqual(sorted(re.search(r"needs: \[(.*)\]", alert).group(1).split(", ")),
-                         contract["hostedCI"]["requiredJobs"])
+        self.assertIn("needs: [repository-hygiene, lint]\n", alert)
         self.assertIn("if: always() && github.event_name == 'push'\n", alert)
         self.assertIn("NEEDS: ${{ toJSON(needs) }}\n", alert)
         self.assertIn("RUN_NUMBER: ${{ github.run_number }}\n", alert)

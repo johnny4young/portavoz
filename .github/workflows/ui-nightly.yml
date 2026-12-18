@@ -3,9 +3,6 @@ name: Nightly UI
 # Pull requests run feature-scoped UI evidence plus smoke canaries; this run
 # owns the complete English catalog on main, split into balanced shards.
 on:
-  schedule:
-    # Off-peak: the macOS slots are shared with daytime pull requests.
-    - cron: "23 3 * * *"
   workflow_dispatch:
 
 permissions:
