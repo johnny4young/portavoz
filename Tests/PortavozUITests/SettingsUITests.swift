@@ -189,13 +189,10 @@ final class SettingsUITests: PortavozUITestCase {
             "a clean install must offer proactive Whisper preparation before Refine")
         let turboRow = app.buttons["settings-whisper-turbo"]
         let compactRow = app.buttons["settings-whisper-compact"]
-        XCTAssertTrue(turboRow.waitForSelection(timeout: 5))
-        XCTAssertFalse(compactRow.isSelected)
-        compactRow.click()
-        XCTAssertTrue(compactRow.waitForSelection(timeout: 5))
-        XCTAssertFalse(turboRow.isSelected)
-        turboRow.click()
-        XCTAssertTrue(turboRow.waitForSelection(timeout: 5))
+        // Read-only: choosing a variant would write the host's real defaults.
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
+            turboRow.exists && compactRow.exists && turboRow.isSelected != compactRow.isSelected
+        }, "exactly one Whisper variant must expose the selected trait")
         let settingsWindow = app.windows.containing(
             .any,
             identifier: "settings-whisper-turbo"
@@ -829,6 +826,9 @@ final class SettingsUITests: PortavozUITestCase {
         // Automation pins a 16 GB Mac: Balanced is the default with nothing
         // downloaded, and weights too large for that memory cannot download.
         XCTAssertTrue(app.buttons["settings-mlx-select-balanced"].waitForSelection(timeout: 5))
+        XCTAssertFalse(
+            ((app.buttons["settings-mlx-select-balanced"].value as? String) ?? "").isEmpty,
+            "the selector must announce its download status to VoiceOver")
         XCTAssertTrue(app.buttons["settings-mlx-download-balanced"].isEnabled)
         for suffix in ["pro-24", "pro-max"] {
             XCTAssertFalse(app.buttons["settings-mlx-download-\(suffix)"].isEnabled, suffix)
@@ -923,14 +923,6 @@ final class SettingsUITests: PortavozUITestCase {
         clear.click()
         XCTAssertTrue(general.waitForExistenceFast(timeout: 5))
         XCTAssertEqual((search.value as? String) ?? "", "")
-
-        // MLX tiers expose current status values cleanly to VoiceOver.
-        openCategory(
-            "settings-category-intelligence",
-            revealing: "settings-mlx-select-balanced",
-            in: app)
-        let balanced = app.buttons["settings-mlx-select-balanced"]
-        XCTAssertFalse(((balanced.value as? String) ?? "").isEmpty)
         attachScreenshot(of: app, named: "pr-settings-light-accessibility")
     }
 

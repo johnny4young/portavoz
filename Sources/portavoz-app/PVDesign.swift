@@ -146,7 +146,9 @@ enum PVDesign {
     /// Hairlines, tracks and neutral chip fills.
     static let line = Tone.ink.color(alpha: 0.10, increasedAlpha: 0.20)
     static let divider = Tone.ink.color(alpha: 0.14, increasedAlpha: 0.44)
-    static let line2 = Tone.ink.color(alpha: 0.22, increasedAlpha: 0.50)
+    static let line2 = Tone.ink.color(alpha: 0.22, increasedAlpha: line2IncreasedAlpha)
+    /// Keeps control borders at 3:1 non-text contrast under Increase Contrast.
+    static let line2IncreasedAlpha = 0.50
 
     // MARK: Spacing (12/16/24 core scale)
 
@@ -166,6 +168,7 @@ enum PVDesign {
     // MARK: Ink tints
 
     static let chipTint = 0.14        // selected row, chip capsule
+    static let chipTintIncreased = 0.22 // selected row under Increase Contrast
     static let offerTint = 0.08       // secondary offer capsule
 
     // MARK: Offer chips

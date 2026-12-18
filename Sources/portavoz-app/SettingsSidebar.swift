@@ -104,7 +104,7 @@ struct SettingsSidebar: View {
     private func navRow(_ item: SettingsCategory) -> some View {
         let on = category == item
         let shape = RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous)
-        let selectionAlpha = colorSchemeContrast == .increased ? 0.22 : PVDesign.chipTint
+        let selectionAlpha = colorSchemeContrast == .increased ? PVDesign.chipTintIncreased : PVDesign.chipTint
         let selectionBorder = colorSchemeContrast == .increased ? PVDesign.ink : PVDesign.line2
         return Button {
             category = item

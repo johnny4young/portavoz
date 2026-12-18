@@ -90,7 +90,7 @@ private struct MLXProfileRow: View {
                     RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous))
                 .disabled(!installed && !library.fitsMemory(profile))
                 .accessibilityIdentifier("settings-mlx-select-\(suffix)")
-                .accessibilityValue(accessibilityStatusSummary)
+                .accessibilityValue(statusText)
                 .accessibilityAddTraits(selected ? .isSelected : [])
 
                 // Outside the button so each status keeps its own identifier.
@@ -113,28 +113,22 @@ private struct MLXProfileRow: View {
     @ViewBuilder
     private var status: some View {
         switch library.state(for: profile.id) {
-        case .downloading(let done, let total):
+        case .downloading:
             VStack(alignment: .leading, spacing: 3) {
                 ProgressView(value: library.state(for: profile.id).fraction)
                     .frame(width: 180)
-                caption(L10n.format(
-                    "Downloading · %@ of %@",
-                    MLXModelLibrary.bytesText(done),
-                    MLXModelLibrary.bytesText(total)))
+                caption(statusText)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings-mlx-progress-\(suffix)")
-        case .paused(let kept, let total):
-            caption(L10n.format(
-                "Paused · %@ of %@",
-                MLXModelLibrary.bytesText(kept),
-                MLXModelLibrary.bytesText(total)))
+        case .paused:
+            caption(statusText)
                 .accessibilityIdentifier("settings-mlx-paused-\(suffix)")
-        case .failed(let message):
+        case .failed:
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 PVStatusIcon(.error)
                     .font(.caption)
-                Text(message)
+                Text(statusText)
                     .font(.caption)
                     .cautionText()
                     .lineLimit(2)
@@ -150,20 +144,20 @@ private struct MLXProfileRow: View {
         if !checked {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                caption(L10n.text("Verifying model integrity…"))
+                caption(statusText)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("settings-mlx-verifying-\(suffix)")
         } else if installed {
-            caption(L10n.text("Downloaded · ") + sizeText)
+            caption(statusText)
         } else if !library.fitsMemory(profile) {
-            caption(L10n.format("Needs more memory than this Mac has · %@", sizeText))
+            caption(statusText)
                 .accessibilityIdentifier("settings-mlx-memory-\(suffix)")
         } else if library.targetID == profile.id {
-            caption(L10n.format("Becomes active after download · %@", sizeText))
+            caption(statusText)
                 .accessibilityIdentifier("settings-mlx-pending-\(suffix)")
         } else {
-            caption(L10n.text("Not downloaded · ") + sizeText)
+            caption(statusText)
         }
     }
 
@@ -208,7 +202,8 @@ private struct MLXProfileRow: View {
         }
     }
 
-    private var accessibilityStatusSummary: String {
+    /// One status string for the visible caption and the select button's value.
+    private var statusText: String {
         switch library.state(for: profile.id) {
         case .downloading(let done, let total):
             return L10n.format(

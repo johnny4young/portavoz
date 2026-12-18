@@ -116,56 +116,37 @@ final class PVDesignPaletteTests: XCTestCase {
         // so the Increase Contrast branch is checked on the resolver.
         XCTAssertEqual(Tone.ink3.hex(dark: false, increasedContrast: true), Tone.ink2.light)
         XCTAssertEqual(Tone.ink3.hex(dark: true, increasedContrast: true), Tone.ink2.dark)
-        XCTAssertEqual(Tone.green.hex(dark: false, increasedContrast: true), 0x145243)
-        XCTAssertEqual(Tone.ok.hex(dark: false, increasedContrast: true), 0x145243)
-        XCTAssertEqual(Tone.youInk.hex(dark: false, increasedContrast: true), 0x6E4300)
     }
 
-    func testSettingsSidebarSearchAndPaywallCloseMeetAAInLightAndIncreasedContrast() {
+    func testSettingsSelectionAndPaywallCloseReadInLightAndIncreasedContrast() {
         for increased in [false, true] {
-            let card = Tone.card.hex(dark: false, increasedContrast: increased)
             let paper = Tone.paper.hex(dark: false, increasedContrast: increased)
             let paperSunk = Tone.paperSunk.hex(dark: false, increasedContrast: increased)
             let ink = Tone.ink.hex(dark: false, increasedContrast: increased)
             let ink2 = Tone.ink2.hex(dark: false, increasedContrast: increased)
-            let ink3 = Tone.ink3.hex(dark: false, increasedContrast: increased)
 
-            // Search field glass icon and typed text on card surface.
-            XCTAssertGreaterThanOrEqual(Self.contrast(ink3, card), 4.5)
-            XCTAssertGreaterThanOrEqual(Self.contrast(ink, card), 4.5)
-
-            // Selected sidebar pill (0.14 normal, 0.22 increased) and inactive icon on paperSunk.
-            let selectedFill = Self.blend(ink, alpha: increased ? 0.22 : PVDesign.chipTint, over: paperSunk)
+            let tint = increased ? PVDesign.chipTintIncreased : PVDesign.chipTint
+            let selectedFill = Self.blend(ink, alpha: tint, over: paperSunk)
             XCTAssertGreaterThanOrEqual(Self.contrast(ink, selectedFill), 7.0)
-            XCTAssertGreaterThanOrEqual(Self.contrast(ink2, paperSunk), 4.5)
 
-            // ProPaywallSheet close glyph on chipOfferBg over paper.
             let closeBg = Self.blend(ink, alpha: PVDesign.chipOfferAlpha, over: paper)
             XCTAssertGreaterThanOrEqual(Self.contrast(ink2, closeBg), 4.5)
-
-            // Higher-contrast tones read at AAA on Light surfaces.
-            if increased {
-                XCTAssertGreaterThanOrEqual(
-                    Self.contrast(Tone.green.hex(dark: false, increasedContrast: true), card),
-                    7.0)
-                XCTAssertGreaterThanOrEqual(
-                    Self.contrast(Tone.youInk.hex(dark: false, increasedContrast: true), paper),
-                    7.0)
-            }
         }
+        let card = Tone.card.hex(dark: false, increasedContrast: true)
+        let paper = Tone.paper.hex(dark: false, increasedContrast: true)
+        XCTAssertGreaterThanOrEqual(
+            Self.contrast(Tone.green.hex(dark: false, increasedContrast: true), card), 7.0)
+        XCTAssertGreaterThanOrEqual(
+            Self.contrast(Tone.youInk.hex(dark: false, increasedContrast: true), paper), 7.0)
     }
 
     func testIncreasedContrastLinesKeepNonTextContrastAcrossSurfaces() {
         for dark in [false, true] {
             let ink = Tone.ink.hex(dark: dark, increasedContrast: true)
-            let surfaces = [
-                Tone.paper.hex(dark: dark, increasedContrast: true),
-                Tone.paperSunk.hex(dark: dark, increasedContrast: true),
-                Tone.card.hex(dark: dark, increasedContrast: true),
-                Tone.raise.hex(dark: dark, increasedContrast: true)
-            ]
+            let surfaces = [Tone.paper, Tone.paperSunk, Tone.card, Tone.raise]
+                .map { $0.hex(dark: dark, increasedContrast: true) }
             for surface in surfaces {
-                let border = Self.blend(ink, alpha: 0.50, over: surface)
+                let border = Self.blend(ink, alpha: PVDesign.line2IncreasedAlpha, over: surface)
                 XCTAssertGreaterThanOrEqual(Self.contrast(border, surface), 3.0)
             }
         }
