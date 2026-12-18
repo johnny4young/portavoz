@@ -39,7 +39,7 @@ PORTAVOZ_LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Framewo
 	test-exact-path-cross-host exact-path-cross-host test-exact-path-baseline exact-path-baseline \
 	test-meeting-detail-baseline meeting-detail-baseline \
 	test-recording-stress test-model-gated test-ui-real-audio test-ui test-ui-en test-ui-es \
-	test-ui-release test-ui-scoped test-ui-build test-ui-host-products test-ui-run test-ui-changed \
+	test-ui-release test-ui-scoped test-ui-build test-ui-host-products test-ui-host-products-mlx test-ui-run test-ui-changed \
 	test-ui-preflight project app install \
 	production-sync-qualification-app production-sync-qualification-init \
 	production-sync-qualification-stage production-sync-qualification-status \
@@ -839,6 +839,10 @@ test-ui-build: project
 ## A pull request's UI products: the app from SwiftPM, only the runner from Xcode.
 test-ui-host-products:
 	scripts/build-ui-host-products.sh
+
+## Nightly UI products: SwiftPM app with EmbeddedMLX and cached metallib, runner from Xcode.
+test-ui-host-products-mlx:
+	scripts/build-ui-host-products.sh --with-mlx
 
 ## Run one or more locales from the prepared products. Preflight happens here,
 ## immediately before automation rather than before a potentially long build.

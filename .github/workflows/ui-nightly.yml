@@ -29,20 +29,100 @@ jobs:
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
 
-      - name: Cache checksum-pinned XcodeGen 2.46.0
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/portavoz-xcodegen/xcodegen.zip
-          key: xcodegen-zip-2.46.0-4d9e34b62172d645
-
-      - name: Install checksum-pinned XcodeGen 2.46.0
-        run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
+      - name: Restore local Node toolcache
+        if: runner.environment != 'github-hosted'
+        run: |
+          if [[ -n "${RUNNER_TOOL_CACHE:-}" ]] && command -v node >/dev/null 2>&1; then
+            node scripts/ci_local_cache.mjs restore-dir \
+              --namespace node-toolcache --key "node-v$(tr -d '[:space:]' < .nvmrc)" \
+              --restore-key "node-v$(tr -d '[:space:]' < .nvmrc)." \
+              --target "$RUNNER_TOOL_CACHE/node"
+          fi
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           check-latest: true
           package-manager-cache: false
+
+      - name: Save local Node toolcache
+        if: runner.environment != 'github-hosted'
+        run: |
+          if [[ -n "${RUNNER_TOOL_CACHE:-}" ]]; then
+            node scripts/ci_local_cache.mjs save-dir \
+              --namespace node-toolcache --key "node-$(node -v)" \
+              --source "$RUNNER_TOOL_CACHE/node" --keep 2
+          fi
+
+      - name: Cache checksum-pinned XcodeGen 2.46.0
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/portavoz-xcodegen/xcodegen.zip
+          key: xcodegen-zip-2.46.0-4d9e34b62172d645
+
+      - name: Restore local XcodeGen archive
+        if: runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs restore-file \
+            --namespace xcodegen --key xcodegen-2.46.0-4d9e34b62172d645.zip \
+            --target "$RUNNER_TEMP/portavoz-xcodegen/xcodegen.zip"
+
+      - name: Install checksum-pinned XcodeGen 2.46.0
+        run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
+
+      - name: Save local XcodeGen archive
+        if: runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs save-file \
+            --namespace xcodegen --key xcodegen-2.46.0-4d9e34b62172d645.zip \
+            --source "$RUNNER_TEMP/portavoz-xcodegen/xcodegen.zip" --keep 2
+
+      - name: Identify compatible MLX Swift build state
+        id: swift_cache_key
+        run: node scripts/ci_swift_cache_key.mjs --lane ui-mlx --commit "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Restore local MLX Swift build state
+        id: local_swift_cache
+        if: runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs restore-dir \
+            --namespace swift-build-mlx \
+            --key "${{ steps.swift_cache_key.outputs.key }}" \
+            --restore-key "${{ steps.swift_cache_key.outputs.graph_prefix }}" \
+            --restore-key "${{ steps.swift_cache_key.outputs.prefix }}" \
+            --target .build \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Verify cached MLX source stamps
+        if: steps.local_swift_cache.outputs.cache-matched-key != ''
+        run: |
+          if ! python3 scripts/ci_swift_source_stamps.py restore || ! swift package resolve; then
+            echo "::warning::Cached MLX Swift build state failed source-stamp verification; building cold."
+            rm -rf .build
+          fi
+
+      - name: Identify MLX metallib cache key
+        id: mlx_cache_key
+        run: node scripts/ci_local_cache.mjs mlx-key --github-output "$GITHUB_OUTPUT"
+
+      - name: Restore MLX metallib cache
+        id: mlx_cache
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/mlx
+          key: ${{ steps.mlx_cache_key.outputs.key }}
+
+      - name: Restore local MLX metallib cache
+        id: local_mlx_cache
+        if: runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs restore-dir \
+            --namespace mlx-metallib \
+            --key "${{ steps.mlx_cache_key.outputs.key }}" \
+            --target .build/mlx \
+            --github-output "$GITHUB_OUTPUT"
 
       - name: Select the complete catalog
         id: select
@@ -53,7 +133,42 @@ jobs:
           UI_TESTS: ${{ steps.select.outputs.tests }}
           UI_TEST_PRODUCTS_PATH: ${{ runner.temp }}/ui-products/portavoz-ui.xctestproducts
           UI_TEST_BUILD_RECEIPT: ${{ runner.temp }}/ui-products/build-duration-seconds.txt
-        run: make test-ui-build
+        run: make test-ui-host-products-mlx
+
+      - name: Discard one-shot MLX DerivedData before caching SwiftPM state
+        run: rm -rf .build/xcode-mlx
+
+      - name: Save MLX metallib cache
+        if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' && steps.mlx_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/mlx
+          key: ${{ steps.mlx_cache_key.outputs.key }}
+
+      - name: Save local MLX metallib cache
+        if: runner.environment != 'github-hosted' && steps.local_mlx_cache.outputs.cache-hit != 'true'
+        run: |
+          node scripts/ci_local_cache.mjs save-dir \
+            --namespace mlx-metallib \
+            --key "${{ steps.mlx_cache_key.outputs.key }}" \
+            --source .build/mlx --keep 2
+
+      - name: Record successful MLX source fingerprints
+        if: github.ref == 'refs/heads/main' && runner.environment != 'github-hosted' && steps.local_swift_cache.outputs.cache-hit != 'true'
+        run: python3 scripts/ci_swift_source_stamps.py snapshot
+
+      - name: Check local MLX Swift cache size
+        id: swift_cache_size
+        if: github.ref == 'refs/heads/main' && runner.environment != 'github-hosted' && steps.local_swift_cache.outputs.cache-hit != 'true'
+        run: scripts/check-swift-cache-size.sh .build 8388608
+
+      - name: Save local MLX Swift build state
+        if: steps.swift_cache_size.outputs.save == 'true' && runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs save-dir \
+            --namespace swift-build-mlx \
+            --key "${{ steps.swift_cache_key.outputs.key }}" \
+            --source .build --keep 2
 
       # Artifacts drop the executable bit and symlinks; tar keeps the .app intact.
       - name: Archive the exact products with their bundle permissions
@@ -61,7 +176,18 @@ jobs:
           tar -cf "$RUNNER_TEMP/ui-products.tar" -C "$RUNNER_TEMP/ui-products" .
           zstd -T0 -3 --rm "$RUNNER_TEMP/ui-products.tar"
 
+      - name: Publish UI products to local runner cache
+        id: local_products
+        if: runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs save-file \
+            --namespace nightly-ui-products \
+            --key "${GITHUB_RUN_ID}.tar.zst" \
+            --source "$RUNNER_TEMP/ui-products.tar.zst" \
+            --keep 2 --github-output "$GITHUB_OUTPUT"
+
       - name: Publish the exact UI products for the shards
+        if: steps.local_products.outputs.saved != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nightly-ui-products-${{ github.run_id }}
@@ -81,20 +207,54 @@ jobs:
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
 
-      - name: Cache checksum-pinned XcodeGen 2.46.0
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/portavoz-xcodegen/xcodegen.zip
-          key: xcodegen-zip-2.46.0-4d9e34b62172d645
-
-      - name: Install checksum-pinned XcodeGen 2.46.0
-        run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
+      - name: Restore local Node toolcache
+        if: runner.environment != 'github-hosted'
+        run: |
+          if [[ -n "${RUNNER_TOOL_CACHE:-}" ]] && command -v node >/dev/null 2>&1; then
+            node scripts/ci_local_cache.mjs restore-dir \
+              --namespace node-toolcache --key "node-v$(tr -d '[:space:]' < .nvmrc)" \
+              --restore-key "node-v$(tr -d '[:space:]' < .nvmrc)." \
+              --target "$RUNNER_TOOL_CACHE/node"
+          fi
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           check-latest: true
           package-manager-cache: false
+
+      - name: Save local Node toolcache
+        if: runner.environment != 'github-hosted'
+        run: |
+          if [[ -n "${RUNNER_TOOL_CACHE:-}" ]]; then
+            node scripts/ci_local_cache.mjs save-dir \
+              --namespace node-toolcache --key "node-$(node -v)" \
+              --source "$RUNNER_TOOL_CACHE/node" --keep 2
+          fi
+
+      - name: Cache checksum-pinned XcodeGen 2.46.0
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/portavoz-xcodegen/xcodegen.zip
+          key: xcodegen-zip-2.46.0-4d9e34b62172d645
+
+      - name: Restore local XcodeGen archive
+        if: runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs restore-file \
+            --namespace xcodegen --key xcodegen-2.46.0-4d9e34b62172d645.zip \
+            --target "$RUNNER_TEMP/portavoz-xcodegen/xcodegen.zip"
+
+      - name: Install checksum-pinned XcodeGen 2.46.0
+        run: scripts/install-ci-xcodegen.sh "$RUNNER_TEMP/portavoz-xcodegen"
+
+      - name: Save local XcodeGen archive
+        if: runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs save-file \
+            --namespace xcodegen --key xcodegen-2.46.0-4d9e34b62172d645.zip \
+            --source "$RUNNER_TEMP/portavoz-xcodegen/xcodegen.zip" --keep 2
 
       - name: Verify interruption safety at the shared callback
         run: make test-ui-interruption-safety UI_INTERRUPTION_RESULTS="$RUNNER_TEMP/ui-interruption-safety"
@@ -115,11 +275,30 @@ jobs:
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
 
+      - name: Restore local Node toolcache
+        if: runner.environment != 'github-hosted'
+        run: |
+          if [[ -n "${RUNNER_TOOL_CACHE:-}" ]] && command -v node >/dev/null 2>&1; then
+            node scripts/ci_local_cache.mjs restore-dir \
+              --namespace node-toolcache --key "node-v$(tr -d '[:space:]' < .nvmrc)" \
+              --restore-key "node-v$(tr -d '[:space:]' < .nvmrc)." \
+              --target "$RUNNER_TOOL_CACHE/node"
+          fi
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           check-latest: true
           package-manager-cache: false
+
+      - name: Save local Node toolcache
+        if: runner.environment != 'github-hosted'
+        run: |
+          if [[ -n "${RUNNER_TOOL_CACHE:-}" ]]; then
+            node scripts/ci_local_cache.mjs save-dir \
+              --namespace node-toolcache --key "node-$(node -v)" \
+              --source "$RUNNER_TOOL_CACHE/node" --keep 2
+          fi
 
       - name: Identify compatible Swift build state
         id: swift_cache_key
@@ -132,20 +311,28 @@ jobs:
         run: scripts/run-swift-tests.sh --disable-default-traits --only-use-versions-from-resolved-file -Xswiftc -warnings-as-errors
 
       - name: Record successful source fingerprints
-        if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'
+        if: github.ref == 'refs/heads/main'
         run: python3 scripts/ci_swift_source_stamps.py snapshot
 
       - name: Check Swift cache size
         id: swift_cache_size
-        if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'
+        if: github.ref == 'refs/heads/main'
         run: scripts/check-swift-cache-size.sh
 
       - name: Save the clean Swift build state
-        if: steps.swift_cache_size.outputs.save == 'true'
+        if: steps.swift_cache_size.outputs.save == 'true' && runner.environment == 'github-hosted'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build
           key: ${{ steps.swift_cache_key.outputs.clean_key }}
+
+      - name: Save local clean Swift build state
+        if: steps.swift_cache_size.outputs.save == 'true' && runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs save-dir \
+            --namespace swift-build \
+            --key "${{ steps.swift_cache_key.outputs.clean_key }}" \
+            --source .build --keep 2
 
   # After the jobs above, cap shard parallelism to two macOS slots so local two-slot
   # Tart hosts saturate cleanly without starving hosted runners shared across repos.
@@ -167,13 +354,43 @@ jobs:
       - name: Verify fixed Tahoe toolchain
         run: scripts/verify-ci-toolchain.sh 26 26.6
 
+      - name: Restore local Node toolcache
+        if: runner.environment != 'github-hosted'
+        run: |
+          if [[ -n "${RUNNER_TOOL_CACHE:-}" ]] && command -v node >/dev/null 2>&1; then
+            node scripts/ci_local_cache.mjs restore-dir \
+              --namespace node-toolcache --key "node-v$(tr -d '[:space:]' < .nvmrc)" \
+              --restore-key "node-v$(tr -d '[:space:]' < .nvmrc)." \
+              --target "$RUNNER_TOOL_CACHE/node"
+          fi
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           check-latest: true
           package-manager-cache: false
 
+      - name: Save local Node toolcache
+        if: runner.environment != 'github-hosted'
+        run: |
+          if [[ -n "${RUNNER_TOOL_CACHE:-}" ]]; then
+            node scripts/ci_local_cache.mjs save-dir \
+              --namespace node-toolcache --key "node-$(node -v)" \
+              --source "$RUNNER_TOOL_CACHE/node" --keep 2
+          fi
+
+      - name: Restore UI products from local runner cache
+        id: local_products
+        if: runner.environment != 'github-hosted'
+        run: |
+          node scripts/ci_local_cache.mjs restore-file \
+            --namespace nightly-ui-products \
+            --key "${GITHUB_RUN_ID}.tar.zst" \
+            --target "$RUNNER_TEMP/ui-archive/ui-products.tar.zst" \
+            --github-output "$GITHUB_OUTPUT"
+
       - name: Restore the exact UI products
+        if: steps.local_products.outputs.cache-hit != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nightly-ui-products-${{ github.run_id }}

@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 
 export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export const LANES = Object.freeze(['build-and-test', 'ios-portability']);
+export const ALL_LANES = Object.freeze([...LANES, 'ui-mlx']);
 
 // Compiled state depends on these, not on how a workflow is written. Tooling tests
 // tie the flags to the workflows; bump the version when what a seed holds changes.
@@ -31,6 +32,16 @@ export const IOS_BUILD_CONTRACT = Object.freeze({
   ]),
   triple: 'arm64-apple-ios26.0-simulator',
   targets: Object.freeze(['PortavozCore', 'StorageKit', 'ApplicationKit', 'IntegrationsKit']),
+});
+
+export const UI_MLX_BUILD_CONTRACT = Object.freeze({
+  version: 1,
+  flags: Object.freeze([
+    '--only-use-versions-from-resolved-file',
+    '-Xswiftc',
+    '-warnings-as-errors',
+  ]),
+  traits: 'default',
 });
 
 // A moved dependency restores within the same toolchain and recompiles what moved.
@@ -91,15 +102,20 @@ export function cachePrefix(root, lane, options = {}) {
     realpath = realpathSync,
     buildContract = BUILD_CONTRACT,
     iosBuildContract = IOS_BUILD_CONTRACT,
+    uiMlxBuildContract = UI_MLX_BUILD_CONTRACT,
   } = options;
-  if (!LANES.includes(lane)) {
+  if (!ALL_LANES.includes(lane)) {
     throw new Error('Unknown Swift test lane');
   }
   const developer = env.DEVELOPER_DIR || '';
   if (!developer || !isDirectory(developer)) {
     throw new Error('DEVELOPER_DIR must identify an installed Xcode');
   }
-  const contract = lane === 'ios-portability' ? iosBuildContract : buildContract;
+  const contract = lane === 'ios-portability'
+    ? iosBuildContract
+    : lane === 'ui-mlx'
+      ? uiMlxBuildContract
+      : buildContract;
   const commands = lane === 'ios-portability' ? IOS_COMMANDS : COMMANDS;
   // ImageVersion is intentionally omitted: GitHub rolls runner image patches with the
   // exact same macOS build, Xcode, Swift and SDK, and `tools` already pins all of them.
@@ -163,7 +179,7 @@ function parseArgs(argv) {
   if (!parsed['--lane'] || !parsed['--commit']) {
     throw new Error('Missing required --lane or --commit');
   }
-  if (!LANES.includes(parsed['--lane'])) {
+  if (!ALL_LANES.includes(parsed['--lane'])) {
     throw new Error(`Unknown lane: ${parsed['--lane']}`);
   }
   return {lane: parsed['--lane'], commit: parsed['--commit']};

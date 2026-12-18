@@ -465,7 +465,13 @@ seed therefore cannot keep a PR red. A failed build/test is not
 retried cold to manufacture a pass. Save occurs only after the full suite passes
 and only at or below a 6 GiB on-disk graph limit; an oversized graph warns and saves
 nothing.
-The segment download timeout is two minutes. No repository cache billing or
+The segment download timeout is two minutes. Self-hosted Tart runners skip remote
+`actions/cache` transfers for `.build` and instead use `scripts/ci_local_cache.mjs`
+over the VirtioFS host share (`/Volumes/My Shared Files/ci-cache/portavoz/`, keeping
+the newest two archives per namespace with atomic renames and falling back cleanly
+when the share is absent) under the same identity keys, source-stamp freshness gate
+and size limits, plus local caching for `xcodegen`, the Node toolcache,
+`mlx-metallib`, and nightly UI products. No repository cache billing or
 quota setting changes. Downloaded model caches, the user library, secrets, UI
 result bundles and release products are outside the cached path. Checked-in
 build resources, including the bundled classifier, remain part of `.build`.
@@ -595,9 +601,13 @@ wraps the app through `scripts/make-ui-host.sh`. `scripts/ui_host.mjs` writes th
 `project.yml` and sets it as the `UITargetAppPath` of the `xctestrun`. The host keeps the
 disposable bundle identifier, URL type, exported file type, localizations, App Intents
 metadata and ad-hoc local entitlements, and has no updater keys, document claim, CLI link or
-metallib. A failed lane uploads the host's crash reports with its result bundle. Nightly and
-`make test-ui-release` still build the full `project.yml`; the SwiftPM host runs the whole catalog only on
-a manual `full_ui`. `scripts/ui_host.mjs verify` runs before the build and refuses a runner that drifts from
+metallib. A failed lane uploads the host's crash reports with its result bundle. Nightly runs
+`make test-ui-host-products-mlx` (`scripts/build-ui-host-products.sh --with-mlx`),
+which builds `portavoz-app` through SwiftPM with default traits (`EmbeddedMLX`),
+embeds the verified `mlx-swift_Cmlx.bundle` from `scripts/build-mlx-metallib.sh`
+(cached by Xcode build and `mlx-swift` pin), and injects the host with `--keep-video`
+so nightly failures still retain video; local `make test-ui-release` still builds
+`project.yml`. `scripts/ui_host.mjs verify` runs before the build and refuses a runner that drifts from
 `project.yml`, or a host key that would act like the shipping app. A UI test
 imports no package: `Tests/Support/MeetingBundleFixture.swift` writes its bundle by hand and
 `MeetingBundleTests` proves the production codec reads it. Every attempt selects again from

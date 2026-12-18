@@ -22,6 +22,7 @@ export const APP_ONLY_PREFIXES = Object.freeze(['Sources/portavoz-app/', 'Tests/
 export const RUNS_THE_SUITE = new Set([
   '.github/workflows/ci.yml',
   'scripts/apuntador_web_fixture.mjs',
+  'scripts/ci_local_cache.mjs',
   'scripts/ci_swift_cache_key.mjs',
   'scripts/ci_swift_source_stamps.py',
   'scripts/run-swift-tests.sh',

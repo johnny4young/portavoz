@@ -240,6 +240,10 @@ test('unknown lane and missing DEVELOPER_DIR are rejected', () => withWorkspace(
   const iosKey = cacheKey(dir, 'ios-portability', COMMIT, opts);
   assert.match(iosKey, /^swift-build-v3-ios-portability-[a-f0-9]{64}-[a-f0-9]{16}-[0-9a-f]{40}$/);
   assert.notEqual(iosKey, cacheKey(dir, 'build-and-test', COMMIT, opts));
+  const mlxKey = cacheKey(dir, 'ui-mlx', COMMIT, opts);
+  assert.match(mlxKey, /^swift-build-v3-ui-mlx-[a-f0-9]{64}-[a-f0-9]{16}-[0-9a-f]{40}$/);
+  assert.notEqual(mlxKey, cacheKey(dir, 'build-and-test', COMMIT, opts));
+  assert.notEqual(mlxKey, iosKey);
   assert.throws(() => cacheKey(dir, 'build-and-test', COMMIT, {...opts, env: {...opts.env, DEVELOPER_DIR: ''}}));
 }));
 
