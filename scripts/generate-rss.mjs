@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Generate site/rss.xml (RSS 2.0) from CHANGELOG.md release sections.
-// Zero dependencies. Fails non-zero without writing if 0 releases are found.
+// Generate site/rss.xml (RSS 2.0) from the CHANGELOG.md releases whose tag is published.
+// Zero dependencies. Fails non-zero without writing if no published release is found.
 
 import {readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
@@ -117,8 +117,12 @@ export function parseReleases(changelogText) {
   return releases;
 }
 
-export function buildRss(changelogText) {
-  const releases = parseReleases(changelogText);
+/** Every release must parse, so PR CI catches a bad heading before its tag exists. */
+export function buildRss(changelogText, publishedTags) {
+  const releases = parseReleases(changelogText).filter(release => publishedTags.has(`v${release.version}`));
+  if (releases.length === 0) {
+    throw new Error('No changelog release has a published tag');
+  }
   const lastBuildDate = releases[0].pubDate;
 
   const itemsXml = releases
@@ -149,22 +153,24 @@ ${itemsXml}
 }
 
 function parseArgs(argv) {
-  const paths = {changelogPath: DEFAULT_CHANGELOG, outputPath: DEFAULT_OUTPUT};
-  const keys = new Map([['--changelog', 'changelogPath'], ['--output', 'outputPath']]);
+  const paths = {changelogPath: DEFAULT_CHANGELOG, outputPath: DEFAULT_OUTPUT, tagsPath: null};
+  const keys = new Map([['--changelog', 'changelogPath'], ['--output', 'outputPath'], ['--published-tags', 'tagsPath']]);
   for (let i = 0; i < argv.length; i += 2) {
     const key = keys.get(argv[i]);
     if (!key) throw new Error(`Unknown argument: ${argv[i]}`);
     if (i + 1 >= argv.length) throw new Error(`Missing value for ${argv[i]}`);
     paths[key] = resolve(argv[i + 1]);
   }
+  if (!paths.tagsPath) throw new Error('--published-tags <file> is required');
   return paths;
 }
 
 export function main(argv = process.argv.slice(2)) {
   try {
-    const {changelogPath, outputPath} = parseArgs(argv);
+    const {changelogPath, outputPath, tagsPath} = parseArgs(argv);
     const changelogText = readFileSync(changelogPath, 'utf8');
-    const xml = buildRss(changelogText);
+    const tags = new Set(readFileSync(tagsPath, 'utf8').split('\n').map(tag => tag.trim()).filter(Boolean));
+    const xml = buildRss(changelogText, tags);
     writeFileSync(outputPath, xml, 'utf8');
     return 0;
   } catch (error) {

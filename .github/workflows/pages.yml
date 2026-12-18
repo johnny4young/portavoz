@@ -55,8 +55,15 @@ jobs:
           check-latest: true
           package-manager-cache: false
 
+      # Only published, non-prerelease tags reach the feed; a failed lookup fails the deploy.
       - name: Generate RSS feed
-        run: node scripts/generate-rss.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags="$RUNNER_TEMP/published-tags.txt"
+          gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+            --limit 1000 --json tagName --jq '.[].tagName' > "$tags"
+          node scripts/generate-rss.mjs --published-tags "$tags"
 
       - name: Check site structure
         run: ./scripts/check-site.sh

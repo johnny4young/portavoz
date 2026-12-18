@@ -23,15 +23,20 @@ const CHANGELOG = `# What's new in Portavoz
 - Ledger entries are not releases.
 `;
 
-function runMain(changelog) {
+const PUBLISHED = new Set(['v2.1.0', 'v2.0.0']);
+
+function runMain(changelog, tags = 'v2.1.0\nv2.0.0\n') {
   const dir = mkdtempSync(join(tmpdir(), 'portavoz-rss-'));
   const input = join(dir, 'CHANGELOG.md');
   const output = join(dir, 'rss.xml');
+  const tagsPath = join(dir, 'tags.txt');
   writeFileSync(input, changelog);
+  if (tags !== null) writeFileSync(tagsPath, tags);
   const stderrWrite = process.stderr.write;
   process.stderr.write = () => true;
   try {
-    const code = main(['--changelog', input, '--output', output]);
+    const argv = ['--changelog', input, '--output', output];
+    const code = main(tags === null ? argv : [...argv, '--published-tags', tagsPath]);
     return {code, xml: existsSync(output) ? readFileSync(output, 'utf8') : null};
   } finally {
     process.stderr.write = stderrWrite;
@@ -50,7 +55,7 @@ test('parseReleases reads only versioned headings, newest first, with bold subti
 });
 
 test('buildRss escapes markup and advertises its own feed URL', () => {
-  const xml = buildRss(CHANGELOG);
+  const xml = buildRss(CHANGELOG, PUBLISHED);
   assert.equal((xml.match(/<item>/g) || []).length, 2);
   assert.match(xml, /<atom:link href="https:\/\/portavoz\.app\/rss\.xml" rel="self" type="application\/rss\+xml"\/>/);
   assert.match(xml, /<title>Portavoz 2\.1\.0 — Faster &amp; &lt;safer&gt; sync\.<\/title>/);
@@ -66,18 +71,28 @@ test('release headings and sections must parse', () => {
   assert.throws(() => parseReleases('## 1.0.0 — December 1, 2026\n\n- See [notes](https://x.test).\n'), /cannot show/);
 });
 
-test('main writes the feed, and fails without writing when no release parses', () => {
+test('the feed lists only releases whose tag is published, but parses every release', () => {
+  const xml = buildRss(CHANGELOG, new Set(['v2.0.0', 'v9.9.9']));
+  assert.equal((xml.match(/<item>/g) || []).length, 1);
+  assert.match(xml, /releases\/tag\/v2\.0\.0/);
+  assert.doesNotMatch(xml, /v2\.1\.0/);
+  assert.throws(() => buildRss(`${CHANGELOG}\n## 3.0.0 — Dec 1, 2026\n\n- Unpublished.\n`, PUBLISHED), /Unrecognized month/);
+});
+
+test('main writes the feed, and fails without writing when tags are missing or nothing is published', () => {
   const written = runMain(CHANGELOG);
   assert.equal(written.code, 0);
-  assert.equal(written.xml, buildRss(CHANGELOG));
+  assert.equal(written.xml, buildRss(CHANGELOG, PUBLISHED));
+  assert.deepEqual(runMain(CHANGELOG, null), {code: 1, xml: null});
+  assert.deepEqual(runMain(CHANGELOG, ''), {code: 1, xml: null});
   for (const changelog of ['', '# What\'s new\n\n## November 21, 2026\n\n- Ledger only.\n']) {
     assert.deepEqual(runMain(changelog), {code: 1, xml: null});
   }
 });
 
 test('the repository CHANGELOG.md builds a feed whose links are all https', () => {
-  const xml = buildRss(readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8'));
+  const xml = buildRss(readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8'), new Set(['v2.5.0', 'v2.4.0']));
+  assert.equal((xml.match(/<item>/g) || []).length, 2);
   const links = [...xml.matchAll(/<(?:link|guid)\b[^>]*>([^<]*)</g)].map(match => match[1]);
-  assert.ok(links.length > 2);
   for (const link of links) assert.match(link, /^https:\/\//);
 });

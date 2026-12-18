@@ -1422,10 +1422,23 @@ section#privacy { text-align: center; }
   color: var(--ink);
 }
 
-.updates-status a {
+.updates-status a,
+.updates-note a {
   color: var(--amber);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.updates-note {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.updates-note code {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 13px;
 }
 
 /* ── Footer ─────────────────────────────────────────────────────────── */

@@ -542,8 +542,7 @@
         <form
           id="updatesForm"
           class="updates-form"
-          action="https://updates.johnny4young.dev/api/subscribe"
-          method="POST"
+          method="dialog"
           novalidate
           data-turnstile-site-key="__TURNSTILE_SITE_KEY__"
           aria-labelledby="updatesHeading"
@@ -574,6 +573,10 @@
               <span class="en">Subscribe</span>
             </button>
           </div>
+          <p class="updates-note" id="updatesDisclosure">
+            <span class="es">Tu correo llega a <code>updates.johnny4young.dev</code>. <a href="#privacy">Privacidad</a></span>
+            <span class="en">Your email goes to <code>updates.johnny4young.dev</code>. <a href="#privacy">Privacy</a></span>
+          </p>
           <label class="updates-check" for="updatesCrossPromo">
             <input type="checkbox" id="updatesCrossPromo" name="crossPromo">
             <span>
@@ -786,7 +789,7 @@
       lbLauncher = null;
     });
 
-    // Release-updates signup with privacy-first lazy Turnstile (zero third-party scripts on initial load).
+    // Release-updates signup; Turnstile loads only when the visitor submits.
     if (updatesForm && updatesEmail && updatesSubmit && updatesStatus) {
       var win = typeof window !== "undefined" ? window : globalThis;
       var TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
@@ -909,12 +912,6 @@
         return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
       }
 
-      function onFirstInteract() {
-        if (!siteKey) return;
-        mountTurnstile();
-      }
-      updatesForm.addEventListener("focusin", onFirstInteract);
-      updatesForm.addEventListener("pointerdown", onFirstInteract);
       updatesEmail.addEventListener("input", clearEmailError);
 
       updatesForm.addEventListener("submit", async function (e) {

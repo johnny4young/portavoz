@@ -139,13 +139,25 @@ async function tests() {
     assert.equal(s.document.activeElement, s.close); assert.equal(s.image.getAttribute('src'), 'second.png');
     await s.lb.close(); assert.equal(s.document.activeElement, s.thumb2);
   });
+  await test('updates form markup never submits natively and names its recipient', async () => {
+    const form = /<form\b[^>]*id="updatesForm"[^>]*>/.exec(html)[0];
+    assert.match(form, /\bmethod="dialog"/);
+    assert.doesNotMatch(form, /\baction=/);
+    const disclosure = /<p\b[^>]*id="updatesDisclosure"[^>]*>([\s\S]*?)<\/p>/.exec(html);
+    assert.ok(disclosure, 'missing updates disclosure');
+    for (const lang of ['es', 'en']) {
+      const line = new RegExp(`<span class="${lang}">([\\s\\S]*?)</span>\\s*(?=<span|$)`).exec(disclosure[1].trim());
+      assert.ok(line, lang);
+      assert.match(line[1], /updates\.johnny4young\.dev/, lang);
+      assert.match(line[1], /href="#privacy"/, lang);
+    }
+    assert.ok(html.indexOf('id="updatesDisclosure"') > html.indexOf('id="updatesEmail"'), 'disclosure sits under the field');
+  });
   await test('updates form loads no third-party script on initial load and falls back to rss when key unset', async () => {
     for (const key of ['', '__TURNSTILE_SITE_KEY__']) {
       let fetchCalled = false;
       const s = setup({turnstileSiteKey: key, fetchImpl: () => { fetchCalled = true; }});
       assert.equal(s.appendedScripts.length, 0);
-      s.updatesForm.events.focusin();
-      assert.equal(s.appendedScripts.length, 0, 'must not load Turnstile without a configured site key');
       s.updatesEmail.value = 'reader@example.com';
       await s.updatesForm.events.submit({preventDefault() {}});
       assert.equal(fetchCalled, false);
@@ -153,7 +165,7 @@ async function tests() {
       assert.match(s.updatesStatus.innerHTML, /\/rss\.xml/);
     }
   });
-  await test('updates form lazy-loads Turnstile on interaction and submits expected payload', async () => {
+  await test('updates form loads Turnstile only on submit and submits expected payload', async () => {
     const requests = [];
     let resets = 0;
     let statusToReturn = 200;
@@ -168,7 +180,12 @@ async function tests() {
     assert.equal(s.appendedScripts.length, 0, 'zero third-party scripts on initial load');
     s.en.events.click();
     assert.equal(s.updatesEmail.getAttribute('placeholder'), 'you@example.com');
-    s.updatesForm.events.focusin();
+    assert.equal(s.updatesForm.events.focusin, undefined, 'focus must not preload Turnstile');
+    assert.equal(s.updatesForm.events.pointerdown, undefined, 'pointer must not preload Turnstile');
+    s.updatesEmail.value = 'reader@example.com';
+    s.updatesCrossPromo.checked = true;
+    const firstSubmit = s.updatesForm.events.submit({preventDefault() {}});
+    await new Promise(setImmediate);
     assert.equal(s.appendedScripts.length, 1);
     assert.equal(s.appendedScripts[0].src, 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit');
     let renderCb;
@@ -182,12 +199,8 @@ async function tests() {
       reset: () => { resets++; },
     };
     s.appendedScripts[0].onload();
-    await new Promise(setImmediate);
+    await firstSubmit;
     assert.equal(s.updatesTurnstile.hidden, false);
-
-    s.updatesEmail.value = 'reader@example.com';
-    s.updatesCrossPromo.checked = true;
-    await s.updatesForm.events.submit({preventDefault() {}});
     assert.equal(requests.length, 1);
     assert.equal(requests[0].url, 'https://updates.johnny4young.dev/api/subscribe');
     assert.deepEqual(requests[0].body, {
