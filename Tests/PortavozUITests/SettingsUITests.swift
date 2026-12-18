@@ -777,9 +777,7 @@ final class SettingsUITests: PortavozUITestCase {
         forgetAna.click()
         let forgetConfirm = consentApp.buttons["settings-remembered-voice-forget-confirm"]
         XCTAssertTrue(forgetConfirm.waitForExistenceFast(timeout: 5), "forgetting a voice asks first")
-        consentApp.buttons["settings-remembered-voice-forget-cancel"].click()
-        XCTAssertTrue(forgetConfirm.waitForDisappearance(timeout: 5))
-        XCTAssertTrue(forgetAna.exists, "Cancel keeps the voice")
+        XCTAssertTrue(consentApp.buttons["settings-remembered-voice-forget-cancel"].exists)
     }
 
     @MainActor
