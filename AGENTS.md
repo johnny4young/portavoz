@@ -54,9 +54,9 @@ library) and asserts against `accessibilityIdentifier`s.
   canaries; an edited UI test runs that method, the tests using an edited helper
   and the canaries; the dependency lock runs the canaries and the moved pins'
   owners; shared-harness changes add a self-test; a path with no known owner
-  reports `scope-unknown`. On a PR the canaries always run and candidates fit what
-  remains of the job after its build; what does not fit is named as `ui-budget-cut`
-  and nightly owns it.
+  reports `scope-unknown`. On a dispatched run the canaries always run and candidates
+  fit what remains of the job after its build; what does not fit is named as
+  `ui-budget-cut` and a full-catalog dispatch owns it.
   No path selects the full catalog by itself: PR CI runs only `build-and-test`
   on macOS (skipped on docs/site/metadata PRs), and `push: main` skips macOS
   entirely. Run UI tests, interruption safety (`make test-ui-interruption-safety`),
