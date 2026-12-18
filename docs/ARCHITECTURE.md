@@ -5953,8 +5953,11 @@ runtime. One `build-for-testing` result is reused across selected locales.
 On one Mac, locales run sequentially because macOS XCUITest shares host
 services and a parallel pass would measure contention rather than product
 behavior. The hosted workflow keeps that rule per host while removing the
-serial wall clock: nightly's `build-ui-products` job writes the exact products as an
-`xctestproducts` bundle (`UI_TEST_PRODUCTS_PATH`) and each shard restores that bundle and runs
+serial wall clock: nightly's `build-ui-products` job compiles `portavoz-app` via SwiftPM with
+default traits (`EmbeddedMLX`), embeds the verified `mlx-swift_Cmlx.bundle`, wraps it into the
+disposable host with the `project-ui-runner.yml` runner, writes the exact products as an
+`xctestproducts` bundle (`UI_TEST_PRODUCTS_PATH`), and each shard restores that bundle (from the
+local VirtioFS host cache on Tart or the workflow artifact on GitHub-hosted) and runs
 `test-without-building`. A pull request's single UI job has no second compiler: it wraps the
 SwiftPM app into the disposable host, builds only the runner from `project-ui-runner.yml`, and
 fits its ranked candidates into what remains of the job. One Linux classifier reads the

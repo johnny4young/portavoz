@@ -53,7 +53,7 @@ export const DEPENDENCY_FILES = new Set(['Package.swift', 'Package.resolved']);
 export const XCODE_PIN_FILE = 'scripts/verify-ci-toolchain.sh';
 export const XCODE_PIN = /^[-+].*Xcode_\d/m;
 export const INFRASTRUCTURE_STEP =
-  /^(Set up job|Complete job|Post |Run actions\/|Verify fixed|Cache checksum|Install checksum|Identify compatible|Restore|Verify cached|Unpack|Archive|Publish|Preserve|Upload|Collect|Resolve the last|Explain the selection|Check Swift cache|Save successful|Record |Create content-free)/;
+  /^(Set up job|Complete job|Post |Run actions\/|Verify fixed|Cache checksum|Install checksum|Identify compatible|Restore|Verify cached|Unpack|Archive|Publish|Preserve|Upload|Collect|Resolve the last|Explain the selection|Check Swift cache|Save successful|Save local|Record |Create content-free)/;
 export const GATE_JOBS = new Set(['ui-test-gate', 'gate']);
 export const RERUN_REFUSED_STEP = 'Refuse to manufacture evidence on a rerun';
 export const UI_LANE_FAILED_STEP = 'Fail the lane when its evidence is not complete';

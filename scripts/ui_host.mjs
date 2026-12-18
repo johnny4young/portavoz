@@ -311,11 +311,13 @@ export function contractProblems(project, runner) {
   return problems;
 }
 
-export function injectHost(run, identifier) {
+export function injectHost(run, identifier, {keepVideo = false} = {}) {
   const target = run[RUNNER_TARGET];
   delete target.UseUITargetAppProvidedByTests;
   target.UITargetAppPath = HOST_IN_TEST_ROOT;
-  target.PreferredScreenCaptureFormat = 'screenshots';
+  if (!keepVideo) {
+    target.PreferredScreenCaptureFormat = 'screenshots';
+  }
   if (!Array.isArray(target.DependentProductPaths)) {
     target.DependentProductPaths = [];
   }
@@ -347,7 +349,7 @@ function isFile(filePath) {
   }
 }
 
-export function injectProducts(products, identifier) {
+export function injectProducts(products, identifier, {keepVideo = false} = {}) {
   const runs = findXctestruns(products);
   if (runs.length !== 1) {
     throw new Error(`Expected exactly one xctestrun in ${products}, found ${runs.length}`);
@@ -357,7 +359,7 @@ export function injectProducts(products, identifier) {
     throw new Error(`The host is not where ${HOST_IN_TEST_ROOT} resolves: ${join(products, HOST_IN_PRODUCTS)}`);
   }
   const parsed = loadPlist(readFileSync(runs[0]));
-  writeFileSync(runs[0], dumpPlistXml(injectHost(parsed, identifier)), 'utf8');
+  writeFileSync(runs[0], dumpPlistXml(injectHost(parsed, identifier, {keepVideo})), 'utf8');
   return runs[0];
 }
 
@@ -393,13 +395,22 @@ export function main(argv = process.argv.slice(2), {root = ROOT, stdout = proces
       return 0;
     }
     if (command === 'inject') {
-      if (!arg || argv.length !== 2) {
-        stderr.write('usage: ui_host.mjs inject <products>\n');
+      let keepVideo = false;
+      let productsArg = arg;
+      if (arg === '--keep-video') {
+        if (argv.length !== 3 || !argv[2]) {
+          stderr.write('usage: ui_host.mjs inject [--keep-video] <products>\n');
+          return 64;
+        }
+        keepVideo = true;
+        productsArg = argv[2];
+      } else if (!arg || argv.length !== 2) {
+        stderr.write('usage: ui_host.mjs inject [--keep-video] <products>\n');
         return 64;
       }
       const project = projectSpec(root);
       const identifier = project.targets.Portavoz.settings.base[HOST_IDENTIFIER_KEY];
-      const injected = injectProducts(arg, identifier);
+      const injected = injectProducts(productsArg, identifier, {keepVideo});
       stdout.write(`Injected the host into ${injected}\n`);
       return 0;
     }
