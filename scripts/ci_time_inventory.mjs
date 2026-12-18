@@ -3,7 +3,7 @@
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {allPages, discoverHeads, ghJSON, utcTimestamp} from './ci_time_github.mjs';
+import {allPages, discoverHeads, ghJSON, pullRequestMatchesRun, utcTimestamp} from './ci_time_github.mjs';
 
 const positive = value => Number.isSafeInteger(value) && value > 0;
 const states = new Set(['completed', 'queued', 'in_progress', 'requested', 'waiting', 'pending']);
@@ -20,7 +20,7 @@ export function normalizeInventoryRun(run, repository, headSha, cutoff) {
       !Array.isArray(run.pull_requests)) throw new Error('Run inventory identity or state mismatch');
   const numbers = new Set();
   for (const pr of run.pull_requests) {
-    if (!positive(pr.number) || pr.head?.sha !== headSha || numbers.has(pr.number)) {
+    if (!positive(pr.number) || !pullRequestMatchesRun(pr, run, headSha) || numbers.has(pr.number)) {
       throw new Error('Invalid run PR association');
     }
     numbers.add(pr.number);

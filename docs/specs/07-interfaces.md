@@ -319,7 +319,7 @@ launch and every 6 hours but calls Polar only once 7 days have passed since the
 last successful check (and on every look while the clock reads earlier than that
 check or the 30-day offline grace has lapsed), or when the user presses Verify
 now; Pro survives 30 days without a check. A Free user without a key never contacts Polar. The site's
-buy button loads `@polar-sh/checkout` from jsDelivr, pinned with SRI.
+buy button links directly to Polar's hosted checkout on `buy.polar.sh` without loading a third-party checkout script on `portavoz.app`.
 
 D75 injects the opened `MeetingStore` as `DataEgressEventRecorder` for CLI Gist
 and issue publication. `summarize --save` now commits the meeting, cast, and

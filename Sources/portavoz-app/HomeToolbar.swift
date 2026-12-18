@@ -147,6 +147,7 @@ private struct HomeAskButton: View {
             }
             .frame(width: HomeToolbarLayout.askWidths.upperBound)
             .padding(PVDesign.space3)
+            .pvPopoverSurface()
         }
     }
 }

@@ -36,9 +36,6 @@ struct SettingsView: View {
     @AppStorage("vocabularyRejectedSuggestions") private var rejectedSuggestions = ""
     @FocusState private var termFieldFocused: Bool
 
-    @AppStorage("titleTemplate") private var titleTemplate = TitleTemplate.defaultTemplate
-    @State private var showTitleHelp = false
-
     @State private var recordingStorage: RecordingStorageLocation?
     @State private var migrationStatus: String?
     @State private var migrating = false
@@ -91,20 +88,22 @@ struct SettingsView: View {
         NavigationStack {
             settingsBody
         }
+        .pvWindowToolbarSurface(PVDesign.paper)
     }
 
     private var settingsBody: some View {
         HStack(spacing: 0) {
             SettingsSidebar(category: $category, query: $settingsQuery)
                 .frame(width: 224)
-            Divider()
+            PVDivider(axis: .vertical)
             Form {
                 switch category ?? .general {
                 case .general:
                     languageSection
+                    SettingsAppearanceSection()
                     MenuBarSection()
                     SettingsAgendaSection()
-                    titleSection
+                    SettingsTitleSection()
                     postMeetingMirrorSection
                 case .audio:
                     AudioSection()
@@ -167,6 +166,10 @@ struct SettingsView: View {
                 CustomRecipeStore.upsert(recipe)
                 customStructures = CustomRecipeStore.custom()
             }
+            .portavozLocalized()
+            .tint(PVDesign.controlTint)
+            .presentationBackground(PVDesign.paper)
+            .pvSheetSurface()
         }
         .sheet(
             item: $selectedSkillReceipt,
@@ -180,6 +183,10 @@ struct SettingsView: View {
                 openReceiptDestination: { destination in
                     pendingSkillReceiptDestination = destination
                 })
+            .portavozLocalized()
+            .tint(PVDesign.controlTint)
+            .presentationBackground(PVDesign.paper)
+            .pvSheetSurface()
         }
         .proPaywallSheet(model: services.proEntitlement, host: .settings)
         .onAppear {
@@ -320,7 +327,9 @@ extension SettingsView {
                         .foregroundStyle(.ink3)
                         .help(recordingStorage.currentRoot.path)
                 } else {
-                    ProgressView().controlSize(.small)
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel(L10n.text("Loading recording location"))
                 }
             }
             HStack {
@@ -335,7 +344,9 @@ extension SettingsView {
                     .accessibilityIdentifier("settings-recordings-use-default")
                 }
                 if migrating {
-                    ProgressView().controlSize(.small)
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel(L10n.text("Moving recordings…"))
                 }
             }
             Text(
@@ -405,97 +416,9 @@ extension SettingsView {
     }
 }
 
-// MARK: - Titles & Vocabulary
+// MARK: - Vocabulary
 
 extension SettingsView {
-    // MARK: - Titles
-
-    /// The template tokens with a live example each, so the help and the
-    /// insertable chips stay in sync from one source.
-    private var titleTokens: [(token: String, example: String, hint: String)] {
-        [
-            ("{date}", "2026-07-07", L10n.text("ISO date (sorts the library automatically)")),
-            ("{time}", "10.47", L10n.text("Start time")),
-            ("{seq}", "01", L10n.text("Daily sequence (01, 02…)")),
-            ("{weekday}", "martes", L10n.text("Weekday"))
-        ]
-    }
-
-    private var titleSection: some View {
-        Section("Recording titles") {
-            HStack {
-                TextField("Template", text: $titleTemplate)
-                    .font(.body.monospaced())
-                Button {
-                    showTitleHelp.toggle()
-                } label: {
-                    Image(systemName: "questionmark.circle")
-                }
-                .buttonStyle(.borderless)
-                .help("Show available tokens and examples")
-                .accessibilityLabel(L10n.text("Show available tokens and examples"))
-                .accessibilityIdentifier("settings-title-help")
-                .popover(isPresented: $showTitleHelp, arrowEdge: .bottom) {
-                    titleHelpPopover
-                }
-            }
-            // Insertable chips: click to append the token to the template.
-            // Discoverability beats a buried caption — you see and use the
-            // tokens without reading anything.
-            HStack(spacing: 6) {
-                ForEach(titleTokens, id: \.token) { item in
-                    Button {
-                        titleTemplate += item.token
-                    } label: {
-                        Text(item.token).font(.caption.monospaced())
-                    }
-                    .buttonStyle(.pvSecondary)
-                    .controlSize(.small)
-                    .help("\(item.hint) — e.g. \(item.example)")
-                    .accessibilityIdentifier("settings-title-token-\(item.token.dropFirst().dropLast())")
-                }
-                Spacer()
-                Button("Reset") { titleTemplate = TitleTemplate.defaultTemplate }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                    .disabled(titleTemplate == TitleTemplate.defaultTemplate)
-                    .accessibilityIdentifier("settings-title-reset")
-            }
-            LabeledContent(
-                "Preview",
-                value: TitleTemplate.render(titleTemplate, date: .now, sequence: 3))
-        }
-    }
-
-    private var titleHelpPopover: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Template tokens").font(.headline)
-            ForEach(titleTokens, id: \.token) { item in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(item.token)
-                        .font(.callout.monospaced())
-                        .frame(width: 90, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(item.hint)
-                        Text("e.g. \(item.example)")
-                            .font(.caption)
-                            .foregroundStyle(.ink3)
-                    }
-                }
-            }
-            Divider()
-            Text(
-                // One-line UI help text.
-                // swiftlint:disable:next line_length
-                "The rest of the text is preserved as written. Putting the ISO date first makes the library sort meetings automatically."
-            )
-            .font(.caption)
-            .foregroundStyle(.ink3)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(14)
-        .frame(width: 320)
-    }
 
     // MARK: - Vocabulary
 
@@ -519,9 +442,12 @@ extension SettingsView {
                             .joined(separator: ", ")
                     } label: {
                         Image(systemName: "minus.circle.fill")
-                            .foregroundStyle(.ink3)
+                            .foregroundStyle(PVDesign.ink2)
+                            .frame(minWidth: 24, minHeight: 24)
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Circle())
+                    .contentShape(.focusEffect, Circle())
                     .help("Remove \"\(term)\"")
                     .accessibilityLabel(L10n.format("Remove \"%@\"", term))
                     .accessibilityIdentifier("settings-vocabulary-remove-\(term)")
@@ -529,6 +455,7 @@ extension SettingsView {
             }
             HStack {
                 TextField("Add term (QVTL, Ilarion…)", text: $newTerm)
+                    .textFieldStyle(.roundedBorder)
                     .onSubmit(addTerm)
                     .focused($termFieldFocused)
                     .accessibilityIdentifier("settings-vocabulary-field")
@@ -541,10 +468,13 @@ extension SettingsView {
                     Text("Suggested from your meetings — click to review before adding")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.ink3)
-                    HStack(spacing: 6) {
-                        ForEach(suggestedTerms, id: \.self) { term in
-                            suggestionChip(term)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(suggestedTerms, id: \.self) { term in
+                                suggestionChip(term)
+                            }
                         }
+                        .padding(.vertical, 2)
                     }
                 }
             }
@@ -570,14 +500,19 @@ extension SettingsView {
             .buttonStyle(.pvSecondary)
             .controlSize(.small)
             .help("Put \"\(term)\" in the field to review — fix the spelling if it was misheard, then Add")
+            .accessibilityHint(L10n.text("Put in the field to review before adding"))
+            .accessibilityIdentifier("settings-vocabulary-review-\(term)")
             Button {
                 reject(term)
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .font(.caption2)
-                    .foregroundStyle(.ink3)
+                    .foregroundStyle(PVDesign.ink2)
+                    .frame(minWidth: 22, minHeight: 22)
             }
             .buttonStyle(.plain)
+            .contentShape(Circle())
+            .contentShape(.focusEffect, Circle())
             .help("Don't suggest \"\(term)\" again")
             .accessibilityLabel(L10n.format("Don't suggest \"%@\" again", term))
             .accessibilityIdentifier("settings-vocabulary-reject-\(term)")
@@ -683,6 +618,8 @@ extension SettingsView {
                     }
                     .controlSize(.small)
                     .disabled(detectingOllama)
+                    .accessibilityLabel(
+                        detectingOllama ? L10n.text("Detecting local models…") : L10n.text("Detect models"))
                     if let ollamaStatus {
                         Text(ollamaStatus).font(.caption).foregroundStyle(.ink3)
                     }
@@ -717,11 +654,14 @@ extension SettingsView {
         Section("Improvement model (Whisper large-v3)") {
             if whisperVariants.isEmpty {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityHidden(true)
                     Text("Verifying model integrity…")
                         .font(.caption)
                         .foregroundStyle(.ink3)
                 }
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("settings-whisper-verifying")
             }
             ForEach(whisperVariants) { variant in

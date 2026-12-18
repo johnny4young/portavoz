@@ -1840,6 +1840,16 @@
         }
       }
     },
+    "Appearance": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apariencia"
+          }
+        }
+      }
+    },
     "Apple (on-device)": {
       "localizations": {
         "es": {
@@ -3726,6 +3736,16 @@
         }
       }
     },
+    "Clear search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar búsqueda"
+          }
+        }
+      }
+    },
     "Client / Sales": {
       "extractionState": "manual",
       "localizations": {
@@ -4155,6 +4175,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Confirmar consentimiento"
+          }
+        }
+      }
+    },
+    "Confirm consent for %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar consentimiento para %@"
           }
         }
       }
@@ -6078,6 +6108,16 @@
         }
       }
     },
+    "Detecting local models…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detectando modelos locales…"
+          }
+        }
+      }
+    },
     "Detects questions during a recording and suggests answers.": {
       "localizations": {
         "es": {
@@ -7742,6 +7782,16 @@
         }
       }
     },
+    "Forget %@?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Olvidar a %@?"
+          }
+        }
+      }
+    },
     "Forget all voices": {
       "localizations": {
         "es": {
@@ -8078,6 +8128,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "GitHub rechazó tu token. Actualízalo en Ajustes."
+          }
+        }
+      }
+    },
+    "Glass / System": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cristal / Sistema"
           }
         }
       }
@@ -8960,12 +9020,12 @@
         }
       }
     },
-    "Language · menu bar · calendar · talk time": {
+    "Language · appearance · menu bar · calendar · talk time": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Idioma · barra de menú · calendario · tiempo de habla"
+            "value": "Idioma · apariencia · barra de menú · calendario · tiempo de habla"
           }
         }
       }
@@ -9822,6 +9882,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cargando señales privadas de calidad…"
+          }
+        }
+      }
+    },
+    "Loading recording location": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando ubicación de grabaciones"
           }
         }
       }
@@ -10705,6 +10775,16 @@
         }
       }
     },
+    "Moving recordings…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moviendo grabaciones…"
+          }
+        }
+      }
+    },
     "Mute your mic for Portavoz": {
       "localizations": {
         "es": {
@@ -11359,6 +11439,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sin resultados"
+          }
+        }
+      }
+    },
+    "No matching settings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay ajustes que coincidan"
           }
         }
       }
@@ -14151,6 +14241,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pon \"%@\" en el campo para revisarlo — corrige la ortografía si se escuchó mal y luego haz clic en Agregar"
+          }
+        }
+      }
+    },
+    "Put in the field to review before adding": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poner en el campo para revisar antes de agregar"
           }
         }
       }
@@ -16954,6 +17054,16 @@
         }
       }
     },
+    "Shows an explanation": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra una explicación"
+          }
+        }
+      }
+    },
     "Shows today's and tomorrow's meetings with a brief for each.": {
       "localizations": {
         "es": {
@@ -17010,6 +17120,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Slack"
+          }
+        }
+      }
+    },
+    "Solid / Flat": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sólido / Plano"
           }
         }
       }
@@ -18115,6 +18235,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archivo de soporte guardado — no incluye contenido de reuniones."
+          }
+        }
+      }
+    },
+    "Surface appearance": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Superficie de la interfaz"
           }
         }
       }
@@ -20706,6 +20836,16 @@
         }
       }
     },
+    "Updating license status": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizando estado de la licencia"
+          }
+        }
+      }
+    },
     "Updating search": {
       "localizations": {
         "es": {
@@ -21899,6 +22039,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "respondida en tu Mac · %@"
+          }
+        }
+      }
+    },
+    "appearance surface solid flat glass transparency contrast": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "apariencia superficie sólido plano cristal vidrio transparencia contraste"
           }
         }
       }

@@ -29,11 +29,14 @@ private struct PVButtonBody: View {
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.controlSize) private var controlSize
+    @Environment(\.pvSurfaceAppearance) private var surfaceAppearance
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous)
         let compact = controlSize == .small || controlSize == .mini
         let (foreground, background) = colors
+        let secondaryWidth: CGFloat = colorSchemeContrast == .increased ? 1 : 0.5
         configuration.label
             .font(compact ? .callout.weight(.semibold) : .body.weight(.semibold))
             .lineLimit(1)
@@ -42,9 +45,12 @@ private struct PVButtonBody: View {
             .frame(minHeight: height)
             .background {
                 if kind == .secondary {
-                    shape.fill(background).overlay { shape.strokeBorder(PVDesign.line2, lineWidth: 0.5) }
+                    shape.fill(background).overlay { shape.strokeBorder(PVDesign.line2, lineWidth: secondaryWidth) }
                 } else {
-                    shape.fill(background).shadow(color: .black.opacity(isEnabled ? 0.2 : 0), radius: 1, y: 1)
+                    shape.fill(background).shadow(
+                        color: .black.opacity(isEnabled && !surfaceAppearance.flattensElevation ? 0.2 : 0),
+                        radius: 1,
+                        y: 1)
                 }
             }
             .contentShape(shape)
@@ -113,6 +119,7 @@ private struct PVLinkButtonBody: View {
             .foregroundStyle(PVDesign.accent)
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
             .contentShape(Rectangle())
+            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 }
 
@@ -158,6 +165,7 @@ struct PVOfferChipButtonStyle: ButtonStyle {
         configuration.label
             .pvNeutralChip()
             .contentShape(Capsule())
+            .contentShape(.focusEffect, Capsule())
             .opacity(configuration.isPressed ? 0.82 : 1)
     }
 }
@@ -203,23 +211,19 @@ extension View {
             laidOut.foregroundStyle(PVDesign.ink, PVDesign.ink3, PVDesign.ink3).pvCardSurface()
         case .generated:
             laidOut.foregroundStyle(PVDesign.ink, PVDesign.ink2, PVDesign.ink3)
-                .background(
-                    PVDesign.greenBg,
-                    in: RoundedRectangle(cornerRadius: PVDesign.radiusTile, style: .continuous))
+                .modifier(PVGeneratedCardSurfaceModifier())
         }
     }
 
     /// The card on paper without layout: card fill and a hairline, for blocks
     /// that set their own padding.
     func pvCardSurface(cornerRadius: CGFloat = PVDesign.radiusTile) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return background(PVDesign.card, in: shape)
-            .overlay { shape.strokeBorder(PVDesign.line, lineWidth: 1) }
+        modifier(PVCardSurfaceModifier(cornerRadius: cornerRadius))
     }
 
     /// A sunk well for text editors and previews inside a sheet or card.
     func pvWell() -> some View {
-        background(PVDesign.paperSunk, in: RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous))
+        modifier(PVWellModifier())
     }
 }
 
@@ -257,6 +261,7 @@ struct PVCheckboxToggleStyle: ToggleStyle {
                 configuration.label
             }
             .contentShape(Rectangle())
+            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 4, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityRepresentation {
@@ -274,7 +279,7 @@ struct PVCheckboxToggleStyle: ToggleStyle {
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(PVDesign.onInk)
             } else {
-                shape.strokeBorder(PVDesign.ink3, lineWidth: 1.4)
+                shape.strokeBorder(PVDesign.ink2, lineWidth: 1.4)
             }
         }
         .frame(width: 15, height: 15)
@@ -286,14 +291,75 @@ extension ToggleStyle where Self == PVCheckboxToggleStyle {
     static var pvCheckbox: PVCheckboxToggleStyle { PVCheckboxToggleStyle() }
 }
 
+private struct PVCardSurfaceModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let stroke = colorSchemeContrast == .increased ? PVDesign.line2 : PVDesign.line
+        return content
+            .background(PVDesign.card, in: shape)
+            .overlay { shape.strokeBorder(stroke, lineWidth: 1) }
+    }
+}
+
+private struct PVWellModifier: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous)
+        return content
+            .background(PVDesign.paperSunk, in: shape)
+            .overlay {
+                if colorSchemeContrast == .increased {
+                    shape.strokeBorder(PVDesign.line2, lineWidth: 1)
+                }
+            }
+    }
+}
+
+/// Hairline rule with stronger contrast in Increased Contrast mode.
+struct PVDivider: View {
+    var axis: Axis = .horizontal
+
+    var body: some View {
+        Rectangle()
+            .fill(PVDesign.divider)
+            .frame(
+                width: axis == .vertical ? 1 : nil,
+                height: axis == .horizontal ? 1 : nil)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct PVGeneratedCardSurfaceModifier: ViewModifier {
+    @Environment(\.pvSurfaceAppearance) private var surfaceAppearance
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: PVDesign.radiusTile, style: .continuous)
+        content
+            .background(PVDesign.greenBg, in: shape)
+            .overlay {
+                if surfaceAppearance.increasesBorderContrast {
+                    shape.strokeBorder(surfaceAppearance.hairlineBorderColor, lineWidth: 1)
+                }
+            }
+    }
+}
+
 /// The selected-item surface: raised paper, a hairline ring and a soft shadow.
 struct PVRaisedSurface: View {
     let cornerRadius: CGFloat
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    @Environment(\.pvSurfaceAppearance) private var surfaceAppearance
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let width: CGFloat = colorSchemeContrast == .increased ? 1 : 0.5
         shape.fill(PVDesign.raise)
-            .overlay { shape.strokeBorder(PVDesign.line2, lineWidth: 0.5) }
-            .shadow(color: .black.opacity(0.08), radius: 1, y: 1)
+            .overlay { shape.strokeBorder(PVDesign.line2, lineWidth: width) }
+            .shadow(color: .black.opacity(surfaceAppearance.flattensElevation ? 0 : 0.08), radius: 1, y: 1)
     }
 }

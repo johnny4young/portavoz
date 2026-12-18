@@ -134,6 +134,7 @@ struct MeetingDetailFlowHost<Content: View>: View {
                         actions: MeetingDetailRefineReviewActions(
                             discard: actions.clearRefine,
                             apply: actions.applyRefine))
+                        .pvSheetSurface()
                 }
             }
             .sheet(isPresented: mirrorBinding) {
@@ -147,11 +148,13 @@ struct MeetingDetailFlowHost<Content: View>: View {
                         onSeeTrend: actions.showMirrorTrend,
                         onDismiss: actions.dismissMirror,
                         onTurnOff: actions.turnOffMirror)
+                        .pvSheetSurface()
                 }
             }
             .sheet(item: sheetRouteBinding) { route in
                 sheetContent(route)
                     .portavozLocalized()
+                    .pvSheetSurface()
                     .tint(PVDesign.controlTint)
             }
             .fileExporter(

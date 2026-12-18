@@ -23,6 +23,7 @@ struct CommandLineToolSection: View {
                 commandRows
             } else {
                 Label("This build doesn't include the command-line tool.", systemImage: PVSymbol.warning)
+                    .foregroundStyle(PVDesign.caution)
                     .accessibilityIdentifier("settings-cli-unavailable")
             }
             if let failure = model.failure {
@@ -85,6 +86,7 @@ struct CommandLineToolSection: View {
                     ) {
                         Button("Install") { Task { await model.installAsync() } }
                             .accessibilityIdentifier("settings-cli-install-confirm")
+                        Button("Cancel", role: .cancel) {}
                     } message: {
                         Text(L10n.text(Self.confirmationKey))
                     }
@@ -114,6 +116,7 @@ struct CommandLineToolSection: View {
                 Button(copied == identifier ? L10n.text("Copied") : L10n.text("Copy")) {
                     if PasteboardCopy.copy(value) { copied = identifier }
                 }
+                .accessibilityHint(title)
                 .accessibilityIdentifier(identifier)
             }
             Text(value)

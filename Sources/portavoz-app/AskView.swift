@@ -26,6 +26,7 @@ struct AskView: View {
     let onOpenCommitments: ([CommitmentID]) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.pvSurfaceAppearance) private var surfaceAppearance
     @FocusState private var questionFocused: Bool
     @State private var compactRows = false
     @State private var copiedExchange: UUID?
@@ -453,7 +454,10 @@ extension AskView {
         .frame(minHeight: 46)
         .background {
             PVRaisedSurface(cornerRadius: PVDesign.radiusPanel)
-                .shadow(color: .black.opacity(0.12), radius: 7, y: 4)
+                .shadow(
+                    color: .black.opacity(surfaceAppearance.flattensElevation ? 0 : 0.12),
+                    radius: 7,
+                    y: 4)
         }
     }
 

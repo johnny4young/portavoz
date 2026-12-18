@@ -42,6 +42,7 @@ test('documentation, site, and tooling diffs select only checkout readers', () =
       assert.ok(selected.includes(name), `${name} missing from ${selected}`);
     }
     assert.equal(selected.includes('WaveformTests'), false);
+    assert.equal(selected.includes('MeetingDetailLayoutStabilityTests'), false);
   }
 });
 
@@ -58,6 +59,7 @@ test('app-only diffs select app tests plus checkout readers', () => {
       assert.ok(selected.includes(name), `${name} missing from ${selected}`);
     }
     assert.equal(selected.includes('WaveformTests'), false);
+    assert.equal(selected.includes('RecordingPersistenceTests'), false);
   }
 });
 
@@ -96,6 +98,29 @@ test('every Swift test class that names a repository path is selected', () => {
         }
       }
     }
+  }
+});
+
+test('assertion helper file: StaticString = #filePath defaults do not mark checkout readers', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'swift-scope-staticstring-'));
+  try {
+    mkdirSync(join(dir, TESTS[0]), {recursive: true});
+    mkdirSync(join(dir, TESTS[1]), {recursive: true});
+    writeFileSync(
+      join(dir, TESTS[0], 'HelperOnlyTests.swift'),
+      'final class HelperOnlyTests {\n  func check(file: StaticString = #filePath, line: UInt = #line) {}\n}\n',
+    );
+    writeFileSync(
+      join(dir, TESTS[0], 'RealReaderTests.swift'),
+      'final class RealReaderTests {\n  let root = URL(fileURLWithPath: #filePath)\n  func check(file: StaticString = #filePath) {}\n}\n',
+    );
+    writeFileSync(
+      join(dir, TESTS[0], 'FixtureRootTests.swift'),
+      'final class FixtureRootTests {\n  func fixtureRoot(_ source: StaticString = #filePath) -> URL { URL(fileURLWithPath: "\\(source)") }\n}\n',
+    );
+    assert.deepEqual(readingClasses(dir), ['FixtureRootTests', 'RealReaderTests']);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
   }
 });
 

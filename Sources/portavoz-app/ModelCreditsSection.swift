@@ -16,6 +16,8 @@ struct ModelCreditsSection: View {
                     Link(credit.source.host().map { $0 + credit.source.path() } ?? credit.source.absoluteString,
                          destination: credit.source)
                         .font(.caption)
+                        .underline()
+                        .foregroundStyle(PVDesign.accent)
                         .accessibilityIdentifier("settings-model-credit-\(credit.id)-source")
                 }
             }

@@ -422,6 +422,7 @@ private struct MeetingTranscriptRowView: View {
     let onSeek: (TimeInterval) -> Void
     let onRenameTap: (Speaker) -> Void
     let reservesCorrectionSpace: Bool
+    @Environment(\.pvSurfaceAppearance) private var surfaceAppearance
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     var body: some View {
@@ -518,7 +519,10 @@ private struct MeetingTranscriptRowView: View {
         RoundedRectangle(cornerRadius: PVDesign.radiusSmall)
             .fill(PVDesign.raise)
             .overlay(RoundedRectangle(cornerRadius: PVDesign.radiusSmall).strokeBorder(PVDesign.line2, lineWidth: 1))
-            .shadow(color: .black.opacity(0.14), radius: 4, y: 2)
+            .shadow(
+                color: .black.opacity(surfaceAppearance.flattensElevation ? 0 : 0.14),
+                radius: 4,
+                y: 2)
             .padding(.horizontal, -TranscriptReadingLayout.outlineOverhang)
             .padding(.vertical, -5)
     }

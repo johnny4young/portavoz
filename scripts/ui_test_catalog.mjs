@@ -192,6 +192,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('SettingsUITests', 'testLanguageToggleSwitchesVisibleTextWithoutRelaunch'),
     testId('SettingsUITests', 'testCategoryNavigationRevealsEachPane'),
     testId('SettingsUITests', 'testGeneralPaneSwitchesAndFootnotesReadInBothAppearances'),
+    testId('SettingsUITests', 'testSettingsSidebarKeyboardNavigationAndVoiceOverLabels'),
   ]),
   'settings-integrations': Object.freeze([
     testId('CommandLineToolUITests', 'testIntegrationsInstallsAndRemovesTheCommandLineToolLink'),

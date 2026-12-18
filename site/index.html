@@ -66,6 +66,7 @@
     <a href="https://github.com/johnny4young/portavoz" target="_blank" rel="noopener">GitHub</a>
     <a class="mobile-nav-cta" href="https://github.com/johnny4young/portavoz/releases/latest">
       <span class="es">Descargar DMG notarizado</span><span class="en">Download notarized DMG</span>
+      <span class="dmg-size" data-release-dmg-size>33.7 MB</span>
     </a>
   </nav>
 </header>
@@ -77,16 +78,16 @@
     <div class="hero-copy">
       <a class="release-kicker" href="https://github.com/johnny4young/portavoz/releases/latest">
         <span class="kicker-dot" aria-hidden="true"></span>
-        <span class="es">Portavoz 2.4.0 · primero los nombres, modelos a la medida de tu Mac</span>
-        <span class="en">Portavoz 2.4.0 · names first, models that fit your Mac</span>
+        <span class="es">Portavoz 2.5.0 · Pro local-first, sync cifrado y control de privacidad</span>
+        <span class="en">Portavoz 2.5.0 · local-first Pro, encrypted sync, and privacy controls</span>
       </a>
       <h1>
         <span class="es">Cada voz tiene dueño<em> — y tú tienes todas.</em></span>
         <span class="en">Every voice has an owner<em> — and you own them all.</em></span>
       </h1>
       <p class="lede">
-        <span class="es">Tu asistente de reuniones en Mac: graba, transcribe y separa cada voz en tu equipo, sin bots en la llamada ni cuentas. La constelación es tu sala: cada punto es una voz, y la ámbar eres tú.</span>
-        <span class="en">Your Mac meeting assistant: records, transcribes, and separates every voice on device, with no call bots or accounts. The constellation is your room: each dot is a voice, and the amber one is you.</span>
+        <span class="es">App nativa en Swift para Mac: graba, transcribe y separa cada voz en tu equipo — sin bots en la llamada ni cuentas. Corre 100% on-device por defecto, u opcionalmente con tu propia API key (BYOK).</span>
+        <span class="en">Native Swift Mac app: records, transcribes, and separates every voice on device — no call bots, no accounts. Stays 100% on-device by default, or bring your own API key (BYOK) when you choose.</span>
       </p>
       <div class="cta-row">
         <a class="download-primary" href="https://github.com/johnny4young/portavoz/releases/latest">
@@ -94,6 +95,7 @@
             <path d="M9 3v8.25m0 0L5.75 8m3.25 3.25L12.25 8M3.5 14.25h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
           <span class="es">Descargar DMG notarizado</span><span class="en">Download notarized DMG</span>
+          <span class="dmg-size" data-release-dmg-size>33.7 MB</span>
         </a>
         <button type="button" class="brew" id="brew">
           <span class="brew-prompt" aria-hidden="true">$</span>
@@ -319,7 +321,7 @@
             <span class="spot-tag">Apple · Ollama · Qwen3.5</span>
           </div>
           <h3><span class="es">Resúmenes locales y Preguntar (⌘K)</span><span class="en">Local summaries &amp; Ask (⌘K)</span></h3>
-          <p><span class="es">Tres motores locales (Apple Intelligence, Ollama o Qwen3.5 integrado) para decisiones y pendientes con responsable, más búsqueda semántica con citas al segundo y MCP para tus herramientas.</span><span class="en">Three local engines (Apple Intelligence, Ollama, or built-in Qwen3.5) for decisions and owner-tagged actions, plus semantic search with exact-second citations and MCP for your tools.</span></p>
+          <p><span class="es">Tres motores locales (Apple Intelligence, Ollama o Qwen3.5 integrado) para decisiones y pendientes con responsable, más búsqueda semántica con citas al segundo y MCP para tus herramientas. BYOK opcional: Apuntador responde con tu propia API key y solo envía la pregunta.</span><span class="en">Three local engines (Apple Intelligence, Ollama, or built-in Qwen3.5) for decisions and owner-tagged actions, plus semantic search with exact-second citations and MCP for your tools. Optional BYOK: Apuntador answers with your own API key and sends only the question.</span></p>
         </article>
       </div>
 
@@ -482,7 +484,7 @@
             <li><span class="es">Ventana en vivo MCP y sincronización automática con tu vault de Obsidian/Logseq</span><span class="en">MCP live window and Obsidian/Logseq vault auto-sync</span></li>
             <li><span class="es">Sincronización cifrada entre Macs por iCloud</span><span class="en">Encrypted cross-Mac iCloud sync</span></li>
           </ul>
-          <a class="pricing-cta pricing-cta-pro" href="__POLAR_CHECKOUT_PRO__" data-polar-checkout data-polar-checkout-theme="dark">
+          <a class="pricing-cta pricing-cta-pro" href="__POLAR_CHECKOUT_PRO__">
             <span class="es">Comprar Portavoz Pro — $49</span><span class="en">Buy Portavoz Pro — $49</span>
           </a>
         </article>
@@ -503,8 +505,8 @@
         <span class="en">Zero default telemetry and no accounts. Your meetings live in a SQLite file you own and export as Markdown, PDF, SRT, WebVTT, or a <code>.portavoz</code> bundle. Remote providers and sync require an explicit choice; every meeting keeps a content-free receipt of what happened. Source-available under FSL-1.1-MIT: build it yourself if you'd rather verify.</span>
       </p>
       <p class="privacy-body" id="license-checks">
-        <span class="es">Con una licencia Pro, Portavoz solo contacta <code>api.polar.sh</code> para activar, verificar o liberar la clave. Al activar envía la clave, el ID de organización de Polar y una etiqueta anónima como «Portavoz Mac · 7A1C»; al verificar o liberar, la clave, el ID de organización y el ID de activación. Nunca envía reuniones, audio, transcripciones, tu nombre ni el de tu Mac. Revisa la licencia al abrir y cada 6 horas, pero solo contacta Polar cuando pasaron 7 días desde la última verificación exitosa, si el reloj de tu Mac marca una hora anterior a esa verificación o cuando pulsas Verificar ahora, y Pro sigue 30 días sin conexión. Sin clave, nunca contacta Polar. El botón de compra carga el checkout de Polar (<code>@polar-sh/checkout</code>) desde jsDelivr, fijado con SRI.</span>
-        <span class="en">With a Pro license, Portavoz contacts only <code>api.polar.sh</code>, to activate, verify, or release the key. Activating sends the key, Polar's organization ID, and an anonymous label like "Portavoz Mac · 7A1C"; verifying or releasing sends the key, the organization ID, and the activation ID. It never sends meetings, audio, transcripts, your name, or your Mac's name. It looks at the license on launch and every 6 hours, but contacts Polar only once 7 days have passed since the last successful check, when your Mac's clock reads earlier than that check, or when you press Verify now, and Pro keeps working 30 days offline. Without a key, it never contacts Polar. The buy button loads Polar's checkout (<code>@polar-sh/checkout</code>) from jsDelivr, pinned with SRI.</span>
+        <span class="es">Con una licencia Pro, Portavoz solo contacta <code>api.polar.sh</code> para activar, verificar o liberar la clave. Al activar envía la clave, el ID de organización de Polar y una etiqueta anónima como «Portavoz Mac · 7A1C»; al verificar o liberar, la clave, el ID de organización y el ID de activación. Nunca envía reuniones, audio, transcripciones, tu nombre ni el de tu Mac. Revisa la licencia al abrir y cada 6 horas, pero solo contacta Polar cuando pasaron 7 días desde la última verificación exitosa, si el reloj de tu Mac marca una hora anterior a esa verificación o cuando pulsas Verificar ahora, y Pro sigue 30 días sin conexión. Sin clave, nunca contacta Polar. Al pulsar el botón de compra se abre el checkout de Polar directamente en <code>buy.polar.sh</code>; <code>portavoz.app</code> no carga ningún script de checkout de terceros.</span>
+        <span class="en">With a Pro license, Portavoz contacts only <code>api.polar.sh</code>, to activate, verify, or release the key. Activating sends the key, Polar's organization ID, and an anonymous label like "Portavoz Mac · 7A1C"; verifying or releasing sends the key, the organization ID, and the activation ID. It never sends meetings, audio, transcripts, your name, or your Mac's name. It looks at the license on launch and every 6 hours, but contacts Polar only once 7 days have passed since the last successful check, when your Mac's clock reads earlier than that check, or when you press Verify now, and Pro keeps working 30 days offline. Without a key, it never contacts Polar. Clicking the buy button opens Polar's checkout directly on <code>buy.polar.sh</code>; no third-party checkout script is loaded on <code>portavoz.app</code>.</span>
       </p>
 
       <div class="closing-cta">
@@ -517,6 +519,7 @@
               <path d="M9 3v8.25m0 0L5.75 8m3.25 3.25L12.25 8M3.5 14.25h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <span class="es">Descargar DMG notarizado</span><span class="en">Download notarized DMG</span>
+            <span class="dmg-size" data-release-dmg-size>33.7 MB</span>
           </a>
           <button type="button" class="brew brew-close" id="brewClose">
             <span class="brew-prompt" aria-hidden="true">$</span>
@@ -716,7 +719,5 @@
     });
   })();
 </script>
-
-<script src="https://cdn.jsdelivr.net/npm/@polar-sh/checkout@0.1.15/dist/embed.global.js" integrity="sha384-cahoDBb6jqcy/nI95rzv3Y/qHhTMk6K/P23HB8wK8Exw/CWv659cFJycoxNkEjEs" crossorigin="anonymous" defer data-auto-init></script>
 </body>
 </html>

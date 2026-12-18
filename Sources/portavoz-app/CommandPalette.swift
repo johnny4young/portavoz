@@ -98,6 +98,7 @@ private final class CommandPalettePanelController {
                 controller: controller,
                 model: model)
                 .portavozLocalized()
+                .portavozSurfaceAppearance()
                 .tint(PVDesign.controlTint))
         if let screen = NSScreen.main {
             let frame = screen.visibleFrame
@@ -152,7 +153,7 @@ private struct CommandPaletteView: View {
             }
         }
         .frame(width: 620)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .pvFloatingPanelSurface(cornerRadius: 16, material: .regularMaterial)
         .onExitCommand { controller.hide() }
         .onAppear { focused = true }
     }
