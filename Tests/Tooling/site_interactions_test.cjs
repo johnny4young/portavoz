@@ -157,6 +157,9 @@ async function tests() {
     for (const lang of ['es', 'en']) {
       const text = new RegExp(`<span class="${lang}">([\\s\\S]*?)</span>`).exec(notice[1])[1];
       for (const fact of [/updates\.johnny4young\.dev/, /Cloudflare Turnstile/]) assert.match(text, fact, lang);
+      for (const fact of [/48/, /Cloudflare D1/, /Resend/, /updates@johnny4young\.dev/]) assert.match(text, fact, lang);
+      assert.match(text, /confirm/i, lang);
+      assert.match(text, lang === 'es' ? /cancelar la suscripci[oó]n/i : /unsubscribe/i, lang);
     }
     assert.ok(html.indexOf('id="updatesDisclosure"') > html.indexOf('id="updatesEmail"'), 'disclosure sits under the field');
   });
