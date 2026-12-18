@@ -650,11 +650,10 @@ gh workflow run update-cask.yml -f tag=v<version>      # bumps johnny4young/home
   `brew upgrade --cask portavoz`."*
 - **Site kicker & DMG size**: point both language spans of `release-kicker` in
   `site/index.html` at the new version and title. Hygiene fails while it names
-  a version other than the top release heading in `CHANGELOG.md`. After the
-  DMG is built or published, sync `site/release.json` and the `data-release-dmg-size`
-  labels in `site/index.html` with
-  `node scripts/sync_site_release.mjs --from-appcast dist/release/appcast.xml --dmg "dist/release/Portavoz-$PORTAVOZ_RELEASE_VERSION.dmg"`
-  (and `pages.yml` also refreshes from `releases/latest` on release publish).
+  a version other than the top release heading in `CHANGELOG.md`. Publishing
+  the release redeploys the site from `main`, and every deploy rewrites the
+  `data-release-dmg-size` labels from the `releases/latest` DMG. Refresh the
+  committed labels with `node scripts/sync_site_release.mjs --from-github-release latest`.
 - **Dictation ratchet**: the 2.0 README and site edits remove dictation copy, so
   hygiene fails until `fnm exec -- node scripts/dictation_ratchet.mjs --write`
   lowers `scripts/dictation_ratchet_baseline.json` in the same commit.
