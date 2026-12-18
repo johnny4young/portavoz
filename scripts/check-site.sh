@@ -13,6 +13,7 @@ fail() {
 
 [ -f site/index.html ] || fail "site/index.html is missing"
 [ -f site/styles.css ] || fail "site/styles.css is missing"
+[ -f site/rss.xml ] || fail "site/rss.xml is missing (run node scripts/generate-rss.mjs --published-tags <file>)"
 [ -f site/assets/portavoz-icon.svg ] || fail "site/assets/portavoz-icon.svg is missing"
 [ -f site/assets/og.png ] || fail "site/assets/og.png is missing (social/OG card)"
 for screenshot in today meeting-detail recording-live-translation insights; do
@@ -41,6 +42,21 @@ fi
 grep -q 'data-release-dmg-size' site/index.html || fail "site/index.html must display the notarized DMG size"
 grep -qi 'BYOK' site/index.html || fail "site/index.html must describe optional BYOK"
 node scripts/sync_site_release.mjs --check >/dev/null || fail "site/index.html DMG size labels must agree"
+grep -qE '<link rel="alternate" type="application/rss\+xml"[^>]*href="/rss\.xml"' site/index.html \
+	|| fail "site/index.html must advertise /rss.xml as an alternate RSS link"
+grep -q 'href="/rss.xml">RSS</a>' site/index.html \
+	|| fail "site/index.html must include an RSS link in the footer"
+grep -q 'id="updatesForm"' site/index.html \
+	|| fail "site/index.html must contain the release-updates form"
+grep -q 'data-turnstile-site-key="__TURNSTILE_SITE_KEY__"' site/index.html \
+	|| fail "site/index.html must carry the __TURNSTILE_SITE_KEY__ placeholder on the updates form"
+grep -q 'https://updates.johnny4young.dev/api/subscribe' site/index.html \
+	|| fail "site/index.html must point the updates form to updates.johnny4young.dev/api/subscribe"
+grep -q 'id="updatesStatus"[^>]*aria-live="polite"' site/index.html \
+	|| fail "site/index.html must expose an aria-live=\"polite\" updates status region"
+if grep -qE '<script[^>]+challenges\.cloudflare\.com/turnstile' site/index.html; then
+	fail "site/index.html must lazy-load Turnstile on interaction (no static script tag)"
+fi
 
 # The site wears the design system's Night values; its :root must not drift.
 ds_dark="$(sed -n '/^\[data-theme="dark"\]/,/^}/p' docs/design/ds/tokens/colors.css)"
@@ -58,8 +74,9 @@ ds_amber="$(token_value "$(sed -n '/^:root {/,/^}/p' docs/design/ds/tokens/color
 [ -n "$site_amber" ] && [ "$site_amber" = "$ds_amber" ] \
 	|| fail "site --amber ($site_amber) must equal the DS --you ($ds_amber)"
 
-# No insecure URLs (SVG/XML namespace identifiers are not fetches).
-if grep -RIn --exclude='*.svg' 'http://' site >/dev/null 2>&1; then
+# No insecure URLs. SVG namespaces are not fetches, and the generated feed
+# quotes release-note text; its own links are fixed https constants.
+if grep -RIn --exclude='*.svg' --exclude='rss.xml' 'http://' site >/dev/null 2>&1; then
 	fail "site/ must not use insecure http:// URLs"
 fi
 

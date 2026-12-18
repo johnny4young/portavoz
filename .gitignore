@@ -10,6 +10,8 @@
 DerivedData/
 __pycache__/
 dist/
+# Generated at deploy by scripts/generate-rss.mjs
+/site/rss.xml
 xcuserdata/
 
 # Local agent, design-sync, planning, and ticket state. Durable project truth

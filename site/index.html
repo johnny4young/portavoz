@@ -8,6 +8,7 @@
   <meta name="description" content="Asistente de reuniones local-first para Mac: transcripción multilingüe, traducción en vivo, voces separadas, búsqueda privada y resúmenes on-device.">
   <link rel="icon" href="assets/portavoz-icon.svg" type="image/svg+xml">
   <link rel="canonical" href="https://portavoz.app/">
+  <link rel="alternate" type="application/rss+xml" title="Portavoz Releases" href="/rss.xml">
   <meta property="og:title" content="Portavoz — Every voice has an owner, and you own them all">
   <meta property="og:description" content="Local-first meeting assistant for Mac. Multilingual live transcription, private search, clear playback, and on-device summaries.">
   <meta property="og:image" content="https://portavoz.app/assets/og.png">
@@ -508,6 +509,10 @@
         <span class="es">Con una licencia Pro, Portavoz solo contacta <code>api.polar.sh</code> para activar, verificar o liberar la clave. Al activar envía la clave, el ID de organización de Polar y una etiqueta anónima como «Portavoz Mac · 7A1C»; al verificar o liberar, la clave, el ID de organización y el ID de activación. Nunca envía reuniones, audio, transcripciones, tu nombre ni el de tu Mac. Revisa la licencia al abrir y cada 6 horas, pero solo contacta Polar cuando pasaron 7 días desde la última verificación exitosa, si el reloj de tu Mac marca una hora anterior a esa verificación o cuando pulsas Verificar ahora, y Pro sigue 30 días sin conexión. Sin clave, nunca contacta Polar. Al pulsar el botón de compra se abre el checkout de Polar directamente en <code>buy.polar.sh</code>; <code>portavoz.app</code> no carga ningún script de checkout de terceros.</span>
         <span class="en">With a Pro license, Portavoz contacts only <code>api.polar.sh</code>, to activate, verify, or release the key. Activating sends the key, Polar's organization ID, and an anonymous label like "Portavoz Mac · 7A1C"; verifying or releasing sends the key, the organization ID, and the activation ID. It never sends meetings, audio, transcripts, your name, or your Mac's name. It looks at the license on launch and every 6 hours, but contacts Polar only once 7 days have passed since the last successful check, when your Mac's clock reads earlier than that check, or when you press Verify now, and Pro keeps working 30 days offline. Without a key, it never contacts Polar. Clicking the buy button opens Polar's checkout directly on <code>buy.polar.sh</code>; no third-party checkout script is loaded on <code>portavoz.app</code>.</span>
       </p>
+      <p class="privacy-body" id="updates-privacy">
+        <span class="es">Si te suscribes a los avisos de lanzamiento, este sitio envía tu correo, tu idioma y tu elección sobre nuevas apps a <code>updates.johnny4young.dev</code>, solo para escribirte cuando salga una versión de Portavoz y, si marcaste la casilla, cuando lance nuevas apps. Al pulsar Suscribirme se carga Cloudflare Turnstile para frenar el spam; antes no se carga.</span>
+        <span class="en">If you subscribe to release updates, this site sends your email, language, and new-apps choice to <code>updates.johnny4young.dev</code>, only to email you when a Portavoz version ships and, if you ticked the box, when new apps launch. Pressing Subscribe loads Cloudflare Turnstile to stop spam; it never loads before that.</span>
+      </p>
 
       <div class="closing-cta">
         <div class="closing-copy">
@@ -530,6 +535,65 @@
       </div>
     </div>
   </section>
+
+  <section id="updates" class="updates-section">
+    <div class="section-wrap">
+      <div class="updates-card">
+        <h2 id="updatesHeading">
+          <span class="es">Avisos de lanzamiento</span>
+          <span class="en">Release updates</span>
+        </h2>
+        <form
+          id="updatesForm"
+          class="updates-form"
+          method="dialog"
+          novalidate
+          data-turnstile-site-key="__TURNSTILE_SITE_KEY__"
+          aria-labelledby="updatesHeading"
+        >
+          <div class="updates-row">
+            <div class="updates-field">
+              <label for="updatesEmail">
+                <span class="es">Correo</span>
+                <span class="en">Email</span>
+              </label>
+              <input
+                id="updatesEmail"
+                name="email"
+                type="email"
+                required
+                autocomplete="email"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+                enterkeyhint="done"
+                placeholder="tu@correo.com"
+                data-placeholder-es="tu@correo.com"
+                data-placeholder-en="you@example.com"
+              >
+            </div>
+            <button type="submit" id="updatesSubmit" class="updates-submit">
+              <span class="es">Suscribirme</span>
+              <span class="en">Subscribe</span>
+            </button>
+          </div>
+          <p class="updates-note" id="updatesDisclosure">
+            <span class="es">Tu correo llega a <code>updates.johnny4young.dev</code>. <a href="#updates-privacy">Privacidad</a></span>
+            <span class="en">Your email goes to <code>updates.johnny4young.dev</code>. <a href="#updates-privacy">Privacy</a></span>
+          </p>
+          <label class="updates-check" for="updatesCrossPromo">
+            <input type="checkbox" id="updatesCrossPromo" name="crossPromo">
+            <span>
+              <span class="es">También avísame cuando lance nuevas apps</span>
+              <span class="en">Also notify me when new apps launch</span>
+            </span>
+          </label>
+          <div class="updates-turnstile" id="updatesTurnstile" hidden></div>
+          <p class="updates-status" id="updatesStatus" role="status" aria-live="polite" hidden></p>
+        </form>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer>
@@ -543,6 +607,7 @@
     <a href="https://github.com/johnny4young/portavoz/releases" target="_blank" rel="noopener"><span class="es">Descargas</span><span class="en">Releases</span></a>
     <a href="https://github.com/johnny4young/homebrew-tap" target="_blank" rel="noopener">Homebrew tap</a>
     <a href="https://github.com/johnny4young/portavoz/blob/main/LICENSE" target="_blank" rel="noopener">FSL-1.1-MIT</a>
+    <a href="/rss.xml">RSS</a>
   </nav>
 </footer>
 
@@ -560,6 +625,12 @@
     var cStage = document.getElementById("constellationStage");
     var lb = document.getElementById("lightbox");
     var lbImg = document.getElementById("lbImg");
+    var updatesForm = document.getElementById("updatesForm");
+    var updatesEmail = document.getElementById("updatesEmail");
+    var updatesCrossPromo = document.getElementById("updatesCrossPromo");
+    var updatesSubmit = document.getElementById("updatesSubmit");
+    var updatesTurnstile = document.getElementById("updatesTurnstile");
+    var updatesStatus = document.getElementById("updatesStatus");
 
     function syncLangUI(lang) {
       var isEn = lang === "en";
@@ -599,6 +670,10 @@
         cToggle.setAttribute("aria-label", isEn
           ? (paused ? "Play animation" : "Pause animation")
           : (paused ? "Reanudar animación" : "Pausar animación"));
+      }
+      if (updatesEmail && updatesEmail.getAttribute && updatesEmail.setAttribute) {
+        var localizedPlaceholder = updatesEmail.getAttribute(isEn ? "data-placeholder-en" : "data-placeholder-es");
+        if (localizedPlaceholder) updatesEmail.setAttribute("placeholder", localizedPlaceholder);
       }
     }
 
@@ -717,6 +792,244 @@
       if (lbLauncher) lbLauncher.focus();
       lbLauncher = null;
     });
+
+    // Release-updates signup; Turnstile loads only when the visitor submits.
+    if (updatesForm && updatesEmail && updatesSubmit && updatesStatus) {
+      var win = typeof window !== "undefined" ? window : globalThis;
+      var TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      var SUBSCRIBE_URL = "https://updates.johnny4young.dev/api/subscribe";
+      var rawKey = String(updatesForm.getAttribute("data-turnstile-site-key") || "").trim();
+      var siteKey = rawKey && rawKey !== "__TURNSTILE_SITE_KEY__" ? rawKey : "";
+      var turnstileWidgetId = null;
+      var turnstileToken = "";
+      var turnstileScriptPromise = null;
+      var pendingTokenResolvers = [];
+      var submitting = false;
+
+      function setUpdatesStatus(state, esHtml, enHtml) {
+        updatesStatus.innerHTML = '<span class="es">' + esHtml + '</span><span class="en">' + enHtml + '</span>';
+        updatesStatus.setAttribute("data-state", state);
+        updatesStatus.hidden = false;
+      }
+
+      function clearEmailError() {
+        if (updatesEmail.getAttribute("aria-invalid") === "true") {
+          updatesEmail.setAttribute("aria-invalid", "false");
+          if (typeof updatesEmail.removeAttribute === "function") {
+            updatesEmail.removeAttribute("aria-describedby");
+          }
+        }
+      }
+
+      function resolveTokenWaiters(token) {
+        var waiters = pendingTokenResolvers.splice(0, pendingTokenResolvers.length);
+        waiters.forEach(function (fn) { fn(token); });
+      }
+
+      function loadTurnstileScript() {
+        if (!siteKey) return Promise.resolve(false);
+        if (win.turnstile && typeof win.turnstile.render === "function") return Promise.resolve(true);
+        if (turnstileScriptPromise) return turnstileScriptPromise;
+        if (!document.createElement || !document.head || typeof document.head.appendChild !== "function") {
+          return Promise.resolve(false);
+        }
+        turnstileScriptPromise = new Promise(function (resolve) {
+          var s = document.createElement("script");
+          s.src = TURNSTILE_SRC;
+          s.async = true;
+          s.defer = true;
+          s.onload = function () {
+            var ready = !!(win.turnstile && typeof win.turnstile.render === "function");
+            if (!ready) turnstileScriptPromise = null;
+            resolve(ready);
+          };
+          s.onerror = function () {
+            turnstileScriptPromise = null;
+            resolveTokenWaiters("");
+            resolve(false);
+          };
+          document.head.appendChild(s);
+        });
+        return turnstileScriptPromise;
+      }
+
+      function mountTurnstile() {
+        if (!siteKey || !updatesTurnstile) return Promise.resolve(false);
+        return loadTurnstileScript().then(function (ok) {
+          if (!ok || !win.turnstile || typeof win.turnstile.render !== "function") return false;
+          if (turnstileWidgetId !== null) return true;
+          updatesTurnstile.hidden = false;
+          try {
+            turnstileWidgetId = win.turnstile.render(updatesTurnstile, {
+              sitekey: siteKey,
+              theme: "dark",
+              language: root.getAttribute("data-lang") || "es",
+              callback: function (token) {
+                turnstileToken = token || "";
+                resolveTokenWaiters(turnstileToken);
+              },
+              "expired-callback": function () {
+                turnstileToken = "";
+              },
+              "error-callback": function () {
+                turnstileToken = "";
+                resolveTokenWaiters("");
+              },
+              "timeout-callback": function () {
+                turnstileToken = "";
+                resolveTokenWaiters("");
+              }
+            });
+            return true;
+          } catch (e) {
+            turnstileWidgetId = null;
+            return false;
+          }
+        });
+      }
+
+      function ensureTurnstileToken() {
+        if (turnstileToken) return Promise.resolve(turnstileToken);
+        return mountTurnstile().then(function (mounted) {
+          if (!mounted) return "";
+          if (turnstileToken) return turnstileToken;
+          return new Promise(function (resolve) {
+            var done = false;
+            var timer = setTimeout(function () {
+              if (done) return;
+              done = true;
+              resolve(turnstileToken);
+            // An interactive challenge can take a while; its callbacks end the wait first.
+            }, 120000);
+            pendingTokenResolvers.push(function (token) {
+              if (done) return;
+              done = true;
+              clearTimeout(timer);
+              resolve(token);
+            });
+          });
+        });
+      }
+
+      function resetTurnstile() {
+        turnstileToken = "";
+        if (win.turnstile && typeof win.turnstile.reset === "function" && turnstileWidgetId !== null) {
+          try { win.turnstile.reset(turnstileWidgetId); } catch (e) {}
+        }
+      }
+
+      function isValidEmail(value) {
+        if (typeof updatesEmail.checkValidity === "function") {
+          return updatesEmail.checkValidity();
+        }
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+      }
+
+      updatesEmail.addEventListener("input", clearEmailError);
+
+      updatesForm.addEventListener("submit", async function (e) {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (submitting) return;
+
+        var email = String(updatesEmail.value || "").trim();
+        updatesEmail.value = email;
+        if (!email || !isValidEmail(email)) {
+          updatesEmail.setAttribute("aria-invalid", "true");
+          updatesEmail.setAttribute("aria-describedby", "updatesStatus");
+          setUpdatesStatus(
+            "error",
+            "Escribe un correo válido, por ejemplo tu@correo.com.",
+            "Enter a valid email address, such as you@example.com."
+          );
+          if (typeof updatesEmail.focus === "function") updatesEmail.focus();
+          return;
+        }
+        clearEmailError();
+
+        if (!siteKey) {
+          setUpdatesStatus(
+            "info",
+            'Las suscripciones por correo todavía no están activas aquí. Mientras tanto, sigue los lanzamientos por <a href="/rss.xml">RSS</a>.',
+            'Email updates aren\u2019t active here yet. In the meantime, follow releases via <a href="/rss.xml">RSS</a>.'
+          );
+          return;
+        }
+
+        submitting = true;
+        updatesSubmit.disabled = true;
+        updatesSubmit.setAttribute("aria-busy", "true");
+        setUpdatesStatus("pending", "Enviando…", "Subscribing…");
+
+        try {
+          var token = await ensureTurnstileToken();
+          if (!token) {
+            setUpdatesStatus(
+              "error",
+              'Completa la verificación antispam e inténtalo de nuevo, o sigue los lanzamientos por <a href="/rss.xml">RSS</a>.',
+              'Complete the spam check and try again, or follow releases via <a href="/rss.xml">RSS</a>.'
+            );
+            return;
+          }
+
+          var fetchFn = typeof win.fetch === "function" ? win.fetch : (typeof fetch === "function" ? fetch : null);
+          if (!fetchFn) throw new Error("fetch unavailable");
+
+          var res = await fetchFn(SUBSCRIBE_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({
+              email: email,
+              product: "portavoz",
+              lang: root.getAttribute("data-lang") || "es",
+              crossPromo: !!(updatesCrossPromo && updatesCrossPromo.checked),
+              source: "site",
+              turnstileToken: token
+            })
+          });
+
+          resetTurnstile();
+
+          if (res && (res.status === 200 || res.ok)) {
+            updatesEmail.value = "";
+            if (updatesCrossPromo) updatesCrossPromo.checked = false;
+            setUpdatesStatus(
+              "success",
+              "Listo. Revisa tu correo para confirmar la suscripción.",
+              "Done. Check your inbox to confirm your subscription."
+            );
+          } else if (res && res.status === 429) {
+            setUpdatesStatus(
+              "error",
+              "Demasiados intentos en poco tiempo. Espera unos minutos e inténtalo de nuevo.",
+              "Too many attempts. Wait a few minutes and try again."
+            );
+          } else if (res && res.status === 400) {
+            setUpdatesStatus(
+              "error",
+              "No pudimos validar tu correo o la verificación. Revísalo e inténtalo de nuevo.",
+              "We couldn\u2019t validate your email or check. Review it and try again."
+            );
+          } else {
+            setUpdatesStatus(
+              "error",
+              'El servicio de avisos no está disponible ahora mismo. Inténtalo más tarde o usa <a href="/rss.xml">RSS</a>.',
+              'The updates service is unavailable right now. Try again later or use <a href="/rss.xml">RSS</a>.'
+            );
+          }
+        } catch (err) {
+          resetTurnstile();
+          setUpdatesStatus(
+            "error",
+            "Error de conexión. Revisa tu red e inténtalo de nuevo.",
+            "Network error. Check your connection and try again."
+          );
+        } finally {
+          submitting = false;
+          updatesSubmit.disabled = false;
+          updatesSubmit.setAttribute("aria-busy", "false");
+        }
+      });
+    }
   })();
 </script>
 </body>
