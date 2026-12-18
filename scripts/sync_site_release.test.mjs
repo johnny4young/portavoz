@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
@@ -100,4 +101,43 @@ test('release deploys publish main with the published release size and skip prer
   assert.match(workflow, /if: \$\{\{ github\.event_name != 'release' \|\| !github\.event\.release\.prerelease \}\}/);
   assert.match(workflow, /RELEASE_TAG: \$\{\{ github\.event\.release\.tag_name \}\}/);
   assert.match(workflow, /--from-github-release "\$\{RELEASE_TAG:-latest\}"/);
+});
+
+function runSyncStep(event, {lookupFails}) {
+  const workflow = readFileSync(new URL('.github/workflows/pages.yml', ROOT), 'utf8');
+  const step = workflow.split('- name: Sync notarized DMG size')[1];
+  const body = step.split('run: |\n')[1].split(/\n\s*\n/)[0].replace(/^ {10}/gm, '');
+  const dir = mkdtempSync(join(tmpdir(), 'portavoz-pages-step-'));
+  try {
+    mkdirSync(join(dir, 'bin'));
+    mkdirSync(join(dir, 'scripts'));
+    const stub = (path, code) => { writeFileSync(path, `#!/bin/sh\necho "$0 $*" >> "${dir}/calls"\nexit ${code}\n`); chmodSync(path, 0o755); };
+    stub(join(dir, 'bin', 'node'), lookupFails ? 1 : 0);
+    stub(join(dir, 'scripts', 'check-site.sh'), 0);
+    const result = spawnSync('bash', ['-e', '-c', body], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: {PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, GITHUB_EVENT_NAME: event, GITHUB_REPOSITORY: 'o/r',
+        RELEASE_TAG: event === 'release' ? 'v9.9.9' : ''},
+    });
+    return {...result, calls: readFileSync(join(dir, 'calls'), 'utf8')};
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+}
+
+test('a push deploy keeps the committed size when the release lookup fails; a release deploy fails closed', () => {
+  const push = runSyncStep('push', {lookupFails: true});
+  assert.equal(push.status, 0, push.stderr);
+  assert.match(push.stdout, /::warning::/);
+  assert.match(push.calls, /--from-github-release latest/);
+  assert.match(push.calls, /check-site\.sh/);
+
+  const release = runSyncStep('release', {lookupFails: true});
+  assert.notEqual(release.status, 0);
+  assert.match(release.calls, /--from-github-release v9\.9\.9/);
+
+  const ok = runSyncStep('push', {lookupFails: false});
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.doesNotMatch(ok.stdout, /::warning::/);
 });

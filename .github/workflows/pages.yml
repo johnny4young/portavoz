@@ -54,14 +54,18 @@ jobs:
       - name: Check site structure
         run: ./scripts/check-site.sh
 
-      # Show the published release's DMG size (latest otherwise); fail closed if it cannot be read.
+      # A release deploy must show its own DMG size. A push deploy that cannot
+      # read releases/latest keeps the committed, gate-checked size.
       - name: Sync notarized DMG size from the release
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          node scripts/sync_site_release.mjs --from-github-release "${RELEASE_TAG:-latest}" --repo "${GITHUB_REPOSITORY}"
+          if ! node scripts/sync_site_release.mjs --from-github-release "${RELEASE_TAG:-latest}" --repo "${GITHUB_REPOSITORY}"; then
+            [ "${GITHUB_EVENT_NAME}" = push ] || exit 1
+            echo "::warning::Release lookup failed; deploying the committed DMG size."
+          fi
           ./scripts/check-site.sh
 
       # Fail closed before publishing if the Polar checkout link variable or its
