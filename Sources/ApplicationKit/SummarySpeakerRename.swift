@@ -20,14 +20,14 @@ public enum SummarySpeakerRename {
               let pattern = try? NSRegularExpression(
                 pattern: "(?<![\\p{L}\\p{N}_])"
                     + NSRegularExpression.escapedPattern(for: old)
-                    + "(?![\\p{L}\\p{N}_])")
+                    + "(?![\\p{L}\\p{M}\\p{N}_])")
         else { return nil }
         let spared = longerNames
             .filter { isPartOfAnotherName(old, among: [$0]) }
             .map(nameTokens)
             .filter { $0.count > 1 }
         func replace(_ text: String) -> String {
-            let protected = protectedRanges(in: text, sparing: spared)
+            let protected = protectedRanges(in: text, of: nameTokens(old), sparing: spared)
             var result = ""
             var copied = text.startIndex
             for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
@@ -66,10 +66,14 @@ public enum SummarySpeakerRename {
     }
 
     /// Finds occurrences of known multi-word names in prose regardless of case
-    /// or diacritics, when words are separated by spaces or hyphens.
-    private static func protectedRanges(in text: String, sparing spared: [[String]]) -> [NSRange] {
+    /// or diacritics, whole or shortened ("Ana Lee" for "Ana Lee Smith").
+    private static func protectedRanges(
+        in text: String,
+        of name: [String],
+        sparing spared: [[String]]
+    ) -> [NSRange] {
         guard !spared.isEmpty,
-              let wordPattern = try? NSRegularExpression(pattern: "[\\p{L}\\p{N}_]+")
+              let wordPattern = try? NSRegularExpression(pattern: "[\\p{L}\\p{M}\\p{N}_]+")
         else { return [] }
         let matches = wordPattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
         let tokens: [(nsRange: NSRange, range: Range<String.Index>, key: String?)] = matches.compactMap { match in
@@ -81,7 +85,7 @@ public enum SummarySpeakerRename {
         guard tokens.count > 1 else { return [] }
         let joined = (0..<(tokens.count - 1)).map { index in
             let between = text[tokens[index].range.upperBound..<tokens[index + 1].range.lowerBound]
-            return !between.isEmpty && between.allSatisfy { $0.isWhitespace || $0 == "\u{00A0}" || $0 == "-" }
+            return joinsName(between, afterInitial: text[tokens[index].range].count == 1)
         }
         var ranges: [NSRange] = []
         for target in spared where target.count <= tokens.count {
@@ -95,7 +99,44 @@ public enum SummarySpeakerRename {
                 }
             }
         }
+        // A neighbor from the same longer name is enough, if capitalized: a
+        // lowercase particle ("de", "van") is also an ordinary word.
+        let otherKeys = Set(spared.joined()).subtracting(name)
+        func isOtherPart(_ index: Int) -> Bool {
+            guard let key = tokens[index].key, otherKeys.contains(key) else { return false }
+            return text[tokens[index].range].first?.isUppercase == true
+        }
+        for start in tokens.indices.dropLast(name.count - 1)
+        where name.indices.allSatisfy({ tokens[start + $0].key == name[$0] }) {
+            let end = start + name.count - 1
+            if (start > 0 && joined[start - 1] && isOtherPart(start - 1))
+                || (end < joined.count && joined[end] && isOtherPart(end + 1)) {
+                ranges.append(NSUnionRange(tokens[start].nsRange, tokens[end].nsRange))
+            }
+        }
         return ranges
+    }
+
+    /// Whether the text between two words keeps them in one name: a hyphen, an
+    /// apostrophe, spaces around emphasis, or a soft wrap, never a new list item.
+    private static func joinsName(_ between: Substring, afterInitial: Bool) -> Bool {
+        let gap = afterInitial && between.first == "." ? between.dropFirst() : between
+        return gap.wholeMatch(of: /[-'\u{2010}\u{2011}\u{2019}\u{02BC}]|\*{0,3}[\h]+\*{0,3}|\h*\R\h*/) != nil
+    }
+
+    /// Every name the summary may also carry: the meeting's speakers, the
+    /// people invited around its start and the device owner. `renamed` spares
+    /// only the ones that contain the old name, so renaming "Ana" keeps
+    /// "Ana Lucia" whole.
+    public static func knownNames(
+        in detail: MeetingLibraryDetail,
+        candidates: (any MeetingNameCandidateProviding)?,
+        ownerName: String?
+    ) async -> [String] {
+        var names = detail.speakers.compactMap(\.displayName)
+        if let candidates { names += await candidates.candidates(around: detail.meeting.startedAt).names }
+        if let ownerName { names.append(ownerName) }
+        return names
     }
 
     /// True when the name is part of a longer name someone in the meeting may

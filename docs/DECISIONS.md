@@ -2,6 +2,24 @@
 
 Lightweight ADR format: each entry is a decision made, its context, and its rationale. The decisions here are binding until a later entry explicitly supersedes them.
 
+## How to use this log
+
+- Find a decision by searching for `## D<number> `. Entries are roughly chronological, not strictly numeric. Each spec lists the decisions it implements in its status line.
+- A later entry that supersedes an earlier one adds a "Superseded by Dnnn" note to the earlier entry; the newest entry wins.
+- Numbers D262, D519, D524 and D525 were never assigned.
+
+| Area | Start with |
+|---|---|
+| Foundations and license | D1, D3 → D703 |
+| Persistence contract | D4, D19, D36–D39 |
+| Capture | D5, D6, D24, D27 |
+| Transcription models | D7, D15, D16, D25, D516 |
+| Speakers and names | D17, D21, D105–D107, D611 → D694 |
+| Summaries, Ask, Apuntador | D8, D18, D22, D26, D32 |
+| Privacy and egress | D67–D69, D76 |
+| Distribution and sandbox | D10, D20, D23, D78 |
+| Docs and public truth | D34, D119, D289 |
+
 ## D1 — 100% Swift rewrite, without reusing the reference Rust core
 
 **Context:** the conceptual reference implementation (~44K LOC Rust + ~30K TS on Tauri; see the competitive map in PRODUCT.md) informs the scope. Its core is mostly FFI into Apple APIs (`cidre` crate → Core Audio) and models that the community has already ported to CoreML.
@@ -53,6 +71,8 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 
 **Decision:** FREE never limits minutes/meetings/history (the user's local compute is free). PRO = one-time license (~US$69, $49 launch; non-consumable IAP on iOS): multi-device CloudKit sync, developer integrations (GitHub/Linear/Jira), RAG chat over history, MCP server, exportable clips, advanced Recipes, voice enrollment + automatic names, meeting-health. Paid upgrades only for major versions (MacWhisper model).
 **OSS strategy:** all code open source; PRO as an "honor-system key" — anyone who builds from source gets everything; anyone who downloads the signed binary pays.
+**Amended by D708:** a license includes 1 year of updates instead of paid major versions. Every version released by the key's expiry keeps Pro; a later version is Free until the key is renewed. A build without Polar pins, such as one built from source, unlocks every Pro feature. D707 lists what is gated today.
+**Amended by D712:** anyone who used Portavoz before Pro has every Pro feature free until March 15, 2027 ends everywhere.
 **Rationale:** Fathom proved that unlimited free drives growth; Otter proved that stingy free kills it; MacWhisper (€59) and superwhisper ($249 lifetime) proved one-time payment in this exact category on Mac.
 
 ## D10 — Distribution
@@ -116,7 +136,7 @@ Lightweight ADR format: each entry is a decision made, its context, and its rati
 ## D19 — M5 StorageKit: the D4 contract implemented in GRDB 7 + FTS5
 
 **Context:** first real persistence code; D4 established the contract in M0.
-**Decision:** GRDB 7 (`upToNextMajor(from: 7.11.1)`). Singular camelCase tables (`meeting`, `speaker`, `segment`, `summary`, `actionItem`) aligned 1:1 with Codable records. Implementing D4: UUID string PKs everywhere; `updatedAt` on every write (with `createdAt` preserved in upserts) + `deletedAt` tombstone (never hard delete — `delete()` marks, queries filter); summaries are **insert-only** with an autoincrementing `version` per (meeting, recipe) and unique key — **action items are the deliberate mutable exception** (the user marks them done) and live in their own table referencing the snapshot; relative `audioDirectory`, rejecting absolute paths and `..` when saving; `visibility` reserved with default "private". FTS5 in an external table (`segmentSearch`) synchronized by GRDB triggers; user MATCH is sanitized by quoting each token (hostile input covered by tests). `AudioRetentionPolicy` is persisted as JSON, and **`enforceAudioRetention` closes the M1 debt**: it deletes expired audio under the root (with an anti-path-traversal guard), clears the reference, and never touches the transcript. Domain types moved to Core to avoid Kit↔Kit deps: `Meeting` (new), `AudioRetentionPolicy` (from AudioCaptureKit, compatibility typealias), `Recipe`/`SummaryDraft`/`ActionItem` (from IntelligenceKit).
+**Decision:** GRDB 7 (`upToNextMajor(from: 7.11.1)`). Singular camelCase tables (`meeting`, `speaker`, `segment`, `summary`, `actionItem`) aligned 1:1 with Codable records. Implementing D4: UUID string PKs everywhere; `updatedAt` on every write (with `createdAt` preserved in upserts) + `deletedAt` tombstone (never hard delete — `delete()` marks, queries filter); summaries are **insert-only** with an autoincrementing `version` per (meeting, recipe) and unique key — **action items are the deliberate mutable exception** (the user marks them done) and live in their own table referencing the snapshot; relative `audioDirectory`, rejecting absolute paths and `..` when saving; `visibility` reserved with default "private". FTS5 in an external table (`segmentSearch`) synchronized by GRDB triggers; user MATCH is sanitized by quoting each token (hostile input covered by tests). `AudioRetentionPolicy` is persisted as JSON, and **`enforceAudioRetention` closes the M1 debt**: it deletes expired audio under the root (with an anti-path-traversal guard), clears the reference, and never touches the transcript (the sweep was later removed because it had no caller: every recording stores a `keep` policy; the `retention` column stays). Domain types moved to Core to avoid Kit↔Kit deps: `Meeting` (new), `AudioRetentionPolicy` (from AudioCaptureKit, compatibility typealias), `Recipe`/`SummaryDraft`/`ActionItem` (from IntelligenceKit).
 **Explicitly deferred:** sqlite-vec waits until M8 (C extension; nothing before RAG reads vectors).
 **Rationale:** validated in production by MacParakeet/Humla (D4); the schema remains sharing-ready without a painful migration, and the CLI already persists/searches real meetings (`summarize --save`, `meetings list|show|search`).
 
@@ -2665,14 +2685,16 @@ later sender can use CloudKit's change-tag conflict detection.
 **Decision:** IntegrationsKit owns one `MeetingReplica` record per meeting in a
 private custom `PortavozMeetings` zone. Its deterministic record name contains
 only the meeting UUID. Payloads up to the codec's conservative 512 KiB policy
-use `CKRecord.encryptedValues`; larger payloads use one `CKAsset`, which
-CloudKit encrypts by default. Asset staging uses a unique owner-only local file
+use `CKRecord.encryptedValues` and record format 1. Larger payloads use one
+`CKAsset` and record format 2: the client seals the bytes with AES-GCM under a
+fresh 256-bit key, authenticates them to the record name, and keeps the key in
+the encrypted field `payloadAssetKey`. CloudKit's default asset encryption is
+not relied on for content. Asset staging uses a unique owner-only local file
 and, under D116, applies complete protection and backup exclusion when the
 destination filesystem supports them. Bytes enter an empty private sibling,
 are synchronized, and publish through one same-volume atomic rename; the final
-path therefore never contains partial meeting content. The
-payload SHA-256 is also an encrypted
-field. Only format version, payload-storage selector, record type/identity, and
+path therefore never contains partial meeting content. The payload SHA-256 is
+also an encrypted field. Only format version, payload-storage selector, record type/identity, and
 the asset field itself remain outside `encryptedValues`; no transcript,
 summary, title, speaker, source-device, generation, or digest value is exposed
 as a regular queryable field.
@@ -2685,6 +2707,10 @@ everywhere.
 The codec accepts an existing record only when its type, zone, and deterministic
 identity match, so later sends can retain CloudKit system fields/change tags.
 It validates format, storage, checksum, and meeting identity before decoding.
+Inline payloads are always format 1. A format-2 asset without its valid key
+never falls back to plaintext; a format-1 asset, written by development builds
+before client encryption, is read only when its bytes match the SHA-256 held in
+`encryptedValues`.
 A meeting deletion remains an encrypted `.delete` envelope saved to that same
 record ID; the adapter must never translate it into a CKRecord delete. Audio is
 not part of either inline or asset payload.
@@ -24285,6 +24311,9 @@ new model architecture adds its precompiled kernel families to
 
 ## D694 — Speakers are named before the summary, and the rest are suggested
 
+> **Amended by D706 (14 Dec 2026).** Naming by voice is now a setting, off on
+> new installs. The calendar rule and everything else here still apply.
+
 D611 named a speaker by voice only when Meeting Detail was opened, so the
 summary written after capture still said "S1". Naming now runs inside
 post-capture processing, right after diarization publishes the cast and before
@@ -24562,12 +24591,482 @@ but brought back D697's deep-seek cascade in `MeetingDetailLayoutStabilityTests`
 
 **Decision:** `TranscriptSegmentsView` lays the transcript out in a plain `VStack`
 while it has at most `TranscriptReadingLayout.eagerItemLimit` (200) headings and
-lines, and in one `LazyVStack` past that, as D697 decided. Row identifiers,
-`scrollTo` targets and the page layout are unchanged.
+lines, and in one `LazyVStack` past that, as D697 decided. The choice is made once
+per meeting and transcript revision, when the first items arrive
+(`TranscriptReadingLayout.ContainerModeLock`), and held until either changes. Row
+identifiers, `scrollTo` targets and the page layout are unchanged.
 
 **Consequences:** Short transcripts have exact heights, so neither a scroll nor a
 seek can make them re-estimate. Long ones keep single-pass deep seeks; with
-hundreds of measured rows a noted line barely moves the estimate.
+hundreds of measured rows a noted line barely moves the estimate. Hiding, splitting
+or restoring lines across the limit keeps the container, so the reader does not lose
+their place; another meeting, or a Refine that replaces the transcript, decides again.
 `MeetingDetailLayoutStabilityTests` scrolls a four-line transcript with cards and a
 230-line one past its last cards a wheel step at a time, and seeks inside a
 150-line one, and each must settle.
+
+## D705 — Migrate build, release, and drift scripts to Node.js (Wave 2)
+
+**Context:** After Wave 1B-2 (D702), all active CI and UI pipeline scripts ran on Node.js
+(except the documented `ci_swift_source_stamps.py` nanosecond exception from D696), while
+five self-contained build, release, and audio-drift scripts (`export-localizations.py`,
+`materialize-cloudkit-entitlements.py`, `release_notes.py`, `verify_release_appcast.py`,
+and `verify_drift.py`) still ran on Python. `scripts/release_reliability.py` is imported
+by four offline Python qualification harnesses and stays grouped with them for Wave 3 to
+keep a single schema source of truth.
+
+**Decision:** Migrate all five self-contained scripts to zero-dependency Node.js ESM
+(`scripts/export-localizations.mjs`, `scripts/materialize-cloudkit-entitlements.mjs`,
+`scripts/release_notes.mjs`, `scripts/verify_release_appcast.mjs`, `scripts/verify_drift.mjs`)
+with dedicated `node --test` suites wired into `scripts/check-repository-hygiene.sh`.
+Reuse `loadPlist` and `dumpPlistXml` from `scripts/ui_host.mjs` for CloudKit entitlements
+materialization, validate Sparkle appcast XML and EdDSA signatures with a strict pure-JS
+namespace-aware XML parser, update `scripts/make-app.sh`, `scripts/make-ui-host.sh`,
+`scripts/make-release.sh`, `Tests/PortavozKitTests/LocalizationTests.swift`,
+architecture contract tests, and tooling tests, and retire `Tests.Tooling.test_release_notes`
+from `scripts/check-legacy-tooling.sh` (63 → 62). The appcast and plist parsers fail closed
+on input expat rejects (a bare `&`, undefined entities, a late XML declaration, duplicate
+expanded attributes, unsupported markup), and each script finds its entry point through
+`scripts/entry_point.mjs`, so a symlinked path cannot skip `main` and exit 0.
+
+**Consequences:** Local app packaging (`make-app.sh`, `make-ui-host.sh`), release assembly
+(`make-release.sh`), localization export, CloudKit entitlements materialization, Sparkle
+appcast verification, and audio clock-drift verification now run on `.nvmrc` Node LTS with
+zero Python dependencies.
+
+## D706 — Remembered voices record consent and expire, and naming by voice is a choice
+
+A remembered voice is another person's biometric data. It had no record that
+they knew, no end date, and it named them without the user being asked whether
+that should happen.
+
+**Decision:** (1) Remembering a voice requires confirming that the person knows,
+and choosing 6 months, 12 months (preselected) or no expiry. `VoiceConsent` is a
+required value from the sheet to the gallery. Voices saved earlier are kept and
+marked "Consent not recorded", with a way to confirm in Settings. (2) An expired
+voice is never matched, and is deleted the next time the gallery is read; the
+last one takes the key with it. (3) **Name speakers automatically by voice** is
+off on new installs and stays on where a gallery already existed. The value is
+decided once, at the first launch of this version. (4) With it off, a clear
+match is a suggestion, and the calendar rule does not apply a different name
+over it. This amends D694, which applied clear matches without a setting.
+(5) A gallery that holds consent or an expiry is written as a versioned object.
+Earlier releases read a bare array and would write it back without those fields.
+
+**Consequences:** On a new install the first summary can say "S1" until the user
+accepts the suggestion or turns the setting on. While a gallery holds consent, an
+earlier release on the same Mac reports its voices as unreadable and leaves the
+file alone. An expired voice stays on disk, encrypted and unused, until the
+gallery is next read, which the app attempts every time it opens. A clock set forward can purge early.
+
+## D707 — Migrate perf ledger, benchmark watchdog, and CI time history to Node.js (Wave 3A)
+
+**Context:** After Wave 2 (D705), the `repository-hygiene` CI job still ran one standalone
+Python unittest step (`Tests.Tooling.test_perf_ledger`), while `scripts/benchmark_watchdog.py`
+and `scripts/ci_time_report.py` remained self-contained Python utilities with zero Python
+consumers. Meanwhile `scripts/release_reliability.py` and `scripts/collect-field-evidence.py`
+are shared across five offline qualification harnesses and stay grouped for Wave 3B.
+
+**Decision:** Migrate all three standalone utilities and their test suites to zero-dependency
+Node.js ESM: `scripts/perf_ledger.mjs` (`scripts/perf_ledger.test.mjs`),
+`scripts/benchmark_watchdog.mjs` (`scripts/benchmark_watchdog.test.mjs`), and
+`scripts/ci_time_history.mjs` (`scripts/ci_time_history.test.mjs`). Update
+`.github/workflows/ci.yml` (`Release performance ledger rules`), `Makefile`,
+`scripts/run-perf-ledger.sh`, `scripts/run-resource-baseline.sh`,
+`scripts/run-apuntador-leak-baseline.sh`, `scripts/ci_time_slo.mjs`,
+`scripts/ci_time_review_comparison.mjs`, `Tests/Tooling/test_resource_baseline.py`, and
+`scripts/check-repository-hygiene.sh`, retiring `Tests.Tooling.test_benchmark_watchdog` and
+`Tests.Tooling.test_ci_time_report` from `scripts/check-legacy-tooling.sh` (62 → 60). Unlike
+the Python versions, the ledger and the history report exit 1 and write nothing when they
+have no harness report or no finished head to read. The ledger suite runs only in its own CI
+step and `make check-pr` line, not in the hygiene script.
+
+**Consequences:** The `Release performance ledger rules` step in CI and `make check-pr` now
+run directly on `.nvmrc` Node LTS with zero Python dependencies, benchmark launchers enforce
+their owned deadlines through Node, and the historical CI time report lives beside the rest
+of the `ci_time_*.mjs` suite.
+
+## D708 — One Pro check in the models, and a license that outlives its updates
+
+**Amended by D712:** a background check of a feature already on never spends taste.
+
+The Pro checks lived in individual buttons. Settings, onboarding, the assist
+panel, the command palette and a language-switch suggestion could all turn on a
+Pro feature without being asked. Polar answers an expired key with the same 404
+as a revoked one, so a key whose year of updates ended would lose Pro on the
+version the customer paid for.
+
+**Decision:** (1) `ProAccessGate` is the one check. `AskModel`,
+`CommandPaletteModel` and `RecordingController` call it whichever control asks.
+During a meeting it spends that meeting's taste slot. Outside a meeting, a use
+such as a library or palette question or turning on vault sync, the MCP live
+window or iCloud sync spends one slot per calendar day; navigation, opening a
+sheet and a saved preference only check. Apuntador and translation left on are
+checked again when the next recording starts, and vault sync, the MCP live
+window and iCloud sync when the license is first read and when Pro ends; a
+refused feature is turned off. (2) Pro covers live
+Apuntador and its live assists, live translation, Ask across the whole library
+and the memory surfaces, automatic and custom Recipes, the MCP live window,
+Obsidian/Logseq vault sync, and cross-Mac sync. Ask about one meeting, notes or a
+web page, GitHub, Linear, Shortcuts and voice enrollment are free. A library
+question spends the day's taste slot. (3) A build without Polar pins is Pro
+with no taste count (D9). (4) Every build stamps `PortavozBuildReleaseDate` in its
+`Info.plist`; `make-release.sh` always sets it and `make-app.sh` refuses a
+malformed one. A key is Pro on a build released on or before its `expiresAt`. A
+later build is Free, with the taste, until the key is renewed. A missing date
+counts as now. Polar's `License key has expired.` answer and an expired
+`expires_at` are `.expired`, which keeps and re-dates the record and never
+clears it. The 404 carries no date: the record keeps the expiry it had, and one
+without any covers no build. The clock is never used as an expiry. An
+unreadable Keychain at launch keeps Pro features open without spending taste and
+is read again within 30 seconds. (5) A revoked key keeps its activation in Keychain, marked revoked. A
+new key first tries that activation and reuses it when Polar accepts it;
+otherwise the new activation replaces it and the old one is released. (6) The
+paywall shows the $49 Early Adopter price with the $69 regular price struck
+through only until March 15, 2027 ends everywhere, then $69. The site states the
+current checkout price and the regular price.
+
+**Consequences:** a Free user with Apuntador left on spends a taste slot for
+every new meeting until the taste runs out, then it turns off. Polar renewals
+that issue a new key go through activation, so they reuse the old seat. Polar
+does not check a key's status on `deactivate`, so releasing a revoked key's
+activation can fail; it is kept and released by the next key.
+
+## D709 — Migrate fixtures and Meeting Detail contract tooling to Node.js (Wave 3B)
+
+**Context:** After Wave 3A (D707), five self-contained fixture and Meeting Detail contract
+utilities (`generate-live-question-training.py`, `retrieval_chunk_resource_fixture.py`,
+`apuntador_web_fixture.py`, `meeting_detail_performance.py`, and
+`meeting_detail_contract.py`) remained on Python, including the loopback web fixture
+launched by `scripts/run-swift-tests.sh`, `scripts/run-ui-tests.sh`, and
+`AskWebFixtureIntegrationTests.swift`.
+
+**Decision:** Introduce a shared zero-dependency strict RFC 8259 JSON parser
+(`scripts/strict_json.mjs`) that rejects duplicate object keys, refuses float literals and
+unsafe integers for the int-only fixture schemas, and writes canonical JSON with keys in
+Unicode code-point order like Python's `sort_keys`, and migrate all five tools
+and their suites to Node.js ESM (`scripts/generate-live-question-training.mjs`,
+`scripts/retrieval_chunk_resource_fixture.mjs`, `scripts/apuntador_web_fixture.mjs`,
+`scripts/meeting_detail_performance.mjs`, `scripts/meeting_detail_contract.mjs` plus their
+`*.test.mjs` suites). Reuse `parseXml` from `scripts/verify_release_appcast.mjs` for
+`meeting_detail_performance.mjs`, refresh the tracked SHA-256 performance-evidence digests
+in `docs/evidence/meeting-detail-interaction-contract.json`, update `scripts/run-swift-tests.sh`,
+`scripts/run-ui-tests.sh`, `scripts/run-detail-ui-baseline.sh`, `scripts/swift_test_scope.mjs`,
+`scripts/retrieval_chunk_evidence.py`, `Makefile`, Swift integration/architecture/English-source
+tests, and move the five test suites and two `verify-public` checks into
+`scripts/check-repository-hygiene.sh`, retiring 7 invocations from
+`scripts/check-legacy-tooling.sh` (60 → 53).
+
+**Consequences:** `scripts/run-swift-tests.sh` and `scripts/run-ui-tests.sh` no longer invoke
+Python for the deterministic Apuntador web fixture, all five fixture/contract gates run on
+`.nvmrc` Node LTS with zero Python dependencies, and `scripts/strict_json.mjs` provides a
+single strict-JSON parser for subsequent offline waves.
+Meeting Detail performance evidence is compared by value (parsed JSON), not by bytes: the
+Node generator's formatting (`12`, millisecond `generatedAt`) is canonical from now on, and
+the pinned digest of the tracked evidence changes only through a reviewed `snapshot`.
+
+## D710 — Migrate standalone quality and graph-query harnesses to Node.js (Wave 4A)
+
+**Context:** After Wave 3B (D709), four self-contained offline quality and
+graph-query harnesses (`commitment_quality.py`, `meeting_memory_graph_quality.py`,
+`meeting_memory_graph_query_receipt.py`, and `apuntador_validation.py`) remained
+on Python with zero reverse dependencies across other Python scripts.
+
+**Decision:** Migrate all four harnesses and their test suites to zero-dependency
+Node.js ESM (`scripts/commitment_quality.mjs`, `scripts/meeting_memory_graph_quality.mjs`,
+`scripts/meeting_memory_graph_query_receipt.mjs`, `scripts/apuntador_validation.mjs`
+and their `*.test.mjs` suites), reusing `scripts/strict_json.mjs` for duplicate-key
+rejection and canonical Unicode-code-point sorted JSON output. Update `Makefile`,
+`scripts/run-meeting-memory-graph-query-receipt.sh`, `Tests/PortavozKitTests`
+(`ArchitectureDependencyTests+MeetingMemoryGraph.swift`, `EnglishSourceTests.swift`),
+and `docs/` references. Move the four test suites and three `validate`/`verify-public`
+checks into `scripts/check-repository-hygiene.sh`, retiring 7 invocations from
+`scripts/check-legacy-tooling.sh` (53 → 46).
+
+**Consequences:** Commitment quality scoring, Meeting Memory Graph fixture generation
+and canonical verification, graph-query timing receipt assembly, and Apuntador 1.0
+scenario validation all run on `.nvmrc` Node LTS with byte-identical fixture/receipt
+parity and zero Python dependencies.
+
+## D711 — Migrate Ask and retrieval-chunk quality harnesses to Node.js (Wave 4B)
+
+**Context:** After Wave 4A (D710), the five-script Ask and retrieval-chunk
+quality family (`ask_quality.py`, `ask_quality_attribution.py`,
+`ask_answer_quality.py`, `ask_quality_pair.py`, and
+`retrieval_chunk_evidence.py`) remained on Python with zero reverse
+dependencies from any other Python script.
+
+**Decision:** Migrate all five harnesses and their unit test suites to
+zero-dependency Node.js ESM (`scripts/ask_quality.mjs`,
+`scripts/ask_quality_attribution.mjs`, `scripts/ask_answer_quality.mjs`,
+`scripts/ask_quality_pair.mjs`, `scripts/retrieval_chunk_evidence.mjs` plus
+their `*.test.mjs` suites), reusing `scripts/strict_json.mjs` for duplicate-key
+rejection and canonical Unicode-code-point sorted JSON output. Update `Makefile`,
+`Tests/PortavozKitTests/Architecture/ArchitectureDependencyTests+AskRetrieval.swift`,
+`Tests/PortavozKitTests/EnglishSourceTests.swift`, and `docs/` references. Move
+all five test suites and both canonical `ask_quality.mjs verify-public` checks
+into `scripts/check-repository-hygiene.sh`, retiring 6 invocations from
+`scripts/check-legacy-tooling.sh` (46 → 40).
+
+**Consequences:** Ask retrieval/answer scoring, attribution diagnostics,
+paired candidate evaluation, and retrieval-chunk resource evidence collection
+all run on `.nvmrc` Node LTS with byte-identical v1/v2 public fixture parity
+and zero Python dependencies.
+
+## D712 — Early users keep Pro free until the Early Adopter offer ends
+
+Every Pro feature was free before the release that added licensing (D708), so
+an update would have taken features away from people already using them.
+
+**Decision:** (1) A Mac whose meeting library (`MeetingStore.defaultDatabaseURL`)
+was created before `ProEntitlementPolicy.proFirstReleased` (2026-12-15T00:00:00Z,
+the day the first licensed release shipped) is an early user and
+has every Pro feature, with no license and no taste spent, until
+`ProEntitlementPolicy.earlyAdopterEnds` (2027-03-16T12:00:00Z, the end of
+March 15 everywhere), the same instant that ends the Early Adopter price. (2)
+The library's file creation date is the signal: every earlier version created
+that file on first launch, it does not depend on whether any meeting was kept,
+an import cannot backdate it, and it needs no network. A meeting's `createdAt`
+was rejected because imports can carry older dates and an empty library would
+not count; the mere presence of preferences was rejected because UserDefaults
+carries no creation date. (3) The first licensed build that launches decides
+once and records the answer in UserDefaults
+(`portavoz.proEarlyUserGranted`), so deleting meetings never revokes the grant
+and a library created by a licensed build never qualifies under a later one: the
+line is that fixed date, never the running build's `PortavozBuildReleaseDate`,
+so a missing answer cannot move it. Without the library's date nothing is
+recorded and the next launch decides. A build
+without Polar pins stays `.unlockedBuild` and records nothing. (4) A
+`-use-temp-store` launch never grants it unless a UI test passes
+`-seed-early-user`, and it keeps the decision and the notice in memory. (5) A
+stored, unrevoked license decides the plan: Settings, Verify, Deactivate, the
+renewal notice and revalidation follow it as for anyone else. Until the cutoff
+the grant is a floor for access only, so a licensed early user whose license is
+`.offlineGraceExpired` or `.renewalRequired` keeps every Pro feature without
+spending taste; after it the license state rules. (6) Settings › Pro shows "Pro
+is included free for early users until March 15, 2027", formatted for the app's
+language, and the main window shows that line once with "After that, Pro needs
+a license." (7) At the cutoff the plan becomes `.free` with the whole 5-meeting
+taste. Vault sync, iCloud sync and the MCP live window, if on, are turned off
+once without spending taste. Each records it in
+`portavoz.proEarlyUserGrantEndHandled.<surface>` only once the feature is
+confirmed off, so a failed or queued write is retried at the next check, and
+the main window says so once; turning one back on spends taste as for any Free user. A license that
+covers Pro keeps them on. (8) For every user, a background check of a feature
+already on (at launch, after a recording, on a plan change) never spends taste
+and turns the feature off only when access is refused. This amends D708(1):
+taste is spent when someone turns a feature on or uses it, and when a recording
+starts with Apuntador or translation left on, since that meeting uses them.
+
+**Consequences:** the grant trusts local evidence on the honor system, like a
+build from source (D9): a user who edits the preference or the file date gets
+Pro until the cutoff and no longer. A clock set back before the cutoff keeps
+the grant on the same honor system; nothing checks the date against a server.
+A Free user who turned vault sync on with the taste keeps it syncing until access
+is refused, without spending more. Someone who installed a licensed build
+first, then a later one, never qualifies, even after a reinstall that keeps
+their preferences.
+
+## D713 — Migrate field-evidence packager and semantic-scale harness to Node.js (Wave 4c) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695, D696,
+D700, D702, D705, D707, D709, D710, D711), two self-contained offline harnesses
+remained on Python along with Python invocations in both semantic-scale shell
+runners: `scripts/collect-field-evidence.py` and
+`scripts/semantic_scale_manifest.py`.
+
+**Decision:** migrate both harnesses and their test suites to zero-dependency
+Node.js ESM (`scripts/collect-field-evidence.mjs` with
+`scripts/collect_field_evidence.test.mjs` and
+`scripts/semantic_scale_manifest.mjs` with
+`scripts/semantic_scale_manifest.test.mjs`), switch
+`scripts/run-semantic-scale-baseline.sh` and
+`scripts/run-semantic-control-baseline.sh` completely to Node.js, update
+`Tests/Tooling/validate_exported_support.py` to invoke
+`node scripts/collect-field-evidence.mjs`, wire both Node test suites into
+`scripts/check-repository-hygiene.sh`, and retire the two replaced checks from
+`scripts/check-legacy-tooling.sh` (40 → 38 invocations).
+`collect-field-evidence.mjs` parses XML `Info.plist` files natively in pure JS
+(so Linux CI runs the full suite without `plutil`) while falling back to
+`/usr/bin/plutil` for binary plists on macOS, preserves exact 64-bit integer
+bounds via `JSON.parse` reviver source tokens, and keeps the `/usr/bin/sw_vers`
+and in-process observer boundary. `semantic_scale_manifest.mjs` reproduces
+exact SHA-256 digests for all checked-in control-baseline and cross-host
+receipts as well as binary git worktree state digests.
+
+**Rationale:** removes two more large Python harnesses (~3,261 lines) and
+eliminates Python from the semantic-scale shell runners while preserving
+byte-for-byte receipt validation and fail-closed privacy/comparability
+contracts.
+
+## D714 — Migrate commitment-link quality and policy-review harnesses to Node.js (Wave 4d) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695–D713),
+the commitment-link evaluation and calibration-review pair
+(`scripts/commitment_link_quality.py`, `scripts/commitment_link_policy_review.py`)
+remained on Python along with 15 `Makefile` targets and
+`scripts/run-commitment-link-profile-matrix.sh`.
+
+**Decision:** introduce the shared zero-dependency Node.js publication module
+`scripts/private_research_baseline.mjs` (retaining
+`scripts/private_research_baseline.py` temporarily until the exact-path wave
+retires its remaining Python callers), migrate both commitment-link harnesses
+and their test suites to Node.js ESM (`scripts/commitment_link_quality.mjs`,
+`scripts/commitment_link_quality.test.mjs`,
+`scripts/commitment_link_policy_review.mjs`,
+`scripts/commitment_link_policy_review.test.mjs`), remove Python from
+`scripts/run-commitment-link-profile-matrix.sh` and the commitment-link
+`Makefile` targets, add both suites plus the canonical public fixture check to
+`scripts/check-repository-hygiene.sh`, and retire 3 invocations from
+`scripts/check-legacy-tooling.sh` (38 → 35).
+
+**Rationale:** retires ~2,579 lines of Python harnesses and removes Python from
+the commitment-link profile-matrix workflow while establishing the shared
+`private_research_baseline.mjs` boundary for the upcoming exact-path wave.
+
+## D715 — Migrate exact-path read and mutation harnesses to Node.js (Wave 5a) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695–D714),
+the six exact-path read and mutation harnesses
+(`scripts/exact_path_matrix.py`, `scripts/exact_path_cross_host.py`,
+`scripts/exact_path_baseline.py`, `scripts/exact_path_mutation_matrix.py`,
+`scripts/exact_path_mutation_cross_host.py`, and
+`scripts/exact_path_mutation_baseline.py`) remained on Python alongside the
+temporary `scripts/private_research_baseline.py` compatibility module, both
+exact-path shell runners, and ten `Makefile` targets.
+
+**Decision:** extract the shared schema-4 resource-baseline contract validator
+into `scripts/resource_baseline_contract.mjs`, migrate all six exact-path read
+and mutation harnesses and their test suites to zero-dependency Node.js ESM
+(`scripts/exact_path_{matrix,cross_host,baseline}.mjs`,
+`scripts/exact_path_mutation_{matrix,cross_host,baseline}.mjs`, and matching
+`*.test.mjs` suites), retire `scripts/private_research_baseline.py` now that
+all baseline publishers use `scripts/private_research_baseline.mjs`, remove
+Python from `scripts/run-exact-path-shadow-matrix.sh`,
+`scripts/run-exact-path-mutation-host-matrix.sh`, and the exact-path `Makefile`
+targets, update `ArchitectureDependencyTests+ExactPathEvidence.swift`, wire all
+six Node test suites into `scripts/check-repository-hygiene.sh`, and retire the
+six replaced invocations from `scripts/check-legacy-tooling.sh` (35 → 29).
+
+**Rationale:** retires seven Python scripts and six Python test modules (~6,600
+lines) in one cohesive wave while preserving identical fail-closed validation,
+canonical JSON output, owner-only atomic baseline publication, and exit-code
+contracts (using `process.exitCode` so > 64 KiB cross-host scorecards flush
+cleanly on pipes).
+
+## D716 — Migrate release-reliability, source-integration, and production-sync qualification harnesses to Node.js (Wave 5b) (Dec 2026)
+
+**Context:** continuing the incremental Python-to-Node.js migration (D695–D715),
+the release-reliability evaluator (`scripts/release_reliability.py`), the
+GitHub source-integration producer (`scripts/source_integration_qualification.py`),
+the staged two-Mac production CloudKit qualification owner
+(`scripts/production_sync_qualification.py`), and the Swift support-export
+roundtrip helper (`Tests/Tooling/validate_exported_support.py`) remained on
+Python along with `.github/workflows/source-integration-evidence.yml`,
+`scripts/run-release-reliability-gates.sh`, `scripts/verify-distribution.sh`,
+and six `Makefile` targets.
+
+**Decision:** migrate all four scripts and their test suites to zero-dependency
+Node.js ESM (`scripts/release_reliability.{mjs,test.mjs}`,
+`scripts/source_integration_qualification.{mjs,test.mjs}`,
+`scripts/production_sync_qualification.{mjs,test.mjs}`,
+`scripts/production_sync_qualification_packaging.test.mjs`, and
+`Tests/Tooling/validate_exported_support.mjs`). Retain
+`scripts/release_reliability.py` temporarily only until the remaining
+assistive-technology and candidate-automation Python callers migrate in the
+next waves. Switch `.github/workflows/source-integration-evidence.yml` (adding
+pinned `actions/setup-node` on `.nvmrc`), `scripts/run-release-reliability-gates.sh`,
+`scripts/verify-distribution.sh`, `Makefile`,
+`Tests/PortavozAppTests/HostSupportFieldEvidenceTests.swift`, and
+`ArchitectureDependencyTests+TestingAndDistribution.swift` to the Node.js
+owners. Wire all four new Node test suites into
+`scripts/check-repository-hygiene.sh` and retire the four replaced suites from
+`scripts/check-legacy-tooling.sh` (29 → 25).
+
+**Rationale:** removes Python from the hosted source-integration workflow,
+distribution verification, deterministic reliability gating, production-sync
+qualification, and Swift support-export roundtrip tests (~5,500 lines of Python
+retired) while preserving identical fail-closed contracts, atomic publication
+locks, XML/binary plist inspection, and canonical authority digests.
+
+## D717 — The BYOK API key stays bound to the host it was saved for (Dec 2026)
+
+**Context:** the Keychain key was attached to whatever endpoint the BYOK field
+held, so editing the endpoint sent the saved key to the new host. Keys saved by
+released versions carry no host.
+
+**Decision:** (1) Saving a key records the endpoint's lowercased host
+(`byokAPIKeyEndpointHost`), and the key is attached only to that host. (2) With
+no saved host the key is attached only to an endpoint on this Mac. (3) Once per
+install, at launch, a stored key without a host is bound to the endpoint saved
+beside it (`byokAPIKeyEndpointHostMigrated`); a key saved beside an invalid
+endpoint afterwards stays unbound until it is saved again.
+
+**Consequences:** existing BYOK users keep working on the endpoint they had at
+upgrade. Moving a key to another provider means saving it again there.
+
+## D718 — Migrate assistive-technology qualification harness to Node.js (Dec 2026)
+
+**Context:** continuing the Python-to-Node.js tooling migration (D695–D716),
+the physical VoiceOver and Voice Control qualification harness
+(`scripts/assistive_technology_qualification.py`) and its unit suite
+(`Tests/Tooling/test_assistive_technology_qualification.py`) remained on
+Python, invoked by seven `Makefile` targets and validated by
+`ArchitectureDependencyTests+TestingAndDistribution.swift`.
+
+**Decision:** migrate the harness and its test suite to zero-dependency
+Node.js ESM (`scripts/assistive_technology_qualification.mjs` and
+`scripts/assistive_technology_qualification.test.mjs`) and retire both
+Python files. Preserve every fail-closed contract invariant: clean exact Git
+checkout, Developer ID Dev-bundle seal verification with XML/binary
+`Info.plist` parsing, `NSWorkspace.isVoiceOverEnabled` probe for VoiceOver
+and human-observed confirmation for Voice Control, global `start-locale`
+reservation lock, disposable public-seed launch with scrubbed environment,
+immutable digest-chained observations, identity-checked graceful termination
+(executable path from the kernel's first `lsof -d txt` mapping, replacing
+Python's `proc_pidpath`, plus the `/bin/ps` start time; failed lookups refuse
+to signal), SIGINT/SIGTERM cleanup matching Python's `KeyboardInterrupt` path
+(exit 130/143), strict UTF-8 integer-only harness JSON, no-clobber hard-link JSON
+writes (`linkSync`), and atomic authority/qualification publication without
+mutating parent permissions. Switch the seven `Makefile` targets and
+`ArchitectureDependencyTests+TestingAndDistribution.swift` to the Node.js
+owner, wire `scripts/assistive_technology_qualification.test.mjs` into
+`scripts/check-repository-hygiene.sh`, and retire
+`Tests.Tooling.test_assistive_technology_qualification` from
+`scripts/check-legacy-tooling.sh` (25 → 24).
+
+**Rationale:** removes ~3,850 lines of Python while keeping identical CLI
+contracts, fail-closed guarantees, and deterministic macOS/Linux test coverage
+on the pinned Node.js LTS runtime.
+
+## D719 — Migrate performance readiness, host observation, live-assist validation, and long-capture harnesses to Node.js (Dec 2026)
+
+**Context:** continuing the Python-to-Node.js tooling migration (D695–D718),
+the performance host readiness gate (`scripts/perf_host_readiness.py`),
+bounded host CPU observation helper (`scripts/resource_host_observation.py`),
+bilingual live-assistance corpus validator/scorer (`scripts/live_assist_validation.py`),
+and accelerated long-capture report validator (`scripts/long_capture_evidence.py`)
+remained on Python, invoked by `scripts/run-perf-ledger.sh`,
+`scripts/run-live-assist-validation.sh`, `scripts/run-long-capture-baseline.sh`,
+`Makefile`, and `scripts/check-legacy-tooling.sh`.
+
+**Decision:** migrate all four harnesses and their unit suites to
+zero-dependency Node.js ESM (`scripts/perf_host_readiness.{mjs,test.mjs}`,
+`scripts/resource_host_observation.{mjs,test.mjs}`,
+`scripts/live_assist_validation.{mjs,test.mjs}`, and
+`scripts/long_capture_evidence.{mjs,test.mjs}`). Retire
+`scripts/resource_host_observation.py` and all four Python test suites
+immediately; keep `scripts/perf_host_readiness.py`,
+`scripts/live_assist_validation.py`, and `scripts/long_capture_evidence.py`
+temporarily only as Python import modules until `apuntador_leak_baseline.py`
+and `candidate_automation.py` migrate. Switch the three shell runners,
+`Makefile`, and the three `ArchitectureDependencyTests` files to the Node.js
+owners. Wire all four new Node test suites and `live_assist_validation.mjs
+verify-public` into `scripts/check-repository-hygiene.sh`, and retire the four
+replaced Python invocations from `scripts/check-legacy-tooling.sh` (24 → 20).
+
+**Rationale:** removes Python from performance readiness gating, host
+observation, live-assist validation, and long-capture verification while
+preserving identical fail-closed schemas, duplicate-key rejection, 512 MiB
+SHA-256 throughput calibration, atomic no-overwrite JSON publication, and
+deterministic test coverage on the pinned Node.js LTS runtime.

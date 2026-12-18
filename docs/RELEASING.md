@@ -41,7 +41,7 @@ bottom; the numbered sections below hold the detail behind each step.
 
    Check it with `scripts/check-repository-hygiene.sh` (it fails while the
    kicker names another version than the top release heading) and
-   `python3 scripts/release_notes.py --changelog CHANGELOG.md --version
+   `node scripts/release_notes.mjs --changelog CHANGELOG.md --version
    <version> --output <scratch>/notes.html`. Merge it by squash when its CI is
    green. **Its merge commit is the release commit.**
 3. **Prove the release commit.**
@@ -72,6 +72,9 @@ bottom; the numbered sections below hold the detail behind each step.
    export PORTAVOZ_SIGN_IDENTITY=8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17
    export PORTAVOZ_NOTARY_PROFILE=portavoz-notary
    export PORTAVOZ_PROVISIONING_PROFILE="$HOME/Library/Application Support/Portavoz Release/Portavoz.provisionprofile"
+   export PORTAVOZ_POLAR_ORGANIZATION_ID="<polar-org-uuid>"
+   export PORTAVOZ_POLAR_BENEFIT_ID="<polar-benefit-uuid>"
+   export PORTAVOZ_POLAR_CHECKOUT_URL="https://buy.polar.sh/<checkout-slug>"
    scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
    ```
 
@@ -110,6 +113,11 @@ the named container must be assigned to it, and the CloudKit production schema
 must be deployed before publication. Create/download a **Developer ID** macOS
 provisioning profile for that App ID; an App Store or development profile is
 not a substitute for the direct-download artifact. Do not commit the profile.
+
+Production CloudKit rejects fields its schema does not know. Deploy every new
+`MeetingReplica` field before publishing a release that writes it. The encrypted
+`payloadAssetKey` (Bytes) field, written for meetings over 512 KiB, must be in
+the production schema before publishing any release that syncs.
 
 Xcode's direct-distribution profile may represent its iCloud service grant as
 the wildcard `*`. The release gate accepts that Apple-issued profile form while
@@ -360,7 +368,7 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
    build, GitHub DMG URL, DMG byte length, a valid-base64 64-byte EdDSA
    signature, and `sparkle:minimumSystemVersion` 26.0, so Sparkle never offers
    the update to a Mac that cannot open it (D585). The item must also embed that
-   changelog section, rendered by `scripts/release_notes.py`, as its description.
+   changelog section, rendered by `scripts/release_notes.mjs`, as its description.
 5. Renders the Homebrew **cask** with the real version + sha256.
 
 Output lands in **`dist/release/`**: `Portavoz-<version>.dmg`, `appcast.xml`, `portavoz.rb`, and `Portavoz-<version>.html`, the notes `appcast.xml` already embeds, which is not attached to the release.
@@ -379,7 +387,7 @@ That message is emitted only after the appcast contract and cask rendering pass.
 scripts/verify-distribution.sh \
   "dist/release/Portavoz-$PORTAVOZ_RELEASE_VERSION.dmg" \
   --receipt dist/release-readiness/distribution.json
-scripts/verify_release_appcast.py \
+node scripts/verify_release_appcast.mjs \
   --appcast dist/release/appcast.xml \
   --version "$PORTAVOZ_RELEASE_VERSION" \
   --build "$PORTAVOZ_RELEASE_BUILD" \

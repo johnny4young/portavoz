@@ -375,10 +375,15 @@ final class IntelligenceTypesTests: XCTestCase {
 
 final class ModelRegistryTests: XCTestCase {
     func testEveryModelTaskIsRoutable() {
-        XCTAssertEqual(ModelTask.allCases.count, 6)
-        XCTAssertTrue(ModelTask.allCases.contains(.liveTranscription))
-        XCTAssertTrue(ModelTask.allCases.contains(.finalTranscription))
-        XCTAssertTrue(ModelTask.allCases.contains(.voiceActivity))
+        for task in [ModelTask.liveTranscription, .finalTranscription, .diarization] {
+            XCTAssertNotNil(ModelCatalog.recommended(for: task), "\(task) has no default engine")
+        }
+        let pinned = Set(ModelCatalog.all.map(\.id))
+        for task in ModelTask.allCases {
+            guard let model = ModelCatalog.recommended(for: task) else { continue }
+            XCTAssertTrue(model.tasks.contains(task), "\(task) routes to \(model.id), which does not serve it")
+            XCTAssertTrue(pinned.contains(model.id), "\(task) routes to \(model.id), which is not pinned")
+        }
     }
 }
 

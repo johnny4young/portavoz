@@ -86,6 +86,7 @@ struct ContentView: View {
                     route = .recording(nil)
                 },
                 onOpenSearchHit: { hit in openMeeting(hit.meetingID, at: hit.startTime) },
+                onOpenMeeting: openMeeting,
                 onOpenActivity: {
                     services.pendingSettingsCategory = .data
                     openSettings()
@@ -229,7 +230,11 @@ struct ContentView: View {
         .task { await services.firstRun.resolve(in: firstRunHostID) }
         .onDisappear { services.firstRun.unregister(hostID: firstRunHostID) }
         .sheet(isPresented: Binding(
-            get: { services.firstRun.isPresented(in: firstRunHostID) },
+            get: {
+                LaunchSheetOrder.showsOnboarding(
+                    requested: services.firstRun.isPresented(in: firstRunHostID),
+                    earlyUserNoticeOnScreen: services.proEntitlement.earlyUserNoticeIsOnScreen)
+            },
             set: { services.firstRun.setPresented($0, in: firstRunHostID) }
         )) {
             OnboardingView(onFinish: services.firstRun.finish)
@@ -243,8 +248,10 @@ struct ContentView: View {
         .onDisappear { services.legacyDictation.unregister(hostID: firstRunHostID) }
         .sheet(isPresented: Binding(
             get: {
-                services.legacyDictation.presentsNotice(in: firstRunHostID)
-                    && !services.firstRun.isPresented(in: firstRunHostID)
+                LaunchSheetOrder.showsLaunchNotice(
+                    requested: legacyNoticeShowing,
+                    onboardingRequested: services.firstRun.isPresented(in: firstRunHostID),
+                    earlyUserNoticeOnScreen: services.proEntitlement.earlyUserNoticeIsOnScreen)
             },
             set: { if !$0 { services.legacyDictation.dismissNotice() } }
         )) {
@@ -255,6 +262,11 @@ struct ContentView: View {
                 .tint(PVDesign.controlTint)
                 .presentationBackground(PVDesign.paper)
         }
+        .proEarlyUserNotice(
+            model: services.proEntitlement, hostID: firstRunHostID,
+            deferred: services.firstRun.isPresented(in: firstRunHostID)
+                || legacyNoticeShowing)
+        .proPaywallSheet(model: services.proEntitlement, host: .mainWindow)
         .onChange(of: route) { old, new in navigation.record(from: old, to: new) }
         .onChange(of: services.pendingRoute) { _, pending in
             if let pending {
@@ -263,6 +275,8 @@ struct ContentView: View {
             }
         }
     }
+
+    private var legacyNoticeShowing: Bool { services.legacyDictation.presentsNotice(in: firstRunHostID) }
 
     /// Opens a meeting, at a moment when one is given.
     private func openMeeting(_ meetingID: MeetingID, at timestamp: TimeInterval?) {

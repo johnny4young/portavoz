@@ -6,6 +6,7 @@ import IntelligenceKit
 import PlatformKit
 import PortavozCore
 @testable import StorageKit
+import Synchronization
 import TranscriptionKit
 import XCTest
 @testable import PortavozTestSupport
@@ -138,6 +139,38 @@ final class ProcessAudioImportsTests: XCTestCase {
         _ = try await fixture.worker(ImportQueueProcessor()).execute(.init())
         let resumed = try await fixture.store.processingJobs(for: input.meetingID)
         XCTAssertEqual(resumed.first?.state, .succeeded)
+    }
+
+    func testTransientHeartbeatFailureKeepsTheImportAttemptAlive() async throws {
+        let fixture = try ImportQueueFixture()
+        defer { fixture.remove() }
+        let input = try await fixture.admit()
+        let started = expectation(description: "real import reached transcriber")
+        let hold = AsyncStream<Void>.makeStream()
+        let processor = ImportQueueProcessor(hold: hold.stream, onTranscribe: { started.fulfill() })
+        // While transcription is held, only the heartbeat reads the clock.
+        let clock = ClockReadCounter()
+        let worker = ProcessAudioImports(
+            store: fixture.store, files: fixture.files, makeProcessor: { processor },
+            summaries: ImportQueueSummary(), heartbeatInterval: .milliseconds(10),
+            now: { clock.read() })
+        let task = Task { try await worker.execute(.init()) }
+        defer { hold.continuation.finish(); task.cancel() }
+        await fulfillment(of: [started], timeout: 5)
+        // Stored progress ahead of the heartbeat's makes every beat throw a
+        // non-lease store error until it is put back.
+        try await setImportProgress(0.5, for: input.meetingID, in: fixture.store)
+        let failingBeats = expectation(description: "heartbeat survived failing beats")
+        clock.arm(reads: 3) { failingBeats.fulfill() }
+        await fulfillment(of: [failingBeats], timeout: 5)
+        try await setImportProgress(0, for: input.meetingID, in: fixture.store)
+        hold.continuation.finish()
+        _ = try await task.value
+        let jobs = try await fixture.store.processingJobs(for: input.meetingID)
+        XCTAssertEqual(jobs.map(\.state), [.succeeded])
+        XCTAssertEqual(jobs.map(\.attempt), [1])
+        let state = await processor.state()
+        XCTAssertEqual(state.lateResults, 0)
     }
 
     func testTaskCancellationSuspendsAndRelaunchResumesSameCopyAndIdentity() async throws {
@@ -306,5 +339,40 @@ final class ProcessAudioImportsTests: XCTestCase {
         let retired = try JSONDecoder().decode(AudioImportRequest.self, from: try XCTUnwrap(payload))
         XCTAssertNil(retired.sourceBookmark)
         XCTAssertFalse(retired.canResume)
+    }
+}
+
+private func setImportProgress(
+    _ progress: Double, for meetingID: MeetingID, in store: MeetingStore
+) async throws {
+    try await store.database.write { database in
+        try database.execute(
+            sql: "UPDATE processingJob SET progress = ? WHERE meetingID = ?",
+            arguments: [progress, meetingID.rawValue.uuidString])
+    }
+}
+
+/// A wall clock that reports once a given number of reads follow `arm`.
+private final class ClockReadCounter: Sendable {
+    private struct State {
+        var remaining: Int?
+        var onReached: (@Sendable () -> Void)?
+    }
+    private let state = Mutex(State())
+
+    func read() -> Date {
+        let reached: (@Sendable () -> Void)? = state.withLock { state in
+            guard let remaining = state.remaining else { return nil }
+            state.remaining = remaining - 1
+            guard remaining == 1 else { return nil }
+            defer { state.onReached = nil }
+            return state.onReached
+        }
+        reached?()
+        return Date()
+    }
+
+    func arm(reads: Int, onReached: @escaping @Sendable () -> Void) {
+        state.withLock { $0 = State(remaining: reads, onReached: onReached) }
     }
 }

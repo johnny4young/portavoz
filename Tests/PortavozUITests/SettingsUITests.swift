@@ -245,6 +245,141 @@ final class SettingsUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testProPaneComparesPlansAndExplainsAFailedActivation() throws {
+        // Stands in for a licensed build without Polar pins, so activation fails before any request.
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchArguments.append("-require-pro-license")
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory("settings-category-pro", revealing: "settings-pro-status", in: app)
+        XCTAssertTrue(app.buttons["settings-pro-buy"].exists)
+        XCTAssertFalse(app.buttons["settings-pro-activate"].isEnabled)
+        attachScreenshot(of: app, named: "pr-settings-pro")
+
+        app.buttons["settings-pro-upgrade"].click()
+        XCTAssertTrue(app.buttons["paywall-buy-button"].waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(app.buttons["paywall-activate-button"].isEnabled)
+        XCTAssertTrue(app.textFields["paywall-key-field"].exists)
+        XCTAssertTrue(app.control(withIdentifier: "paywall-price").exists)
+        // The struck regular price shows only while the Early Adopter offer lasts.
+        let offerLasts = Date() < Date(timeIntervalSince1970: 1_805_198_400)
+        XCTAssertEqual(app.control(withIdentifier: "paywall-regular-price").exists, offerLasts)
+        attachScreenshot(of: app, named: "pr-pro-paywall")
+        app.buttons["paywall-dismiss-button"].click()
+        XCTAssertTrue(app.buttons["paywall-buy-button"].waitForDisappearance(timeout: 5))
+
+        let key = app.textFields["settings-pro-key-field"]
+        key.click()
+        typeText("PORTAVOZ-TEST", in: app)
+        app.buttons["settings-pro-activate"].click()
+        XCTAssertTrue(app.control(withIdentifier: "settings-pro-error").waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(app.control(withIdentifier: "settings-pro-device-label").exists)
+    }
+
+    @MainActor
+    func testOverdueLicenseOffersVerificationInsteadOfASecondActivation() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchArguments += ["-require-pro-license", "-seed-overdue-license"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory("settings-category-pro", revealing: "settings-pro-verify", in: app)
+        XCTAssertTrue(app.buttons["settings-pro-deactivate"].exists)
+        app.buttons["settings-pro-upgrade"].click()
+
+        let verify = app.buttons["paywall-verify-button"]
+        XCTAssertTrue(verify.waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(app.textFields["paywall-key-field"].exists)
+        XCTAssertFalse(app.buttons["paywall-buy-button"].exists, "a key holder verifies instead of buying again")
+        verify.click()
+        XCTAssertTrue(app.control(withIdentifier: "paywall-error").waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-pro-paywall-overdue")
+    }
+
+    @MainActor
+    func testAVersionReleasedAfterTheUpdatesEndedOffersRenewal() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchArguments += ["-require-pro-license", "-seed-renewal-license"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory("settings-category-pro", revealing: "settings-pro-updates-until", in: app)
+        XCTAssertTrue(app.buttons["settings-pro-renew"].exists)
+        XCTAssertFalse(app.buttons["settings-pro-buy"].exists)
+        XCTAssertTrue(app.textFields["settings-pro-key-field"].exists, "a renewed key can be pasted here")
+        attachScreenshot(of: app, named: "pr-settings-pro-renewal")
+
+        app.buttons["settings-pro-upgrade"].click()
+        XCTAssertTrue(app.control(withIdentifier: "paywall-renewal-notice").waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(app.textFields["paywall-key-field"].exists)
+        attachScreenshot(of: app, named: "pr-pro-paywall-renewal")
+    }
+
+    @MainActor
+    func testAnEarlyUserIsToldOnceThatProIsFreeUntilTheCutoff() throws {
+        let app = try XCUIApplication.portavoz()
+        app.launchArguments += ["-require-pro-license", "-seed-early-user"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        // The grant ends with the Early Adopter offer; afterwards this user is Free with the taste.
+        let grantLasts = Date() < Date(timeIntervalSince1970: 1_805_198_400)
+        let notice = app.staticTexts["pro-early-user-notice"]
+        XCTAssertEqual(notice.waitForExistenceFast(timeout: grantLasts ? 15 : 3), grantLasts)
+        if grantLasts {
+            let text = notice.label.isEmpty ? notice.value as? String ?? "" : notice.label
+            // The date follows the locale: "March 15, 2027" or "15 March 2027".
+            XCTAssertTrue(["early users", "March", "15", "2027"].allSatisfy(text.contains), text)
+            attachScreenshot(of: app, named: "pr-pro-early-user-notice")
+            app.buttons["pro-early-user-notice-dismiss"].click()
+            XCTAssertTrue(notice.waitForDisappearance(timeout: 5))
+        }
+
+        XCTAssertTrue(app.openSettingsWindow())
+
+        let line = grantLasts ? "settings-pro-early-user" : "settings-pro-detail"
+        XCTAssertTrue(app.openSettingsCategory("settings-category-pro", revealing: line))
+        XCTAssertEqual(app.buttons["settings-pro-buy"].exists, !grantLasts, "an early user is not asked to buy yet")
+        XCTAssertTrue(app.textFields["settings-pro-key-field"].exists, "a bought key can still be activated")
+        if grantLasts { attachScreenshot(of: app, named: "pr-settings-pro-early-user") }
+    }
+
+    @MainActor
+    func testAnEarlyUserIsToldOnceThatTheGrantEndedAndIsOfferedPro() throws {
+        let app = try XCUIApplication.portavoz()
+        app.launchArguments += ["-require-pro-license", "-seed-early-user-ended"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        let notice = app.staticTexts["pro-early-user-ended-notice"]
+        XCTAssertTrue(notice.waitForExistenceFast(timeout: 15))
+        let text = notice.label.isEmpty ? notice.value as? String ?? "" : notice.label
+        XCTAssertTrue(["ended", "15", "2027"].allSatisfy(text.contains), text)
+        attachScreenshot(of: app, named: "pr-pro-early-user-ended-notice")
+        app.buttons["pro-early-user-notice-dismiss"].click()
+        XCTAssertTrue(notice.waitForDisappearance(timeout: 5))
+
+        XCTAssertTrue(app.openSettingsWindow())
+        XCTAssertTrue(app.openSettingsCategory("settings-category-pro", revealing: "settings-pro-detail"))
+        XCTAssertTrue(app.buttons["settings-pro-buy"].exists, "after the grant Pro is offered again")
+        XCTAssertFalse(app.staticTexts["settings-pro-early-user"].exists)
+    }
+
+    @MainActor
+    func testABuildWithoutLicensePinsHasEveryProFeature() throws {
+        let app = try XCUIApplication.portavoz(openSettings: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        openCategory("settings-category-pro", revealing: "settings-pro-status", in: app)
+        let status = app.control(withIdentifier: "settings-pro-status")
+        XCTAssertEqual(status.label.isEmpty ? status.value as? String : status.label, "Pro · Built from source")
+        XCTAssertFalse(app.buttons["settings-pro-buy"].exists)
+        XCTAssertFalse(app.textFields["settings-pro-key-field"].exists)
+    }
+
+    @MainActor
     func testGeneralPaneSwitchesAndFootnotesReadInBothAppearances() throws {
         for style in ["Light", "Dark"] {
             let app = try XCUIApplication.portavoz(openSettings: true)
@@ -260,6 +395,12 @@ final class SettingsUITests: PortavozUITestCase {
             XCTAssertTrue(
                 app.control(withIdentifier: "settings-active-call-nudge").exists,
                 "General settings must expose the passive active-call nudge toggle")
+            XCTAssertTrue(app.control(withIdentifier: "settings-menu-bar").exists)
+            XCTAssertTrue(app.control(withIdentifier: "settings-meeting-reminder").exists)
+            for token in ["date", "time", "seq", "weekday"] {
+                XCTAssertTrue(app.control(withIdentifier: "settings-title-token-\(token)").exists, token)
+            }
+            XCTAssertTrue(app.control(withIdentifier: "settings-title-reset").exists)
             attachElementScreenshot(of: window, named: "pr-settings-general-\(style.lowercased())")
             finishUITestApplication(app)
         }
@@ -270,6 +411,15 @@ final class SettingsUITests: PortavozUITestCase {
         let app = try XCUIApplication.portavoz(openSettings: true)
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
+
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-spotlight-level-picker",
+            in: app)
+        XCTAssertTrue(
+            app.control(withIdentifier: "settings-spotlight-level-picker").waitForExistenceFast(timeout: 5),
+            "Data & privacy must offer the Spotlight indexing level picker")
+        attachScreenshot(of: app, named: "pr-app-spotlight-privacy")
 
         openCategory(
             "settings-category-data",
@@ -394,6 +544,9 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.textFields["structure-name"].waitForExistenceFast(timeout: 5),
             "Add structure must open the editor sheet with a name field")
+        XCTAssertTrue(app.control(withIdentifier: "structure-instructions").exists)
+        XCTAssertTrue(app.control(withIdentifier: "structure-cancel").exists)
+        XCTAssertTrue(app.control(withIdentifier: "structure-save").exists)
     }
 
     @MainActor
@@ -449,6 +602,21 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             warning.waitForExistenceFast(timeout: 5),
             "a saved remote http:// endpoint must say why BYOK is off")
+        for identifier in [
+            "settings-byok-model",
+            "settings-byok-list-models",
+            "settings-byok-key",
+            "settings-byok-save",
+            "settings-byok-enabled"
+        ] {
+            XCTAssertTrue(app.control(withIdentifier: identifier).exists, identifier)
+        }
+        let modelField = app.control(withIdentifier: "settings-byok-model")
+        XCTAssertNotEqual(modelField.placeholderValue, "gpt-4o-mini")
+        XCTAssertFalse(app.control(withIdentifier: "settings-byok-list-models").isEnabled)
+        for identifier in ["settings-github-token", "settings-github-save"] {
+            XCTAssertTrue(app.control(withIdentifier: identifier).waitForExistenceFast(timeout: 5), identifier)
+        }
         let settingsWindow = app.windows.containing(
             .any, identifier: "settings-category-list"
         ).firstMatch
@@ -533,6 +701,43 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(
             app.control(withIdentifier: "settings-voice-enroll")
                 .waitForExistenceFast(timeout: 5))
+        finishUITestApplication(app)
+
+        let consentApp = try XCUIApplication.portavoz(openSettings: true)
+        consentApp.launchArguments.append("-simulate-remembered-voices")
+        consentApp.launchPortavoz()
+        defer { finishUITestApplication(consentApp) }
+
+        openCategory(
+            "settings-category-intelligence",
+            revealing: "settings-remembered-voices-auto-name",
+            in: consentApp)
+        XCTAssertTrue(consentApp.control(withIdentifier: "settings-remembered-voices-auto-name").exists)
+        XCTAssertTrue(consentApp.staticTexts["settings-remembered-voice-unconsented-Ana"].exists)
+        XCTAssertTrue(consentApp.buttons["settings-remembered-voice-confirm-Ana"].exists)
+        let expiringLabel = consentApp.staticTexts["settings-remembered-voice-expiring-Carlos"]
+        XCTAssertTrue(expiringLabel.exists)
+        let settingsWindow = consentApp.windows.containing(
+            .any, identifier: "settings-category-list"
+        ).firstMatch
+        let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        XCTAssertTrue(
+            expiringLabel.revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "remembered voices consent controls must be scrolled into view before capturing UI evidence")
+        attachScreenshot(of: consentApp, named: "pr-consent-remembered-voices")
+
+        consentApp.buttons["settings-remembered-voice-confirm-Ana"].click()
+        let confirm = consentApp.buttons["voice-consent-confirm"]
+        XCTAssertTrue(confirm.waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(confirm.isEnabled, "nothing is saved before the user confirms consent")
+        XCTAssertTrue(consentApp.control(withIdentifier: "voice-consent-retention").exists)
+        consentApp.control(withIdentifier: "voice-consent-checkbox").click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { confirm.isEnabled })
+        attachScreenshot(of: consentApp, named: "pr-consent-sheet")
+        consentApp.buttons["voice-consent-cancel"].click()
+        XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
     }
 
     @MainActor

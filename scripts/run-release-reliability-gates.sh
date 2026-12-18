@@ -83,7 +83,7 @@ PORTAVOZ_STRESS_MINIMUM_TESTS=108 make test-recording-stress
 swift test --filter "$LANGUAGE_FILTER"
 make test-ui-scoped UI_TESTS="$UI_TESTS" UI_TEST_LOCALES="en"
 
-python3 scripts/release_reliability.py record-deterministic \
+node scripts/release_reliability.mjs record-deterministic \
   --version "$VERSION" \
   --build "$BUILD" \
   --commit "$(git rev-parse HEAD)" \

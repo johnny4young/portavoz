@@ -105,12 +105,27 @@ final class PortavozAppDelegate:
         // Do not consume the one-shot request until its destination exists.
         // This also protects future lifecycle changes that might construct the
         // SwiftUI service graph after the AppKit delegate finishes launching.
-        guard let services = Self.services,
-              PortavozAppIntentBridge.consumeStartRecordingRequest() else {
-            return
-        }
-        services.pendingRoute = .recording(nil)
+        guard let services = Self.services else { return }
+        let disposition = Self.startRecordingIntentDisposition(
+            for: services.recording.phase,
+            stopTaskIsRunning: stopRecordingIntentTask != nil)
+        guard PortavozAppIntentBridge.consumeStartRecordingRequest(
+            as: disposition
+        ) else { return }
+
         NSApp.activate(ignoringOtherApps: true)
+        switch disposition {
+        case .accepted, .alreadyRecording:
+            services.pendingRoute = .recording(nil)
+            services.palette.openMainWindow?()
+        case .alreadyStopping:
+            break
+        case .recoveryRequired:
+            services.pendingRoute = .recordingRecovery
+            services.palette.openMainWindow?()
+        case .queued, .expired, .databaseUnavailable:
+            break
+        }
     }
 
     @MainActor
@@ -132,14 +147,17 @@ final class PortavozAppDelegate:
             // Keep durable finalization and any typed recovery visible even if
             // the user invoked the action while browsing another meeting.
             services.pendingRoute = .recording(nil)
+            services.palette.openMainWindow?()
             stopRecordingIntentTask = Task { @MainActor [weak self] in
                 await services.recording.stop(services: services)
                 self?.stopRecordingIntentTask = nil
             }
         case .recordingIsPreparing, .alreadyStopping:
             services.pendingRoute = .recording(nil)
+            services.palette.openMainWindow?()
         case .recoveryRequired:
             services.pendingRoute = .recordingRecovery
+            services.palette.openMainWindow?()
         case .queued, .noActiveRecording:
             break
         }
@@ -153,6 +171,7 @@ final class PortavozAppDelegate:
 
         services.pendingRoute = Self.route(for: request)
         NSApp.activate(ignoringOtherApps: true)
+        services.palette.openMainWindow?()
     }
 
     @MainActor
@@ -175,6 +194,24 @@ final class PortavozAppDelegate:
             UUID(uuidString: value).map {
                 .commitments(.commitment(CommitmentID(rawValue: $0)))
             } ?? .commitments(nil)
+        }
+    }
+
+    @MainActor
+    static func startRecordingIntentDisposition(
+        for phase: RecordingPhase,
+        stopTaskIsRunning: Bool
+    ) -> PortavozAppIntentBridge.StartRecordingRequestDisposition {
+        if stopTaskIsRunning { return .alreadyStopping }
+        return switch phase {
+        case .idle, .done:
+            .accepted
+        case .preparing, .recording:
+            .alreadyRecording
+        case .processing:
+            .alreadyStopping
+        case .failed:
+            .recoveryRequired
         }
     }
 
@@ -216,8 +253,10 @@ final class PortavozAppDelegate:
     private static func importBundleURLs(_ urls: [URL], into services: AppServices) {
         for url in urls {
             Task { @MainActor in
-                if let id = try? await services.importBundle(from: url) {
-                    services.pendingRoute = .meeting(id)
+                do {
+                    services.pendingRoute = .meeting(try await services.importBundle(from: url))
+                } catch {
+                    NSApp.presentError(error)
                 }
             }
         }

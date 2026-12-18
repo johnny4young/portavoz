@@ -132,7 +132,7 @@ public struct ManageLocalVoiceIdentity: ApplicationUseCase {
                 throw ManageLocalVoiceIdentityError.unsupportedEnrollmentSource
             }
             guard await files.isReadableFile(fileURL) else {
-                throw AnalyzeAudioFileError.inputFileNotFound(fileURL.path)
+                throw AnalyzeAudioFileError.inputFileUnreadable(fileURL.path)
             }
             let voiceprint = try await fileExtractor.extractVoiceIdentity(from: fileURL)
             try await identities.saveVoiceIdentity(voiceprint)
@@ -173,6 +173,8 @@ public struct ManageLocalVoiceIdentity: ApplicationUseCase {
         }
         await progress(.extracting)
         let voiceprint = try await sampleExtractor.extractVoiceIdentity(from: sample)
+        // Someone who stepped back or skipped while extraction ran never gets a saved voice.
+        try Task.checkCancellation()
         await progress(.persisting)
         try await identities.saveVoiceIdentity(voiceprint)
         return .enrolled(voiceprint)

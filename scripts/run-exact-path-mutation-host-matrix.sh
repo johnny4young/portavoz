@@ -68,7 +68,7 @@ for _ in 1 2 3; do
 done
 
 status=0
-python3 scripts/exact_path_mutation_matrix.py \
+node scripts/exact_path_mutation_matrix.mjs \
   --input "$observations" \
   --profile "$profile" \
   --commit "$commit" \

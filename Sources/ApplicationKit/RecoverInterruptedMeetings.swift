@@ -290,9 +290,7 @@ public struct RecoverInterruptedMeetings: ApplicationUseCase {
     private func reconcile(_ meeting: Meeting, timestamp: Date) async throws -> Bool {
         let assets = try await store.recoveryAssets(for: meeting.id)
         var changed = false
-        if meeting.lifecycleState == .recording
-            || (meeting.lifecycleState == .needsAttention
-                && meeting.lastProcessingError?.hasPrefix("capture.") == true) {
+        if try await needsCaptureShellRecovery(meeting, assets: assets) {
             changed = try await recoverCaptureShell(
                 meeting,
                 assets: assets,
@@ -311,6 +309,21 @@ public struct RecoverInterruptedMeetings: ApplicationUseCase {
         return try await reconcileInterruptedLifecycle(
             meeting.id,
             timestamp: timestamp) || changed
+    }
+
+    /// A preserved capture that already holds transcript content and no pending
+    /// evidence cannot take a fresh snapshot; retrying it every launch would
+    /// overwrite its diagnostic code and force a Library refresh forever.
+    private func needsCaptureShellRecovery(
+        _ meeting: Meeting,
+        assets: [AudioAsset]
+    ) async throws -> Bool {
+        if meeting.lifecycleState == .recording { return true }
+        guard meeting.lifecycleState == .needsAttention,
+            meeting.lastProcessingError?.hasPrefix("capture.") == true
+        else { return false }
+        if assets.contains(where: { $0.healthStatus == .pending }) { return true }
+        return try await store.recoveryState(for: meeting.id)?.segments.isEmpty ?? true
     }
 
     private func preserveMissingCapture(

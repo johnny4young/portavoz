@@ -404,7 +404,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(intents.contains(
             "PortavozAppIntentBridge.requestStopRecording()"))
         XCTAssertTrue(appDelegate.contains(
-            "PortavozAppIntentBridge.consumeStartRecordingRequest()"))
+            "PortavozAppIntentBridge.consumeStartRecordingRequest("))
         XCTAssertTrue(appDelegate.contains(
             "PortavozAppIntentBridge.consumeStopRecordingRequest("))
         XCTAssertTrue(appDelegate.contains(
@@ -819,7 +819,7 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/AppServices+Bundle.swift")
 
         XCTAssertTrue(adapter.contains("importMeetingBundleUseCase.execute"))
-        XCTAssertTrue(adapter.contains("MeetingBundle.decode"))
+        XCTAssertTrue(adapter.contains("MeetingBundleArchive.readBundle"))
         XCTAssertTrue(adapter.contains("Task.detached(priority: .utility)"))
         XCTAssertFalse(adapter.contains("store.save(bundle.meeting)"))
         XCTAssertFalse(adapter.contains("store.saveSummary"))

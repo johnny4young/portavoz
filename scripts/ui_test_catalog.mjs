@@ -50,6 +50,7 @@ export const FEATURE_TESTS = Object.freeze({
   ]),
   'meeting-brief': Object.freeze([
     testId('LibraryUITests', 'testUpcomingMeetingBriefShowsRelatedEvidenceAndOpenCommitment'),
+    testId('CommitmentRadarUITests', 'testClosedLoopIssueStatusSyncAndBriefFollowUps'),
   ]),
   'menu-bar-brief': Object.freeze([
     testId('MenuBarUITests', 'testPreMeetingBriefMovesFromExactProposalToDurableReceipt'),
@@ -66,6 +67,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('LibraryUITests', 'testLiveTranscriptYieldsFollowWhileReadingHistory'),
   ]),
   'recording-stage': Object.freeze([
+    testId('RecordingStageUITests', 'testCopyTimelineSoFarCopiesMarkersAndTurnsWithoutInterruptingCapture'),
     testId('RecordingStageUITests', 'testLiveVoicesLeadWithTheCurrentSpeakerAndFoldTheRest'),
     testId('RecordingStageUITests', 'testTheFloatingPanelNamesWhoIsSpeakingBesideItsStrip'),
     testId('RecordingStageUITests', 'testTheStageKeepsStopAndTheTitleApartAtTheMinimumWidth'),
@@ -91,6 +93,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('InsightsUITests', 'testInsightsShowsCompleteLocalDashboard'),
   ]),
   'commitment-radar': Object.freeze([
+    testId('CommitmentRadarUITests', 'testClosedLoopIssueStatusSyncAndBriefFollowUps'),
     testId('CommitmentRadarUITests', 'testReminderAlertOpensCommitmentRadar'),
     testId('CommitmentRadarUITests', 'testReviewThenConfirmedWorkKeepTheirFiltersAndOpenExactSources'),
     testId('CommitmentRadarUITests', 'testSuggestionSaysWhoSaidItAndConfirmsWithoutLeavingRadar'),
@@ -192,6 +195,7 @@ export const FEATURE_TESTS = Object.freeze({
   ]),
   'settings-integrations': Object.freeze([
     testId('CommandLineToolUITests', 'testIntegrationsInstallsAndRemovesTheCommandLineToolLink'),
+    testId('CommandLineToolUITests', 'testLiveRecordingMCPWindowOptInDefaultsOffAndPersists'),
     testId('SettingsUITests', 'testIntegrationsFlagsAPlainHTTPRemoteBYOKEndpoint'),
   ]),
   'settings-skills': Object.freeze([
@@ -203,6 +207,15 @@ export const FEATURE_TESTS = Object.freeze({
   ]),
   'settings-transfer': Object.freeze([
     testId('SettingsTransferUITests', 'testPortablePreferencesReviewCancelApplyAndLiveLanguage'),
+  ]),
+  'settings-pro': Object.freeze([
+    testId('SettingsUITests', 'testProPaneComparesPlansAndExplainsAFailedActivation'),
+    testId('SettingsUITests', 'testOverdueLicenseOffersVerificationInsteadOfASecondActivation'),
+    testId('SettingsUITests', 'testAVersionReleasedAfterTheUpdatesEndedOffersRenewal'),
+    testId('RecordingAssistUITests', 'testApuntadorLeftOnIsTurnedOffOnceWhenTheTasteIsUsed'),
+    testId('SettingsUITests', 'testABuildWithoutLicensePinsHasEveryProFeature'),
+    testId('SettingsUITests', 'testAnEarlyUserIsToldOnceThatProIsFreeUntilTheCutoff'),
+    testId('SettingsUITests', 'testAnEarlyUserIsToldOnceThatTheGrantEndedAndIsOfferedPro'),
   ]),
   'settings-data': Object.freeze([
     testId('SettingsUITests', 'testSyncPaneKeepsOptInAndExistingLibrarySeparate'),
@@ -348,6 +361,7 @@ export const DEPENDENCY_FEATURES = Object.freeze({
 // Journeys outside the meeting features that also open Meeting Detail.
 export const MEETING_DETAIL_EXTRA_JOURNEYS = Object.freeze([
   testId('AudioImportUITests', 'testSingleMeetingBundleReachesDetailWithoutChangingTheOriginal'),
+  testId('CommitmentRadarUITests', 'testClosedLoopIssueStatusSyncAndBriefFollowUps'),
   testId('CommitmentRadarUITests', 'testReviewThenConfirmedWorkKeepTheirFiltersAndOpenExactSources'),
   testId('HomeUITests', 'testUnnamedSpeakerInTodayCanBeRenamedInline'),
   testId('LibraryUITests', 'testActiveRecordingRemainsReachableAfterBrowsingTheLibrary'),
@@ -394,6 +408,7 @@ export const FEATURE_TIERS = Object.freeze({
   'settings-integrations': 2,
   'settings-intelligence': 2,
   'settings-navigation': 1,
+  'settings-pro': 2,
   'settings-skills': 2,
   'settings-standing-skills': 2,
   'settings-transfer': 2,
@@ -492,6 +507,7 @@ export const FEATURE_SOURCE_SENTINELS = Object.freeze({
   'settings-integrations': 'Sources/portavoz-app/CommandLineToolSection.swift',
   'settings-standing-skills': 'Sources/portavoz-app/StandingSkillRulesSection.swift',
   'settings-data': 'Sources/portavoz-app/AppServices+MeetingSync.swift',
+  'settings-pro': 'Sources/portavoz-app/SettingsProSection.swift',
   'settings-transfer': 'Sources/portavoz-app/SettingsTransferSection.swift',
   'production-sync': 'Sources/portavoz-app/ProductionSyncQualificationRunner.swift',
   'settings-intelligence': 'Sources/portavoz-app/SemanticSearchPreparationModel.swift',

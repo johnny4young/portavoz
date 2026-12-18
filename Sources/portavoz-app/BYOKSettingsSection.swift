@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import IntelligenceKit
+import PortavozCore
 import SwiftUI
 
 /// External intelligence credentials stay behind the application secret
@@ -15,6 +16,11 @@ struct BYOKSettingsSection: View {
 
     let secrets: ManageSecrets
     let companionAvailable: Bool
+    var onListModels: ((URL, String?) async throws -> [String])?
+
+    @State private var discoveredModels: [String] = []
+    @State private var isLoadingModels = false
+    @State private var listModelsTask: Task<Void, Never>?
 
     /// A typed endpoint the HTTPS rule rejects; empty input is not an error.
     private var endpointIsRejected: Bool {
@@ -22,10 +28,14 @@ struct BYOKSettingsSection: View {
             && BYOKSettings.endpointURL(from: endpoint) == nil
     }
 
+    private var validatedEndpoint: URL? {
+        BYOKSettings.endpointURL(from: endpoint)
+    }
+
     private var isReady: Bool {
         hasStoredKey
-            && BYOKSettings.endpointURL(from: endpoint) != nil
-            && !model.trimmingCharacters(in: .whitespaces).isEmpty
+            && validatedEndpoint != nil
+            && BYOKSettings.normalizedModel(model) != nil
     }
 
     var body: some View {
@@ -45,18 +55,41 @@ struct BYOKSettingsSection: View {
                 .foregroundStyle(PVDesign.caution)
                 .accessibilityIdentifier("settings-byok-endpoint-insecure")
             }
-            TextField("Model", text: $model, prompt: Text("gpt-4o-mini"))
-                .autocorrectionDisabled()
+            HStack {
+                TextField("Model", text: $model, prompt: Text("Model identifier"))
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("settings-byok-model")
+                if onListModels != nil {
+                    Button("List models") {
+                        listModels()
+                    }
+                    .disabled(validatedEndpoint == nil || isLoadingModels)
+                    .accessibilityIdentifier("settings-byok-list-models")
+                }
+            }
+            if !discoveredModels.isEmpty {
+                Menu("Choose model") {
+                    ForEach(discoveredModels, id: \.self) { modelID in
+                        Button(modelID) {
+                            model = modelID
+                        }
+                    }
+                }
+                .accessibilityIdentifier("settings-byok-discovered-models")
+            }
             SecureField("API key", text: $key)
+                .accessibilityIdentifier("settings-byok-key")
             HStack {
                 Button("Save key in Keychain") {
                     saveKey()
                 }
                 .disabled(key.isEmpty)
+                .accessibilityIdentifier("settings-byok-save")
                 if hasStoredKey {
                     Button("Delete key", role: .destructive) {
                         deleteKey()
                     }
+                    .accessibilityIdentifier("settings-byok-delete")
                 }
             }
             Toggle(
@@ -64,6 +97,7 @@ struct BYOKSettingsSection: View {
                 isOn: $isEnabled
             )
             .disabled(!isReady || !companionAvailable)
+            .accessibilityIdentifier("settings-byok-enabled")
             HStack(spacing: 10) {
                 Text("Sends only the detected question, never audio or meeting text.")
                     .font(.caption)
@@ -78,13 +112,57 @@ struct BYOKSettingsSection: View {
                 Text(message).font(.caption).foregroundStyle(.ink3)
             }
         }
+        .onChange(of: endpoint) { _, _ in
+            listModelsTask?.cancel()
+            listModelsTask = nil
+            isLoadingModels = false
+            discoveredModels = []
+        }
+        .onDisappear {
+            listModelsTask?.cancel()
+            listModelsTask = nil
+        }
+    }
+
+    private func listModels() {
+        guard let url = validatedEndpoint, let onListModels else { return }
+        let draftKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        listModelsTask?.cancel()
+        isLoadingModels = true
+        listModelsTask = Task { @MainActor in
+            defer { isLoadingModels = false }
+            do {
+                let models = try await onListModels(url, draftKey.isEmpty ? nil : draftKey)
+                guard !Task.isCancelled, validatedEndpoint == url else { return }
+                discoveredModels = models
+                if models.isEmpty {
+                    message = L10n.text("No models returned by this endpoint.")
+                } else if models.count == 1 {
+                    message = L10n.text("Found 1 model.")
+                } else {
+                    message = L10n.format("Found %lld models.", Int64(models.count))
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, validatedEndpoint == url else { return }
+                discoveredModels = []
+                message = error.localizedDescription
+            }
+        }
     }
 
     private func saveKey() {
         let value = key
-        Task {
+        let savedHost = validatedEndpoint?.host?.lowercased()
+        Task { @MainActor in
             do {
                 try await secrets.set(value, for: .byokAPIKey)
+                if let savedHost {
+                    UserDefaults.standard.set(savedHost, forKey: BYOKSettings.apiKeyEndpointHostKey)
+                } else {
+                    UserDefaults.standard.removeObject(forKey: BYOKSettings.apiKeyEndpointHostKey)
+                }
                 key = ""
                 hasStoredKey = true
                 message = L10n.text("Key saved.")
@@ -95,12 +173,33 @@ struct BYOKSettingsSection: View {
     }
 
     private func deleteKey() {
-        Task {
-            try? await secrets.delete(.byokAPIKey)
+        Task { @MainActor in
+            if let failure = await StoredSecretDeletion.delete(.byokAPIKey, from: secrets) {
+                message = failure
+                return
+            }
+            UserDefaults.standard.removeObject(forKey: BYOKSettings.apiKeyEndpointHostKey)
             hasStoredKey = false
             isEnabled = false
             message = L10n.text(
                 "Key deleted. Apuntador goes back to answering only on-device.")
+        }
+    }
+}
+
+/// Keychain deletion for Settings credential rows. A failed delete keeps the
+/// stored state so the row never claims a key is gone while it remains.
+enum StoredSecretDeletion {
+    /// Returns nil when the secret is gone, otherwise the message to show.
+    static func delete(
+        _ identifier: SecretIdentifier,
+        from secrets: ManageSecrets
+    ) async -> String? {
+        do {
+            try await secrets.delete(identifier)
+            return nil
+        } catch {
+            return error.localizedDescription
         }
     }
 }

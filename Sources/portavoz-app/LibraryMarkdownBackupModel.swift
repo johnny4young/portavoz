@@ -50,12 +50,27 @@ final class LibraryMarkdownBackupModel {
         return false
     }
 
+    /// The export button's gate: an unresolved launch recovery refuses a new backup.
+    var canStartExport: Bool {
+        !isRunning && !hasPendingLaunchRecovery
+    }
+
     func recoverAtLaunch() async {
         guard !didRecoverAtLaunch else { return }
         didRecoverAtLaunch = true
         hasPendingLaunchRecovery = true
         phase = .running(.preparing)
         await continueLaunchRecovery()
+    }
+
+    /// A recovery that failed without terminating would otherwise keep Export
+    /// disabled until the next capture stops; reopening the Data pane retries it
+    /// in an unstructured task so closing Settings cannot cancel recovery.
+    func retryFailedLaunchRecovery() async {
+        guard hasPendingLaunchRecovery, case .failed = phase else { return }
+        await Task { @MainActor [weak self] in
+            await self?.continueLaunchRecovery()
+        }.value
     }
 
     func export(to directory: URL) async {

@@ -94,30 +94,42 @@ public struct MCPServer: Sendable {
 
         case "tools/call":
             let params = message["params"] as? [String: Any] ?? [:]
-            guard
-                let name = params["name"] as? String,
-                let tool = tools.first(where: { $0.name == name })
-            else {
-                return encode(error: -32602, message: "unknown tool", id: id)
-            }
-            let arguments = params["arguments"] as? [String: Any] ?? [:]
-            let argumentsData =
-                (try? JSONSerialization.data(withJSONObject: arguments)) ?? Data("{}".utf8)
-            do {
-                let text = try await tool.handler(argumentsData)
-                return encode(result: [
-                    "content": [["type": "text", "text": text]],
-                    "isError": false
-                ], id: id)
-            } catch {
-                return encode(result: [
-                    "content": [["type": "text", "text": "error: \(error.localizedDescription)"]],
-                    "isError": true
-                ], id: id)
-            }
+            return await handleToolCall(params: params, id: id)
 
         default:
             return encode(error: -32601, message: "method not found: \(method)", id: id)
+        }
+    }
+
+    private func handleToolCall(params: [String: Any], id: Any) async -> String {
+        guard
+            let name = params["name"] as? String,
+            let tool = tools.first(where: { $0.name == name })
+        else {
+            return encode(error: -32602, message: "unknown tool", id: id)
+        }
+        let arguments: [String: Any]
+        if let rawArguments = params["arguments"], !(rawArguments is NSNull) {
+            guard let object = rawArguments as? [String: Any] else {
+                return encode(error: -32602, message: "arguments must be an object", id: id)
+            }
+            arguments = object
+        } else {
+            arguments = [:]
+        }
+        let argumentsData =
+            (try? JSONSerialization.data(withJSONObject: arguments)) ?? Data("{}".utf8)
+        do {
+            let text = try await tool.handler(argumentsData)
+            return encode(result: [
+                "content": [["type": "text", "text": text]],
+                "isError": false
+            ], id: id)
+        } catch {
+            return encode(result: [
+                "content": [["type": "text", "text": "error: \(error.localizedDescription)"]],
+                "isError": true
+            ], id: id)
         }
     }
 

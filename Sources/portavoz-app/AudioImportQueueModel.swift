@@ -11,6 +11,7 @@ protocol AudioImportQueueClient: AnyObject {
     func nextAudioImportWake() async throws -> Date?
     func cancelAudioImport(_ id: MeetingID) async throws
     func retryAudioImport(_ id: MeetingID) async throws
+    func setMeetingExcludedFromSpotlight(_ excluded: Bool, meetingID: MeetingID) async throws
     func audioImportWorkFinished()
     /// One import settled; derived search can include it before the drain ends.
     func audioImportCompleted(_ id: MeetingID)
@@ -71,8 +72,8 @@ final class AudioImportQueueModel {
 
     func dismissError() {
         error = nil
-        // A failed stream has ended. Resume the read projection so dismissal
-        // cannot leave an empty queue with no way to discover admitted work.
+        // A failed stream has ended, and a later error may have replaced its message.
+        // Resume it so clearing any error cannot leave the queue without updates.
         observePage()
     }
 
@@ -83,14 +84,29 @@ final class AudioImportQueueModel {
                 rerun = true
                 drain?.cancel()
             } else { kick() }
-        } catch { self.error = AudioImportQueueError.storage.localizedDescription }
+        } catch { reportFailedAction(AudioImportQueueError.storage.localizedDescription) }
     }
 
     func retry(_ id: MeetingID) async {
         do {
             try await client?.retryAudioImport(id)
             kick()
-        } catch { self.error = AudioImportQueueError.storage.localizedDescription }
+        } catch { reportFailedAction(AudioImportQueueError.storage.localizedDescription) }
+    }
+
+    func setExcludedFromSpotlight(_ excluded: Bool, for id: MeetingID) async {
+        let failure = L10n.text("Could not change whether Spotlight sees this meeting. Try again.")
+        do {
+            try await client?.setMeetingExcludedFromSpotlight(excluded, meetingID: id)
+            if error == failure { dismissError() }
+        } catch { reportFailedAction(failure) }
+    }
+
+    /// A drain that recovers clears only its own error, never one the user
+    /// still has to act on.
+    private func reportFailedAction(_ message: String) {
+        errorFromDrain = false
+        error = message
     }
 
     /// Joins native/model cleanup before another owner may start.
@@ -196,7 +212,7 @@ final class AudioImportQueueModel {
         client?.audioImportWorkFinished()
         failedDrains = afterDrainFailure ? failedDrains + 1 : 0
         // A drain that claimed again clears the busy-library error it recovered from.
-        if !afterDrainFailure, errorFromDrain { error = nil; errorFromDrain = false }
+        if !afterDrainFailure, errorFromDrain { dismissError(); errorFromDrain = false }
         if rerun { drain = nil; kick(); return }
         let next: Date?
         if afterDrainFailure {

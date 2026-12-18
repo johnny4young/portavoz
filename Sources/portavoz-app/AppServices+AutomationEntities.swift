@@ -7,8 +7,11 @@ import StorageKit
 struct AppAutomationEntityCatalog: PortavozAppEntityCatalog {
     private let loader: LoadAutomationEntities
 
-    init(store: StorageKit.MeetingStore) {
-        loader = LoadAutomationEntities(catalog: store)
+    init(
+        store: StorageKit.MeetingStore,
+        level: @escaping @Sendable () -> SpotlightIndexingLevel = { SpotlightIndexingPreference.current() }
+    ) {
+        loader = LoadAutomationEntities(catalog: store) { .system(level()) }
     }
 
     func meetings(

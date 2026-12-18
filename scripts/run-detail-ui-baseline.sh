@@ -125,7 +125,7 @@ xcrun xctrace version >"$RUN_ROOT/xctrace-version.txt"
 sw_vers >"$RUN_ROOT/sw-vers.txt"
 
 mkdir -p "$(dirname "$OUTPUT")"
-python3 "$ROOT/scripts/meeting_detail_performance.py" \
+node "$ROOT/scripts/meeting_detail_performance.mjs" \
     --input "$RUN_ROOT" \
     --output "$OUTPUT" \
     --trace-duration "$DURATION" \

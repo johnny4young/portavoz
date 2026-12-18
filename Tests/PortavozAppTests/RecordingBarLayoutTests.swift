@@ -92,8 +92,14 @@ final class RecordingBarLayoutTests: XCTestCase {
             RecordingToolbar(controller: controller, onCompact: {}),
             counter: counter)
 
+        // The kicker's first clock tick can lay the bar out once more on a slow
+        // runner, so the baseline starts after it.
+        await settle(window)
+        let firstTick = controller.startedAt.addingTimeInterval(1)
+        try await Task.sleep(for: .seconds(max(0, firstTick.timeIntervalSinceNow) + 0.25))
         await settle(window)
         let settled = counter.measures
+        var perCaption: [Int] = []
         let meetingID = MeetingID()
         var captions: [TranscriptSegment] = []
         for step in 0..<8 {
@@ -104,10 +110,12 @@ final class RecordingBarLayoutTests: XCTestCase {
                 captions: captions, labels: [:], latestTurn: nil,
                 youSpeaking: step.isMultiple(of: 3), now: Double(step) * 3 + 2))
             await settle(window)
+            perCaption.append(counter.measures)
         }
 
         XCTAssertEqual(controller.liveVoices.stage.voices.count, 2)
-        XCTAssertEqual(counter.measures, settled, "a live voice update re-measured the bar")
+        XCTAssertEqual(
+            counter.measures, settled, "a live voice update re-measured the bar; measures per caption: \(perCaption)")
     }
 
     /// The same meter with the fill placed in the stack is re-measured on this

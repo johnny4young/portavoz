@@ -23,7 +23,7 @@ struct BackupSection: View {
             } label: {
                 Label("Export all meetings (Markdown)…", systemImage: "externaldrive")
             }
-            .disabled(model.isRunning)
+            .disabled(!model.canStartExport)
             .accessibilityIdentifier("settings-export-all-button")
 
             progressView
@@ -50,6 +50,9 @@ struct BackupSection: View {
                 .accessibilityIdentifier("settings-vault-choose-folder")
                 if vaultSync.folderURL != nil {
                     Button(vaultSync.isSyncing ? "Syncing…" : "Sync now") {
+                        guard services.proEntitlement.checkChoice(
+                            of: .developerIntegrations,
+                            host: .settings) else { return }
                         Task { await vaultSync.syncNow() }
                     }
                     .disabled(vaultSync.isSyncing)
@@ -87,12 +90,19 @@ struct BackupSection: View {
             .font(.caption)
             .foregroundStyle(.ink3)
         }
+        .task { await model.retryFailedLaunchRecovery() }
     }
 
     private var vaultSyncEnabledBinding: Binding<Bool> {
         Binding(
             get: { vaultSync.isEnabled },
             set: { newValue in
+                if newValue {
+                    // Ask here so a refusal opens over Settings; the model spends the slot.
+                    guard services.proEntitlement.checkChoice(
+                        of: .developerIntegrations,
+                        host: .settings) else { return }
+                }
                 vaultSync.isEnabled = newValue
             })
     }

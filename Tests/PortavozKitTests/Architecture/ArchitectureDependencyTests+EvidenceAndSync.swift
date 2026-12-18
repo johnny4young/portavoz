@@ -640,9 +640,9 @@ extension ArchitectureDependencyTests {
         let scopeTests = try Self.contents(
             of: "scripts/ui_test_scope.test.mjs")
         let collector = try Self.contents(
-            of: "scripts/collect-field-evidence.py")
+            of: "scripts/collect-field-evidence.mjs")
         let collectorTests = try Self.contents(
-            of: "Tests/Tooling/test_collect_field_evidence.py")
+            of: "scripts/collect_field_evidence.test.mjs")
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
         let quality = try Self.contents(of: "docs/specs/08-quality.md")
 
@@ -654,11 +654,12 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(scopeTests.contains(
             "test_github_summary_is_bounded_without_weakening_selected_evidence"))
 
-        XCTAssertTrue(collector.contains(#"["/usr/bin/sw_vers", flag]"#))
+        XCTAssertTrue(collector.contains("runner('/usr/bin/sw_vers', [flag]"))
         XCTAssertTrue(collector.contains(
-            "def main(argv=None, system_observer=current_macos):"))
+            "systemObserver = currentMacos"))
         XCTAssertTrue(collector.contains(
-            #""macOS": validate_macos_observation(system_observer())"#))
+            "macOS: validateMacosObservation(systemObserver())"))
+        XCTAssertFalse(collector.contains("'--macos'"))
         XCTAssertFalse(collector.contains(#""--macos""#))
         XCTAssertTrue(collectorTests.contains(
             "test_current_macos_uses_only_the_exact_system_binary"))
@@ -672,7 +673,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(quality.contains(
             "accepts no version"))
         XCTAssertTrue(quality.contains(
-            "override. Its in-process Python composition boundary"))
+            "override. Its in-process Node.js composition boundary"))
     }
 
     func testSupportDiagnosticsRemainRedactedLocalEvidence() throws {

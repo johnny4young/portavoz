@@ -154,7 +154,8 @@ protocol MeetingDetailModelClient: AnyObject {
     func canRememberMeetingDetailVoice(named name: String) async -> Bool
     func rememberMeetingDetailVoice(
         meetingID: MeetingID,
-        speakerID: SpeakerID
+        speakerID: SpeakerID,
+        consent: VoiceConsent
     ) async throws -> ManageMeetingVoiceMemoryResult
     func requestMeetingDetailSearchReindex()
     func requestMeetingDetailMemoryGraphReindex()

@@ -202,19 +202,46 @@ enum AskWebDocumentParser {
             .joined(separator: " ")
     }
 
+    private static let namedEntities: [String: Character] = [
+        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'",
+        "nbsp": " ", "mdash": "\u{2014}", "ndash": "\u{2013}",
+        "hellip": "\u{2026}", "lsquo": "\u{2018}", "rsquo": "\u{2019}",
+        "ldquo": "\u{201C}", "rdquo": "\u{201D}"
+    ]
+
+    /// One left-to-right pass: decoded output is never rescanned, so
+    /// `&amp;lt;` always yields `&lt;`. Unknown or invalid entities stay verbatim.
     private static func decodeEntities(_ value: String) -> String {
-        var result = value
-        let named = [
-            "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"",
-            "&#39;": "'", "&nbsp;": " "
-        ]
-        for (entity, replacement) in named {
-            result = result.replacingOccurrences(
-                of: entity,
-                with: replacement,
-                options: .caseInsensitive)
+        guard value.contains("&") else { return value }
+        var result = ""
+        result.reserveCapacity(value.count)
+        var index = value.startIndex
+        while index < value.endIndex {
+            let character = value[index]
+            guard character == "&",
+                  let semicolon = value[index...].prefix(12).firstIndex(of: ";"),
+                  let decoded = decodeEntity(value[value.index(after: index)..<semicolon])
+            else {
+                result.append(character)
+                index = value.index(after: index)
+                continue
+            }
+            result.append(decoded)
+            index = value.index(after: semicolon)
         }
         return result
+    }
+
+    private static func decodeEntity(_ body: Substring) -> Character? {
+        guard body.first == "#" else { return namedEntities[body.lowercased()] }
+        let digits = body.dropFirst()
+        let code: UInt32? = if digits.first == "x" || digits.first == "X" {
+            UInt32(digits.dropFirst(), radix: 16)
+        } else {
+            UInt32(digits, radix: 10)
+        }
+        guard let code, code != 0, let scalar = Unicode.Scalar(code) else { return nil }
+        return Character(scalar)
     }
 
     private static func bound(_ value: String) -> (text: String, isTruncated: Bool) {

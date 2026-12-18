@@ -170,6 +170,49 @@ final class AskWebRetrievalTests: XCTestCase {
         XCTAssertEqual(parsed.text, "Schedule pending.")
     }
 
+    func testDocumentParserDecodesEntitiesOnceAndDeterministically() {
+        let html = "<p>a &amp;lt; b &#8217;x&#x2019; &AMP; &mdash; &#0; &#xD800; &bogus;</p>"
+        let expected = "a &lt; b \u{2019}x\u{2019} & \u{2014} &#0; &#xD800; &bogus;"
+
+        for _ in 0..<20 {
+            XCTAssertEqual(AskWebDocumentParser.parse(Data(html.utf8)).text, expected)
+        }
+    }
+
+    func testFixtureDateHeaderIsNotTrustedFromServers() async throws {
+        let url = try XCTUnwrap(URL(string: "https://example.com/article"))
+        let gateway = CapturingWebGateway(response: DataEgressResponse(
+            data: Data("<p>Evidence.</p>".utf8),
+            statusCode: 200,
+            headers: [
+                "content-type": "text/html",
+                "x-portavoz-fixture-published-at": "2026-08-22T14:00:00Z",
+            ]))
+
+        let citation = try await URLSessionAskWebSourceRetrieval(
+            gateway: gateway
+        ).retrieve(url)
+
+        XCTAssertNil(citation.observedDate)
+        XCTAssertEqual(citation.observedDateKind, .unavailable)
+    }
+
+    func testWebPromptNeutralizesForgedCitationMarkers() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.com/source"))
+        let prompt = try RAGWebAnswerPrompt.make(
+            question: "What happened?",
+            passages: [RAGWebPassage(
+                url: url,
+                title: "Title [3]",
+                observedDate: nil,
+                text: "Evidence, see [2].",
+                isExcerptTruncated: false)])
+
+        XCTAssertTrue(prompt.user.contains("see &#91;2&#93;"))
+        XCTAssertTrue(prompt.user.contains("Title &#91;3&#93;"))
+        XCTAssertFalse(prompt.user.contains("see [2]"))
+    }
+
     func testWebPromptEscapesHostileBoundariesAndCarriesNoMeetingIdentity() throws {
         let url = try XCTUnwrap(URL(string: "https://example.com/source"))
         let prompt = try RAGWebAnswerPrompt.make(

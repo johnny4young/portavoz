@@ -13,10 +13,12 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+
+import { isEntryPoint } from './entry_point.mjs';
 
 import {
   ALL_FEATURES,
@@ -318,15 +320,7 @@ function readUtf8(path) {
   return STRICT_UTF8.decode(readFileSync(path));
 }
 
-/** True when `argv1` names `file`, through any symlink in either path. */
-export function isEntryPoint(argv1, file) {
-  if (!argv1) return false;
-  try {
-    return realpathSync(resolve(argv1)) === realpathSync(file);
-  } catch {
-    return false;
-  }
-}
+export { isEntryPoint };
 
 // Python's format rounds an exact tie to the even digit; toFixed rounds it up.
 export function pythonFixed(value, digits) {
@@ -518,7 +512,8 @@ function hasAnyToken(text, tokens) {
 
 export function appFeatures(filename) {
   const lowered = filename.toLowerCase();
-  if (lowered.includes('commandlinetool') || lowered === 'byoksettingssection.swift') {
+  if (lowered.includes('commandlinetool') || lowered === 'byoksettingssection.swift' ||
+    lowered === 'mcplivewindowmodel.swift') {
     return new Set(['settings-integrations']);
   }
   if (lowered.includes('liveassistvalidation')) return new Set(['live-assist']);
@@ -609,6 +604,9 @@ export function appFeatures(filename) {
   ]).has(lowered)) {
     return new Set(['settings-transfer']);
   }
+  if (hasAnyToken(lowered, ['settingspro', 'propaywall', 'proentitlement'])) {
+    return new Set(['settings-pro']);
+  }
   if (lowered === 'appservices.swift' || lowered === 'portavozapp.swift') {
     return new Set(['background-work', 'launch-recovery', 'main-shell', 'menu-bar-brief', 'dictation']);
   }
@@ -642,7 +640,12 @@ export function appFeatures(filename) {
   if (lowered.includes('recordingtoolbar')) {
     return new Set(['automation-entry', 'recording-interview', 'recording-recovery', 'recording-stage']);
   }
-  if (hasAnyToken(lowered, ['recordingstage', 'recordinglivevoices', 'livevoicesuitestfixture'])) {
+  if (hasAnyToken(lowered, [
+    'recordingstage',
+    'recordinglivevoices',
+    'livevoicesuitestfixture',
+    'recordingcontroller+livetimeline',
+  ])) {
     return new Set(['automation-entry', 'recording-recovery', 'recording-stage']);
   }
   if (lowered.includes('companionsettingssection')) return new Set(['live-assist']);

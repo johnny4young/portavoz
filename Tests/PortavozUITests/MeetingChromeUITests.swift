@@ -56,6 +56,37 @@ final class MeetingChromeUITests: PortavozUITestCase {
         XCTAssertLessThan(crumb.frame.maxX, actions.frame.minX, "the breadcrumb never runs under the actions")
         attachScreenshot(of: app, named: "pr-meeting-chrome-dark")
 
+        let more = app.control(withIdentifier: "detail-more-menu")
+        more.click()
+        let exclusion = app.menuItems["detail-toggle-spotlight-exclusion"]
+        XCTAssertTrue(exclusion.waitForExistenceFast(timeout: 5))
+        XCTAssertEqual(exclusion.title, "Exclude from Spotlight")
+        exclusion.click()
+        // The menu keeps its label until the saved change reaches the page.
+        let included = waitForUITestCondition(timeout: 10) {
+            more.click()
+            if exclusion.waitForExistenceFast(timeout: 2), exclusion.title == "Include in Spotlight" { return true }
+            typeKey(.escape, modifierFlags: [], in: app)
+            return false
+        }
+        XCTAssertTrue(included, "an excluded meeting offers to come back")
+        typeKey(.escape, modifierFlags: [], in: app)
+        let activity = app.openMeetingActivity()
+        let disclosure = activity.descendants(matching: .any)["detail-privacy-receipt-spotlight"]
+        XCTAssertTrue(disclosure.waitForValue("Spotlight and Siri do not see this meeting.", timeout: 5))
+        attachScreenshot(of: app, named: "pr-receipt-spotlight")
+        typeKey(.escape, modifierFlags: [], in: app)
+        XCTAssertTrue(activity.waitForDisappearance(timeout: 5))
+        more.click()
+        let rename = app.menuItems["detail-rename"]
+        XCTAssertTrue(rename.waitForExistenceFast(timeout: 5))
+        rename.click()
+        let renameField = app.control(withIdentifier: "rename-meeting-field")
+        XCTAssertTrue(renameField.waitForExistenceFast(timeout: 5), "Rename opens its sheet")
+        XCTAssertTrue(app.control(withIdentifier: "rename-meeting-save").exists)
+        app.control(withIdentifier: "rename-meeting-cancel").click()
+        XCTAssertTrue(renameField.waitForDisappearance(timeout: 5), "Cancel leaves the title as it was")
+
         let origin = app.buttons["detail-breadcrumb-origin"]
         XCTAssertTrue(origin.waitForStableFrame(timeout: 5))
         origin.click()

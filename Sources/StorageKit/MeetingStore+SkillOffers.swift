@@ -53,22 +53,41 @@ extension MeetingStore {
         idempotencyKeyPrefix prefix: String
     ) async throws -> [SkillExecutionRecord] {
         guard !prefix.isEmpty else { return [] }
-        let escaped = prefix
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "%", with: "\\%")
-            .replacingOccurrences(of: "_", with: "\\_")
         return try await database.read { database in
-            try Row.fetchAll(
-                database,
-                sql: """
-                    SELECT proposalID, skillID, skillVersion, idempotencyKey,
-                           state, failureCategory, attempt, updatedAt
-                    FROM skillExecutionState
-                    WHERE idempotencyKey LIKE ? ESCAPE '\\'
-                    ORDER BY updatedAt DESC, proposalID
-                    """,
-                arguments: ["\(escaped)%"]
-            ).map(Self.skillExecutionRecord(from:))
+            try Self.skillExecutionsRequest(idempotencyKeyPrefix: prefix)
+                .fetchAll(database)
+                .map(Self.skillExecutionRecord(from:))
         }
+    }
+
+    /// A byte-ordered range on the unique key index: case-sensitive like the
+    /// exact-key lookup, and `%`/`_` are ordinary characters.
+    static func skillExecutionsRequest(idempotencyKeyPrefix prefix: String) -> SQLRequest<Row> {
+        let upperBound = prefixUpperBound(prefix)
+        return SQLRequest(
+            sql: """
+                SELECT proposalID, skillID, skillVersion, idempotencyKey,
+                       state, failureCategory, attempt, updatedAt
+                FROM skillExecutionState
+                WHERE idempotencyKey >= ?\(upperBound == nil ? "" : " AND idempotencyKey < ?")
+                ORDER BY updatedAt DESC, proposalID
+                """,
+            arguments: StatementArguments([prefix] + (upperBound.map { [$0] } ?? [])))
+    }
+
+    /// The smallest string above every string that starts with `prefix`, or
+    /// nil when none exists. UTF-8 byte order follows scalar order, so bumping
+    /// the last scalar that can grow is exact.
+    static func prefixUpperBound(_ prefix: String) -> String? {
+        var scalars = Array(prefix.unicodeScalars)
+        while let last = scalars.popLast() {
+            var next = last.value + 1
+            if (0xD800...0xDFFF).contains(next) { next = 0xE000 }
+            if let bumped = Unicode.Scalar(next) {
+                scalars.append(bumped)
+                return String(String.UnicodeScalarView(scalars))
+            }
+        }
+        return nil
     }
 }

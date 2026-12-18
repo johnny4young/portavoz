@@ -6,6 +6,7 @@ import XCTest
 import Testing
 
 @testable import portavoz_app
+@testable import PortavozTestSupport
 
 extension MeetingDetailModelTests {
     func testTranscriptPresentationPreservesBothApplicationReadingsAndLineage() async throws {
@@ -140,6 +141,37 @@ extension MeetingDetailModelTests {
 
 @MainActor
 final class MeetingDetailModelTests: XCTestCase {
+    func testFirstContentTraceBeginsOnObserveAndClosesWhenContentNeverAppears() async {
+        let fixture = MeetingDetailModelFixture()
+        let recorder = ResourceWorkloadEventRecorder()
+        let telemetry = ResourceWorkloadTelemetry(receiver: recorder.receive)
+        // SwiftUI may build and drop models it never shows; those must not open spans.
+        _ = MeetingDetailModel(
+            meetingID: fixture.meeting.id,
+            client: MeetingDetailModelClientFake(updates: []),
+            workloadTelemetry: telemetry)
+        let model = MeetingDetailModel(
+            meetingID: fixture.meeting.id,
+            client: MeetingDetailModelClientFake(updates: []),
+            workloadTelemetry: telemetry)
+        XCTAssertTrue(recorder.events.isEmpty)
+
+        await model.observe()
+        await model.observe()
+        model.abandonFirstContent()
+
+        let started = recorder.events.compactMap { event -> ResourceWorkloadSpan? in
+            guard case .started(let span) = event else { return nil }
+            return span
+        }
+        let finished = recorder.events.compactMap { event -> ResourceWorkloadOutcome? in
+            guard case .finished(let span, let outcome) = event, started.contains(span) else { return nil }
+            return outcome
+        }
+        XCTAssertEqual(started.count, 1)
+        XCTAssertEqual(finished, [.cancelled])
+    }
+
     func testObservationPublishesOneCompleteReviewProjection() async throws {
         let fixture = MeetingDetailModelFixture()
         let client = MeetingDetailModelClientFake(updates: fixture.updates)
@@ -693,7 +725,7 @@ final class MeetingDetailModelTests: XCTestCase {
         await model.send(.loadVoiceSuggestions)
         await model.send(.loadVoiceSuggestions)
         let offer = await model.send(.checkVoiceMemoryOffer(name: "Ana"))
-        let remembered = await model.send(.rememberVoice(fixture.speaker.id))
+        let remembered = await model.send(.rememberVoice(fixture.speaker.id, consent: sampleVoiceConsent))
         _ = await model.send(.acceptVoiceSuggestion(fixture.speaker, name: "Ana"))
 
         guard case .documentPrepared(let prepared) = document else {
@@ -728,7 +760,7 @@ final class MeetingDetailModelTests: XCTestCase {
             .loadNameSuggestions(fixture.meeting.id),
             .loadVoiceSuggestions(fixture.meeting.id),
             .checkVoiceMemoryOffer("Ana"),
-            .rememberVoice(fixture.meeting.id, fixture.speaker.id),
+            .rememberVoice(fixture.meeting.id, fixture.speaker.id, sampleVoiceConsent),
             .renameSpeaker("Ana"),
         ])
     }
@@ -907,7 +939,7 @@ final class MeetingDetailModelTests: XCTestCase {
         let names = await model.send(.loadNameSuggestions)
         await model.send(.loadVoiceSuggestions)
         let offer = await model.send(.checkVoiceMemoryOffer(name: "Ana"))
-        let remembered = await model.send(.rememberVoice(fixture.speaker.id))
+        let remembered = await model.send(.rememberVoice(fixture.speaker.id, consent: sampleVoiceConsent))
 
         guard case .operationFailed(let documentError) = document else {
             return XCTFail("document failure must remain visible")
@@ -1777,9 +1809,10 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
 
     func rememberMeetingDetailVoice(
         meetingID: MeetingID,
-        speakerID: SpeakerID
+        speakerID: SpeakerID,
+        consent: VoiceConsent
     ) throws -> ManageMeetingVoiceMemoryResult {
-        calls.append(.rememberVoice(meetingID, speakerID))
+        calls.append(.rememberVoice(meetingID, speakerID, consent))
         try fail(.rememberVoice)
         return rememberVoiceResult
     }
@@ -2243,7 +2276,7 @@ enum MeetingDetailModelCall: Equatable {
     case trimAudio(String, revision: Int)
     case exportAudioClip(String, ClosedRange<TimeInterval>, URL)
     case checkVoiceMemoryOffer(String)
-    case rememberVoice(MeetingID, SpeakerID)
+    case rememberVoice(MeetingID, SpeakerID, VoiceConsent)
     case retractDecisionTopic(DecisionTopicLinkID)
     case loadSkillOffers(MeetingID, Bool)
     case performSkill(String, UUID, Date, MeetingSkillPreview, String?)
@@ -2251,3 +2284,7 @@ enum MeetingDetailModelCall: Equatable {
     case performGitHubIssue(GitHubIssueDraft, UUID, Date)
     case dismissSkillOffer(String)
 }
+
+private let sampleVoiceConsent = VoiceConsent(
+    confirmedAt: Date(timeIntervalSince1970: 1_780_000_000),
+    expiresAt: Date(timeIntervalSince1970: 1_790_000_000))

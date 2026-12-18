@@ -148,9 +148,39 @@ final class ActiveCallNudgeTests: XCTestCase {
                 isRunningInput: true, isRunningOutput: true)
         ]
         let inCall = MeetingAppDetector.tapSelection(running: apps, audioProcesses: calls)
-        XCTAssertEqual(inCall.processIDs, [10, 20, 21, 40, 41, 50])
+        XCTAssertEqual(inCall.processIDs, [10, 20, 21, 22, 40, 41, 50])
         XCTAssertEqual(inCall.appNames, ["zoom.us", "WhatsApp", "Google Chrome", "Telegram"])
-        XCTAssertTrue(quiet.excludedProcessIDs.isEmpty, "a per-app tap already leaves chat apps out")
+        XCTAssertEqual(quiet.excludedProcessIDs, [20, 21, 30, 31, 50])
+        XCTAssertEqual(
+            inCall.excludedProcessIDs, [30, 31],
+            "switching to global capture must keep a chat app that is in a call")
+    }
+
+    func testTapSelectionIncludesIdleHelpers() {
+        let apps = [
+            MeetingAppDetector.App(pid: 10, name: "zoom.us", bundleID: "us.zoom.xos"),
+            MeetingAppDetector.App(pid: 60, name: "Safari", bundleID: "com.apple.Safari")
+        ]
+        let idle = [
+            ActiveAudioProcess(
+                pid: 11, bundleID: "us.zoom.xos.helper",
+                isRunningInput: false, isRunningOutput: false),
+            ActiveAudioProcess(
+                pid: 61, bundleID: "com.apple.Safari",
+                isRunningInput: false, isRunningOutput: false)
+        ]
+
+        let selection = MeetingAppDetector.tapSelection(running: apps, audioProcesses: idle)
+        XCTAssertEqual(selection.processIDs, [10, 11, 60, 61])
+        XCTAssertEqual(selection.tappedBundleIDs, ["us.zoom.xos", "com.apple.Safari"])
+    }
+
+    func testGlobalCaptureAlwaysLeavesPortavozOut() {
+        let selection = MeetingAppDetector.TapSelection(
+            processIDs: [10], appNames: ["zoom.us"], excludedProcessIDs: [20], tappedBundleIDs: [])
+        XCTAssertEqual(
+            MeetingAppDetector.globalExclusions(for: selection),
+            [20, ProcessInfo.processInfo.processIdentifier])
     }
 
     func testGlobalFallbackStillExcludesChatAppsThatAreNotInACall() {
@@ -373,6 +403,22 @@ final class ActiveCallNudgeControllerTests: XCTestCase {
         XCTAssertNil(controller.poll(enabled: true, isRecording: false, canOffer: true, at: at(60)))
         XCTAssertNotNil(controller.poll(enabled: true, isRecording: false, canOffer: true, at: at(64)))
     }
+    func testCancelledAutoDismissOfAHiddenBannerDoesNotSilenceTheCall() async {
+        let controller = ActiveCallNudgeController(
+            signalSource: { [zoom] in [zoom] },
+            autoDismissDelay: { try await Task.sleep(for: .seconds(3600)) })
+        confirmedNudge(controller)
+        // The banner is hidden (calendar banner up, or Record cannot start):
+        // its panel is gone and the timer is cancelled.
+        let timer = controller.armAutoDismiss(for: NSObject())
+        timer.cancel()
+        await timer.value
+
+        XCTAssertNotNil(
+            controller.poll(enabled: true, isRecording: false, canOffer: true, at: at(7)),
+            "hiding the banner must not dismiss the call")
+    }
+
     func testNudgeStaysHiddenWhileRecordCannotStartAndReturnsAfterward() async {
         let controller = ActiveCallNudgeController(signalSource: { [zoom] in [zoom] })
         XCTAssertNil(controller.poll(enabled: true, isRecording: false, canOffer: false, at: at(0)))

@@ -27,6 +27,18 @@ class MakeReleaseTests(unittest.TestCase):
             self.assertIn("generate_appcast", result.stderr)
             self.assertFalse((repository / "build-called").exists())
 
+    def test_missing_polar_pin_fails_before_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            for pin in ("ORGANIZATION_ID", "BENEFIT_ID", "CHECKOUT_URL"):
+                name = f"PORTAVOZ_POLAR_{pin}"
+                with self.subTest(name):
+                    result = self.run_release(repository, self.make_signer(repository), {name: ""})
+
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(name, result.stderr)
+                    self.assertFalse((repository / "build-called").exists())
+
     def test_successful_signer_without_appcast_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             repository = self.make_repository(Path(directory))
@@ -216,12 +228,17 @@ class MakeReleaseTests(unittest.TestCase):
             encoding="utf-8",
         )
         shutil.copy2(SCRIPT, scripts / SCRIPT.name)
-        shutil.copy2(REPOSITORY / "scripts" / "release_notes.py", scripts / "release_notes.py")
+        shutil.copy2(REPOSITORY / "scripts" / "release_notes.mjs", scripts / "release_notes.mjs")
+        shutil.copy2(REPOSITORY / "scripts" / "entry_point.mjs", scripts / "entry_point.mjs")
         shutil.copy2(REPOSITORY / "scripts" / "render-cask.sh", scripts / "render-cask.sh")
         shutil.copy2(
-            REPOSITORY / "scripts" / "verify_release_appcast.py",
-            scripts / "verify_release_appcast.py",
+            REPOSITORY / "scripts" / "verify_release_appcast.mjs",
+            scripts / "verify_release_appcast.mjs",
         )
+        node_binary = shutil.which("node")
+        if node_binary is None:
+            raise AssertionError("node is required on PATH to run release tests")
+        os.symlink(node_binary, tools / "node")
         self.write_executable(
             tools / "git",
             f"""#!/bin/bash
@@ -328,6 +345,7 @@ XML
         self,
         repository: Path,
         signer: Path,
+        extra_env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         environment = os.environ.copy()
         environment.update(
@@ -342,8 +360,12 @@ XML
                 ),
                 "PORTAVOZ_RELEASE_COMMIT": self.commit,
                 "PORTAVOZ_SIGN_IDENTITY": "test-developer-id",
+                "PORTAVOZ_POLAR_ORGANIZATION_ID": "11111111-2222-4333-8444-555555555555",
+                "PORTAVOZ_POLAR_BENEFIT_ID": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+                "PORTAVOZ_POLAR_CHECKOUT_URL": "https://buy.polar.sh/polar_cl_test",
             }
         )
+        environment.update(extra_env or {})
         return subprocess.run(
             [str(repository / "scripts" / "make-release.sh"), self.version],
             cwd=repository,

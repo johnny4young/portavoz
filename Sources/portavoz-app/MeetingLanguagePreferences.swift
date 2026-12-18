@@ -3,7 +3,7 @@ import PortavozCore
 
 /// UserDefaults is an app adapter; policy semantics stay in PortavozCore.
 /// A summary's explicit per-meeting override is persisted by its immutable
-/// snapshot, while schema v6 will add durable meetingPreference rows.
+/// snapshot; the schema's meetingPreference table is not read by app flows yet.
 @MainActor
 enum MeetingLanguagePreferences {
     static let transcriptKey = "transcriptionLanguage"

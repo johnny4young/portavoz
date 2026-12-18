@@ -2,8 +2,8 @@ import ApplicationKit
 import Foundation
 
 /// `portavoz-cli summarize --file <wav> [--out-language es] [--glossary a,b,c]
-///                         [--language en] [--recipe general] [--models-dir <dir>]
-///                         [--byok <endpoint> --byok-model <model>]`
+///                         [--language en] [--models-dir <dir>]
+///                         [--byok <endpoint> --byok-model <model>] [--save] [--db <path>]`
 ///
 /// The whole M4 pipeline: transcribe → diarize → attribute → structured
 /// summary. Default provider is Apple Foundation Models (on-device, D8);
@@ -14,92 +14,102 @@ enum SummarizeCommand {
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     static func run(
         _ arguments: [String],
-        platform: CLIPlatformDependencies
-    ) async {
+        platform: CLIPlatformDependencies,
+        savedBYOKModel: @escaping @Sendable () -> String? = { CLISummaryProviderConfiguration.savedBYOKModel() }
+    ) async -> Int32 {
         var file: String?
         var outLanguage = "en"
         var glossary: [String] = []
         var language: String?
         var modelsDir: String?
         var byokEndpoint: String?
-        var byokModel = "gpt-4o-mini"
+        var byokModel: String?
         var save = false
         var dbPath: String?
 
-        var index = 0
-        while index < arguments.count {
-            switch arguments[index] {
-            case "--file":
-                index += 1
-                if index < arguments.count { file = arguments[index] }
-            case "--out-language":
-                index += 1
-                if index < arguments.count { outLanguage = arguments[index] }
-            case "--glossary":
-                index += 1
-                if index < arguments.count {
-                    glossary = arguments[index].split(separator: ",").map {
+        do {
+            var index = 0
+            while index < arguments.count {
+                switch arguments[index] {
+                case "--file":
+                    file = try CLIOptionValue.required(arguments, index: &index, option: "--file")
+                case "--out-language":
+                    outLanguage = try CLIOptionValue.required(
+                        arguments, index: &index, option: "--out-language")
+                case "--glossary":
+                    let raw = try CLIOptionValue.required(arguments, index: &index, option: "--glossary")
+                    glossary = raw.split(separator: ",").map {
                         $0.trimmingCharacters(in: .whitespaces)
                     }
+                case "--language":
+                    language = try CLIOptionValue.required(arguments, index: &index, option: "--language")
+                case "--models-dir":
+                    modelsDir = try CLIOptionValue.required(
+                        arguments, index: &index, option: "--models-dir")
+                case "--byok":
+                    byokEndpoint = try CLIOptionValue.required(arguments, index: &index, option: "--byok")
+                case "--byok-model":
+                    byokModel = try CLIOptionValue.required(
+                        arguments, index: &index, option: "--byok-model")
+                case "--save":
+                    save = true
+                case "--db":
+                    dbPath = try CLIOptionValue.required(arguments, index: &index, option: "--db")
+                default:
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
-            case "--language":
                 index += 1
-                if index < arguments.count { language = arguments[index] }
-            case "--models-dir":
-                index += 1
-                if index < arguments.count { modelsDir = arguments[index] }
-            case "--byok":
-                index += 1
-                if index < arguments.count { byokEndpoint = arguments[index] }
-            case "--byok-model":
-                index += 1
-                if index < arguments.count { byokModel = arguments[index] }
-            case "--save":
-                save = true
-            case "--db":
-                index += 1
-                if index < arguments.count { dbPath = arguments[index] }
-            default:
-                print("Unknown option: \(arguments[index])")
-                return
             }
-            index += 1
+        } catch {
+            return CLIDiagnostics.usage(error.message)
         }
 
         guard let file else {
-            print(
+            return CLIDiagnostics.usage(
                 // One-line usage text.
                 // swiftlint:disable:next line_length
                 "Usage: portavoz-cli summarize --file <wav> [--out-language es] [--glossary a,b,c] [--byok <endpoint> --byok-model <model>]"
             )
-            return
         }
         let url = URL(fileURLWithPath: file)
+
+        // Resolve the provider and validate inputs before opening or creating any database.
+        let provider: CLISummaryProviderConfiguration
+        if let byokEndpoint {
+            guard let endpoint = CLISummaryProviderConfiguration.byokEndpoint(from: byokEndpoint) else {
+                return CLIDiagnostics.usage("error: --byok needs an https:// endpoint (http:// only for loopback)")
+            }
+            let effectiveModel: String?
+            if let explicitModel = byokModel {
+                let trimmed = explicitModel.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else {
+                    return CLIDiagnostics.usage("error: --byok-model requires a non-empty model identifier")
+                }
+                effectiveModel = trimmed
+            } else {
+                effectiveModel = savedBYOKModel()?.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            guard let model = effectiveModel, !model.isEmpty else {
+                return CLIDiagnostics.usage(
+                    "error: --byok requires --byok-model <model> (or a model saved in Portavoz Settings)")
+            }
+            guard let key = ProcessInfo.processInfo.environment["PORTAVOZ_BYOK_API_KEY"] else {
+                return CLIDiagnostics.failure("error: --byok requires the PORTAVOZ_BYOK_API_KEY environment variable")
+            }
+            print("⚠️ BYOK: the transcript WILL be sent to \(endpoint.host ?? byokEndpoint) (model \(model)).")
+            provider = .byok(endpoint: endpoint, model: model, apiKey: key)
+        } else {
+            provider = .onDevice
+        }
+        if let status = CLIDiagnostics.rejectedAudio(atPath: url.path) { return status }
+
         let application: CLIComposition?
         do {
             application = save
                 ? try CLIComposition.open(dbPath: dbPath, platform: platform)
                 : nil
         } catch {
-            print("error: \(error.localizedDescription)")
-            return
-        }
-
-        // Resolve the provider before doing any heavy work.
-        let provider: CLISummaryProviderConfiguration
-        if let byokEndpoint {
-            guard let endpoint = CLISummaryProviderConfiguration.byokEndpoint(from: byokEndpoint) else {
-                print("error: --byok needs an https:// endpoint (http:// only for loopback)")
-                return
-            }
-            guard let key = ProcessInfo.processInfo.environment["PORTAVOZ_BYOK_API_KEY"] else {
-                print("error: --byok requires the PORTAVOZ_BYOK_API_KEY environment variable")
-                return
-            }
-            print("⚠️ BYOK: the transcript WILL be sent to \(endpoint.host ?? byokEndpoint) (model \(byokModel)).")
-            provider = .byok(endpoint: endpoint, model: byokModel, apiKey: key)
-        } else {
-            provider = .onDevice
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
 
         do {
@@ -141,13 +151,16 @@ enum SummarizeCommand {
                 print("saved meeting \(result.meetingID.rawValue.uuidString) (summary v\(version))")
                 print("browse it with: portavoz-cli meetings show \(result.meetingID.rawValue.uuidString)")
             }
+            return CLIExitStatus.success
         } catch let error as CLISummaryProviderConfigurationError {
-            print("error: \(error.localizedDescription)")
+            CLIDiagnostics.write("error: \(error.localizedDescription)")
             if case .unavailable = error {
-                print("tip: use --byok <endpoint> --byok-model <model> as an explicit cloud fallback")
+                CLIDiagnostics.write("tip: use --byok <endpoint> --byok-model <model> as an explicit cloud fallback")
+                return CLIExitStatus.unavailable
             }
+            return CLIExitStatus.failure
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.analyzeAudioFailure(error)
         }
     }
 

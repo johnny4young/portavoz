@@ -213,8 +213,16 @@ public struct ProcessMeetingMemoryGraphMaintenance: Sendable {
                         owner: owner,
                         leaseDuration: leaseDuration,
                         at: now())
-                } catch {
+                } catch is CancellationError {
                     return
+                } catch StorageError.derivedMaintenanceJobLeaseLost,
+                    StorageError.derivedMaintenanceJobNotFound {
+                    return
+                } catch {
+                    // A transient store failure (a busy database) must not end
+                    // the heartbeat; the lease would expire mid-rebuild and a
+                    // second claim would redo the work.
+                    continue
                 }
             }
         }

@@ -784,6 +784,31 @@ final class MeetingMemoryGraphProjectionTests: XCTestCase {
         XCTAssertGreaterThan(pending, 0)
     }
 
+    func testTransientHeartbeatFailureKeepsTheGraphLeaseAlive() async throws {
+        let fixture = try await seededGraphFixture()
+        let thirdBeat = expectation(description: "heartbeat survives a transient failure")
+        let release = AsyncStream<Void>.makeStream()
+        let store = FlakyHeartbeatGraphStore(
+            base: fixture.store,
+            onBeat: { if $0 == 3 { thirdBeat.fulfill() } },
+            completion: release.stream)
+        let workflow = ProcessMeetingMemoryGraphMaintenance(
+            store: store,
+            projector: ProjectMeetingMemoryGraph(store: fixture.store),
+            heartbeatInterval: .milliseconds(10))
+        let run = Task { try await workflow.execute(owner: "graph-flaky-owner") }
+
+        await fulfillment(of: [thirdBeat], timeout: 5)
+        release.continuation.finish()
+        _ = try await run.value
+        let jobs = try await fixture.store.derivedMaintenanceJobs(kind: .meetingMemoryGraph)
+
+        XCTAssertEqual(jobs.map(\.state), [.succeeded])
+        XCTAssertEqual(jobs.map(\.attempt), [1])
+        let beats = await store.beatCount
+        XCTAssertGreaterThan(beats, 1)
+    }
+
     func testSemanticAndGraphMaintenanceOwnIndependentLeases() async throws {
         let fixture = try await seededGraphFixture()
         let fingerprint = MeetingMemoryGraphProjectionProfile.fingerprint
@@ -1070,3 +1095,95 @@ final class MeetingMemoryGraphProjectionTests: XCTestCase {
         }
     }
 }
+
+/// Forwards to the real store, but its first heartbeat fails like a busy
+/// database and completion waits until the test has seen later beats.
+private actor FlakyHeartbeatGraphStore: MeetingMemoryGraphMaintenanceStore {
+    private let base: MeetingStore
+    private let onBeat: @Sendable (Int) -> Void
+    private let completion: AsyncStream<Void>
+    private(set) var beatCount = 0
+
+    init(
+        base: MeetingStore,
+        onBeat: @escaping @Sendable (Int) -> Void,
+        completion: AsyncStream<Void>
+    ) {
+        self.base = base
+        self.onBeat = onBeat
+        self.completion = completion
+    }
+
+    func heartbeatMeetingMemoryGraphMaintenance(
+        _ id: DerivedMaintenanceJobID,
+        owner: String,
+        leaseDuration: TimeInterval,
+        at timestamp: Date
+    ) async throws {
+        beatCount += 1
+        onBeat(beatCount)
+        if beatCount == 1 { throw TransientStoreFailure() }
+        try await base.heartbeatMeetingMemoryGraphMaintenance(
+            id, owner: owner, leaseDuration: leaseDuration, at: timestamp)
+    }
+
+    func completeMeetingMemoryGraphMaintenance(
+        _ id: DerivedMaintenanceJobID,
+        owner: String,
+        at timestamp: Date
+    ) async throws -> DerivedMaintenanceJob {
+        for await _ in completion {}
+        return try await base.completeMeetingMemoryGraphMaintenance(
+            id, owner: owner, at: timestamp)
+    }
+
+    func meetingMemoryGraphRequiresMaintenance(targetFingerprint: String) async throws -> Bool {
+        try await base.meetingMemoryGraphRequiresMaintenance(targetFingerprint: targetFingerprint)
+    }
+
+    func admitMeetingMemoryGraphMaintenance(
+        targetFingerprint: String, maxAttempts: Int, at timestamp: Date
+    ) async throws -> DerivedMaintenanceJob {
+        try await base.admitMeetingMemoryGraphMaintenance(
+            targetFingerprint: targetFingerprint, maxAttempts: maxAttempts, at: timestamp)
+    }
+
+    func claimMeetingMemoryGraphMaintenance(
+        targetFingerprint: String, owner: String, leaseDuration: TimeInterval, at timestamp: Date
+    ) async throws -> DerivedMaintenanceJob? {
+        try await base.claimMeetingMemoryGraphMaintenance(
+            targetFingerprint: targetFingerprint, owner: owner,
+            leaseDuration: leaseDuration, at: timestamp)
+    }
+
+    func suspendMeetingMemoryGraphMaintenance(
+        _ id: DerivedMaintenanceJobID, owner: String, at timestamp: Date
+    ) async throws -> DerivedMaintenanceJob {
+        try await base.suspendMeetingMemoryGraphMaintenance(id, owner: owner, at: timestamp)
+    }
+
+    func failMeetingMemoryGraphMaintenance(
+        _ id: DerivedMaintenanceJobID, owner: String, errorCode: String,
+        retryAt: Date, at timestamp: Date
+    ) async throws -> DerivedMaintenanceJob {
+        try await base.failMeetingMemoryGraphMaintenance(
+            id, owner: owner, errorCode: errorCode, retryAt: retryAt, at: timestamp)
+    }
+
+    func recoverExpiredMeetingMemoryGraphMaintenance(at timestamp: Date) async throws -> Int {
+        try await base.recoverExpiredMeetingMemoryGraphMaintenance(at: timestamp)
+    }
+
+    func nextScheduledMeetingMemoryGraphMaintenanceDate(after timestamp: Date) async throws -> Date? {
+        try await base.nextScheduledMeetingMemoryGraphMaintenanceDate(after: timestamp)
+    }
+
+    func hasDueMeetingMemoryGraphMaintenance(
+        targetFingerprint: String, at timestamp: Date
+    ) async throws -> Bool {
+        try await base.hasDueMeetingMemoryGraphMaintenance(
+            targetFingerprint: targetFingerprint, at: timestamp)
+    }
+}
+
+private struct TransientStoreFailure: Error {}

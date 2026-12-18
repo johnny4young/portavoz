@@ -61,7 +61,7 @@ final class ManageLocalVoiceAndModelsUseCaseTests: XCTestCase {
                 fileURL: URL(fileURLWithPath: "/missing.wav")))
             XCTFail("expected missing input")
         } catch let error as AnalyzeAudioFileError {
-            XCTAssertEqual(error, .inputFileNotFound("/missing.wav"))
+            XCTAssertEqual(error, .inputFileUnreadable("/missing.wav"))
         } catch {
             XCTFail("unexpected error: \(error)")
         }
@@ -222,6 +222,27 @@ final class ManageLocalVoiceAndModelsUseCaseTests: XCTestCase {
             XCTFail("unexpected error: \(error)")
         }
 
+        let stored = await identity.stored
+        XCTAssertNil(stored)
+    }
+
+    func testCancelledSampleEnrollmentDoesNotPersistIdentity() async {
+        let identity = VoiceIdentityStoreFake()
+        let useCase = ManageLocalVoiceIdentity(
+            sampleCapture: VoiceSampleCaptureFake(sample: LocalVoiceSample(
+                samples: [0.1, 0.1, 0.1, 0.1],
+                sampleRate: 1)),
+            identities: identity,
+            sampleExtractor: VoiceSampleExtractorFake())
+
+        let enrollment = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await useCase.execute(.enrollSample(LocalVoiceSample(
+                samples: [0.25, 0.25, 0.25, 0.25],
+                sampleRate: 1)))
+        }
+        let result = await enrollment.result
+        XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is CancellationError) }
         let stored = await identity.stored
         XCTAssertNil(stored)
     }

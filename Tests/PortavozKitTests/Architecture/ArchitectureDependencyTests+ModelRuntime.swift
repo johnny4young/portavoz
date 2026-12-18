@@ -673,8 +673,9 @@ extension ArchitectureDependencyTests {
         // Nothing else retires a consumer's claims after a re-pin.
         XCTAssertTrue(try Self.contents(of: "Sources/portavoz-app/AppLaunchModel.swift")
             .contains("modelStore.collectUnused(keeping: ModelCatalog.all)"))
-        XCTAssertTrue(try Self.contents(of: "Sources/portavoz-cli/CLI.swift")
-            .contains("await CLISupport.collectUnusedModels(arguments: arguments)"))
+        let cli = try Self.contents(of: "Sources/portavoz-cli/CLI.swift")
+        XCTAssertTrue(cli.contains("if CLISupport.usesModels(command: command, arguments: arguments) {"))
+        XCTAssertTrue(cli.contains("await CLISupport.collectUnusedModels(arguments: arguments)"))
 
         let directStores = try Self.sourceMatches(
             under: "Sources/portavoz-app",

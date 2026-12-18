@@ -63,23 +63,40 @@ final class AppPostCaptureProcessingCapabilities:
         // Attribution remains degradable: unavailable model preparation or
         // inference yields an unattributed system channel, but missing durable
         // audio remains a workflow failure.
-        guard let runtime = try? await services.acquireDiarizationRuntime(
-            workloadClass: .postCapture)
-        else { return [] }
+        let runtime: AppServices.DiarizationRuntimeLease? = try await Self.degradingModelFailure(to: nil) {
+            try await services.acquireDiarizationRuntime(workloadClass: .postCapture)
+        }
+        guard let runtime else { return [] }
         defer {
             _ = services.finishDiarizationRuntime(runtime)
         }
         let diarizer = services.makeDiarizer(
             from: runtime,
             voiceprint: voiceprint)
-        return (try? await services.workloadTelemetry.measure(
-            ResourceWorkloadDescriptor(
-                workloadClass: .postCapture,
-                kind: .speakerDiarization,
-                operation: .execute)
-        ) {
-            try await diarizer.diarizeFile(at: url)
-        }) ?? []
+        return try await Self.degradingModelFailure(to: []) {
+            try await services.workloadTelemetry.measure(
+                ResourceWorkloadDescriptor(
+                    workloadClass: .postCapture,
+                    kind: .speakerDiarization,
+                    operation: .execute)
+            ) {
+                try await diarizer.diarizeFile(at: url)
+            }
+        }
+    }
+
+    /// A cancelled pass committed as "no speakers" would lose attribution for
+    /// good, so cancellation always propagates and only model failures degrade.
+    static func degradingModelFailure<Value>(
+        to fallback: Value,
+        _ operation: () async throws -> Value
+    ) async throws -> Value {
+        do {
+            return try await operation()
+        } catch {
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            return fallback
+        }
     }
 
     func postCaptureMicrophoneEchoProfile(

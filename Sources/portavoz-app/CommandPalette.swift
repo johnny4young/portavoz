@@ -20,6 +20,10 @@ final class CommandPaletteController {
 
     init(model: CommandPaletteModel) {
         self.model = model
+        model.onProRefused = { [weak self] in
+            self?.hide()
+            self?.openMainWindow?()
+        }
     }
 
     func toggle() {

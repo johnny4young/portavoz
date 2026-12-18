@@ -228,9 +228,14 @@ public struct SearchHit: Sendable {
 /// empty pre-capture reservation is the sole guarded rollback exception.
 ///
 /// The CRUD surface is split across `MeetingStore+Summaries.swift`,
-/// `MeetingStore+Search.swift`, and `MeetingStore+Retention.swift` — this
-/// core file keeps the meeting/speaker/segment and context-item paths.
+/// `MeetingStore+Search.swift`, and other extensions — this core file keeps
+/// the meeting/speaker/segment and context-item paths.
 public final class MeetingStore: Sendable {
+    public enum OpenMode: Equatable, Sendable {
+        case readWrite(backupBeforeMigration: Bool = true, maxPreMigrationBackups: Int = 5)
+        case readOnly
+    }
+
     static let defaultBusyTimeout: TimeInterval = 5
 
     /// Internal (not `private`) so the extension files above can reach it;
@@ -244,11 +249,15 @@ public final class MeetingStore: Sendable {
             .appendingPathComponent("Portavoz/portavoz.sqlite")
     }
 
-    public convenience init(databaseURL: URL) throws {
+    public convenience init(
+        databaseURL: URL,
+        mode: OpenMode = .readWrite()
+    ) throws {
         try self.init(
             databaseURL: databaseURL,
-            ownsParentDirectory: databaseURL.standardizedFileURL
-                == Self.defaultDatabaseURL.standardizedFileURL,
+            ownsParentDirectory: Self.isDefaultDatabase(databaseURL),
+            mode: mode,
+            migrator: StorageSchema.migrator(),
             busyTimeout: Self.defaultBusyTimeout)
     }
 
@@ -264,23 +273,64 @@ public final class MeetingStore: Sendable {
     init(
         databaseURL: URL,
         ownsParentDirectory: Bool,
-        busyTimeout: TimeInterval = MeetingStore.defaultBusyTimeout
+        mode: OpenMode = .readWrite(),
+        migrator: DatabaseMigrator = StorageSchema.migrator(),
+        busyTimeout: TimeInterval = MeetingStore.defaultBusyTimeout,
+        availableSpaceProvider: ((URL) -> UInt64?)? = nil
     ) throws {
-        let parent = databaseURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(
-            at: parent,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
-        if ownsParentDirectory {
-            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: parent.path)
+        let manager = FileManager.default
+        let existingSize = (try? manager.attributesOfItem(atPath: databaseURL.path)[.size] as? NSNumber)?
+            .uint64Value ?? 0
+        let walSize = (try? manager.attributesOfItem(atPath: databaseURL.path + "-wal")[.size] as? NSNumber)?
+            .uint64Value ?? 0
+        let hasExistingDatabase = manager.fileExists(atPath: databaseURL.path)
+            && (existingSize > 0 || walSize > 0)
+
+        var createdBackup = false
+        if hasExistingDatabase {
+            createdBackup = try Self.guardExistingDatabaseSchema(
+                at: databaseURL,
+                mode: mode,
+                migrator: migrator,
+                busyTimeout: busyTimeout,
+                availableSpaceProvider: availableSpaceProvider)
+        } else if mode == .readOnly {
+            throw MeetingStoreOpenError.databaseNotFound
         }
+
+        if case .readWrite = mode {
+            let parent = databaseURL.deletingLastPathComponent()
+            try manager.createDirectory(
+                at: parent,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+            if ownsParentDirectory {
+                try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: parent.path)
+            }
+        }
+
         self.semanticVectorCache = SemanticVectorPackCache()
+        let isReadOnly = mode == .readOnly
         let pool = try DatabasePool(
             path: databaseURL.path,
-            configuration: Self.databaseConfiguration(busyTimeout: busyTimeout))
+            configuration: Self.databaseConfiguration(
+                busyTimeout: busyTimeout,
+                readonly: isReadOnly))
         self.database = pool
-        try StorageSchema.migrator().migrate(pool)
-        Self.restrictDatabaseFilePermissions(at: databaseURL)
+        if case .readWrite(_, let maxPreMigrationBackups) = mode {
+            // Re-check inside a write barrier to close any TOCTOU gap with a newer app.
+            let superseded = try pool.barrierWriteWithoutTransaction { db in
+                try migrator.hasBeenSuperseded(db)
+            }
+            if superseded {
+                throw MeetingStoreOpenError.schemaNewerThanApp
+            }
+            try migrator.migrate(pool)
+            Self.restrictDatabaseFilePermissions(at: databaseURL)
+            if createdBackup {
+                Self.prunePreMigrationBackups(for: databaseURL, keeping: maxPreMigrationBackups)
+            }
+        }
     }
 
     private static func restrictDatabaseFilePermissions(at databaseURL: URL) {
@@ -321,8 +371,12 @@ public final class MeetingStore: Sendable {
         semanticVectorCache.clear()
     }
 
-    private static func databaseConfiguration(busyTimeout: TimeInterval) -> Configuration {
+    static func databaseConfiguration(
+        busyTimeout: TimeInterval,
+        readonly: Bool = false
+    ) -> Configuration {
         var configuration = Configuration()
+        configuration.readonly = readonly
         configuration.busyMode = busyTimeout > 0 ? .timeout(busyTimeout) : .immediateError
         let busyMilliseconds = max(0, Int((busyTimeout * 1_000).rounded()))
         configuration.prepareDatabase { database in
@@ -362,9 +416,12 @@ public final class MeetingStore: Sendable {
             let now = Date()
             let existing = try MeetingRecord.fetchOne(
                 db, key: meeting.id.rawValue.uuidString)
-            let record = try MeetingRecord(
+            var record = try MeetingRecord(
                 meeting, createdAt: existing?.createdAt ?? now, updatedAt: now,
                 deletedAt: existing?.deletedAt)
+            if let existing {
+                record.excludeFromSystemIndex = existing.excludeFromSystemIndex
+            }
             try record.save(db)
         }
     }
@@ -587,6 +644,7 @@ public final class MeetingStore: Sendable {
             // Deferring to commit lets the whole cascade unwind first; the
             // constraint is still enforced, just once the statement is done.
             try db.execute(sql: "PRAGMA defer_foreign_keys = ON")
+            try Self.suppressEntitiesOfExcludedMeeting(key, in: db)
             let tables = ["actionItem", "summary", "contextItem", "companionCard", "segment", "speaker"]
             for table in tables {
                 try db.execute(

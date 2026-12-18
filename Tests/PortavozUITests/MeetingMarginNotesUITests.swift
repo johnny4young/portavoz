@@ -126,6 +126,13 @@ final class MeetingMarginNotesUITests: PortavozUITestCase {
         attachScreenshot(of: app, named: "pr-margin-tabs-note")
 
         XCTAssertTrue(app.revealMeetingDetailSection(.summary))
+        let copyMenu = app.control(withIdentifier: "summary-copy-menu")
+        XCTAssertTrue(copyMenu.waitForStableFrame(timeout: 5))
+        copyMenu.click()
+        for format in ["plain-text", "markdown", "slack", "notion", "email"] {
+            XCTAssertTrue(app.menuItems["summary-copy-\(format)"].waitForExistenceFast(timeout: 5), format)
+        }
+        typeKey(.escape, modifierFlags: [], in: app)
         XCTAssertTrue(rail.buttons["detail-rail-tab-apuntador"].waitForHittable(timeout: 5))
         rail.buttons["detail-rail-tab-apuntador"].click()
         XCTAssertTrue(

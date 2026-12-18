@@ -1,8 +1,22 @@
 import AudioCaptureKit
 import Foundation
+import PlatformKit
 import PortavozCore
 import SwiftUI
 import TranscriptionKit
+
+enum FirstListenError: LocalizedError, Equatable {
+    case microphonePermissionDenied
+
+    var errorDescription: String? {
+        switch self {
+        case .microphonePermissionDenied:
+            L10n.text(
+                // swiftlint:disable:next line_length
+                "Microphone access is off. Allow Portavoz in System Settings › Privacy & Security › Microphone, then try again.")
+        }
+    }
+}
 
 /// A caption source, erased so the concrete transcriber type stays an
 /// implementation detail of the caption factory.
@@ -33,6 +47,7 @@ final class FirstListenController {
     typealias CaptionFactory = @MainActor @Sendable (
         _ apply: @escaping @MainActor @Sendable (String, String) -> Void
     ) async -> FirstListenCaptionFeed?
+    typealias MicrophoneAuthorization = @Sendable () async -> Bool
 
     enum Phase: Equatable {
         case idle
@@ -61,15 +76,25 @@ final class FirstListenController {
 
     private let captureFactory: CaptureFactory
     private let captionFactory: CaptionFactory
+    private let microphoneAuthorization: MicrophoneAuthorization
     private var job: Task<Void, Never>?
     private var activeSessionID: UUID?
 
     init(
         captureFactory: CaptureFactory? = nil,
-        captionFactory: CaptionFactory? = nil
+        captionFactory: CaptionFactory? = nil,
+        microphoneAuthorization: MicrophoneAuthorization? = nil
     ) {
         self.captureFactory = captureFactory ?? Self.startLiveCapture
         self.captionFactory = captionFactory ?? Self.startLiveCaptionFeed
+        // Unit tests injecting a synthetic capture stay off host TCC unless they pass an authorization stub.
+        if let microphoneAuthorization {
+            self.microphoneAuthorization = microphoneAuthorization
+        } else if captureFactory == nil {
+            self.microphoneAuthorization = { await MicrophonePermissionClient().authorizeIfNeeded() }
+        } else {
+            self.microphoneAuthorization = { true }
+        }
     }
 
     var hasCaption: Bool { !caption.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -117,6 +142,10 @@ final class FirstListenController {
         var capture: FirstListenAudioCapture?
         var captions: FirstListenCaptionFeed?
         do {
+            guard await microphoneAuthorization() else {
+                throw FirstListenError.microphonePermissionDenied
+            }
+            try requireActive(sessionID)
             captions = await captionFactory { [weak self] settled, volatile in
                 guard let self, self.activeSessionID == sessionID else { return }
                 self.applyCaption(settled: settled, volatile: volatile)

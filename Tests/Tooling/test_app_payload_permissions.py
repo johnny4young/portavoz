@@ -63,7 +63,8 @@ def make_app(
     mcp_reply = '{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"portavoz"}}}' if mcp_answers else ""
     binary.write_text(
         "#!/bin/bash\n"
-        f"if [ \"$1\" = mcp ]; then cat >/dev/null; printf '%s\\n' '{mcp_reply}'; exit 0; fi\n"
+        f"if [ \"$1\" = mcp ] && [ \"$2\" = --db ] && [ \"$3\" = :memory: ]; then cat >/dev/null; printf '%s\\n' '{mcp_reply}'; exit 0; fi\n"
+        "if [ \"$1\" = mcp ]; then cat >/dev/null; exit 1; fi\n"
         f'printf "classifierBundle={reported}\\nclassifierLoadable={str(loadable).lower()}'
         f'\\ndisplayFontRegistered={str(font_registered).lower()}\\n"\n'
         f"exit {0 if loadable else 1}\n",

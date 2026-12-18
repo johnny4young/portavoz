@@ -115,6 +115,7 @@ final class AppLaunchModel {
         guard !hasOperationInProgress else { return }
         phase = .opening
         PortavozAppEntityCatalogLaunch.markOpening()
+        PortavozAppIntentBridge.markDatabaseAvailable()
         openGeneration &+= 1
         let generation = openGeneration
         await Task.yield()
@@ -195,7 +196,10 @@ final class AppLaunchModel {
         // storage alone would not isolate their resource use.
         guard !runsIsolatedBenchmark else { return }
 
+        services.latchVoiceAutoNamingPreference()
+        services.purgeExpiredVoices()
         services.startResourcePressureMonitoring()
+        services.startExternalDatabaseChangeMonitoring()
         Task(priority: .utility) { [modelStore = services.modelStore] in
             try? await modelStore.collectUnused(keeping: ModelCatalog.all)
         }
@@ -211,6 +215,8 @@ final class AppLaunchModel {
         }
         Task { @MainActor in
             await services.meetingSync.start()
+            // Sync can resume after the license was read; check it against the plan here too.
+            if services.proEntitlement.status != .unread { await services.meetingSync.enforcePro() }
         }
         Task { @MainActor in
             await services.libraryMarkdownBackup.recoverAtLaunch()
@@ -226,8 +232,9 @@ final class AppLaunchModel {
         }
 
         // The AppKit delegate may already have observed application launch
-        // while the database was unavailable. Re-publish, without consuming,
-        // any buffered App Intent now that its route destination exists.
+        // while the database was unavailable. Clear unavailability and
+        // re-publish any unexpired buffered App Intent now that routes exist.
+        PortavozAppIntentBridge.markDatabaseAvailable()
         PortavozAppIntentBridge.notifyPendingStartRecordingRequest()
         PortavozAppIntentBridge.notifyPendingStopRecordingRequest()
         PortavozAppIntentBridge.notifyPendingNavigationRequest()
@@ -265,6 +272,7 @@ private extension AppLaunchModel {
     func recordOpenFailure(_ error: any Error) {
         PortavozAppDelegate.services = nil
         PortavozAppEntityCatalogLaunch.markUnavailable()
+        PortavozAppIntentBridge.markDatabaseUnavailable()
         phase = .databaseUnavailable(Self.failure(
             error: error,
             databaseURL: databaseURL,

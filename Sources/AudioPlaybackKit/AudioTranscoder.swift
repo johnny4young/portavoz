@@ -21,28 +21,6 @@ public enum AudioTranscoder {
         }
     }
 
-    /// Transcodes `source` to an `.m4a` next to it and returns the new URL.
-    /// With `deleteSource`, the original is removed ONLY after the m4a is
-    /// verified on disk — a failure never loses the recording.
-    @discardableResult
-    public static func toAAC(source: URL, deleteSource: Bool = true) async throws -> URL {
-        if source.pathExtension.lowercased() == "m4a" { return source }
-        let output = source.deletingPathExtension().appendingPathExtension("m4a")
-        guard !FileManager.default.fileExists(atPath: output.path) else {
-            throw TranscodeError.outputAlreadyExists(output.lastPathComponent)
-        }
-
-        do {
-            try await encodeAAC(source: source, output: output)
-            try verifyAudio(at: output)
-        } catch {
-            try? FileManager.default.removeItem(at: output)
-            throw error
-        }
-        if deleteSource { try? FileManager.default.removeItem(at: source) }
-        return output
-    }
-
     /// Transcodes every raw channel as one failure-safe batch. Originals remain in
     /// place until every canonical AAC output is verified. A failure or
     /// cancellation removes this attempt's outputs and leaves every original
@@ -89,7 +67,7 @@ public enum AudioTranscoder {
             for index in rawSources.indices {
                 try Task.checkCancellation()
                 try await encoder(rawSources[index], outputs[index])
-                try verifyAudio(at: outputs[index])
+                try verifyAudio(at: outputs[index], matching: rawSources[index])
             }
             try Task.checkCancellation()
         } catch {
@@ -129,13 +107,21 @@ public enum AudioTranscoder {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: output.path)
     }
 
-    private static func verifyAudio(at output: URL) throws {
+    /// The original is deleted after this check, so a readable but truncated
+    /// export must fail it. Encoder padding is a few AAC frames whatever the
+    /// length, so the tolerance is fixed rather than a share of the duration.
+    private static func verifyAudio(at output: URL, matching source: URL) throws {
         let values = try output.resourceValues(forKeys: [.fileSizeKey])
         guard let fileSize = values.fileSize, fileSize > 0 else {
             throw TranscodeError.exportFailed("output is empty")
         }
-        guard let file = try? AVAudioFile(forReading: output), file.length > 0 else {
+        guard let outputDuration = AudioFileDuration.seconds(of: output), outputDuration > 0 else {
             throw TranscodeError.exportFailed("output is not readable audio")
+        }
+        guard let sourceDuration = AudioFileDuration.seconds(of: source),
+              abs(outputDuration - sourceDuration) <= 0.5
+        else {
+            throw TranscodeError.exportFailed("output duration does not match the original")
         }
     }
 

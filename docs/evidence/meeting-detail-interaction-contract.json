@@ -206,7 +206,25 @@
     {
       "path": "Sources/portavoz-app/CustomStructureSheet.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"structure-cancel\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CustomStructureSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"structure-instructions\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CustomStructureSheet.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"structure-name\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/CustomStructureSheet.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"structure-save\")",
       "occurrences": 1
     },
     {
@@ -831,7 +849,7 @@
       "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
       "category": "control",
       "source": "Button(",
-      "occurrences": 1
+      "occurrences": 2
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
@@ -1010,6 +1028,12 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-toggle-spotlight-exclusion\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActionSection.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-trim-silence\")",
       "occurrences": 1
     },
@@ -1035,7 +1059,19 @@
       "path": "Sources/portavoz-app/MeetingDetailActivityLine.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-privacy-receipt\")",
-      "occurrences": 2
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActivityLine.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-privacy-receipt-heading\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailActivityLine.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-privacy-receipt-spotlight\")",
+      "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailActivityLine.swift",
@@ -1070,13 +1106,25 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
       "category": "presentation",
-      "source": "createStructure: { flow.sheet = .newStructure },",
+      "source": "flow.alert = .failure(L10n.text(",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
+      "category": "presentation",
+      "source": "flow.alert = .failure(L10n.text(\"Could not change whether Spotlight sees this meeting. Try again.\"))",
       "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
       "category": "presentation",
       "source": "flow.alert = .failure(L10n.text(\"Could not encode the meeting file.\"))",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
+      "category": "presentation",
+      "source": "flow.alert = .failure(error.localizedDescription)",
       "occurrences": 1
     },
     {
@@ -1130,6 +1178,12 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
       "category": "presentation",
+      "source": "flow.sheet = .newStructure",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailCoordinator+Documents.swift",
+      "category": "presentation",
       "source": "flow.sheet = .recap",
       "occurrences": 1
     },
@@ -1149,7 +1203,7 @@
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
       "category": "presentation",
       "source": "flow.sheet = nil",
-      "occurrences": 1
+      "occurrences": 2
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Skills.swift",
@@ -1322,6 +1376,18 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "identifier",
+      "source": ".accessibilityIdentifier(\"rename-meeting-cancel\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"rename-meeting-save\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
+      "category": "identifier",
       "source": ".accessibilityIdentifier(\"transcript-correction-unavailable\")",
       "occurrences": 1
     },
@@ -1376,7 +1442,7 @@
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "presentation",
-      "source": "Binding(get: { flow.alert != nil }, set: { if !$0 { flow.alert = nil } })",
+      "source": "Binding(get: { flow.alert != nil }, set: { if !$0 { flow.dismissAlert() } })",
       "occurrences": 1
     },
     {
@@ -1395,7 +1461,7 @@
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
       "category": "presentation",
       "source": "cancel: { flow.sheet = nil })",
-      "occurrences": 1
+      "occurrences": 2
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailFlowHost.swift",
@@ -1414,6 +1480,12 @@
       "category": "presentation",
       "source": "switch flow.alert {",
       "occurrences": 3
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailFlowState.swift",
+      "category": "navigation",
+      "source": "guard let route = exportAfterAlert else { return }",
+      "occurrences": 1
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailHeaderSection.swift",
@@ -2097,6 +2169,42 @@
       "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"summary-badge\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-email\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-markdown\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-menu\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-notion\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-plain-text\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingGeneratedDocumentSection.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"summary-copy-slack\")",
       "occurrences": 1
     },
     {
@@ -3068,7 +3176,7 @@
     {
       "path": "Sources/portavoz-app/SpeakerRenameSheet.swift",
       "category": "control",
-      "source": "Button(\"Save\", action: { save(text) })",
+      "source": "Button(\"Save\", action: { save(trimmedText) })",
       "occurrences": 1
     },
     {
@@ -3495,6 +3603,12 @@
       "path": "Sources/portavoz-app/TranscriptSegmentsView.swift",
       "category": "navigation",
       "source": "onSeek: onSeek,",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/TranscriptSegmentsView.swift",
+      "category": "state",
+      "source": "@State private var containerModeBox = TranscriptReadingLayout.ContainerModeBox()",
       "occurrences": 1
     },
     {
@@ -4248,12 +4362,12 @@
       "sha256": "69ed6048f597585bc0d3221cda9eed0f56d2a26a438d0e2b0604f90360bbbf71"
     },
     {
-      "path": "scripts/meeting_detail_performance.py",
-      "sha256": "fed630df24418908286118fe8a2ba142b84dfbb03a3e331ea61160a1f38be88b"
+      "path": "scripts/meeting_detail_performance.mjs",
+      "sha256": "4f49bf2ddb8c90b9695457a5d8d44bb2833a84c55b2cb878435cd15a785eb5f5"
     },
     {
       "path": "scripts/run-detail-ui-baseline.sh",
-      "sha256": "2451152802c1c460870db92b876417989c8b25480127348222e801ee57a59640"
+      "sha256": "10c7833ac9b1c25ffdf7db89444f664b496923d766d738671d81a97ea78256ce"
     }
   ],
   "performanceMeasurementLimitations": [

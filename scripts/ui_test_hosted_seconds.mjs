@@ -36,7 +36,13 @@ export function main(argv = process.argv.slice(2), {stdout = process.stdout, std
     return 64;
   }
   const logs = argv.map(file => readFileSync(file, 'utf8'));
-  stdout.write(`${JSON.stringify(hostedSeconds(logs), null, 2)}\n`);
+  const seconds = hostedSeconds(logs);
+  // An empty map would silently push every case back to its ceiling in the budget.
+  if (Object.keys(seconds).length === 0) {
+    stderr.write('no XCTest case timings found in the given logs\n');
+    return 65;
+  }
+  stdout.write(`${JSON.stringify(seconds, null, 2)}\n`);
   return 0;
 }
 

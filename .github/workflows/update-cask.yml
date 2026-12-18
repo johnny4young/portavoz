@@ -63,7 +63,8 @@ jobs:
           scripts/render-cask.sh "$VERSION" "$SHA256" > tap/Casks/portavoz.rb
           cd tap
           if [ -x scripts/sync-readme.py ] || [ -f scripts/sync-readme.py ]; then
-            python3 scripts/sync-readme.py || true
+            # The tap script exits 0 when README.md is already current; anything else is a real failure.
+            python3 scripts/sync-readme.py || { echo "::error::tap README sync failed; the cask was not pushed" >&2; exit 1; }
           fi
           git config user.name "portavoz-release-bot"
           git config user.email "noreply@github.com"

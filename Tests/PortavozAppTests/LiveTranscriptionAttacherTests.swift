@@ -459,6 +459,30 @@ final class LiveTranslationReliabilityPolicyTests: XCTestCase {
             LiveTranslationRetryPolicy.maximumDelayMilliseconds)
     }
 
+    func testAnswerDroppedBecauseTheCaptionGrewIsNotABatchFailure() {
+        let id = UUID()
+        let meetingID = MeetingID()
+        let requested = "Esta fila sigue creciendo"
+        let grown = segment(
+            id: id,
+            meetingID: meetingID,
+            text: requested + " y ahora tiene más contexto",
+            language: "es")
+
+        XCTAssertEqual(
+            LiveTranslationBatchOutcome.finished(
+                requestedSourceTexts: [id: requested],
+                storedIDs: [],
+                currentSegments: [grown]),
+            .completed)
+        XCTAssertEqual(
+            LiveTranslationBatchOutcome.finished(
+                requestedSourceTexts: [id: requested],
+                storedIDs: [],
+                currentSegments: [segment(id: id, meetingID: meetingID, text: requested, language: "es")]),
+            .partial)
+    }
+
     func testExactSourceRevisionOwnsEachPublishedTranslation() {
         let id = UUID()
         let meetingID = MeetingID()

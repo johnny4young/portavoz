@@ -11,9 +11,14 @@ import StorageKit
 /// release process per corpus size so latency, CPU time, and physical-footprint
 /// evidence cannot inherit allocator state from an earlier checkpoint.
 enum BenchSemanticCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
+        let options: SemanticBenchmarkOptions
         do {
-            let options = try SemanticBenchmarkOptions(arguments: arguments)
+            options = try SemanticBenchmarkOptions(arguments: arguments)
+        } catch {
+            return CLIDiagnostics.usage("bench-semantic error: \(error)")
+        }
+        do {
             let report = try await SemanticBenchmark.run(options: options)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -27,12 +32,12 @@ enum BenchSemanticCommand {
                 try data.write(to: url, options: .atomic)
                 print("Semantic benchmark checkpoint: \(url.path)")
             } else {
-                FileHandle.standardOutput.write(data)
-                FileHandle.standardOutput.write(Data("\n".utf8))
+                try FileHandle.standardOutput.write(contentsOf: data)
+                try FileHandle.standardOutput.write(contentsOf: Data("\n".utf8))
             }
+            return CLIExitStatus.success
         } catch {
-            FileHandle.standardError.write(Data("bench-semantic error: \(error)\n".utf8))
-            Foundation.exit(64)
+            return CLIDiagnostics.failure("bench-semantic error: \(error)")
         }
     }
 }

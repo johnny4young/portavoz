@@ -32,7 +32,7 @@ class DeploymentFloorTests(unittest.TestCase):
             'DEPLOYMENT_TARGET="26.0"', read("scripts/build-appintents-metadata.sh")
         )
         self.assertIn(
-            'MINIMUM_SYSTEM_VERSION = "26.0"', read("scripts/verify_release_appcast.py")
+            'MINIMUM_SYSTEM_VERSION = "26.0"', read("scripts/verify_release_appcast.mjs")
         )
         self.assertIn("depends_on macos: :tahoe", read("packaging/Casks/portavoz.rb"))
 

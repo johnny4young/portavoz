@@ -4,9 +4,15 @@ import Foundation
 import PortavozCore
 
 enum BenchRetrievalChunkEvidenceCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
+        let options: RetrievalChunkEvidenceOptions
         do {
-            let options = try RetrievalChunkEvidenceOptions(arguments: arguments)
+            options = try RetrievalChunkEvidenceOptions(arguments: arguments)
+        } catch {
+            return CLIDiagnostics.usage(
+                "bench-retrieval-chunks error: \(error.localizedDescription)")
+        }
+        do {
             let snapshot = try RetrievalChunkResourceFixture.loadSnapshot(
                 from: options.fixture)
             guard ContentDigest.sha256(snapshot.data) == options.fixtureSHA256 else {
@@ -23,10 +29,15 @@ enum BenchRetrievalChunkEvidenceCommand {
                 throw RetrievalChunkEvidenceError.outputPublicationFailed
             }
             print("Retrieval chunk evidence: \(options.output.path)")
+            return CLIExitStatus.success
+        } catch let error as RetrievalChunkResourceFixtureError {
+            return CLIDiagnostics.input(
+                "bench-retrieval-chunks error: \(error.localizedDescription)")
+        } catch RetrievalChunkEvidenceError.fixtureDigestMismatch {
+            return CLIDiagnostics.input(
+                "bench-retrieval-chunks error: \(RetrievalChunkEvidenceError.fixtureDigestMismatch.localizedDescription)")
         } catch {
-            FileHandle.standardError.write(Data(
-                "bench-retrieval-chunks error: \(error.localizedDescription)\n".utf8))
-            Foundation.exit(64)
+            return CLIDiagnostics.embeddingFailure(error, command: "bench-retrieval-chunks")
         }
     }
 }

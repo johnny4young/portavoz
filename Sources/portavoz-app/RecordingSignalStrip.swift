@@ -36,23 +36,6 @@ extension LiveNoteMarker {
         case .question: "q"
         }
     }
-
-    static func parse(_ content: String) -> (marker: LiveNoteMarker, body: String)? {
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        for marker in allCases {
-            if trimmed == marker.prefix {
-                return (marker, "")
-            }
-            if trimmed.hasPrefix(marker.prefix) {
-                let remainder = trimmed.dropFirst(marker.prefix.count)
-                if let first = remainder.first, first.isWhitespace || first.isNewline {
-                    let body = String(remainder).trimmingCharacters(in: .whitespacesAndNewlines)
-                    return (marker, body)
-                }
-            }
-        }
-        return nil
-    }
 }
 
 /// Recording-scoped owner for the single calm proactive signal slot.

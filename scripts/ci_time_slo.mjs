@@ -60,7 +60,7 @@ export function exemptFromChanges(changes) {
   return changes.files.includes(XCODE_PIN_FILE) || XCODE_PIN.test(changes.workflowPatches);
 }
 
-// Mirrors scripts/ci_time_report.py: the longest fresh blocking job, and attempt start to its last end.
+// Mirrors scripts/ci_time_history.mjs: the longest fresh blocking job, and attempt start to its last end.
 export function attemptRow({run, attempt, changes, buildLog, prRunStarts}) {
   const fresh = attempt.jobs.filter(job => job.run_attempt === attempt.metadata.run_attempt);
   const timed = fresh.filter(job => blockingJobs.pull_request.has(base(job.name)) && job.runner_id > 0)
@@ -136,7 +136,7 @@ export function issueBody(summary, {headsRequested, runUrl}) {
     'Slowest attempts by total:', '',
     ...summary.slowest.map(row => `- ${row.url}: total ${clock(row.total)}, execution ${clock(row.execution)} ` +
       `(${row.longestJob ?? 'unknown'}), macOS queue ${clock(row.macosQueue)}, cache ${row.cache}, ${row.coverage}`), '',
-    `Report: \`python3 scripts/ci_time_report.py --heads ${headsRequested}\`. Alarm run: ${runUrl}`].join('\n');
+    `Report: \`node scripts/ci_time_history.mjs --heads ${headsRequested}\`. Alarm run: ${runUrl}`].join('\n');
 }
 
 export function issueAction(summary, openNumber) {

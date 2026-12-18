@@ -66,7 +66,7 @@ Run the collector with every observed evidence item. Omitted items become
 `not-observed`; any failed item makes the fixture outcome `fail`.
 
 ```sh
-python3 scripts/collect-field-evidence.py \
+node scripts/collect-field-evidence.mjs \
   --fixture mixed-language \
   --report ~/Desktop/portavoz-before-refine.json \
   --after-refine-report ~/Desktop/portavoz-after-refine.json \

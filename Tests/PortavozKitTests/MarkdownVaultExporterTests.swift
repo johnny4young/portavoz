@@ -1,17 +1,15 @@
 import Foundation
 import IntegrationsKit
 import PortavozCore
-import StorageKit
 import XCTest
 
 final class MarkdownVaultExporterTests: XCTestCase {
-    func testExportCreatesYAMLFrontmatterManagedBlockAndPreservesUserNotesOnResync() async throws {
+    func testExportCreatesYAMLFrontmatterManagedBlockAndPreservesUserNotesOnResync() throws {
         let vault = FileManager.default.temporaryDirectory
             .appendingPathComponent("portavoz-vault-test-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: vault) }
 
-        let store = try MeetingStore.inMemory()
         let startedAt = Date(timeIntervalSince1970: 1_760_000_000)
         var meeting = Meeting(title: "Q4 Architecture: \"WAL\" Review", startedAt: startedAt)
         meeting.endedAt = startedAt.addingTimeInterval(1_800)
@@ -35,12 +33,8 @@ final class MarkdownVaultExporterTests: XCTestCase {
             language: "en",
             markdown: "Agreed to enable WAL pooling.\n\n## Decisions\n- Adopt DatabasePool.",
             actionItems: [action])
-        try await store.save(meeting)
-        try await store.save([speaker])
-        try await store.save([segment])
-        _ = try await store.saveSummary(summary)
-
-        let first = try await MarkdownVaultExporter.syncMeeting(meeting.id, store: store, to: vault)
+        let first = try MarkdownVaultExporter.export(
+            meeting: meeting, speakers: [speaker], segments: [segment], summary: summary, to: vault)
         XCTAssertTrue(first.created)
         let initialContent = try String(contentsOf: first.fileURL, encoding: .utf8)
         XCTAssertTrue(initialContent.contains("template: \"design-review\""))
@@ -57,7 +51,8 @@ final class MarkdownVaultExporterTests: XCTestCase {
         ) + "\n## My private follow-up\nCheck latency graph tomorrow.\n"
         try editedByUser.write(to: first.fileURL, atomically: true, encoding: .utf8)
 
-        let second = try await MarkdownVaultExporter.syncMeeting(meeting.id, store: store, to: vault)
+        let second = try MarkdownVaultExporter.export(
+            meeting: meeting, speakers: [speaker], segments: [segment], summary: summary, to: vault)
         XCTAssertFalse(second.created)
         XCTAssertEqual(second.fileURL, first.fileURL)
         let updatedContent = try String(contentsOf: second.fileURL, encoding: .utf8)
@@ -123,6 +118,37 @@ final class MarkdownVaultExporterTests: XCTestCase {
         XCTAssertEqual(third.fileURL, first.fileURL, "renaming a meeting must reuse existing *-shortID.md file")
         let renamedContent = try String(contentsOf: third.fileURL, encoding: .utf8)
         XCTAssertTrue(renamedContent.contains("title: \"Renamed Safety Check\""))
+    }
+
+    func testCRLFNoteKeepsUserLineEndingsAndResyncIsANoOp() throws {
+        let vault = FileManager.default.temporaryDirectory
+            .appendingPathComponent("portavoz-vault-crlf-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: vault, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: vault) }
+
+        let meeting = Meeting(title: "CRLF Check", startedAt: Date())
+        let segment = TranscriptSegment(
+            meetingID: meeting.id, channel: .microphone, text: "Hello there.",
+            startTime: 1, endTime: 2, isFinal: true)
+        let first = try MarkdownVaultExporter.export(
+            meeting: meeting, speakers: [], segments: [segment], summary: nil, to: vault)
+        let generated = try String(contentsOf: first.fileURL, encoding: .utf8)
+        let userPrefix = "My Windows note\r\nSecond line\r\n\r\n"
+        let crlfFile = generated
+            .replacingOccurrences(
+                of: MarkdownVaultExporter.managedStartMarker,
+                with: userPrefix + MarkdownVaultExporter.managedStartMarker)
+            .replacingOccurrences(of: "\n", with: "\r\n")
+            .replacingOccurrences(of: "\r\r\n", with: "\r\n")
+        try Data(crlfFile.utf8).write(to: first.fileURL)
+
+        let second = try MarkdownVaultExporter.export(
+            meeting: meeting, speakers: [], segments: [segment], summary: nil, to: vault)
+
+        XCTAssertFalse(second.wroteChanges)
+        let content = try String(contentsOf: first.fileURL, encoding: .utf8)
+        XCTAssertEqual(content, crlfFile)
+        XCTAssertTrue(content.contains(userPrefix))
     }
 
     func testDanglingSymlinkDestinationIsRejected() throws {

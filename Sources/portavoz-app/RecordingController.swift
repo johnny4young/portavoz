@@ -94,6 +94,10 @@ final class RecordingController {
     @ObservationIgnored private let defaults: UserDefaults
     var companionEnabled: Bool {
         didSet {
+            if companionEnabled, !oldValue, !admitsPro(.liveApuntador) {
+                companionEnabled = false
+                return
+            }
             defaults.set(companionEnabled, forKey: "companionEnabled")
             // The toggle is available during a recording. Enabling it while a
             // remote row is already open must start that row's silence clock;
@@ -116,6 +120,10 @@ final class RecordingController {
     var translationTarget: String? {
         didSet {
             guard translationTarget != oldValue else { return }
+            if oldValue == nil, !admitsPro(.liveTranslation) {
+                translationTarget = nil
+                return
+            }
             translations.removeAll()
             translatedSourceTexts.removeAll()
             unsupportedTranslationRowIDs.removeAll()
@@ -171,6 +179,7 @@ final class RecordingController {
     /// incoming audio isn't reaching the tap (or an in-person meeting, which
     /// the dismissable banner lets you wave off).
     private(set) var systemAudioMissing = false
+    private(set) var suggestsGlobalCapture = false
     /// Repeated full-scale incoming chunks indicate a hard-limited signal that
     /// can lower live-ASR accuracy. This is presentation evidence only: capture
     /// stays raw and no sample is attenuated or rewritten.
@@ -187,10 +196,17 @@ final class RecordingController {
     private(set) var liveTranscriptState = LiveTranscriptState.idle
     private(set) var systemCaptureHealth = RecordingSystemCaptureHealth.healthy
     private(set) var microphoneCaptureHealth = RecordingSystemCaptureHealth.healthy
-    var microphoneCaptureFailed: Bool { microphoneCaptureHealth == .failed }
-    private var captureHealthGeneration = UUID()
+    private(set) var diskFullDetected = false
+    /// Pro features left on that this recording's start turned off; the recording says so once.
+    var proFeaturesTurnedOffAtStart: [ProFeature] = []
+    var lowDiskSpaceMinutes: Int?
+    var microphoneCaptureFailed: Bool {
+        microphoneCaptureHealth == .failed
+    }
+    var captureHealthGeneration = UUID()
     private var systemRecoveryNoticeTask: Task<Void, Never>?
     private var microphoneRecoveryNoticeTask: Task<Void, Never>?
+    var diskSpaceMonitorTask: Task<Void, Never>?
 
     /// Live speaker hints (field ask jul 2026: two remote voices back to back
     /// merged into one "Them" row). A DEDICATED diarizer instance — the
@@ -232,6 +248,8 @@ final class RecordingController {
     /// not bump it so in-flight model refinements can publish cleanly.
     private(set) var liveSummarySourceRevision = 0
     private(set) var meetingID = MeetingID()
+    /// Every live Pro feature asks here, whichever control turned it on.
+    @ObservationIgnored weak var proAccess: (any ProAccessGate)?
     // Internal (not private) so the companion-detection extension file
     // can read it; still write-protected by convention.
     private(set) weak var services: AppServices?
@@ -254,6 +272,7 @@ final class RecordingController {
     /// finished turn, and the receipt of the last speculative detection.
     var turnEndpointTask: Task<Void, Never>?
     var speculativeTurnMark: SpeculativeTurnMark?
+    @ObservationIgnored var liveWindowSync = RecordingLiveWindowSyncState()
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -293,10 +312,12 @@ final class RecordingController {
         lastOpenRowID = nil
         turnEndpointTask?.cancel()
         turnEndpointTask = nil
+        stopDiskSpaceMonitoring()
         speculativeTurnMark = nil
         recordingShell = nil
         reservedAssets = []
         failureContext = nil
+        cancelLiveWindowSync(clearingStore: false)
     }
 
     /// Enters the application-owned recording-start workflow. Concrete audio
@@ -387,18 +408,7 @@ final class RecordingController {
         turnEndpointTask?.cancel()
         turnEndpointTask = nil
         speculativeTurnMark = nil
-        micLevel = 0
-        micLevelLow = false
-        hasSystemLevelSamples = false
-        systemAudioMissing = false
-        systemAudioClipping = false
-        systemCaptureHealth = .healthy
-        microphoneCaptureHealth = .healthy
-        captureHealthGeneration = UUID()
-        systemRecoveryNoticeTask?.cancel()
-        systemRecoveryNoticeTask = nil
-        microphoneRecoveryNoticeTask?.cancel()
-        microphoneRecoveryNoticeTask = nil
+        resetCaptureHealthAndDiskSpace()
         liveTurns = []
         liveSpeakerLabels = [:]
         tappedMeetingApps = []
@@ -441,8 +451,15 @@ final class RecordingController {
                 liveDiarizerFeed?.finish()
             }
             phase = .recording
+            enforceProFeaturesForNewMeeting()
+            if !services.usesTemporaryMeetingStore {
+                startDiskSpaceMonitoring(
+                    directory: AppServices.audioRoot,
+                    channelCount: reservation.assets.count)
+            }
             activateCompanionDetectionAfterRecordingStart()
             startRollingSummaryIfAvailable()
+            scheduleLiveWindowSyncIfNeeded(immediate: true)
         case .preparationFailed(let failure):
             diarizerFeed.finish()
             levelRelay?.cancel()
@@ -469,32 +486,6 @@ final class RecordingController {
         } else {
             liveSummarySourceRevision = 0
         }
-    }
-
-    /// Marks the displayed live summary dirty after a destructive edit (echo
-    /// removal, summarized-row change, or deleted note) so the next cleaned
-    /// checkpoint or refinement can replace stale content without freezing.
-    func invalidateLiveSummarySource() {
-        liveSummarySourceRevision &+= 1
-        liveSummaryIsExtractive = true
-        liveSummaryRefinedExtractCount = 0
-        liveSummaryCheckpoint = nil
-        summarizedCaptionIDs.removeAll()
-        if phase == .recording {
-            requestLiveSummaryRefresh()
-        }
-    }
-
-    func requestLiveSummaryRefresh() {
-        // Do not bump `liveSummarySourceRevision` on ordinary forward speech:
-        // that revision fences destructive invalidations (echo removal, reset,
-        // note deletion) so in-flight model refinements can still land while
-        // the meeting continues speaking.
-        liveSummaryCoordinator().request()
-    }
-
-    func cancelLiveSummaryWork() {
-        liveSummaryWorkCoordinator?.cancel()
     }
 
     private func startRollingSummaryIfAvailable() {
@@ -572,14 +563,40 @@ final class RecordingController {
             break
         }
     }
+}
+
+extension RecordingController {
+    /// Marks the displayed live summary dirty after a destructive edit (echo
+    /// removal, summarized-row change, or deleted note) so the next cleaned
+    /// checkpoint or refinement can replace stale content without freezing.
+    func invalidateLiveSummarySource() {
+        liveSummarySourceRevision &+= 1
+        liveSummaryIsExtractive = true
+        liveSummaryRefinedExtractCount = 0
+        liveSummaryCheckpoint = nil
+        summarizedCaptionIDs.removeAll()
+        if phase == .recording {
+            requestLiveSummaryRefresh()
+        }
+    }
+
+    func requestLiveSummaryRefresh() {
+        // Do not bump `liveSummarySourceRevision` on ordinary forward speech:
+        // that revision fences destructive invalidations (echo removal, reset,
+        // note deletion) so in-flight model refinements can still land while
+        // the meeting continues speaking.
+        liveSummaryCoordinator().request()
+    }
+
+    func cancelLiveSummaryWork() {
+        liveSummaryWorkCoordinator?.cancel()
+    }
 
     private var isFailed: Bool {
         if case .failed = phase { return true }
         return false
     }
-}
 
-extension RecordingController {
     private func presentStartFailure(_ failure: StartRecordingFailure) {
         let message: String
         let recovery: RecordingFailureRecovery
@@ -667,6 +684,7 @@ extension RecordingController {
         detectClosedRow()
         armTurnEndpointDeadline()
         liveTranslationWakeHub.signal()
+        scheduleLiveWindowSyncIfNeeded()
     }
 
     /// Keeps live translation, rolling summary, and live speaker labels aligned
@@ -725,6 +743,8 @@ extension RecordingController {
         cancelCompanionGeneration()
         turnEndpointTask?.cancel()
         turnEndpointTask = nil
+        stopDiskSpaceMonitoring()
+        cancelLiveWindowSync(clearingStore: true)
         phase = .processing(L10n.text("Closing the recording…"))
 
         let capture = await session.stop()
@@ -919,6 +939,9 @@ extension RecordingController {
                 speechVolatileByChannel.removeValue(forKey: .system)
             }
         }
+        if suggestsGlobalCapture != snapshot.suggestsGlobalCapture {
+            suggestsGlobalCapture = snapshot.suggestsGlobalCapture
+        }
         if systemAudioClipping != snapshot.systemAudioIsClipping {
             systemAudioClipping = snapshot.systemAudioIsClipping
         }
@@ -986,6 +1009,7 @@ extension RecordingController {
         switch event.channel {
         case .microphone:
             if case .streamFailed = event { liveVoices.setYouSpeaking(false) }
+            if case .diskFull = event { liveVoices.setYouSpeaking(false) }
             applyCaptureHealth(
                 event,
                 to: &microphoneCaptureHealth,
@@ -1014,8 +1038,15 @@ extension RecordingController {
         clearTask: inout Task<Void, Never>?,
         clearRecovered: @escaping @MainActor () -> Void
     ) {
-        // A failed channel is retired until the next start; late events cannot revive it.
-        guard health != .failed else { return }
+        // A retired channel cannot revive; only a disk-full cause may refine a generic failure.
+        if health == .diskFull { return }
+        if health == .failed {
+            if case .diskFull = event {
+                health = .diskFull
+                diskFullDetected = true
+            }
+            return
+        }
         clearTask?.cancel()
         switch event {
         case .stalled(_, let secondsWithoutFrames):
@@ -1033,6 +1064,9 @@ extension RecordingController {
             }
         case .streamFailed:
             health = .failed
+        case .diskFull:
+            health = .diskFull
+            diskFullDetected = true
         }
     }
 }
@@ -1244,6 +1278,18 @@ extension RecordingController {
         session.setMicrophoneMuted(value)
     }
 
+    /// Switches an active per-app system tap to global capture, still without
+    /// chat apps outside a call, and keeps recording.
+    func switchSystemCaptureToGlobal() {
+        guard let activeSession = session, !tappedMeetingApps.isEmpty else { return }
+        tappedMeetingApps = []
+        systemAudioMissing = false
+        levelRelay?.resetSystemAudioMissing()
+        Task {
+            await activeSession.switchSystemCaptureToGlobal()
+        }
+    }
+
     func dismissCompanionCard(_ id: UUID) {
         companionCards.removeAll { $0.id == id }
         companionArtifactsByCardID[id] = nil
@@ -1360,6 +1406,7 @@ extension RecordingController {
         liveSpeakerLabels = result.labels
         requestLiveSummaryRefresh()
         liveTranslationWakeHub.signal()
+        scheduleLiveWindowSyncIfNeeded()
     }
 }
 
@@ -1404,5 +1451,24 @@ extension RecordingController {
             guard phase == .recording, let services else { return }
             Task { await stop(services: services) }
         }
+    }
+
+    fileprivate func resetCaptureHealthAndDiskSpace() {
+        stopDiskSpaceMonitoring()
+        micLevel = 0
+        micLevelLow = false
+        hasSystemLevelSamples = false
+        systemAudioMissing = false
+        suggestsGlobalCapture = false
+        systemAudioClipping = false
+        systemCaptureHealth = .healthy
+        microphoneCaptureHealth = .healthy
+        diskFullDetected = false
+        lowDiskSpaceMinutes = nil
+        captureHealthGeneration = UUID()
+        systemRecoveryNoticeTask?.cancel()
+        systemRecoveryNoticeTask = nil
+        microphoneRecoveryNoticeTask?.cancel()
+        microphoneRecoveryNoticeTask = nil
     }
 }

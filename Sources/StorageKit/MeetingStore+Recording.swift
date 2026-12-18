@@ -388,6 +388,9 @@ extension MeetingStore {
             updatedAt: timestamp,
             deletedAt: nil)
         try meetingRecord.update(db)
+        try db.execute(
+            sql: "DELETE FROM liveRecordingCaption WHERE meetingID = ?",
+            arguments: [existingRecord.id])
         for asset in snapshot.assets {
             var record = AudioAssetRecord(asset)
             record.updatedAt = timestamp
@@ -445,8 +448,11 @@ extension MeetingStore {
         let meeting = snapshot.meeting
         let isCaptured = meeting.lifecycleState == .captured
             && meeting.lastProcessingError == nil
+        // Every code Stop preserves a capture under must be admitted here:
+        // a rejected code leaves the shell `recording` and drops its content.
         let isRecovered = meeting.lifecycleState == .needsAttention
             && (meeting.lastProcessingError == "transcription.empty"
+                || meeting.lastProcessingError == "transcription.recovery.unavailable"
                 || meeting.lastProcessingError == "processing.enqueue.failed"
                 || meeting.lastProcessingError?.hasPrefix("capture.") == true)
         guard isCaptured || isRecovered,

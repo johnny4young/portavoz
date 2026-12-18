@@ -1,9 +1,79 @@
 import Foundation
 import PortavozCore
 
-/// Pure OpenAI-compatible `/chat/completions` request/response codec shared by
-/// gateway-backed capability clients. It deliberately owns no transport.
-enum OpenAICompatibleChatCodec {
+/// Token-limit field accepted by an OpenAI-compatible `/chat/completions` endpoint.
+public enum OpenAICompatibleTokenLimitField: String, Codable, Equatable, Sendable {
+    case maxTokens = "max_tokens"
+    case maxCompletionTokens = "max_completion_tokens"
+}
+
+/// Request-parameter dialect remembered per `(endpoint, model)`. Standard chat
+/// endpoints accept `max_tokens` and `temperature`; reasoning models reject one
+/// or both and require `max_completion_tokens` with default temperature.
+public struct OpenAICompatibleRequestVariant: Equatable, Sendable {
+    public let tokenLimitField: OpenAICompatibleTokenLimitField
+    public let omitsTemperature: Bool
+
+    public static let standard = Self(tokenLimitField: .maxTokens, omitsTemperature: false)
+    public static let reasoningCompatible = Self(
+        tokenLimitField: .maxCompletionTokens, omitsTemperature: true)
+
+    public init(tokenLimitField: OpenAICompatibleTokenLimitField, omitsTemperature: Bool) {
+        self.tokenLimitField = tokenLimitField
+        self.omitsTemperature = omitsTemperature
+    }
+}
+
+/// Process-scoped cache of learned `/chat/completions` dialects keyed by
+/// normalized endpoint and model, avoiding repeated 400 round-trips.
+public final class OpenAICompatibleRequestVariantCache: @unchecked Sendable {
+    public static let shared = OpenAICompatibleRequestVariantCache()
+
+    private let lock = NSLock()
+    private var variants: [String: OpenAICompatibleRequestVariant] = [:]
+
+    public init() {}
+
+    public func variant(for endpoint: URL, model: String) -> OpenAICompatibleRequestVariant {
+        let key = Self.cacheKey(endpoint: endpoint, model: model)
+        lock.lock()
+        defer { lock.unlock() }
+        return variants[key] ?? .standard
+    }
+
+    public func remember(_ variant: OpenAICompatibleRequestVariant, for endpoint: URL, model: String) {
+        let key = Self.cacheKey(endpoint: endpoint, model: model)
+        lock.lock()
+        defer { lock.unlock() }
+        variants[key] = variant
+    }
+
+    public func reset() {
+        lock.lock()
+        defer { lock.unlock() }
+        variants.removeAll()
+    }
+
+    private static func cacheKey(endpoint: URL, model: String) -> String {
+        let normalizedString: String
+        if var normalized = URLComponents(url: endpoint, resolvingAgainstBaseURL: false) {
+            let lowerScheme = normalized.scheme?.lowercased()
+            let lowerHost = normalized.host?.lowercased()
+            normalized.scheme = lowerScheme
+            normalized.host = lowerHost
+            normalizedString = normalized.string ?? endpoint.absoluteString
+        } else {
+            normalizedString = endpoint.absoluteString
+        }
+        let base = normalizedString
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return "\(base)|\(BYOKSettings.normalizedModel(model) ?? "")"
+    }
+}
+
+/// Pure OpenAI-compatible `/chat/completions` and `/models` request/response codec
+/// shared by gateway-backed capability clients. It deliberately owns no transport.
+public enum OpenAICompatibleChatCodec {
     // MARK: - Request/response shapes (static + pure for tests)
 
     // Firma interna estable que refleja el cuerpo de chat/completions.
@@ -11,18 +81,19 @@ enum OpenAICompatibleChatCodec {
     static func urlRequest(
         endpoint: URL, model: String, apiKey: String,
         system: String, user: String,
-        temperature: Double, maxTokens: Int?,
+        temperature: Double?, maxTokens: Int?,
+        tokenLimitField: OpenAICompatibleTokenLimitField = .maxTokens,
         timeoutInterval: TimeInterval = 180
     ) throws -> URLRequest {
         var body: [String: Any] = [
             "model": model,
-            "temperature": temperature,
             "messages": [
                 ["role": "system", "content": system],
                 ["role": "user", "content": user]
             ]
         ]
-        if let maxTokens { body["max_tokens"] = maxTokens }
+        if let temperature { body["temperature"] = temperature }
+        if let maxTokens { body[tokenLimitField.rawValue] = maxTokens }
 
         var urlRequest = URLRequest(url: endpoint.appendingPathComponent("chat/completions"))
         urlRequest.httpMethod = "POST"
@@ -31,6 +102,88 @@ enum OpenAICompatibleChatCodec {
         urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         urlRequest.httpBody = try JSONSerialization.data(withJSONObject: body)
         return urlRequest
+    }
+
+    /// Builds a read-only `GET /models` request for provider model discovery.
+    public static func modelsRequest(
+        endpoint: URL,
+        apiKey: String?,
+        timeoutInterval: TimeInterval = 15
+    ) -> URLRequest {
+        var urlRequest = URLRequest(url: endpoint.appendingPathComponent("models"))
+        urlRequest.httpMethod = "GET"
+        urlRequest.timeoutInterval = max(5, timeoutInterval)
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let apiKey = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines), !apiKey.isEmpty {
+            urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        }
+        return urlRequest
+    }
+
+    private struct ModelsListResponse: Decodable {
+        let data: [ModelEntry]
+    }
+    private struct ModelEntry: Decodable {
+        let id: String
+    }
+
+    /// Parses OpenAI-compatible `GET /models` output into sorted, unique model IDs.
+    public static func parseModelIDs(_ data: Data) throws -> [String] {
+        guard let decoded = try? JSONDecoder().decode(ModelsListResponse.self, from: data) else {
+            throw IntelligenceError.providerFailed("response is not a model list")
+        }
+        var seen = Set<String>()
+        var ids: [String] = []
+        for entry in decoded.data {
+            let trimmed = entry.id.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed).inserted else { continue }
+            ids.append(trimmed)
+        }
+        return ids.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// Detects an HTTP 400 complaining that `max_tokens` or `temperature` is
+    /// unsupported and returns the reasoning-compatible retry variant at most once.
+    /// Excludes token-budget range/context errors ("too large", "at most") so
+    /// standard models never resend transcripts or poison the variant cache.
+    static func unsupportedParameterRetryVariant(
+        statusCode: Int,
+        data: Data,
+        current: OpenAICompatibleRequestVariant
+    ) -> OpenAICompatibleRequestVariant? {
+        guard statusCode == 400, current != .reasoningCompatible else { return nil }
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        let error = object["error"] as? [String: Any]
+        let param = (error?["param"] as? String)?.lowercased()
+        let code = (error?["code"] as? String)?.lowercased()
+        let message = ((error?["message"] as? String) ?? (object["error"] as? String) ?? "")
+            .lowercased()
+
+        // Range or context-window rejections are not unsupported-parameter errors.
+        if ["too large", "at most", "context length", "context window", "exceeds the context"]
+            .contains(where: { message.contains($0) }) {
+            return nil
+        }
+
+        let isUnsupportedCode = code == "unsupported_parameter" || code == "unsupported_value"
+        let hasUnsupportedLanguage = message.contains("unsupported")
+            || message.contains("not supported")
+            || message.contains("does not support")
+            || message.contains("unrecognized")
+            || message.contains("only the default")
+            || message.contains("max_completion_tokens")
+
+        let mentionsMaxTokens = param == "max_tokens" || message.contains("max_tokens")
+        let mentionsTemperature = param == "temperature" || message.contains("temperature")
+
+        guard mentionsMaxTokens || mentionsTemperature,
+              isUnsupportedCode || hasUnsupportedLanguage
+        else {
+            return nil
+        }
+        return .reasoningCompatible
     }
 
     // DTOs de la respuesta chat/completions, aplanados a nivel de tipo
@@ -99,11 +252,32 @@ enum OpenAICompatibleChatCodec {
 
     static func responseContent(data: Data, statusCode: Int) throws -> String {
         guard (200..<300).contains(statusCode) else {
-            // Only the provider's identifier-shaped error code: free text may echo the prompt.
-            let code = providerErrorCode(data).map { ", \($0)" } ?? ""
-            throw IntelligenceError.providerFailed("HTTP \(statusCode) (\(data.count) bytes\(code))")
+            // Only the provider's identifier-shaped error fields: free text may echo the prompt.
+            let summary = providerErrorSummary(data).map { ", \($0)" } ?? ""
+            throw IntelligenceError.providerFailed("HTTP \(statusCode) (\(data.count) bytes\(summary))")
         }
         return try parseContent(data)
+    }
+
+    /// Content-free identifier summary (`code` or `type`, plus optional `param`)
+    /// from an OpenAI-style error body, safe for receipts and UI.
+    public static func providerErrorSummary(_ data: Data) -> String? {
+        guard
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let error = object["error"] as? [String: Any]
+        else { return nil }
+        let code = providerErrorCode(data)
+        let param = Self.safeErrorIdentifier(error["param"] as? String)
+        switch (code, param) {
+        case (let code?, let param?):
+            return "\(code): \(param)"
+        case (let code?, nil):
+            return code
+        case (nil, let param?):
+            return param
+        case (nil, nil):
+            return nil
+        }
     }
 
     /// `error.code` or `error.type` from an OpenAI-style error body, when it
@@ -114,13 +288,19 @@ enum OpenAICompatibleChatCodec {
             let error = object["error"] as? [String: Any]
         else { return nil }
         for key in ["code", "type"] {
-            guard let value = error[key] as? String,
-                  (1...64).contains(value.count),
-                  value.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "_-.".contains($0)) })
-            else { continue }
-            return value
+            if let value = Self.safeErrorIdentifier(error[key] as? String) {
+                return value
+            }
         }
         return nil
+    }
+
+    private static func safeErrorIdentifier(_ raw: String?) -> String? {
+        guard let value = raw,
+              (1...64).contains(value.count),
+              value.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "_-.".contains($0)) })
+        else { return nil }
+        return value
     }
 
     /// Free-text answer without the model's reasoning. Throws when reasoning
@@ -163,6 +343,7 @@ public struct OpenAICompatibleSummaryClient: Sendable {
     private let apiKey: String
     private let gateway: any DataEgressGateway
     private let consentSource: DataEgressConsentSource
+    private let variantCache: OpenAICompatibleRequestVariantCache
 
     public init(
         endpoint: URL,
@@ -170,7 +351,8 @@ public struct OpenAICompatibleSummaryClient: Sendable {
         apiKey: String,
         gateway: any DataEgressGateway,
         consentSource: DataEgressConsentSource = .explicitSummaryProvider,
-        requestTimeout: TimeInterval = OpenAICompatibleSummaryClient.defaultRequestTimeout
+        requestTimeout: TimeInterval = OpenAICompatibleSummaryClient.defaultRequestTimeout,
+        variantCache: OpenAICompatibleRequestVariantCache = .shared
     ) {
         self.endpoint = endpoint
         self.model = model
@@ -178,6 +360,7 @@ public struct OpenAICompatibleSummaryClient: Sendable {
         self.gateway = gateway
         self.consentSource = consentSource
         self.requestTimeout = max(5, requestTimeout)
+        self.variantCache = variantCache
     }
 
     public var providerLabel: String { endpoint.host ?? "BYOK" }
@@ -196,15 +379,7 @@ public struct OpenAICompatibleSummaryClient: Sendable {
         maxTokens: Int? = nil,
         reportsSummaryFailures: Bool = false
     ) async throws -> String {
-        let networkRequest = try OpenAICompatibleChatCodec.urlRequest(
-            endpoint: endpoint,
-            model: model,
-            apiKey: apiKey,
-            system: system,
-            user: user,
-            temperature: 0.1,
-            maxTokens: maxTokens,
-            timeoutInterval: requestTimeout)
+        let initialVariant = variantCache.variant(for: endpoint, model: model)
         let metadata = DataEgressRequest(
             operation: .summaryGeneration,
             destination: destination,
@@ -214,7 +389,38 @@ public struct OpenAICompatibleSummaryClient: Sendable {
             providerDisclosure: DataEgressProviderDisclosure(
                 providerID: providerLabel,
                 modelID: model))
-        let response = try await gateway.perform(networkRequest, metadata: metadata)
+        var networkRequest = try OpenAICompatibleChatCodec.urlRequest(
+            endpoint: endpoint,
+            model: model,
+            apiKey: apiKey,
+            system: system,
+            user: user,
+            temperature: initialVariant.omitsTemperature ? nil : 0.1,
+            maxTokens: maxTokens,
+            tokenLimitField: initialVariant.tokenLimitField,
+            timeoutInterval: requestTimeout)
+        var response = try await gateway.perform(networkRequest, metadata: metadata)
+        if let retryVariant = OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
+            statusCode: response.statusCode,
+            data: response.data,
+            current: initialVariant
+        ) {
+            networkRequest = try OpenAICompatibleChatCodec.urlRequest(
+                endpoint: endpoint,
+                model: model,
+                apiKey: apiKey,
+                system: system,
+                user: user,
+                temperature: retryVariant.omitsTemperature ? nil : 0.1,
+                maxTokens: maxTokens,
+                tokenLimitField: retryVariant.tokenLimitField,
+                timeoutInterval: requestTimeout)
+            response = try await gateway.perform(networkRequest, metadata: metadata)
+            // Cache only after the server accepts the retried dialect.
+            if (200..<300).contains(response.statusCode) {
+                variantCache.remember(retryVariant, for: endpoint, model: model)
+            }
+        }
         // Checked before parsing: a cap hit mid-reasoning has no answer to parse.
         if reportsSummaryFailures {
             if OpenAICompatibleChatCodec.stoppedAtTokenLimit(response.data) {
@@ -246,19 +452,22 @@ public struct CompanionBYOKClient: Sendable {
     public let requestTimeout: TimeInterval
     private let apiKey: String
     private let gateway: any DataEgressGateway
+    private let variantCache: OpenAICompatibleRequestVariantCache
 
     public init(
         endpoint: URL,
         model: String,
         apiKey: String,
         gateway: any DataEgressGateway,
-        requestTimeout: TimeInterval = CompanionBYOKClient.defaultRequestTimeout
+        requestTimeout: TimeInterval = CompanionBYOKClient.defaultRequestTimeout,
+        variantCache: OpenAICompatibleRequestVariantCache = .shared
     ) {
         self.endpoint = endpoint
         self.model = model
         self.apiKey = apiKey
         self.gateway = gateway
         self.requestTimeout = max(5, requestTimeout)
+        self.variantCache = variantCache
     }
 
     public var providerLabel: String { endpoint.host ?? "BYOK" }
@@ -273,15 +482,7 @@ public struct CompanionBYOKClient: Sendable {
         maxTokens: Int,
         context: CompanionDataEgressContext
     ) async throws -> String {
-        let networkRequest = try OpenAICompatibleChatCodec.urlRequest(
-            endpoint: endpoint,
-            model: model,
-            apiKey: apiKey,
-            system: system,
-            user: user,
-            temperature: 0.3,
-            maxTokens: maxTokens,
-            timeoutInterval: requestTimeout)
+        let initialVariant = variantCache.variant(for: endpoint, model: model)
         let metadata = DataEgressRequest(
             operation: .companionKnowledgeAnswer,
             destination: destination,
@@ -291,7 +492,38 @@ public struct CompanionBYOKClient: Sendable {
             providerDisclosure: DataEgressProviderDisclosure(
                 providerID: providerLabel,
                 modelID: model))
-        let response = try await gateway.perform(networkRequest, metadata: metadata)
+        var networkRequest = try OpenAICompatibleChatCodec.urlRequest(
+            endpoint: endpoint,
+            model: model,
+            apiKey: apiKey,
+            system: system,
+            user: user,
+            temperature: initialVariant.omitsTemperature ? nil : 0.3,
+            maxTokens: maxTokens,
+            tokenLimitField: initialVariant.tokenLimitField,
+            timeoutInterval: requestTimeout)
+        var response = try await gateway.perform(networkRequest, metadata: metadata)
+        if let retryVariant = OpenAICompatibleChatCodec.unsupportedParameterRetryVariant(
+            statusCode: response.statusCode,
+            data: response.data,
+            current: initialVariant
+        ) {
+            networkRequest = try OpenAICompatibleChatCodec.urlRequest(
+                endpoint: endpoint,
+                model: model,
+                apiKey: apiKey,
+                system: system,
+                user: user,
+                temperature: retryVariant.omitsTemperature ? nil : 0.3,
+                maxTokens: maxTokens,
+                tokenLimitField: retryVariant.tokenLimitField,
+                timeoutInterval: requestTimeout)
+            response = try await gateway.perform(networkRequest, metadata: metadata)
+            // Cache only after the server accepts the retried dialect.
+            if (200..<300).contains(response.statusCode) {
+                variantCache.remember(retryVariant, for: endpoint, model: model)
+            }
+        }
         return try OpenAICompatibleChatCodec.answerContent(
             data: response.data,
             statusCode: response.statusCode)
@@ -305,6 +537,62 @@ public enum BYOKSettings {
     public static let endpointKey = "byokEndpoint"
     public static let modelKey = "byokModel"
     public static let companionEnabledKey = "companionBYOKEnabled"
+    /// Lowercased host for which the stored Keychain `.byokAPIKey` was saved,
+    /// preventing accidental credential reuse against a newly typed endpoint.
+    public static let apiKeyEndpointHostKey = "byokAPIKeyEndpointHost"
+
+    /// Canonical trimmed model identifier shared across Settings, CLI, and clients.
+    public static func normalizedModel(_ raw: String?) -> String? {
+        let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed?.isEmpty == false ? trimmed : nil
+    }
+
+    /// Trimmed model identifier saved in app preferences, or nil when unset.
+    public static func savedModel(in defaults: UserDefaults = .standard) -> String? {
+        normalizedModel(defaults.string(forKey: modelKey))
+    }
+
+    /// Reads the saved model across the macOS app preference domains when
+    /// invoked from an external executable such as `portavoz-cli`.
+    public static func savedModelAcrossAppDomains(
+        suiteNames: [String] = ["app.portavoz.mac", "app.portavoz.mac.dev"]
+    ) -> String? {
+        for suite in suiteNames {
+            if let defaults = UserDefaults(suiteName: suite),
+               let model = savedModel(in: defaults) {
+                return model
+            }
+        }
+        return savedModel(in: .standard)
+    }
+
+    /// Set once a key saved before host tracking has been bound to its endpoint's host.
+    public static let apiKeyHostMigratedKey = "byokAPIKeyEndpointHostMigrated"
+
+    /// Whether the stored Keychain API key may be attached to `endpoint`: an exact
+    /// normalized match against the key's saved host, or, with no saved host, only
+    /// an endpoint on this Mac.
+    public static func canAttachStoredKey(
+        to endpoint: URL,
+        savedKeyHost: String?
+    ) -> Bool {
+        guard let targetHost = endpoint.host?.lowercased() else { return false }
+        guard let allowedHost = savedKeyHost?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !allowedHost.isEmpty
+        else { return DataEgressDestination.scope(forHost: targetHost) == .localDevice }
+        return targetHost == allowedHost
+    }
+
+    /// Once per install, binds a key saved before host tracking to the endpoint saved
+    /// beside it, so later endpoint edits fail closed like any other key.
+    public static func migrateStoredKeyHostIfNeeded(in defaults: UserDefaults, hasStoredKey: Bool) {
+        guard hasStoredKey, !defaults.bool(forKey: apiKeyHostMigratedKey) else { return }
+        defaults.set(true, forKey: apiKeyHostMigratedKey)
+        guard defaults.string(forKey: apiKeyEndpointHostKey) == nil,
+              let host = endpointURL(from: defaults.string(forKey: endpointKey) ?? "")?.host?.lowercased()
+        else { return }
+        defaults.set(host, forKey: apiKeyEndpointHostKey)
+    }
 
     /// A usable HTTPS URL (or loopback HTTP URL) with a host, or nil. Remote
     /// endpoints require HTTPS so credentials and requests are not sent in plaintext.
@@ -325,27 +613,6 @@ public enum BYOKSettings {
         return nil
     }
 
-    /// Assembles a client from raw pieces; nil when anything is missing.
-    public static func client(
-        endpoint: String,
-        model: String,
-        apiKey: String?,
-        gateway: any DataEgressGateway,
-        consentSource: DataEgressConsentSource = .explicitSummaryProvider
-    ) -> OpenAICompatibleSummaryClient? {
-        let trimmedModel = model.trimmingCharacters(in: .whitespaces)
-        guard
-            let apiKey, !apiKey.isEmpty, !trimmedModel.isEmpty,
-            let url = endpointURL(from: endpoint)
-        else { return nil }
-        return OpenAICompatibleSummaryClient(
-            endpoint: url,
-            model: trimmedModel,
-            apiKey: apiKey,
-            gateway: gateway,
-            consentSource: consentSource)
-    }
-
     /// The companion's BYOK client — non-nil ONLY when the user configured
     /// endpoint+model+key AND flipped the companion opt-in (D26). Missing
     /// pieces degrade to on-device, never to an error.
@@ -356,8 +623,8 @@ public enum BYOKSettings {
         apiKey: String?,
         gateway: any DataEgressGateway
     ) -> CompanionBYOKClient? {
-        let model = model.trimmingCharacters(in: .whitespaces)
-        guard isEnabled, let apiKey, !apiKey.isEmpty, !model.isEmpty,
+        guard isEnabled, let apiKey, !apiKey.isEmpty,
+              let model = normalizedModel(model),
               let endpoint = endpointURL(from: endpoint)
         else { return nil }
         return CompanionBYOKClient(

@@ -6,6 +6,7 @@ struct MeetingDetailActivityValues {
     let privacyReceipt: PrivacyReceipt?
     let skillReceipts: [MeetingSkillReceipt]
     let presentation: MeetingDetailPresentation
+    let excludeFromSystemIndex: Bool
 
     var hasContent: Bool { privacyReceipt != nil || !skillReceipts.isEmpty }
 }
@@ -133,7 +134,7 @@ struct MeetingDetailActivityLine: View {
             VStack(alignment: .leading, spacing: 8) {
                 PVStatusLabel("Activity", status: status)
                     .font(.headline)
-                    .accessibilityIdentifier("detail-privacy-receipt")
+                    .accessibilityIdentifier("detail-privacy-receipt-heading")
                 Text(privacyReceiptHeadline(receipt))
                     .font(.callout.weight(.semibold))
                 Text(privacyReceiptExplanation(receipt))
@@ -142,6 +143,11 @@ struct MeetingDetailActivityLine: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 privacyReceiptSyncLine(receipt.syncDisclosure)
+                Text(spotlightDisclosure)
+                    .font(.caption)
+                    .foregroundStyle(.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("detail-privacy-receipt-spotlight")
 
                 ForEach(Array(receipt.remoteEvents.enumerated()), id: \.element.id) { index, event in
                     VStack(alignment: .leading, spacing: 2) {
@@ -183,7 +189,8 @@ struct MeetingDetailActivityLine: View {
                 PVStatusLabel(L10n.text("Synced to private iCloud"), status: .done("icloud.fill"))
                     .font(.caption.weight(.semibold))
                 Text(L10n.text(
-                    "This meeting's text was stored in encrypted fields in your private iCloud database."))
+                    // swiftlint:disable:next line_length
+                    "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database."))
                     .font(.caption2)
                     .foregroundStyle(.ink3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -191,8 +198,23 @@ struct MeetingDetailActivityLine: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(L10n.text("Synced to private iCloud"))
             .accessibilityValue(L10n.text(
-                "This meeting's text was stored in encrypted fields in your private iCloud database."))
+                "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database."))
             .accessibilityIdentifier("detail-privacy-receipt-sync")
+        }
+    }
+
+    private var spotlightDisclosure: String {
+        guard !values.excludeFromSystemIndex else {
+            return L10n.text("Spotlight and Siri do not see this meeting.")
+        }
+        return switch SpotlightIndexingPreference.current() {
+        case .titleAndDate: L10n.text("Spotlight and Siri see its title and date.")
+        case .titleAndSummary:
+            L10n.text("Spotlight and Siri see its title, date and summary, plus names and commitments.")
+        case .summaryAndTranscript:
+            // One-line UI copy.
+            // swiftlint:disable:next line_length
+            L10n.text("Spotlight and Siri see its title, date, summary and opening transcript lines, plus names and commitments.")
         }
     }
 
@@ -239,6 +261,8 @@ struct MeetingDetailActivityLine: View {
         case .publishGitHubGist: L10n.text("Meeting export")
         case .createGitHubIssue: L10n.text("GitHub action item")
         case .createLinearIssue: L10n.text("Linear action item")
+        case .checkGitHubIssueStatus: L10n.text("GitHub issue status check")
+        case .checkLinearIssueStatus: L10n.text("Linear issue status check")
         case .dictationPolish: L10n.text("Dictation polish text")
         }
     }

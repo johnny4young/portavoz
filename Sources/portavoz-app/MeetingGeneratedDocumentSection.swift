@@ -228,10 +228,15 @@ struct MeetingGeneratedDocumentSection: View {
     private var copyMenu: some View {
         Menu {
             Button("Copy as plain text") { actions.copy(.plainText) }
+                .accessibilityIdentifier("summary-copy-plain-text")
             Button("Copy as Markdown") { actions.copy(.markdown) }
+                .accessibilityIdentifier("summary-copy-markdown")
             Button("Copy for Slack") { actions.copy(.slack) }
+                .accessibilityIdentifier("summary-copy-slack")
             Button("Copy for Notion") { actions.copy(.notion) }
+                .accessibilityIdentifier("summary-copy-notion")
             Button("Copy for Email") { actions.copy(.email) }
+                .accessibilityIdentifier("summary-copy-email")
         } label: {
             Image(systemName: "doc.on.doc")
         }
@@ -239,6 +244,7 @@ struct MeetingGeneratedDocumentSection: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(L10n.text("Copy summary"))
+        .accessibilityIdentifier("summary-copy-menu")
         .help("Copy the summary to the clipboard")
     }
 

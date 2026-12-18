@@ -37,6 +37,21 @@ final class AudioImportPublicationTests: XCTestCase {
         } catch {}
     }
 
+    func testAnExclusionChosenWhileImportingShowsInTheQueueAndSurvivesCompletion() async throws {
+        let fixture = try await ImportPublicationFixture.make()
+        let before = try await fixture.store.audioImportQueuePage()
+        XCTAssertEqual(before.entries.map(\.excludeFromSystemIndex), [false])
+
+        try await fixture.store.setExcludeFromSystemIndex(true, for: fixture.request.meetingID)
+        _ = try await fixture.publishCopy()
+        _ = try await fixture.complete()
+
+        let after = try await fixture.store.audioImportQueuePage()
+        XCTAssertEqual(after.entries.map(\.excludeFromSystemIndex), [true])
+        let published = try await fixture.store.spotlightDocuments()
+        XCTAssertTrue(published.isEmpty)
+    }
+
     func testCompletionBeforeCopyAndWithWrongDigestNeverPublishes() async throws {
         let fixture = try await ImportPublicationFixture.make()
         do {

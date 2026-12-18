@@ -1,10 +1,26 @@
+import ApplicationKit
+import AVFoundation
 import Foundation
+import IntelligenceKit
 import ModelStoreKit
 import TranscriptionKit
 
 /// Shared bits for the hand-rolled argument parsing: no dependency on
 /// swift-argument-parser while the CLI is still a dev harness.
 enum CLISupport {
+    /// True only when `path` exists as a non-directory regular file the process can read.
+    static func isReadableRegularFile(atPath path: String) -> Bool {
+        var isDirectory = ObjCBool(false)
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
+            && !isDirectory.boolValue
+            && FileManager.default.isReadableFile(atPath: path)
+    }
+
+    /// Opens the header the way every engine does, so bad audio is refused before a model loads.
+    static func isDecodableAudio(atPath path: String) -> Bool {
+        (try? AVAudioFile(forReading: URL(fileURLWithPath: path))) != nil
+    }
+
     static func modelStore(fromModelsDir path: String?) -> ModelStore {
         guard let path else { return .userLibrary(consumer: consumer) }
         // A folder from before the shared store keeps its models: they seed the new layout.
@@ -16,13 +32,36 @@ enum CLISupport {
 
     /// The app does this for its own claims; nothing else would for the CLI's.
     static func collectUnusedModels(arguments: [String]) async {
-        try? await collectionStore(arguments: arguments).collectUnused(keeping: ModelCatalog.all)
+        guard let store = collectionStoreIfValid(arguments: arguments) else { return }
+        try? await store.collectUnused(keeping: ModelCatalog.all)
     }
+
+    /// Collection runs only where models load, so library, export, secrets
+    /// and MCP startup do no model-store filesystem work.
+    static func usesModels(command: String, arguments: [String]) -> Bool {
+        if command == "meetings" { return arguments.first == "refine" }
+        return modelCommands.contains(command)
+    }
+
+    private static let modelCommands: Set<String> = [
+        "record", "transcribe", "diarize", "summarize", "voice", "models",
+        "der", "bench-voice-distances", "bench-live", "bench-m2"
+    ]
 
     /// A run pointed at its own folder must leave the shared store alone.
     static func collectionStore(arguments: [String]) -> ModelStore {
-        let flag = arguments.firstIndex(of: "--models-dir")
-        let path = flag.flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+        collectionStoreIfValid(arguments: arguments) ?? modelStore(fromModelsDir: nil)
+    }
+
+    /// Returns `nil` when `--models-dir` is malformed so pre-parse cleanup
+    /// never touches the user's shared library before the parser rejects it.
+    static func collectionStoreIfValid(arguments: [String]) -> ModelStore? {
+        guard let flag = arguments.firstIndex(of: "--models-dir") else {
+            return modelStore(fromModelsDir: nil)
+        }
+        guard arguments.indices.contains(flag + 1) else { return nil }
+        let path = arguments[flag + 1]
+        guard !path.isEmpty, !path.hasPrefix("--") else { return nil }
         return modelStore(fromModelsDir: path)
     }
 
@@ -104,6 +143,81 @@ enum CLIOptionBounds {
     }
 }
 
+/// Standard sysexits-aligned codes shared across all CLI commands:
+/// 0 success, 1 runtime failure, 64 EX_USAGE, 65 EX_DATAERR, 69 EX_UNAVAILABLE.
+enum CLIExitStatus {
+    static let success: Int32 = 0
+    static let failure: Int32 = 1
+    static let usage: Int32 = 64
+    static let input: Int32 = 65
+    static let unavailable: Int32 = 69
+}
+
+/// Diagnostics go to stderr so a redirected stdout carries only the result.
+enum CLIDiagnostics {
+    static func usage(_ message: String) -> Int32 {
+        write(message)
+        return CLIExitStatus.usage
+    }
+
+    static func input(_ message: String) -> Int32 {
+        write(message)
+        return CLIExitStatus.input
+    }
+
+    static func unavailable(_ message: String) -> Int32 {
+        write(message)
+        return CLIExitStatus.unavailable
+    }
+
+    static func failure(_ message: String) -> Int32 {
+        write(message)
+        return CLIExitStatus.failure
+    }
+
+    /// The input status for a file no audio command can use, or nil when it opens as audio.
+    static func rejectedAudio(atPath path: String) -> Int32? {
+        guard CLISupport.isReadableRegularFile(atPath: path) else {
+            return input("error: cannot read audio file: \(path)")
+        }
+        guard CLISupport.isDecodableAudio(atPath: path) else {
+            return input("error: not a supported audio file: \(path)")
+        }
+        return nil
+    }
+
+    /// Missing Apple embedding assets are an unavailable capability, not a runtime failure.
+    static func embeddingFailure(_ error: any Error, command: String, detail: String? = nil) -> Int32 {
+        switch error {
+        case is SentenceEmbedder.EmbedderError, is CLIAppleSentenceBoundaryEmbeddingError,
+            RetrievalChunkEvidenceError.semanticEmbeddingUnavailable:
+            unavailable("\(command) error: \(error.localizedDescription)")
+        default:
+            failure("\(command) error: \(detail ?? error.localizedDescription)")
+        }
+    }
+
+    static func analyzeAudioFailure(_ error: Error) -> Int32 {
+        if case AnalyzeAudioFileError.inputFileUnreadable = error {
+            return input("error: \(error.localizedDescription)")
+        }
+        return failure("error: \(error.localizedDescription)")
+    }
+
+    static func write(_ message: String) {
+        try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
+    }
+}
+
+/// A parse failure whose message is printed as-is with the usage status.
+struct CLIUsageError: Error, Equatable {
+    let message: String
+
+    init(_ message: String) {
+        self.message = message
+    }
+}
+
 enum CLIArgumentError: Error, Equatable, LocalizedError, CustomStringConvertible {
     case missingValue(option: String)
     case invalidValue(option: String, value: String, expected: String)
@@ -137,6 +251,26 @@ enum CLIOptionValue {
                 expected: "a non-empty value")
         }
         return raw
+    }
+
+    /// The value after `option` for parsers that report usage errors; a
+    /// missing value must never fall back to a default such as the library.
+    static func required(
+        _ arguments: [String],
+        index: inout Int,
+        option: String
+    ) throws(CLIUsageError) -> String {
+        do {
+            let value = try rawValue(arguments, index: &index, option: option)
+            guard !value.isEmpty else {
+                throw CLIUsageError("error: \(option) needs a value")
+            }
+            return value
+        } catch let error as CLIUsageError {
+            throw error
+        } catch {
+            throw CLIUsageError("error: \(option) needs a value")
+        }
     }
 
     static func integer(

@@ -89,6 +89,7 @@ struct MenuBarBriefConfirmSheet: View {
 struct MenuBarPreparedBriefSheet: View {
     let brief: MeetingBrief
     let openMeeting: @MainActor (MeetingID) -> Void
+    var openMeetingMoment: (@MainActor (MeetingID, TimeInterval?) -> Void)?
     let record: @MainActor () -> Void
     let dismiss: @MainActor () -> Void
 
@@ -99,7 +100,8 @@ struct MenuBarPreparedBriefSheet: View {
             ScrollView {
                 MeetingBriefArtifactView(
                     brief: brief,
-                    openMeeting: openMeeting)
+                    openMeeting: openMeeting,
+                    openMeetingMoment: openMeetingMoment)
             }
             .frame(maxHeight: 360)
             HStack {

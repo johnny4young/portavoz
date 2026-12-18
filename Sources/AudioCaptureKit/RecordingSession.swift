@@ -65,8 +65,9 @@ public actor RecordingSession {
     }
 
     private let outputDirectory: URL
+    private let writerFactory: @Sendable (URL, Double) throws -> any CaptureChunkWriting
     private var sources: [AudioChannel: OwnedSource] = [:]
-    private var writers: [AudioChannel: CaptureFileWriter] = [:]
+    private var writers: [AudioChannel: any CaptureChunkWriting] = [:]
     private var consumers: [AudioChannel: Task<Void, Never>] = [:]
     private var peaks: [AudioChannel: Float] = [:]
     private var rms: [AudioChannel: Float] = [:]
@@ -79,15 +80,22 @@ public actor RecordingSession {
 
     public init(outputDirectory: URL) {
         self.outputDirectory = outputDirectory
+        writerFactory = { url, sampleRate in
+            try CaptureFileWriter(url: url, sampleRate: sampleRate)
+        }
         systemLiveness = SystemCaptureLivenessMonitor()
     }
 
     init(
         outputDirectory: URL,
-        livenessConfiguration: SystemCaptureLivenessPolicy.Configuration,
-        monotonicNow: @escaping @Sendable () -> TimeInterval
+        livenessConfiguration: SystemCaptureLivenessPolicy.Configuration = .init(),
+        monotonicNow: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        writerFactory: @escaping @Sendable (URL, Double) throws -> any CaptureChunkWriting = { url, sampleRate in
+            try CaptureFileWriter(url: url, sampleRate: sampleRate)
+        }
     ) {
         self.outputDirectory = outputDirectory
+        self.writerFactory = writerFactory
         systemLiveness = SystemCaptureLivenessMonitor(
             configuration: livenessConfiguration,
             monotonicNow: monotonicNow)
@@ -158,8 +166,9 @@ public actor RecordingSession {
     ) -> Task<Void, Never> {
         let livenessMonitor = systemLiveness
         let channel = source.source.channel
+        let makeWriter = writerFactory
         return Task { [weak self] in
-            var writer: CaptureFileWriter?
+            var writer: (any CaptureChunkWriting)?
             var peak: Float = 0
             var sumSquares = 0.0
             var sampleCount: Int64 = 0
@@ -168,8 +177,7 @@ public actor RecordingSession {
                 for try await chunk in stream {
                     writing = true
                     if writer == nil {
-                        let created = try CaptureFileWriter(
-                            url: stagingURL, sampleRate: chunk.sampleRate)
+                        let created = try makeWriter(stagingURL, chunk.sampleRate)
                         writer = created
                         await self?.register(writer: created, for: channel)
                     }
@@ -202,24 +210,52 @@ public actor RecordingSession {
             } catch {
                 // A failed channel ends its own file; the session keeps the
                 // other channels alive.
-                await self?.report(
+                await self?.handleConsumerFailure(
+                    error: error,
+                    writing: writing,
                     peak: peak,
                     rms: PersistedChunkSignal.rms(
                         sumSquares: sumSquares, sampleCount: sampleCount),
-                    error: String(describing: error),
-                    for: channel)
-                await self?.recordFailure(
-                    writing ? .writerFailed : (error as? CaptureDeliveryFailure)?.cause
-                        ?? (error is CancellationError ? .cancelled : .sourceFailed), for: channel)
-                if (source.source as? any CaptureReportingSource)?.captureReport.failure == nil {
-                    onHealthEvent?(.streamFailed(channel: channel))
-                }
-                // Retire the failed producer off its realtime callback. A
-                // completed consumer must not leave hardware/queued PCM alive
-                // until the user eventually stops an otherwise healthy peer.
-                await self?.retireFailedSource(channel: channel, ownerID: source.id)
+                    source: source,
+                    onHealthEvent: onHealthEvent)
             }
         }
+    }
+
+    private func handleConsumerFailure(
+        error: Error,
+        writing: Bool,
+        peak: Float,
+        rms: Float,
+        source: OwnedSource,
+        onHealthEvent: (@Sendable (RecordingCaptureHealthEvent) -> Void)?
+    ) async {
+        let channel = source.source.channel
+        report(
+            peak: peak,
+            rms: rms,
+            error: String(describing: error),
+            for: channel)
+        let isDiskFull = writing && DiskSpaceErrorClassifier.isOutOfSpace(error)
+        let failure: CaptureFailure = if isDiskFull {
+            .diskFull
+        } else if writing {
+            .writerFailed
+        } else {
+            (error as? CaptureDeliveryFailure)?.cause
+                ?? (error is CancellationError ? .cancelled : .sourceFailed)
+        }
+        recordFailure(failure, for: channel)
+        if isDiskFull {
+            writers[channel]?.close()
+            onHealthEvent?(.diskFull(channel: channel))
+        } else if (source.source as? any CaptureReportingSource)?.captureReport.failure == nil {
+            onHealthEvent?(.streamFailed(channel: channel))
+        }
+        // Retire the failed producer off its realtime callback. A
+        // completed consumer must not leave hardware/queued PCM alive
+        // until the user eventually stops an otherwise healthy peer.
+        await retireFailedSource(channel: channel, ownerID: source.id)
     }
 
     private func recordFailure(_ failure: CaptureFailure, for channel: AudioChannel) {
@@ -304,12 +340,16 @@ public actor RecordingSession {
     ) -> CaptureReport? {
         let channelReports = startedChannels.map { channel in
             let producer = reportingSources[channel]?.captureReport
-            let failure = producer?.failure ?? failures[channel]
+            let failure: CaptureFailure? = failures[channel] == .diskFull
+                ? .diskFull
+                : (producer?.failure ?? failures[channel])
             return CaptureChannelReport(
                 channel: channel, acceptedFrames: producer?.acceptedFrames,
                 paddingFrames: producer?.paddingFrames, rejectedFrames: producer?.rejectedFrames,
                 writtenFrames: failures[channel] == .writerFailed ? nil : frames[channel] ?? 0,
-                failure: failure, publicationFailed: publicationErrors.contains(channel))
+                failure: failure,
+                publicationFailed: publicationErrors.contains(channel),
+                addedProcessIDs: producer?.addedProcessIDs)
         }
         // Reports are constructed from checked native counts, not dependency text.
         do {
@@ -345,7 +385,7 @@ public actor RecordingSession {
         return events
     }
 
-    private func register(writer: CaptureFileWriter, for channel: AudioChannel) {
+    private func register(writer: any CaptureChunkWriting, for channel: AudioChannel) {
         writers[channel] = writer
     }
 

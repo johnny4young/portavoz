@@ -11,7 +11,7 @@ enum DerCommand {
     // The development CLI keeps parsing and execution together for a single
     // fail-closed command boundary.
     // swiftlint:disable:next function_body_length
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
         var file: String?
         var reference: String?
         var threshold = PyannoteDiarizer.defaultClusteringThreshold
@@ -45,27 +45,27 @@ enum DerCommand {
                     modelsDir = try CLIOptionValue.string(
                         arguments, index: &index, option: "--models-dir")
                 default:
-                    print("Unknown option: \(arguments[index])")
-                    return
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
                 index += 1
             }
         } catch {
-            print("error: \(error.localizedDescription)")
-            return
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         }
 
         guard let file, let reference else {
-            print("Usage: portavoz-cli der --file <wav> --reference <rttm> [--threshold t] [--collar s]")
-            return
+            return CLIDiagnostics.usage(
+                "Usage: portavoz-cli der --file <wav> --reference <rttm> [--threshold t] [--collar s]")
+        }
+        if let inputStatus = validateInputs(file: file, reference: reference) {
+            return inputStatus
         }
 
         do {
-            let referenceTurns = DiarizationEvaluation.parseRTTM(
-                try String(contentsOfFile: reference, encoding: .utf8))
+            let referenceTurns = (try? String(contentsOfFile: reference, encoding: .utf8))
+                .map(DiarizationEvaluation.parseRTTM) ?? []
             guard !referenceTurns.isEmpty else {
-                print("error: no SPEAKER records in \(reference)")
-                return
+                return CLIDiagnostics.input("error: no SPEAKER records in \(reference)")
             }
 
             let store = CLISupport.modelStore(fromModelsDir: modelsDir)
@@ -88,8 +88,17 @@ enum DerCommand {
             print(score.der < 0.15
                 ? "M3: PASS ✓ (DER < 15%)"
                 : "M3: FAIL ✗ (criterio: DER < 15%)")
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
+    }
+
+    private static func validateInputs(file: String, reference: String) -> Int32? {
+        if let status = CLIDiagnostics.rejectedAudio(atPath: file) { return status }
+        guard CLISupport.isReadableRegularFile(atPath: reference) else {
+            return CLIDiagnostics.input("error: cannot read RTTM file: \(reference)")
+        }
+        return nil
     }
 }

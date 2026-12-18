@@ -371,6 +371,45 @@ final class RecoverInterruptedMeetingsUseCaseTests: XCTestCase {
                 channel: .microphone),
         ])
     }
+
+    func testRealStoreLeavesContentBearingCaptureAttentionUnchangedOnRepeatedLaunches() async throws {
+        let fixture = RecoveryFixture()
+        let store = try MeetingStore.inMemory()
+        let shell = fixture.meeting(state: .recording)
+        let pending = fixture.pendingAsset(for: shell)
+        try await store.beginRecording(shell, assets: [pending])
+        let preserved = fixture.meeting(
+            state: .needsAttention,
+            errorCode: "capture.snapshot.persistence.failed")
+        _ = try await store.installCapturedSnapshot(
+            CapturedMeetingSnapshot(
+                meeting: preserved,
+                assets: [published(pending, duration: 2, timestamp: fixture.now)],
+                speakers: [],
+                segments: [fixture.segment(for: preserved)],
+                contextItems: [],
+                companionCards: []),
+            at: fixture.now)
+        let recovery = RecoverInterruptedMeetings(
+            store: store,
+            files: RecoveryFilesProbe(),
+            activity: RecoveryActivityProbe(),
+            now: { fixture.now })
+
+        for _ in 0..<2 {
+            let result = await recovery.execute(RecoverInterruptedMeetingsRequest())
+
+            XCTAssertEqual(result.preservedFailureCount, 0)
+            XCTAssertEqual(result.reconciledMeetingCount, 0)
+            XCTAssertFalse(result.libraryInvalidationRequired)
+            let detail = try await store.detail(shell.id)
+            XCTAssertEqual(detail?.meeting.lifecycleState, .needsAttention)
+            XCTAssertEqual(
+                detail?.meeting.lastProcessingError,
+                "capture.snapshot.persistence.failed")
+            XCTAssertEqual(detail?.segments.count, 1)
+        }
+    }
 }
 
 private struct RecoveryFixture {

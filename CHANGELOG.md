@@ -4,6 +4,17 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## 2.5.0 — December 17, 2026
+
+**Local-first Pro, encrypted sync, and privacy controls.**
+
+- **⭐ Portavoz Pro & 5-meeting Pro taste** — try Live Apuntador, live ES↔EN translation, Ask across your whole library & Memory Graph, custom Recipes, the MCP live window, vault sync, and iCloud sync on 5 meetings or days with no credit card, or unlock Pro with a one-time license key in Settings › Pro; early users keep Pro free until March 15, 2027, while core recording, transcription, playback, single-meeting Ask, exports, GitHub, Linear, and Shortcuts stay free forever.
+- **🔐 Encrypted iCloud sync & Spotlight privacy** — meetings synced to iCloud are encrypted on your Mac before upload (with per-meeting keys in CloudKit encrypted fields for large meetings), Spotlight and Siri let you choose titles only, summaries, or full transcripts (excluding sensitive meetings even during import), and remembered voices ask for consent and retention.
+- **⏱️ Live call timeline, closed-loop issues & MCP live window** — copy a chronological call timeline with wall-clock timestamps and markers in one click, check remote GitHub and Linear issue status on demand from Radar with one-click Mark done and Pre-Meeting Brief follow-ups, and optionally let local MCP clients read a bounded live window of your active call.
+- **🛡️ Resilient recording, disk-full protection & database safety** — Portavoz checks free disk space before and during capture with clear floating HUD alerts, preserves live captions and notes if post-stop transcription fails, picks up calls joined after Record (including Bluetooth and Safari), backs up your library before schema upgrades, and shares long meetings with audio via streaming `.portavoz` archives.
+- **🤖 Reasoning-ready BYOK & script-safe CLI** — OpenAI-compatible providers discover `/models` in Settings, adapt automatically to reasoning models, and keep API keys bound to their host; `portavoz-cli` adds standard non-zero exit codes, stderr errors, live app sync on saved summaries, and safer Shortcuts recording handoffs.
+- **⚖️ Fair Source license & polish everywhere** — Portavoz 2.5.0+ ships under FSL-1.1-MIT (converting to MIT after two years; versions through 2.4.0 stay MIT), keeps speaker names and fixes across Re-transcribe with steady transcript scroll, tightens microphone and paywall checks, and completes Spanish localization.
+
 ## 2.4.0 — December 3, 2026
 
 **Names first, models that fit your Mac.**
@@ -123,12 +134,62 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 15, 2026
+
+- **🎙️ Microphone check before voice setup** — First Listen and voice enrollment ask for microphone access first and stop cleanly when you step back or skip.
+- **🔕 No surprise paywall** — background Pro checks, recording starts and summaries redone after Refine no longer open the paywall over your work; a recording tells you once when Apuntador or translation was turned off.
+- **🔑 Your API key stays with its provider** — changing the BYOK endpoint never sends your saved key to the new host.
+- **💾 Clear disk-full alerts** — the floating HUD says when the disk is full or running low instead of reporting a microphone error.
+- **🪟 Shortcuts bring Portavoz back** — starting or stopping a recording from Shortcuts reopens the main window when it was closed.
+- **🇪🇸 Spanish that stays Spanish** — issue status badges, dates and floating banners follow your chosen language.
+- **🎁 Pro free for early users** — if you used Portavoz before Pro, every Pro feature stays on, free, until March 15, 2027; Settings › Pro shows the date, and after it you still get the 5-meeting Pro taste: syncs Pro kept on switch off without using it.
+
+## December 14, 2026
+
+- **⭐ Portavoz Pro & 5-meeting Pro taste** — try Live Apuntador, live ES↔EN translation, Ask across your whole library & Memory Graph, custom Recipes, the MCP live window, vault sync, and iCloud sync on 5 meetings or days with no credit card, or activate a one-time Polar.sh license key in Settings › Pro. Every version released during your year of updates keeps Pro for good, and Settings shows the date. Asking one meeting, recording, transcription, playback, exact search, basic summaries, exports, GitHub, Linear and Shortcuts stay free forever, and a copy you build from source has everything.
+- **🔐 Encrypted before it leaves your Mac** — every meeting Portavoz syncs to iCloud is encrypted on your Mac before upload; long meetings get their own key, kept in CloudKit encrypted fields, and the privacy receipt says so.
+- **🙈 Private from the start** — exclude a recording from Spotlight and Siri while it is still importing, and check in any meeting's privacy receipt what they can see.
+- **📜 Steady transcript scroll during edits** — transcripts near 200 lines now keep the same layout container for the current transcript revision so splitting, hiding, or restoring lines never rebuilds the list or shifts your scroll position.
+- **🛠️ Script-safe CLI exit codes & stderr** — every `portavoz-cli` command (including MCP and benchmark subcommands) now writes errors to `stderr` instead of `stdout` and exits with standard non-zero status codes (`64` usage, `65` unreadable input, `69` unavailable capability, `1` failure), documented in `--help`.
+- **🎯 Clearer file errors, steadier imports** — `portavoz-cli` spots a file that isn't audio before loading or downloading a model (exit `65`), says "cannot read" when permissions block it, and its semantic benchmarks exit `69` when Apple's language assets are missing; the import list in the app starts updating again after a read error once a retry succeeds.
+
+## December 13, 2026
+
+- **🔄 Live sync between CLI and app** — summaries and refinements saved with `portavoz-cli` now show up automatically in the open Portavoz window without restarting.
+- **🏷️ Clean Undo for overlapping speaker names** — undoing an automatic speaker name that is part of another person's full name now removes it from the summary right away while keeping the longer name intact, even if summary regeneration cannot run.
+- **🔍 You decide what Spotlight and Siri see** — pick titles and dates only, summaries, or summaries and transcripts in Settings › Data & privacy, and exclude a sensitive meeting from its More menu. New installs start without transcripts; yours keeps what it had.
+- **💾 Disk-full protection while recording** — Portavoz checks free space on your recordings volume before and during capture, preserves already-written audio if the disk fills up, and shows a clear warning with shortcuts to Storage settings and your recordings folder instead of a generic capture error.
+- **📦 Share long meetings with their audio** — a `.portavoz` file with audio is smaller and no longer fills your Mac's memory, and Portavoz warns you when part of the audio could not be included. Opening one needs this version or later; text-only files still open in older ones. VTT subtitles now show `&`, `<` and `>` correctly.
+- **🛡️ Database upgrade & downgrade safety** — Portavoz now refuses to write to a library created by a newer app version with a clear update notice, backs up your library into `pre-migration/` before applying schema upgrades, and keeps read-only `portavoz-cli` / MCP commands strictly read-only.
+- **🫱 Voices saved with consent** — remembering someone's voice now asks you to confirm they know and how long to keep it, and expired voices are deleted. Naming speakers by voice is a switch in Settings › Intelligence: off on new installs, still on if you already had voices saved.
+- **🎙️ Safer Shortcuts recording handoff** — **Start recording** from Shortcuts and Siri now expires after 30 seconds if Portavoz hasn't finished opening, cancels when you trigger **Stop recording** or when the library cannot open, and reports its real status back in a dialog.
+- **🎧 Calls you join after Record** — with Bluetooth headphones or Meeting apps mode, Portavoz now picks up a call that starts after you hit Record, Safari calls included, and offers one click to capture all system audio when it can't hear the others.
+- **🤖 Reasoning-ready BYOK models** — external OpenAI-compatible providers no longer default to a retiring model identifier, can list available `/models` right from Settings, and automatically adapt to reasoning models that require `max_completion_tokens` and default temperature without leaking meeting text in errors.
+
+## December 12, 2026
+
+- **🛟 Recordings keep what they captured** — when a transcript can't be rebuilt after you stop, the live captions and notes you already had stay with the meeting; the raw recording is deleted only once its compressed copy has the same length; and a preserved recording is no longer flagged again at every launch.
+- **🌐 Live translation stays on** — a caption that keeps growing no longer pauses translation with an error.
+- **📞 The call banner comes back** — a banner hidden for a moment no longer goes quiet for the rest of the call.
+- **🗣️ Truer speakers** — a short reply inside someone else's turn gets its own line, cancelling Re-transcribe no longer saves "no speakers", and the waveform lines up both sides of the call on one timeline.
+- **🧠 Snappier local answers** — built-in models stop Ask, follow-up and Apuntador answers at each feature's length, and "Downloading…" no longer reappears after a model is ready.
+- **📊 Insights that match the meeting** — Insights reads the same newest summary as the meeting page, and voice balance counts each person once per meeting.
+- **📥 Imports with the right dates** — a "by Friday" in an imported recording resolves against the day it was recorded, not the day you imported it.
+- **📁 Lighter folder sync** — automatic Markdown-folder sync no longer re-exports the whole library, stops as soon as you turn it off, leaves unchanged notes alone, and keeps Windows line endings.
+- **🔑 Honest failures** — a key the Keychain refuses to delete is reported instead of shown as removed, Export all meetings is disabled while a backup recovery is unresolved and opening Your data retries it, and a failed Remove of the command-line tool says so.
+- **🇪🇸 More of the app in Spanish** — six leftover English phrases are translated, the next meeting's time on Today follows the app language, and new custom summary structures start with section names in your language.
+- **⌨️ A CLI scripts can rely on** — `portavoz-cli` exits 64 on a usage mistake and 1 on a failure with the reason on stderr, answers `--help`, rejects an option left without its value, reads tracker tokens from stdin, writes exports atomically and owner-only, fails `models verify` on a damaged model, and `meetings show` prints the names you gave each voice.
+- **🔗 Sturdier links and sources** — GitHub issue links match whatever casing the repository uses, and Web sources in Ask decode symbols and accents correctly.
+- **🏷️ Renames keep other people's full names** — renaming José to José Pérez no longer turns a "José Luis" in the summary into "José Pérez Luis", whether you type the name, accept a suggestion or name a voice.
+
 ## December 11, 2026
 
 - **🧊 No more frozen meeting page** — scrolling down to the transcript, or opening a meeting from an Ask citation, no longer leaves the window stuck on a meeting whose lines carry notes or decisions.
 
 ## December 4, 2026
 
+- **⏱️ Live call timeline & opt-in MCP live window** — copy the chronological call timeline so far (real wall-clock timestamps, speakers, and `[Decision]`/`[Action]`/`[Question]` markers) in one click from the recording More menu or mini panel without interrupting capture, or opt in under Settings › Automations › Command-line tool & MCP so local MCP clients can read a bounded live window of the active call.
+- **🔁 Closed-loop issue follow-ups** — GitHub and Linear issues exported from Portavoz stay linked to your confirmed commitments in Radar with remote status badges, an on-demand **Check issue status** button logged in your local privacy activity ledger (never auto-polling), one-click **Mark done** when an issue closes remotely, and open, overdue, or recently closed follow-ups surfaced in your Pre-Meeting Brief with a jump to the exact transcript moment.
 - **⚖️ Fair Source license** — new versions are published under FSL-1.1-MIT: use, change and share Portavoz for anything but a competing product, and each version becomes MIT two years after release; versions through 2.4.0 stay MIT.
 - **↩️ Your fixes survive Re-transcribe too** — a name you change while it runs, voices you merged and lines you moved to another voice are what carry over, and an automatic name keeps its Undo.
 - **✍️ Name a voice in one click** — click S1 to name it: pick from people you already named, invited or remembered as you type, catch a misspelling with "Did you mean…?", and press Listen to hear who it is; click the voice's strip to play the turn there.

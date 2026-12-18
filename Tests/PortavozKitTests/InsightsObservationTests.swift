@@ -150,6 +150,30 @@ final class InsightsObservationTests: XCTestCase {
         XCTAssertEqual(Set(value.keys), [current.id])
         XCTAssertEqual(value[current.id]?.transcript, "Current evidence")
     }
+
+    /// Versions count per recipe, so the newest summary is the one Meeting
+    /// Detail shows: last created, across recipes.
+    func testFindingInputUsesTheSummaryMeetingDetailShows() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Mixed recipes", startedAt: Date())
+        try await store.save(meeting)
+        let drafts = [
+            (Recipe.general.id, "## General v1", 0),
+            (Recipe.general.id, "## General v2", 2),
+            (Recipe.standup.id, "## Standup v1", 1),
+        ]
+        for (recipe, markdown, items) in drafts {
+            _ = try await store.saveSummary(SummaryDraft(
+                meetingID: meeting.id, recipeID: recipe, language: "en", markdown: markdown,
+                actionItems: (0..<items).map { ActionItem(text: "Item \($0)") }))
+        }
+
+        let inputs = try await store.findingInputs(for: [meeting.id])
+        let detail = try await store.mostRecentSummary(meeting.id)
+        XCTAssertEqual(detail?.draft.markdown, "## Standup v1")
+        XCTAssertEqual(inputs[meeting.id]?.summaryMarkdown, detail?.draft.markdown)
+        XCTAssertEqual(inputs[meeting.id]?.actionItemCount, 1)
+    }
 }
 
 private func nextMeetings(

@@ -269,3 +269,21 @@ test('tracked project specs satisfy UI host contract and plist parity', {skip: !
   assert.ok(makeUiHost.includes('cp -R Resources/Fonts/Fraunces "$app/Contents/Resources/"'));
   assert.ok(makeApp.includes('cp -R Resources/Fonts/Fraunces "$APP/Contents/Resources/"'));
 });
+
+test('parsePlistXml decodes CDATA and fails closed on markup it does not support', () => {
+  const wrap = body => `<?xml version="1.0"?><plist version="1.0">${body}</plist>`;
+  assert.deepEqual(parsePlistXml(wrap('<dict><key>a</key><string><![CDATA[a<b]]></string></dict>')), {a: 'a<b'});
+  const proto = parsePlistXml(wrap('<dict><key>__proto__</key><string>x</string></dict>'));
+  assert.deepEqual(Object.keys(proto), ['__proto__']);
+  assert.equal(Object.getPrototypeOf(proto), Object.prototype);
+  for (const [body, pattern] of [
+    ['<string>&nbsp;</string>', /undefined entity/],
+    ['<string>R&D</string>', /Bare '&'/],
+    ['<integer>9007199254740993</integer>', /Unsupported plist integer/],
+    ['<integer>12abc</integer>', /Unsupported plist integer/],
+    ['<string>a</string></plist><junk/><plist>', /after the plist root/],
+    ['<string>a<b</string>', /Unsupported plist markup/],
+  ]) {
+    assert.throws(() => parsePlistXml(wrap(body)), pattern, body);
+  }
+});

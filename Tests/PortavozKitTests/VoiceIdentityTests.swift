@@ -49,11 +49,7 @@ final class VoiceprintStoreTests: XCTestCase {
 
     func testRoundTripIsEncryptedAtRest() throws {
         let voiceprint = Voiceprint(embedding: (0..<256).map { Float($0) / 256 })
-        do {
-            try store.save(voiceprint)
-        } catch {
-            throw XCTSkip("keychain unavailable in this environment: \(error)")
-        }
+        try store.save(voiceprint)
 
         let loaded = try store.load()
         XCTAssertEqual(loaded?.embedding, voiceprint.embedding)
@@ -68,11 +64,7 @@ final class VoiceprintStoreTests: XCTestCase {
     }
 
     func testDeleteRemovesFileAndKeyInOneAction() throws {
-        do {
-            try store.save(Voiceprint(embedding: [1, 2, 3]))
-        } catch {
-            throw XCTSkip("keychain unavailable: \(error)")
-        }
+        try store.save(Voiceprint(embedding: [1, 2, 3]))
         XCTAssertTrue(store.exists)
 
         try store.delete()
@@ -82,11 +74,7 @@ final class VoiceprintStoreTests: XCTestCase {
     }
 
     func testFileWithoutKeyFailsClosedAndPreservesCiphertext() throws {
-        do {
-            try store.save(Voiceprint(embedding: [1, 2, 3]))
-        } catch {
-            throw XCTSkip("keychain unavailable: \(error)")
-        }
+        try store.save(Voiceprint(embedding: [1, 2, 3]))
         let fileURL = directory.appendingPathComponent("voiceprint.enc")
         let ciphertext = try Data(contentsOf: fileURL)
 
@@ -112,11 +100,7 @@ final class VoiceprintStoreTests: XCTestCase {
     }
 
     func testCorruptKeyOrCiphertextRejectsSaveUntilExplicitReset() throws {
-        do {
-            try store.save(Voiceprint(embedding: [1, 2, 3]))
-        } catch {
-            throw XCTSkip("keychain unavailable: \(error)")
-        }
+        try store.save(Voiceprint(embedding: [1, 2, 3]))
         let fileURL = directory.appendingPathComponent("voiceprint.enc")
         let ciphertext = try Data(contentsOf: fileURL)
         try secrets.set("not-a-valid-key", for: keyIdentifier)
@@ -202,11 +186,7 @@ final class VoiceGalleryTests: XCTestCase {
 
     func testRememberRoundTripIsEncryptedAtRest() throws {
         let voice = RememberedVoice(name: "Marta", embedding: (0..<256).map { Float($0) / 256 })
-        do {
-            try gallery.remember(voice)
-        } catch {
-            throw XCTSkip("keychain unavailable in this environment: \(error)")
-        }
+        try gallery.remember(voice)
 
         let voices = try gallery.voices()
         XCTAssertEqual(voices.count, 1)
@@ -240,11 +220,7 @@ final class VoiceGalleryTests: XCTestCase {
     }
 
     func testReRememberingReplacesByNameCaseInsensitively() throws {
-        do {
-            try gallery.remember(RememberedVoice(name: "Marta", embedding: [1, 0, 0]))
-        } catch {
-            throw XCTSkip("keychain unavailable: \(error)")
-        }
+        try gallery.remember(RememberedVoice(name: "Marta", embedding: [1, 0, 0]))
         try gallery.remember(RememberedVoice(name: "marta", embedding: [0, 1, 0]))
 
         let voices = try gallery.voices()
@@ -254,11 +230,7 @@ final class VoiceGalleryTests: XCTestCase {
 
     func testRemoveLastVoiceDestroysFileAndKey() throws {
         let voice = RememberedVoice(name: "Ilarion", embedding: [1, 2, 3])
-        do {
-            try gallery.remember(voice)
-        } catch {
-            throw XCTSkip("keychain unavailable: \(error)")
-        }
+        try gallery.remember(voice)
 
         try gallery.remove(id: voice.id)
         XCTAssertFalse(gallery.exists)
@@ -267,12 +239,8 @@ final class VoiceGalleryTests: XCTestCase {
     }
 
     func testDeleteAllRemovesFileAndKeyInOneAction() throws {
-        do {
-            try gallery.remember(RememberedVoice(name: "Marta", embedding: [1]))
-            try gallery.remember(RememberedVoice(name: "Ilarion", embedding: [2]))
-        } catch {
-            throw XCTSkip("keychain unavailable: \(error)")
-        }
+        try gallery.remember(RememberedVoice(name: "Marta", embedding: [1]))
+        try gallery.remember(RememberedVoice(name: "Ilarion", embedding: [2]))
 
         try gallery.deleteAll()
         XCTAssertFalse(gallery.exists)
@@ -280,11 +248,7 @@ final class VoiceGalleryTests: XCTestCase {
     }
 
     func testMissingKeyRejectsReadAndRememberWithoutReplacingCiphertext() throws {
-        do {
-            try gallery.remember(RememberedVoice(name: "Marta", embedding: [1, 0]))
-        } catch {
-            throw XCTSkip("keychain unavailable: \(error)")
-        }
+        try gallery.remember(RememberedVoice(name: "Marta", embedding: [1, 0]))
         let fileURL = directory.appendingPathComponent("voice-gallery.enc")
         let ciphertext = try Data(contentsOf: fileURL)
         try secrets.delete(keyIdentifier)
@@ -310,11 +274,7 @@ final class VoiceGalleryTests: XCTestCase {
     }
 
     func testUnreadableGalleryRejectsRememberWithoutReplacingTheFile() throws {
-        do {
-            try gallery.remember(RememberedVoice(name: "Marta", embedding: [1, 0]))
-        } catch {
-            throw XCTSkip("keychain unavailable: \(error)")
-        }
+        try gallery.remember(RememberedVoice(name: "Marta", embedding: [1, 0]))
         let fileURL = directory.appendingPathComponent("voice-gallery.enc")
         let ciphertext = try Data(contentsOf: fileURL)
         let encodedKey = try XCTUnwrap(secrets.value(for: keyIdentifier))
@@ -346,11 +306,7 @@ final class VoiceGalleryTests: XCTestCase {
 
     func testUnreadableGalleryRejectsRemoveWithoutDeletingTheFileOrKey() throws {
         let voice = RememberedVoice(name: "Marta", embedding: [1, 0])
-        do {
-            try gallery.remember(voice)
-        } catch {
-            throw XCTSkip("keychain unavailable: \(error)")
-        }
+        try gallery.remember(voice)
         let fileURL = directory.appendingPathComponent("voice-gallery.enc")
         let unreadable = Data("not-an-aes-gcm-box".utf8)
         try unreadable.write(to: fileURL, options: .atomic)

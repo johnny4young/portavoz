@@ -15,6 +15,24 @@ struct MeetingDetailExportRoute {
     let defaultFilename: String
 }
 
+extension MeetingDetailFlowState {
+    func presentExport(_ route: MeetingDetailExportRoute, warning: String?) {
+        guard let warning else {
+            export = route
+            return
+        }
+        exportAfterAlert = route
+        alert = .failure(warning)
+    }
+
+    func dismissAlert() {
+        alert = nil
+        guard let route = exportAfterAlert else { return }
+        exportAfterAlert = nil
+        Task { export = route }
+    }
+}
+
 /// Route-lifetime presentation state for Meeting Detail secondary flows.
 ///
 /// The scene owns one instance. Mutually exclusive sheets, dialogs, and alerts
@@ -33,6 +51,7 @@ final class MeetingDetailFlowState {
         case linearIssueSkill
         case correctTranscript
         case renameSpeaker
+        case rememberVoiceConsent
 
         var id: String { rawValue }
     }
@@ -161,11 +180,16 @@ final class MeetingDetailFlowState {
             if sheet != .renameSpeaker {
                 renamingSpeaker = nil
             }
+            if sheet != .rememberVoiceConsent {
+                pendingVoiceConsentSpeaker = nil
+            }
         }
     }
     var dialog: DialogRoute?
     var alert: AlertRoute?
     var export: MeetingDetailExportRoute?
+    /// Waits for an alert: one view cannot present the alert and a save panel at once.
+    @ObservationIgnored private var exportAfterAlert: MeetingDetailExportRoute?
     var includeCorrectionProvenance = false
     /// Nil exports the original transcript.
     var exportTranslationLanguage: String?
@@ -179,6 +203,7 @@ final class MeetingDetailFlowState {
     var githubIssueTarget: GitHubIssueTarget?
     var linearIssueTarget: LinearIssueTarget?
     var renamingSpeaker: Speaker?
+    var pendingVoiceConsentSpeaker: Speaker?
     var isRegenerating = false
     /// Accepting or dismissing the thin-summary chip retires it for this visit.
     var thinSummarySuggestionSpent = false
@@ -204,6 +229,11 @@ final class MeetingDetailFlowState {
     func presentRenameSpeaker(_ speaker: Speaker) {
         renamingSpeaker = speaker
         sheet = .renameSpeaker
+    }
+
+    func presentRememberVoiceConsent(_ speaker: Speaker) {
+        pendingVoiceConsentSpeaker = speaker
+        sheet = .rememberVoiceConsent
     }
 
     func presentTranscriptCorrection(

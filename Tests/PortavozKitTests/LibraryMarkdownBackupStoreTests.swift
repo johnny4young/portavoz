@@ -138,6 +138,28 @@ final class LibraryMarkdownBackupStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: workspace.path))
     }
 
+    func testBackupAndInterfaceReadsPickTheSameGeneralSummary() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Versions", startedAt: Date(timeIntervalSince1970: 1_790_000_000))
+        try await store.save(meeting)
+        for (recipe, markdown) in [
+            (Recipe.general.id, "## General v1"), (Recipe.general.id, "## General v2"),
+            (Recipe.standup.id, "## Standup")
+        ] {
+            _ = try await store.saveSummary(SummaryDraft(
+                meetingID: meeting.id, recipeID: recipe, language: "en",
+                markdown: markdown, actionItems: []))
+        }
+
+        let shared = try await store.database.read {
+            try MeetingStore.latestGeneralSummaryRecord(meetingID: meeting.id, in: $0)
+        }
+        let interface = try await store.meetingLibrarySnapshot(meeting.id)?.summary
+        XCTAssertEqual(shared?.version, 2)
+        XCTAssertEqual(interface?.version, shared?.version)
+        XCTAssertEqual(interface?.draft.markdown, "## General v2")
+    }
+
     func testStageCopySuspendsBetweenSQLitePagesAndRemovesPartialWorkspace() async throws {
         let stagingRoot = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: stagingRoot) }

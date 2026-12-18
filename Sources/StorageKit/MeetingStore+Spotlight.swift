@@ -70,38 +70,131 @@ public struct SpotlightIndexSnapshot: Sendable, Equatable {
 }
 
 extension MeetingStore {
+    /// Marks or unmarks a meeting as excluded from system Spotlight and Siri indexing.
+    public func setExcludeFromSystemIndex(
+        _ excluded: Bool,
+        for meetingID: MeetingID
+    ) async throws {
+        try await database.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE meeting
+                    SET excludeFromSystemIndex = ?, updatedAt = ?
+                    WHERE id = ? AND deletedAt IS NULL
+                    """,
+                arguments: [excluded, Date(), meetingID.rawValue.uuidString])
+        }
+    }
+
     /// Projects every live meeting for Spotlight from one consistent SQLite
     /// snapshot. The query scans each relevant table once instead of loading
     /// a full cast/transcript and then another summary snapshot per meeting.
     public func spotlightDocuments() async throws -> [SpotlightDocument] {
+        try await spotlightDocuments(level: .summaryAndTranscript)
+    }
+
+    public func spotlightDocuments(
+        level: SpotlightIndexingLevel
+    ) async throws -> [SpotlightDocument] {
         try await database.read { db in
-            try Self.spotlightDocuments(in: db)
+            try Self.spotlightDocuments(in: db, level: level)
         }
     }
 
     /// Projects every search surface inside one SQLite read transaction so a
     /// mutation cannot publish a meeting generation beside stale entity rows.
     public func spotlightIndexSnapshot() async throws -> SpotlightIndexSnapshot {
+        try await spotlightIndexSnapshot(level: .summaryAndTranscript)
+    }
+
+    /// A person is private when an excluded meeting mentions them, or did
+    /// before it was purged, and no shared meeting currently does. Trash does
+    /// not lift the exclusion.
+    static let spotlightVisiblePersonPredicate = """
+        (
+            NOT EXISTS (SELECT 1 FROM systemIndexSuppression WHERE entityID = person.id)
+            AND NOT EXISTS (
+                SELECT 1
+                FROM speaker
+                JOIN meeting ON meeting.id = speaker.meetingID
+                WHERE speaker.personID = person.id
+                  AND meeting.excludeFromSystemIndex = 1
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM speaker
+                JOIN meeting ON meeting.id = speaker.meetingID
+                WHERE speaker.personID = person.id
+                  AND speaker.deletedAt IS NULL
+                  AND meeting.deletedAt IS NULL
+                  AND meeting.excludeFromSystemIndex = 0
+            )
+        )
+        """
+
+    static let spotlightVisibleCommitmentPredicate = """
+        (
+            NOT EXISTS (SELECT 1 FROM systemIndexSuppression WHERE entityID = commitment.id)
+            AND NOT EXISTS (
+                SELECT 1
+                FROM commitmentSource
+                JOIN meeting ON meeting.id = commitmentSource.meetingID
+                WHERE commitmentSource.commitmentID = commitment.id
+                  AND meeting.excludeFromSystemIndex = 1
+            )
+        )
+        """
+
+    /// People and commitments outlive a purged meeting. Remembering which ones
+    /// an excluded meeting hid keeps the purge from publishing them.
+    static func suppressEntitiesOfExcludedMeeting(_ meetingKey: String, in db: Database) throws {
+        for source in [
+            "SELECT personID FROM speaker WHERE personID IS NOT NULL AND meetingID = :id",
+            "SELECT commitmentID FROM commitmentSource WHERE meetingID = :id"
+        ] {
+            try db.execute(
+                sql: """
+                    INSERT OR IGNORE INTO systemIndexSuppression (entityID)
+                    \(source)
+                      AND EXISTS (
+                          SELECT 1 FROM meeting WHERE id = :id AND excludeFromSystemIndex = 1)
+                    """,
+                arguments: ["id": meetingKey])
+        }
+    }
+
+    public func spotlightIndexSnapshot(
+        level: SpotlightIndexingLevel
+    ) async throws -> SpotlightIndexSnapshot {
         try await database.read { db in
-            SpotlightIndexSnapshot(
-                meetings: try Self.spotlightDocuments(in: db),
+            let meetings = try Self.spotlightDocuments(in: db, level: level)
+            guard level != .titleAndDate else {
+                return SpotlightIndexSnapshot(
+                    meetings: meetings,
+                    people: [],
+                    commitments: [])
+            }
+            return SpotlightIndexSnapshot(
+                meetings: meetings,
                 people: try SpotlightPersonDocumentRow.fetchAll(
                     db,
                     sql: """
                         SELECT id, preferredName
                         FROM person
                         WHERE deletedAt IS NULL
+                          AND \(Self.spotlightVisiblePersonPredicate)
                         ORDER BY preferredName COLLATE NOCASE, createdAt, id
                         """)
                     .map { try $0.document },
                 commitments: try SpotlightCommitmentDocumentRow.fetchAll(
                     db,
                     sql: """
-                        SELECT id, title, dueAt
+                        SELECT commitment.id, commitment.title, commitment.dueAt
                         FROM commitment
-                        WHERE deletedAt IS NULL
-                          AND status != 'dismissed'
-                        ORDER BY updatedAt DESC, id
+                        WHERE commitment.deletedAt IS NULL
+                          AND commitment.status != 'dismissed'
+                          AND \(Self.spotlightVisibleCommitmentPredicate)
+                        ORDER BY commitment.updatedAt DESC, commitment.id
                         """)
                     .map { try $0.document })
         }
@@ -109,7 +202,10 @@ extension MeetingStore {
 }
 
 private extension MeetingStore {
-    static func spotlightDocuments(in database: Database) throws -> [SpotlightDocument] {
+    static func spotlightDocuments(
+        in database: Database,
+        level: SpotlightIndexingLevel
+    ) throws -> [SpotlightDocument] {
         let requiresCorrectionProjection = try Bool.fetchOne(
             database,
             sql: spotlightRequiresCorrectionProjectionSQL) ?? true
@@ -118,7 +214,22 @@ private extension MeetingStore {
             sql: requiresCorrectionProjection
                 ? spotlightDocumentsSQL
                 : spotlightAcceptedDocumentsSQL)
-        return try rows.map { try $0.document }
+        var transcripts: [String: String] = [:]
+        if level == .summaryAndTranscript {
+            // SQLite does not promise GROUP_CONCAT follows a subquery's ORDER BY,
+            // so the first segments are joined here in rank order.
+            let segments = try Row.fetchCursor(
+                database,
+                sql: requiresCorrectionProjection
+                    ? spotlightCorrectedTranscriptSQL
+                    : spotlightAcceptedTranscriptSQL)
+            while let row = try segments.next() {
+                let meetingID: String = row["meetingID"]
+                let text: String = row["text"]
+                transcripts[meetingID] = transcripts[meetingID].map { "\($0) \(text)" } ?? text
+            }
+        }
+        return try rows.map { try $0.document(transcript: transcripts[$0.id], level: level) }
     }
 
     /// Preserve D85's fast transcript path for libraries with no current overlay.
@@ -163,48 +274,38 @@ private extension MeetingStore {
                       generationRun.configJSON,
                       '$.sourceCorrectionRevision') = 'accepted'
               END
-        ),
-        rankedSegment AS (
-            SELECT meetingID, text, startTime, rowid,
+        )
+        \(spotlightMeetingSelectionSQL)
+        """
+
+    static let spotlightAcceptedTranscriptSQL = """
+        WITH rankedSegment AS (
+            SELECT meetingID, text,
                    ROW_NUMBER() OVER (
                        PARTITION BY meetingID
                        ORDER BY startTime, rowid
                    ) AS segmentRank
             FROM segment
             WHERE deletedAt IS NULL
-        ),
-        firstTranscript AS (
-            SELECT meetingID, GROUP_CONCAT(text, ' ') AS transcript
-            FROM (
-                SELECT meetingID, text, startTime, rowid
-                FROM rankedSegment
-                WHERE segmentRank <= 40
-                ORDER BY meetingID, startTime, rowid
-            )
-            GROUP BY meetingID
         )
-        SELECT meeting.id,
-               meeting.title,
-               meeting.startedAt,
-               rankedSummary.markdown AS summaryMarkdown,
-               firstTranscript.transcript AS transcript
-        FROM meeting
-        LEFT JOIN rankedSummary
-          ON rankedSummary.meetingID = meeting.id
-         AND rankedSummary.summaryRank = 1
-        LEFT JOIN firstTranscript
-          ON firstTranscript.meetingID = meeting.id
-        WHERE meeting.deletedAt IS NULL
-        ORDER BY meeting.startedAt DESC, meeting.id
+        SELECT meetingID, text
+        FROM rankedSegment
+        WHERE segmentRank <= 40
+        ORDER BY meetingID, segmentRank
         """
 
     static var spotlightDocumentsSQL: String {
         """
             WITH \(spotlightActiveCorrectionMeetingSQL),
-            \(spotlightRankedSummarySQL),
-            \(spotlightCorrectionAwareSegmentSQL),
-            \(spotlightTranscriptSQL)
+            \(spotlightRankedSummarySQL)
             \(spotlightMeetingSelectionSQL)
+            """
+    }
+
+    static var spotlightCorrectedTranscriptSQL: String {
+        """
+            WITH \(spotlightCorrectionAwareSegmentSQL),
+            \(spotlightTranscriptSQL)
             """
     }
 
@@ -335,38 +436,30 @@ private extension MeetingStore {
 
     static let spotlightTranscriptSQL = """
         rankedSegment AS (
-            SELECT meetingID, text, startTime, segmentRowID, resultID,
+            SELECT meetingID, text,
                    ROW_NUMBER() OVER (
                        PARTITION BY meetingID
                        ORDER BY startTime, segmentRowID, resultID
                    ) AS segmentRank
             FROM correctionAwareSegment
-        ),
-        firstTranscript AS (
-            SELECT meetingID, GROUP_CONCAT(text, ' ') AS transcript
-            FROM (
-                SELECT meetingID, text, startTime, segmentRowID, resultID
-                FROM rankedSegment
-                WHERE segmentRank <= 40
-                ORDER BY meetingID, startTime, segmentRowID, resultID
-            )
-            GROUP BY meetingID
         )
+        SELECT meetingID, text
+        FROM rankedSegment
+        WHERE segmentRank <= 40
+        ORDER BY meetingID, segmentRank
         """
 
     static let spotlightMeetingSelectionSQL = """
         SELECT meeting.id,
                meeting.title,
                meeting.startedAt,
-               rankedSummary.markdown AS summaryMarkdown,
-               firstTranscript.transcript AS transcript
+               rankedSummary.markdown AS summaryMarkdown
         FROM meeting
         LEFT JOIN rankedSummary
           ON rankedSummary.meetingID = meeting.id
          AND rankedSummary.summaryRank = 1
-        LEFT JOIN firstTranscript
-          ON firstTranscript.meetingID = meeting.id
         WHERE meeting.deletedAt IS NULL
+          AND meeting.excludeFromSystemIndex = 0
         ORDER BY meeting.startedAt DESC, meeting.id
         """
 }
@@ -376,22 +469,29 @@ private struct SpotlightDocumentRow: FetchableRecord, Decodable {
     let title: String
     let startedAt: Date
     let summaryMarkdown: String?
-    let transcript: String?
 
-    var document: SpotlightDocument {
-        get throws {
+    func document(
+        transcript: String?,
+        level: SpotlightIndexingLevel
+    ) throws -> SpotlightDocument {
+        let body: String = switch level {
+        case .titleAndDate:
+            ""
+        case .titleAndSummary:
+            summaryMarkdown ?? ""
+        case .summaryAndTranscript:
             // A live meeting always contributes transcript text to the old
             // projection, even when that text is empty. Preserve that shape.
-            let body = [summaryMarkdown, transcript ?? ""]
+            [summaryMarkdown, transcript ?? ""]
                 .compactMap { $0 }
                 .joined(separator: "\n")
-            return SpotlightDocument(
-                meetingID: MeetingID(rawValue: try PersistedIdentity.required(
-                    id, table: MeetingRecord.databaseTableName, column: "id")),
-                title: title,
-                startedAt: startedAt,
-                contentDescription: String(body.prefix(4_000)))
         }
+        return SpotlightDocument(
+            meetingID: MeetingID(rawValue: try PersistedIdentity.required(
+                id, table: MeetingRecord.databaseTableName, column: "id")),
+            title: title,
+            startedAt: startedAt,
+            contentDescription: String(body.prefix(4_000)))
     }
 }
 

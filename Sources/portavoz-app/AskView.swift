@@ -406,7 +406,7 @@ extension AskView {
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
                 .focused($questionFocused)
-                .onSubmit { model.submit() }
+                .onSubmit { submitQuestion() }
                 .accessibilityIdentifier("ask-question-field")
             HStack(spacing: 5) {
                 sourceChip(.library, title: "Library", id: "ask-source-library")
@@ -422,7 +422,7 @@ extension AskView {
             .accessibilityLabel(L10n.text("Answer sources"))
             .accessibilityIdentifier("ask-source-picker")
             Button {
-                model.submit()
+                submitQuestion()
             } label: {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 13, weight: .semibold))
@@ -432,8 +432,8 @@ extension AskView {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .disabled(!canSubmit)
-            .opacity(canSubmit ? 1 : 0.35)
+            .disabled(!model.canSubmit)
+            .opacity(model.canSubmit ? 1 : 0.35)
             .accessibilityLabel(L10n.text("Send question"))
             .accessibilityIdentifier("ask-submit")
         }
@@ -446,8 +446,8 @@ extension AskView {
         }
     }
 
-    private var canSubmit: Bool {
-        !model.state.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && hasResolvedSource
+    private func submitQuestion() {
+        model.submit()
     }
 
     private func sourceChip(
@@ -573,18 +573,4 @@ extension AskView {
     private func meetingLabel(_ meeting: AskSourceMeetingOption) -> String {
         "\(meeting.title) · \(meeting.startedAt.formatted(date: .abbreviated, time: .shortened))"
     }
-
-    private var hasResolvedSource: Bool {
-        switch model.state.sourceMode {
-        case .library:
-            true
-        case .meeting:
-            selectedMeetingTitle != nil
-        case .notes:
-            true
-        case .web:
-            model.state.webConsentApproved && model.canApproveWebConsent
-        }
-    }
-
 }

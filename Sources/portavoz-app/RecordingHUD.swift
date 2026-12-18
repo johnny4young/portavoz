@@ -17,7 +17,7 @@ final class RecordingHUDController {
 
     var isVisible: Bool { panel != nil }
 
-    static let width: CGFloat = 400
+    static let width: CGFloat = 448
     private static let baseHeight: CGFloat = 88
     private static let maxHeight: CGFloat = 340
 
@@ -137,7 +137,15 @@ struct RecordingHUDView: View {
     /// or a new speaker starts a fresh coalesced line, resetting it to one.
     private let captionLineCap = 6
 
+    private enum TimelineCopyFeedback {
+        case idle
+        case copied
+        case empty
+    }
+
     @State private var showsNote = false
+    @State private var timelineCopyFeedback: TimelineCopyFeedback = .idle
+    @State private var timelineCopyResetTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -165,6 +173,13 @@ struct RecordingHUDView: View {
                     fill: showsNote ? PVDesign.line2 : PVDesign.line
                 ) { showsNote.toggle() }
                 hudButton(
+                    systemImage: timelineCopyFeedback == .copied ? "checkmark" : "doc.on.doc",
+                    label: hudTimelineCopyLabel,
+                    identifier: "recording-hud-copy-timeline",
+                    fill: timelineCopyFeedback == .copied ? PVDesign.green.opacity(0.18) : PVDesign.line,
+                    foreground: timelineCopyFeedback == .copied ? PVDesign.green : PVDesign.ink
+                ) { copyHUDTimeline() }
+                hudButton(
                     systemImage: "arrow.up.left.and.arrow.down.right", label: L10n.text("Return to the full window"),
                     identifier: "recording-hud-expand", fill: PVDesign.line, action: onExpand)
                 hudButton(
@@ -172,6 +187,21 @@ struct RecordingHUDView: View {
                     fill: PVDesign.now, foreground: PVDesign.onNow, action: onStop)
             }
             VStack(alignment: .leading, spacing: 6) {
+                if controller.isDiskFull {
+                    PVStatusLabel(
+                        L10n.text("Disk full. Stop now to keep what was recorded."),
+                        status: .error)
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityIdentifier("recording-hud-disk-space")
+                } else if let minutes = controller.lowDiskSpaceMinutes {
+                    PVStatusLabel(
+                        minutes > 0
+                            ? L10n.format("Low disk space — about %d min left.", minutes)
+                            : L10n.text("Disk space is running low for recording."),
+                        status: .warning)
+                        .font(.caption2.weight(.semibold))
+                        .accessibilityIdentifier("recording-hud-disk-space")
+                }
                 if controller.microphoneCaptureFailed {
                     Label(L10n.text("Microphone capture failed. Stop and start a new recording."),
                           systemImage: "mic.slash.fill")
@@ -188,7 +218,8 @@ struct RecordingHUDView: View {
                         .foregroundStyle(PVDesign.caution)
                         .accessibilityIdentifier("recording-hud-call-ended")
                 }
-                if controller.systemCaptureHealth != .healthy {
+                if controller.systemCaptureHealth != .healthy,
+                   controller.systemCaptureHealth != .diskFull {
                     PVStatusLabel(hudCaptureHealthMessage, status: controller.systemCaptureHealth.status)
                         .font(.caption2.weight(.semibold))
                     .accessibilityIdentifier("recording-hud-system-capture-health")
@@ -251,6 +282,30 @@ struct RecordingHUDView: View {
             if new > old, controller.drafts.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 showsNote = false
             }
+        }
+        .onDisappear {
+            timelineCopyResetTask?.cancel()
+            timelineCopyResetTask = nil
+        }
+    }
+
+    private var hudTimelineCopyLabel: String {
+        switch timelineCopyFeedback {
+        case .idle: L10n.text("Copy timeline so far")
+        case .copied: L10n.text("Timeline copied")
+        case .empty: L10n.text("Nothing to copy yet")
+        }
+    }
+
+    private func copyHUDTimeline() {
+        let copied = controller.copyLiveTimelineToPasteboard()
+        timelineCopyFeedback = copied ? .copied : .empty
+        timelineCopyResetTask?.cancel()
+        timelineCopyResetTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            timelineCopyFeedback = .idle
+            timelineCopyResetTask = nil
         }
     }
 

@@ -125,11 +125,28 @@ enum LiveTranslationRetryPolicy {
     }
 }
 
-private enum LiveTranslationBatchOutcome {
+enum LiveTranslationBatchOutcome: Equatable {
     case cancelled
     case completed
     case partial
     case failed
+
+    /// Outcome of a batch whose response stream ended without an error. An
+    /// answer dropped because its caption grew or vanished meanwhile is not a
+    /// failure: the grown text is simply pending again.
+    static func finished(
+        requestedSourceTexts: [UUID: String],
+        storedIDs: Set<UUID>,
+        currentSegments: [TranscriptSegment]
+    ) -> Self {
+        let currentTexts = Dictionary(
+            currentSegments.map { ($0.id, $0.text) },
+            uniquingKeysWith: { first, _ in first })
+        let unsettled = requestedSourceTexts.filter { id, requested in
+            !storedIDs.contains(id) && currentTexts[id] == requested
+        }
+        return unsettled.isEmpty ? .completed : .partial
+    }
 }
 
 private enum LiveTranslationReadinessOutcome {
@@ -652,7 +669,15 @@ struct LiveTranslationModifier: ViewModifier {
             return storedIDs.isEmpty ? .failed : .partial
         }
         guard !Task.isCancelled else { return .cancelled }
-        return storedIDs.count == ready.count ? .completed : .partial
+        let requested = Dictionary(
+            ready.map { ($0.id, $0.text) },
+            uniquingKeysWith: { first, _ in first })
+        return await MainActor.run {
+            LiveTranslationBatchOutcome.finished(
+                requestedSourceTexts: requested,
+                storedIDs: storedIDs,
+                currentSegments: controller.captions)
+        }
     }
 }
 #endif

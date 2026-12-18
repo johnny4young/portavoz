@@ -1203,20 +1203,6 @@ final class BYOKSettingsTests: XCTestCase {
         XCTAssertNil(BYOKSettings.endpointURL(from: ""))
     }
 
-    func testClientRequiresEveryPiece() {
-        let gateway = TestDataEgressGateway()
-        XCTAssertNil(BYOKSettings.client(
-            endpoint: "https://a.com/v1", model: "m", apiKey: nil, gateway: gateway))
-        XCTAssertNil(BYOKSettings.client(
-            endpoint: "https://a.com/v1", model: "m", apiKey: "", gateway: gateway))
-        XCTAssertNil(BYOKSettings.client(
-            endpoint: "https://a.com/v1", model: "  ", apiKey: "k", gateway: gateway))
-        XCTAssertNil(BYOKSettings.client(
-            endpoint: "nope", model: "m", apiKey: "k", gateway: gateway))
-        XCTAssertNotNil(BYOKSettings.client(
-            endpoint: "https://a.com/v1", model: "m", apiKey: "k", gateway: gateway))
-    }
-
     /// The companion only ever gets a client behind the explicit opt-in
     /// (D8/D26) — configuration alone is not consent.
     func testCompanionClientRequiresTheExplicitOptIn() {
@@ -2018,6 +2004,22 @@ final class NamingExcerptTests: XCTestCase {
             segments: segments, speakers: [me, s1, s2],
             attendeeCandidates: ["Ilarion Rao"])
         XCTAssertTrue(excerpt.contains("thanks Ilarion"))
+    }
+
+    func testAttendeeNamesMatchWholeTokensOnly() {
+        let (me, s1, s2) = makeSpeakers()
+        var segments: [TranscriptSegment] = []
+        for index in 0..<10 {
+            segments.append(segment("nos vemos mañana \(index)", speaker: s1, start: Double(index)))
+        }
+        segments.append(segment("Gracias Ana", speaker: s2, start: 300))
+
+        let excerpt = NamingExcerpt.build(
+            segments: segments, speakers: [me, s1, s2],
+            attendeeCandidates: ["Ana Ruiz"], budget: 200)
+
+        XCTAssertTrue(excerpt.contains("Gracias Ana"))
+        XCTAssertFalse(excerpt.contains("mañana"))
     }
 
     func testRespectsBudget() {

@@ -150,24 +150,6 @@ public final class MeetingPlayer {
             timeControlObservation: timeControlObservation)
     }
 
-    /// Builds a player mixing every existing channel file. Returns nil when
-    /// none is readable (e.g. audio deleted by the retention policy).
-    public static func make(channelFiles: [URL]) async -> MeetingPlayer? {
-        let existing = await Task.detached(priority: .userInitiated) {
-            channelFiles.filter { FileManager.default.fileExists(atPath: $0.path) }
-        }.value
-        guard !existing.isEmpty else { return nil }
-        guard let mixed = await MeetingAudioComposition.make(channelFiles: existing) else {
-            return nil
-        }
-
-        return MeetingPlayer(
-            item: AVPlayerItem(asset: mixed.composition),
-            duration: mixed.duration.seconds,
-            channelFiles: existing,
-            cleanAudioMix: nil)
-    }
-
     /// Builds the default clear meeting mix. Direct system audio stays intact;
     /// the microphone is full-volume only around transcript-confirmed local
     /// turns and quiet elsewhere so speaker bleed does not become an echo.

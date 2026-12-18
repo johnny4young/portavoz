@@ -55,7 +55,7 @@ struct MeetingDetailView: View {
             guard !new.isSubset(of: old), detail.flatMap(MeetingDetailTrustValues.make) == nil else { return }
             railTab = .people
         }
-        .onDisappear { model.invalidatePlayback() }
+        .onDisappear { model.didDisappear() }
     }
 }
 
@@ -133,6 +133,7 @@ private extension MeetingDetailView {
     ) -> some View {
         MeetingTranscriptSection(
             values: MeetingTranscriptValues(
+                meetingID: meetingID,
                 content: content,
                 speakers: detail.speakers,
                 voiceCast: detail.core.voiceCast,
@@ -319,7 +320,8 @@ private extension MeetingDetailView {
                 MeetingDetailActivityLine(values: MeetingDetailActivityValues(
                     privacyReceipt: detail.privacyReceipt,
                     skillReceipts: model.state.skillReceipts,
-                    presentation: presentation))
+                    presentation: presentation,
+                    excludeFromSystemIndex: detail.meeting.excludeFromSystemIndex))
             })
     }
 
@@ -352,7 +354,8 @@ private extension MeetingDetailView {
                 hasCorrections: !detail.correctionRevision.isAccepted,
                 includeCorrectionProvenance: flow.includeCorrectionProvenance,
                 exportTranslation: flow.exportTranslation(for: detail),
-                skillOffers: model.state.skillOffers),
+                skillOffers: model.state.skillOffers,
+                excludeFromSystemIndex: detail.meeting.excludeFromSystemIndex),
             actions: MeetingDetailActionActions(
                 startRefine: { coordinator.startRefine(detail) },
                 startSpanishRefine: { coordinator.startRefine(detail, languagePolicy: .fixed(.spanish)) },
@@ -361,6 +364,7 @@ private extension MeetingDetailView {
                 setIncludeCorrectionProvenance: { flow.includeCorrectionProvenance = $0 },
                 export: { coordinator.handleExportAction($0, detail: detail) },
                 renameMeeting: { flow.presentRenameMeeting(title: detail.meeting.title) },
+                toggleSpotlightExclusion: { coordinator.toggleSpotlightExclusion(detail.meeting) },
                 askToTrimSilence: { flow.dialog = .trimSilence },
                 compressAudio: { changeAudio(coordinator.compressAudio) },
                 deleteMeeting: { Task { await deleteMeeting() } },
@@ -395,6 +399,7 @@ private extension MeetingDetailView {
         MeetingDetailFlowActions(
             renameMeeting: { coordinator.renameMeeting(detail.meeting, title: $0) },
             renameSpeaker: coordinator.renameSpeaker,
+            rememberVoice: coordinator.rememberVoice,
             speakerNameCandidates: sceneActions.speakerNameCandidates,
             listenToSpeaker: {
                 playbackNavigation.stepThroughTurns(
@@ -431,10 +436,7 @@ private extension MeetingDetailView {
             restructureTranscript: coordinator.restructureTranscript)
     }
 
-    private func summaryLanguage(
-        _ stored: String? = nil,
-        in detail: MeetingReviewReadModel
-    ) -> LanguageCode {
+    private func summaryLanguage(_ stored: String? = nil, in detail: MeetingReviewReadModel) -> LanguageCode {
         coordinator.summaryLanguage(stored, spokenLanguage: detail.meeting.language)
     }
 
@@ -467,9 +469,7 @@ private extension MeetingDetailView {
         guard !Task.isCancelled else { return }
         deliverPendingMeetingSeekIfPossible()
         playbackNavigation.applyPendingSeek(to: player)
-        playbackNavigation.runPerformanceSeekIfRequested(
-            profile: sceneValues.performanceProfile,
-            player: player)
+        playbackNavigation.runPerformanceSeekIfRequested(profile: sceneValues.performanceProfile, player: player)
         guard !Task.isCancelled else { return }
         await coordinator.refreshAudioCompressionPermission()
     }
@@ -489,10 +489,8 @@ private extension MeetingDetailView {
     private var mirrorTaskID: MeetingID? { sceneValues.justRecorded }
 
     private func loadMirrorAverageIfNeeded() async {
-        guard sceneValues.mirrorAfterMeeting,
-              sceneValues.justRecorded == meetingID,
-              flow.mirrorAverageLoadedFor != meetingID
-        else { return }
+        guard sceneValues.mirrorAfterMeeting, sceneValues.justRecorded == meetingID,
+              flow.mirrorAverageLoadedFor != meetingID else { return }
         flow.mirrorAverageLoadedFor = meetingID
         flow.mirrorAverageShare = await sceneActions.averageMyShare()
     }

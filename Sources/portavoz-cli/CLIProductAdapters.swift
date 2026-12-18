@@ -26,17 +26,79 @@ struct TerminalDataEgressReceiptRecorder: DataEgressEventRecorder {
 struct CLIFileAdapter: ApplicationInputFileAccess, ApplicationOutputFileWriting {
     func isReadableFile(_ url: URL) async -> Bool {
         await Task.detached(priority: .utility) {
-            var isDirectory = ObjCBool(false)
-            return FileManager.default.fileExists(
-                atPath: url.path,
-                isDirectory: &isDirectory) && !isDirectory.boolValue
+            CLISupport.isReadableRegularFile(atPath: url.path)
         }.value
     }
 
+    /// Exports are meeting content: written owner-only to a sibling temp file
+    /// renamed over the path as given, so a symlink there is replaced, never
+    /// followed. Only `/dev` paths, FIFOs and character devices are streamed.
     func write(_ data: Data, to url: URL) async throws {
         try await Task.detached(priority: .utility) {
-            try data.write(to: url)
+            if url.standardizedFileURL.path.hasPrefix("/dev/") {
+                // Root-owned; /dev/stdout and /dev/fd/N resolve inside it.
+                try Self.stream(data, to: url, flags: O_WRONLY, accepting: [S_IFIFO, S_IFCHR, S_IFREG])
+                return
+            }
+            var status = stat()
+            guard lstat(url.path, &status) == 0 else {
+                guard errno == ENOENT else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                try Self.replaceAtomically(data, at: url)
+                return
+            }
+            switch status.st_mode & S_IFMT {
+            case S_IFREG, S_IFLNK:
+                try Self.replaceAtomically(data, at: url)
+            case S_IFIFO, S_IFCHR:
+                try Self.stream(data, to: url, flags: O_WRONLY | O_NOFOLLOW, accepting: [S_IFIFO, S_IFCHR])
+            default:
+                throw CLIProductAdapterError.unwritableOutput(url.path)
+            }
         }.value
+    }
+
+    static func writesToStandardOutput(path: String) -> Bool {
+        let standardized = URL(fileURLWithPath: path).standardizedFileURL.path
+        return standardized == "/dev/stdout" || standardized == "/dev/fd/1"
+    }
+
+    /// Re-checks the opened descriptor so a swap after `lstat` cannot
+    /// redirect the write onto something else.
+    private static func stream(
+        _ data: Data,
+        to url: URL,
+        flags: Int32,
+        accepting types: Set<mode_t>
+    ) throws {
+        let descriptor = open(url.path, flags)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        _ = fcntl(descriptor, F_SETNOSIGPIPE, 1)
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var status = stat()
+        guard fstat(descriptor, &status) == 0, types.contains(status.st_mode & S_IFMT) else {
+            throw CLIProductAdapterError.unwritableOutput(url.path)
+        }
+        try handle.write(contentsOf: data)
+        try handle.close()
+    }
+
+    private static func replaceAtomically(_ data: Data, at url: URL) throws {
+        let temporary = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+            try handle.close()
+            guard rename(temporary.path, url.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
     }
 }
 
@@ -669,6 +731,7 @@ enum CLIProductAdapterError: Error, LocalizedError {
     case missingGitHubTokenSpanish
     case missingLinearTokenSpanish
     case unknownModel(String)
+    case unwritableOutput(String)
 
     var errorDescription: String? {
         switch self {
@@ -683,6 +746,8 @@ enum CLIProductAdapterError: Error, LocalizedError {
             "sin token de GitHub — `portavoz-cli secrets set-github-token <t>`"
         case .missingLinearTokenSpanish:
             "sin token de Linear — `portavoz-cli secrets set-linear-token <t>`"
+        case .unwritableOutput(let path):
+            "cannot write the export to \(path): it is not a file, FIFO or terminal"
         case .unknownModel(let id):
             "unknown model \(id)"
         }

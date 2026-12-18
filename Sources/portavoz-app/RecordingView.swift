@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationKit
 import IntelligenceKit
 import PortavozCore
@@ -60,7 +61,9 @@ struct RecordingView: View {
             case .recording:
                 // The stage: controls, the clock beside the meeting, who is
                 // talking, then the captions above the assist area.
-                RecordingToolbar(controller: controller, onCompact: enterCompactMode)
+                RecordingToolbar(
+                    controller: controller,
+                    onCompact: enterCompactMode)
                 RecordingStageHero(controller: controller, onStop: stop)
                 RecordingStatusStrip(notices: notices)
                 RecordingInputStatusView(controller: controller)
@@ -416,9 +419,20 @@ private struct LiveRecordingCaptionsView: View {
 extension RecordingView {
     var notices: [RecordingNotice] {
         var list: [RecordingNotice] = []
+        if let diskNotice = diskSpaceNotice { list.append(diskNotice) }
         if let micHealth = microphoneCaptureHealthNotice { list.append(micHealth) }
         if let callEnded = callEndedNotice { list.append(callEnded) }
         if let health = systemCaptureHealthNotice { list.append(health) }
+        if let message = Self.proFeaturesTurnedOffMessage(controller.proFeaturesTurnedOffAtStart) {
+            list.append(RecordingNotice(
+                id: "recording-pro-turned-off",
+                severity: .info,
+                message: message,
+                symbol: "star.circle",
+                actions: [dismissAction("recording-pro-turned-off-dismiss") {
+                    controller.dismissProFeaturesTurnedOffNotice()
+                }]))
+        }
         if controller.liveTranscriptState == .failed {
             list.append(RecordingNotice(
                 id: "recording-transcript-deferred",
@@ -427,14 +441,24 @@ extension RecordingView {
                     "Live captions could not start. Audio is safe; Stop will create the complete transcript.")))
         }
         if controller.systemAudioMissing && !systemWarningDismissed {
+            var actions: [RecordingNotice.Action] = []
+            if !controller.tappedMeetingApps.isEmpty, controller.suggestsGlobalCapture {
+                actions.append(RecordingNotice.Action(
+                    title: L10n.text("Capture all system audio"),
+                    identifier: "recording-switch-global-capture",
+                    prominent: true) {
+                    controller.switchSystemCaptureToGlobal()
+                })
+            }
+            actions.append(dismissAction("recording-system-audio-missing-dismiss") {
+                systemWarningDismissed = true
+            })
             list.append(RecordingNotice(
                 id: "recording-system-audio-missing",
                 severity: .warning,
                 message: L10n.text("Can't hear the others. Check your output device."),
                 symbol: "speaker.slash.fill",
-                actions: [dismissAction("recording-system-audio-missing-dismiss") {
-                    systemWarningDismissed = true
-                }]))
+                actions: actions))
         }
         if controller.systemAudioClipping && !clippingWarningDismissed {
             list.append(RecordingNotice(
@@ -478,6 +502,19 @@ extension RecordingView {
         return list
     }
 
+    static func proFeaturesTurnedOffMessage(_ features: [ProFeature]) -> String? {
+        switch (features.contains(.liveApuntador), features.contains(.liveTranslation)) {
+        case (true, true):
+            L10n.text("Apuntador and live translation were turned off: they need Portavoz Pro.")
+        case (true, false):
+            L10n.text("Apuntador was turned off: it needs Portavoz Pro.")
+        case (false, true):
+            L10n.text("Live translation was turned off: it needs Portavoz Pro.")
+        case (false, false):
+            nil
+        }
+    }
+
     /// Both sides went quiet after the call was heard. Speech dismisses it on
     /// its own; otherwise the recording stops when the countdown ends.
     private var callEndedNotice: RecordingNotice? {
@@ -500,9 +537,54 @@ extension RecordingView {
             ])
     }
 
+    private var diskSpaceNotice: RecordingNotice? {
+        if controller.diskFullDetected
+            || controller.microphoneCaptureHealth == .diskFull
+            || controller.systemCaptureHealth == .diskFull {
+            return RecordingNotice(
+                id: "recording-disk-full",
+                severity: .error,
+                message: L10n.text(
+                    "There is no space left on the disk. Free up space or stop now to keep what was recorded."),
+                symbol: "externaldrive.badge.exclamationmark",
+                actions: [
+                    RecordingNotice.Action(
+                        title: L10n.text("Open Storage"),
+                        identifier: "recording-disk-full-open-storage",
+                        prominent: true) {
+                        services.pendingSettingsCategory = .data
+                        openSettings()
+                    },
+                    RecordingNotice.Action(
+                        title: L10n.text("Show folder"),
+                        identifier: "recording-disk-full-show-folder",
+                        prominent: false) {
+                        NSWorkspace.shared.open(AppServices.audioRoot)
+                    }
+                ])
+        }
+        if controller.lowDiskSpaceMinutes != nil {
+            return RecordingNotice(
+                id: "recording-low-disk-space",
+                severity: .warning,
+                message: L10n.text("Disk space is running low for recording."),
+                symbol: "externaldrive.badge.exclamationmark",
+                actions: [
+                    RecordingNotice.Action(
+                        title: L10n.text("Open Storage"),
+                        identifier: "recording-low-disk-open-storage",
+                        prominent: false) {
+                        services.pendingSettingsCategory = .data
+                        openSettings()
+                    }
+                ])
+        }
+        return nil
+    }
+
     private var microphoneCaptureHealthNotice: RecordingNotice? {
         switch controller.microphoneCaptureHealth {
-        case .healthy:
+        case .healthy, .diskFull:
             return nil
         case .stalled, .recovering:
             return RecordingNotice(
@@ -531,7 +613,7 @@ extension RecordingView {
     private var systemCaptureHealthNotice: RecordingNotice? {
         let id = "recording-system-capture-health"
         switch controller.systemCaptureHealth {
-        case .healthy:
+        case .healthy, .diskFull:
             return nil
         case .stalled, .recovering:
             if controller.shouldSuggestStopForRemoteOutage {

@@ -14,12 +14,15 @@ struct StartRecordingIntent: AppIntent {
     static let supportedModes: IntentModes = [.foreground(.immediate)]
 
     @MainActor
-    func perform() async throws -> some IntentResult {
+    func perform() async throws -> some IntentResult & ProvidesDialog {
         // The foreground execution mode selects the exact bundle that owns
         // this intent. Route inside that process instead of asking
         // LaunchServices to choose among every installed URL handler.
-        PortavozAppIntentBridge.requestStartRecording()
-        return .result()
+        let initial = PortavozAppIntentBridge.requestStartRecording()
+        let disposition = initial == .queued
+            ? await PortavozAppIntentBridge.waitForStartRecordingResolution()
+            : initial
+        return .result(dialog: IntentDialog(disposition.dialog))
     }
 }
 
@@ -208,7 +211,9 @@ extension PortavozMeetingEntity: IndexedEntity {
         let attributes = defaultAttributeSet
         attributes.title = title
         attributes.contentCreationDate = startedAt
-        attributes.contentDescription = searchableContent
+        if let searchableContent, !searchableContent.isEmpty {
+            attributes.contentDescription = searchableContent
+        }
         return attributes
     }
 }
@@ -550,6 +555,42 @@ enum PortavozAppIntentBridge {
         }
     }
 
+    enum StartRecordingRequestDisposition: Equatable, Sendable {
+        case queued
+        case accepted
+        case alreadyRecording
+        case alreadyStopping
+        case recoveryRequired
+        case expired
+        case databaseUnavailable
+
+        var dialog: LocalizedStringResource {
+            switch self {
+            case .queued:
+                "Portavoz is opening to start a new recording."
+            case .accepted:
+                "Portavoz is starting a new recording."
+            case .alreadyRecording:
+                "Portavoz is already recording."
+            case .alreadyStopping:
+                "Portavoz is still finishing the previous recording. Try again in a moment."
+            case .recoveryRequired:
+                "The recording needs attention. Open Portavoz and use the recovery action shown."
+            case .expired:
+                "Start recording expired before Portavoz finished opening. Run Start recording again."
+            case .databaseUnavailable:
+                "Portavoz could not read the library. Open Portavoz and use the recovery action shown."
+            }
+        }
+    }
+
+    struct PendingStart: Equatable {
+        let id: UUID
+        let requestedUptime: TimeInterval
+    }
+
+    static let startRequestLifetime: TimeInterval = 30
+
     static let startRecordingRequested = Notification.Name(
         "app.portavoz.start-recording-intent")
     static let stopRecordingRequested = Notification.Name(
@@ -557,7 +598,14 @@ enum PortavozAppIntentBridge {
     static let navigationRequested = Notification.Name(
         "app.portavoz.navigation-intent")
 
-    private static var hasPendingStartRecording = false
+    private static var pendingStartRecording: PendingStart?
+    private static var startRecordingDisposition:
+        StartRecordingRequestDisposition = .queued
+    private static var pendingStartWaiter: (
+        id: UUID,
+        continuation: CheckedContinuation<StartRecordingRequestDisposition, Never>
+    )?
+    private static var isDatabaseUnavailable = false
     private static var hasPendingStopRecording = false
     private static var stopRecordingDisposition:
         StopRecordingRequestDisposition = .queued
@@ -565,19 +613,79 @@ enum PortavozAppIntentBridge {
     /// explicit user destination wins instead of building an unbounded queue.
     private static var pendingNavigationRequest: NavigationRequest?
 
-    static func requestStartRecording() {
-        hasPendingStartRecording = true
-        notifyPendingStartRecordingRequest()
+    @discardableResult
+    static func requestStartRecording(
+        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> StartRecordingRequestDisposition {
+        guard !isDatabaseUnavailable else {
+            pendingStartRecording = nil
+            startRecordingDisposition = .databaseUnavailable
+            resolvePendingStartWaiter(with: .databaseUnavailable)
+            return .databaseUnavailable
+        }
+        hasPendingStopRecording = false
+        resolvePendingStartWaiter(with: .expired)
+        pendingStartRecording = PendingStart(id: UUID(), requestedUptime: uptime)
+        startRecordingDisposition = .queued
+        notifyPendingStartRecordingRequest(uptime: uptime)
+        return startRecordingDisposition
+    }
+
+    /// Waits for a queued cold-launch Start request to be consumed, rejected
+    /// by a database failure, cancelled by Stop, or expire after `timeout`.
+    static func waitForStartRecordingResolution(
+        timeout: Duration = .seconds(30)
+    ) async -> StartRecordingRequestDisposition {
+        guard let pending = pendingStartRecording else {
+            return startRecordingDisposition
+        }
+        let targetID = pending.id
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard pendingStartRecording?.id == targetID else {
+                    continuation.resume(returning: startRecordingDisposition)
+                    return
+                }
+                resolvePendingStartWaiter(with: .expired)
+                pendingStartWaiter = (targetID, continuation)
+                Task { @MainActor in
+                    try? await Task.sleep(for: timeout)
+                    expirePendingStartIfMatching(id: targetID)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in
+                expirePendingStartIfMatching(id: targetID)
+            }
+        }
     }
 
     static func notifyPendingStartRecordingRequest() {
-        guard hasPendingStartRecording else { return }
+        notifyPendingStartRecordingRequest(uptime: ProcessInfo.processInfo.systemUptime)
+    }
+
+    static func notifyPendingStartRecordingRequest(
+        uptime: TimeInterval
+    ) {
+        guard let pending = pendingStartRecording else { return }
+        if isExpired(pending, at: uptime) {
+            pendingStartRecording = nil
+            startRecordingDisposition = .expired
+            resolvePendingStartWaiter(with: .expired)
+            return
+        }
         NotificationCenter.default.post(
             name: startRecordingRequested,
             object: nil)
     }
 
     static func requestStopRecording() -> StopRecordingRequestDisposition {
+        // Latest intent wins: a Stop cancels any buffered Start before launch completes.
+        if pendingStartRecording != nil {
+            pendingStartRecording = nil
+            startRecordingDisposition = .expired
+            resolvePendingStartWaiter(with: .expired)
+        }
         hasPendingStopRecording = true
         stopRecordingDisposition = .queued
         notifyPendingStopRecordingRequest()
@@ -591,6 +699,17 @@ enum PortavozAppIntentBridge {
             object: nil)
     }
 
+    static func markDatabaseUnavailable() {
+        isDatabaseUnavailable = true
+        pendingStartRecording = nil
+        startRecordingDisposition = .databaseUnavailable
+        resolvePendingStartWaiter(with: .databaseUnavailable)
+    }
+
+    static func markDatabaseAvailable() {
+        isDatabaseUnavailable = false
+    }
+
     static func requestNavigation(_ request: NavigationRequest) {
         pendingNavigationRequest = request
         notifyPendingNavigationRequest()
@@ -602,10 +721,43 @@ enum PortavozAppIntentBridge {
     }
 
     @discardableResult
-    static func consumeStartRecordingRequest() -> Bool {
-        let pending = hasPendingStartRecording
-        hasPendingStartRecording = false
-        return pending
+    static func consumeStartRecordingRequest(
+        as disposition: StartRecordingRequestDisposition = .accepted,
+        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Bool {
+        guard let pending = pendingStartRecording else { return false }
+        pendingStartRecording = nil
+        if isExpired(pending, at: uptime) {
+            startRecordingDisposition = .expired
+            resolvePendingStartWaiter(with: .expired)
+            return false
+        }
+        startRecordingDisposition = disposition
+        resolvePendingStartWaiter(with: disposition)
+        return true
+    }
+
+    private static func expirePendingStartIfMatching(id: UUID) {
+        guard pendingStartRecording?.id == id || pendingStartWaiter?.id == id else { return }
+        if pendingStartRecording?.id == id {
+            pendingStartRecording = nil
+            startRecordingDisposition = .expired
+        }
+        if pendingStartWaiter?.id == id {
+            resolvePendingStartWaiter(with: .expired)
+        }
+    }
+
+    private static func resolvePendingStartWaiter(
+        with disposition: StartRecordingRequestDisposition
+    ) {
+        guard let waiter = pendingStartWaiter else { return }
+        pendingStartWaiter = nil
+        waiter.continuation.resume(returning: disposition)
+    }
+
+    private static func isExpired(_ pending: PendingStart, at uptime: TimeInterval) -> Bool {
+        uptime - pending.requestedUptime >= startRequestLifetime
     }
 
     @discardableResult

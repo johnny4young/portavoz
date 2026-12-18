@@ -48,10 +48,10 @@ struct SettingsView: View {
     @AppStorage(BYOKSettings.companionEnabledKey) private var companionBYOKEnabled = false
     @State private var byokKey = ""
     @State private var hasStoredBYOKKey = false
-    @State private var byokAnswersReady = false
+    @State var byokAnswersReady = false
     @State private var byokMessage: String?
 
-    @AppStorage("companionUserName") private var companionUserName = ""
+    @AppStorage("companionUserName") var companionUserName = ""
     @AppStorage("mirrorAfterMeeting") private var mirrorAfterMeeting = false
 
     // Internal (not private) so the intelligence-pane extension in
@@ -134,6 +134,7 @@ struct SettingsView: View {
                     CommandLineToolSection()
                 case .data:
                     LedgerSection(model: services.localDataLedger)
+                    SpotlightPrivacySection()
                     LegacyDictationDataSection(model: services.legacyDictation)
                     MeetingSyncSettingsSection()
                     BackgroundWorkCenterSection(
@@ -146,6 +147,8 @@ struct SettingsView: View {
                     ModelsOnThisMacSection(services: services)
                     ModelCreditsSection()
                     TypefaceCreditsSection()
+                case .pro:
+                    SettingsProSection()
                 }
             }
             .formStyle(.grouped)
@@ -178,6 +181,7 @@ struct SettingsView: View {
                     pendingSkillReceiptDestination = destination
                 })
         }
+        .proPaywallSheet(model: services.proEntitlement, host: .settings)
         .onAppear {
             applyPendingCategory()
             let arguments = ProcessInfo.processInfo.arguments
@@ -448,12 +452,14 @@ extension SettingsView {
                     .buttonStyle(.pvSecondary)
                     .controlSize(.small)
                     .help("\(item.hint) — e.g. \(item.example)")
+                    .accessibilityIdentifier("settings-title-token-\(item.token.dropFirst().dropLast())")
                 }
                 Spacer()
                 Button("Reset") { titleTemplate = TitleTemplate.defaultTemplate }
                     .buttonStyle(.borderless)
                     .controlSize(.small)
                     .disabled(titleTemplate == TitleTemplate.defaultTemplate)
+                    .accessibilityIdentifier("settings-title-reset")
             }
             LabeledContent(
                 "Preview",
@@ -525,8 +531,10 @@ extension SettingsView {
                 TextField("Add term (QVTL, Ilarion…)", text: $newTerm)
                     .onSubmit(addTerm)
                     .focused($termFieldFocused)
+                    .accessibilityIdentifier("settings-vocabulary-field")
                 Button("Add", action: addTerm)
                     .disabled(newTerm.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .accessibilityIdentifier("settings-vocabulary-add")
             }
             if !suggestedTerms.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -777,26 +785,9 @@ extension SettingsView {
     }
 }
 
-// MARK: - Companion, BYOK & GitHub
+// MARK: - BYOK
 
 extension SettingsView {
-    // MARK: - Companion (D26)
-
-    private var companionSection: some View {
-        CompanionSettingsSection(
-            capability: services.foundationModelsCapability,
-            detectorAvailable: services.companionAvailable,
-            providerAnswersAvailable: byokAnswersReady,
-            companionEnabled: companionEnabledBinding,
-            companionUserName: $companionUserName)
-    }
-
-    private var companionEnabledBinding: Binding<Bool> {
-        Binding(
-            get: { services.recording.companionEnabled },
-            set: { services.recording.companionEnabled = $0 })
-    }
-
     private var byokSection: some View {
         BYOKSettingsSection(
             endpoint: $byokEndpoint,
@@ -806,7 +797,12 @@ extension SettingsView {
             hasStoredKey: $hasStoredBYOKKey,
             message: $byokMessage,
             secrets: services.secrets,
-            companionAvailable: services.companionAvailable)
+            companionAvailable: services.companionAvailable,
+            onListModels: { endpoint, draftKey in
+                try await services.listBYOKModels(
+                    endpoint: endpoint,
+                    apiKeyOverride: draftKey)
+            })
     }
 
     // MARK: - GitHub

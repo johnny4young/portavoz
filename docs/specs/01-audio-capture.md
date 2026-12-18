@@ -57,7 +57,7 @@ policy or audio callback scheduling.
   `MicrophoneSource.makeInputTap` builds the exact native callback independently
   of graph installation; synthetic native-buffer tests exercise profile flips,
   passthrough intervals, one-frame chunks and delivery without starting hardware.
-- Device selection by UID/name (`--mic` in CLI) through `kAudioOutputUnitProperty_CurrentDevice`; on restart, if the pinned device has disappeared, it falls back to the default. The app preserves the preferred UID, marks it unavailable in Ajustes, and uses the default input only for that recording.
+- Device selection by UID/name (`--mic` in CLI) through `kAudioOutputUnitProperty_CurrentDevice`; on restart, if the pinned device has disappeared, it falls back to the default. The app preserves the preferred UID, marks it unavailable in Settings, and uses the default input only for that recording.
 - **Local mute**: `setMuted` replaces every mic-channel buffer with exactly the same number of zero samples. It also discards the resampler's previous voice sample, without resetting its phase or output count. Otherwise the first muted interpolation still contains prior voice. The call is untouched and the dual timeline remains aligned; unmute cannot recover input captured while muted.
 
 ## ProcessTapSource — `Sources/AudioCaptureKit/ProcessTapSource.swift`
@@ -69,7 +69,9 @@ policy or audio callback scheduling.
 - **Callback-death recovery (D120/D123)**: `RecordingSession` monitors callback liveness symmetrically across `.system` and `.microphone`: after a channel has delivered its first frame, persisted frames from its peer act as a heartbeat. Eight seconds without another frame emits content-free stalled/retrying health, asks the channel's `RecoverableAudioCaptureSource` (`ProcessTapSource` or `MicrophoneSource`) to rebuild its graph in place, and retries no more than every eight seconds. A returning frame emits recovered health. Silent PCM is healthy liveness and never triggers a rebuild; a channel that already failed permanently is retired from liveness tracking. After two continuous remote outage minutes, the full view and HUD make Stop prominent because the call may have ended, but recovery continues and the outage itself never stops the recording.
 - **Per-app tap isolation**: when `ProcessTapSource` is initialized with explicit meeting-app `processIDs`, resolving zero audio process objects fails closed with `AudioCaptureError.targetProcessesUnavailable` rather than silently widening into a global Mac tap; rebuild retries remain bounded to 10 attempts (~5 s) before terminating the channel cleanly.
 - **Call-ended stop (D604)**: `CallEndDetector` (PortavozCore) watches the persisted level of both channels in captured time. Once the system channel has carried at least 10 s of sound, three minutes with both channels quiet (2 s smoothed RMS under about -50 dBFS on the system side and -40 dBFS on the microphone) ask "Did the call end?" in the recording view, the HUD and, when notifications are already allowed, a macOS notification with Stop recording / Keep recording. Without an answer the recording stops through the normal Stop path five minutes later. Remote or nearby speech cancels the question; Keep recording silences it until the remote side is heard again. A recording without remote sound never asks. The pure policies and full session-to-source recovery are unit tested; a real Core Audio recovery remains a field gate.
-- **App-mode scope**: `captureMode` (`auto`/`app`/`system`) decides between global and direct taps. The direct tap includes the PID of each running meeting-first app or browser, plus each messaging-first app (WhatsApp, Signal, Telegram, Loom…) only when it is already using the microphone at Start, and only the output-producing helper processes of those apps (a dot-delimited child or a delimited `-helper`/`_helper` suffix, as specified in spec 06); music, notifications and chat sounds outside a call are excluded. When nothing qualifies, the global fallback tap excludes those chat apps' processes. Without a recognized app, an empty list explicitly degrades to the global tap, as explained in Ajustes.
+- **App-mode scope**: `captureMode` (`auto`/`app`/`system`) decides between global and direct taps. The direct tap includes the PID of each running meeting-first app or browser, plus each messaging-first app (WhatsApp, Signal, Telegram, Loom…) only when it is already using the microphone at Start, and the helper processes of those apps, idle ones included (a dot-delimited child or a delimited `-helper`/`_helper` suffix, as specified in spec 06); music, notifications and chat sounds outside a call are excluded. When nothing qualifies, the global fallback tap excludes those chat apps' processes. Without a recognized app, an empty list explicitly degrades to the global tap, as explained in Settings.
+- **Processes that join later**: an app open at Start may reach Core Audio only when its call begins, and browsers start audio helpers on demand. `ProcessTapSource` asks its discovery closure for the selected apps' current processes when `kAudioHardwarePropertyProcessObjectList` changes and every 3 s, compares their Core Audio objects (not their PIDs) with the live tap, and rebuilds once per new object through the serialized output-change path. Each pass replaces the captured set, so a PID macOS reuses is never tapped; an empty pass keeps the previous set, because an empty set means a global tap. `CaptureChannelReport.addedProcessIDs` lists the processes that joined; it stays out of the sync evidence comparison (`hasSameEvidence(as:)`), since an older peer drops it.
+- **Switch to global**: the silence notice offers **Capture all system audio** when a per-app tap has carried no remote sound, or none for 60 s after it did (`suggestsGlobalCapture`). `switchToGlobalCapture(excluding:)` rebuilds the same stream as a global tap without Portavoz and the chat apps that are outside a call at that moment. There is no way back to the per-app tap in that recording.
 - The first buffer arrives **~2.4 s after** the mic starts (ScreenCaptureKit startup latency) — constant offset, not drift; the drift harness covers it with a ±5 s range.
 
 ## RecordingSession — `Sources/AudioCaptureKit/RecordingSession.swift`
@@ -211,7 +213,10 @@ children, the use case first marks it with canonical
 `capture.publication.failed`, then installs only the validated asset evidence in
 the same launch pass. StorageKit derives `ready` when that existing transcript
 and the complete published assets satisfy the aggregate invariant; a second
-restart is not part of the recovery protocol (D127).
+restart is not part of the recovery protocol (D127). A `needsAttention`
+`capture.*` meeting that already holds transcript segments and no pending
+asset skips capture-shell recovery and goes to lifecycle reconciliation, so
+launch no longer re-labels it or forces a Library refresh every time.
 
 `ApplicationKit.StopRecording` installs `captured`, finalized/missing assets,
 provisional live cast/transcript, notes, Apuntador cards with optional
@@ -245,11 +250,11 @@ cards without their successful run are omitted rather than persisted with
 invented provenance. Every accepted rung remains atomic, discoverable, and
 recoverable.
 
-`CaptureFileWriter`: 16-bit mono PCM through AVAudioFile from Float32, **CAF** container — its data chunk remains sized "to EOF" while being written, so a crash leaves the file readable. One grow-only PCM buffer is reused for every callback and explicitly closed at Stop; variable-size chunks can grow the buffer but meeting duration cannot. Publication's 1 MiB SHA-256 loop drains every `FileHandle` block in its own autorelease pool, so finalizing a multi-hour file cannot retain one `Data` per block. **Empirically verified (Jul 2026)**: `kill -9` at 6 s of recording → WAV read 0.00 s / 0 bytes; CAF preserves 5.23 s. Readers continue through `MeetingAudioLayout.channelFile`, which prefers user-compressed `.m4a`, then current `.caf`, then legacy `.wav`; staging files remain invisible. `verify_drift.py` converts CAF with afconvert.
+`CaptureFileWriter`: 16-bit mono PCM through AVAudioFile from Float32, **CAF** container — its data chunk remains sized "to EOF" while being written, so a crash leaves the file readable. One grow-only PCM buffer is reused for every callback and explicitly closed at Stop; variable-size chunks can grow the buffer but meeting duration cannot. Publication's 1 MiB SHA-256 loop drains every `FileHandle` block in its own autorelease pool, so finalizing a multi-hour file cannot retain one `Data` per block. **Empirically verified (Jul 2026)**: `kill -9` at 6 s of recording → WAV read 0.00 s / 0 bytes; CAF preserves 5.23 s. Readers continue through `MeetingAudioLayout.channelFile`, which prefers user-compressed `.m4a`, then current `.caf`, then legacy `.wav`; staging files remain invisible. `verify_drift.mjs` converts CAF with afconvert.
 
 ## Verified synchronization (M1)
 
-- **Measured drift: 4 ms over 22 real minutes** (+4 ppm, linear across 5 points; 30 min projection ≈ 7 ms; criterion < 50 ms). Harness: `scripts/verify_drift.py` (RMS envelope correlation, ±5 s range with edge warning — with ±2 s, the actual 2.4 s offset fell outside the range and reported false drift).
+- **Measured drift: 4 ms over 22 real minutes** (+4 ppm, linear across 5 points; 30 min projection ≈ 7 ms; criterion < 50 ms). Harness: `scripts/verify_drift.mjs` (RMS envelope correlation, ±5 s range with edge warning — with ±2 s, the actual 2.4 s offset fell outside the range and reported false drift).
 - Method requirement: both channels must share real audio (meeting over speakers, or a real call where the mic captures the user).
 - **Accelerated long-capture proof (D191):** `make long-capture-baseline`
   drives 172,800,000 frames per channel (three logical hours at 16 kHz) through
@@ -286,7 +291,7 @@ capture types or enumerate devices directly.
      not be used to dismiss call-coexistence failures.
 2. ~~Crash safety~~ — **RESOLVED**: CAF container verified against kill -9 (above).
 3. **No "room" channel** yet (iPhone as a room mic through Continuity — planned, PRODUCT).
-4. PCM = ~126 MB per channel per 22 min (CAF, same bitrate as WAV); **AAC transcode resolved in M11/D112** through the ApplicationKit "Comprimir audio" workflow. It verifies every channel before removing any raw original and fails closed when a canonical output already exists.
+4. PCM = ~126 MB per channel per 22 min (CAF, same bitrate as WAV); **AAC transcode resolved in M11/D112** through the ApplicationKit "Comprimir audio" workflow. It verifies every channel, including that its duration is within a fixed 0.5 s of the raw original, before removing any raw original and fails closed when a canonical output already exists.
 
 ## Durable post-capture handoff (D43)
 

@@ -31,6 +31,7 @@ class RunSwiftTestsTests(unittest.TestCase):
         workers: str | None = None,
         xctest_exit: int = 0,
         scope: str | None = None,
+        swift_output: str = "✔ Test run with 1 test in 1 suite passed after 0.001 seconds.",
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, object] | None, Path]:
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, True)
@@ -65,6 +66,7 @@ class RunSwiftTestsTests(unittest.TestCase):
             "        'descriptor': descriptor,\n"
             "    }, destination)\n"
             "PY\n"
+            "printf '%s\\n' \"$SWIFT_OUTPUT\"\n"
             "if [ \"${SWIFT_BLOCK:-false}\" = true ]; then\n"
             "  if [ \"${SWIFT_FORK_ON_TERM:-false}\" = true ]; then\n"
             # The child starts only after the group TERM, so it never receives it.
@@ -109,7 +111,10 @@ class RunSwiftTestsTests(unittest.TestCase):
         fake_xcrun.chmod(0o755)
 
         if fixture_mode != "real":
-            fake_python = binary / "python3"
+            real_node = shutil.which("node")
+            if real_node is None:
+                raise AssertionError("node is required on PATH")
+            fake_node = binary / "node"
             if fixture_mode == "exit":
                 body = "echo 'synthetic fixture failure' >&2\nexit 7\n"
             elif fixture_mode == "hang":
@@ -119,8 +124,17 @@ class RunSwiftTestsTests(unittest.TestCase):
                 )
             else:
                 raise ValueError(f"unsupported fixture mode: {fixture_mode}")
-            fake_python.write_text("#!/bin/sh\n" + body, encoding="utf-8")
-            fake_python.chmod(0o755)
+            fake_node.write_text(
+                "#!/bin/sh\n"
+                "case \"$1\" in\n"
+                "  *apuntador_web_fixture.mjs)\n"
+                + body
+                + "    ;;\n"
+                "esac\n"
+                f"exec \"{real_node}\" \"$@\"\n",
+                encoding="utf-8",
+            )
+            fake_node.chmod(0o755)
 
         environment = os.environ.copy()
         environment.update(
@@ -129,6 +143,7 @@ class RunSwiftTestsTests(unittest.TestCase):
                 "REAL_PYTHON": sys.executable,
                 "SWIFT_LOG": str(swift_log),
                 "SWIFT_EXIT_CODE": str(swift_exit_code),
+                "SWIFT_OUTPUT": swift_output,
                 "SWIFT_BLOCK": str(interrupt_after_start).lower(),
                 "SWIFT_WORKER_PID": str(root / "worker.pid"),
                 "SWIFT_WORKER_START_DELAY": str(worker_start_delay),
@@ -422,6 +437,41 @@ class RunSwiftTestsTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIsNotNone(record)
         self.assertIn("FAILED XCTest class: PortavozTests.AlphaTests", result.stdout)
+
+    def test_a_swift_testing_filter_that_runs_nothing_fails_the_launcher(self):
+        for output in (
+            "warning: No matching test cases were run",
+            "",
+            "✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.",
+        ):
+            with self.subTest(output=output):
+                result, record, _ = self.run_runner(swift_output=output)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIsNotNone(record)
+                self.assertIn("Swift Testing ran no tests", result.stderr)
+
+    def test_a_passing_summary_wins_over_the_xctest_side_warning(self):
+        result, _, _ = self.run_runner(
+            swift_output="warning: No matching test cases were run\n"
+            "✔ Test run with 116 tests in 12 suites passed after 1.0 seconds."
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_an_interrupted_swift_testing_run_still_shows_its_output(self):
+        marker = "◇ Test lastStarted() started."
+        result, _, _ = self.run_runner(
+            interrupt_after_start=True, swift_output=marker
+        )
+        self.assertEqual(result.returncode, 143, result.stderr)
+        self.assertIn(marker, result.stdout)
+
+    def test_a_failing_swift_testing_run_keeps_its_own_exit_status(self):
+        result, _, _ = self.run_runner(
+            swift_exit_code=1,
+            swift_output="✘ Test run with 1 test in 1 suite failed after 0.001 seconds with 1 issue.",
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertNotIn("ran no tests", result.stderr)
 
     def test_failed_readiness_assertion_releases_processes_and_pipes(self):
         self.assert_runner_failure_releases_processes(

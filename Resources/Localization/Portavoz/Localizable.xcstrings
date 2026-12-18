@@ -11,6 +11,56 @@
         }
       }
     },
+    "%@ %@ · Canceled": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ · Cancelado"
+          }
+        }
+      }
+    },
+    "%@ %@ · Closed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ · Cerrado"
+          }
+        }
+      }
+    },
+    "%@ %@ · Completed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ · Completado"
+          }
+        }
+      }
+    },
+    "%@ %@ · Open": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ · Abierto"
+          }
+        }
+      }
+    },
+    "%@ %@ · Unknown": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ · Desconocido"
+          }
+        }
+      }
+    },
     "%@ asked": {
       "localizations": {
         "es": {
@@ -132,6 +182,16 @@
         }
       }
     },
+    "%@ requires Portavoz Pro after your 5 free Pro taste meetings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ requiere Portavoz Pro después de tus 5 reuniones gratuitas de prueba Pro."
+          }
+        }
+      }
+    },
     "%@ said it": {
       "localizations": {
         "es": {
@@ -225,6 +285,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ — no terminó"
+          }
+        }
+      }
+    },
+    "%@ — e.g. %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — p. ej. %@"
           }
         }
       }
@@ -930,6 +1000,16 @@
         }
       }
     },
+    "12 months": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12 meses"
+          }
+        }
+      }
+    },
     "12-week meeting rhythm: %d meetings, up to %d on the busiest day": {
       "localizations": {
         "es": {
@@ -976,6 +1056,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "5 minutos antes"
+          }
+        }
+      }
+    },
+    "6 months": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "6 meses"
           }
         }
       }
@@ -1036,6 +1126,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Un tema recurrente en tus reuniones recientes."
+          }
+        }
+      }
+    },
+    "A remembered person": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una persona recordada"
+          }
+        }
+      }
+    },
+    "A remembered voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una voz recordada"
           }
         }
       }
@@ -1190,6 +1300,16 @@
         }
       }
     },
+    "Activate": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activar"
+          }
+        }
+      }
+    },
     "Active blockers": {
       "localizations": {
         "es": {
@@ -1226,6 +1346,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Agregar"
+          }
+        }
+      }
+    },
+    "Add a GitHub token in Settings to check GitHub issues.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega un token de GitHub en Ajustes para comprobar issues de GitHub."
+          }
+        }
+      }
+    },
+    "Add a Linear API key to check Linear issues.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agrega una clave de API de Linear para comprobar issues de Linear."
           }
         }
       }
@@ -1350,6 +1490,16 @@
         }
       }
     },
+    "After that, Pro needs a license.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después, Pro necesita una licencia."
+          }
+        }
+      }
+    },
     "Agenda": {
       "localizations": {
         "es": {
@@ -1440,6 +1590,16 @@
         }
       }
     },
+    "Allow MCP clients to read active recording": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir a clientes MCP leer la grabación activa"
+          }
+        }
+      }
+    },
     "Allow Portavoz notifications in System Settings, then check again.": {
       "localizations": {
         "es": {
@@ -1476,6 +1636,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Permitido"
+          }
+        }
+      }
+    },
+    "Already have a license key?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Ya tienes una clave de licencia?"
+          }
+        }
+      }
+    },
+    "Already names another voice here": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya nombra otra voz aquí"
           }
         }
       }
@@ -1870,6 +2050,16 @@
         }
       }
     },
+    "Apuntador and live translation were turned off: they need Portavoz Pro.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se desactivaron Apuntador y la traducción en vivo: necesitan Portavoz Pro."
+          }
+        }
+      }
+    },
     "Apuntador answers from this meeting appear here.": {
       "localizations": {
         "es": {
@@ -1946,6 +2136,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Solo la pregunta para Apuntador"
+          }
+        }
+      }
+    },
+    "Apuntador was turned off: it needs Portavoz Pro.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se desactivó Apuntador: necesita Portavoz Pro."
           }
         }
       }
@@ -2307,6 +2507,16 @@
         }
       }
     },
+    "Automatic & custom Recipes": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recetas automáticas y personalizadas"
+          }
+        }
+      }
+    },
     "Automatic action history": {
       "localizations": {
         "es": {
@@ -2343,16 +2553,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Briefs automáticos previos a reuniones"
-          }
-        }
-      }
-    },
-    "Automatically skip silence during playback": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Omitir automáticamente los silencios al reproducir"
           }
         }
       }
@@ -2655,6 +2855,26 @@
         }
       }
     },
+    "Buy Portavoz Pro": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprar Portavoz Pro"
+          }
+        }
+      }
+    },
+    "Buy Portavoz Pro — %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprar Portavoz Pro — %@"
+          }
+        }
+      }
+    },
     "By person": {
       "localizations": {
         "es": {
@@ -2851,6 +3071,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cancela esta ejecución solo si aún no ha comenzado"
+          }
+        }
+      }
+    },
+    "Capture all system audio": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capturar todo el audio del sistema"
           }
         }
       }
@@ -3052,12 +3282,92 @@
         }
       }
     },
-    "Check the source before adding anything to your commitments.": {
+    "Check issue status": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revisa la fuente antes de añadir algo a tus compromisos."
+            "value": "Comprobar estado de issues"
+          }
+        }
+      }
+    },
+    "Check open or closed status on GitHub and Linear for exported commitments": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprueba el estado abierto o cerrado en GitHub y Linear de los compromisos exportados"
+          }
+        }
+      }
+    },
+    "Checked %d issues · %d closed remotely.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobaron %d issues · %d cerrados en remoto."
+          }
+        }
+      }
+    },
+    "Checked %d issues · 1 closed remotely.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobaron %d issues · 1 cerrado en remoto."
+          }
+        }
+      }
+    },
+    "Checked %d issues · all still open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobaron %d issues · todos siguen abiertos."
+          }
+        }
+      }
+    },
+    "Checked %d issues. %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobaron %d issues. %@"
+          }
+        }
+      }
+    },
+    "Checked 1 issue · closed remotely.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobó 1 issue · cerrado en remoto."
+          }
+        }
+      }
+    },
+    "Checked 1 issue · still open.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobó 1 issue · sigue abierto."
+          }
+        }
+      }
+    },
+    "Checked 1 issue. %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprobó 1 issue. %@"
           }
         }
       }
@@ -3162,12 +3472,32 @@
         }
       }
     },
+    "Checking status…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando estado…"
+          }
+        }
+      }
+    },
     "Checking the cited conversation…": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Revisando la conversación citada…"
+          }
+        }
+      }
+    },
+    "Checking your license…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando tu licencia…"
           }
         }
       }
@@ -3312,6 +3642,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elegir carpeta…"
+          }
+        }
+      }
+    },
+    "Choose model": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir modelo"
           }
         }
       }
@@ -3665,6 +4005,16 @@
         }
       }
     },
+    "Compare Free & Pro…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparar Gratis y Pro…"
+          }
+        }
+      }
+    },
     "Complete the audio import before compressing it.": {
       "localizations": {
         "es": {
@@ -3795,6 +4145,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Confirmar compromiso"
+          }
+        }
+      }
+    },
+    "Confirm consent": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar consentimiento"
           }
         }
       }
@@ -4026,6 +4386,16 @@
         }
       }
     },
+    "Connect to the internet and verify this Mac to resume Pro features.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conéctate a internet y verifica este Mac para reanudar las funciones Pro."
+          }
+        }
+      }
+    },
     "Connect your calendar": {
       "localizations": {
         "es": {
@@ -4042,6 +4412,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Conectado a tu base de datos privada de iCloud."
+          }
+        }
+      }
+    },
+    "Consent not recorded": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consentimiento sin registrar"
           }
         }
       }
@@ -4276,6 +4656,16 @@
         }
       }
     },
+    "Copy timeline so far": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar línea de tiempo hasta ahora"
+          }
+        }
+      }
+    },
     "Correct speaker": {
       "localizations": {
         "es": {
@@ -4356,6 +4746,16 @@
         }
       }
     },
+    "Could not access the license in Keychain. Try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo acceder a la licencia en el Llavero. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "Could not apply refine: %@": {
       "localizations": {
         "es": {
@@ -4406,6 +4806,16 @@
         }
       }
     },
+    "Could not change whether Spotlight sees this meeting. Try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cambiar si Spotlight ve esta reunión. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "Could not confirm this commitment. Its source may have changed.": {
       "localizations": {
         "es": {
@@ -4422,6 +4832,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo confirmar esta decisión. Su resumen puede haber cambiado."
+          }
+        }
+      }
+    },
+    "Could not connect to Polar. Check your internet connection and try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conectar con Polar. Revisa tu conexión a internet e inténtalo de nuevo."
           }
         }
       }
@@ -4546,6 +4966,16 @@
         }
       }
     },
+    "Could not keep this name.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conservar este nombre."
+          }
+        }
+      }
+    },
     "Could not load confirmed active blockers.": {
       "localizations": {
         "es": {
@@ -4622,6 +5052,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudieron unir estas voces: %@"
+          }
+        }
+      }
+    },
+    "Could not reach Polar to deactivate this Mac. Check your connection and try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conectar con Polar para desactivar este Mac. Revisa tu conexión e inténtalo de nuevo."
           }
         }
       }
@@ -4783,16 +5223,6 @@
         }
       }
     },
-    "Could not keep this name.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudo conservar este nombre."
-          }
-        }
-      }
-    },
     "Could not separate these voices: %@": {
       "localizations": {
         "es": {
@@ -4813,12 +5243,32 @@
         }
       }
     },
+    "Could not update live recording access for MCP clients.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo actualizar el acceso a grabaciones en vivo para clientes MCP."
+          }
+        }
+      }
+    },
     "Could not update this commitment review. Its source may have changed.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo actualizar la revisión de este compromiso. Es posible que su fuente haya cambiado."
+          }
+        }
+      }
+    },
+    "Couldn’t check issue status. Try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo comprobar el estado de los issues. Inténtalo de nuevo."
           }
         }
       }
@@ -4869,6 +5319,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudieron cargar las sugerencias"
+          }
+        }
+      }
+    },
+    "Couldn’t reach GitHub. Check your connection.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conectar con GitHub. Revisa tu conexión."
+          }
+        }
+      }
+    },
+    "Couldn’t reach Linear. Check your connection.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo conectar con Linear. Revisa tu conexión."
           }
         }
       }
@@ -4956,32 +5426,12 @@
         }
       }
     },
-    "Counts how often this speaker interrupted": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuenta cuántas veces interrumpió esta persona"
-          }
-        }
-      }
-    },
     "Counts the questions asked in this meeting": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Cuenta las preguntas hechas en esta reunión"
-          }
-        }
-      }
-    },
-    "Counts the questions this speaker asked": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cuenta las preguntas que hizo esta persona"
           }
         }
       }
@@ -5187,6 +5637,26 @@
         }
       }
     },
+    "Cross-Mac iCloud sync": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincronización iCloud entre Macs"
+          }
+        }
+      }
+    },
+    "Cross-meeting Ask & Memory Graph": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar entre reuniones y Memoria"
+          }
+        }
+      }
+    },
     "Current": {
       "localizations": {
         "es": {
@@ -5303,6 +5773,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se encontró el archivo de la base de datos"
+          }
+        }
+      }
+    },
+    "Deactivate this Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivar este Mac"
+          }
+        }
+      }
+    },
+    "Deactivate this Mac?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Desactivar este Mac?"
           }
         }
       }
@@ -5588,22 +6078,22 @@
         }
       }
     },
-    "Detects questions and suggests answers.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Detecta preguntas y sugiere respuestas."
-          }
-        }
-      }
-    },
     "Detects questions during a recording and suggests answers.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Detecta preguntas durante una grabación y sugiere respuestas."
+          }
+        }
+      }
+    },
+    "Device label": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etiqueta del equipo"
           }
         }
       }
@@ -5668,6 +6158,16 @@
         }
       }
     },
+    "Did you mean %@?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Quisiste decir %@?"
+          }
+        }
+      }
+    },
     "Discard": {
       "localizations": {
         "es": {
@@ -5710,6 +6210,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descubrimiento"
+          }
+        }
+      }
+    },
+    "Disk full. Stop now to keep what was recorded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disco lleno. Detén ahora para conservar lo grabado."
+          }
+        }
+      }
+    },
+    "Disk space is running low for recording.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queda poco espacio en el disco para seguir grabando."
           }
         }
       }
@@ -5780,6 +6300,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descartar sugerencia de persona"
+          }
+        }
+      }
+    },
+    "Dismiss reminder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar recordatorio"
           }
         }
       }
@@ -6218,6 +6748,36 @@
         }
       }
     },
+    "Early Adopter": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio Early Adopter"
+          }
+        }
+      }
+    },
+    "Early Adopter price through March 15, 2027 · Optional renewal after 12 months": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio Early Adopter hasta el 15 de marzo de 2027 · Renovación opcional tras 12 meses"
+          }
+        }
+      }
+    },
+    "Early-user Pro ended on %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro gratis para los primeros usuarios terminó el %@."
+          }
+        }
+      }
+    },
     "Edit": {
       "localizations": {
         "es": {
@@ -6592,6 +7152,16 @@
         }
       }
     },
+    "Exclude from Spotlight": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excluir de Spotlight"
+          }
+        }
+      }
+    },
     "Expand each note with what the transcript shows around its moment": {
       "localizations": {
         "es": {
@@ -6608,6 +7178,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Expandido"
+          }
+        }
+      }
+    },
+    "Expires %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caduca el %@"
+          }
+        }
+      }
+    },
+    "Expires soon (%@)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caduca pronto (%@)"
           }
         }
       }
@@ -7042,6 +7632,16 @@
         }
       }
     },
+    "Finishing…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finalizando…"
+          }
+        }
+      }
+    },
     "First confirmed discussion": {
       "localizations": {
         "es": {
@@ -7172,12 +7772,72 @@
         }
       }
     },
+    "Found %lld models.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se encontraron %lld modelos."
+          }
+        }
+      }
+    },
+    "Found 1 model.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se encontró 1 modelo."
+          }
+        }
+      }
+    },
     "Free disk used by the variant you do not use": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Libera el espacio usado por la variante que no usas"
+          }
+        }
+      }
+    },
+    "Free up space on this Mac so Portavoz can save a safety backup before upgrading. Your original library has not been changed or deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libera espacio en este Mac para que Portavoz pueda guardar una copia de seguridad antes de actualizar. Tu biblioteca original no ha sido modificada ni eliminada."
+          }
+        }
+      }
+    },
+    "Free · %d of %d Pro taste meetings left": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis · te quedan %d de %d reuniones de prueba Pro"
+          }
+        }
+      }
+    },
+    "Free · 1 of %d Pro taste meetings left": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis · te queda 1 de %d reuniones de prueba Pro"
+          }
+        }
+      }
+    },
+    "Free · Renew to use Pro in this version": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gratis · Renueva para usar Pro en esta versión"
           }
         }
       }
@@ -7352,6 +8012,16 @@
         }
       }
     },
+    "GitHub issue status check": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta de estado de issue en GitHub"
+          }
+        }
+      }
+    },
     "GitHub issue — created": {
       "localizations": {
         "es": {
@@ -7388,6 +8058,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Puede que GitHub haya creado este issue. Revisa el repositorio antes de volver a intentarlo."
+          }
+        }
+      }
+    },
+    "GitHub rate limit reached. Try again later.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se alcanzó el límite de consultas de GitHub. Inténtalo más tarde."
+          }
+        }
+      }
+    },
+    "GitHub rejected your token. Update it in Settings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub rechazó tu token. Actualízalo en Ajustes."
           }
         }
       }
@@ -7829,6 +8519,16 @@
         }
       }
     },
+    "Include in Spotlight": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incluir en Spotlight"
+          }
+        }
+      }
+    },
     "Indexed: %d · excluded: %d · skipped: %d": {
       "localizations": {
         "es": {
@@ -7999,6 +8699,26 @@
         }
       }
     },
+    "Invited to this meeting": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invitado a esta reunión"
+          }
+        }
+      }
+    },
+    "Issue %@ was not found on the tracker.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró el issue %@ en el gestor."
+          }
+        }
+      }
+    },
     "Issue outcome unknown — check GitHub": {
       "localizations": {
         "es": {
@@ -8163,6 +8883,16 @@
         }
       }
     },
+    "Keep voice for": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conservar voz durante"
+          }
+        }
+      }
+    },
     "Keeps meetings, people, and commitments findable in macOS.": {
       "localizations": {
         "es": {
@@ -8311,6 +9041,16 @@
         }
       }
     },
+    "Last verified": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última verificación"
+          }
+        }
+      }
+    },
     "Later": {
       "localizations": {
         "es": {
@@ -8404,6 +9144,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Biblioteca no disponible — abre Portavoz para recuperarla"
+          }
+        }
+      }
+    },
+    "License activation is not configured in this build.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La activación de licencias no está configurada en esta compilación."
+          }
+        }
+      }
+    },
+    "License key": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clave de licencia"
+          }
+        }
+      }
+    },
+    "License verified.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licencia verificada."
+          }
+        }
+      }
+    },
+    "License · plan · this Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licencia · plan · este Mac"
           }
         }
       }
@@ -8516,6 +9296,16 @@
         }
       }
     },
+    "Linear issue status check": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consulta de estado de issue en Linear"
+          }
+        }
+      }
+    },
     "Linear issue — created": {
       "extractionState": "manual",
       "localizations": {
@@ -8567,6 +9357,16 @@
         }
       }
     },
+    "Linear rate limit reached. Try again later.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se alcanzó el límite de consultas de Linear. Inténtalo más tarde."
+          }
+        }
+      }
+    },
     "Linear rejected the API key. Enter a valid key and try again.": {
       "extractionState": "manual",
       "localizations": {
@@ -8597,6 +9397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Linear rechazó esta solicitud. Revisa el ID de equipo y la clave API e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Linear rejected your API key. Update it before checking again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linear rechazó tu clave de API. Actualízala antes de volver a comprobar."
           }
         }
       }
@@ -8644,6 +9454,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vincula esta voz de la reunión con una persona local confirmada por ti."
+          }
+        }
+      }
+    },
+    "List models": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listar modelos"
+          }
+        }
+      }
+    },
+    "Listen": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escuchar"
           }
         }
       }
@@ -8769,6 +9599,26 @@
         }
       }
     },
+    "Live Apuntador": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apuntador en vivo"
+          }
+        }
+      }
+    },
+    "Live ES↔EN translation": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traducción ES↔EN en vivo"
+          }
+        }
+      }
+    },
     "Live captions are unavailable right now. Recording still works.": {
       "localizations": {
         "es": {
@@ -8816,16 +9666,6 @@
         }
       }
     },
-    "Live summary": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Resumen en vivo"
-          }
-        }
-      }
-    },
     "Live transcription engine": {
       "localizations": {
         "es": {
@@ -8852,6 +9692,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La traducción en vivo se pausó por un error. Reintentando automáticamente…"
+          }
+        }
+      }
+    },
+    "Live translation was turned off: it needs Portavoz Pro.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se desactivó la traducción en vivo: necesita Portavoz Pro."
           }
         }
       }
@@ -9026,26 +9876,6 @@
         }
       }
     },
-    "Local and advisory only": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local y solo orientativo"
-          }
-        }
-      }
-    },
-    "Local and confirmed by you": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local y confirmado por ti"
-          }
-        }
-      }
-    },
     "Local only": {
       "localizations": {
         "es": {
@@ -9062,6 +9892,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Solo señales locales · sin modelo, solicitud Web ni acción automática"
+          }
+        }
+      }
+    },
+    "Looks like a %@. Restructure the summary with one click.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parece una reunión de tipo %@. Reestructura el resumen con un clic."
+          }
+        }
+      }
+    },
+    "Low disk space — about %d min left.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poco espacio en disco — quedan unos %d min."
+          }
+        }
+      }
+    },
+    "MCP live window & vault sync": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ventana en vivo MCP y sincronización del vault"
           }
         }
       }
@@ -9120,32 +9980,12 @@
         }
       }
     },
-    "Mark clip end at the current playhead": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marcar el final del clip en la posición actual"
-          }
-        }
-      }
-    },
     "Mark clip start": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Marcar inicio del clip"
-          }
-        }
-      }
-    },
-    "Mark clip start at the current playhead": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Marcar el inicio del clip en la posición actual"
           }
         }
       }
@@ -9163,6 +10003,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marcar decisión"
+          }
+        }
+      }
+    },
+    "Mark done": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar hecho"
+          }
+        }
+      }
+    },
+    "Mark this commitment done locally to match the closed issue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marca este compromiso como completado en este Mac para igualar el issue cerrado"
           }
         }
       }
@@ -9288,16 +10148,6 @@
         }
       }
     },
-    "Meeting health": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salud de la reunión"
-          }
-        }
-      }
-    },
     "Meeting language": {
       "localizations": {
         "es": {
@@ -9334,6 +10184,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Plantilla del título de reuniones"
+          }
+        }
+      }
+    },
+    "Meeting titles, dates and summaries, plus names and commitments. Transcripts stay out.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Títulos, fechas y resúmenes de las reuniones, además de nombres y compromisos. La transcripción queda fuera."
+          }
+        }
+      }
+    },
+    "Meeting titles, dates, summaries and opening transcript lines, plus names and commitments.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Títulos, fechas, resúmenes y primeras líneas de la transcripción, además de nombres y compromisos."
           }
         }
       }
@@ -9454,6 +10324,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Micrófono"
+          }
+        }
+      }
+    },
+    "Microphone access is off. Allow Portavoz in System Settings › Privacy & Security › Microphone, then try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El acceso al micrófono está desactivado. Permite a Portavoz en Configuración del Sistema › Privacidad y seguridad › Micrófono e inténtalo de nuevo."
           }
         }
       }
@@ -9581,6 +10461,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Créditos de modelos"
+          }
+        }
+      }
+    },
+    "Model identifier": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identificador del modelo"
           }
         }
       }
@@ -9845,16 +10735,6 @@
         }
       }
     },
-    "My voice & Apuntador": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mi voz y Apuntador"
-          }
-        }
-      }
-    },
     "Name": {
       "localizations": {
         "es": {
@@ -9886,6 +10766,26 @@
         }
       }
     },
+    "Name speakers automatically by voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrar hablantes automáticamente por voz"
+          }
+        }
+      }
+    },
+    "Name this voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrar esta voz"
+          }
+        }
+      }
+    },
     "Named by voice": {
       "localizations": {
         "es": {
@@ -9902,6 +10802,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nombrado por tu calendario"
+          }
+        }
+      }
+    },
+    "Named here before re-transcribing": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrado aquí antes de volver a transcribir"
+          }
+        }
+      }
+    },
+    "Named in a recent meeting": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrado en una reunión reciente"
+          }
+        }
+      }
+    },
+    "Named voices": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voces con nombre"
+          }
+        }
+      }
+    },
+    "Naming the voices…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombrando las voces…"
           }
         }
       }
@@ -10383,6 +11323,16 @@
         }
       }
     },
+    "No expiry": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin caducidad"
+          }
+        }
+      }
+    },
     "No local meetings are available.": {
       "localizations": {
         "es": {
@@ -10439,6 +11389,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aún no hay modelos en esta Mac"
+          }
+        }
+      }
+    },
+    "No models returned by this endpoint.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este endpoint no devolvió modelos."
           }
         }
       }
@@ -10693,6 +11653,16 @@
         }
       }
     },
+    "Not enough disk space to upgrade your library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay suficiente espacio en disco para actualizar tu biblioteca"
+          }
+        }
+      }
+    },
     "Not enough free disk space to finish this download.": {
       "localizations": {
         "es": {
@@ -10890,6 +11860,16 @@
         }
       }
     },
+    "Nothing to copy yet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada para copiar todavía"
+          }
+        }
+      }
+    },
     "Nothing to review": {
       "localizations": {
         "es": {
@@ -10993,6 +11973,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apagado"
+          }
+        }
+      }
+    },
+    "Off by default. Lets local MCP clients read up to the last 30 minutes of unrefined captions and markers while a recording is active. Everything stays on this Mac.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado por defecto. Permite a clientes MCP locales leer hasta los últimos 30 minutos de subtítulos sin refinar y marcadores mientras grabas. Todo permanece en esta Mac."
           }
         }
       }
@@ -11187,6 +12177,16 @@
         }
       }
     },
+    "Only meeting titles and dates are shared with Spotlight and Siri.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo los títulos y fechas de las reuniones se comparten con Spotlight y Siri."
+          }
+        }
+      }
+    },
     "Only my voice": {
       "localizations": {
         "es": {
@@ -11287,6 +12287,16 @@
         }
       }
     },
+    "Open Storage": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir almacenamiento"
+          }
+        }
+      }
+    },
     "Open System Settings": {
       "localizations": {
         "es": {
@@ -11343,6 +12353,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abrir borrador de email"
+          }
+        }
+      }
+    },
+    "Open issue in browser": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir issue en el navegador"
           }
         }
       }
@@ -11513,6 +12533,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Con activación"
+          }
+        }
+      }
+    },
+    "Optional renewal after 12 months": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovación opcional después de 12 meses"
           }
         }
       }
@@ -11734,6 +12764,16 @@
         }
       }
     },
+    "Paste Polar license key": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pega tu clave de licencia de Polar"
+          }
+        }
+      }
+    },
     "Paste one public page. Portavoz will fetch only that address.": {
       "localizations": {
         "es": {
@@ -11888,6 +12928,36 @@
         }
       }
     },
+    "Perpetual license + 1 year of included updates": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licencia perpetua + 1 año de actualizaciones incluidas"
+          }
+        }
+      }
+    },
+    "Perpetual license · 1 year of included updates · Revalidates every 7 days with 30-day offline grace.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licencia perpetua · 1 año de actualizaciones incluidas · Se verifica cada 7 días con 30 días de gracia sin conexión."
+          }
+        }
+      }
+    },
+    "Perpetual license · Updates included until %@ · Versions released by then keep Pro · Revalidates with Polar every 7 days with 30-day offline grace.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licencia perpetua · Actualizaciones incluidas hasta el %@ · Las versiones publicadas hasta entonces conservan Pro · Revalida con Polar cada 7 días con 30 días de gracia sin conexión."
+          }
+        }
+      }
+    },
     "Person": {
       "localizations": {
         "es": {
@@ -11978,12 +13048,22 @@
         }
       }
     },
-    "Play only your own turns — skips everyone else": {
+    "Play the turn you click": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reproduce solo tus turnos — salta a los demás"
+            "value": "Reproduce el turno donde haces clic"
+          }
+        }
+      }
+    },
+    "Play their next turn": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducir su siguiente turno"
           }
         }
       }
@@ -12018,6 +13098,26 @@
         }
       }
     },
+    "Polar did not accept the request right now. Try again in a moment.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Polar no aceptó la solicitud en este momento. Inténtalo en unos segundos."
+          }
+        }
+      }
+    },
+    "Polar may have used one of your Mac activations before the connection dropped. If the next try says the limit is reached, free that activation in your Polar customer portal.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que Polar haya usado una de las activaciones de tus Mac antes de que se cortara la conexión. Si el siguiente intento dice que se alcanzó el límite, libera esa activación en tu portal de cliente de Polar."
+          }
+        }
+      }
+    },
     "Portable preferences": {
       "localizations": {
         "es": {
@@ -12034,6 +13134,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Portavoz"
+          }
+        }
+      }
+    },
+    "Portavoz Pro": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz Pro"
+          }
+        }
+      }
+    },
+    "Portavoz Pro activated on this Mac.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz Pro activado en este Mac."
           }
         }
       }
@@ -12228,12 +13348,52 @@
         }
       }
     },
+    "Portavoz is already recording.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz ya está grabando."
+          }
+        }
+      }
+    },
     "Portavoz is already stopping the recording. Open Portavoz to view progress.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Portavoz ya está deteniendo la grabación. Abre Portavoz para ver el progreso."
+          }
+        }
+      }
+    },
+    "Portavoz is opening to start a new recording.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz se está abriendo para iniciar una nueva grabación."
+          }
+        }
+      }
+    },
+    "Portavoz is starting a new recording.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz está iniciando una nueva grabación."
+          }
+        }
+      }
+    },
+    "Portavoz is still finishing the previous recording. Try again in a moment.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portavoz todavía está terminando la grabación anterior. Inténtalo de nuevo en un momento."
           }
         }
       }
@@ -12608,16 +13768,6 @@
         }
       }
     },
-    "Press ⌥⌘D in any app, speak, press it again. Needs the Accessibility permission to type.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Presiona ⌥⌘D en cualquier app, habla y presiona de nuevo. Necesita el permiso de Accesibilidad para escribir."
-          }
-        }
-      }
-    },
     "Preview": {
       "localizations": {
         "es": {
@@ -12684,6 +13834,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Señales privadas de las sugerencias que revisaste."
+          }
+        }
+      }
+    },
+    "Pro": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro"
+          }
+        }
+      }
+    },
+    "Pro features stay available while Portavoz reads your license from Keychain.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las funciones Pro siguen disponibles mientras Portavoz lee tu licencia del Llavero."
+          }
+        }
+      }
+    },
+    "Pro is included free for early users until %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro está incluido gratis para los primeros usuarios hasta el %@."
+          }
+        }
+      }
+    },
+    "Pro · Built from source": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro · Compilado desde el código"
+          }
+        }
+      }
+    },
+    "Pro · Revalidation needed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pro · Necesita reverificación"
           }
         }
       }
@@ -12941,6 +14141,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Publicando búsqueda local"
+          }
+        }
+      }
+    },
+    "Put \"%@\" in the field to review — fix the spelling if it was misheard, then Add": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pon \"%@\" en el campo para revisarlo — corrige la ortografía si se escuchó mal y luego haz clic en Agregar"
           }
         }
       }
@@ -13423,6 +14633,26 @@
         }
       }
     },
+    "Recording, transcription, playback, search, and exports remain free forever.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La grabación, transcripción, reproducción, búsqueda y exportación siguen siendo gratis para siempre."
+          }
+        }
+      }
+    },
+    "Recording, transcription, speaker separation, playback, exact search, basic summaries, and exports stay free forever.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La grabación, transcripción, separación de voces, reproducción, búsqueda exacta, resúmenes básicos y exportación son gratis para siempre."
+          }
+        }
+      }
+    },
     "Recording. Captions start when the model is ready.": {
       "localizations": {
         "es": {
@@ -13563,16 +14793,6 @@
         }
       }
     },
-    "Reduce loudspeaker echo by lowering the microphone outside your turns": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reduce el eco del altavoz bajando el micrófono fuera de tus turnos"
-          }
-        }
-      }
-    },
     "Refresh": {
       "localizations": {
         "es": {
@@ -13693,6 +14913,16 @@
         }
       }
     },
+    "Regular price %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Precio normal %@"
+          }
+        }
+      }
+    },
     "Reinstall Portavoz to restore its bundled offline question detector.": {
       "localizations": {
         "es": {
@@ -13759,6 +14989,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "¿Recordar a %@ como persona?"
+          }
+        }
+      }
+    },
+    "Remember %@’s voice?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Recordar la voz de %@?"
+          }
+        }
+      }
+    },
+    "Remember voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordar voz"
           }
         }
       }
@@ -14077,16 +15327,6 @@
         }
       }
     },
-    "Remove replacement": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quitar reemplazo"
-          }
-        }
-      }
-    },
     "Remove the silence at the end?": {
       "localizations": {
         "es": {
@@ -14173,6 +15413,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Renombrar…"
+          }
+        }
+      }
+    },
+    "Renew Portavoz Pro": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovar Portavoz Pro"
+          }
+        }
+      }
+    },
+    "Renew Portavoz Pro — %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renovar Portavoz Pro — %@"
           }
         }
       }
@@ -15424,6 +16684,16 @@
         }
       }
     },
+    "Sends only your license key and an anonymous Mac label to Polar on activation and every 7 days.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo envía tu clave de licencia y una etiqueta anónima del Mac a Polar al activar y cada 7 días."
+          }
+        }
+      }
+    },
     "Separate %@": {
       "localizations": {
         "es": {
@@ -15604,6 +16874,16 @@
         }
       }
     },
+    "Show folder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar carpeta"
+          }
+        }
+      }
+    },
     "Show less": {
       "localizations": {
         "es": {
@@ -15730,6 +17010,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Slack"
+          }
+        }
+      }
+    },
+    "Some audio channels could not be read and were omitted from the exported file.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron leer algunos canales de audio y se omitieron del archivo exportado."
           }
         }
       }
@@ -15940,6 +17230,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fuente no disponible"
+          }
+        }
+      }
+    },
+    "Source: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuente: %@"
           }
         }
       }
@@ -16192,6 +17492,56 @@
         }
       }
     },
+    "Spotlight & Siri": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri"
+          }
+        }
+      }
+    },
+    "Spotlight and Siri do not see this meeting.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri no ven esta reunión."
+          }
+        }
+      }
+    },
+    "Spotlight and Siri see its title and date.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri ven su título y fecha."
+          }
+        }
+      }
+    },
+    "Spotlight and Siri see its title, date and summary, plus names and commitments.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri ven su título, fecha y resumen, además de nombres y compromisos."
+          }
+        }
+      }
+    },
+    "Spotlight and Siri see its title, date, summary and opening transcript lines, plus names and commitments.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spotlight y Siri ven su título, fecha, resumen y primeras líneas de la transcripción, además de nombres y compromisos."
+          }
+        }
+      }
+    },
     "Spotlight search": {
       "localizations": {
         "es": {
@@ -16252,6 +17602,16 @@
         }
       }
     },
+    "Start recording expired before Portavoz finished opening. Run Start recording again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar grabación expiró antes de que Portavoz terminara de abrirse. Ejecuta Iniciar grabación de nuevo."
+          }
+        }
+      }
+    },
     "Start time": {
       "localizations": {
         "es": {
@@ -16298,6 +17658,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inicia una nueva grabación de reunión en Portavoz."
+          }
+        }
+      }
+    },
+    "Starts in %lld min": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empieza en %lld min"
           }
         }
       }
@@ -16639,6 +18009,16 @@
         }
       }
     },
+    "Summary and transcript": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resumen y transcripción"
+          }
+        }
+      }
+    },
     "Summary couldn’t finish": {
       "localizations": {
         "es": {
@@ -16906,6 +18286,16 @@
         }
       }
     },
+    "That license key is not valid for Portavoz Pro.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esa clave de licencia no es válida para Portavoz Pro."
+          }
+        }
+      }
+    },
     "That meeting is no longer available. Open Portavoz and choose another meeting from Library.": {
       "localizations": {
         "es": {
@@ -16932,6 +18322,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ese nombre coincide con más de un tema. Elige uno de la lista."
+          }
+        }
+      }
+    },
+    "That voice is no longer saved. It expired or was forgotten.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esa voz ya no está guardada. Caducó o se olvidó."
           }
         }
       }
@@ -17032,6 +18432,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo finalizar el audio, pero se conservó su archivo de recuperación."
+          }
+        }
+      }
+    },
+    "The audio is too large for one meeting file. Compress it, then export again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio es demasiado grande para un solo archivo de reunión. Comprímelo y vuelve a exportar."
           }
         }
       }
@@ -17172,6 +18582,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo instalar la herramienta de línea de comandos."
+          }
+        }
+      }
+    },
+    "The command-line tool could not be removed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo quitar la herramienta de línea de comandos."
           }
         }
       }
@@ -17797,6 +19217,26 @@
         }
       }
     },
+    "There is no space left on the disk. Free up space or stop now to keep what was recorded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No queda espacio en el disco. Libera espacio o detén ahora para conservar lo grabado."
+          }
+        }
+      }
+    },
+    "There is no space left on the disk. Stop to keep what was recorded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No queda espacio en el disco. Detén la grabación para conservar lo grabado."
+          }
+        }
+      }
+    },
     "These blockers need an up-to-date transcript before Portavoz can show them.": {
       "localizations": {
         "es": {
@@ -17957,6 +19397,16 @@
         }
       }
     },
+    "This Mac was deactivated.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este Mac fue desactivado."
+          }
+        }
+      }
+    },
     "This action could not start. Its suggestion may be stale.": {
       "localizations": {
         "es": {
@@ -18047,16 +19497,6 @@
         }
       }
     },
-    "This changes generated summaries only. Transcript language is controlled separately above and is never changed by this setting.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esto solo cambia los resúmenes generados. El idioma de transcripción se controla por separado arriba y este ajuste nunca lo cambia."
-          }
-        }
-      }
-    },
     "This changes generated summaries only. Transcript language is set in Audio & transcription.": {
       "localizations": {
         "es": {
@@ -18117,6 +19557,16 @@
         }
       }
     },
+    "This copy was built without license checks, so every Pro feature is on.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta copia se compiló sin verificación de licencia, así que todas las funciones Pro están activas."
+          }
+        }
+      }
+    },
     "This exact issue was already recorded as completed.": {
       "localizations": {
         "es": {
@@ -18133,6 +19583,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este archivo incluye tu vocabulario. Compártelo solo con personas de confianza."
+          }
+        }
+      }
+    },
+    "This frees this Mac's activation slot so you can use your key on another Mac. Your local meetings stay here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esto libera el cupo de activación de este Mac para usar tu clave en otro Mac. Tus reuniones locales siguen aquí."
           }
         }
       }
@@ -18167,12 +19627,62 @@
         }
       }
     },
+    "This key's year of updates has ended, and Polar no longer activates it. Renew to activate it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El año de actualizaciones de esta clave terminó y Polar ya no la activa. Renueva para activarla."
+          }
+        }
+      }
+    },
     "This language needs an Apple-hosted download. Prepare it explicitly before recording.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Este idioma requiere una descarga de Apple. Prepáralo explícitamente antes de grabar."
+          }
+        }
+      }
+    },
+    "This library was opened by a newer version of Portavoz. Your original library has not been changed or deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta biblioteca fue abierta por una versión más nueva de Portavoz. Tu biblioteca original no se modificó ni se eliminó."
+          }
+        }
+      }
+    },
+    "This license key belongs to a different product.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta clave de licencia pertenece a otro producto."
+          }
+        }
+      }
+    },
+    "This license key is no longer active.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta clave de licencia ya no está activa."
+          }
+        }
+      }
+    },
+    "This license key reached its Mac activation limit. Deactivate another Mac first.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta clave alcanzó su límite de activaciones en Mac. Desactiva otro Mac primero."
           }
         }
       }
@@ -18257,12 +19767,12 @@
         }
       }
     },
-    "This meeting's text was stored in encrypted fields in your private iCloud database.": {
+    "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El texto de esta reunión se guardó en campos cifrados de tu base de datos privada de iCloud."
+            "value": "El texto de esta reunión se cifró en tu Mac antes de guardarse en tu base de datos privada de iCloud."
           }
         }
       }
@@ -18273,6 +19783,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este nombre ya se conservó o se deshizo."
+          }
+        }
+      }
+    },
+    "This person knows their voice will be saved on this Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta persona sabe que su voz se guardará en esta Mac"
           }
         }
       }
@@ -18447,12 +19967,42 @@
         }
       }
     },
+    "Timeline copied": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Línea de tiempo copiada"
+          }
+        }
+      }
+    },
     "Title": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Título"
+          }
+        }
+      }
+    },
+    "Title and date only": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo título y fecha"
+          }
+        }
+      }
+    },
+    "Title and summary": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título y resumen"
           }
         }
       }
@@ -18610,6 +20160,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sigue compromisos confirmados, plazos, fuentes y cambios"
+          }
+        }
+      }
+    },
+    "Tracked follow-ups": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguimientos vinculados"
           }
         }
       }
@@ -19045,6 +20605,16 @@
         }
       }
     },
+    "Unexpected status response for %@.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respuesta de estado inesperada para %@."
+          }
+        }
+      }
+    },
     "Unknown action": {
       "localizations": {
         "es": {
@@ -19106,12 +20676,32 @@
         }
       }
     },
+    "Update Portavoz to open this library": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualiza Portavoz para abrir esta biblioteca"
+          }
+        }
+      }
+    },
     "Updated": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Actualización"
+          }
+        }
+      }
+    },
+    "Updates included until": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizaciones incluidas hasta"
           }
         }
       }
@@ -19216,6 +20806,26 @@
         }
       }
     },
+    "Vault sync, iCloud sync and the MCP live window are off. Turning one back on uses your Pro taste.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La sincronización del vault, la sincronización iCloud y la ventana en vivo MCP están apagadas. Volver a encender una usa tu prueba Pro."
+          }
+        }
+      }
+    },
+    "Verify now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificar ahora"
+          }
+        }
+      }
+    },
     "Verifying model integrity…": {
       "localizations": {
         "es": {
@@ -19303,16 +20913,6 @@
         }
       }
     },
-    "Voice only": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Solo voces"
-          }
-        }
-      }
-    },
     "Voiceprint and key deleted.": {
       "localizations": {
         "es": {
@@ -19329,16 +20929,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Voces"
-          }
-        }
-      }
-    },
-    "Voices you chose to remember, used to suggest names. Right-click a name to forget it.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voces que decidiste recordar, usadas para sugerir nombres. Clic derecho en un nombre para olvidarla."
           }
         }
       }
@@ -19550,6 +21140,16 @@
         }
       }
     },
+    "What Spotlight and Siri see": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué ven Spotlight y Siri"
+          }
+        }
+      }
+    },
     "What Went Well": {
       "localizations": {
         "es": {
@@ -19606,6 +21206,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Qué grabar además de tu micrófono: Automático captura la app de reunión activa o el audio del sistema."
+          }
+        }
+      }
+    },
+    "When off, remembered voices appear only as name suggestions. Right-click a voice to forget it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si está desactivado, las voces recordadas aparecen solo como sugerencias. Haz clic derecho en una voz para olvidarla."
           }
         }
       }
@@ -20067,6 +21677,16 @@
         }
       }
     },
+    "Your plan": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu plan"
+          }
+        }
+      }
+    },
     "Your recording has stopped. Save or discard the unsaved change to continue.": {
       "localizations": {
         "en": {
@@ -20173,6 +21793,36 @@
         }
       }
     },
+    "Your updates ended on %@ and this version came out later. Renew to use Pro here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus actualizaciones terminaron el %@ y esta versión salió después. Renueva para usar Pro aquí."
+          }
+        }
+      }
+    },
+    "Your updates ended on %@ and this version came out later. Renew to use Pro here; earlier versions keep it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus actualizaciones terminaron el %@ y esta versión salió después. Renueva para usar Pro aquí; las versiones anteriores lo conservan."
+          }
+        }
+      }
+    },
+    "Your updates have ended and this version came out later. Renew to use Pro here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus actualizaciones terminaron y esta versión salió después. Renueva para usar Pro aquí."
+          }
+        }
+      }
+    },
     "Your voice (optional)": {
       "localizations": {
         "es": {
@@ -20189,6 +21839,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu voz suena baja — acércate o usa audífonos con micrófono"
+          }
+        }
+      }
+    },
+    "Your year of updates has ended, and Polar may not activate this key again. Deactivating ends Pro on this Mac until you renew.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu año de actualizaciones terminó y es posible que Polar no vuelva a activar esta clave. Desactivar termina Pro en este Mac hasta que renueves."
           }
         }
       }
@@ -20399,6 +22059,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "detectados localmente en tus transcripciones — cada uno con su acción"
+          }
+        }
+      }
+    },
+    "e.g. %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "p. ej. %@"
           }
         }
       }
@@ -20769,6 +22439,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "abierto, vencido"
+          }
+        }
+      }
+    },
+    "pro license key polar activate deactivate upgrade pricing plan taste": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pro licencia clave polar activar desactivar mejorar precio plan prueba"
           }
         }
       }
@@ -21226,136 +22906,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "→ Español"
-          }
-        }
-      }
-    },
-    "Naming the voices…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nombrando las voces…"
-          }
-        }
-      }
-    },
-    "Named voices": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voces con nombre"
-          }
-        }
-      }
-    },
-    "Listen": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escuchar"
-          }
-        }
-      }
-    },
-    "Play their next turn": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproducir su siguiente turno"
-          }
-        }
-      }
-    },
-    "Did you mean %@?": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Quisiste decir %@?"
-          }
-        }
-      }
-    },
-    "Already names another voice here": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ya nombra otra voz aquí"
-          }
-        }
-      }
-    },
-    "Invited to this meeting": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Invitado a esta reunión"
-          }
-        }
-      }
-    },
-    "A remembered person": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Una persona recordada"
-          }
-        }
-      }
-    },
-    "Named in a recent meeting": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nombrado en una reunión reciente"
-          }
-        }
-      }
-    },
-    "Name this voice": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nombrar esta voz"
-          }
-        }
-      }
-    },
-    "Play the turn you click": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduce el turno donde haces clic"
-          }
-        }
-      }
-    },
-    "Named here before re-transcribing": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nombrado aquí antes de volver a transcribir"
-          }
-        }
-      }
-    },
-    "A remembered voice": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Una voz recordada"
           }
         }
       }

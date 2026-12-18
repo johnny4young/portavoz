@@ -28,6 +28,9 @@ fail() {
     exit 64
 }
 
+# Without node the launch deadline never starts, and a hung launch waits forever.
+command -v node >/dev/null 2>&1 || fail "node is required on PATH"
+
 require_unsigned_integer() {
     local value="$1"
     local label="$2"
@@ -253,7 +256,7 @@ run_benchmark_app() {
     launch_pid=$!
     ACTIVE_LAUNCH_PID="$launch_pid"
     local timed_out_marker="$RUN_ROOT/launcher.timed-out"
-    python3 "$ROOT/scripts/benchmark_watchdog.py" \
+    node "$ROOT/scripts/benchmark_watchdog.mjs" \
         --pid "$launch_pid" --timeout "$guard_timeout" \
         --marker "$timed_out_marker" &
     guard_pid=$!

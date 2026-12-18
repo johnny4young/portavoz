@@ -75,6 +75,70 @@ final class WaveformTests: XCTestCase {
         XCTAssertTrue(buckets.allSatisfy(\.micDominant))
     }
 
+    func testShorterChannelStaysOnTheSharedTimeline() throws {
+        let mic = try writeTone(seconds: 10, amplitude: 0.5)
+        let system = try writeTone(seconds: 2, amplitude: 1)
+        defer {
+            try? FileManager.default.removeItem(at: mic)
+            try? FileManager.default.removeItem(at: system)
+        }
+
+        let buckets = Waveform.generate(micFile: mic, systemFile: system, buckets: 10)
+
+        XCTAssertEqual(buckets.count, 10)
+        XCTAssertEqual(buckets.prefix(2).map(\.micDominant), [false, false])
+        XCTAssertEqual(buckets.prefix(2).map(\.amplitude), [1, 1])
+        XCTAssertEqual(Array(buckets.dropFirst(2).map(\.micDominant)), Array(repeating: true, count: 8))
+        XCTAssertEqual(Array(buckets.dropFirst(2).map(\.amplitude)), Array(repeating: 0.5, count: 8))
+    }
+
+    func testEqualLengthChannelsKeepTheirPerFileBuckets() throws {
+        // 16,005 frames over 7 buckets: the last bucket absorbs the remainder.
+        let mic = try writeSpike(frames: 16_005, rate: 16_000, peakAtFrame: 15_999)
+        let system = try writeSpike(frames: 16_005, rate: 16_000, peakAtFrame: 2_286)
+        defer {
+            try? FileManager.default.removeItem(at: mic)
+            try? FileManager.default.removeItem(at: system)
+        }
+
+        let buckets = Waveform.generate(micFile: mic, systemFile: system, buckets: 7)
+
+        XCTAssertEqual(buckets.map(\.amplitude), [0.25, 1, 0.25, 0.25, 0.25, 0.25, 1])
+        XCTAssertEqual(
+            buckets.map(\.micDominant),
+            [true, false, true, true, true, true, true])
+    }
+
+    private func writeTone(seconds: Double, amplitude: Float) throws -> URL {
+        let rate = 16_000.0
+        let frames = Int(rate * seconds)
+        return try writeSamples(Array(repeating: amplitude, count: frames), rate: rate)
+    }
+
+    /// Constant 0.25 with a single full-scale spike at `peakAtFrame`.
+    private func writeSpike(frames: Int, rate: Double, peakAtFrame: Int) throws -> URL {
+        var samples = [Float](repeating: 0.25, count: frames)
+        samples[peakAtFrame] = 1
+        return try writeSamples(samples, rate: rate)
+    }
+
+    private func writeSamples(_ samples: [Float], rate: Double) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("wf-timeline-\(UUID().uuidString).wav")
+        let format = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)!
+        var writer: AVAudioFile? = try AVAudioFile(forWriting: url, settings: format.settings)
+        let buffer = AVAudioPCMBuffer(
+            pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))!
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer {
+            buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count)
+        }
+        try writer!.write(from: buffer)
+        writer = nil
+        return url
+    }
+
     func testGenerationChecksCancellationBetweenBoundedReads() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("wf-cancel-\(UUID().uuidString).wav")
@@ -175,7 +239,13 @@ final class AudioClipExporterTests: XCTestCase {
             .appendingPathComponent("clip-out-\(UUID().uuidString).m4a")
         defer { try? FileManager.default.removeItem(at: output) }
 
-        try await AudioClipExporter.export(channelFiles: [source], range: 5...20, to: output)
+        try await AudioClipExporter.export(
+            systemFile: source,
+            microphoneFile: nil,
+            microphoneAudibleRanges: [],
+            clearPlayback: false,
+            range: 5...20,
+            to: output)
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
         let clip = AVURLAsset(url: output)
@@ -232,7 +302,12 @@ final class AudioClipExporterTests: XCTestCase {
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("x.m4a")
         do {
             try await AudioClipExporter.export(
-                channelFiles: [URL(fileURLWithPath: "/nope.wav")], range: 0...1, to: out)
+                systemFile: URL(fileURLWithPath: "/nope.wav"),
+                microphoneFile: nil,
+                microphoneAudibleRanges: [],
+                clearPlayback: false,
+                range: 0...1,
+                to: out)
             XCTFail("missing audio must throw")
         } catch {}
     }
@@ -250,7 +325,8 @@ final class AudioTranscoderTests: XCTestCase {
         let wavBytes = AudioTranscoder.totalBytes(of: [url])
         let m4a: URL
         do {
-            m4a = try await AudioTranscoder.toAAC(source: url, deleteSource: true)
+            let outputs = try await AudioTranscoder.toAAC(sources: [url], deleteSources: true)
+            m4a = try XCTUnwrap(outputs.first)
         } catch where isAACEncoderUnavailable(error) {
             throw XCTSkip("The host AAC encoder is unavailable: \(error.localizedDescription)")
         }
@@ -272,8 +348,8 @@ final class AudioTranscoderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let system = directory.appendingPathComponent("system.wav")
         let microphone = directory.appendingPathComponent("microphone.wav")
-        try writeWAV(to: system, seconds: 2)
-        try writeWAV(to: microphone, seconds: 2)
+        try Self.writeWAV(to: system, seconds: 2)
+        try Self.writeWAV(to: microphone, seconds: 2)
 
         let outputs = try await AudioTranscoder.toAAC(
             sources: [system, microphone],
@@ -294,7 +370,7 @@ final class AudioTranscoderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let system = directory.appendingPathComponent("system.wav")
         let missingMicrophone = directory.appendingPathComponent("microphone.wav")
-        try writeWAV(to: system, seconds: 1)
+        try Self.writeWAV(to: system, seconds: 1)
 
         do {
             _ = try await AudioTranscoder.toAAC(
@@ -320,6 +396,44 @@ final class AudioTranscoderTests: XCTestCase {
         })
     }
 
+    func testTruncatedOutputFailsVerificationAndKeepsTheOriginal() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tc-truncated-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("system.wav")
+        try Self.writeWAV(to: source, seconds: 5)
+
+        do {
+            _ = try await AudioTranscoder.toAAC(
+                sources: [source],
+                encoder: { _, output in try Self.writeWAV(to: output, seconds: 0.1) })
+            XCTFail("a readable but truncated output must not replace the recording")
+        } catch AudioTranscoder.TranscodeError.exportFailed {}
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertFalse(FileManager.default.fileExists(
+            atPath: directory.appendingPathComponent("system.m4a").path))
+    }
+
+    func testLongRecordingMissingItsLastSecondFailsVerification() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("tc-long-truncated-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("system.wav")
+        try Self.writeWAV(to: source, seconds: 100)
+
+        do {
+            _ = try await AudioTranscoder.toAAC(
+                sources: [source],
+                encoder: { _, output in try Self.writeWAV(to: output, seconds: 99.2) })
+            XCTFail("losing the tail of a long recording must not replace the original")
+        } catch AudioTranscoder.TranscodeError.exportFailed {}
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+    }
+
     func testTotalBytesReflectsDeletionWhenTheSameURLIsReused() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("tc-size-\(UUID().uuidString).raw")
@@ -337,13 +451,13 @@ final class AudioTranscoderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = directory.appendingPathComponent("system.wav")
         let existing = directory.appendingPathComponent("system.m4a")
-        try writeWAV(to: source, seconds: 1)
+        try Self.writeWAV(to: source, seconds: 1)
         let originalSource = try Data(contentsOf: source)
         let originalOutput = Data("preserve-me".utf8)
         try originalOutput.write(to: existing)
 
         do {
-            _ = try await AudioTranscoder.toAAC(source: source)
+            _ = try await AudioTranscoder.toAAC(sources: [source])
             XCTFail("an existing canonical output must fail closed")
         } catch AudioTranscoder.TranscodeError.outputAlreadyExists {
             // Expected: neither user-owned artifact may be replaced.
@@ -353,7 +467,7 @@ final class AudioTranscoderTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: existing), originalOutput)
     }
 
-    private func writeWAV(to url: URL, seconds: Double) throws {
+    private static func writeWAV(to url: URL, seconds: Double) throws {
         let rate = 16_000.0
         let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
@@ -617,13 +731,18 @@ final class MeetingPlayerTests: XCTestCase {
     @MainActor
     func testMakeReturnsNilWhenNoChannelFileExists() async {
         let player = await MeetingPlayer.make(
-            channelFiles: [URL(fileURLWithPath: "/nonexistent/system.caf")])
+            systemFile: URL(fileURLWithPath: "/nonexistent/system.caf"),
+            microphoneFile: URL(fileURLWithPath: "/nonexistent/microphone.caf"),
+            microphoneAudibleRanges: [])
         XCTAssertNil(player, "a player over missing audio must not be built")
     }
 
     @MainActor
-    func testMakeReturnsNilForEmptyList() async {
-        let player = await MeetingPlayer.make(channelFiles: [])
+    func testMakeReturnsNilWithoutChannelFiles() async {
+        let player = await MeetingPlayer.make(
+            systemFile: nil,
+            microphoneFile: nil,
+            microphoneAudibleRanges: [])
         XCTAssertNil(player)
     }
 

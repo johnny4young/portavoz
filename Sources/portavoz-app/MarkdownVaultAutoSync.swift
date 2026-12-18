@@ -17,9 +17,20 @@ final class MarkdownVaultAutoSyncModel {
     private let store: MeetingStore
     private let defaults: UserDefaults
     private let allowsAutomaticHostWrites: Bool
+    private let onPassStarted: (@MainActor () async -> Void)?
+
+    /// Vault sync is Pro: turning it on and each day it runs spend the day's taste slot.
+    @ObservationIgnored weak var proAccess: (any ProAccessGate)?
 
     var isEnabled: Bool {
         didSet {
+            if isEnabled, !oldValue, let proAccess {
+                guard proAccess.checkAccess(to: .developerIntegrations, meetingID: nil) else {
+                    isEnabled = false
+                    return
+                }
+                proAccess.settleEarlyUserGrantEnd(for: .vaultSync)
+            }
             guard allowsAutomaticHostWrites else { return }
             defaults.set(isEnabled, forKey: Self.enabledKey)
         }
@@ -46,11 +57,13 @@ final class MarkdownVaultAutoSyncModel {
     init(
         store: MeetingStore,
         defaults: UserDefaults = .standard,
-        usesTemporaryStore: Bool = false
+        usesTemporaryStore: Bool = false,
+        onPassStarted: (@MainActor () async -> Void)? = nil
     ) {
         self.store = store
         self.defaults = defaults
         self.allowsAutomaticHostWrites = !usesTemporaryStore
+        self.onPassStarted = onPassStarted
         if usesTemporaryStore {
             self.isEnabled = false
             self.folderPath = nil
@@ -74,6 +87,22 @@ final class MarkdownVaultAutoSyncModel {
         lastError = nil
     }
 
+    /// Turns sync off when the plan no longer covers it, including sync left on before Pro existed.
+    func enforcePro() {
+        if !mayStayOn() { isEnabled = false }
+    }
+
+    /// A background check never spends taste; it only turns sync off (D708, D712).
+    private func mayStayOn() -> Bool {
+        guard let proAccess else { return true }
+        if proAccess.earlyUserGrantEndIsPending(for: .vaultSync) {
+            // The switch is local, so the caller turning it off cannot fail.
+            proAccess.settleEarlyUserGrantEnd(for: .vaultSync)
+            return false
+        }
+        return !isEnabled || proAccess.allowsFeatureLeftOn(.developerIntegrations)
+    }
+
     func clearFolder() {
         isEnabled = false
         folderPath = nil
@@ -85,12 +114,17 @@ final class MarkdownVaultAutoSyncModel {
     /// Runs after post-capture processing finishes. Never throws or blocks capture.
     func syncRecentCompletedMeetings(limit: Int = 5) async {
         guard allowsAutomaticHostWrites, isEnabled, let folderURL else { return }
+        guard mayStayOn() else {
+            isEnabled = false
+            return
+        }
         await syncMeetings(folderURL: folderURL, limit: limit)
     }
 
     /// Explicit user-triggered sync from Settings.
     func syncNow() async {
-        guard let folderURL else { return }
+        guard let folderURL,
+              proAccess?.checkAccess(to: .developerIntegrations, meetingID: nil) ?? true else { return }
         if !allowsAutomaticHostWrites,
            ProcessInfo.processInfo.environment["PORTAVOZ_UI_TEST_VAULT_FOLDER"] == nil {
             return
@@ -100,10 +134,16 @@ final class MarkdownVaultAutoSyncModel {
 
     private func syncMeetings(folderURL: URL, limit: Int?) async {
         if isSyncing {
+            // `nil` means a caller asked for the whole library; the first
+            // queued request sets the limit and later ones widen it.
+            if pendingResync {
+                pendingResyncLimit = pendingResyncLimit.flatMap { pending in
+                    limit.map { max(pending, $0) }
+                }
+            } else {
+                pendingResyncLimit = limit
+            }
             pendingResync = true
-            pendingResyncLimit = (pendingResyncLimit == nil || limit == nil)
-                ? nil
-                : max(pendingResyncLimit ?? 0, limit ?? 0)
             return
         }
         isSyncing = true
@@ -113,8 +153,10 @@ final class MarkdownVaultAutoSyncModel {
         while true {
             pendingResync = false
             pendingResyncLimit = nil
+            await onPassStarted?()
             await runSingleSyncPass(folderURL: folderURL, limit: nextLimit)
-            guard pendingResync, let currentFolder = self.folderURL, isEnabled || nextLimit == nil else {
+            // The queued request decides: an automatic one needs auto-sync still on.
+            guard pendingResync, let currentFolder = self.folderURL, isEnabled || pendingResyncLimit == nil else {
                 break
             }
             if currentFolder != folderURL { break }

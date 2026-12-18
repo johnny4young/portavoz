@@ -9,52 +9,50 @@ enum TranscribeCommand {
     static func run(
         _ arguments: [String],
         platform: CLIPlatformDependencies
-    ) async {
+    ) async -> Int32 {
         var file: String?
         var language: String?
         var modelsDir: String?
         var engineName = "parakeet"
         var vocabulary: [String] = []
 
-        var index = 0
-        while index < arguments.count {
-            switch arguments[index] {
-            case "--file":
-                index += 1
-                if index < arguments.count { file = arguments[index] }
-            case "--engine":
-                index += 1
-                if index < arguments.count { engineName = arguments[index] }
-            case "--vocab":
-                index += 1
-                if index < arguments.count {
-                    vocabulary = arguments[index]
+        do {
+            var index = 0
+            while index < arguments.count {
+                switch arguments[index] {
+                case "--file":
+                    file = try CLIOptionValue.required(arguments, index: &index, option: "--file")
+                case "--engine":
+                    engineName = try CLIOptionValue.required(arguments, index: &index, option: "--engine")
+                case "--vocab":
+                    let raw = try CLIOptionValue.required(arguments, index: &index, option: "--vocab")
+                    vocabulary = raw
                         .split(separator: ",")
                         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                         .filter { !$0.isEmpty }
+                case "--language":
+                    language = try CLIOptionValue.required(arguments, index: &index, option: "--language")
+                case "--models-dir":
+                    modelsDir = try CLIOptionValue.required(
+                        arguments, index: &index, option: "--models-dir")
+                default:
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
-            case "--language":
                 index += 1
-                if index < arguments.count { language = arguments[index] }
-            case "--models-dir":
-                index += 1
-                if index < arguments.count { modelsDir = arguments[index] }
-            default:
-                print("Unknown option: \(arguments[index])")
-                return
             }
-            index += 1
+        } catch {
+            return CLIDiagnostics.usage(error.message)
         }
 
         guard let file else {
-            print("Usage: portavoz-cli transcribe --file <wav> [--language es] [--models-dir <dir>]")
-            return
+            return CLIDiagnostics.usage(
+                "Usage: portavoz-cli transcribe --file <wav> [--language es] [--models-dir <dir>]")
         }
         guard let engine = AudioAnalysisEngine(rawValue: engineName) else {
-            print("error: unknown engine \(engineName) (parakeet|whisper)")
-            return
+            return CLIDiagnostics.usage("error: unknown engine \(engineName) (parakeet|whisper)")
         }
         let url = URL(fileURLWithPath: file)
+        if let status = CLIDiagnostics.rejectedAudio(atPath: url.path) { return status }
 
         do {
             let workflow = platform.transcribeAudio(
@@ -84,8 +82,9 @@ enum TranscribeCommand {
                 print(String(
                     format: "speech detected %.1fs · transcribed %.1fs", detected, transcribed))
             }
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.analyzeAudioFailure(error)
         }
     }
 

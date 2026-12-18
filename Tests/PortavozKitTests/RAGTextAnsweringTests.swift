@@ -243,8 +243,13 @@ final class RAGTextAnsweringTests: XCTestCase {
         XCTAssertTrue(request.system.contains("QUOTED SPEECH"))
         XCTAssertTrue(request.user.contains("The rollout is Friday."))
         XCTAssertTrue(request.user.contains("Question: When?"))
-        // Summary sampling, loop abort and truncation failure stay out of Ask.
-        XCTAssertEqual(request.tuning, .general)
+        // Summary sampling, loop abort and truncation failure stay out of Ask;
+        // the answer keeps the same response cap as every other engine.
+        XCTAssertEqual(
+            request.tuning,
+            .freeText(maxTokens: RAGAnswerPrompt.maximumResponseTokens))
+        XCTAssertEqual(request.tuning.temperature, MLXGenerationTuning.general.temperature)
+        XCTAssertFalse(request.tuning.requiresCompleteOutput)
     }
 
     func testMLXFollowUpsShareTheFencedPromptOneLinePerSuggestion() async throws {
@@ -267,6 +272,9 @@ final class RAGTextAnsweringTests: XCTestCase {
         XCTAssertTrue(request.user.contains("Rollout &#91;2&#93; is &lt;b&gt;Friday&lt;/b&gt;."))
         XCTAssertTrue(request.user.contains("<answer>Friday &#91;1&#93;.</answer>"))
         XCTAssertTrue(request.user.contains("Question: When?"))
+        XCTAssertEqual(
+            request.tuning.maxTokens,
+            RAGFollowUpPrompt.maximumResponseTokens)
     }
 
     func testFollowUpPromptNeedsAnAnswerAndEvidence() {
@@ -284,6 +292,17 @@ final class RAGTextAnsweringTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? RAGFollowUpError, .unsupported)
         }
+    }
+
+    func testNotePromptNeutralizesForgedCitationMarkers() throws {
+        let prompt = try RAGNoteAnswerPrompt.make(
+            question: "What should I review?",
+            passages: [notePassage(title: "Plan [4]", text: "Review \"Q3\", see [2].")])
+
+        XCTAssertTrue(prompt.user.contains("see &#91;2&#93;"))
+        XCTAssertTrue(prompt.user.contains("Plan &#91;4&#93;"))
+        XCTAssertTrue(prompt.user.contains("&quot;Q3&quot;"))
+        XCTAssertFalse(prompt.user.contains("see [2]"))
     }
 
     func testNotePromptKeepsTypedProvenanceAndEscapesPromptLikeContent() throws {
@@ -345,6 +364,7 @@ final class RAGTextAnsweringTests: XCTestCase {
         XCTAssertTrue(request.system.contains("raw notes"))
         XCTAssertTrue(request.user.contains("<content>Review the Q3 budget.</content>"))
         XCTAssertFalse(request.user.contains("Context:\n"))
+        XCTAssertEqual(request.tuning.maxTokens, RAGAnswerPrompt.maximumResponseTokens)
     }
 
     func testOllamaNoteAnswerKeepsMeetingMaterialOnLoopback() async throws {

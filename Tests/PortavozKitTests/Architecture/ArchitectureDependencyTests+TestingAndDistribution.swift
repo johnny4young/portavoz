@@ -279,7 +279,8 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(workflow.contains("ui-verification-"))
         XCTAssertFalse(workflow.contains("github.run_attempt == 1"))
         XCTAssertFalse(workflow.contains("github.event.before"))
-        XCTAssertTrue(workflow.contains("runs-on: macos-26"))
+        XCTAssertTrue(workflow.contains("&& 'tart-macos-26' || 'macos-26'"))
+        XCTAssertTrue(workflow.contains("github.event.pull_request.head.repo.full_name == github.repository"))
         XCTAssertTrue(workflow.contains("Xcode_26.6.app/Contents/Developer"))
 
         XCTAssertTrue(makefile.contains("test-ui-scoped: test-ui-build"))
@@ -311,7 +312,7 @@ extension ArchitectureDependencyTests {
             "Timed out while enabling automation mode"))
         XCTAssertTrue(execution.contains(
             "const hasExecutedCases = runtimeCases !== null && runtimeCases > 0"))
-        XCTAssertTrue(workflow.contains("runs-on: macos-26"))
+        XCTAssertTrue(workflow.contains("&& 'tart-macos-26' || 'macos-26'"))
         XCTAssertTrue(workflow.contains(
             "scripts/run-swift-tests.sh --disable-default-traits --only-use-versions-from-resolved-file -Xswiftc -warnings-as-errors"))
         XCTAssertFalse(workflow.contains("run: swift build"))
@@ -915,9 +916,9 @@ extension ArchitectureDependencyTests {
                 "user-field",
             ]))
 
-        let evaluator = try Self.contents(of: "scripts/release_reliability.py")
+        let evaluator = try Self.contents(of: "scripts/release_reliability.mjs")
         let sourceIntegration = try Self.contents(
-            of: "scripts/source_integration_qualification.py")
+            of: "scripts/source_integration_qualification.mjs")
         let sourceIntegrationWorkflow = try Self.contents(
             of: ".github/workflows/source-integration-evidence.yml")
         let sourceIntegrationContract = try Self.jsonObject(
@@ -934,23 +935,23 @@ extension ArchitectureDependencyTests {
         let packager = try Self.contents(of: "scripts/make-app.sh")
         let releaseScript = try Self.contents(of: "scripts/make-release.sh")
         let appcastVerifier = try Self.contents(
-            of: "scripts/verify_release_appcast.py")
+            of: "scripts/verify_release_appcast.mjs")
         let hygiene = try Self.contents(
             of: "scripts/check-repository-hygiene.sh")
             + Self.contents(of: "scripts/check-legacy-tooling.sh")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
         XCTAssertTrue(evaluator.contains(
-            #"outcome = "pass" if all(row["state"] == "pass""#))
+            #"const outcome = rows.every(row => row.state === 'pass') ? 'pass' : 'blocked';"#))
         XCTAssertTrue(evaluator.contains(
-            #""not-observed" if root["outcome"] == "incomplete""#))
+            #"outcome: root.outcome === 'incomplete' ? 'not-observed' : root.outcome,"#))
         XCTAssertTrue(evaluator.contains(
-            #""The scorecard contains no meeting content.""#))
+            #"The scorecard contains no meeting content."#))
         XCTAssertTrue(evaluator.contains("QUALIFICATION_RECEIPTS"))
-        XCTAssertTrue(evaluator.contains("def validate_qualification_authority("))
-        XCTAssertTrue(evaluator.contains("canonical_document_sha256(authority)"))
+        XCTAssertTrue(evaluator.contains("export function validateQualificationAuthority("))
+        XCTAssertTrue(evaluator.contains("canonicalDocumentSha256(authority)"))
         XCTAssertTrue(evaluator.contains(
-            #""artifact": ("#))
+            #"artifact: distributionDigest ? {sha256: distributionDigest} : null,"#))
         XCTAssertEqual(sourceIntegrationContract["schemaVersion"] as? Int, 1)
         XCTAssertEqual(
             sourceIntegrationContract["kind"] as? String,
@@ -961,7 +962,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(sourceIntegration.contains("CHANGES_REQUESTED"))
         XCTAssertTrue(sourceIntegration.contains("source-integration"))
         XCTAssertTrue(sourceIntegration.contains("authoritySHA256"))
-        XCTAssertTrue(sourceIntegration.contains("os.replace(prepared, output)"))
+        XCTAssertTrue(sourceIntegration.contains("renameSync(prepared, output)"))
         XCTAssertFalse(sourceIntegration.contains("--proof"))
         XCTAssertFalse(sourceIntegration.contains("--contract"))
         XCTAssertTrue(sourceIntegrationWorkflow.contains("actions: read"))
@@ -1032,29 +1033,29 @@ extension ArchitectureDependencyTests {
         let appcastGeneration = try XCTUnwrap(releaseScript.range(
             of: "\"$GENERATE_APPCAST\" --account portavoz"))
         let appcastVerification = try XCTUnwrap(releaseScript.range(
-            of: "scripts/verify_release_appcast.py"))
+            of: "scripts/verify_release_appcast.mjs"))
         let caskRendering = try XCTUnwrap(releaseScript.range(
             of: "# Homebrew cask with real version + sha256."))
         XCTAssertLessThan(appcastGeneration.lowerBound, appcastVerification.lowerBound)
         XCTAssertLessThan(appcastVerification.lowerBound, caskRendering.lowerBound)
         XCTAssertTrue(appcastVerifier.contains("SPARKLE_NAMESPACE"))
-        XCTAssertTrue(appcastVerifier.contains("actual_version != version"))
-        XCTAssertTrue(appcastVerifier.contains("actual_build != build"))
-        XCTAssertTrue(appcastVerifier.contains("enclosure.get(\"url\")"))
-        XCTAssertTrue(appcastVerifier.contains("enclosure.get(\"length\")"))
+        XCTAssertTrue(appcastVerifier.contains("actualVersion !== version"))
+        XCTAssertTrue(appcastVerifier.contains("actualBuild !== build"))
+        XCTAssertTrue(appcastVerifier.contains("enclosure.attributes.get('url')"))
+        XCTAssertTrue(appcastVerifier.contains("enclosure.attributes.get('length')"))
         XCTAssertTrue(appcastVerifier.contains("edSignature"))
-        XCTAssertTrue(appcastVerifier.contains("base64.b64decode"))
+        XCTAssertTrue(appcastVerifier.contains("decodeStrictBase64"))
         XCTAssertEqual(
             releaseScript.components(
                 separatedBy: "require_exact_source_checkout").count,
             4)
         XCTAssertTrue(verifier.contains("--receipt"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_release_reliability"))
+            "scripts/release_reliability.test.mjs"))
         XCTAssertTrue(hygiene.contains(
             "Tests.Tooling.test_make_release"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_source_integration_qualification"))
+            "scripts/source_integration_qualification.test.mjs"))
         XCTAssertTrue(hygiene.contains(
             "scripts/swift_test_failure_summary.test.mjs"))
         XCTAssertTrue(hygiene.contains(
@@ -1187,7 +1188,7 @@ extension ArchitectureDependencyTests {
         let performanceBinary = try Self.contents(
             of: "scripts/perf-binary.sh")
         let performanceReadiness = try Self.contents(
-            of: "scripts/perf_host_readiness.py")
+            of: "scripts/perf_host_readiness.mjs")
         let scaleRunner = try Self.contents(
             of: "scripts/run-scale-baseline.sh")
         let semanticRunner = try Self.contents(
@@ -1272,7 +1273,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(hygiene.contains(
             "Tests.Tooling.test_perf_binary"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_perf_host_readiness"))
+            "scripts/perf_host_readiness.test.mjs"))
         XCTAssertTrue(hygiene.contains(
             "Tests.Tooling.test_apuntador_leak_baseline"))
         XCTAssertTrue(decisions.contains("## D392"))
@@ -1305,7 +1306,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(performanceBinary.contains(
             "performance binary changed after the exact Release build"))
         XCTAssertTrue(performanceReadiness.contains(
-            "required_consecutive_samples"))
+            "requiredConsecutiveSamples"))
         XCTAssertTrue(performanceReadiness.contains(
             "recognized-interference"))
         XCTAssertTrue(performanceReadiness.contains(
@@ -1390,9 +1391,9 @@ extension ArchitectureDependencyTests {
             of: "scripts/make-production-sync-qualification-app.sh")
         let makeApp = try Self.contents(of: "scripts/make-app.sh")
         let packagingTests = try Self.contents(
-            of: "Tests/Tooling/test_production_sync_qualification_packaging.py")
+            of: "scripts/production_sync_qualification_packaging.test.mjs")
         let materializer = try Self.contents(
-            of: "scripts/materialize-cloudkit-entitlements.py")
+            of: "scripts/materialize-cloudkit-entitlements.mjs")
         let makefile = try Self.contents(of: "Makefile")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
@@ -1411,7 +1412,7 @@ extension ArchitectureDependencyTests {
             #"f"{prefix}.{expected_bundle_identifier}""#))
 
         XCTAssertTrue(makeApp.contains(
-            "scripts/materialize-cloudkit-entitlements.py"))
+            "scripts/materialize-cloudkit-entitlements.mjs"))
         XCTAssertTrue(makeApp.contains(
             "dist/.portavoz-production.entitlements"))
         XCTAssertTrue(materializer.contains(
@@ -1430,8 +1431,8 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(qualification.contains("/Applications/"))
         XCTAssertFalse(qualification.contains("lsregister"))
         XCTAssertFalse(qualification.contains("\nopen \"$OUTPUT\""))
-        XCTAssertTrue(packagingTests.contains(#"plutil = tools / "plutil""#))
-        XCTAssertTrue(packagingTests.contains(#"sed = tools / "sed""#))
+        XCTAssertTrue(packagingTests.contains(#"join(tools, 'plutil')"#))
+        XCTAssertTrue(packagingTests.contains(#"join(tools, 'sed')"#))
         XCTAssertTrue(packagingTests.contains(
             "unexpected plutil replacement arguments"))
         XCTAssertTrue(packagingTests.contains("unexpected sed arguments"))
@@ -1535,7 +1536,7 @@ extension ArchitectureDependencyTests {
 
     func testProductionSyncQualificationOwnerIsFailClosed() throws {
         let owner = try Self.contents(
-            of: "scripts/production_sync_qualification.py")
+            of: "scripts/production_sync_qualification.mjs")
         let packager = try Self.contents(
             of: "scripts/make-production-sync-qualification-app.sh")
         let hygiene = try Self.contents(
@@ -1543,24 +1544,24 @@ extension ArchitectureDependencyTests {
             + Self.contents(of: "scripts/check-legacy-tooling.sh")
         let makefile = try Self.contents(of: "Makefile")
 
-        XCTAssertTrue(owner.contains("def validate_stage_prerequisites("))
-        XCTAssertTrue(owner.contains("def validate_live_stage_relationship("))
-        XCTAssertTrue(owner.contains("canonical_document_sha256(authority)"))
+        XCTAssertTrue(owner.contains("export function validateStagePrerequisites("))
+        XCTAssertTrue(owner.contains("export function validateLiveStageRelationship("))
+        XCTAssertTrue(owner.contains("canonicalDocumentSha256(authority)"))
         XCTAssertTrue(owner.contains("codeResourcesSHA256"))
         XCTAssertTrue(owner.contains("provisioningProfileSHA256"))
-        XCTAssertTrue(owner.contains("def require_stage_workspace_location("))
-        XCTAssertTrue(owner.contains("def prepare_stage_directories("))
+        XCTAssertTrue(owner.contains("export function requireStageWorkspaceLocation("))
+        XCTAssertTrue(owner.contains("export function prepareStageDirectories("))
         XCTAssertTrue(owner.contains("--untracked-files=all"))
-        XCTAssertTrue(owner.contains("if not key.startswith(\"PORTAVOZ_\")"))
+        XCTAssertTrue(owner.contains("if (!key.startsWith('PORTAVOZ_')"))
         XCTAssertTrue(owner.contains("each stage must run in a distinct app process"))
         XCTAssertTrue(owner.contains("two distinct Mac host scopes"))
         XCTAssertTrue(owner.contains("another account"))
-        XCTAssertTrue(owner.contains("os.replace(staging, output)"))
+        XCTAssertTrue(owner.contains("renameSync(staging, output)"))
         XCTAssertEqual(
-            owner.components(separatedBy: "\ndef qualification_receipt(").count - 1,
+            owner.components(separatedBy: "\nexport function qualificationReceipt(").count - 1,
             1)
         XCTAssertEqual(
-            owner.components(separatedBy: "receipt = qualification_receipt(").count - 1,
+            owner.components(separatedBy: "const receipt = qualificationReceipt(").count - 1,
             1)
         XCTAssertFalse(owner.contains("/Applications/"))
         XCTAssertFalse(owner.contains("proof-state"))
@@ -1569,7 +1570,7 @@ extension ArchitectureDependencyTests {
             "production-sync-qualification.json"))
         XCTAssertTrue(packager.contains("--untracked-files=all"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_production_sync_qualification"))
+            "scripts/production_sync_qualification.test.mjs"))
         for target in [
             "production-sync-qualification-init:",
             "production-sync-qualification-stage:",
@@ -1613,9 +1614,9 @@ extension ArchitectureDependencyTests {
         let checkpoints = try XCTUnwrap(
             contract["checkpoints"] as? [[String: Any]])
         let owner = try Self.contents(
-            of: "scripts/assistive_technology_qualification.py")
+            of: "scripts/assistive_technology_qualification.mjs")
         let evaluator = try Self.contents(
-            of: "scripts/release_reliability.py")
+            of: "scripts/release_reliability.mjs")
         let hygiene = try Self.contents(
             of: "scripts/check-repository-hygiene.sh")
             + Self.contents(of: "scripts/check-legacy-tooling.sh")
@@ -1641,11 +1642,11 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(owner.contains("CodeResources"))
         XCTAssertTrue(owner.contains("Developer ID Application:"))
         XCTAssertTrue(owner.contains("NSWorkspace.sharedWorkspace.isVoiceOverEnabled"))
-        XCTAssertTrue(owner.contains(#""authority": "human-observed""#))
+        XCTAssertTrue(owner.contains("authority: 'human-observed'"))
         XCTAssertTrue(owner.contains(
-            #"exclusive_reservation(evidence_root, "start-locale")"#))
-        XCTAssertTrue(owner.contains("os.link(temporary_path, path"))
-        XCTAssertTrue(owner.contains("terminate_owned_process("))
+            "exclusiveReservation(evidenceRoot, 'start-locale'"))
+        XCTAssertTrue(owner.contains("linkSync(temporaryPath, filePath)"))
+        XCTAssertTrue(owner.contains("terminateOwnedProcess("))
         XCTAssertTrue(owner.contains(
             "failed candidate launch did not exit after graceful cleanup"))
         XCTAssertTrue(owner.contains(
@@ -1653,14 +1654,14 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(owner.lowercased().contains("sequoia"))
         XCTAssertTrue(owner.contains(
             "cryptographically attest physical hardware."))
-        XCTAssertTrue(owner.contains("canonical_document_sha256(authority)"))
-        XCTAssertFalse(owner.contains("os.chmod(output.parent"))
+        XCTAssertTrue(owner.contains("canonicalDocumentSha256(authority)"))
+        XCTAssertFalse(owner.contains("chmodSync(outputParent"))
         XCTAssertFalse(owner.contains("proof-state"))
 
         XCTAssertTrue(evaluator.contains(
-            #""authorityKind": "assistive-technology-authority""#))
+            #"authorityKind: 'assistive-technology-authority'"#))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_assistive_technology_qualification"))
+            "scripts/assistive_technology_qualification.test.mjs"))
         for target in [
             "test-assistive-technology-qualification:",
             "assistive-qualification-init:",
@@ -1704,13 +1705,13 @@ extension ArchitectureDependencyTests {
     func testDevelopmentAndUITestAppsCannotClaimTheReleaseIdentity() throws {
         let makefile = try Self.contents(of: "Makefile")
         let project = try Self.contents(of: "project.yml")
-        let collector = try Self.contents(of: "scripts/collect-field-evidence.py")
+        let collector = try Self.contents(of: "scripts/collect-field-evidence.mjs")
 
         XCTAssertTrue(makefile.contains("app.portavoz.mac.dev"))
         XCTAssertTrue(project.contains(
             "PRODUCT_BUNDLE_IDENTIFIER: app.portavoz.mac.uitest-host"))
         XCTAssertTrue(collector.contains(
-            #"CFBundleIdentifier") != "app.portavoz.mac.dev""#))
+            "info.CFBundleIdentifier !== 'app.portavoz.mac.dev'"))
         XCTAssertFalse(project.contains(
             "PRODUCT_BUNDLE_IDENTIFIER: app.portavoz.mac\n"))
     }

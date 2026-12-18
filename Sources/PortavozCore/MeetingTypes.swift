@@ -1,5 +1,15 @@
 import Foundation
 
+/// Controls how much meeting text Portavoz publishes to macOS Spotlight and Siri.
+public enum SpotlightIndexingLevel: String, Codable, CaseIterable, Sendable {
+    /// Only the meeting title and date are indexed; no body text is shared.
+    case titleAndDate = "title-and-date"
+    /// Meeting title, date, and summary text are indexed; transcript lines stay out.
+    case titleAndSummary = "title-and-summary"
+    /// Meeting title, date, summary, and the opening transcript lines are indexed.
+    case summaryAndTranscript = "summary-and-transcript"
+}
+
 /// Durable aggregate lifecycle. Derived processing may fail without hiding
 /// the captured meeting or its audio.
 public enum MeetingLifecycleState: String, Codable, CaseIterable, Sendable {
@@ -35,6 +45,8 @@ public struct Meeting: Codable, Sendable, Identifiable {
     public var lastProcessingError: String?
     /// Immutable capture evidence; nil in legacy/imported meetings means unknown.
     public var captureReport: CaptureReport?
+    /// When true, this meeting is excluded from Spotlight and Siri indexing.
+    public var excludeFromSystemIndex: Bool
 
     public init(
         id: MeetingID = MeetingID(),
@@ -48,7 +60,8 @@ public struct Meeting: Codable, Sendable, Identifiable {
         lifecycleState: MeetingLifecycleState = .ready,
         transcriptRevision: Int = 0,
         lastProcessingError: String? = nil,
-        captureReport: CaptureReport? = nil
+        captureReport: CaptureReport? = nil,
+        excludeFromSystemIndex: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -62,12 +75,13 @@ public struct Meeting: Codable, Sendable, Identifiable {
         self.transcriptRevision = transcriptRevision
         self.lastProcessingError = lastProcessingError
         self.captureReport = captureReport
+        self.excludeFromSystemIndex = excludeFromSystemIndex
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, title, startedAt, endedAt, language, audioDirectory
         case retention, visibility, lifecycleState, transcriptRevision
-        case lastProcessingError, captureReport
+        case lastProcessingError, captureReport, excludeFromSystemIndex
     }
 
     /// Additive bundle compatibility: meetings exported before schema v6 do
@@ -89,6 +103,8 @@ public struct Meeting: Codable, Sendable, Identifiable {
         lastProcessingError = try container.decodeIfPresent(
             String.self, forKey: .lastProcessingError)
         captureReport = try container.decodeIfPresent(CaptureReport.self, forKey: .captureReport)
+        excludeFromSystemIndex = try container.decodeIfPresent(
+            Bool.self, forKey: .excludeFromSystemIndex) ?? false
     }
 }
 

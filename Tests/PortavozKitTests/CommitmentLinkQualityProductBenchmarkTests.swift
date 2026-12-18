@@ -298,14 +298,14 @@ final class CommitmentLinkQualityProductBenchmarkTests: XCTestCase {
         }
     }
 
-    private static let canonicalFixtureURL = URL(fileURLWithPath: #filePath)
+    static let canonicalFixtureURL = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .appendingPathComponent(
             "Fixtures/CommitmentLinkQuality/public-synthetic-v1.json")
 
-    private static func writePrivateFixture(to root: URL) throws -> URL {
+    static func writePrivateFixture(to root: URL) throws -> URL {
         try FileManager.default.createDirectory(
             at: root,
             withIntermediateDirectories: false,

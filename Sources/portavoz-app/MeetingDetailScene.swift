@@ -69,7 +69,7 @@ struct MeetingDetailScene: View {
                 openSettings()
             },
             exportBundle: { includeAudio in
-                try await services.exportMeetingBundle(
+                try await services.exportMeetingBundleArchive(
                     meetingID: meetingID,
                     includeAudio: includeAudio)
             },
@@ -129,6 +129,18 @@ struct MeetingDetailScene: View {
             },
             speakerNameCandidates: {
                 await services.speakerNameCandidates(meetingID)
+            },
+            setExcludeFromSpotlight: { excluded in
+                try await services.setMeetingExcludedFromSpotlight(excluded, meetingID: meetingID)
+            },
+            checkProChoice: { feature in
+                services.proEntitlement.checkChoice(of: feature, host: .mainWindow)
+            },
+            checkProAccess: { feature in
+                services.proEntitlement.checkAccess(to: feature, meetingID: meetingID)
+            },
+            admitsProQuietly: { feature in
+                services.proEntitlement.admitsFeatureLeftOn(feature, meetingID: meetingID)
             })
     }
 }
@@ -151,7 +163,7 @@ struct MeetingDetailSceneValues {
 /// Child sections receive only the relevant closure from this boundary.
 struct MeetingDetailSceneActions {
     let openSettings: @MainActor (SettingsCategory) -> Void
-    let exportBundle: @MainActor (Bool) async throws -> Data
+    let exportBundle: @MainActor (Bool) async throws -> ExportMeetingBundleArchiveOutcome
     let regenerateSummary:
         @MainActor (RegenerateSummaryRequest) async -> SummaryRegenerationResult
     let regenerateCompanionCards:
@@ -175,4 +187,8 @@ struct MeetingDetailSceneActions {
     let translateTranscript: @MainActor (MeetingReviewCore, String) -> Void
     let cancelTranscriptTranslation: @MainActor () -> Void
     let speakerNameCandidates: @MainActor () async -> [SpeakerNameCandidate]
+    let setExcludeFromSpotlight: @MainActor (Bool) async throws -> Void
+    let checkProChoice: @MainActor (ProFeature) -> Bool
+    let checkProAccess: @MainActor (ProFeature) -> Bool
+    let admitsProQuietly: @MainActor (ProFeature) -> Bool
 }

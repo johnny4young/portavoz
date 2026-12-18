@@ -44,17 +44,3 @@ public struct ManageMeetingQuestion: ApplicationUseCase {
         try await store.applyMeetingQuestionTransition(confirmation)
     }
 }
-
-public struct LoadMeetingQuestionContinuity: ApplicationUseCase {
-    private let store: any MeetingQuestionContinuityStore
-
-    public init(store: any MeetingQuestionContinuityStore) {
-        self.store = store
-    }
-
-    public func execute(
-        _ questionID: MeetingQuestionID
-    ) async throws -> MeetingQuestionContinuity {
-        try await store.meetingQuestionContinuity(for: questionID)
-    }
-}

@@ -1,3 +1,4 @@
+import Foundation
 import PortavozCLIKit
 
-await PortavozCLI.main()
+exit(await PortavozCLI.main())

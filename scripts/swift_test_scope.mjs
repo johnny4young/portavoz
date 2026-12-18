@@ -21,7 +21,7 @@ export const APP_ONLY_PREFIXES = Object.freeze(['Sources/portavoz-app/', 'Tests/
 // These decide how the Swift suite builds or runs, so changing one needs the whole suite.
 export const RUNS_THE_SUITE = new Set([
   '.github/workflows/ci.yml',
-  'scripts/apuntador_web_fixture.py',
+  'scripts/apuntador_web_fixture.mjs',
   'scripts/ci_swift_cache_key.mjs',
   'scripts/ci_swift_source_stamps.py',
   'scripts/run-swift-tests.sh',

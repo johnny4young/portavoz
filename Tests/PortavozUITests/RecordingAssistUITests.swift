@@ -59,6 +59,27 @@ final class RecordingAssistUITests: PortavozUITestCase {
     /// No closed captions are released: both requests must expose their honest
     /// unavailable state, without model assets, network or a generated answer.
     @MainActor
+    func testApuntadorLeftOnIsTurnedOffOnceWhenTheTasteIsUsed() throws {
+        let app = try XCUIApplication.portavoz(
+            seedDemo: true,
+            simulateNoAppleIntelligence: true,
+            simulateLiveTranscriptBrowsing: true)
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] = #"{"companionEnabled":true}"#
+        app.launchArguments += ["-require-pro-license", "-seed-pro-taste-used"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        app.buttons["library-new-recording-button"].click()
+
+        let notice = app.control(withIdentifier: "recording-pro-turned-off")
+        XCTAssertTrue(notice.waitForExistenceFast(timeout: 10))
+        XCTAssertFalse(app.buttons["paywall-buy-button"].exists, "a starting capture never gets a paywall over it")
+        attachScreenshot(of: app, named: "pr-recording-pro-turned-off")
+        app.buttons["recording-pro-turned-off-dismiss"].click()
+        XCTAssertTrue(notice.waitForDisappearance(timeout: 5))
+    }
+
+    @MainActor
     func testLatestManualAssistRequestOwnsTheFocusSlot() throws {
         let app = try XCUIApplication.portavoz(simulateLiveTranscriptionAttach: true)
         app.launchPortavoz()

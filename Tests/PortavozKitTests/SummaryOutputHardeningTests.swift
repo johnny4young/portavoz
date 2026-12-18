@@ -386,6 +386,18 @@ final class SummaryOutputHardeningTests: XCTestCase {
         XCTAssertEqual(answerer.providerID, MLXSummaryProvider.providerID(modelID: modelID))
     }
 
+    func testMLXCompanionKnowledgeAnswerKeepsTheCompanionResponseCap() async throws {
+        let runtime = TuningRecordingRuntime(response: "An answer.")
+        let answerer = MLXCompanionAnswerer(
+            modelDirectory: URL(fileURLWithPath: "/verified/qwen", isDirectory: true),
+            runtime: runtime)
+
+        _ = try await answerer.answerKnowledge("What is WAL?", instructions: "Answer.", meetingID: nil)
+
+        let tunings = await runtime.tunings()
+        XCTAssertEqual(tunings, [.freeText(maxTokens: 260)])
+    }
+
     // MARK: - Fixtures
 
     private func json(

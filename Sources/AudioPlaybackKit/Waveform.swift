@@ -63,12 +63,19 @@ public enum Waveform {
     ) rethrows -> [Bucket] {
         try cancellationCheck()
         guard buckets > 0 else { return [] }
+        let micAudio = readable(micFile)
+        let systemAudio = readable(systemFile)
+        // Playback starts both channels at zero, so a channel that stopped early
+        // must end early here too instead of stretching over the whole scrubber.
+        let timeline = max(duration(of: micAudio), duration(of: systemAudio))
         let mic = try envelope(
-            of: micFile,
+            of: micAudio,
+            timeline: timeline,
             buckets: buckets,
             cancellationCheck: cancellationCheck)
         let system = try envelope(
-            of: systemFile,
+            of: systemAudio,
+            timeline: timeline,
             buckets: buckets,
             cancellationCheck: cancellationCheck)
         try cancellationCheck()
@@ -121,18 +128,34 @@ public enum Waveform {
         return ranges
     }
 
-    /// Per-bucket peak amplitude of one file (empty when unreadable).
+    private static func readable(_ url: URL?) -> AVAudioFile? {
+        guard let url, let file = try? AVAudioFile(forReading: url), file.length > 0 else { return nil }
+        return file
+    }
+
+    private static func duration(of file: AVAudioFile?) -> TimeInterval {
+        guard let file else { return 0 }
+        return Double(file.length) / file.processingFormat.sampleRate
+    }
+
+    /// Per-bucket peak amplitude of one file over the shared `timeline`
+    /// (empty when unreadable).
     private static func envelope(
-        of url: URL?,
+        of file: AVAudioFile?,
+        timeline: TimeInterval,
         buckets: Int,
         cancellationCheck: () throws -> Void
     ) rethrows -> [Float] {
         try cancellationCheck()
-        guard let url, let file = try? AVAudioFile(forReading: url) else { return [] }
+        guard let file else { return [] }
         let total = file.length
-        guard total > 0 else { return [] }
+        // The longest channel keeps its exact frame count, so equal-length
+        // channels bucket exactly as they did per file.
+        let timelineFrames = duration(of: file) >= timeline
+            ? total
+            : max(total, AVAudioFramePosition((timeline * file.processingFormat.sampleRate).rounded()))
 
-        let framesPerBucket = max(1, Int(total) / buckets)
+        let framesPerBucket = max(1, Int(timelineFrames) / buckets)
         var result = [Float](repeating: 0, count: buckets)
         let chunkCapacity = AVAudioFrameCount(min(Int(total), 1 << 16))
         guard

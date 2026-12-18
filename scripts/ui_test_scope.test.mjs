@@ -872,7 +872,8 @@ test('hosted ui builds once, runs locale lanes, and gates after artifacts', () =
   assert.ok(workflow.includes('UI_TEST_PRODUCTS_PATH='));
   assert.ok(workflow.includes('--english-outcome "$outcome"'));
   assert.ok(!workflow.includes('--spanish-outcome'));
-  assert.ok(workflow.includes('runs-on: macos-26'));
+  assert.ok(workflow.includes("&& 'tart-macos-26' || 'macos-26'"));
+  assert.ok(workflow.includes('github.event.pull_request.head.repo.full_name == github.repository'));
   assert.ok(workflow.includes('Xcode_26.6.app/Contents/Developer'));
   for (const job of ['interruption', 'ui-tests']) {
     const match = workflow.match(new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z-]+:\\n|(?![\\s\\S]))`, 'm'));
@@ -2052,4 +2053,21 @@ test('the selector and the fit run when invoked through a symlinked path', () =>
       assert.ok(run.stdout.includes(expected), `${script} printed nothing through a symlink`);
     }
   });
+});
+
+test('every UI test selector the Makefile names exists in the UI test target', () => {
+  const declared = new Set();
+  for (const source of listSwiftRecursive(join(ROOT, 'Tests/PortavozUITests'))) {
+    const text = readFileSync(source, 'utf8');
+    // Methods belong to the nearest preceding class, including extensions in sibling files.
+    let owner = null;
+    for (const match of text.matchAll(/(?:class|extension)\s+(\w+UITests)\b|func\s+(test\w+)\s*\(/g)) {
+      if (match[1]) owner = match[1];
+      else if (owner) declared.add(`${owner}/${match[2]}`);
+    }
+  }
+  const makefile = readFileSync(join(ROOT, 'Makefile'), 'utf8');
+  const named = [...makefile.matchAll(/PortavozUITests\/(\w+UITests)\/(test\w+)/g)].map((m) => `${m[1]}/${m[2]}`);
+  assert.ok(named.length > 0, 'the Makefile names no UI test selectors');
+  assert.deepEqual(named.filter((selector) => !declared.has(selector)), []);
 });

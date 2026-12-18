@@ -12,9 +12,19 @@ import Foundation
 /// reported separately so a future cache proposal must first prove a budget
 /// miss that stateless generation cannot solve.
 enum BenchWaveformCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
+        let options: WaveformBenchmarkOptions
         do {
-            let options = try WaveformBenchmarkOptions(arguments: arguments)
+            options = try WaveformBenchmarkOptions(arguments: arguments)
+        } catch let error as WaveformBenchmarkError {
+            if case .unreadableAudio = error {
+                return CLIDiagnostics.input("bench-waveform error: \(error)")
+            }
+            return CLIDiagnostics.usage("bench-waveform error: \(error)")
+        } catch {
+            return CLIDiagnostics.usage("bench-waveform error: \(error)")
+        }
+        do {
             let report = try await WaveformBenchmark.run(options: options)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -28,12 +38,12 @@ enum BenchWaveformCommand {
                 try data.write(to: url, options: .atomic)
                 print("Waveform benchmark evidence: \(url.path)")
             } else {
-                FileHandle.standardOutput.write(data)
-                FileHandle.standardOutput.write(Data("\n".utf8))
+                try FileHandle.standardOutput.write(contentsOf: data)
+                try FileHandle.standardOutput.write(contentsOf: Data("\n".utf8))
             }
+            return CLIExitStatus.success
         } catch {
-            FileHandle.standardError.write(Data("bench-waveform error: \(error)\n".utf8))
-            Foundation.exit(64)
+            return CLIDiagnostics.failure("bench-waveform error: \(error)")
         }
     }
 }
@@ -91,10 +101,11 @@ private struct WaveformBenchmarkOptions {
             throw WaveformBenchmarkError.missingOptionValue(option)
         }
         let url = URL(fileURLWithPath: arguments[index]).standardizedFileURL
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-              !isDirectory.boolValue
-        else { throw WaveformBenchmarkError.unreadableAudio(option) }
+        guard CLISupport.isReadableRegularFile(atPath: url.path),
+              CLISupport.isDecodableAudio(atPath: url.path)
+        else {
+            throw WaveformBenchmarkError.unreadableAudio(option)
+        }
         return url
     }
 }
@@ -129,7 +140,7 @@ private enum WaveformBenchmarkError: Error, CustomStringConvertible {
         case .unknownOption(let option):
             "unknown option \(option)"
         case .unreadableAudio(let option):
-            "\(option) does not point to a readable file"
+            "\(option) does not point to a readable audio file"
         }
     }
 }

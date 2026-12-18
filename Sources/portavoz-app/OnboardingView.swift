@@ -15,9 +15,9 @@ struct OnboardingView: View {
     @State private var calendarConnected = false
     @State private var providerRecommendation: LocalSummaryProviderRecommendation?
     @State private var modelPreparation = OnboardingModelPreparation()
-    @State private var enrolling = false
     @State private var enrolled = false
     @State private var enrollMessage: String?
+    @State private var enrollment = VoiceEnrollmentRun()
     @State private var listen = FirstListenController()
 
     private let lastStep = 4
@@ -44,8 +44,15 @@ struct OnboardingView: View {
             if previous == 0, current != 0 {
                 listen.cancel()
             }
+            if previous == lastStep, current != lastStep {
+                cancelEnrollment()
+            }
         }
-        .onDisappear { listen.cancel() }
+        .interactiveDismissDisabled(enrollment.isRunning)
+        .onDisappear {
+            listen.cancel()
+            cancelEnrollment()
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -274,6 +281,7 @@ struct OnboardingView: View {
         // The first listen already prompted for the mic — reflect that here.
         .onAppear {
             micGranted = services.microphonePermissionGranted
+            calendarConnected = services.calendarAccessGranted
         }
     }
 
@@ -325,7 +333,7 @@ struct OnboardingView: View {
                     PVStatusIcon(.success)
                     Text("Voice enrolled").font(.callout)
                 }
-            } else if enrolling {
+            } else if enrollment.isRunning {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text("One moment…").font(.callout).foregroundStyle(.ink3)
@@ -366,6 +374,7 @@ struct OnboardingView: View {
             if step > 0 {
                 Button("Back") { step -= 1 }
                     .buttonStyle(.pvSecondary)
+                    .disabled(enrollment.isRunning)
                     .accessibilityIdentifier("onboarding-back")
             }
             Button(step == lastStep ? L10n.text("Start using Portavoz") : L10n.text("Continue")) {
@@ -373,7 +382,7 @@ struct OnboardingView: View {
             }
             .keyboardShortcut(.defaultAction)
             .buttonStyle(.pvPrimary)
-            .disabled(enrolling)
+            .disabled(enrollment.isRunning)
             .accessibilityIdentifier("onboarding-continue")
         }
         .padding(20)
@@ -397,6 +406,7 @@ struct OnboardingView: View {
                 Button(actionLabel, action: action)
                     .buttonStyle(.pvSecondary)
                     .controlSize(.small)
+                    .accessibilityIdentifier("onboarding-permission-action-\(icon)")
             }
         }
         .padding(10)
@@ -435,36 +445,6 @@ struct OnboardingView: View {
                 }
             }
         }
-    }
-
-    /// Voiceprint enrollment → saved; each fresh diarization session samples
-    /// it without reloading the reusable Core ML weights. `reusingFirstListen`
-    /// skips the second recording and derives the print from the 10 s the user
-    /// already spoke in step 0 (6a-4).
-    private func enrollVoice(reusingFirstListen: Bool) {
-        enrolling = true
-        enrollMessage = nil
-        Task { @MainActor in
-            defer { enrolling = false }
-            do {
-                if reusingFirstListen {
-                    _ = try await services.enrollLocalVoice(from: LocalVoiceSample(
-                        samples: listen.capturedSamples,
-                        sampleRate: listen.capturedSampleRate))
-                } else {
-                    _ = try await services.recordAndEnrollLocalVoice(
-                        seconds: 12,
-                        mode: .raw)
-                }
-                enrolled = true
-            } catch {
-                enrollMessage = L10n.format("Could not enroll: %@", UseCaseErrorMessages.describe(error))
-            }
-        }
-    }
-
-    private func finish() {
-        onFinish()
     }
 }
 
@@ -509,6 +489,44 @@ struct FirstListenWaveform: View {
 }
 
 private extension OnboardingView {
+    /// Voiceprint enrollment → saved; each fresh diarization session samples
+    /// it without reloading the reusable Core ML weights. `reusingFirstListen`
+    /// skips the second recording and derives the print from the 10 s the user
+    /// already spoke in step 0 (6a-4).
+    func enrollVoice(reusingFirstListen: Bool) {
+        enrollMessage = nil
+        enrollment.start {
+            do {
+                if reusingFirstListen {
+                    _ = try await services.enrollLocalVoice(from: LocalVoiceSample(
+                        samples: listen.capturedSamples,
+                        sampleRate: listen.capturedSampleRate))
+                } else {
+                    _ = try await services.recordAndEnrollLocalVoice(
+                        seconds: 12,
+                        mode: .raw)
+                }
+                guard !Task.isCancelled else { return }
+                enrolled = true
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                enrollMessage = L10n.format("Could not enroll: %@", UseCaseErrorMessages.describe(error))
+            }
+        }
+    }
+
+    func cancelEnrollment() {
+        enrollment.cancel()
+    }
+
+    func finish() {
+        listen.cancel()
+        cancelEnrollment()
+        onFinish()
+    }
+
     @ViewBuilder var modelPreparationStatus: some View {
         switch modelPreparation.phase {
         case .ready:

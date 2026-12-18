@@ -87,8 +87,10 @@ this migration.
 - Multi-turn segments are split at turn boundaries with proportional word
   distribution. The first non-empty child retains the source segment ID and
   later children receive fresh IDs, preserving provenance and consumer
-  identity without conflating the new pieces. No turn → unattributed (honest,
-  editable in the UI).
+  identity without conflating the new pieces. A turn nested inside another
+  voice's longer turn gets its own piece, and the outer voice resumes after it;
+  pieces stay time-ordered and non-overlapping however many voices overlap.
+  No turn → unattributed (honest, editable in the UI).
 - Turns labeled "Me" (voiceprint on the system channel) are merged with the user's identity.
 - Segments resolve against a `TurnIndex` — the turns sorted once with a running
   maximum-end prefix — so each segment inspects only the turns that can
@@ -202,7 +204,7 @@ distances without content.
 
 Field request: remember a participant's voice across meetings to autosuggest their name. STRICTER rules than for the user's own voiceprint (storing third-party biometrics is more sensitive, D8):
 
-- **`VoiceGallery`** (`voice-gallery.enc`, same pattern as VoiceprintStore: AES-GCM, key only in Keychain service `app.portavoz.voice-gallery-key`, never sync). It receives the same injected Core secret port. A voice is added ONLY through an explicit gesture: the "Remember X's voice?" chip that appears after confirming a name (manual rename or applied chip). Rerecording someone REPLACES their embedding (one per person, case-insensitive). Every read that observes an existing payload and every complete remember/remove/reset transaction holds the content-free `voice-gallery.lock` BSD lease; an empty fast-path can linearize before a concurrent first save, while mutations always recheck inside the lease. Independent store values and current D358-capable stable/Dev/CLI processes sharing that file therefore cannot observe or publish a partial read-modify-write. BSD locking is advisory: a still-running pre-D358 binary does not participate and must not mutate voice identity concurrently. The own-voice store follows the same rule through `voiceprint.lock`; both sidecars are no-follow, mode `0600`, and remain after payload deletion so reset cannot cross a concurrent save. Every remember/remove mutation must first decrypt and decode the authoritative gallery while still holding that lease; missing or corrupt key material, unreadable ciphertext, authentication failure, decoding failure, or lock acquisition failure propagates without replacing the file or key. Individually removable (context menu in Ajustes → "Remembered voices"), and "Forget all voices" is the only recovery boundary that destroys the file + key in one action. Settings list and delete actions enter `ApplicationKit.ManageRememberedVoices`; its presentation projection carries identity, name, and creation date but never an embedding. The app adapter performs gallery reads and writes on a utility executor so the encrypted file, advisory-lock wait, and securityd cannot block MainActor. The synchronous transaction finishes even if its awaiting task is cancelled; cancellation does not split ciphertext from its key. Initial loading has a rendered lifecycle anchor, and read/destructive failures stay visible with explicit retry/reset while preserving any verified list. `-use-temp-store` returns an empty gallery and never inspects the host biometric file or key; the deterministic unavailable fixture is legal only behind that boundary.
+- **`VoiceGallery`** (`voice-gallery.enc`, same pattern as VoiceprintStore: AES-GCM, key only in Keychain service `app.portavoz.voice-gallery-key`, never sync). It receives the same injected Core secret port. A voice is added ONLY through an explicit gesture: the "Remember X's voice?" chip that appears after confirming a name (manual rename or applied chip), then a sheet that requires confirming the person knows and choosing 6 months, 12 months or no expiry (`VoiceConsent`, D706). Expired voices are never returned and are purged on the next read, and the app reads the gallery at every launch; a failed purge is logged and retried. A gallery with consent or an expiry is encoded as `{formatVersion: 2, voices}`, which earlier releases refuse instead of stripping; one without keeps the bare array. `VoiceAutoNamingPreference` decides whether a clear match names a speaker before the summary: latched at launch to on when a gallery already exists, off otherwise. Rerecording someone REPLACES their embedding (one per person, case-insensitive). Every read that observes an existing payload and every complete remember/remove/reset transaction holds the content-free `voice-gallery.lock` BSD lease; an empty fast-path can linearize before a concurrent first save, while mutations always recheck inside the lease. Independent store values and current D358-capable stable/Dev/CLI processes sharing that file therefore cannot observe or publish a partial read-modify-write. BSD locking is advisory: a still-running pre-D358 binary does not participate and must not mutate voice identity concurrently. The own-voice store follows the same rule through `voiceprint.lock`; both sidecars are no-follow, mode `0600`, and remain after payload deletion so reset cannot cross a concurrent save. Every remember/remove mutation must first decrypt and decode the authoritative gallery while still holding that lease; missing or corrupt key material, unreadable ciphertext, authentication failure, decoding failure, or lock acquisition failure propagates without replacing the file or key. Individually removable (context menu in Settings → "Remembered voices"), and "Forget all voices" is the only recovery boundary that destroys the file + key in one action. Settings list and delete actions enter `ApplicationKit.ManageRememberedVoices`; its presentation projection carries identity, name, and creation date but never an embedding. The app adapter performs gallery reads and writes on a utility executor so the encrypted file, advisory-lock wait, and securityd cannot block MainActor. The synchronous transaction finishes even if its awaiting task is cancelled; cancellation does not split ciphertext from its key. Initial loading has a rendered lifecycle anchor, and read/destructive failures stay visible with explicit retry/reset while preserving any verified list. `-use-temp-store` returns an empty gallery and never inspects the host biometric file or key; the deterministic unavailable fixture is legal only behind that boundary.
 - **`PyannoteDiarizer.diarizeFile(at:)` & `extractVoiceprints(fromFile:rangesBySpeaker:minimumSeconds:maximumSeconds:)`**: stream mono 16 kHz audio from disk in bounded chunks via `StreamingAudioFileReader` (10 s windows for `diarizeFile` and direct range-seeking up to 20 s per speaker for `extractVoiceprints`), keeping PCM memory bounded to one window on multi-hour recordings instead of decoding the entire file into RAM. `PyannoteDiarizationRuntime` and `PyannoteDiarizer` retain a shared-store `ModelStore.ModelLease` while loaded. Embeddings are transient: NOTHING is persisted here.
 - **`VoiceMatcher`** (pure, 8 tests): its own cosine distance (outside FluidAudio — internal clustering does not work cross-meeting), threshold `maxCosineDistance = 0.54` (the same effective yardstick as D17 clustering; pending field calibration). Each speaker receives at most their closest voice, and each gallery voice is suggested for at most one speaker (two speakers cannot both be "Marta"). Degenerate embeddings (norm 0, different dimensions) never match. When the closest remembered name leads the next one by less than `minimumMargin = 0.05`, the speaker gets no suggestion; each match carries its `runnerUpDistance`. A suggestion is deliberately not an identity assertion. A stricter bar decides automatic naming (D611): `isAutoAssignable` requires distance `<= autoAssignMaxDistance` (0.35), a runner-up at least `autoAssignMinimumMargin` (0.10) behind when one exists, and `autoAssignMinimumSpeechSeconds` (10) of speech. The app logs only the distance, runner-up distance and speech seconds of each shown, accepted and auto-assigned match (`voice-suggestions` OSLog category, no names or labels, D76) so the thresholds can be calibrated from field use; an Undo is logged by source only (`speaker-naming`, D694).
 - **Application workflow (D105):** `ManageMeetingVoiceMemory` loads one coherent detail, considers only unnamed non-user speakers, degrades gallery/extraction failure to no suggestions, and applies `VoiceMatcher` one-to-one. Each suggestion carries the speaker's remote-channel speech seconds (the same rows the voiceprint is cut from) and `isAutoAssignable`; the use case itself never renames a speaker. An explicit remember request must still identify a currently named non-user speaker; insufficient audio is typed and a gallery write failure remains visible. The app adapter owns recording-path resolution, one exact process-runtime lease plus a fresh extraction session, transient embeddings, encrypted storage, and disposable-test isolation.
@@ -224,8 +226,8 @@ Field request: remember a participant's voice across meetings to autosuggest the
 
 - `SpeakerNamer.suggestNames`: proposes label→name candidates for explicit
   review. `NamingExcerpt` builds the context: first 3 substantial interventions
-  (≥25 chars) per speaker + lines that mention calendar candidates,
-  chronological, capped at 2000 chars (a blind prefix overflowed the 4096
+  (≥25 chars) per speaker + lines that mention calendar candidates (whole
+  name tokens, so "Ana" does not match "mañana"), chronological, capped at 2000 chars (a blind prefix overflowed the 4096
   window and saw only the beginning). Retry with an excerpt half the size if it
   still overflows.
 - **Application workflow:** `SuggestMeetingSpeakerNames` loads one coherent
@@ -297,6 +299,11 @@ Field request: remember a participant's voice across meetings to autosuggest the
   `unchanged` or `failed` instead of swallowing the rewrite. Meeting detail
   keeps its own rename actions for now (manual, suggestion and voice paths,
   clearing a name, and the remember-person/voice offers that follow them).
+  Every rename carried into the summary, from either path, spares the same
+  known longer names as Undo (`SummarySpeakerRename.knownNames`: the
+  meeting's speakers, its calendar invitees and the owner), so renaming
+  "José" to "José Pérez" leaves "José Luis" whole instead of writing
+  "José Pérez Luis".
 
 ## Known names for naming (D699)
 
@@ -380,10 +387,13 @@ are unchanged.
   another speaker's display name or a calendar invitee's full name in that
   meeting ("Ana María" keeps "María"); "Thanks María" or "Según María" is
   replaced. When the name is part of such a longer name and a summary
-  exists, no text is replaced: the summary is queued again from the current
-  cast at the summary lane's background priority, with the current summary's
-  recipe, language and detail (`SummaryRegenerationQueueing`, outcome
-  `regenerating`, spec 04). A speaker
+  exists, the sparing rewrite still runs atomically in the undo transaction
+  (removing standalone occurrences while preserving the longer name, whole or
+  shortened) and the summary is also queued again from the current cast at the
+  summary lane's background priority, with the current summary's recipe,
+  language and detail (`SummaryRegenerationQueueing`, outcome `regenerating`,
+  spec 04), because the text may still use another spelling of the name. If
+  queueing fails and no text changed, the outcome is `failed`. A speaker
   renamed since then is never cleared (`speakerChanged`) and its record is
   removed.
 - **`SpeakerNameProposalPolicy`** checks stored rows against the current cast
@@ -431,7 +441,9 @@ diarization job, keeps its lease alive, and checks the identity again. It asks
 the app capability adapter to process only finalized system audio longer than
 one second. Silent or absent remote audio produces no turns. Model
 load/inference failure retains the released best-effort behavior and publishes
-honest unattributed system segments; a finalized audio path that has
+honest unattributed system segments; cancellation of runtime acquisition or
+inference propagates and suspends the job instead of committing "no speakers",
+and file diarization stops at the next window once its task is cancelled; a finalized audio path that has
 disappeared is a durable retryable failure. `SpeakerAttributor` output,
 homogeneous language, transcript revision increment, job success, and the exact
 dependent summary enqueue share one StorageKit transaction. The application

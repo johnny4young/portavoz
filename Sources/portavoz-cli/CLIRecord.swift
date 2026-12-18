@@ -10,9 +10,20 @@ import TranscriptionKit
 /// With `--transcribe`, every captured channel gets its own live Parakeet
 /// job fed from the recording pipeline; segments print as they stream.
 enum RecordCommand {
+    static func warnIfSystemChannelSilent(peak: Float?) {
+        guard peak == 0 else { return }
+        CLIDiagnostics.write(
+            """
+              ⚠️ system channel recorded PURE SILENCE.
+              macOS taps yield silence when the app lacks the system-audio permission.
+              Fix: System Settings → Privacy & Security → Screen & System Audio Recording
+              → enable your terminal app (Terminal/iTerm), then fully quit and reopen it.
+            """)
+    }
+
     // CLI de desarrollo: el parser de flags es un switch inherentemente largo.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
         var seconds = 8
         var pids: [pid_t] = []
         var captureSystem = false
@@ -63,14 +74,12 @@ enum RecordCommand {
                     // CLI. Raw, call-safe capture is now already the default.
                     voiceProcessing = false
                 default:
-                    print("Unknown option: \(arguments[index])")
-                    return
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
                 index += 1
             }
         } catch {
-            print("error: \(error.localizedDescription)")
-            return
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         }
 
         var sources: [any AudioCaptureSource] = [
@@ -92,8 +101,7 @@ enum RecordCommand {
                 let store = CLISupport.modelStore(fromModelsDir: modelsDir)
                 engine = try await CLISupport.loadEngine(store: store)
             } catch {
-                print("error loading transcription model: \(error.localizedDescription)")
-                return
+                return CLIDiagnostics.failure("error loading transcription model: \(error.localizedDescription)")
             }
         }
 
@@ -119,7 +127,8 @@ enum RecordCommand {
                     } catch is CancellationError {
                         // Explicit command cancellation is normal teardown.
                     } catch {
-                        print("  ⚠️ live transcription (\(channel.rawValue)) failed: \(error)")
+                        CLIDiagnostics.write(
+                            "  ⚠️ live transcription (\(channel.rawValue)) failed: \(error)")
                     }
                     return count
                 })
@@ -161,27 +170,21 @@ enum RecordCommand {
                 print("  live segments: \(totalSegments)")
             }
             for (channel, message) in summary.errors {
-                print("  ⚠️ \(channel.rawValue) failed: \(message)")
+                CLIDiagnostics.write("  ⚠️ \(channel.rawValue) failed: \(message)")
             }
             if summary.files.isEmpty {
-                print("  no audio captured — check microphone/audio permissions for your terminal")
-            } else if let systemPeak = summary.peaks[.system], systemPeak == 0 {
-                print(
-                    """
-                      ⚠️ system channel recorded PURE SILENCE.
-                      macOS taps yield silence when the app lacks the system-audio permission.
-                      Fix: System Settings → Privacy & Security → Screen & System Audio Recording
-                      → enable your terminal app (Terminal/iTerm), then fully quit and reopen it.
-                    """
-                )
+                return CLIDiagnostics.failure(
+                    "  no audio captured — check microphone/audio permissions for your terminal")
             }
+            warnIfSystemChannelSilent(peak: summary.peaks[.system])
+            return CLIExitStatus.success
         } catch {
             _ = await session.stop()
             _ = await finishLiveJobs(
                 channelFeeds,
                 jobs: liveJobs,
                 cancel: true)
-            print("error: \(error)")
+            return CLIDiagnostics.failure("error: \(error)")
         }
     }
 

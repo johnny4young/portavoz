@@ -82,7 +82,8 @@ class CIWorkflowTests(unittest.TestCase):
     def test_current_sdk_uses_one_fixed_toolchain_test_build(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 
-        self.assertIn("runs-on: macos-26", workflow)
+        self.assertIn("&& 'tart-macos-26' || 'macos-26'", workflow)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", workflow)
         self.assertIn(
             "DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer",
             workflow,
@@ -158,7 +159,12 @@ class CIWorkflowTests(unittest.TestCase):
             "\n  gate:\n", 1
         )[0]
 
-        self.assertEqual(scoped_job.count("    timeout-minutes: ${{ inputs.full_ui && 90 || 14 }}\n"), 1)
+        self.assertEqual(
+            scoped_job.count(
+                "    timeout-minutes: ${{ inputs.full_ui && 90 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || 14 }}\n"
+            ),
+            1,
+        )
 
     def test_the_fit_knows_the_ui_job_timeout(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(
@@ -172,10 +178,36 @@ class CIWorkflowTests(unittest.TestCase):
             re.search(r"export const UI_JOB_CEILING_MINUTES = (\d+);", catalog).group(1)
         )
 
-        ceiling = f"${{{{ inputs.full_ui && 90 || {ceiling_minutes} }}}}"
+        ceiling = (
+            f"${{{{ inputs.full_ui && 90 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || {ceiling_minutes} }}}}"
+        )
         self.assertIn(f"    timeout-minutes: {ceiling}\n", scoped_job)
         self.assertIn(f"          CEILING: {ceiling}\n", scoped_job)
         self.assertIn('--ceiling-minutes "$CEILING"', scoped_job)
+
+    def test_remote_swift_build_cache_runs_only_on_github_hosted_runners(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        nightly = (ROOT / ".github/workflows/ui-nightly.yml").read_text(encoding="utf-8")
+
+        self.assertEqual(
+            ci.count(
+                "      - name: Restore compatible Swift build state\n"
+                "        id: swift_cache\n"
+                "        if: runner.environment == 'github-hosted'\n"
+            ),
+            3,
+        )
+        self.assertEqual(
+            ci.count(
+                "if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+                " && steps.swift_cache.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'"
+            ),
+            4,
+        )
+        self.assertEqual(
+            nightly.count("if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'"),
+            2,
+        )
 
     def test_build_lane_cuts_only_the_pull_request_ceiling(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(
@@ -186,7 +218,9 @@ class CIWorkflowTests(unittest.TestCase):
         )[0]
 
         self.assertEqual(
-            build_job.count("    timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || 17 }}\n"),
+            build_job.count(
+                "    timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || 17 }}\n"
+            ),
             1,
         )
 
@@ -230,8 +264,8 @@ class CIWorkflowTests(unittest.TestCase):
         ui = ci.split("\n  scope:\n", 1)[1]
 
         self.assertEqual(ci.count("run: scripts/check-repository-hygiene.sh"), 1)
-        self.assertEqual(ci.count("needs: [repository-hygiene, scope]\n"), 1)
-        self.assertEqual(ci.count("    needs: scope\n"), 2)
+        self.assertEqual(ci.count("needs: [repository-hygiene, scope, build-and-test]\n"), 1)
+        self.assertEqual(ci.count("    needs: scope\n"), 1)
         # scope is skipped on a main push, and the release contract requires this job there.
         self.assertIn("if: ${{ !cancelled() && needs.scope.result != 'failure' }}\n", ci)
         self.assertNotIn("python3 -m unittest Tests.Tooling", ui)
@@ -396,10 +430,10 @@ class UIPrerequisiteTests(unittest.TestCase):
     def test_native_and_product_builds_are_independent_single_owners(self):
         native = self.jobs["interruption"]
         build = self.jobs["ui-tests"]
-        self.assertIn("    needs: scope\n", native)
-        self.assertIn("runs-on: macos-26", native)
-        self.assertIn("runs-on: macos-26", build)
-        self.assertIn("if: needs.scope.outputs.interruption_controls == 'true'", native)
+        self.assertIn("    needs: [scope, build-and-test]\n", native)
+        self.assertIn("&& 'tart-macos-26' || 'macos-26'", native)
+        self.assertIn("&& 'tart-macos-26' || 'macos-26'", build)
+        self.assertIn("needs.scope.outputs.interruption_controls == 'true'", native)
         self.assertEqual(native.count("run: make test-ui-interruption-safety "), 1)
         self.assertNotIn("test-ui-build", native)
         self.assertNotIn("test-ui-interruption-safety", build)
@@ -421,7 +455,7 @@ class UIPrerequisiteTests(unittest.TestCase):
 
     def test_locales_join_both_prerequisites_even_when_native_is_skipped(self):
         lane = self.jobs["ui-tests"]
-        self.assertIn("needs: [scope, interruption]", lane)
+        self.assertIn("needs: [scope, build-and-test, interruption]", lane)
         self.assertIn("always() && !cancelled()", lane)
         self.assertIn("needs.interruption.result == 'success'", lane)
         self.assertIn("needs.interruption.result == 'skipped'", lane)
@@ -775,11 +809,16 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertIn('if [[ "$STATE" != "passed" || "$VERIFIED" != "true" ]]; then', self.workflow)
         self.assertIn("VERIFIED: ${{ steps.classify.outputs.verified }}", self.workflow)
 
-    def test_a_night_never_holds_more_than_three_macos_slots(self):
+    def test_a_night_never_holds_more_than_one_macos_slot(self):
+        interruption = self.workflow.split("  interruption-controls:\n", 1)[1].split("\n  # Main's seeds", 1)[0]
+        clean = self.workflow.split("  clean-build-and-test:\n", 1)[1].split("\n  # After the jobs above", 1)[0]
         shard = self.workflow.split("  shard:\n", 1)[1].split("\n  alert:\n", 1)[0]
 
+        self.assertIn("needs: [build-ui-products]\n", interruption)
+        self.assertIn("needs: [interruption-controls]\n", clean)
         self.assertIn("needs: [build-ui-products, interruption-controls, clean-build-and-test]\n", shard)
         self.assertIn("!cancelled() && needs.build-ui-products.result == 'success'", shard)
+        self.assertIn("max-parallel: 1\n", shard)
         self.assertEqual(self.workflow.split("\n  shard:\n", 1)[1].count("shard: [1, 2, 3]"), 1)
 
     def test_any_unverified_or_cancelled_job_reaches_the_alert(self):
@@ -866,7 +905,12 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertIn("key: ${{ steps.swift_cache_key.outputs.clean_key }}", clean)
 
     def test_every_macos_job_uses_the_fixed_toolchain(self):
-        self.assertEqual(self.workflow.count("runs-on: macos-26"), 4)
+        self.assertEqual(
+            self.workflow.count(
+                "runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && 'tart-macos-26' || 'macos-26' }}"
+            ),
+            4,
+        )
         self.assertEqual(self.workflow.count("DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer"), 4)
         self.assertEqual(self.workflow.count("run: scripts/verify-ci-toolchain.sh 26 26.6"), 4)
 

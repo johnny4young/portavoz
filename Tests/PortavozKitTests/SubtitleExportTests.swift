@@ -118,6 +118,10 @@ final class SubtitleExportTests: XCTestCase {
         XCTAssertEqual(cues[0].displayText, "Ana -> Ops: A -> B es la ruta")
         XCTAssertFalse(cues[0].displayText.contains("\n"))
         XCTAssertFalse(cues[0].displayText.contains("-->"))
+
+        let extended = SubtitleExport.inlineText("client ---> server ----> proxy")
+        XCTAssertEqual(extended, "client -> server -> proxy")
+        XCTAssertFalse(extended.contains("-->"))
     }
 
     func testNonLexicalRowsStayOut() {

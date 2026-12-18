@@ -673,6 +673,7 @@ button:focus-visible {
 section#screens,
 section#features,
 section#numbers,
+section#pricing,
 section#privacy {
   border-top: 1px solid var(--line);
   padding: calc(var(--nav-h) + 32px) 24px 88px;
@@ -1080,6 +1081,166 @@ section#privacy { text-align: center; }
   width: 100%;
 }
 
+/* ── Pricing ────────────────────────────────────────────────────────── */
+
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.pricing-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.pricing-card-pro {
+  border-color: color-mix(in srgb, var(--amber) 42%, var(--line));
+  background:
+    radial-gradient(460px 200px at 85% 0%, color-mix(in srgb, var(--amber) 11%, transparent), transparent 72%),
+    var(--card);
+}
+
+.pricing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pricing-tier {
+  font-family: "Fraunces", serif;
+  font-size: 24px;
+  font-weight: 560;
+  color: var(--ink);
+}
+
+.pricing-badge {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+
+.pricing-badge-amber {
+  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  color: var(--amber);
+}
+
+.pricing-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.pricing-price {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 42px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.pricing-regular {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 20px;
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+
+.pricing-cadence {
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
+.pricing-terms {
+  font-size: 14.5px;
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+
+.pricing-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.pricing-list li {
+  position: relative;
+  padding-left: 20px;
+  font-size: 15px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.pricing-list li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.pricing-list code {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 0.9em;
+  color: var(--ink);
+}
+
+.pricing-cta {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 12px 18px;
+  border-radius: 11px;
+  border: 1px solid var(--line-hi);
+  background: var(--card-hi);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15.5px;
+  text-decoration: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.pricing-cta:hover {
+  border-color: var(--ink-3);
+}
+
+.pricing-cta-pro {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--paper);
+}
+
+.pricing-cta-pro:hover {
+  border-color: color-mix(in srgb, var(--amber) 85%, #ffffff);
+  background: color-mix(in srgb, var(--amber) 90%, #ffffff);
+}
+
+.pricing-footnote {
+  max-width: 66ch;
+  margin: 22px auto 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+
 /* ── Footer ─────────────────────────────────────────────────────────── */
 
 footer {
@@ -1209,6 +1370,7 @@ footer nav a:hover { color: var(--ink); }
 @media (max-width: 720px) {
   .thumbs { grid-template-columns: 1fr; }
   .cards { grid-template-columns: 1fr; }
+  .pricing-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 560px) {
@@ -1248,6 +1410,7 @@ footer nav a:hover { color: var(--ink); }
   section#screens,
   section#features,
   section#numbers,
+  section#pricing,
   section#privacy { padding: calc(var(--nav-h) + 24px) 18px 56px; }
 
   .thumb { padding: 16px 16px 14px; }

@@ -76,12 +76,17 @@ final class AppServices {
     @ObservationIgnored let workloadTelemetry: ResourceWorkloadTelemetry
     /// The narrow platform bridge for pressure-driven idle model release.
     @ObservationIgnored var resourcePressureMonitor: AppResourcePressureMonitor?
+    /// Observes cross-process CLI database writes (Darwin notification + data_version).
+    @ObservationIgnored var externalDatabaseChangeMonitor: ExternalDatabaseChangeMonitor?
+    @ObservationIgnored var externalDatabaseForegroundObserver: AnyObject?
     /// Content-free recording phase readable from non-MainActor residency
     /// callbacks without reaching into the observable controller.
     @ObservationIgnored let resourceCaptureState: AppResourceCaptureState
     @ObservationIgnored let microphonePermissions: MicrophonePermissionClient
     /// Shared async credential workflow for Settings and publishing surfaces.
     @ObservationIgnored let secrets: ManageSecrets
+    /// Process-owned Portavoz Pro licensing and 5-meeting taste coordinator.
+    let proEntitlement: ProEntitlementModel
     /// Encrypted biometric stores share the same device-only Keychain adapter.
     @ObservationIgnored let voiceprintStore: VoiceprintStore
     @ObservationIgnored let voiceGallery: VoiceGallery
@@ -160,6 +165,9 @@ final class AppServices {
     let libraryMarkdownBackup: LibraryMarkdownBackupModel
     /// Opt-in background Markdown vault sync for Obsidian / Logseq folders.
     let markdownVaultAutoSync: MarkdownVaultAutoSyncModel
+    /// Opt-in local MCP live recording window policy and caption mirror.
+    @ObservationIgnored let mcpLiveWindow: ManageMCPLiveWindow
+    let mcpLiveWindowModel: MCPLiveWindowModel
     /// Process-scoped opt-in CloudKit policy and wakeup owner. The XCUITest
     /// composition is an explicit in-memory fake and production construction
     /// remains CKContainer-free until prior consent or Enable.
@@ -333,6 +341,10 @@ final class AppServices {
         let sensitiveStorage = Self.makeSensitiveStorage(usesTemporaryStore: storagePolicy.usesTemporarySensitiveStore)
         microphonePermissions = MicrophonePermissionClient()
         secrets = ManageSecrets(storage: sensitiveStorage.secrets)
+        proEntitlement = ProEntitlementModel.live(
+            secrets: sensitiveStorage.secrets,
+            defaults: defaults,
+            usesTemporaryStore: usesTemporaryMeetingStore, libraryCreatedAt: { storagePolicy.libraryCreatedAt })
         voiceprintStore = sensitiveStorage.voiceprintStore
         voiceGallery = sensitiveStorage.voiceGallery
         commitmentReminders = Self.makeCommitmentReminderModel(
@@ -388,7 +400,8 @@ final class AppServices {
             preparer: standingBriefPreparer,
             events: upcomingEventSource,
             captureState: resourceCaptureState)
-        palette = CommandPaletteController(model: CommandPaletteModel(client: askClient))
+        palette = CommandPaletteController(model: CommandPaletteModel(
+            client: askClient, proAccess: proEntitlement))
         meetingSync = Self.makeMeetingSyncModel(
             store: store, usesTemporaryStore: usesTemporaryStore,
             telemetry: workloadTelemetry, captureState: resourceCaptureState)
@@ -397,9 +410,16 @@ final class AppServices {
         markdownVaultAutoSync = MarkdownVaultAutoSyncModel(
             store: store,
             usesTemporaryStore: usesTemporaryStore)
+        let mcpLiveWindow = ManageMCPLiveWindow.local(store: store)
+        self.mcpLiveWindow = mcpLiveWindow
+        let recordingController = recording
+        mcpLiveWindowModel = MCPLiveWindowModel(manage: mcpLiveWindow) { enabled in
+            recordingController.setMCPLiveWindowEnabled(enabled)
+        }
         spotlightIndexer = SpotlightIndexer(
             store: store,
             enabled: !usesTemporaryStore && SpotlightIndexer.indexingAvailable,
+            indexingLevel: { SpotlightIndexingPreference.current() },
             telemetry: workloadTelemetry,
             statusChanged: { [weak backgroundWork] status, retryAt in
                 await backgroundWork?.receiveSpotlight(
@@ -407,7 +427,9 @@ final class AppServices {
                     retryAt: retryAt)
             })
         installSelectedAskResolver(on: selectedAskAnswering)
+        startLaunchRefreshes()
         scheduleInitialReadinessRefresh(arguments: arguments)
+        startProEntitlement()
     }
 
     private static func makeTranscriptionScheduler(
@@ -477,6 +499,11 @@ final class AppServices {
     ) throws -> MeetingStore {
         if let preopenedStore {
             return preopenedStore
+        }
+        if storagePolicy.usesTemporaryMeetingStore
+            && ProcessInfo.processInfo.arguments.contains("-simulate-database-newer-schema") {
+            _ = try MeetingStore(databaseURL: storagePolicy.meetingStoreURL)
+            throw MeetingStoreOpenError.schemaNewerThanApp
         }
         if storagePolicy.simulatesDatabaseOpenFailure {
             // XCUITest-only: materialize a valid disposable source so the

@@ -15,6 +15,7 @@ extension MeetingDetailCoordinator {
         detail: MeetingReviewReadModel,
         summary: MeetingReviewSummary?
     ) {
+        guard sceneActions.checkProAccess(.automaticRecipes) else { return }
         CustomRecipeStore.upsert(recipe)
         regenerate(
             language: summaryLanguage(
@@ -73,7 +74,10 @@ extension MeetingDetailCoordinator {
                     summary: summary)
             },
             regenerateDetail: { regenerate(level: $0, detail: detail, summary: summary) },
-            createStructure: { flow.sheet = .newStructure },
+            createStructure: {
+                guard sceneActions.checkProChoice(.automaticRecipes) else { return }
+                flow.sheet = .newStructure
+            },
             dismissRecipeSuggestion: model.dismissSuggestedRecipe,
             dismissThinSuggestion: {
                 model.dismissThinSummarySuggestion(version: summary.version)
@@ -221,6 +225,12 @@ extension MeetingDetailCoordinator {
         summaryDetail: SummaryDetail? = nil
     ) {
         guard !flow.isRegenerating else { return }
+        guard let activeRecipe = RegenerationRecipe.resolve(
+            chosen: recipe,
+            current: summary.flatMap { CustomRecipeStore.byID($0.draft.recipeID) },
+            checkAccess: sceneActions.checkProAccess,
+            admitsQuietly: sceneActions.admitsProQuietly)
+        else { return }
         model.dismissSuggestedRecipe()
         let material: MeetingTranscriptGenerationMaterial
         if let segments {
@@ -236,9 +246,6 @@ extension MeetingDetailCoordinator {
         }
         let sourceSpeakers = speakers ?? detail.speakers
         flow.isRegenerating = true
-        let activeRecipe = recipe
-            ?? summary.flatMap { CustomRecipeStore.byID($0.draft.recipeID) }
-            ?? .general
         let level = summaryDetail ?? SummaryDetailPreference.current()
         Task {
             defer { flow.isRegenerating = false }
@@ -326,7 +333,7 @@ extension MeetingDetailCoordinator {
                 regenerate(
                     language: summaryLanguage(
                         summary?.draft.language,
-                        spokenLanguage: detail.meeting.language),
+                        spokenLanguage: draft.language ?? detail.meeting.language),
                     detail: detail,
                     summary: summary,
                     segments: draft.segments,
@@ -356,6 +363,16 @@ extension MeetingDetailCoordinator {
         }
     }
 
+    func toggleSpotlightExclusion(_ meeting: Meeting) {
+        Task {
+            do {
+                try await sceneActions.setExcludeFromSpotlight(!meeting.excludeFromSystemIndex)
+            } catch {
+                flow.alert = .failure(L10n.text("Could not change whether Spotlight sees this meeting. Try again."))
+            }
+        }
+    }
+
     private enum ExportFormat {
         case markdown
         case pdf
@@ -367,14 +384,29 @@ extension MeetingDetailCoordinator {
         _ detail: MeetingReviewReadModel,
         includeAudio: Bool
     ) async {
-        guard let data = try? await sceneActions.exportBundle(includeAudio) else {
+        let outcome: ExportMeetingBundleArchiveOutcome
+        do {
+            outcome = try await sceneActions.exportBundle(includeAudio)
+        } catch MeetingBundle.BundleError.audioTooLarge {
+            flow.alert = .failure(L10n.text(
+                "The audio is too large for one meeting file. Compress it, then export again."))
+            return
+        } catch let error as CocoaError {
+            // A full disk, for example: macOS already explains it in the user's language.
+            flow.alert = .failure(error.localizedDescription)
+            return
+        } catch {
             flow.alert = .failure(L10n.text("Could not encode the meeting file."))
             return
         }
-        flow.export = MeetingDetailExportRoute(
-            document: ExportDocument(data: data),
-            contentType: .meetingBundle,
-            defaultFilename: "\(detail.meeting.title).portavoz")
+        flow.presentExport(
+            MeetingDetailExportRoute(
+                document: ExportDocument(stagedFile: StagedExportFile(url: outcome.fileURL)),
+                contentType: .meetingBundle,
+                defaultFilename: "\(detail.meeting.title).portavoz"),
+            warning: outcome.omittedAudio
+                ? L10n.text("Some audio channels could not be read and were omitted from the exported file.")
+                : nil)
     }
 
     private func export(as format: ExportFormat) {
@@ -472,5 +504,25 @@ extension MeetingDetailCoordinator {
             flow.notesNotice = L10n.text(
                 "Enhancing didn't work this time. Try again in a moment.")
         }
+    }
+}
+
+/// The recipe a regeneration runs with. A recipe the user picks asks for Pro and may
+/// show the paywall; a regeneration they did not ask for (after Refine, a new level or
+/// language) keeps a custom recipe only when Pro admits it quietly, else uses `.general`.
+enum RegenerationRecipe {
+    static func resolve(
+        chosen: Recipe?,
+        current: Recipe?,
+        checkAccess: (ProFeature) -> Bool,
+        admitsQuietly: (ProFeature) -> Bool
+    ) -> Recipe? {
+        if let chosen {
+            guard chosen.id == Recipe.general.id || checkAccess(.automaticRecipes) else { return nil }
+            return chosen
+        }
+        guard let current else { return .general }
+        guard Recipe.isCustom(current.id) else { return current }
+        return admitsQuietly(.automaticRecipes) ? current : .general
     }
 }

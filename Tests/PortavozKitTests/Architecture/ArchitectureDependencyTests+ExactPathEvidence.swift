@@ -297,7 +297,7 @@ extension ArchitectureDependencyTests {
         let contract = try Self.contents(
             of: "docs/evidence/exact-path-mutation-matrix.json")
         let validator = try Self.contents(
-            of: "scripts/exact_path_mutation_matrix.py")
+            of: "scripts/exact_path_mutation_matrix.mjs")
         let runner = try Self.contents(
             of: "scripts/run-exact-path-mutation-host-matrix.sh")
         let makefile = try Self.contents(of: "Makefile")
@@ -325,10 +325,10 @@ extension ArchitectureDependencyTests {
         for required in [
             "review-required",
             "agreement-failed",
-            "observation_wall",
-            "foundation.nearest_rank",
-            "validate_host_receipt",
-            "return 0 if receipt[\"outcome\"] == \"review-required\" else 1"
+            "observationWall",
+            "foundation.nearestRank",
+            "validateHostReceipt",
+            "return receipt.outcome === 'review-required' ? 0 : 1"
         ] {
             XCTAssertTrue(validator.contains(required), "missing \(required)")
         }
@@ -351,7 +351,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(makefile.contains("test-exact-path-mutation-host:") &&
                       makefile.contains("exact-path-mutation-host:"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_exact_path_mutation_matrix"))
+            "scripts/exact_path_mutation_matrix.test.mjs"))
         XCTAssertTrue(hygiene.contains(
             "bash -n scripts/run-exact-path-mutation-host-matrix.sh"))
     }
@@ -364,7 +364,7 @@ extension ArchitectureDependencyTests {
         let contract = try Self.contents(
             of: "docs/evidence/exact-path-mutation-cross-host-matrix.json")
         let validator = try Self.contents(
-            of: "scripts/exact_path_mutation_cross_host.py")
+            of: "scripts/exact_path_mutation_cross_host.mjs")
         let makefile = try Self.contents(of: "Makefile")
         let hygiene = try Self.contents(
             of: "scripts/check-repository-hygiene.sh")
@@ -390,12 +390,12 @@ extension ArchitectureDependencyTests {
         for required in [
             "exact-path-mutation-cross-host-review",
             "review-required",
-            "validate_scorecard_against_receipts",
-            "host_matrix.validate_host_receipt",
-            "copy.deepcopy",
+            "validateScorecardAgainstReceipts",
+            "hostMatrix.validateHostReceipt",
+            "structuredClone",
             "sameSourceCommit",
             "sameToolchain",
-            "return 0 if scorecard[\"outcome\"] == \"review-required\" else 1",
+            "return scorecard.outcome === 'review-required' ? 0 : 1",
         ] {
             XCTAssertTrue(validator.contains(required), "missing \(required)")
         }
@@ -408,7 +408,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(makefile.contains("test-exact-path-mutation-cross-host:"))
         XCTAssertTrue(makefile.contains("exact-path-mutation-cross-host:"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_exact_path_mutation_cross_host"))
+            "scripts/exact_path_mutation_cross_host.test.mjs"))
     }
 
     func testMutationBaselineNeedsExplicitReviewWithoutDecisionAuthority() throws {
@@ -419,7 +419,7 @@ extension ArchitectureDependencyTests {
         let contract = try Self.contents(
             of: "docs/evidence/exact-path-mutation-baseline-admission.json")
         let publisher = try Self.contents(
-            of: "scripts/exact_path_mutation_baseline.py")
+            of: "scripts/exact_path_mutation_baseline.mjs")
         let makefile = try Self.contents(of: "Makefile")
         let hygiene = try Self.contents(of: "scripts/check-repository-hygiene.sh")
             + Self.contents(of: "scripts/check-legacy-tooling.sh")
@@ -440,15 +440,15 @@ extension ArchitectureDependencyTests {
             XCTAssertTrue(contract.contains(required), "missing \(required)")
         }
         for required in [
-            "validate_baseline", "require_source_checkout",
-            "validate_output_destination", "write_owner_only", "withdraw_output"
+            "validateBaseline", "requireSourceCheckout",
+            "validateOutputDestination", "writeOwnerOnly", "withdrawOutput"
         ] {
             XCTAssertTrue(publisher.contains(required), "missing \(required)")
         }
         XCTAssertTrue(makefile.contains("test-exact-path-mutation-baseline:"))
         XCTAssertTrue(makefile.contains("exact-path-mutation-baseline:"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_exact_path_mutation_baseline"))
+            "scripts/exact_path_mutation_baseline.test.mjs"))
         XCTAssertTrue(try Self.sourceMatches(
             under: "Sources",
             pattern: "exact-path-mutation-cross-host-research-baseline"
@@ -461,7 +461,7 @@ extension ArchitectureDependencyTests {
         let specification = try Self.contents(of: "docs/specs/04-intelligence.md")
         let contract = try Self.contents(
             of: "docs/evidence/exact-path-shadow-matrix.json")
-        let evaluator = try Self.contents(of: "scripts/exact_path_matrix.py")
+        let evaluator = try Self.contents(of: "scripts/exact_path_matrix.mjs")
         let runner = try Self.contents(
             of: "scripts/run-exact-path-shadow-matrix.sh")
 
@@ -478,15 +478,15 @@ extension ArchitectureDependencyTests {
             XCTAssertTrue(contract.contains(required), "missing \(required)")
         }
         for required in [
-            "reject_duplicate_keys",
-            "exact_object",
+            "DuplicateJsonKeyError",
+            "exactObject",
             "observations came from different hosts",
-            "scale {corpus_size} has excess or duplicate observations",
+            "scale ${corpusSize} has excess or duplicate observations",
             "agreement-failed",
             "exact-path-shadow-host-receipt",
             "maximumWithinObservationTimingP95ToP50Ratio",
-            "validate_host_receipt",
-            "return 0 if receipt[\"outcome\"] == \"pass\" else 1",
+            "validateHostReceipt",
+            "return receipt.outcome === 'pass' ? 0 : 1",
         ] {
             XCTAssertTrue(evaluator.contains(required), "missing \(required)")
         }
@@ -517,7 +517,7 @@ extension ArchitectureDependencyTests {
         let specification = try Self.contents(of: "docs/specs/04-intelligence.md")
         let contract = try Self.contents(
             of: "docs/evidence/exact-path-cross-host-matrix.json")
-        let evaluator = try Self.contents(of: "scripts/exact_path_cross_host.py")
+        let evaluator = try Self.contents(of: "scripts/exact_path_cross_host.mjs")
 
         XCTAssertTrue(decisions.contains("## D216"))
         XCTAssertTrue(architecture.contains("exact-path-shadow-cross-host-scorecard"))
@@ -534,7 +534,7 @@ extension ArchitectureDependencyTests {
             XCTAssertTrue(contract.contains(required), "missing \(required)")
         }
         for required in [
-            "host_matrix.validate_host_receipt",
+            "hostMatrix.validateHostReceipt",
             "host receipt stream repeats profile",
             "missingOperatingSystemMajors",
             "sameSourceCommit",
@@ -542,7 +542,7 @@ extension ArchitectureDependencyTests {
             "candidateToControlQueryP50Ratio",
             "not-comparable",
             "exact-path-shadow-cross-host-scorecard",
-            "return 0 if scorecard[\"outcome\"] == \"pass\" else 1",
+            "return scorecard.outcome === 'pass' ? 0 : 1",
         ] {
             XCTAssertTrue(evaluator.contains(required), "missing \(required)")
         }
@@ -562,9 +562,9 @@ extension ArchitectureDependencyTests {
         let specification = try Self.contents(of: "docs/specs/04-intelligence.md")
         let contract = try Self.contents(
             of: "docs/evidence/exact-path-baseline-admission.json")
-        let admission = try Self.contents(of: "scripts/exact_path_baseline.py")
+        let admission = try Self.contents(of: "scripts/exact_path_baseline.mjs")
         let publication = try Self.contents(
-            of: "scripts/private_research_baseline.py")
+            of: "scripts/private_research_baseline.mjs")
 
         XCTAssertTrue(decisions.contains("## D217"))
         XCTAssertTrue(architecture.contains(
@@ -580,11 +580,11 @@ extension ArchitectureDependencyTests {
             XCTAssertTrue(contract.contains(required), "missing \(required)")
         }
         for required in [
-            "cross_host.validate_scorecard_against_receipts",
-            "canonical_scorecard_file_bytes",
+            "crossHost.validateScorecardAgainstReceipts",
+            "canonicalScorecardFileBytes",
             "--accept-scorecard-sha256",
             "--accept-source-commit",
-            "withdraw_output(output)",
+            "withdrawOutput(output)",
             "research-comparison-only",
             "not-evaluated",
         ] {
@@ -593,8 +593,8 @@ extension ArchitectureDependencyTests {
         for required in [
             "source worktree must be clean for baseline retention",
             "repository-local baseline output must be ignored",
-            "os.fchmod(descriptor, 0o600)",
-            "os.link(temporary, path)",
+            "fchmodSync(fd, 0o600)",
+            "linkSync(temporary, filePath)",
         ] {
             XCTAssertTrue(publication.contains(required), "missing \(required)")
         }
@@ -1089,7 +1089,7 @@ extension ArchitectureDependencyTests {
         let runner = try Self.contents(
             of: "scripts/run-long-capture-baseline.sh")
         let validator = try Self.contents(
-            of: "scripts/long_capture_evidence.py")
+            of: "scripts/long_capture_evidence.mjs")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
         XCTAssertTrue(writer.contains(
@@ -1137,7 +1137,7 @@ extension ArchitectureDependencyTests {
         XCTAssertEqual(
             gallery.components(separatedBy:
                 "VoiceIdentityStorageTransaction.withExclusiveAccess").count - 1,
-            4)
+            5)
         XCTAssertEqual(
             voiceprint.components(separatedBy:
                 "VoiceIdentityStorageTransaction.withExclusiveAccess").count - 1,
@@ -1223,7 +1223,7 @@ extension ArchitectureDependencyTests {
         let semanticControlRunner = try Self.contents(
             of: "scripts/run-semantic-control-baseline.sh")
         let semanticManifest = try Self.contents(
-            of: "scripts/semantic_scale_manifest.py")
+            of: "scripts/semantic_scale_manifest.mjs")
         let semanticControl = try Self.contents(
             of: "docs/evidence/semantic-scale-current-control-20260813.json")
         let semanticThreeVariant = try Self.contents(
@@ -1233,7 +1233,7 @@ extension ArchitectureDependencyTests {
         let spotlightRunner = try Self.contents(
             of: "scripts/run-spotlight-scale-baseline.sh")
         let detailRunner = try Self.contents(of: "scripts/run-detail-ui-baseline.sh")
-        let detailParser = try Self.contents(of: "scripts/meeting_detail_performance.py")
+        let detailParser = try Self.contents(of: "scripts/meeting_detail_performance.mjs")
         let detailTrace = try Self.contents(
             of: "Sources/portavoz-app/MeetingDetailPerformanceTrace.swift")
         let detailUITests = try Self.contents(
@@ -1298,19 +1298,19 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(semanticRunner.contains(
             "unable to allocate semantic scale workspace"))
         XCTAssertFalse(semanticRunner.contains("/private/tmp"))
-        XCTAssertTrue(semanticManifest.contains(#"MANIFEST_KIND = "semantic-scale-run-manifest""#))
+        XCTAssertTrue(semanticManifest.contains("MANIFEST_KIND = 'semantic-scale-run-manifest'"))
         XCTAssertTrue(semanticManifest.contains("identitySHA256"))
         XCTAssertTrue(semanticManifest.contains("retentionEligible"))
         XCTAssertTrue(semanticManifest.contains("legacy-schema-lacks-comparability-identity"))
         XCTAssertTrue(semanticManifest.contains("usedByMeasuredVectors"))
         XCTAssertTrue(semanticManifest.contains(
-            #"CONTROL_BASELINE_KIND = "semantic-scale-control-baseline""#))
+            "CONTROL_BASELINE_KIND = 'semantic-scale-control-baseline'"))
         XCTAssertTrue(semanticManifest.contains(
-            #"CROSS_HOST_MATRIX_KIND = "semantic-scale-cross-host-matrix""#))
+            "CROSS_HOST_MATRIX_KIND = 'semantic-scale-cross-host-matrix'"))
         XCTAssertTrue(semanticManifest.contains(
-            #""evaluatedStage": "measuredQueries""#))
+            "evaluatedStage: 'measuredQueries'"))
         XCTAssertTrue(semanticManifest.contains(
-            #""diagnosticStages": ["storeOpen", "corpusSeed", "warmupQueries"]"#))
+            "diagnosticStages: ['storeOpen', 'corpusSeed', 'warmupQueries']"))
         XCTAssertTrue(semanticRunner.contains(
             #"PORTAVOZ_SEMANTIC_SCALE_VARIANTS"#))
         XCTAssertTrue(semanticControlRunner.contains(
@@ -1320,7 +1320,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(semanticControlRunner.contains(
             #"PORTAVOZ_SEMANTIC_SCALE_VARIANTS=3"#))
         XCTAssertTrue(semanticControlRunner.contains(
-            #"module.validate_control_baseline"#))
+            #"module.validateControlBaseline"#))
         XCTAssertTrue(semanticControlRunner.contains(
             #"PORTAVOZ_SEMANTIC_SOURCE_ROOT="$ROOT""#))
         XCTAssertTrue(semanticControlRunner.contains(
@@ -1482,7 +1482,7 @@ extension ArchitectureDependencyTests {
             "meeting-detail-interaction-baseline")
         XCTAssertEqual(
             (interactionContract["interactionSignals"] as? [[String: Any]])?.count,
-            614)
+            633)
         XCTAssertEqual(
             (interactionContract["featureOwnership"] as? [[String: Any]])?.count,
             20)

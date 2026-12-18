@@ -38,3 +38,18 @@ test('CLI prints JSON from log files and rejects empty args', () => {
     rmSync(dir, {recursive: true, force: true});
   }
 });
+
+test('CLI fails without output when the logs hold no test cases', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hosted-sec-'));
+  try {
+    const file = join(dir, 'wrong-job.log');
+    writeFileSync(file, 'Resolving package graph\nBuild succeeded\n');
+    let out = '';
+    let err = '';
+    assert.equal(main([file], {stdout: {write(c) { out += c; }}, stderr: {write(c) { err += c; }}}), 65);
+    assert.equal(out, '');
+    assert.match(err, /no XCTest case timings/);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});

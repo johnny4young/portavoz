@@ -19,6 +19,25 @@ private struct SummaryDetailSetting: View {
 // The Intelligence pane's transcript/output language policies and the
 // custom-structure manager — split out to keep SettingsView.swift small.
 extension SettingsView {
+    var companionSection: some View {
+        CompanionSettingsSection(
+            capability: services.foundationModelsCapability,
+            detectorAvailable: services.companionAvailable,
+            providerAnswersAvailable: byokAnswersReady,
+            companionEnabled: companionEnabledBinding,
+            companionUserName: $companionUserName)
+    }
+
+    private var companionEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { services.recording.companionEnabled },
+            set: { enabled in
+                // Ask here first so a refusal opens the paywall over Settings, not the main window.
+                if enabled, !services.proEntitlement.checkChoice(of: .liveApuntador, host: .settings) { return }
+                services.recording.companionEnabled = enabled
+            })
+    }
+
     var semanticSearchSection: some View {
         let model = services.semanticSearchPreparation
         return Section("Semantic search") {
@@ -144,6 +163,8 @@ extension SettingsView {
                 }
             }
             Button("Add structure") {
+                // Opening the sheet only checks; a meeting that uses the structure spends its slot.
+                guard services.proEntitlement.checkChoice(of: .automaticRecipes, host: .settings) else { return }
                 editingStructure = nil
                 showingStructureSheet = true
             }

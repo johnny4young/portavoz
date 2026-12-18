@@ -266,13 +266,32 @@ extension AppServices {
             store: store)
     }
 
+    /// Wires the one Pro check into the recording and keeps the license checked while the app runs.
+    func startProEntitlement() {
+        recording.proAccess = proEntitlement
+        markdownVaultAutoSync.proAccess = proEntitlement
+        mcpLiveWindowModel.proAccess = proEntitlement
+        meetingSync.proAccess = proEntitlement
+        // Features left on are checked once the license is read and whenever Pro ends.
+        proEntitlement.onPlanChanged = { [weak self] in await self?.enforceProFeatures() }
+        Task { [proEntitlement] in await proEntitlement.keepValidated() }
+    }
+
+    func enforceProFeatures() async {
+        markdownVaultAutoSync.enforcePro()
+        await mcpLiveWindowModel.enforcePro()
+        await meetingSync.enforcePro()
+    }
+
     func makeAskModel() -> AskModel {
-        AskModel(
+        let model = AskModel(
             client: askClient,
             memoryClient: askClient,
             webSourcePolicy: usesTemporaryMeetingStore
                 ? .loopbackFixture
                 : .publicHTTPS)
+        model.proAccess = proEntitlement
+        return model
     }
 
     static func makeSemanticSearchComposition(

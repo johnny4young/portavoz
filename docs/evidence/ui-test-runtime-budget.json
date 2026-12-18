@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 170
+    "expectedCaseCount": 180
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -115,6 +115,7 @@
     "OnboardingUITests/testAdvancesFromFirstListenToLocalVoiceEnrollment()": 20.0,
     "OnboardingUITests/testEachStepFitsTheSheetWithoutAnEmptyBand()": 35.0,
     "OnboardingUITests/testFirstListenSitsOnPaperInBothAppearances()": 20.0,
+    "RecordingAssistUITests/testApuntadorLeftOnIsTurnedOffOnceWhenTheTasteIsUsed()": 25.0,
     "RecordingAssistUITests/testCompanionActionsKeepIdentityAndSeenStateAfterReentry()": 25.0,
     "RecordingAssistUITests/testLatestManualAssistRequestOwnsTheFocusSlot()": 25.0,
     "RecordingAssistUITests/testLiveAssistKeepsOnePanelOpenAndABoundedCardList()": 25.0,
@@ -136,6 +137,12 @@
     "ModelsOnThisMacUITests/testTheDataPaneListsAModelAnotherAppAlsoUses()": 30.0,
     "SettingsUITests/testIntelligencePaneCreatesACustomStructure()": 20.0,
     "SettingsUITests/testIntelligencePaneExplicitlyPreparesSemanticSearch()": 20.0,
+    "SettingsUITests/testOverdueLicenseOffersVerificationInsteadOfASecondActivation()": 25.0,
+    "SettingsUITests/testABuildWithoutLicensePinsHasEveryProFeature()": 25.0,
+    "SettingsUITests/testAnEarlyUserIsToldOnceThatProIsFreeUntilTheCutoff()": 25.0,
+    "SettingsUITests/testAnEarlyUserIsToldOnceThatTheGrantEndedAndIsOfferedPro()": 25.0,
+    "SettingsUITests/testAVersionReleasedAfterTheUpdatesEndedOffersRenewal()": 25.0,
+    "SettingsUITests/testProPaneComparesPlansAndExplainsAFailedActivation()": 25.0,
     "SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch()": 20.0,
     "SettingsUITests/testLocalDataLedgerShowsExactCountsAndHonestNetworkPolicy()": 20.0,
     "SettingsUITests/testSyncPaneKeepsOptInAndExistingLibrarySeparate()": 20.0,
@@ -162,6 +169,7 @@
     "UITestStorageUITests/testSharedScratchProtectsOwnershipAndRoundTripsAppFixtures()": 15.0,
     "OnboardingUITests/testModelFailureCanContinueBackAndRetryWithoutDownloading()": 35.0,
     "CommandLineToolUITests/testIntegrationsInstallsAndRemovesTheCommandLineToolLink()": 30.0,
+    "CommandLineToolUITests/testLiveRecordingMCPWindowOptInDefaultsOffAndPersists()": 35.0,
     "CommandLineToolUITests/testABuildWithoutTheToolSaysSo()": 25.0,
     "MeetingDetailUITests/testFamilyControlsShapeCastSuggestionsTabsAndCommitmentCards()": 20.0,
     "MeetingDetailUITests/testMeetingPageReadsLikeADocument()": 20.0,
@@ -184,6 +192,7 @@
     "MeetingDetailUITests/testVoiceStripsRunUpToTheirRowControls()": 20.0,
     "MeetingSpeakerNamingUITests/testClickingAVoiceNamesItFromKnownNamesAndCatchesATypo()": 25.0,
     "MeetingSpeakerNamingUITests/testVoiceStripPlaysTheTurnYouClick()": 20.0,
+    "RecordingStageUITests/testCopyTimelineSoFarCopiesMarkersAndTurnsWithoutInterruptingCapture()": 25.0,
     "RecordingStageUITests/testLiveVoicesLeadWithTheCurrentSpeakerAndFoldTheRest()": 20.0,
     "RecordingStageUITests/testTheFloatingPanelNamesWhoIsSpeakingBesideItsStrip()": 25.0,
     "RecordingStageUITests/testTheStageKeepsStopAndTheTitleApartAtTheMinimumWidth()": 20.0,
@@ -192,6 +201,7 @@
     "CommitmentRadarUITests/testSuggestionSaysWhoSaidItAndConfirmsWithoutLeavingRadar()": 25.0,
     "CommitmentRadarUITests/testNarrowDarkSuggestionKeepsEveryDecisionWhole()": 20.0,
     "CommitmentRadarUITests/testDueBoardPutsWorkUnderItsDayAndAChipOpensIt()": 20.0,
+    "CommitmentRadarUITests/testClosedLoopIssueStatusSyncAndBriefFollowUps()": 25.0,
     "WindowNavigationUITests/testBackAndForwardWalkEverySection()": 20.0,
     "WindowNavigationUITests/testArrowKeysMoveTheSegmentedSelection()": 20.0
   }

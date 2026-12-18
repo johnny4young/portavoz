@@ -65,6 +65,7 @@ struct CountdownSchedule: TimelineSchedule {
 /// The next meeting as the page hero: when it starts, a large countdown,
 /// who is invited, how it runs, and the two things to do about it.
 struct HomeNextMeetingHero: View {
+    @Environment(\.locale) private var locale
     let event: UpcomingEvent
     /// Invitees with you last, in the day's hues when known.
     let cast: VoiceCast
@@ -88,7 +89,7 @@ struct HomeNextMeetingHero: View {
                     lead: L10n.text("Next meeting"),
                     detail: L10n.format(
                         "Tomorrow · %@",
-                        event.startDate.formatted(.dateTime.hour().minute())))
+                        Self.startTime(event.startDate, locale: locale)))
             }
             Text(event.title)
                 .pvDisplay(.title)
@@ -174,6 +175,15 @@ struct HomeNextMeetingHero: View {
         }
     }
 
+    /// Start time in the app's chosen language, not the system's.
+    nonisolated static func startTime(
+        _ date: Date, locale: Locale, timeZone: TimeZone = .autoupdatingCurrent
+    ) -> String {
+        var style = Date.FormatStyle.dateTime.hour().minute().locale(locale)
+        style.timeZone = timeZone
+        return date.formatted(style)
+    }
+
     /// Platform · duration · recurrence, keeping only what the calendar gave.
     nonisolated static func facts(_ event: UpcomingEvent) -> String? {
         let parts = [
@@ -226,6 +236,7 @@ struct HomeHeroKicker: View {
 /// Only this view re-renders every second. Digits sit in equal cells, so the
 /// numeral keeps its width while it counts and nothing around it moves.
 struct HomeCountdown: View {
+    @Environment(\.locale) private var locale
     let start: Date
     var compact = false
 
@@ -233,7 +244,6 @@ struct HomeCountdown: View {
     private var trailStyle: PVDisplayStyle { compact ? .countdownTrailCompact : .countdownTrail }
 
     var body: some View {
-        let locale = AppLanguage.current.locale
         // The numeral's side bearing and line gap, trimmed in proportion to its size.
         let trim = leadStyle.size / PVDisplayStyle.countdown.size
         TimelineView(CountdownSchedule(start: start)) { context in
@@ -252,7 +262,7 @@ struct HomeCountdown: View {
     }
 
     private var startTime: String {
-        start.formatted(.dateTime.hour().minute())
+        HomeNextMeetingHero.startTime(start, locale: locale)
     }
 
     private func kicker(_ countdown: NextMeetingCountdown) -> some View {

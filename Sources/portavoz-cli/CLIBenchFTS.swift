@@ -10,7 +10,7 @@ import StorageKit
 /// query latency percentiles over a mixed query set. Target (PRODUCT.md):
 /// search across 1,000 meetings in < 50 ms.
 enum BenchFTSCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
         var meetings = 1_000
         var segmentsPerMeeting = 80
 
@@ -31,23 +31,20 @@ enum BenchFTSCommand {
                         option: "--segments-per-meeting",
                         range: CLIOptionBounds.segmentsPerMeeting)
                 default:
-                    print("Unknown option: \(arguments[index])")
-                    return
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
                 index += 1
             }
         } catch {
-            print("error: \(error.localizedDescription)")
-            return
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         }
         guard let totalSegments = CLIOptionBounds.ftsSegmentCount(
             meetings: meetings,
             segmentsPerMeeting: segmentsPerMeeting)
         else {
-            print(
+            return CLIDiagnostics.usage(
                 "error: benchmark corpus must not exceed "
                     + "\(CLIOptionBounds.maximumFTSSegments) segments")
-            return
         }
 
         let directory = FileManager.default.temporaryDirectory
@@ -71,8 +68,9 @@ enum BenchFTSCommand {
             print(String(format: "Database on disk: %.1f MB", Double(sizeBytes) / 1_048_576))
 
             try await measure(store: store, meetings: meetings)
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error)")
+            return CLIDiagnostics.failure("error: \(error)")
         }
     }
 

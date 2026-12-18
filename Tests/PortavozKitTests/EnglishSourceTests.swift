@@ -77,12 +77,14 @@ final class EnglishSourceTests: XCTestCase {
 
     private static func filesToScan() throws -> [String] {
         var files = ["README.md", "CLAUDE.md", "Makefile", "Package.swift", "project.yml", ".swiftlint.yml"]
-        let scannedSuffixes = [".swift", ".sh", ".py", ".yml", ".yaml", ".md", ".rb", ".entitlements"]
+        let scannedSuffixes = [".swift", ".sh", ".py", ".mjs", ".yml", ".yaml", ".md", ".rb", ".entitlements"]
         for root in ["scripts", "Sources", ".github", "packaging"] {
             let rootURL = repoRoot.appendingPathComponent(root)
             guard let enumerator = FileManager.default.enumerator(atPath: rootURL.path) else { continue }
             for case let item as String in enumerator {
                 guard scannedSuffixes.contains(where: item.hasSuffix) else { continue }
+                // Node suites hold fixtures, like the unscanned Tests/ tree.
+                guard !item.hasSuffix(".test.mjs") else { continue }
                 let relative = root + "/" + item
                 guard !relative.contains("Resources/Localization/") else { continue }
                 files.append(relative)
@@ -148,27 +150,31 @@ final class EnglishSourceTests: XCTestCase {
         _ relative: String,
         line: String
     ) -> Bool {
-        if relative == "scripts/ask_quality.py" {
+        if relative == "scripts/ask_quality.mjs" {
             // The canonical public Ask benchmark generator carries literal
             // Spanish fixture data. Comments and explanatory prose stay English.
-            return line.contains("f\"") || line.contains(".replace(\"")
-                || line.contains("owners = [")
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return line.contains(": `") || line.contains(".replaceAll(")
+                || line.contains("const owners = [")
+                || trimmed.hasPrefix("return `")
         }
-        if relative == "scripts/retrieval_chunk_resource_fixture.py" {
+        if relative == "scripts/retrieval_chunk_resource_fixture.mjs" {
             // The canonical resource fixture generator carries literal
             // Spanish fixture data. Comments and explanatory prose stay English.
-            return line.trimmingCharacters(in: .whitespaces).hasPrefix("f\"")
+            return line.trimmingCharacters(in: .whitespaces).hasPrefix("`")
         }
-        if relative == "scripts/meeting_memory_graph_quality.py" {
+        if relative == "scripts/meeting_memory_graph_quality.mjs" {
             // The canonical Meeting Memory Graph generator carries literal
             // Spanish question/evidence fixture data. Explanatory prose stays English.
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            return line.contains("\"questionSpanish\":")
-                || trimmed.hasPrefix("f\"")
+            return line.contains("questionSpanish:")
+                || line.contains(": `")
+                || trimmed.hasPrefix("`")
+                || trimmed.hasPrefix("'")
                 || trimmed.hasPrefix("\"")
-                || trimmed.hasPrefix("return f\"")
+                || trimmed.hasPrefix("return `")
         }
-        if relative == "scripts/generate-live-question-training.py" {
+        if relative == "scripts/generate-live-question-training.mjs" {
             // The checked-in classifier corpus generator carries only quoted
             // bilingual training examples; comments and policy stay English.
             return line.trimmingCharacters(in: .whitespaces).hasPrefix("\"")

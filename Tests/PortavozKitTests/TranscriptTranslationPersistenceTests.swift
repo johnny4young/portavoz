@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import PortavozCore
 import XCTest
 
@@ -83,6 +84,55 @@ final class TranscriptTranslationPersistenceTests: XCTestCase {
         XCTAssertEqual(stored.first?.lines[segment.id], "Welcome, everyone")
         let state = try await lifecycle(meeting.id, in: store)
         XCTAssertEqual(state, .ready)
+    }
+
+    /// The region holds the whole meeting table only for liveness, so job
+    /// transitions and edits on other meetings must not re-deliver the value.
+    func testTheObservationSkipsUnchangedValuesFromOtherMeetingWrites() async throws {
+        let (store, meeting, segment) = try await seeded()
+        _ = try await store.requestTranscriptTranslation(for: meeting.id, fingerprint: fingerprint(meeting), at: now)
+        let job = try await claim(store)
+        _ = try await store.completeTranscriptTranslationJob(
+            job.id, owner: "worker", artifact: artifact(meeting, segment: segment), at: now)
+        let other = Meeting(title: "Other", startedAt: now)
+        try await store.save(other)
+
+        let delivered = try await Self.translationCounts(of: meeting.id, in: store) {
+            var renamed = other
+            renamed.title = "Other, renamed"
+            try await store.save(renamed)
+            try await store.delete(meeting.id)
+        }
+        XCTAssertEqual(delivered, [1, 0])
+    }
+
+    /// Every delivered value, in order and none coalesced, until the
+    /// translations read empty.
+    @MainActor
+    private static func translationCounts(
+        of meetingID: MeetingID,
+        in store: MeetingStore,
+        while writes: () async throws -> Void
+    ) async throws -> [Int] {
+        var delivered: [Int] = []
+        var emptied: CheckedContinuation<Void, Never>?
+        var isEmpty = false
+        let cancellable = MeetingStore.transcriptTranslationsObservation(meetingID).start(
+            in: store.database,
+            onError: { XCTFail("\($0)") },
+            onChange: { value in
+                delivered.append(value.count)
+                guard value.isEmpty else { return }
+                isEmpty = true
+                emptied?.resume()
+                emptied = nil
+            })
+        defer { cancellable.cancel() }
+        try await writes()
+        if !isEmpty {
+            await withCheckedContinuation { emptied = $0 }
+        }
+        return delivered
     }
 
     func testTheLibrarySnapshotCarriesTranslationsForExport() async throws {

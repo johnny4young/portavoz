@@ -32,6 +32,12 @@ grep -qi '<title>portavoz' site/index.html || fail "site/index.html must set a P
 grep -qi 'brew install --cask johnny4young/tap/portavoz' site/index.html \
 	|| fail "site/index.html must carry the fully qualified install command"
 grep -q 'CHANGELOG.md' site/index.html || fail "site/index.html must link release notes/changelog"
+grep -q 'id="pricing"' site/index.html || fail "site/index.html must contain the pricing section"
+grep -q 'href="__POLAR_CHECKOUT_PRO__"' site/index.html \
+	|| fail "site/index.html must link the Pro CTA to the __POLAR_CHECKOUT_PRO__ placeholder"
+if grep -qE '@polar-sh/checkout|embed\.global\.js|data-polar-checkout' site/index.html; then
+	fail "site/index.html must link directly to Polar checkout (no embedded @polar-sh/checkout script)"
+fi
 
 # The site wears the design system's Night values; its :root must not drift.
 ds_dark="$(sed -n '/^\[data-theme="dark"\]/,/^}/p' docs/design/ds/tokens/colors.css)"

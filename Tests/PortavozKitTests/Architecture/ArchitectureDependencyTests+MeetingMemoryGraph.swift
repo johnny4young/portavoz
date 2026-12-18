@@ -36,7 +36,7 @@ extension ArchitectureDependencyTests {
 
     func testMeetingMemoryGraphStartsWithQueriesEvidenceAndAbstention() throws {
         let harness = try Self.contents(
-            of: "scripts/meeting_memory_graph_quality.py")
+            of: "scripts/meeting_memory_graph_quality.mjs")
         let fixture = try Self.jsonObject(
             at: "Fixtures/MeetingMemoryGraph/public-synthetic-v1.json")
         let cases = try XCTUnwrap(fixture["cases"] as? [[String: Any]])
@@ -59,7 +59,7 @@ extension ArchitectureDependencyTests {
         }
         XCTAssertTrue(makefile.contains("test-meeting-memory-graph-quality:"))
         XCTAssertTrue(hygiene.contains(
-            "Tests.Tooling.test_meeting_memory_graph_quality"))
+            "scripts/meeting_memory_graph_quality.test.mjs"))
         XCTAssertFalse(package.localizedCaseInsensitiveContains("graph database"))
         XCTAssertFalse(package.localizedCaseInsensitiveContains("neo4j"))
 
@@ -1024,7 +1024,7 @@ extension ArchitectureDependencyTests {
         let script = try Self.contents(
             of: "scripts/run-meeting-memory-graph-query-receipt.sh")
         let assembler = try Self.contents(
-            of: "scripts/meeting_memory_graph_query_receipt.py")
+            of: "scripts/meeting_memory_graph_query_receipt.mjs")
         let architecture = try Self.contents(of: "docs/ARCHITECTURE.md")
         let intelligence = try Self.contents(
             of: "docs/specs/04-intelligence.md")
@@ -1068,8 +1068,8 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(script.contains("(( RUNS >= 3 && RUNS <= 100 ))"))
         XCTAssertTrue(assembler.contains(
             "meeting-memory-graph-query-product-timing"))
-        XCTAssertTrue(assembler.contains("reject_duplicate_keys"))
-        XCTAssertTrue(assembler.contains("os.link(temporary, output)"))
+        XCTAssertTrue(assembler.contains("parseStrictJson"))
+        XCTAssertTrue(assembler.contains("linkSync(temporary, target)"))
 
         XCTAssertTrue(architecture.contains(
             "Content-free graph query product timing receipts"))

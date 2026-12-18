@@ -14,16 +14,23 @@ struct CLIComposition {
     private let store: MeetingStore
     let library: QueryMeetingLibrary
     let ask: AskMeetings
+    let activeMeetingWindow: ReadActiveMeetingSnapshot
 
     static func open(
         dbPath: String?,
-        platform: CLIPlatformDependencies
+        platform: CLIPlatformDependencies,
+        readOnly: Bool = false
     ) throws -> Self {
         let store: MeetingStore
-        if let dbPath {
-            store = try MeetingStore(databaseURL: URL(fileURLWithPath: dbPath))
+        if dbPath == ":memory:" {
+            store = try MeetingStore.inMemory()
         } else {
-            store = try MeetingStore(databaseURL: MeetingStore.defaultDatabaseURL)
+            let mode: MeetingStore.OpenMode = readOnly ? .readOnly : .readWrite()
+            let databaseURL = dbPath.map { URL(fileURLWithPath: $0) } ?? MeetingStore.defaultDatabaseURL
+            store = try MeetingStore(databaseURL: databaseURL, mode: mode)
+            if !readOnly, MeetingStore.isDefaultDatabase(databaseURL) {
+                store.enableExternalChangePosting()
+            }
         }
         let semanticRuntime = CLISemanticEmbeddingRuntime()
         return Self(
@@ -32,7 +39,8 @@ struct CLIComposition {
             library: .local(store: store),
             ask: .local(
                 store: store,
-                semanticRuntime: semanticRuntime))
+                semanticRuntime: semanticRuntime),
+            activeMeetingWindow: .local(store: store))
     }
 }
 
@@ -186,6 +194,10 @@ enum CLISummaryProviderConfiguration: Sendable {
     /// Same rule as Settings: remote endpoints require HTTPS.
     static func byokEndpoint(from raw: String) -> URL? {
         BYOKSettings.endpointURL(from: raw)
+    }
+
+    static func savedBYOKModel() -> String? {
+        BYOKSettings.savedModelAcrossAppDomains()
     }
 }
 

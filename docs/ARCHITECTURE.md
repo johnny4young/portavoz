@@ -15,6 +15,34 @@ in `docs/specs/`; binding trade-offs belong in `docs/DECISIONS.md`; remaining
 limitations and field validation belong in `docs/GAPS.md`, with deferred Apple
 platform work in `docs/IOS.md`.
 
+## Contents
+
+1. [Architectural style](#architectural-style)
+2. [Current module graph](#current-module-graph)
+3. [Module responsibilities](#module-responsibilities)
+4. [Application boundary](#application-boundary)
+5. [Presentation and state ownership](#presentation-and-state-ownership)
+6. [Verified model lifecycle](#verified-model-lifecycle)
+7. [Persistence and aggregate integrity](#persistence-and-aggregate-integrity)
+8. [Durable recording lifecycle](#durable-recording-lifecycle)
+9. [Audio, transcription, and attribution](#audio-transcription-and-attribution)
+10. [Generated intelligence and evidence](#generated-intelligence-and-evidence)
+11. [Search, playback, and derived indexes](#search-playback-and-derived-indexes)
+12. [Open-format export and backup](#open-format-export-and-backup)
+13. [Privacy and network boundaries](#privacy-and-network-boundaries)
+14. [Private text sync](#private-text-sync)
+15. [Concurrency and failure handling](#concurrency-and-failure-handling)
+16. [Packaging and platform operation](#packaging-and-platform-operation)
+17. [Enforced engineering rules](#enforced-engineering-rules)
+18. [Reviewed speech-engine dependency](#reviewed-speech-engine-dependency)
+19. [Runtime composition facts](#runtime-composition-facts)
+20. [Quality evidence](#quality-evidence)
+21. [Portable preference transfer contracts](#portable-preference-transfer-contracts)
+22. [Documentation maintenance](#documentation-maintenance)
+23. [Inference preparation evidence](#inference-preparation-evidence)
+
+New here? Read the first three sections and Enforced engineering rules, then the domain spec for your area.
+
 ## Architectural style
 
 Portavoz is a modular monolith distributed as one macOS application and one
@@ -141,6 +169,7 @@ dependencies are limited to three declared edges: `TranscriptionKit` and
 `IntegrationsKit` uses StorageKit for persisted sync state plus
 IntelligenceKit values for issue-export formatting. `AudioPlaybackKit` is
 self-contained over system frameworks and carries no module dependency.
+The test-only research targets `CSQLiteVecResearch` and `SQLiteVecResearchKit` (which uses StorageKit) belong to no product.
 
 Package tests live in two targets: `PortavozKitTests` never depends on the app
 module, and `PortavozAppTests` holds the tests that do. Both import
@@ -173,9 +202,9 @@ remote replacement cannot silently undo a dismissal or deferral.
 
 | Module | Implemented responsibility |
 |---|---|
-| `PortavozCore` | Typed meeting, transcript, speaker, person, audio, processing, provenance, evidence, direct-Web citation/retrieval, language, privacy, sync, immutable transcript-correction, deterministic commitment-replica merge, content-free deferred-Mac-work, secret-identifier, and content-free resource-workload values plus capability ports, pure streaming PCM resampling, the universal lexical transcript-content policy, the calendar-event matching policy shared by the active-call nudge and attendee lookup, and deterministic generated-card admission. Its only imports are Foundation and CryptoKit (digest values); it links no UI, persistence, media, logging, or platform-service framework. |
+| `PortavozCore` | Typed meeting, transcript, speaker, person, audio, processing, provenance, evidence, direct-Web citation/retrieval, language, privacy, sync, immutable transcript-correction, deterministic commitment-replica merge, content-free deferred-Mac-work, secret-identifier, provider-neutral `LicenseAuthority` / `PolarValidator` / `ProEntitlementService`, and content-free resource-workload values plus capability ports, pure streaming PCM resampling, the universal lexical transcript-content policy, the calendar-event matching policy shared by the active-call nudge and attendee lookup, and deterministic generated-card admission. Its only imports are Foundation and CryptoKit (digest values); it links no UI, persistence, media, logging, or platform-service framework. |
 | `ApplicationKit` | Delete, restore, purge, summary and explicit Apuntador regeneration, local summary-provider discovery and clean-install selection, external-audio import, file transcription/diarization/summarization, meeting-bundle import/export, coherent meeting-document preparation and explicit document/action publishing, whole-library Markdown backup plus publication-recovery contracts, Ask search/evidence/answer coordination, bounded source-closed live interview question assistance, deterministic semantic-corpus indexing and speaker-safe retrieval-chunk candidate derivation, command-library reads, verified calendar-backed speaker-name suggestions, inert Meeting Detail title/structure/chapter suggestions, correction-ready Meeting Detail transcript reading snapshots, pure transcript-correction composition, focused text/speaker correction, and accepted-snapshot structural correction commands, Meeting Detail playback preparation, waveform/filter coordination, failure-safe channel compression, silent-tail trimming and clip export, deterministic pre-meeting reminder resolution, local voice capture/enrollment/status/deletion, explicit participant-voice memory and privacy-safe gallery management, microphone discovery, resumable recording-root management, pinned-model management, first-run eligibility, exact local-data receipts, pre-meeting preparation, refine/apply, recording start/stop/recovery, durable post-capture execution, typed workflow failures, storage-independent Library/Insights/Meeting Detail/menu-bar contracts, and deterministic product/read policies. |
-| `PlatformKit` | Concrete Apple platform and security adapters. It currently owns device-only Keychain access, microphone authorization, regular persistent file bookmarks, and the streaming file digest while depending only on `PortavozCore`. |
+| `PlatformKit` | Concrete Apple platform and security adapters. It currently owns device-only Keychain access, redirect-blocking license HTTPS transport, microphone authorization, regular persistent file bookmarks, and the streaming file digest while depending only on `PortavozCore`. |
 | `ModelStoreKit` | Task-oriented model catalog, pinned artifact metadata, streaming SHA-256 verification, atomic download repair, verified-installation evidence, and process-scoped model lifecycle. |
 | `AudioCaptureKit` | Call-safe raw microphone capture, explicit nondefault voice processing for bounded nonmeeting tools, macOS process taps, checked PCM geometry and native buffer views, single-owner failed-source retirement, dual-channel recording sessions, callback-liveness recovery, staged CAF writing, utility-priority finalization, audio validation, checksums, levels, and recovery inspection. |
 | `TranscriptionKit` | Live Parakeet, quality Whisper, and an optional macOS 26 SpeechAnalyzer live adapter for fixed installed locales; a CLI-only non-serving Nemotron challenger; a verified streaming Silero voice-activity adapter that no app path serves, plus whole-file Silero speech regions that limit batch Whisper to speech windows with one supported language each and drop rows stretched over the channel's noise floor; transcript scheduling; language-aware operation fingerprints; model preparation tokens; segment mapping; structured SpeechAnalyzer input ownership; and one-shot CPU fallback when a verified Whisper model cannot load on its preferred accelerator. |
@@ -1602,7 +1631,26 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 68. Version 68 adds `speakerNameProposal`, one
+The current schema version is 71. Version 71 adds `excludeFromSystemIndex` on
+`meeting` and `systemIndexSuppression`, so an excluded meeting and the people
+and commitments it hid stay out of Spotlight and Siri, even after it is purged.
+Version 70 adds `mcpLiveWindowPolicy`
+(a device-local singleton row defaulting `allowLiveRecordingRead` to off) and
+`liveRecordingCaption` (an ephemeral, non-synced bounded mirror of confirmed
+live turns written only while recording and opted in, erased atomically on
+opt-out, stop, or capture recovery) so `portavoz-cli mcp` can serve the
+opt-in read-only `get_active_meeting_snapshot` tool without touching the
+finalized `segment` table. Version 69 adds `exportedIssueLink` (linking
+exported GitHub and Linear issues back to their source action item and confirmed
+commitment with cached remote state and check timestamp) and expands
+`dataEgressEvent` CHECK constraints to admit explicit on-demand
+`check-github-issue-status` and `check-linear-issue-status` receipts under the
+`exported-issue-reference` classification and `explicit-issue-status-check`
+consent source. Remote status checks run only when explicitly triggered by the
+user from Commitment Radar (`RefreshExportedIssueStatuses`), never auto-poll,
+never upload meeting text or secrets, and never silently overwrite local
+confirmed commitment status; cached states and transcript-moment links also
+surface in Pre-Meeting Briefs (`MeetingBrief.exportedFollowUps`). Version 68 adds `speakerNameProposal`, one
 row per meeting speaker for names applied after capture or suggested,
 validated against the current cast when read; `speakerNameDeclined`, the
 names undone or dismissed per meeting, which outlive re-diarized speaker IDs;
@@ -2110,6 +2158,8 @@ Microphone and system/process audio remain separate through capture,
 transcription, diarization, playback, and refinement. The microphone channel is
 structurally the local user; system audio requires speaker attribution.
 
+### Capture passivity and audio routes
+
 Meeting capture obeys an observational passivity invariant: production
 recording never enables AVAudioEngine voice processing,
 other-audio ducking, or a system mute/volume mutation. The conferencing app
@@ -2178,6 +2228,8 @@ flowchart LR
     REFINE --> ATTRIBUTE
 ```
 
+### Scheduling and inference ownership
+
 Live transcription and batch work use separate scheduler capacity. One model
 role cannot block another. A recording creates bounded per-channel live feeds
 before it starts writing. A resident Parakeet attaches immediately; otherwise
@@ -2235,6 +2287,8 @@ interval remains in parallel for its benchmark. AudioCaptureKit contains no
 resource instrumentation, so capture callbacks never log, lock this telemetry,
 or wait for it. Measurement currently changes no admission, queueing,
 priority, eviction, residency, or concurrency policy.
+
+### Meeting Detail presentation boundary
 
 Meeting Detail decomposition is also preceded by a frozen presentation
 boundary. A generated contract inventories 371 interaction signals across
@@ -2313,6 +2367,8 @@ semantics. SwiftUI receives only the snapshot and explicit actions; the generic
 focused viewport owns its pure live-versus-playback follow policy, never
 correction authority.
 
+### Transcript correction contract
+
 Schema v19 persists that correction contract as immutable typed events instead
 of opaque JSON. `PortavozCore` owns the portable event, payload, canonical
 ordering, strict history validation, and transport-neutral format-1 envelope.
@@ -2328,6 +2384,8 @@ deliberately have no segment foreign key because later Refine replacement or
 source retirement must not erase what the correction originally addressed.
 Every schema v1-v18 library migrates through the empty additive v19 tables, and
 legacy meetings remain valid without synthetic corrections.
+
+### Commitment continuity and review
 
 Schema v20 adds a separate confirmed-continuity aggregate without promoting
 generated tasks. `commitment` stores only `confirmed`, `done`, or `dismissed`
@@ -2511,6 +2569,8 @@ advisory; it owns no threshold and cannot confirm, dismiss, remind, or automate
 anything. No private fixture receipt, accepted quality floor,
 diagnostic/bundle/sync/export surface, CLI, or MCP exposure is implemented yet.
 
+### Meeting Memory Graph
+
 Meeting Memory Graph work begins with a query contract rather than a storage
 shape. The canonical public-synthetic corpus contains 36 isolated cases:
 six user jobs crossed with English-to-English, Spanish-to-Spanish,
@@ -2522,7 +2582,7 @@ carry explicit generated/confirmed state, revision, and freshness. The fixture's
 typed facts are evaluator oracle material only, not a product schema or an
 authority to create topics, decisions, people, commitments, or edges.
 
-`meeting_memory_graph_quality.py` generates and validates that corpus
+`meeting_memory_graph_quality.mjs` generates and validates that corpus
 deterministically, rejects drift and incomplete job/language coverage, and
 requires every abstention reason to agree with the source evidence itself. The
 corpus itself adds no product storage, provider, model, threshold, app
@@ -3027,6 +3087,8 @@ snapshot. They emit typed blocked, cleared, and reopened facts. A separate
 bounded active-blocker read filters current state and requires an active blocker
 with confirmed live endpoints; topology never substitutes for serving state.
 
+### Commitment Radar and reminders
+
 The library-global Commitment Radar is a separate bounded read model over only
 confirmed continuity. `LoadCommitmentRadar` owns the injected calendar and
 clock that define start-of-day, the seven-day due-soon interval, and the
@@ -3176,6 +3238,8 @@ respectively. The runner emits aggregate schema-v1 JSON only; it never opens a
 user library or records commitment, source, event, meeting, text, or path
 identity. This gate measures the StorageKit read, not UI rendering, candidate
 quality, or cross-meeting continuity inference.
+
+### Cross-meeting links and transcript correction adoption
 
 Cross-meeting continuity now has one explicit append boundary below any future
 ranking. `ManageMeetingCommitmentInbox` accepts a typed link confirmation for
@@ -3415,6 +3479,8 @@ rendering or correction-heavy search cost. Replacement text now has FTS and
 background-maintained semantic lanes, while structural composed output remains
 excluded until it has a shared result-identity contract.
 
+### Meeting Detail layout
+
 The complete docked playback surface, which spans the detail width under the
 page scroll, enters SwiftUI through `MeetingDetailPlayerSection`. The section receives the current application-
 prepared playback session, immutable waveform buckets, compression state, and
@@ -3474,7 +3540,11 @@ that page: a plain `VStack` while the transcript has at most 200 headings and
 lines, so a few rows with tall margin cards never feed a lazy size estimate,
 and one `LazyVStack` past that (with non-animated `scrollTo` on explicit
 or far seeks so deep jumps converge in one layout pass instead of cascading
-across stacked lazy runs). Either way the rows follow playback through the
+across stacked lazy runs). That container choice locks per `(meetingID,
+baseTranscriptRevision)` once non-empty reading items arrive so hiding,
+splitting, or restoring lines across 200 items never swaps `VStack` and
+`LazyVStack` mid-session, while switching meetings or running Refine
+re-evaluates cleanly. Either way the rows follow playback through the
 page's scroll; no view measures heights to
 allocate panes, and no route or storage state knows about layout. A transcript holding
 margin notes says so through a layout value, and the layout starts it below a
@@ -3506,6 +3576,8 @@ Dynamic recording objectives publish their stable identifier and exact text on
 the containing accessibility element while retaining toggle and removal
 controls as children. This presentation/validation rule changes no correction,
 commitment, interview, storage, or egress authority.
+
+### Resource admission and model residency
 
 Core also owns one pure resource-admission policy, separate from both
 measurement and runtime scheduling. Its immutable snapshot contains the
@@ -3705,6 +3777,8 @@ Architecture ratchets keep `VerifiedModelLifecycle`, model stores, Whisper,
 MLX, and their release owners outside `AudioCaptureKit`; capture callbacks
 continue to write audio without model I/O or waits.
 
+### Bounded live pipelines
+
 Bounded persisted-level presentation is the first bounded live-pipeline
 boundary. After a writer accepts one PCM chunk, `RecordingSession` computes its
 peak and RMS in the same scan that accumulates final media-health evidence. It
@@ -3801,6 +3875,8 @@ cannot roll the cursor back or recreate an outage poll. Reset, next-session,
 and Stop cancel the same worker.
 Durable captions, audio, final post-capture summaries, and Stop never depend on
 this optional live intelligence.
+
+### Resource evidence
 
 Resource evidence has a separate fail-closed boundary. One tracked contract
 requires idle, recording, Stop, Refine, summary, Ask, indexing,
@@ -4005,6 +4081,8 @@ cold-backfill receipts remain historical and are not comparable with schema 2.
 These reports remain benchmark evidence only; product scheduling and storage
 never read them.
 
+### Ask quality and semantic indexing evidence
+
 A separate adapter-neutral Ask quality boundary owns versioned canonical
 tracked public-synthetic corpora with exactly 240 judged queries each: 60 Spanish-to-Spanish,
 60 English-to-English, 40 English-to-Spanish, 40 Spanish-to-English, 20
@@ -4098,6 +4176,8 @@ The runner never launches or changes `/Applications/Portavoz.app`. All nine
 scenarios now have reproducible collectors, but no host receipt is accepted.
 The pure categorical policy contract exists; measured thresholds and runtime
 enforcement remain blocked.
+
+### Live transcript admission and language
 
 The live merged projection performs bounded cross-channel admission: a new
 microphone row is compared with the newest twelve direct system/room captions,
@@ -4688,7 +4768,7 @@ Host acceptance is a separate tooling-only boundary. The tracked
 fixture and measurement policies, five runs per query, three observations at
 each canonical scale, Apple Silicon, macOS 26 Tahoe, and one
 of the existing 8 GB, 16 GB, or reference-memory profiles.
-`exact_path_matrix.py` rejects duplicate JSON keys, extra fields, non-finite or
+`exact_path_matrix.mjs` rejects duplicate JSON keys, extra fields, non-finite or
 inconsistent measurements, mixed hosts, noncanonical engine order, incomplete
 result counts, and copied observations. Valid but missing, unstable, or
 top-hit/top-k-set-divergent evidence produces a complete blocked scorecard
@@ -4724,7 +4804,7 @@ cross-host scorecard; that scale is explicitly not comparable.
 Cross-host acceptance is another tooling-only boundary. The tracked
 `exact-path-cross-host-matrix.json` contract requires exactly one valid host
 receipt for each 8 GB, 16 GB, and reference-memory profile, all on macOS 26
-Tahoe. `exact_path_cross_host.py` rejects
+Tahoe. `exact_path_cross_host.mjs` rejects
 malformed, payload-bearing, duplicate, or repeated-profile receipts and emits
 one `exact-path-shadow-cross-host-scorecard` to stdout. Missing profile or OS
 coverage, a blocked host receipt, or different source commits or Swift
@@ -4749,7 +4829,7 @@ single source commit. The active checkout must be clean at that commit before
 validation, immediately before publication, and immediately after publication;
 a final mismatch withdraws the new file.
 
-`exact_path_baseline.py` revalidates every receipt and scorecard predicate,
+`exact_path_baseline.mjs` revalidates every receipt and scorecard predicate,
 canonicalizes receipts into profile order, and publishes one owner-only file
 of kind `exact-path-shadow-cross-host-research-baseline` atomically without
 replacing an existing path. Repository-local destinations must already be
@@ -4797,7 +4877,7 @@ The next evidence boundary is deliberately threshold-free. The versioned
 `exact-path-mutation-matrix.json` contract requires three complete mutation
 benchmark observations at every canonical scale from one clean Release checkout
 and one declared 8 GB, 16 GB, or reference host on macOS 26 Tahoe. The
-`exact_path_mutation_matrix.py` validator rejects unknown fields, duplicate
+`exact_path_mutation_matrix.mjs` validator rejects unknown fields, duplicate
 JSON keys or observations, mixed hosts, invalid lifecycle labels, incomplete
 batch/engine order, non-finite or non-monotonic distributions, and malformed
 agreement counts. Complete top-hit and top-k-set parity produces the explicit
@@ -4821,7 +4901,7 @@ verdict. `exact-path-mutation-cross-host-matrix.json` requires exactly one
 revalidated one-host mutation receipt for the 8 GB, 16 GB, and reference
 profiles, coverage of both supported OS majors, and one source commit plus
 Apple Swift toolchain.
-`exact_path_mutation_cross_host.py` rejects duplicate keys, repeated receipts
+`exact_path_mutation_cross_host.mjs` rejects duplicate keys, repeated receipts
 or profiles, tampered nested host evidence, unsupported contract identity, and
 non-canonical scorecards. It detaches the derived document from its inputs and
 can recompute every nested value from the three receipts. Missing coverage,
@@ -4846,10 +4926,10 @@ lowercase SHA-256, the sole source commit, and the fixed human acknowledgement
 retained, while complete evidence must still say `review-required`; admission
 does not rewrite it as a performance pass.
 
-`exact_path_mutation_baseline.py` recomputes the scorecard from receipts in
+`exact_path_mutation_baseline.mjs` recomputes the scorecard from receipts in
 canonical profile order, binds both evidence digests, and publishes one
 `exact-path-mutation-cross-host-research-baseline` through the shared
-`private_research_baseline.py` boundary. The checkout must be clean at the
+`private_research_baseline.mjs` boundary. The checkout must be clean at the
 accepted commit before reading, before publication, and after publication.
 Publication is owner-only, atomic, non-overwriting, bounded, and allowed inside
 the repository only at an already ignored destination; a final checkout change
@@ -4995,14 +5075,14 @@ counters, delta counts, wall/CPU time, and physical-footprint samples. It
 contains no transcript, source identity, unit identity, vector, query, model
 name, or path.
 
-`scripts/retrieval_chunk_resource_fixture.py` owns a canonical resource fixture
+`scripts/retrieval_chunk_resource_fixture.mjs` owns a canonical resource fixture
 separate from the judged Ask corpus: 60 public-synthetic meetings contain 480
 segments and 240 complete two-segment turns, split evenly into 120 homogeneous
 English and 120 homogeneous Spanish turns. The verifier rejects duplicate JSON
 keys, unexpected fields, noncanonical generation, inconsistent meeting order,
 and mixed-language turns; both verifier and Swift loader cap the read itself at
 8 MiB plus one sentinel byte before decoding.
-`scripts/retrieval_chunk_evidence.py` admits only a clean source commit and that
+`scripts/retrieval_chunk_evidence.mjs` admits only a clean source commit and that
 fixture, binds every artifact to fixture/source/
 toolchain/host identity, rotates all four roles across at least three fresh
 processes, requires their non-resource structure to agree exactly, and rejects
@@ -5167,6 +5247,19 @@ It never includes meeting text, generated output, prompts, secrets, checksums,
 full URLs, paths, stable database IDs, raw failure payloads, or reusable
 fingerprints.
 
+License checks are the other content-free path outside the gateway.
+`PolarValidator` calls only `https://api.polar.sh`, to activate, validate and
+deactivate a key, over an ephemeral, cookie-less, redirect-blocking session.
+Activation sends the key, the Polar organization ID and the anonymous label
+`Portavoz Mac · XXXX` (four random hex digits); validation and deactivation send
+the key, the organization ID and the activation ID. No meeting data, audio,
+transcript, user name or host name is sent. The app looks at the license on
+launch and every 6 hours but calls Polar only once 7 days have passed since the
+last successful check (and on every look while the clock reads earlier than that
+check or the 30-day offline grace has lapsed), or when the user presses Verify
+now; Pro survives 30 days without a check. A Free user without a key never contacts Polar. The site's
+buy button links directly to Polar's hosted checkout on `buy.polar.sh` without loading a third-party checkout script on `portavoz.app`.
+
 The field-validation adapter keeps that shipped format unchanged and packages
 it behind a separate protocol-2 manifest. Six canonical hardware/conversation
 fixtures report only seven stable evidence IDs owned by recording start,
@@ -5204,7 +5297,7 @@ generic qualification recorder. The manually dispatched, read-only
 `source-integration-evidence.yml` workflow accepts a dispatch only from
 `main`, checks out trusted `main`, and never executes a caller-selected side
 branch with its Actions-read token. Before any GitHub API query,
-`scripts/source_integration_qualification.py` requires the dispatch ref,
+`scripts/source_integration_qualification.mjs` requires the dispatch ref,
 checked-out HEAD, `GITHUB_SHA`, and requested full release commit to be the
 same clean source. Its tracked contract fixes the GitHub repository, exact
 default-branch-head policy, API version, minimum independent human approval,
@@ -5328,7 +5421,7 @@ claim that a person completed the journey with an assistive technology; the
 physical run adds only that irreducible observation over the same public
 surfaces.
 
-`scripts/assistive_technology_qualification.py` owns the run, sessions,
+`scripts/assistive_technology_qualification.mjs` owns the run, sessions,
 observations, completion receipts, and final authority. Initialization requires
 one clean exact source commit, a complete exact-byte candidate-automation
 receipt, and the matching signed Dev bundle. App identity binds its executable,
@@ -5542,7 +5635,7 @@ The production packager stamps `PortavozSourceCommit` only from an explicitly
 supplied full Git SHA. The release wrapper requires that SHA to equal a clean
 tracked checkout before and after the app build, and distribution verification
 reads it back from the app copied out of the DMG before writing a receipt bound
-to version, build, commit, and DMG SHA-256. `scripts/release_reliability.py`
+to version, build, commit, and DMG SHA-256. `scripts/release_reliability.mjs`
 validates every input against
 the contract and writes an owner-only JSON/Markdown scorecard. A gate passes
 only when every declared proof is `pass`; missing, failed, incomplete, or
@@ -5558,6 +5651,18 @@ content.
 constructed only by the app and CLI composition roots. `ApplicationKit` exposes
 asynchronous user-managed credential operations, so Settings credential and
 publishing-command paths do not block their actor on Security.framework calls.
+`ProEntitlementService` follows the same rule: async methods read and write the
+license, and main-actor access checks use its in-memory snapshot.
+Pro checks run in the models, not the views: `AskModel`, `CommandPaletteModel`,
+`RecordingController`, `MarkdownVaultAutoSyncModel`, `MCPLiveWindowModel` and
+`MeetingSyncModel` ask one `ProAccessGate`, and the last three check again when
+the license is first read and when Pro ends. Those background checks of a
+feature already on never spend taste and only turn it off. A Settings toggle
+only pre-checks read-only so a refusal opens over Settings. The early-user grant
+is decided once in `ProEntitlementModel.live` from the library file's creation
+date and reaches the service as a flag, so every check reads the same plan;
+until the cutoff it is also an access floor under a license that needs
+attention, and its end turns those three features off once.
 Credential replacement uses an injected synchronous Security boundary and atomic
 value-only updates. Missing-item creation and one duplicate-add retry preserve
 that boundary without deleting prior authority. Stored malformed bytes produce
@@ -5595,8 +5700,17 @@ third-party CloudKit data only when the user enables Advanced Data Protection,
 and Portavoz cannot inspect that account setting.
 
 IntegrationsKit encodes deterministic text-first envelopes and maps them to one
-private-zone record per meeting. Small payloads use encrypted record values;
-large payloads use private CKAsset staging files. Content-free `0600` probes in
+private-zone record per meeting. Small payloads (at most 512 KiB) use
+`encryptedValues` (`formatVersion = 1`); large payloads are client-encrypted
+with AES-GCM (authenticated to the record name) using a fresh 256-bit key
+stored in `encryptedValues["payloadAssetKey"]` before writing a unique private
+CKAsset staging file (`formatVersion = 2`; a plaintext v1 asset from a
+development build is read only when its encrypted SHA-256 matches). Both storage paths share
+the same CloudKit encrypted-field key chain (with Apple guaranteeing end-to-end
+encryption when Advanced Data Protection is enabled); local staging files and
+transport state remain owner-only `0600` protected on disk. The transport store
+owns each ciphertext file from encoding until CloudKit reports that send's
+outcome or the synchronization cycle ends. Content-free `0600` probes in
 the destination directory test complete-protection and backup-exclusion
 metadata independently. When supported, that metadata is applied while the
 staging sibling is empty and verified before publication. Only `EINVAL` or
@@ -6046,7 +6160,7 @@ provenance, exact evidence and claim identities, abstentions, adversarial
 distractors, and 24 normal/cancellation/timeout/offline/provider-down/
 corruption/relaunch scenarios. Runtime adapters may emit only the companion
 content-free observation contract: stable identities, outcomes, timings, and
-late-publication counts. `scripts/apuntador_validation.py` rejects source-type
+late-publication counts. `scripts/apuntador_validation.mjs` rejects source-type
 or language widening and scores exact outcome, citation, claim, hard-negative,
 late-publication, and latency gates against the checksum-bound budget in
 `docs/evidence/apuntador-validation-budget.json`. Its scorecard explicitly
@@ -6060,7 +6174,7 @@ cancellation/relaunch faults. A checksum-bound budget separates completed
 measurement from serving admission and gates question precision/recall, false
 prompts per hour, explicit abstention, exact deterministic policy results,
 zero late publication, first/steady latency, footprint growth, and thermal
-state. `scripts/live_assist_validation.py` accepts only complete content-free
+state. `scripts/live_assist_validation.mjs` accepts only complete content-free
 observations with one sample per declared iteration and publishes its scorecard
 without replacing an existing file. Controlled-local authority additionally
 requires a clean source, stable AC power, nominal thermal state, and Low Power
@@ -6082,7 +6196,7 @@ never prepares or downloads them. Neither a complete run nor a below-target scor
 serving engine.
 
 `Fixtures/ApuntadorWeb/public-local-v1.json` and
-`scripts/apuntador_web_fixture.py` provide a separate deterministic HTTP
+`scripts/apuntador_web_fixture.mjs` provide a separate deterministic HTTP
 authority bound only to IPv4 loopback. Fourteen exact routes cover fresh,
 stale, and missing-date pages; direct local citations; redirects; slow,
 truncated, unavailable, disconnected, and offline transport; and English/
@@ -6475,6 +6589,7 @@ or rewrite the host's persistent Apuntador opt-in.
 11. Evidence is typed, same-meeting, revision-fenced, and fail-closed.
 12. Human identity and feedback require explicit gestures and remain distinct
     from generated output.
+    Exception: deterministic voice or one-to-one calendar naming records its source and stays undoable.
 13. Meeting-content network transport crosses one content-free policy gateway.
 14. Support evidence is bounded and redacted by construction.
 15. Selected providers and capabilities never change silently.
@@ -6789,6 +6904,14 @@ UserDefaults writes do not claim the crash-atomic durability of a SQLite transac
 - `docs/IOS.md` records deferred iOS platform constraints and direction.
 - `README.md` is public product and contributor truth.
 - `CHANGELOG.md` contains user-visible benefits, not internal restructuring.
+- `docs/PRODUCT.md` records vision, competitive map, and FREE/PRO scope.
+- `docs/RELEASING.md` is the release recipe.
+- `docs/FIELD-VALIDATION.md` and `docs/ASSISTIVE-VALIDATION.md` are manual
+  field and assistive-technology evidence protocols.
+- `docs/evidence/*.json` holds machine-read baselines and budgets that tests
+  and scripts parse.
+- `docs/design/ds/` holds the design tokens mirrored by `PVDesign` and checked
+  against the site.
 
 The repository delivery ledger and completed migration execution ledger are
 local maintainer state. `docs/ROADMAP.md` consolidates them, remains on

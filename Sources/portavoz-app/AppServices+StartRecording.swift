@@ -28,8 +28,12 @@ extension AppServices {
             runtime = UITestStartRecordingFailureRuntime()
         } else if isSystemCaptureStallFixture {
             runtime = UITestSystemCaptureStallRuntime()
+        } else if fixtureRequested("-simulate-disk-full") {
+            runtime = UITestDiskFullRuntime()
         } else if isSystemAudioClippingFixture {
             runtime = UITestSystemAudioClippingRuntime()
+        } else if fixtureRequested("-simulate-per-app-silence") {
+            runtime = UITestPerAppSilenceRuntime()
         } else if fixtureRequested("-simulate-call-ended") {
             runtime = UITestCallEndedRuntime(
                 exhaustsCountdown: fixtureRequested("-simulate-call-ended-timeout"))
@@ -48,7 +52,7 @@ extension AppServices {
         }
         return StartRecording(
             preferences: AppStartRecordingPreferences(),
-            audioFiles: AppStartRecordingAudioFiles(root: Self.audioRoot),
+            audioFiles: AppRecordingAudioFiles(root: Self.audioRoot),
             store: store,
             runtime: runtime,
             telemetry: workloadTelemetry)
@@ -103,6 +107,27 @@ private struct UITestStartRecordingFailureRuntime: StartRecordingRuntime {
     func scheduleIdleRelease() async {}
 }
 
+private struct UITestDiskFullRuntime: StartRecordingRuntime {
+    func prepare(
+        preferences: StartRecordingPreferencesSnapshot
+    ) async throws -> StartRecordingPreparedRuntime {
+        StartRecordingPreparedRuntime(
+            channels: [.microphone, .system],
+            tappedMeetingApps: [],
+            liveTranscriptionAvailable: true)
+    }
+
+    func startCapture(
+        _ request: StartRecordingCaptureRequest
+    ) async throws -> any StartRecordingSession {
+        request.callbacks.health(.diskFull(channel: .microphone))
+        return UITestSystemCaptureStallSession()
+    }
+
+    func cancelPreparation() async {}
+    func scheduleIdleRelease() async {}
+}
+
 private struct UITestSystemCaptureStallRuntime: StartRecordingRuntime {
     func prepare(
         preferences: StartRecordingPreferencesSnapshot
@@ -138,6 +163,37 @@ actor UITestSystemCaptureStallSession: StartRecordingSession {
     func voiceprint() async -> Voiceprint? { nil }
     func cancelVoiceprintRead() async {}
     nonisolated func setMicrophoneMuted(_ value: Bool) {}
+}
+
+private struct UITestPerAppSilenceRuntime: StartRecordingRuntime {
+    func prepare(
+        preferences: StartRecordingPreferencesSnapshot
+    ) async throws -> StartRecordingPreparedRuntime {
+        StartRecordingPreparedRuntime(
+            channels: [.microphone, .system],
+            tappedMeetingApps: ["Zoom"],
+            liveTranscriptionAvailable: true)
+    }
+
+    func startCapture(
+        _ request: StartRecordingCaptureRequest
+    ) async throws -> any StartRecordingSession {
+        for index in 0..<510 {
+            let timestamp = Double(index) * 0.02
+            if index.isMultiple(of: 25) {
+                request.callbacks.level(PersistedAudioLevel(
+                    channel: .microphone, peak: 0.35, rms: 0.2,
+                    timestamp: timestamp, duration: 0.02))
+            }
+            request.callbacks.level(PersistedAudioLevel(
+                channel: .system, peak: 0.0, rms: 0.0,
+                timestamp: timestamp, duration: 0.02))
+        }
+        return UITestSystemCaptureStallSession()
+    }
+
+    func cancelPreparation() async {}
+    func scheduleIdleRelease() async {}
 }
 
 private struct UITestSystemAudioClippingRuntime: StartRecordingRuntime {
@@ -479,17 +535,6 @@ private struct AppStartRecordingPreferences: StartRecordingPreferences {
     }
 }
 
-private struct AppStartRecordingAudioFiles: StartRecordingAudioFiles {
-    let root: URL
-
-    func captureFileExists(relativePath: String) async -> Bool {
-        let fileURL = root.appendingPathComponent(relativePath)
-        return await Task.detached(priority: .utility) {
-            FileManager.default.fileExists(atPath: fileURL.path)
-        }.value
-    }
-}
-
 @MainActor
 private final class AppStartRecordingRuntime: StartRecordingRuntime {
     private struct Prepared {
@@ -604,19 +649,7 @@ private final class AppStartRecordingRuntime: StartRecordingRuntime {
         case .automatic: useAppTap = AudioDeviceCatalog.defaultOutputIsBluetooth()
         }
         guard useAppTap else { return (ProcessTapSource(processIDs: []), []) }
-        let meetingApps = MeetingAppDetector.running()
-        let selfPID = ProcessInfo.processInfo.processIdentifier
-        let allowedBundleIDs = Set(meetingApps.map(\.bundleID))
-        // Idle processes too: a silent chat helper must still be excluded from
-        // a global fallback tap before it plays a notification.
-        let audioProcesses = await Task.detached {
-            AudioProcessCatalog.activeAudioProcesses(
-                excluding: selfPID,
-                matchingBundleIDs: allowedBundleIDs,
-                includingIdle: true)
-        }.value
-        let selection = MeetingAppDetector.tapSelection(
-            running: meetingApps, audioProcesses: audioProcesses)
+        let selection = await MeetingAppDetector.currentTapSelection()
         return (MeetingAppDetector.tapSource(for: selection), selection.appNames)
     }
 }
@@ -709,6 +742,15 @@ private actor AppStartRecordingSession: StartRecordingSession {
 
     nonisolated func setMicrophoneMuted(_ value: Bool) {
         microphone.setMuted(value)
+    }
+
+    func switchSystemCaptureToGlobal() async {
+        // Decided now, not at Start: a chat app may have joined a call since.
+        let excluded = MeetingAppDetector.globalExclusions(
+            for: await MeetingAppDetector.currentTapSelection())
+        for case let tap as ProcessTapSource in sources {
+            await tap.switchToGlobalCapture(excluding: excluded)
+        }
     }
 
     func abortFailedStart() async {

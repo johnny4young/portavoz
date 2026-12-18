@@ -288,7 +288,7 @@ branch and prints the markdown for the description. Screenshots come only from t
 
 ### Hosted CI time report
 
-`scripts/ci_time_report.py` measures the newest 50 finished heads per event and
+`scripts/ci_time_history.mjs` measures the newest 50 finished heads per event and
 all their attempts through read-only `gh api` calls. Execution is the longest
 blocking job of an attempt, queue is each job's wait from `created_at` to
 `started_at`, and total runs from attempt start to the last blocking job;
@@ -394,7 +394,9 @@ cannot establish a p95. Synthetic validation runs with
 The existing Python collector remains unchanged. Canonical hygiene additionally
 runs the Node diagnostic and hygiene regression suites, using the newest
 patch of the `.nvmrc` LTS line in hosted CI. A failing diagnostic test stops hygiene;
-no existing check or threshold is removed.
+no existing check or threshold is removed. The website deploy (`pages.yml`)
+runs wrangler on the same `.nvmrc` line, and the cask bump (`update-cask.yml`)
+fails without pushing when the tap's README sync fails.
 
 ### Compatible Swift build reuse, not test-result reuse (D557, D596, D618)
 
@@ -542,9 +544,10 @@ CI, `make test-ui-release` and candidate automation select the `en` locale,
 and the physical VoiceOver/Voice Control cells run English only. Spanish is a
 unit-test property of the string catalogs in `LocalizationTests`: every key
 has a translated, non-empty Spanish value with the same placeholders, every
-visible SwiftUI/AppKit literal (single words included) is cataloged, Spanish
-equals English only for an explicit list of untranslatable terms, and no key
-is stale. `SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch`
+visible SwiftUI/AppKit literal (single words and interpolated prose included)
+is cataloged, Spanish equals English only for an explicit list of
+untranslatable terms, no key is stale, and every key is used by some Swift
+source. `SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch`
 still switches the running app to Spanish inside the English run.
 `make test-ui-es` remains a manual pass that no gate requires. Earlier
 bilingual receipts below are history.
@@ -576,7 +579,7 @@ late build runs the canaries alone and never cuts one. When even they cannot end
 14-minute timeout (`UI_JOB_CEILING_MINUTES`, D641) less teardown, the fit fails with a
 `ui-late-build` error instead of letting the timeout kill a test; a manual `full_ui` run passes its
 90 minutes. Canaries over a nominal 300 seconds fail the selection, and `--budget` dry-runs that figure. `docs/evidence/ui-test-hosted-seconds.json` comes from
-`scripts/ui_test_hosted_seconds.mjs` over nightly logs; a case without one counts at its ceiling. `scripts/ui_host.mjs` makes this lane
+`scripts/ui_test_hosted_seconds.mjs` over nightly logs, which exits 65 instead of writing an empty map when the logs hold no cases; a case without one counts at its ceiling. `scripts/ui_host.mjs` makes this lane
 capture screenshots instead of video (D625); nightly and local project runs keep their video. A local `make test-ui-changed`
 does not cut. `testCleanStopReachesAReadyMeetingWithItsTranscriptAndPlayer` proves a
 clean Stop through the production Stop and post-capture adapters, with a disposable
@@ -761,8 +764,9 @@ while SwiftBuild produces one for each, and the pool resolves the bundle by modu
 | MeetingDetailPresentationTests | Locale/time-zone-injected meeting dates, bounded duration and segment facts, negative-time clamping, and padded/unpadded transcript clocks without storage or capability access |
 | MeetingSyncStateTests | Empty v13→v14 migration, transactional rollback, portable versus device-local mutation filtering, typed-evidence-only replacement, in-flight N/N+1 acknowledgement, bounded live/deleted initial seed with durable cursor progression and idempotent crash-window replay, delete/restore/purge tombstone behavior, and fail-closed limits/acknowledgements |
 | MeetingSyncAggregateTests | Exact-current-generation envelope, deterministic format-v2 codec with canonically ordered correction history, legacy format-v1 local-correction preservation, idempotent full-history replay, matching-base disjoint correction union, competing-lane and accepted-base rejection without partial writes, invalid remote-target and storage-failure propagation without misclassification, correction-tombstone convergence and immutable-collision rejection, millisecond-tied summary-version ordering, device-local path/person/embedding preservation, trigger-echo suppression, deferred live/live local-pending conflict, recoverable privacy-dominant remote deletion, invalid-relation rollback, and immutable summary-root/child collision rejection |
-| CloudMeetingRecordCodecTests | Encrypted inline payload/digest placement, capability-probed private CKAsset fallback, exact `EINVAL`/`ENOTSUP` metadata downgrade classification, private-zone deterministic identity, matching-record reuse, checksum tamper rejection, strict format/type validation, and deletion as a saved tombstone envelope |
+| CloudMeetingRecordCodecTests | Encrypted inline payload/digest placement, format-v2 client AES-GCM encrypted CKAsset fallback with `encryptedValues["payloadAssetKey"]` custody, tamper/stripped-key/wrong-key/AAD rejection, unique staged `.enc` sibling re-encode safety, plaintext v1 asset reads gated by the encrypted digest, inline payloads limited to format 1, exact `EINVAL`/`ENOTSUP` metadata downgrade classification, private-zone deterministic identity, matching-record reuse, checksum tamper rejection, strict format/type validation, and deletion as a saved tombstone envelope |
 | CloudMeetingSyncStateTests | Content-free snapshot validation, account-scoped consent and explicit seed request/cursor/prepared/completion state across restart, duplicate-request idempotency, account loss/switch semantics, exact-generation attempts, bounded retries, capability-aware private payload integrity, replay cursors, correction-conflict outgoing fences, backward-compatible deferred replay decoding, restart cleanup, and atomic persistence rollback |
+| CloudMeetingSyncEncryptedAssetTests | Backoff and local-edit preservation when a server-conflict record has no asset or an unknown format, and `.enc` removal on every failed, blocked, superseded, account-switch, and outcome-free cycle without deleting a file still in flight |
 | CloudKitMeetingSyncPlatformTests | Exact signed container/service/environment/push/profile admission, supported development signing values, and fail-closed missing or invalid restricted capabilities without creating a container |
 | MeetingSyncModelTests | Zero-observer local-only launch, explicit enable wakeup arming, journal burst coalescing, account-loss disarm, pause, silent-push/manual-cycle parity, capture-completion wake limited to an explicitly requested seed, FIFO preservation during suspended lifecycle work, continued draining after an earlier action makes a queued sync inapplicable, and automatic-versus-explicit workload classification |
 | CloudMeetingSyncCoordinatorTests | Request-versus-preparation separation, bounded initial-seed cursor/prepared/completion transitions, independent partial outcomes, authenticated fetched replay and durable deferral, exact remote correction-payload retention, outgoing conflict fences across relaunch/retry/late-save callbacks, duplicate blocked-correction delivery before and after state-store relaunch without duplicate replay or attempts, compatible local restore and replay-fence release, physical-delete metadata handling, server-tombstone settlement, split-persistence reconstruction, and stale N/N+1 save re-admission |
@@ -808,7 +812,7 @@ while SwiftBuild produces one for each, and the pool resolves the bundle by modu
 | AudioCaptureTests / LongCaptureBenchmarkTests / RecordingLevelBufferTests / RecordingLevelRelayTests | CaptureFileWriter staging CAF, reusable grow-only PCM storage, explicit idempotent close, exact frame conservation, atomic no-overwrite publication, persisted-PCM recovery measurement, complete streaming checksum/media/health evidence, accelerated bounded-heap dual-channel publication, same-pass compact per-chunk level evidence including accepted duration, drift summary, callback-liveness and two-minute Stop-nudge policy, mic-heartbeat stall/retry/recovery integration, post-close utility-queue publication with independent channel outcomes, recoverable-source invocation, one-slot 20 Hz level presentation with complete diagnostic ingestion, duration-stable sustained-ceiling hysteresis, isolated-peak rejection, clean-audio recovery, and cancellation fencing, Downmix, **Resample.linear**, startup cleanup |
 | LiveTranscriptionAttacherTests / LiveTranslationRoutingTests / LiveTranslationStateTests / LiveTranslationWakeHubTests | Bounded newest-only hot attachment, shared cold-model join and failure cancellation, pre-attachment recovery requirement, matched live-consumer workload intervals, target-fenced translation state/results, growing-row source-revision refresh, eight-row chronological framework batches, one-wake broadcast buffering and cancellation, consent-driven lane wakeup, automatic failure-retry copy, unsupported-lane passthrough with later supported-lane progress, partial-support persistence, distinct recoverable-outage versus terminal-failure presentation, and explicit live-reader versus playback follow ownership |
 | LiveCompanionWorkCoordinatorTests / LiveSummaryWorkCoordinatorTests / LiveSummaryWindowPolicyTests | One complete active Apuntador request plus one newest pending candidate; lifecycle cancellation and fresh-session handoff; one delayed summary cycle for burst signals, one retained wake during active work, successful bounded-backlog continuation, cancelled-worker replacement, oldest-unseen 32-row/6,000-character admission, and oversized-head progress |
-| LiveAssistValidationRunnerTests / `test_live_assist_validation.py` | Strict checksum-bound bilingual corpus and budget loading; released-prefilter product-path observations without decoded ground truth or content; exact Interview, summary, and translation policies; real-owner cancel/relaunch and obsolete-publication outcomes; bounded resource samples; owner-only non-replacing observations and scorecards; and explicit installed-Foundation-Models capability refusal |
+| LiveAssistValidationRunnerTests / `live_assist_validation.test.mjs` | Strict checksum-bound bilingual corpus and budget loading; released-prefilter product-path observations without decoded ground truth or content; exact Interview, summary, and translation policies; real-owner cancel/relaunch and obsolete-publication outcomes; bounded resource samples; owner-only non-replacing observations and scorecards; and explicit installed-Foundation-Models capability refusal |
 | WaveformTests / AudioTranscoderTests / MeetingAudioWorkflowTests | Exact range-aligned Accelerate envelopes, deterministic fixed-chunk cancellation, already-cancelled caller rejection, one 600-default/2,000-maximum immutable waveform snapshot, host AAC integration, canonical-output collision preservation, all-channel verification before raw deletion, rollback after later-channel failure, live filesystem byte accounting, text-only playback degradation, role-aware reversible clear-mix ranges, injected application codec semantics, and matched waveform/media-export work |
 | AudioProcessCatalogTests | direct tap scope by bundle ID: exact app/allowed helpers accepted, lookalikes and unrelated apps rejected |
 | AcceleratorFallbackTests / SubtitleExportTests / ExportDocumentTypesTests | One cancellation-aware CPU retry with both Whisper load failures preserved; exact SRT/VTT timestamps, lexical filtering, rendered prefix-aware cue bounds, same-name speaker identity separation, line/arrow sanitization; and extension-preserving text-conforming macOS subtitle content types |
@@ -1447,7 +1451,7 @@ and Spanish (D76).
 
 The real-call protocol in `docs/FIELD-VALIDATION.md` revalidates every format-2/3
 support key and bounded value before atomically publishing a new owner-only
-evidence directory. `scripts/collect-field-evidence.py` rejects unknown fields,
+evidence directory. `scripts/collect-field-evidence.mjs` rejects unknown fields,
 content-bearing additions, malformed counts/digests/timestamps, mismatched app
 versions, non-Portavoz bundles, and `/Applications/Portavoz.app`. Protocol 2
 selects one of six canonical call fixtures and projects only seven stable
@@ -1985,7 +1989,9 @@ a process, and `--record-from <log>` rebuilds the table from an xctest log.
 `scripts/xctest_nightly_only.txt` lists reviewed cases, by exact identifier, that
 only drive a benchmark harness: other runs skip them and report how many, and the
 nightly clean build runs them with `PORTAVOZ_SWIFT_INCLUDE_NIGHTLY_ONLY`.
-Swift Testing suites then run in one process through an anchored filter. Tests
+Swift Testing suites then run in one process through an anchored filter; a run
+that executes no tests (swift test exits 0 on an unmatched filter) fails the
+launcher with status 2. Tests
 that write preferences use their own suite domain rather than
 `UserDefaults.standard`, which concurrent processes share on disk.
 `scripts/run_xctest_pool.test.mjs` and `test_run_swift_tests.py` cover the
@@ -1999,8 +2005,8 @@ finding no reader fails, and that the CLI fails closed to the complete suite. A 
 the test targets; a subsequent non-strict `swift test` can therefore miss a
 test-only diagnostic that fails CI. Non-reassigned weak lifetime probes use
 `weak let`, preserving zeroing-weak semantics without artificial mutations or
-warning suppression. The `macos-15`/Xcode 26.3 lane remains the
-oldest supported runtime/toolchain compatibility proof. An
+warning suppression. Hosted CI qualifies only the macOS 26 / Xcode 26.6 pair,
+which is also the deployment floor. An
 architecture characterization preserves the built-in
 vertical scroll coordinate space, supported MLX memory API, narrow
 lock-protected AVAudioConverter input bridge, absence of import-wide
@@ -2011,7 +2017,7 @@ dependency package metadata warnings into product exceptions (D118). Xcode 27
 FoundationModels `GenerationOptions` initializer rename, a weak inner capture
 that differs from an implicitly strong outer capture, and Combine types used
 without the import. The sources compile warning-free under both toolchains
-(D538); hosted CI still pins Xcode 26.6 and 26.3. Xcode 27 also needs its
+(D538); hosted CI pins Xcode 26.6. Xcode 27 also needs its
 separate Metal Toolchain component because `mlx-swift` compiles Metal kernels.
 
 ### Meeting Memory Graph projection recovery (D273/D277)
@@ -3048,7 +3054,7 @@ run from this repository counts as verified, aged from its latest attempt, and
 only issues the workflow opened are reused. An unreadable API fails that job
 instead of reading as healthy (D615). `ci-time-slo.yml` runs daily at 06:17 UTC and by
 dispatch: `scripts/ci_time_slo.mjs` measures the newest 20 finished pull request heads like
-`ci_time_report.py` (longest fresh blocking job, attempt start to the last blocking end,
+`ci_time_history.mjs` (longest fresh blocking job, attempt start to the last blocking end,
 interruption and Xcode-pin heads exempt, superseded attempts out) and keeps one issue,
 `CI time is over its SLO`, open while execution p95 is over 600 s or total p95 over 1200 s,
 with macOS queue, cache and coverage diagnostics; it closes the issue once both are within.
@@ -3185,7 +3191,7 @@ The fixture then freezes 24 scenarios: answer and abstention for every
 kind/language pair, plus bilingual cancel-before-evidence, timeout, offline,
 provider-down, corrupt-state, and relaunch outcomes.
 
-`scripts/apuntador_validation.py` binds the exact fixture digest to
+`scripts/apuntador_validation.mjs` binds the exact fixture digest to
 `docs/evidence/apuntador-validation-budget.json`. A runtime adapter must cover
 every scenario exactly once and may retain only adapter/build/host identity,
 stable claim/evidence identities, typed outcome, first-evidence/completion
@@ -3199,7 +3205,7 @@ and field behavior stay explicitly unevaluated until their separate lanes
 supply evidence.
 
 The canonical `Fixtures/ApuntadorWeb/public-local-v1.json` fixture and
-`scripts/apuntador_web_fixture.py` make web behavior repeatable without the
+`scripts/apuntador_web_fixture.mjs` make web behavior repeatable without the
 Internet. The server binds only `127.0.0.1` on an ephemeral or declared port and
 serves 14 strict routes: direct local citations; fresh, stale, and missing-date
 documents; redirect; slow response; truncated body; 503 with Retry-After;
@@ -3279,7 +3285,7 @@ latency, peak-memory, energy, thermal, cancellation, and real-app gates pass,
 the challengers remain non-serving and the verified 4B descriptor remains the
 only embedded product choice.
 
-`scripts/live_assist_validation.py` validates complete identities and produces
+`scripts/live_assist_validation.mjs` validates complete identities and produces
 an owner-only, atomic, non-replacing scorecard. A completed baseline can be
 `belowTarget`; only an explicit `--require-targets` run grants scorecard target
 authority, and it still does not select a serving adapter. Dirty-source runs,
@@ -3512,7 +3518,7 @@ Apuntador validation, installed-model coverage, authoritative performance,
 resource/memory, synthetic long capture, upgrade/recovery, and complete
 bilingual XCUITest.
 
-`scripts/release_reliability.py evaluate` accepts only exact receipts and
+`scripts/release_reliability.mjs evaluate` accepts only exact receipts and
 protocol-2 field manifests for the same release identity. A qualification
 receipt has one closed scope, every proof for that scope exactly once, no extra
 keys, and the exact version/build/commit. Missing, failed, incomplete, or
@@ -3523,7 +3529,7 @@ after the app build, and exposes that exact artifact digest on the final
 scorecard. The owner-only JSON/Markdown output contains no meeting
 reference or support payload. The field packager's production CLI reads exact
 Mac product/build identity only from `/usr/bin/sw_vers` and accepts no version
-override. Its in-process Python composition boundary admits an injected system
+override. Its in-process Node.js composition boundary admits an injected system
 observer solely so Linux tooling tests can exercise complete privacy, shape,
 and publication behavior without fabricating a command-line field receipt.
 Twenty-four tooling tests cover complete,
@@ -3543,7 +3549,7 @@ current independent human approval, the hosted `CI` push workflow, and the
 `repository-hygiene` jobs. `.github/workflows/source-integration-evidence.yml`
 is manual-dispatch only and grants `actions`, `contents`, and `pull-requests`
 read permissions. It accepts dispatch only from `main`, checks out trusted
-`main`, and calls `scripts/source_integration_qualification.py`; it never runs
+`main`, and calls `scripts/source_integration_qualification.mjs`; it never runs
 a caller-selected side branch with that token. The runner requires dispatch
 ref, checked-out HEAD, `GITHUB_SHA`, requested release commit, and current
 GitHub `main` head to be identical. Neither the workflow nor the script accepts
@@ -3653,7 +3659,7 @@ temporary-store Ask adapters and synthetic recording runtime, so routine
 qualification needs no private meeting, external Web source, microphone,
 installed model, account, or network.
 
-`scripts/assistive_technology_qualification.py` requires a clean exact commit,
+`scripts/assistive_technology_qualification.mjs` requires a clean exact commit,
 the exact-byte complete candidate-automation receipt, and the matching
 Developer-ID-signed `Portavoz Dev` bundle before it writes a run manifest. The
 stable app path is forbidden. The manifest binds version/build/commit,
@@ -3669,7 +3675,12 @@ because the owner uses no undocumented active-state mechanism. Each fixed
 observation requires a separately typed checkpoint/outcome acknowledgment and
 extends one immutable SHA-256 chain. A fail remains in the chain, gracefully
 terminates only the identity-checked owned app, removes its disposable runtime
-only after confirmed exit, and blocks the cell. A cleanup timeout retains
+only after confirmed exit, and blocks the cell. Process identity is the
+kernel's main text mapping reported by `lsof` (never the spoofable argv[0])
+plus the `ps` start time; a failed lookup refuses to signal. SIGINT or SIGTERM
+stops the current wait, runs the same launch cleanup, releases the operation
+lock, and exits 130 or 143. Harness documents must be strict UTF-8 JSON with
+safe integers only. A cleanup timeout retains
 scratch state and fails explicitly. The next attempt must initialize a new run;
 the tool has no receipt-edit, delete, arbitrary-proof, or retry-to-green
 command. Starting a later locale also validates the complete immutable
@@ -3684,14 +3695,15 @@ symlinks, special or extra entries, broken chains, candidate drift, and copied
 sessions fail. Publication uses an owner-only new directory, atomic no-clobber
 files, and an authority-digest-bound generic receipt. Release evaluation now
 requires that receipt beside the unchanged
-`assistive-technology-authority`. Twenty-four tooling cases cover the fixed
+`assistive-technology-authority`. Thirty-nine tooling cases cover the fixed
 matrix and selector existence, weakened or duplicated contracts, candidate
 receipt/app/signature identity, path and publication permissions, environment
 sanitization, activation authority, host scoping, global launch serialization,
 failed-launch cleanup, strict English-before-Spanish admission, ordered
 content-free chains, immutable observation failure cleanup, fail-closed
 status/completion digests,
-complete finalization, host separation, exact inventory, and process reuse.
+complete finalization, host separation, exact inventory, process reuse,
+spoofed argv[0], spawn failure, signal cleanup, and strict JSON numbers.
 
 The mandatory D405 XCUITest is a minimum-safe deterministic accessibility
 canary, not physical assistive evidence. The full bilingual suite remains the
@@ -4415,7 +4427,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   `AskQualityAttributionTests` characterizes canonical-output parity, row/vector
   conservation, batch order/limit, profile drift, cancellation, fallback,
   missing/duplicate stage evidence and payload-free encoding.
-  `scripts/ask_quality_attribution.py` validates the complete diagnostic,
+  `scripts/ask_quality_attribution.mjs` validates the complete diagnostic,
   including all twelve raw candidates per variant, and reuses canonical
   source/revision validation and quality scoring. Its semantic top-ten stage
   covers only successful original-query scans; omitted and failed scan counts
@@ -4432,7 +4444,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   passages, exact ground truth, natural EN/ES and cross-language questions,
   code-switching, spoken references, literal prefix collisions, stale ownership,
   negation, multi-reference comparison, and two abstentions. The fixture loader is
-  `scripts/ask_quality.py`, which verifies the hand-authored file's pinned
+  `scripts/ask_quality.mjs`, which verifies the hand-authored file's pinned
   canonical digest before returning a copy; bilingual facts are not duplicated
   in source prose. Identical repeated facts share one evidence identity.
   `verify-public` checks exact canonical equality and labels.
@@ -4459,7 +4471,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   exclusive lock prevent partial publication; failure removes both. Output
   inside the repository must already be ignored. The runner never opens the
   user library and never turns host/model unavailability into a quality score.
-- `scripts/ask_quality.py compare` accepts one canonical fixture plus segment
+- `scripts/ask_quality.mjs compare` accepts one canonical fixture plus segment
   control and one allowlisted speaker-turn or conversation-window candidate
   scorecard. It validates their complete
   scorecard shape, canonical quality floors, adapter roles, fixture checksum,
@@ -4475,7 +4487,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   cursor or download assets, and background-supervisor failure recovery.
 - `bench-m2`: live transcript lag (p50/p95/max) with concurrent batch processing.
 - `portavoz-cli der`: DER against reference RTTM (public fixture: pyannote sample.wav/rttm).
-- `scripts/verify_drift.py`: drift through envelope correlation (±5 s, edge warning, multi-point).
+- `scripts/verify_drift.mjs`: drift through envelope correlation (±5 s, edge warning, multi-point).
 - `scripts/run-sandbox-capability-spike.sh`: signed sandbox/control capability matrix with full private tap-graph setup and tracked JSON evidence.
 - `scripts/run-scale-baseline.sh`: Release production-schema library/detail matrix with disposable databases.
 - `make exact-path-mutation-matrix`: test-only Release mutation/correction-cost
@@ -4759,7 +4771,7 @@ The preflight also warns (via `scripts/check-url-scheme-handlers.sh`) when Launc
   multi-host evidence remains required.
 - `portavoz-cli bench-waveform`: Release first/repeat wall, process CPU, physical-footprint, exact-result, and replacement-invalidation evidence over source audio copied to scratch.
 - `scripts/run-spotlight-scale-baseline.sh`: isolated Release legacy/snapshot projection matrix at 1k/10k/100k meetings, exact fingerprint comparison, and optional synthetic-only protected-index delivery/cleanup.
-- `make perf-ledger` (`scripts/run-perf-ledger.sh` + `scripts/perf_ledger.py`): the release gate (PERF-001/PERF-008). It runs the unattended harnesses, resolves every metric declared in `docs/evidence/perf-thresholds.json` out of their reports, and answers with one JSON + Markdown scorecard and one exit code. Budgets come from the Target column below; nothing is invented in the contract. An absolute miss fails the run; a regression beyond 15% (latency) or 20% (footprint) against the committed baseline is reported as a candidate, because PERF-008 requires three stable runs before a regression counts. The standalone `PORTAVOZ_PERF_STRICT=1` switch still turns one candidate into an operator-requested blocker; candidate automation instead owns the fixed three-run D401 confirmation and never treats a single candidate as a final regression. A metric whose harness did not run is printed as **not measured** rather than omitted, and the run claims `authoritative` only when every report comes from one release build on one Apple Silicon machine matching the baseline — hosted CI and mixed hosts stay informational. The gate also refuses to convict on a measurement that disagrees with itself: when a timed metric's p95 exceeds its own p50 by more than 1.25x, the 20 iterations did not agree, so a budget miss is reported as **verdict withheld** rather than a failure, and the run drops to informational because PERF-001's "stable machine" is a claim about the machine's state, not only its identity. The rule applies only to timed units with enough samples for p95 to differ from the maximum — byte deltas move with page granularity rather than with scheduling, and a three-run distribution has no tail to speak of. Each run also stamps the Swift/Xcode toolchain onto every report it produces, because a shift in the numbers is otherwise indistinguishable from a codegen change: when the baseline was measured with a different toolchain — or, like the July 2026 evidence, predates the stamp entirely — the scorecard prints a **Comparability** caveat. That caveat qualifies what a delta can be attributed to; it never costs the run its authority, which PERF-001 grants on the machine alone. `Tests/Tooling/test_perf_ledger.py` covers the budget, regression, honesty, authority, toolchain, selector, and contract rules.
+- `make perf-ledger` (`scripts/run-perf-ledger.sh` + `scripts/perf_ledger.mjs`): the release gate (PERF-001/PERF-008). It runs the unattended harnesses, resolves every metric declared in `docs/evidence/perf-thresholds.json` out of their reports, and answers with one JSON + Markdown scorecard and one exit code. Budgets come from the Target column below; nothing is invented in the contract. An absolute miss fails the run; a regression beyond 15% (latency) or 20% (footprint) against the committed baseline is reported as a candidate, because PERF-008 requires three stable runs before a regression counts. The standalone `PORTAVOZ_PERF_STRICT=1` switch still turns one candidate into an operator-requested blocker; candidate automation instead owns the fixed three-run D401 confirmation and never treats a single candidate as a final regression. A metric whose harness did not run is printed as **not measured** rather than omitted, and the run claims `authoritative` only when every report comes from one release build on one Apple Silicon machine matching the baseline — hosted CI and mixed hosts stay informational. The gate also refuses to convict on a measurement that disagrees with itself: when a timed metric's p95 exceeds its own p50 by more than 1.25x, the 20 iterations did not agree, so a budget miss is reported as **verdict withheld** rather than a failure, and the run drops to informational because PERF-001's "stable machine" is a claim about the machine's state, not only its identity. The rule applies only to timed units with enough samples for p95 to differ from the maximum — byte deltas move with page granularity rather than with scheduling, and a three-run distribution has no tail to speak of. Each run also stamps the Swift/Xcode toolchain onto every report it produces, because a shift in the numbers is otherwise indistinguishable from a codegen change: when the baseline was measured with a different toolchain — or, like the July 2026 evidence, predates the stamp entirely — the scorecard prints a **Comparability** caveat. That caveat qualifies what a delta can be attributed to; it never costs the run its authority, which PERF-001 grants on the machine alone. `scripts/perf_ledger.test.mjs` covers the budget, regression, honesty, authority, toolchain, selector, and contract rules.
 
 The 8 Aug 2026 audit run on the authoritative reference host passed exact FTS
 (23.33 ms), lexical Ask (47.59 ms), and Spotlight at 100k (394.13 ms wall,
@@ -4813,7 +4825,7 @@ failure returns the explicit unavailable-workspace status before the Release
 build. Neither runner depends on macOS-only `/private/tmp`; output manifests,
 comparability identity, and retention rules are unchanged.
 
-`scripts/semantic_scale_manifest.py compare` validates exact JSON shape,
+`scripts/semantic_scale_manifest.mjs compare` validates exact JSON shape,
 scalar types, finite and monotonic distributions, sample counts, corpus/result
 arithmetic, profile dimensions, top-k completeness, host agreement, stage
 duplication, and the recomputable comparability digest. Matching schema-2
@@ -4848,7 +4860,7 @@ D346 retains repeated current-control evidence without retaining raw
 manifests. `scripts/run-semantic-control-baseline.sh` fails fast on a dirty
 checkout, alternates three one-vector and three three-vector matrices, fences
 source before publication, validates both receipts, and publishes them
-owner-only. `scripts/semantic_scale_manifest.py baseline` requires exactly three
+owner-only. `scripts/semantic_scale_manifest.mjs baseline` requires exactly three
 unique clean same-identity observations, canonical scales, 20 measured queries
 per scale, and either one canonical query vector or the separately scoped
 three-vector diagnostic. It rejects copied or missing observations, dirty
@@ -4904,7 +4916,7 @@ The host still lacks the optional Metal Toolchain, so the Dev bundle has no
 MLX metallib; that does not change the synthetic semantic-control result.
 
 D347 adds the fail-closed cross-host qualification layer without inventing
-field evidence. `scripts/semantic_scale_manifest.py cross-host` revalidates and
+field evidence. `scripts/semantic_scale_manifest.mjs cross-host` revalidates and
 embeds every supplied D346 receipt, rejects diagnostics, duplicate profiles,
 unsupported memory/OS identities, incoherent host target triples, and any
 source, Swift/Xcode, profile, fixture, query-pack, stage-policy, scale, or
@@ -5155,7 +5167,7 @@ resource fixture exists. This result cannot be promoted to physical Sequoia,
 independent Tahoe hardware, private-corpus, model-quality, or serving evidence.
 
 D354 supplies that missing public resource fixture without changing the judged
-quality pack. `scripts/retrieval_chunk_resource_fixture.py` deterministically
+quality pack. `scripts/retrieval_chunk_resource_fixture.mjs` deterministically
 generates and verifies 60 meetings, 480 segments, and four two-segment turns per
 meeting: exactly 120 homogeneous English and 120 homogeneous Spanish turns. It
 rejects duplicate keys, unexpected fields, noncanonical content, order drift,
@@ -5251,7 +5263,7 @@ binary digest and the original build duration. Tooling exercises the shared
 helper against a disposable Git repository and rejects incomplete caller
 identity, SHA or source drift, and symbolic-link substitution.
 
-Before every ledger, `perf_host_readiness.py` waits for the tracked predicate
+Before every ledger, `perf_host_readiness.mjs` waits for the tracked predicate
 rather than a fixed cooldown. It requires three consecutive observations below
 the aggregate CPU/load and compiler/symbolication ceilings while the Mac is on
 AC, automatic power mode, and nominal thermal state. The wait is bounded to 300
@@ -7601,7 +7613,7 @@ owner in 15.222/14.612 seconds for English/Spanish. First replacement-head
 hosted authority remains required.
 
 **Real recording fragments.** `make test-ui-real-audio` drives the player
-journeys (skip, only-my-voice, clip export, evidence seek) against a scratch
+journeys (evidence seek and clear-mix playback) against a scratch
 COPY of a real recording: point `PORTAVOZ_TEST_AUDIO_ROOT` at a folder shaped
 `Audio/<uuid>/…` and the seeded meeting adopts that audio instead of the
 synthetic two-tone clip. The target refuses paths that look like the release
@@ -8053,17 +8065,17 @@ must still execute all eight proofs; these fixtures do not certify physical
 capture, Sequoia/Tahoe hardware, TCC, VoiceOver/Voice Control, signed
 distribution, production CloudKit, provider behavior, or field use.
 
-**D630 embedded release notes.** `scripts/release_notes.py` renders one `## <version> — <date>` section of `CHANGELOG.md`,
+**D630 embedded release notes.** `scripts/release_notes.mjs` renders one `## <version> — <date>` section of `CHANGELOG.md`,
 refusing a missing or empty section and Markdown it cannot show, and `make-release.sh` stops on that before the build.
-`verify_release_appcast.py` refuses an appcast whose description is absent or differs from the rendered notes.
-`test_release_notes` and `test_make_release` run in hygiene.
+`verify_release_appcast.mjs` refuses an appcast whose description is absent or differs from the rendered notes.
+`scripts/release_notes.test.mjs` and `test_make_release` run in hygiene.
 
 **D445 fail-closed release appcast.** A retained red orchestration test ran the
 real release shell owner inside an isolated repository with deterministic Git,
 build, DMG, cask, and signer stubs. Before the fix, a missing signer still
 invoked the expensive build, rendered a cask, printed the readiness message,
 and exited zero. The repaired owner rejects that prerequisite before build and
-passes the generated XML through `verify_release_appcast.py` before cask
+passes the generated XML through `verify_release_appcast.mjs` before cask
 rendering. The bounded parser requires one regular feed item with exact release
 version/build, exact GitHub DMG URL and byte length, and one valid-base64
 64-byte EdDSA enclosure signature. Nine isolated cases cover missing signer,
@@ -8267,7 +8279,7 @@ pack download or claim to schedule an actual framework callback race.
 
 ### Owned benchmark deadlines and output-pipe closure
 
-`scripts/benchmark_watchdog.py` is the shared deadline owner for resource and
+`scripts/benchmark_watchdog.mjs` is the shared deadline owner for resource and
 at-exit leak collection. Both shells launch it directly and reap its PID on
 normal completion or HUP/INT/TERM cleanup. It does not fork a sleeping timer:
 the previous shell-plus-sleep pattern could leave an orphan holding stdout and
@@ -8387,7 +8399,7 @@ creates no artifact. Separate `*-live-work-<run>.json` fragments use mode 0600
 and never replace prior evidence. The authoritative resource receipt shape and stability
 policy remain unchanged; new diagnostic overhead belongs to the measured build.
 
-`scripts/resource_host_observation.py --duration 600 --output /absolute/scratch/host.json`
+`scripts/resource_host_observation.mjs --duration 600 --output /absolute/scratch/host.json`
 is a separate, explicitly owned observation window. It samples at most once
 every two seconds for 2–900 seconds, detects parent loss, handles interruption,
 and bounds each read-only `ps` call to two seconds. Only total/recognized CPU,
@@ -9206,35 +9218,6 @@ GitHub evaluated. Required scope, selector semantics, continue-on-error policy,
 executed/deferred receipts, cache, ordinary cohort and p95 remain unverified.
 Historical source bytes are evidence for that next review, not permission to
 execute them or replace missing timings.
-
-### Compact UI receipt reconciliation
-
-`scripts/ci_time_receipts.mjs` exports pure `bindUIArtifact` and
-`reconcileUIReceipts` helpers. The former binds supplied artifact metadata to
-the base and head repository IDs, run ID, head SHA, UI origin attempt and computed archive
-SHA-256. Expired, oversized or mismatched artifacts are rejected. Callers own
-independent API retrieval, bounded archive reading and freshness checks. A UI
-artifact from a fork requires its independently supplied head repository ID;
-the helper does not assume that it equals the base repository. A UI
-job carried from an earlier attempt must retain that origin; the gate's later
-attempt does not relabel its receipt.
-
-The latter checks the four English compact records against one head/attempt,
-maps exact method selectors to runtime identifiers, rejects duplicates and
-requires lane/runtime agreement on case identities, results and durations.
-Equal counts with different selected methods cannot establish coverage.
-Missing selected cases must be named exactly in `notExecuted`; partial, empty,
-failed and evidence-failure execution never becomes a functional acceptance.
-Reported runtime-budget drift remains distinct from functional case results.
-
-An optional pre-fit list must equal selected plus budget-cut methods. An
-optional catalogue must contain every selected/cut method and its complement
-must match the declared deferred count. Budget cuts are only a subset of all
-deferrals. Without a catalogue, deferred names stay null. These comparisons
-validate supplied lists, not historical selector/catalogue provenance or
-nightly discharge. The helper does not validate the full runtime budget or
-adjustment contract and does not replace the hosted gate. Required jobs,
-ordinary cohort, controlled cold samples and p95 acceptance remain unknown.
 
 ### Nightly compact evidence retention
 

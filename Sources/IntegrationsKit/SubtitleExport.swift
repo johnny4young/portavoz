@@ -45,7 +45,7 @@ public enum SubtitleExport {
             let body = cues.map { cue in
                 "\(timestamp(cue.start, separator: ".")) --> "
                     + "\(timestamp(cue.end, separator: "."))\n"
-                    + cue.displayText
+                    + escapeWebVTT(cue.displayText)
             }.joined(separator: "\n\n")
             let translationNote = translationLanguage.map {
                 "NOTE Portavoz \(MeetingExporter.languageName($0)) translation, made on this Mac\n\n"
@@ -121,10 +121,22 @@ public enum SubtitleExport {
     /// transcript or user-assigned speaker name cannot inject a second line or
     /// cue, and neutralize the timestamp arrow in both fields.
     static func inlineText(_ value: String) -> String {
-        value
-            .replacingOccurrences(of: "-->", with: "->")
+        var sanitized = value
+        while sanitized.contains("-->") {
+            sanitized = sanitized.replacingOccurrences(of: "-->", with: "->")
+        }
+        return sanitized
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
+    }
+
+    /// Escapes WebVTT cue text entities so speaker names or utterances like
+    /// `R&D <sales>` are rendered literally instead of parsed as WebVTT tags.
+    static func escapeWebVTT(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
     }
 
     private static func speakerName(_ speaker: Speaker) -> String {

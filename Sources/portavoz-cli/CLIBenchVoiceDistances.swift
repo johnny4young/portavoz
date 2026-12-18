@@ -6,7 +6,7 @@ import Foundation
 /// Calibrates `VoiceMergeAdvisor` without printing any content: per-voice
 /// speech, pairwise voiceprint distances, and the merges it would offer.
 enum BenchVoiceDistancesCommand {
-    static func run(_ arguments: [String]) async {
+    static func run(_ arguments: [String]) async -> Int32 {
         var file: String?
         var modelsDir: String?
         do {
@@ -18,19 +18,17 @@ enum BenchVoiceDistancesCommand {
                 case "--models-dir":
                     modelsDir = try CLIOptionValue.string(arguments, index: &index, option: "--models-dir")
                 default:
-                    print("Unknown option: \(arguments[index])")
-                    return
+                    return CLIDiagnostics.usage("Unknown option: \(arguments[index])")
                 }
                 index += 1
             }
         } catch {
-            print("error: \(error.localizedDescription)")
-            return
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         }
         guard let file else {
-            print("Usage: portavoz-cli bench-voice-distances --file <wav> [--models-dir <dir>]")
-            return
+            return CLIDiagnostics.usage("Usage: portavoz-cli bench-voice-distances --file <wav> [--models-dir <dir>]")
         }
+        if let status = CLIDiagnostics.rejectedAudio(atPath: file) { return status }
         do {
             let url = URL(fileURLWithPath: file)
             let diarizer = try await PyannoteDiarizer.loadRecommended(
@@ -57,8 +55,9 @@ enum BenchVoiceDistancesCommand {
                     format: "suggest %@ → %@ (%.3f)", suggestion.voiceLabel, suggestion.intoLabel,
                     suggestion.distance))
             }
+            return CLIExitStatus.success
         } catch {
-            print("error: \(error.localizedDescription)")
+            return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
     }
 }

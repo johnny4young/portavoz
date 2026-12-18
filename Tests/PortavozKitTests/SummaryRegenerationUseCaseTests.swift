@@ -583,7 +583,9 @@ final class SummaryRegenerationUseCaseTests: XCTestCase {
             providers: SummaryRegenerationProviderResolverSpy(
                 resolution: .available(provider)))
 
-        let result = await useCase.execute(fixture.request)
+        // The provider cancels the caller's task, as a user cancellation does.
+        let request = fixture.request
+        let result = await Task { await useCase.execute(request) }.value
         let standaloneRuns = await store.recordedStandaloneRuns()
         let summaryRuns = await store.recordedSummaryRuns()
 
@@ -856,7 +858,10 @@ private actor SummaryRegenerationProviderSpy: SummaryRegenerationProvider {
 
     func summarize(_ request: SummaryRequest) throws -> SummaryDraft {
         summaryRequests.append(request)
-        if summarizeCancels { throw CancellationError() }
+        if summarizeCancels {
+            withUnsafeCurrentTask { $0?.cancel() }
+            throw CancellationError()
+        }
         if summarizeFails { throw Failure() }
         return summaryDraft
     }
@@ -947,6 +952,8 @@ private actor SummaryRegenerationStoreSpy: SummaryRegenerationStore {
     }
 
     func saveRegenerationRun(_ run: GenerationRun) throws {
+        // Mirrors GRDB, which refuses a write under a cancelled caller task.
+        try Task.checkCancellation()
         standaloneRuns.append(run)
         if saveFails { throw Failure() }
     }

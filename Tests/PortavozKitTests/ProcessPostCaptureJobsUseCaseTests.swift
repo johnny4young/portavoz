@@ -1,4 +1,4 @@
-import ApplicationKit
+@testable import ApplicationKit
 import DiarizationKit
 import Foundation
 import os
@@ -278,7 +278,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         let provider = RecordingSummaryProvider(providerID: "durable-test") { request in
             for var speaker in request.speakers where speaker.displayName != nil {
                 speaker.displayName = nil
-                try? await store.save([speaker])
+                try await store.save([speaker])
             }
         }
         let capabilities = WorkflowCapabilitiesFake(
@@ -486,7 +486,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         let provider = RecordingSummaryProvider(providerID: "durable-test") { _ in
             var renamed = silentSpeaker
             renamed.displayName = "Bystander"
-            try? await store.save([renamed])
+            try await store.save([renamed])
         }
         let capabilities = WorkflowCapabilitiesFake(
             provider: PostCaptureSummaryProviderSelection(
@@ -514,7 +514,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         let silentRaceProvider = RecordingSummaryProvider(providerID: "durable-test") { _ in
             var renamedSilent = silent
             renamedSilent.displayName = "Bystander"
-            try? await store.save([renamedSilent])
+            try await store.save([renamedSilent])
         }
         let secondWorkflow = ProcessPostCaptureJobs(
             store: store,
@@ -541,7 +541,8 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             provider: PostCaptureSummaryProviderSelection(
                 provider: provider, providerID: "durable-test", modelID: "test-model", modelRevision: nil),
             turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
-        let deferredVoices = HangingVoiceMatchesFake()
+        let clock = AskManualClock()
+        let deferredVoices = HangingVoiceMatchesFake(clock: clock)
         let naming = NameSpeakersBeforeSummary(
             library: .local(store: store),
             voices: deferredVoices,
@@ -550,8 +551,10 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             proposals: store,
             ownerName: { nil },
             budget: .init(deterministic: .milliseconds(20), model: .milliseconds(20)),
+            clock: clock.clock,
             now: { processPostCaptureNow },
-            isDeferred: { _ in capturing.get() })
+            isDeferred: { _ in capturing.get() },
+            onReport: { _ in })
         let workflow = ProcessPostCaptureJobs(
             store: store,
             capabilities: capabilities,
@@ -971,7 +974,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         let preservationStore = WorkflowStoreFake(
             jobs: [job],
             details: [fixture.meeting.id: fixture.detail(segments: [segment])],
-            failurePreservationError: .preservationFailed)
+            failurePreservationError: WorkflowFakeError.preservationFailed)
         let preservationWorkflow = ProcessPostCaptureJobs(
             store: preservationStore,
             capabilities: capabilities,
@@ -982,6 +985,19 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             preservation.issues.first?.stage,
             .failurePreservation(.summary))
         XCTAssertFalse(preservation.durableStateChanged)
+
+        let purgedStore = WorkflowStoreFake(
+            jobs: [job],
+            details: [fixture.meeting.id: fixture.detail(segments: [segment])],
+            failurePreservationError: StorageError.processingJobNotFound(job.id))
+        let purgedWorkflow = ProcessPostCaptureJobs(
+            store: purgedStore,
+            capabilities: capabilities,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+        let purged = await purgedWorkflow.execute(.init(owner: "test-owner"))
+        XCTAssertTrue(purged.issues.isEmpty)
+        XCTAssertFalse(purged.durableStateChanged)
     }
 
     func testNextScheduledDateUsesSupportedKindsAndInjectedClock() async throws {
@@ -1132,7 +1148,7 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     private let assets: [MeetingID: [AudioAsset]]
     private let claimError: WorkflowFakeError?
     private let summaryPublicationError: SummaryPublicationError?
-    private let failurePreservationError: WorkflowFakeError?
+    private let failurePreservationError: (any Error & Sendable)?
     private let nextScheduledDate: Date?
     private var claimed: [ProcessingJobID: ProcessingJob] = [:]
     private var publishedTranscription: TranscriptionPublication?
@@ -1148,7 +1164,7 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
         assets: [MeetingID: [AudioAsset]] = [:],
         claimError: WorkflowFakeError? = nil,
         summaryPublicationError: SummaryPublicationError? = nil,
-        failurePreservationError: WorkflowFakeError? = nil,
+        failurePreservationError: (any Error & Sendable)? = nil,
         nextScheduledDate: Date? = nil
     ) {
         self.jobs = jobs
@@ -1327,7 +1343,7 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     }
 }
 
-private actor WorkflowCapabilitiesFake:
+actor WorkflowCapabilitiesFake:
     PostCaptureAudioProcessing,
     PostCaptureSummaryConfiguration,
     PostCaptureCompletionActions {
@@ -1447,21 +1463,23 @@ private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
     func observations() -> [Observation] { observed }
 }
 
-private actor RecordingSummaryProvider: SummaryProvider {
+actor RecordingSummaryProvider: SummaryProvider {
     private let providerID: String
     private var recorded: [SummaryRequest] = []
-    private var whileFirstRuns: (@Sendable (SummaryRequest) async -> Void)?
+    private var whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)?
 
-    init(providerID: String, whileFirstRuns: (@Sendable (SummaryRequest) async -> Void)? = nil) {
+    init(providerID: String, whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)? = nil) {
         self.providerID = providerID
         self.whileFirstRuns = whileFirstRuns
     }
 
-    func summarize(_ request: SummaryRequest) async -> SummaryDraft {
+    /// A failing hook fails the summary, so a race the test meant to stage
+    /// can never be silently skipped.
+    func summarize(_ request: SummaryRequest) async throws -> SummaryDraft {
         recorded.append(request)
         if let hook = whileFirstRuns {
             whileFirstRuns = nil
-            await hook(request)
+            try await hook(request)
         }
         return SummaryDraft(
             meetingID: request.meetingID,
@@ -1504,7 +1522,7 @@ private actor EventRecorder {
     func snapshot() -> [PostCaptureProcessingEvent] { events }
 }
 
-private struct OneOnOneCalendarFake: MeetingNameCandidateProviding {
+struct OneOnOneCalendarFake: MeetingNameCandidateProviding {
     func candidates(around date: Date) async -> MeetingNameCandidates {
         MeetingNameCandidates(events: [["Ana"]])
     }
@@ -1524,8 +1542,15 @@ private final class LockedFlag: @unchecked Sendable {
     func set(_ next: Bool) { lock.withLock { value = next } }
 }
 
+/// Overruns the naming budget on a manual clock, so the deadline fires
+/// without depending on the wall clock.
 private actor HangingVoiceMatchesFake: MeetingVoiceMatching {
+    private let clock: AskManualClock
     private var immediateName: String?
+
+    init(clock: AskManualClock) {
+        self.clock = clock
+    }
 
     func allowImmediateMatch(_ name: String) {
         immediateName = name
@@ -1535,7 +1560,7 @@ private actor HangingVoiceMatchesFake: MeetingVoiceMatching {
         if let immediateName {
             return [MeetingVoiceSuggestion(speakerLabel: "S1", name: immediateName, distance: 0.2, speechSeconds: 12)]
         }
-        try await Task.sleep(for: .seconds(5))
+        clock.advance(by: .seconds(5))
         return []
     }
 }

@@ -591,7 +591,7 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/AppLaunchModel.swift")
         let wrapper = try Self.contents(
             of: "scripts/run-live-assist-validation.sh")
-        let scorer = try Self.contents(of: "scripts/live_assist_validation.py")
+        let scorer = try Self.contents(of: "scripts/live_assist_validation.mjs")
         let makefile = try Self.contents(of: "Makefile")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
@@ -616,8 +616,8 @@ extension ArchitectureDependencyTests {
         XCTAssertFalse(wrapper.contains("PORTAVOZ_SIGN_IDENTITY:--"))
         XCTAssertFalse(wrapper.contains("-seed-demo"))
         XCTAssertFalse(wrapper.contains("MeetingStore"))
-        XCTAssertTrue(scorer.contains("os.link(temporary, path)"))
-        XCTAssertFalse(scorer.contains("os.replace(temporary, path)"))
+        XCTAssertTrue(scorer.contains("linkSync(temporary, target)"))
+        XCTAssertFalse(scorer.contains("renameSync(temporary, target)"))
         XCTAssertTrue(makefile.contains("test-live-assist-validation:"))
         XCTAssertTrue(makefile.contains("live-assist-bundled-question:"))
         XCTAssertTrue(makefile.contains("live-assist-foundation-models:"))

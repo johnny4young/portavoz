@@ -367,7 +367,7 @@ public struct StopRecording: ApplicationUseCase {
             let transcription = StopRecordingJobFactory.initialTranscriptionRequest(
                 meeting: meeting,
                 assets: assets) {
-            return await installRecoverableTranscript(
+            return await installWithInitialJob(
                 request,
                 meeting: meeting,
                 assets: assets,
@@ -420,7 +420,7 @@ public struct StopRecording: ApplicationUseCase {
                 fallback: fallback)
         }
 
-        return await installInitialDiarization(
+        return await installWithInitialJob(
             request,
             meeting: meeting,
             assets: assets,
@@ -428,37 +428,7 @@ public struct StopRecording: ApplicationUseCase {
             initialRequest: initialRequest)
     }
 
-    private func installInitialDiarization(
-        _ request: StopRecordingRequest,
-        meeting: Meeting,
-        assets: [AudioAsset],
-        attribution: SpeakerAttributor.Attribution,
-        initialRequest: ProcessingJobRequest
-    ) async -> StopRecordingResult {
-        do {
-            try await store.installStoppedSnapshot(
-                capturedSnapshot(
-                    request,
-                    meeting: meeting,
-                    assets: assets,
-                    attribution: attribution),
-                enqueue: [initialRequest])
-            var processingMeeting = meeting
-            processingMeeting.lifecycleState = .processing
-            let commit = StopRecordingCommit(meeting: processingMeeting, assets: assets)
-            await lifecycle.kickPostCaptureProcessing()
-            return .completed(commit)
-        } catch {
-            return await recoverRejectedSnapshot(
-                request,
-                meeting: meeting,
-                assets: assets,
-                attribution: attribution,
-                preferredRequest: initialRequest)
-        }
-    }
-
-    private func installRecoverableTranscript(
+    private func installWithInitialJob(
         _ request: StopRecordingRequest,
         meeting: Meeting,
         assets: [AudioAsset],
@@ -532,7 +502,10 @@ private extension StopRecording {
         audioDirectory: String,
         timestamp: Date
     ) async -> StopRecordingResult {
-        let hasFile = await hasReservedCaptureFile(assets, audioDirectory: audioDirectory)
+        let audioFiles = self.audioFiles
+        let hasFile = await anyCaptureFileExists(for: assets, directory: audioDirectory) {
+            await audioFiles.captureFileExists(relativePath: $0)
+        }
         let hasInput: Bool
         do {
             hasInput = try await store.hasRecordingInput(for: meeting.id)
@@ -733,21 +706,4 @@ private extension StopRecording {
         return reconciled
     }
 
-    private func hasReservedCaptureFile(
-        _ assets: [AudioAsset],
-        audioDirectory: String
-    ) async -> Bool {
-        for asset in assets {
-            if await audioFiles.captureFileExists(relativePath: asset.relativePath) {
-                return true
-            }
-            let published = AudioCapturePath.publishedRelativePath(
-                directory: audioDirectory,
-                channel: asset.channel)
-            if await audioFiles.captureFileExists(relativePath: published) {
-                return true
-            }
-        }
-        return false
-    }
 }

@@ -68,12 +68,7 @@ extension MeetingStore {
         version: Int,
         correctionSource: TranscriptCorrectionArtifactSource
     )? {
-        guard let record = try SummaryRecord
-            .filter(Column("meetingID") == meetingID.rawValue.uuidString)
-            .filter(Column("recipeID") == Recipe.general.id)
-            .filter(Column("deletedAt") == nil)
-            .order(Column("version").desc)
-            .fetchOne(database)
+        guard let record = try latestGeneralSummaryRecord(meetingID: meetingID, in: database)
         else { return nil }
         let snapshot = try summarySnapshot(record, meetingID: meetingID, in: database)
         let source = try record.generationRunID
