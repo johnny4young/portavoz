@@ -62,6 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      swift_required: ${{ steps.swift.outputs.required }}
       swift_filter: ${{ steps.swift.outputs.filter }}
       ios_required: ${{ steps.ios.outputs.required }}
       required: ${{ steps.select.outputs.required }}
@@ -143,7 +144,7 @@ jobs:
 
   build-and-test:
     needs: scope
-    if: ${{ !cancelled() && needs.scope.result != 'failure' }}
+    if: ${{ !cancelled() && needs.scope.result != 'failure' && (github.event_name != 'pull_request' || needs.scope.outputs.swift_required != 'false') }}
     runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
     # A pull request on hosted macOS never saves the cache, so its limit holds the slowest cold build plus a minute.
     # Main, manual runs, and local Tart runners (which build cold without remote cache) keep 30.
@@ -717,6 +718,7 @@ jobs:
           HYGIENE_RESULT: ${{ needs.repository-hygiene.result }}
           LINT_RESULT: ${{ needs.lint.result }}
           SCOPE_RESULT: ${{ needs.scope.result }}
+          SWIFT_REQUIRED: ${{ needs.scope.outputs.swift_required }}
           BUILD_RESULT: ${{ needs.build-and-test.result }}
           IOS_REQUIRED: ${{ needs.scope.outputs.ios_required }}
           IOS_RESULT: ${{ needs.ios-portability.result }}
@@ -729,12 +731,33 @@ jobs:
           UI_VERIFIED: ${{ steps.classify.outputs.verified }}
           UI_STATE: ${{ steps.classify.outputs.state }}
         run: |
-          for lane in "repository-hygiene:$HYGIENE_RESULT" "lint:$LINT_RESULT" "scope:$SCOPE_RESULT" "build-and-test:$BUILD_RESULT"; do
+          for lane in "repository-hygiene:$HYGIENE_RESULT" "lint:$LINT_RESULT" "scope:$SCOPE_RESULT"; do
             if [[ "${lane#*:}" != "success" ]]; then
               echo "${lane%%:*} did not pass: ${lane#*:}" >&2
               exit 1
             fi
           done
+          expected_build="success"
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            case "$SWIFT_REQUIRED" in
+              true) ;;
+              false)
+                if [[ "$IOS_REQUIRED" != "false" || "$UI_REQUIRED" != "false" || "$CONTROLS_REQUIRED" != "false" ]]; then
+                  echo "A no-Swift selection cannot require iOS, UI, or native controls." >&2
+                  exit 1
+                fi
+                expected_build="skipped"
+                ;;
+              *)
+                echo "The selection did not say whether Swift is required: ${SWIFT_REQUIRED:-none}" >&2
+                exit 1
+                ;;
+            esac
+          fi
+          if [[ "$BUILD_RESULT" != "$expected_build" ]]; then
+            echo "build-and-test contradicts selection: $EVENT_NAME/$SWIFT_REQUIRED/$BUILD_RESULT" >&2
+            exit 1
+          fi
           expected_ios="success"
           if [[ "$EVENT_NAME" == "pull_request" && "$IOS_REQUIRED" != "true" ]]; then expected_ios="skipped"; fi
           if [[ "$IOS_RESULT" != "$expected_ios" ]]; then

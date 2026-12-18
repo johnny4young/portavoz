@@ -17,6 +17,18 @@ export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export const TESTS = Object.freeze(['Tests/PortavozKitTests', 'Tests/PortavozAppTests']);
 export const CONTRACT_ONLY_PREFIXES = Object.freeze(['docs/', 'site/', 'Tests/Tooling/', '.github/', 'scripts/']);
 export const CONTRACT_ONLY_FILES = new Set(['LICENSE', 'Makefile']);
+// Root prose/release-metadata files and the website are owned by Linux repository
+// hygiene and have zero Swift test readers (verified by swift_test_scope.test.mjs).
+export const NO_SWIFT_REQUIRED_FILES = new Set([
+  'AGENTS.md',
+  'CHANGELOG.md',
+  'CLAUDE.md',
+  'CONTRIBUTING.md',
+  'LICENSE',
+  'README.md',
+  'SECURITY.md',
+]);
+export const NO_SWIFT_REQUIRED_PREFIXES = Object.freeze(['site/']);
 export const APP_ONLY_PREFIXES = Object.freeze(['Sources/portavoz-app/', 'Tests/PortavozAppTests/']);
 // These decide how the Swift suite builds or runs, so changing one needs the whole suite.
 export const RUNS_THE_SUITE = new Set([
@@ -54,6 +66,18 @@ function walkSwiftFiles(dir, out = []) {
     }
   }
   return out;
+}
+
+export function noSwiftRequired(path) {
+  return NO_SWIFT_REQUIRED_FILES.has(path)
+    || NO_SWIFT_REQUIRED_PREFIXES.some(prefix => path.startsWith(prefix));
+}
+
+export function swiftRequired(changed) {
+  if (!changed || changed.length === 0) {
+    return true;
+  }
+  return !changed.every(noSwiftRequired);
 }
 
 export function contractOnly(path) {
@@ -137,14 +161,18 @@ function parseArgs(argv) {
 
 export function main(argv = process.argv.slice(2), {root = ROOT, stdout = process.stdout, stderr = process.stderr} = {}) {
   const {base, head} = parseArgs(argv);
+  let required = true;
   let selected = '';
   try {
-    selected = selection(root, changedFiles(root, base, head));
+    const changed = changedFiles(root, base, head);
+    required = swiftRequired(changed);
+    selected = required ? selection(root, changed) : '';
   } catch (error) {
     stderr.write(`Swift test scope failed closed: ${error?.message ?? error}\n`);
+    required = true;
     selected = '';
   }
-  stdout.write(`filter=${selected}\n`);
+  stdout.write(`required=${required ? 'true' : 'false'}\nfilter=${selected}\n`);
   return 0;
 }
 

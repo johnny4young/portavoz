@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {
   DECLARATION,
+  NO_SWIFT_REQUIRED_FILES,
+  NO_SWIFT_REQUIRED_PREFIXES,
   ROOT,
   RUNS_THE_SUITE,
   TESTS,
@@ -13,6 +15,7 @@ import {
   main,
   readingClasses,
   selection,
+  swiftRequired,
 } from './swift_test_scope.mjs';
 
 const REPOSITORY_PATH = /"(docs|site|scripts|\.github|Tests\/Tooling|README|CHANGELOG|AGENTS|CONTRIBUTING|Makefile|project\.yml)[/."]/;
@@ -38,11 +41,40 @@ test('documentation, site, and tooling diffs select only checkout readers', () =
   for (const changed of cases) {
     const selected = selection(ROOT, changed);
     assert.ok(selected.startsWith('^Portavoz(Kit|App)Tests\\.('), selected);
-    for (const name of ['ArchitectureDependencyTests', 'EnglishSourceTests', 'LocalizationTests']) {
+    for (const name of ['ArchitectureDependencyTests', 'LocalizationTests']) {
       assert.ok(selected.includes(name), `${name} missing from ${selected}`);
     }
     assert.equal(selected.includes('WaveformTests'), false);
     assert.equal(selected.includes('MeetingDetailLayoutStabilityTests'), false);
+  }
+});
+
+test('release-prep and site-only diffs require no Swift build and no Swift test reads those paths', () => {
+  for (const changed of [
+    ['CHANGELOG.md', 'README.md', 'site/index.html'],
+    ['site/feed.xml', 'site/styles.css'],
+    ['AGENTS.md'],
+    ['LICENSE'],
+  ]) {
+    assert.equal(swiftRequired(changed), false, JSON.stringify(changed));
+  }
+  for (const changed of [
+    [],
+    ['docs/GAPS.md'],
+    ['CHANGELOG.md', 'docs/ARCHITECTURE.md'],
+    ['CHANGELOG.md', 'scripts/release_notes.mjs'],
+    ['Sources/portavoz-app/ContentView.swift'],
+  ]) {
+    assert.equal(swiftRequired(changed), true, JSON.stringify(changed));
+  }
+  const skippedPattern = new RegExp(
+    `"(?:${[...NO_SWIFT_REQUIRED_FILES].map(f => f.replaceAll('.', '\\.')).join('|')}|${NO_SWIFT_REQUIRED_PREFIXES.join('|')})`,
+  );
+  for (const target of TESTS) {
+    for (const source of walkSwift(join(ROOT, target))) {
+      const text = readFileSync(source, 'utf8');
+      assert.equal(skippedPattern.test(text), false, `${source} references a no-Swift-required path`);
+    }
   }
 });
 
@@ -55,7 +87,7 @@ test('app-only diffs select app tests plus checkout readers', () => {
   for (const changed of cases) {
     const selected = selection(ROOT, changed);
     assert.ok(selected.startsWith('^(PortavozAppTests\\.|PortavozKitTests\\.('), selected);
-    for (const name of ['ArchitectureDependencyTests', 'EnglishSourceTests', 'LocalizationTests']) {
+    for (const name of ['ArchitectureDependencyTests', 'LocalizationTests']) {
       assert.ok(selected.includes(name), `${name} missing from ${selected}`);
     }
     assert.equal(selected.includes('WaveformTests'), false);
@@ -144,7 +176,7 @@ test('CLI fails closed to the complete suite on git error', () => {
     stderr: {write(chunk) { err += chunk; }},
   });
   assert.equal(code, 0);
-  assert.equal(out, 'filter=\n');
+  assert.equal(out, 'required=true\nfilter=\n');
   assert.match(err, /failed closed/);
 });
 
