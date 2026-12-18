@@ -38,7 +38,7 @@ bottom; the numbered sections below hold the detail behind each step.
    - `README.md`: the `**Current release: <version>.` status line.
    - `site/index.html`: both spans of `release-kicker`, `Portavoz <version> ·
      <tagline>` in Spanish and English.
-   - **First release built at the macOS 15 floor (D721) only:** flip the
+   - **First release built at the macOS 15 floor (D722) only:** flip the
      released-floor copy from Tahoe to Sequoia in the same PR — the README
      platform badge and status line, both `site/index.html` requirement spans
      (keeping the 1.2.0 link for macOS 14.4 Sonoma only), and the two tests that
@@ -52,10 +52,14 @@ bottom; the numbered sections below hold the detail behind each step.
    green. **Its merge commit is the release commit.**
 3. **Prove the release commit.**
    - The `CI` push run on that commit is green.
-   - Nightly UI: `gh workflow run ui-nightly.yml --ref main` (the workflow has
-     no inputs), then wait until
-     `gh run list --workflow ui-nightly.yml --branch main --limit 1 --json headSha,conclusion`
-     shows `success` for the release commit.
+   - Nightly UI: run `node scripts/verify_nightly_for_release.mjs` at the release
+     commit after `git fetch origin` (D721). It passes when the release commit is
+     on `origin/main` and the newest `ui-nightly.yml` run on `main` is finished
+     and green for that exact commit, OR for an ancestor whose only diff to
+     the release commit is release-metadata/site files (`CHANGELOG.md`,
+     `README.md`, `site/**`). Otherwise dispatch
+     `gh workflow run ui-nightly.yml --ref main` (the workflow has no inputs)
+     and wait until `node scripts/verify_nightly_for_release.mjs` exits 0.
    - Locally, from a checkout of that commit: `swiftlint --strict`,
      `scripts/check-repository-hygiene.sh`, and the full suite. On an Xcode 27
      host the default build system fails to compile `mlx-swift`'s Metal
@@ -152,11 +156,12 @@ scripts/check-repository-hygiene.sh
   receipt" below), which generates its own public `say` fixtures and never
   inherits a private `PORTAVOZ_TEST_WAV`; run the standalone target here only
   as an early local check with fixtures of your own.
-- The newest **Nightly UI** run on `main` must be green for the commit you release (D597, D601):
-  `gh run list --workflow ui-nightly.yml --branch main --limit 1 --json headSha,conclusion`
-  must show `"conclusion":"success"` with `headSha` equal to `git rev-parse HEAD`.
+- The newest **Nightly UI** run on `main` must be green and cover the commit you release (D597, D601, D721):
+  `node scripts/verify_nightly_for_release.mjs` must exit 0 — accepting either an
+  exact `headSha` match or an ancestor whose only diff to `HEAD` is
+  `CHANGELOG.md`, `README.md`, and `site/**` (the preparation PR files).
   Otherwise dispatch it (`gh workflow run ui-nightly.yml --ref main`) and wait;
-  a red nightly blocks the release until it is fixed.
+  a red, queued or re-running latest nightly always blocks the release.
 - **CHANGELOG.md** has every user-visible change since the last release, newest first, and a `## <version> — <date>` section for this release, committed before the build, because the appcast embeds it.
 - Decide the **version** (SemVer): patch for fixes, minor for features. Last tag: `git tag --list 'v*' | sort -V | tail -1`.
 - The release host's selected Xcode must pass the same strict gates as CI. Xcode 27 needs the separately downloaded Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`) because `mlx-swift` compiles Metal kernels, and a fresh Xcode needs its license accepted before `swift` runs at all. `make-app.sh` builds with SwiftPM's native build system, so Xcode 27's default never compiles those kernels itself; `scripts/build-mlx-metallib.sh` compiles them once with xcodebuild and a release stops (exit 69) before building when that metallib is missing or lacks the kernels the catalog's models need (D693). CI's Swift and UI lanes build with the toolchain's default build system instead, so CI qualifies the sources, not the shipped build graph: the release build and the `verify-app-payload.sh` check of the distributed app below are what qualify the binary's layout, resource bundles and embedded frameworks.
@@ -373,7 +378,7 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
 4. Generates the **EdDSA-signed `appcast.xml`** (`generate_appcast --account portavoz`), then fails closed unless one regular XML item has the exact version,
    build, GitHub DMG URL, DMG byte length, a valid-base64 64-byte EdDSA
    signature, and `sparkle:minimumSystemVersion` 15.0, so Sparkle never offers
-   the update to a Mac that cannot open it (D721). The item must also embed that
+   the update to a Mac that cannot open it (D722). The item must also embed that
    changelog section, rendered by `scripts/release_notes.mjs`, as its description.
 5. Renders the Homebrew **cask** with the real version + sha256.
 
@@ -413,7 +418,7 @@ link to the app executable that serves the command-line tool, and an MCP
 `initialize` answer from it against a throwaway library (D582). The cask
 template's `binary` stanza links that tool into the Homebrew `bin`. It also
 requires every Swift back-deployment library the executable loads through
-`@rpath` to be embedded in `Contents/Frameworks` (D721), checked statically
+`@rpath` to be embedded in `Contents/Frameworks` (D722), checked statically
 because the release host's own `/usr/lib/swift` copy would let the launch pass.
 
 The distribution verifier is intentionally stricter than opening the DMG. A

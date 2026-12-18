@@ -36,6 +36,15 @@ grep -q 'CHANGELOG.md' site/index.html || fail "site/index.html must link releas
 grep -q 'id="pricing"' site/index.html || fail "site/index.html must contain the pricing section"
 grep -q 'href="__POLAR_CHECKOUT_PRO__"' site/index.html \
 	|| fail "site/index.html must link the Pro CTA to the __POLAR_CHECKOUT_PRO__ placeholder"
+grep -q 'data-mac-bundle-card hidden' site/index.html \
+	|| fail "site/index.html must keep the Mac bundle card hidden until configured (data-mac-bundle-card hidden)"
+grep -q 'href="__POLAR_CHECKOUT_MAC_BUNDLE__"' site/index.html \
+	|| fail "site/index.html must link the Mac bundle CTA to the __POLAR_CHECKOUT_MAC_BUNDLE__ placeholder"
+grep -q '\.pricing-bundle\[hidden\]' site/styles.css \
+	|| fail "site/styles.css must honor hidden on .pricing-bundle"
+if grep -qE 'href=(""|"#")' site/index.html; then
+	fail "site/index.html must not contain empty or bare # links"
+fi
 if grep -qE '@polar-sh/checkout|embed\.global\.js|data-polar-checkout' site/index.html; then
 	fail "site/index.html must link directly to Polar checkout (no embedded @polar-sh/checkout script)"
 fi
