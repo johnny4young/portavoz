@@ -21,20 +21,20 @@ enum MarkdownInlineRenderer {
             ?? AttributedString(text)
     }
 
-    static func textView(
-        for raw: String,
-        citationCount: Int = 0,
-        normalizeLineBreaks: Bool = false,
-        markerFont: Font = .system(size: 15, weight: .semibold)
-    ) -> Text {
-        let attr = attributed(raw, normalizeLineBreaks: normalizeLineBreaks)
-        guard citationCount > 0 else { return Text(attr) }
+    /// A run of styled text, or the `[n]` marker of citation `n`.
+    enum Piece: Equatable {
+        case text(AttributedString)
+        case marker(Int)
+    }
 
+    /// Splits `[n]` markers that point at a citation out of the text; a space before
+    /// a marker goes, as the marker sits against its word. Markers in code or links stay text.
+    static func pieces(of attr: AttributedString, citationCount: Int) -> [Piece] {
+        guard !attr.characters.isEmpty else { return [] }
         let plain = String(attr.characters)
-        let matches = plain.matches(of: #/ ?\[(\d{1,2})\]/#)
-        guard !matches.isEmpty else { return Text(attr) }
+        let matches = citationCount > 0 ? plain.matches(of: #/ ?\[(\d{1,2})\]/#) : []
 
-        var parts: [Text] = []
+        var pieces: [Piece] = []
         var stringCursor = plain.startIndex
         var attrCursor = attr.startIndex
         var emittedCursor = attr.startIndex
@@ -54,17 +54,35 @@ enum MarkdownInlineRenderer {
             else { continue }
 
             if emittedCursor < attrStart {
-                parts.append(Text(AttributedString(attr[emittedCursor..<attrStart])))
+                pieces.append(.text(AttributedString(attr[emittedCursor..<attrStart])))
             }
-            parts.append(citationMarker(number, font: markerFont))
+            pieces.append(.marker(number))
             emittedCursor = attrEnd
         }
 
         if emittedCursor < attr.endIndex {
-            parts.append(Text(AttributedString(attr[emittedCursor..<attr.endIndex])))
+            pieces.append(.text(AttributedString(attr[emittedCursor..<attr.endIndex])))
         }
-        guard !parts.isEmpty else { return Text(attr) }
-        return parts.dropFirst().reduce(parts[0]) { combined, next in
+        return pieces
+    }
+
+    static func textView(
+        for raw: String,
+        citationCount: Int = 0,
+        normalizeLineBreaks: Bool = false,
+        markerFont: Font = .system(size: 15, weight: .semibold)
+    ) -> Text {
+        let parts = pieces(
+            of: attributed(raw, normalizeLineBreaks: normalizeLineBreaks),
+            citationCount: citationCount
+        ).map { piece in
+            switch piece {
+            case .text(let run): Text(run)
+            case .marker(let number): citationMarker(number, font: markerFont)
+            }
+        }
+        guard let first = parts.first else { return Text(verbatim: "") }
+        return parts.dropFirst().reduce(first) { combined, next in
             Text("\(combined)\(next)")
         }
     }

@@ -1,7 +1,5 @@
 import AppKit
 import ApplicationKit
-import IntegrationsKit
-import PDFKit
 import PortavozCore
 import SwiftUI
 import XCTest
@@ -47,36 +45,6 @@ final class MarkdownTableLayoutMathTests: XCTestCase {
             XCTAssertLessThanOrEqual(width, MarkdownTableLayoutMath.maximumScrollingColumnWidth)
         }
     }
-
-    func testPDFTableExtractionPreservesCellTextAndRepeatsHeaderAcrossPages() throws {
-        var lines = [
-            "# Launch Status",
-            "",
-            "| Workstream | Owner | Progress |",
-            "|:-----------|:------|---------:|",
-        ]
-        for idx in 1...55 {
-            lines.append("| Item-\(idx) | **Owner-\(idx % 3)** | \(idx)% |")
-        }
-
-        let data = try MeetingExporter.pdf(fromMarkdown: lines.joined(separator: "\n"))
-        let pdf = try XCTUnwrap(PDFDocument(data: data))
-        XCTAssertGreaterThan(pdf.pageCount, 1, "55-row PDF table must paginate")
-
-        let page1Text = try XCTUnwrap(pdf.page(at: 0)?.string)
-        XCTAssertTrue(page1Text.contains("Workstream"))
-        XCTAssertTrue(page1Text.contains("Item-1"))
-
-        for pageIndex in 1..<pdf.pageCount {
-            let pageText = try XCTUnwrap(pdf.page(at: pageIndex)?.string)
-            XCTAssertTrue(
-                pageText.contains("Workstream"),
-                "Paginated PDF table should repeat header row on page \(pageIndex + 1)")
-        }
-
-        let lastPageText = try XCTUnwrap(pdf.page(at: pdf.pageCount - 1)?.string)
-        XCTAssertTrue(lastPageText.contains("Item-55"))
-    }
 }
 
 @MainActor
@@ -87,22 +55,32 @@ final class MarkdownTableViewTests: XCTestCase {
             normalizeLineBreaks: true)
         XCTAssertEqual(String(attr.characters), "Bold and italic\nand code")
 
-        let text = MarkdownInlineRenderer.textView(
-            for: "**Ana [1]** matched `[1]` and skipped [9] [2]",
-            citationCount: 2,
-            normalizeLineBreaks: true)
-        let counter = ProbeCounter()
-        let root = MeasureProbe(counter: counter) {
-            text.padding()
-                .frame(width: 420, alignment: .leading)
+        XCTAssertEqual(
+            citationPieces("You own it [1]. Blocked [2][3] until [9].", citationCount: 3),
+            ["You own it", "[1]", ". Blocked", "[2]", "[3]", " until [9]."])
+        XCTAssertEqual(
+            citationPieces("A web answer [1].", citationCount: 0), ["A web answer [1]."],
+            "notes and web answers have no meeting rows, so their markers stay text")
+        XCTAssertEqual(
+            citationPieces("**Ana [1]** matched `[1]` and [see \\[2\\]](https://example.com)", citationCount: 2),
+            ["Ana", "[1]", " matched [1] and see [2]"],
+            "markers inside code spans and links stay text")
+
+        let pieces = MarkdownInlineRenderer.pieces(
+            of: MarkdownInlineRenderer.attributed("**Ana [1]**"), citationCount: 1)
+        guard case .text(let bold) = pieces.first else { return XCTFail("expected a text run first") }
+        XCTAssertEqual(bold.runs.first?.inlinePresentationIntent, .stronglyEmphasized)
+    }
+
+    private func citationPieces(_ raw: String, citationCount: Int) -> [String] {
+        MarkdownInlineRenderer.pieces(
+            of: MarkdownInlineRenderer.attributed(raw), citationCount: citationCount
+        ).map { piece in
+            switch piece {
+            case .text(let run): String(run.characters)
+            case .marker(let number): "[\(number)]"
+            }
         }
-        let (window, hosting) = makeHostWindow(width: 420, appearance: .aqua, rootView: root)
-        await settle(window)
-        let measured = counter.lastSize
-        XCTAssertGreaterThan(measured.height, 0)
-        XCTAssertLessThanOrEqual(measured.width, 422)
-        XCTAssertGreaterThan(hosting.fittingSize.height, 0)
-        XCTAssertFalse(window.isVisible)
     }
 
     func testTableViewAdaptsToNarrowAndWidePanesInLightAndDarkModes() async {

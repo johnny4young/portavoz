@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import PDFKit
 import PlatformKit
 import PortavozCore
 import XCTest
@@ -261,35 +262,34 @@ final class MeetingExporterTests: XCTestCase {
         XCTAssertTrue(demoted.contains("\n## Fenced Heading\n"))
     }
 
-    func testPDFRendersTablesAndPaginatesLongTables() throws {
-        let (record, speakers, segments, _) = fixture()
-        var rows = [
-            "## Rollout Plan",
+    func testPDFTableExtractionPreservesCellTextAndRepeatsHeaderAcrossPages() throws {
+        var lines = [
+            "# Launch Status",
             "",
-            "| Item | Owner | Status | Notes |",
-            "|:-----|:------|------:|:------|",
+            "| Workstream | Owner | Progress |",
+            "|:-----------|:------|---------:|",
         ]
-        for idx in 1...60 {
-            rows.append("| Task \(idx) | **Speaker \(idx % 2 + 1)** | \(idx * 5)% | Ready for launch verification |")
+        for idx in 1...55 {
+            lines.append("| Item-\(idx) | **Owner-\(idx % 3)** | \(idx)% |")
         }
-        let tableSummary = SummaryDraft(
-            meetingID: meeting,
-            recipeID: "general",
-            language: "es",
-            markdown: rows.joined(separator: "\n"),
-            actionItems: [])
-        let markdown = MeetingExporter.markdown(
-            meeting: record, speakers: speakers, segments: segments, summary: tableSummary)
-        let data = try MeetingExporter.pdf(fromMarkdown: markdown)
 
-        XCTAssertTrue(data.starts(with: Data("%PDF".utf8)))
-        guard
-            let provider = CGDataProvider(data: data as CFData),
-            let document = CGPDFDocument(provider)
-        else {
-            return XCTFail("CGPDFDocument could not parse table export")
+        let data = try MeetingExporter.pdf(fromMarkdown: lines.joined(separator: "\n"))
+        let pdf = try XCTUnwrap(PDFDocument(data: data))
+        XCTAssertGreaterThan(pdf.pageCount, 1, "55-row PDF table must paginate")
+
+        let page1Text = try XCTUnwrap(pdf.page(at: 0)?.string)
+        XCTAssertTrue(page1Text.contains("Workstream"))
+        XCTAssertTrue(page1Text.contains("Item-1"))
+
+        for pageIndex in 1..<pdf.pageCount {
+            let pageText = try XCTUnwrap(pdf.page(at: pageIndex)?.string)
+            XCTAssertTrue(
+                pageText.contains("Workstream"),
+                "Paginated PDF table should repeat header row on page \(pageIndex + 1)")
         }
-        XCTAssertGreaterThan(document.numberOfPages, 1, "60-row table must paginate across pages")
+
+        let lastPageText = try XCTUnwrap(pdf.page(at: pdf.pageCount - 1)?.string)
+        XCTAssertTrue(lastPageText.contains("Item-55"))
     }
 }
 

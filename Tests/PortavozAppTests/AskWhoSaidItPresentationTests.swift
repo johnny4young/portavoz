@@ -40,16 +40,6 @@ final class AskWhoSaidItPresentationTests: XCTestCase {
             openCommitments: [CommitmentID()])
     }
 
-    func testMarkersPointingAtACitationLeaveTheTextAndTakeTheSpaceBeforeThem() async {
-        XCTAssertEqual(
-            AskEvidencePresentation.pieces(of: "You own it [1]. Blocked [2][3] until [9].", citationCount: 3),
-            [.text("You own it"), .marker(1), .text(". Blocked"), .marker(2), .marker(3), .text(" until [9].")])
-        XCTAssertEqual(AskEvidencePresentation.pieces(of: "No markers.", citationCount: 0), [.text("No markers.")])
-        XCTAssertEqual(
-            AskEvidencePresentation.pieces(of: "A web answer [1].", citationCount: 0), [.text("A web answer [1].")],
-            "notes and web answers have no meeting rows, so their markers stay text")
-    }
-
     func testRowsWaitForTheirVoiceThenNameItOnTheStripWithTheMoment() async {
         let pending = AskEvidencePresentation.rows(citations: citations, evidence: nil)
         XCTAssertEqual(pending.map(\.number), [1, 2, 3])
