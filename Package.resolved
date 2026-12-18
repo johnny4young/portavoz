@@ -1,5 +1,5 @@
 {
-  "originHash" : "ac33b3a7cee72a364c0cb62e13fef07d9428ed7e7410221b9d97ea8f8697ce4f",
+  "originHash" : "a8fe900c5a5f771e9532c3d1a8762ffe0437eecf14efbcf4d2119930fcdc060f",
   "pins" : [
     {
       "identity" : "eventsource",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/FluidInference/FluidAudio.git",
       "state" : {
-        "revision" : "84f3724aa6fd7b53cb90360270acdf0276665fb4",
-        "version" : "0.18.5"
+        "revision" : "a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb",
+        "version" : "0.18.7"
       }
     },
     {
@@ -60,7 +60,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/johnny4young/secreteo.git",
       "state" : {
-        "revision" : "02d258696cc188917e7e2dea0c5eb514b001b942"
+        "revision" : "727fb6db75a30f173a387ef6b34be660cf0ecb7b"
       }
     },
     {

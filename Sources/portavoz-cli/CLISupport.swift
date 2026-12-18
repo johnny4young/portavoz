@@ -87,6 +87,20 @@ enum CLISupport {
         return try await NemotronLatin1120Engine.loadLeased(installation)
     }
 
+    static func loadCohere2ResearchEngine(
+        store: ModelStore,
+        directDirectory: String? = nil
+    ) async throws -> CohereTranscribe2Engine {
+        if let directDirectory {
+            return try await CohereTranscribe2Engine.load(
+                fromVerifiedDirectory: URL(fileURLWithPath: directDirectory, isDirectory: true))
+        }
+        let descriptor = ModelCatalog.cohereTranscribe2
+        _ = try await ensureModel(descriptor, store: store)
+        let installation = try await store.lease(descriptor)
+        return try await CohereTranscribe2Engine.loadLeased(installation)
+    }
+
     private static func ensureModel(
         _ descriptor: ModelDescriptor,
         store: ModelStore
