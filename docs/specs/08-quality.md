@@ -3064,7 +3064,7 @@ a history that is unreadable, still changing after three tries, or has fewer mea
 ordinary attempts than half the window fails the job instead of opening or closing the
 issue. GitHub lists an open pull request on its older runs with the pull request's current
 head, so a run's pull request link is accepted when that head is the run's commit or when it
-names the run's own branch in the same repository; any other link fails the job. Heads count
+names the run's own branch in the same repository and was opened before the run started (one extra pull request read); any other link fails the job. Heads count
 from an hour back, so finished runs stop changing between reads, and a
 failed or timed-out attempt stays in the p95 even when a newer run cancelled it (D638). Run `node --test scripts/ci_time_slo.test.mjs`.
 Pull requests run the interruption controls
