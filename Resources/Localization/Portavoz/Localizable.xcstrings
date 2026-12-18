@@ -7772,6 +7772,16 @@
         }
       }
     },
+    "Forget %@?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Olvidar a %@?"
+          }
+        }
+      }
+    },
     "Forget all voices": {
       "localizations": {
         "es": {

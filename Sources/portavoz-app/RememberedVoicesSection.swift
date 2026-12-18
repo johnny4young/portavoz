@@ -36,6 +36,7 @@ struct RememberedVoicesSection: View {
     @State private var hasLoaded = false
     @State private var autoNameByVoice = false
     @State private var consentingVoice: RememberedVoiceSummary?
+    @State private var forgettingVoice: RememberedVoiceSummary?
     @State private var isMutating = false
 
     var body: some View {
@@ -93,6 +94,21 @@ struct RememberedVoicesSection: View {
                 .portavozLocalized()
                 .tint(PVDesign.controlTint)
                 .presentationBackground(PVDesign.paper)
+        }
+        .confirmationDialog(
+            L10n.format("Forget %@?", forgettingVoice?.name ?? ""),
+            isPresented: Binding(
+                get: { forgettingVoice != nil },
+                set: { if !$0 { forgettingVoice = nil } }),
+            titleVisibility: .visible,
+            presenting: forgettingVoice
+        ) { voice in
+            Button(L10n.format("Forget %@", voice.name), role: .destructive) {
+                remove(voice.id)
+            }
+            .accessibilityIdentifier("settings-remembered-voice-forget-confirm")
+            Button("Cancel", role: .cancel) {}
+                .accessibilityIdentifier("settings-remembered-voice-forget-cancel")
         }
         .task {
             autoNameByVoice = VoiceAutoNamingPreference.isEnabled()
@@ -157,18 +173,18 @@ struct RememberedVoicesSection: View {
             }
         }
         .accessibilityAction(named: L10n.format("Forget %@", voice.name)) {
-            remove(voice.id)
+            forgettingVoice = voice
         }
         .contextMenu {
             Button(L10n.format("Forget %@", voice.name), role: .destructive) {
-                remove(voice.id)
+                forgettingVoice = voice
             }
         }
     }
 
     private func forgetVoiceButton(for voice: RememberedVoiceSummary) -> some View {
-        Button {
-            remove(voice.id)
+        Button(role: .destructive) {
+            forgettingVoice = voice
         } label: {
             Image(systemName: "trash")
                 .font(.caption)

@@ -565,11 +565,11 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertFalse(save.isEnabled)
 
         nameField.click()
-        typeText("Brief Check", in: app)
+        typeText("Brief Check", in: app, modalAnchor: "structure-name")
         XCTAssertTrue(waitForUITestCondition(timeout: 5) { save.isEnabled })
-        typeKey(.tab, modifierFlags: [], in: app)
-        typeKey(.tab, modifierFlags: [], in: app)
-        typeText("Concise bullets", in: app)
+        typeKey(.tab, modifierFlags: [], in: app, modalAnchor: "structure-name")
+        typeKey(.tab, modifierFlags: .capsLock, in: app, modalAnchor: "structure-name")
+        typeText("Concise bullets", in: app, modalAnchor: "structure-name")
         let instructions = app.control(withIdentifier: "structure-instructions")
         XCTAssertTrue(waitForUITestCondition(timeout: 5) {
             ((instructions.value as? String) ?? "").contains("Concise bullets")
@@ -773,6 +773,13 @@ final class SettingsUITests: PortavozUITestCase {
         attachScreenshot(of: consentApp, named: "pr-consent-sheet")
         consentApp.buttons["voice-consent-cancel"].click()
         XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
+
+        forgetAna.click()
+        let forgetConfirm = consentApp.buttons["settings-remembered-voice-forget-confirm"]
+        XCTAssertTrue(forgetConfirm.waitForExistenceFast(timeout: 5), "forgetting a voice asks first")
+        consentApp.buttons["settings-remembered-voice-forget-cancel"].click()
+        XCTAssertTrue(forgetConfirm.waitForDisappearance(timeout: 5))
+        XCTAssertTrue(forgetAna.exists, "Cancel keeps the voice")
     }
 
     @MainActor
@@ -923,6 +930,10 @@ final class SettingsUITests: PortavozUITestCase {
         clear.click()
         XCTAssertTrue(general.waitForExistenceFast(timeout: 5))
         XCTAssertEqual((search.value as? String) ?? "", "")
+        typeText("zzzz", in: app)
+        XCTAssertTrue(clear.waitForExistenceFast(timeout: 5))
+        typeKey(.escape, modifierFlags: .capsLock, in: app)
+        XCTAssertTrue(clear.waitForDisappearance(timeout: 5), "Escape clears search with Caps Lock on")
         attachScreenshot(of: app, named: "pr-settings-light-accessibility")
     }
 

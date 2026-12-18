@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsSidebar: View {
     private enum Focus: Hashable {
         case search
+        case list
         case category(SettingsCategory)
     }
 
@@ -43,6 +44,10 @@ struct SettingsSidebar: View {
                     .padding(.top, 6)
                 }
                 .accessibilityIdentifier("settings-category-list")
+                // Edit focus works without Keyboard navigation, unlike plain buttons.
+                .focusable(interactions: .edit)
+                .focused($focusedField, equals: .list)
+                .focusEffectDisabled(focusedField == .list)
                 .onMoveCommand { direction in
                     handleMoveCommand(direction, scrollProxy: proxy)
                 }
@@ -67,13 +72,13 @@ struct SettingsSidebar: View {
                 .focused($focusedField, equals: .search)
                 .accessibilityIdentifier("settings-search-field")
                 .onKeyPress(.return, phases: .down) { press in
-                    guard press.modifiers.isEmpty, let first = filtered.first else { return .ignored }
+                    guard press.modifiers.held.isEmpty, let first = filtered.first else { return .ignored }
                     category = first
-                    focusedField = .category(first)
+                    focusedField = .list
                     return .handled
                 }
                 .onKeyPress(.escape, phases: .down) { press in
-                    guard press.modifiers.isEmpty, !query.isEmpty else { return .ignored }
+                    guard press.modifiers.held.isEmpty, !query.isEmpty else { return .ignored }
                     query = ""
                     return .handled
                 }
@@ -108,7 +113,7 @@ struct SettingsSidebar: View {
         let selectionBorder = colorSchemeContrast == .increased ? PVDesign.ink : PVDesign.line2
         return Button {
             category = item
-            focusedField = .category(item)
+            focusedField = .list
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: item.icon)
@@ -164,7 +169,12 @@ struct SettingsSidebar: View {
             target = delta > 0 ? filtered[0] : filtered[filtered.count - 1]
         }
         category = target
-        focusedField = .category(target)
+        if case .category = focusedField { focusedField = .category(target) }
         scrollProxy.scrollTo(target, anchor: .center)
     }
+}
+
+extension EventModifiers {
+    /// Modifiers the user is holding: Caps Lock and the keypad flag are state, not intent.
+    var held: EventModifiers { subtracting([.capsLock, .numericPad]) }
 }

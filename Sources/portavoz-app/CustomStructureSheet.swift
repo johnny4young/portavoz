@@ -63,7 +63,7 @@ struct CustomStructureSheet: View {
                     .background(PVDesign.raise, in: shape)
                     .overlay(shape.strokeBorder(border, lineWidth: 1))
                     .onKeyPress(.tab, phases: [.down, .repeat]) { press in
-                        guard press.modifiers.subtracting(.shift).isEmpty else { return .ignored }
+                        guard press.modifiers.held.subtracting(.shift).isEmpty else { return .ignored }
                         focusedField = press.modifiers.contains(.shift) ? .name : .instructions
                         return .handled
                     }
