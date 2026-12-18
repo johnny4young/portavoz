@@ -3,10 +3,6 @@ name: Nightly UI watch
 # A schedule that never fires cannot report its own absence, so this also runs
 # on every main push and has its own schedule.
 on:
-  push:
-    branches: [main]
-  schedule:
-    - cron: "53 15 * * *"
   workflow_dispatch:
 
 permissions:

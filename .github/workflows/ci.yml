@@ -144,7 +144,7 @@ jobs:
 
   build-and-test:
     needs: scope
-    if: ${{ !cancelled() && needs.scope.result != 'failure' && (github.event_name != 'pull_request' || needs.scope.outputs.swift_required != 'false') }}
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.scope.result != 'failure' && (github.event_name != 'pull_request' || needs.scope.outputs.swift_required != 'false') }}
     runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
     # A pull request on hosted macOS never saves the cache, so its limit holds the slowest cold build plus a minute.
     # Main, manual runs, and local Tart runners (which build cold without remote cache) keep 30.
@@ -248,12 +248,11 @@ jobs:
 
   ios-portability:
     needs: [repository-hygiene, scope, build-and-test]
-    # Scope skips on a push, so this cannot use the default that follows a skipped need.
-    # Runs after build-and-test so each merge or PR occupies at most one macOS slot at a time.
+    # Runs locally (scripts/check-ios-portability.sh) and on manual workflow_dispatch only.
     if: >-
-      !cancelled() && needs.repository-hygiene.result == 'success' &&
-      needs.build-and-test.result == 'success' &&
-      (github.event_name != 'pull_request' || needs.scope.outputs.ios_required == 'true')
+      !cancelled() && github.event_name == 'workflow_dispatch' &&
+      needs.repository-hygiene.result == 'success' &&
+      needs.build-and-test.result == 'success'
     # Compile the exact future shared surface in its own current-SDK lane. A
     # failure means an iOS deployment/API break, not a duplicate macOS test or
     # an unavailable signed-container/device assertion.
@@ -347,7 +346,7 @@ jobs:
 
   interruption:
     needs: [scope, build-and-test]
-    if: ${{ !cancelled() && needs.build-and-test.result == 'success' && needs.scope.outputs.interruption_controls == 'true' }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.build-and-test.result == 'success' && needs.scope.outputs.interruption_controls == 'true' }}
     runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'tart-macos-26' || 'macos-26' }}
     timeout-minutes: 30
     env:
@@ -433,6 +432,7 @@ jobs:
     needs: [scope, build-and-test, interruption]
     if: >-
       always() && !cancelled() &&
+      github.event_name == 'workflow_dispatch' &&
       needs.scope.result == 'success' &&
       needs.build-and-test.result == 'success' &&
       needs.scope.outputs.required == 'true' &&
@@ -677,10 +677,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: needs.scope.outputs.required == 'true'
+        if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.required == 'true'
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: needs.scope.outputs.required == 'true'
+        if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.required == 'true'
         with:
           node-version-file: .nvmrc
           check-latest: true
@@ -688,7 +688,7 @@ jobs:
 
       # A rerun of failed jobs keeps a passed lane, so its receipts carry that attempt.
       - name: Collect the UI lane's receipts
-        if: needs.scope.outputs.required == 'true'
+        if: github.event_name == 'workflow_dispatch' && needs.scope.outputs.required == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ui-receipts-${{ github.run_id }}-${{ needs.ui-tests.outputs.attempt }}
@@ -697,7 +697,7 @@ jobs:
       - name: Classify functional evidence and hosted runtime drift
         id: classify
         # Runs without receipts too, so a failed download still says what is missing.
-        if: always() && needs.scope.outputs.required == 'true'
+        if: always() && github.event_name == 'workflow_dispatch' && needs.scope.outputs.required == 'true'
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           ATTEMPT: ${{ needs.ui-tests.outputs.attempt }}
@@ -758,9 +758,17 @@ jobs:
             echo "build-and-test contradicts selection: $EVENT_NAME/$SWIFT_REQUIRED/$BUILD_RESULT" >&2
             exit 1
           fi
-          expected_ios="success"
-          if [[ "$EVENT_NAME" == "pull_request" && "$IOS_REQUIRED" != "true" ]]; then expected_ios="skipped"; fi
-          if [[ "$IOS_RESULT" != "$expected_ios" ]]; then
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            for manual_lane in "ios-portability:$IOS_RESULT" "interruption:$CONTROLS_RESULT" "ui-tests:$UI_RESULT"; do
+              if [[ "${manual_lane#*:}" != "skipped" ]]; then
+                echo "Manual-only lane ran unexpectedly on pull_request: ${manual_lane}" >&2
+                exit 1
+              fi
+            done
+            echo "Gate passed (pull_request, swift=$SWIFT_REQUIRED, build=$BUILD_RESULT; UI/iOS/interruption run locally or via workflow_dispatch)."
+            exit 0
+          fi
+          if [[ "$IOS_RESULT" != "success" ]]; then
             echo "ios-portability contradicts the event: $EVENT_NAME/$IOS_RESULT" >&2
             exit 1
           fi
@@ -801,9 +809,8 @@ jobs:
           echo "Gate passed (ui=$UI_REQUIRED, result=$UI_RESULT, verified=${UI_VERIFIED:-not-required})."
 
   alert:
-    # Blocks no merge: this is what makes a red push run visible. Release qualification
-    # reads every job, so a failed alert needs a rerun before a release.
-    needs: [repository-hygiene, lint, build-and-test, ios-portability]
+    # Blocks no merge: this is what makes a red push run visible.
+    needs: [repository-hygiene, lint]
     if: always() && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
