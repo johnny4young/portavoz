@@ -1998,7 +1998,7 @@ that write preferences use their own suite domain rather than
 batching, the per-class accounting, crashes, hangs, a process failing after its
 suites, targeted passthrough and the process-group stop. A documentation, website, CI-configuration or tooling
 pull request runs only the classes that locate the checkout through `#filePath`
-or a repository root — ignoring `StaticString = #filePath` assertion helper defaults (D600, D620): `scripts/swift_test_scope.test.mjs` checks
+or a repository root — ignoring the `file: StaticString = #filePath, line: UInt = #line` assertion defaults (D600, D620): `scripts/swift_test_scope.test.mjs` checks
 that every Swift test naming a repository path is selected, that build, test,
 suite-runner, resource and fixture changes select everything, that a scan
 finding no reader fails, and that the CLI fails closed to the complete suite. A strict `swift build` alone does not compile

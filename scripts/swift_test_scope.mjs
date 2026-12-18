@@ -31,9 +31,9 @@ export const RUNS_THE_SUITE = new Set([
   'scripts/xctest_class_seconds.json',
   'scripts/xctest_nightly_only.txt',
 ]);
-// Assertion helpers default `file: StaticString = #filePath` only for failure location;
-// strip those defaults before testing whether a source locates the checkout.
-export const ASSERTION_FILE_PATH_PARAM = /:\s*StaticString\s*=\s*#filePath\b/g;
+// The `file: StaticString = #filePath, line: UInt = #line` pair only locates a failure;
+// strip it before testing whether a source locates the checkout.
+export const ASSERTION_FILE_PATH_PARAM = /\bfile:\s*StaticString\s*=\s*#filePath\s*,\s*line:\s*UInt\s*=\s*#line\b/g;
 // A source that locates the checkout can read any tracked file.
 export const READS_CHECKOUT = /#filePath|\brepoRoot\b|\brepositoryRoot\b/;
 export const DECLARATION = /^\s*(?:@\w+\s+)*(?:final\s+)?(?:class|struct|extension)\s+(\w+)\b/gm;

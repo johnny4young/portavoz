@@ -114,7 +114,11 @@ test('assertion helper file: StaticString = #filePath defaults do not mark check
       join(dir, TESTS[0], 'RealReaderTests.swift'),
       'final class RealReaderTests {\n  let root = URL(fileURLWithPath: #filePath)\n  func check(file: StaticString = #filePath) {}\n}\n',
     );
-    assert.deepEqual(readingClasses(dir), ['RealReaderTests']);
+    writeFileSync(
+      join(dir, TESTS[0], 'FixtureRootTests.swift'),
+      'final class FixtureRootTests {\n  func fixtureRoot(_ source: StaticString = #filePath) -> URL { URL(fileURLWithPath: "\\(source)") }\n}\n',
+    );
+    assert.deepEqual(readingClasses(dir), ['FixtureRootTests', 'RealReaderTests']);
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
