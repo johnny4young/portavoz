@@ -66,7 +66,7 @@ fi
 
 # The command-line tool is the app executable started through a bundled link
 # (D582); Homebrew and the Settings install both point at it, so it must answer
-# an MCP handshake against a throwaway library.
+# an MCP handshake without creating a library on disk.
 HELPER="$APP/Contents/Helpers/portavoz-cli"
 if [[ ! -L "$HELPER" || "$(readlink "$HELPER")" != "../MacOS/portavoz-app" ]]; then
   echo "The app is missing its command-line tool link." >&2
@@ -75,9 +75,13 @@ fi
 SCRATCH="$(mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 HANDSHAKE='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"verify-app-payload","version":"1"}}}'
-REPLY="$(printf '%s\n' "$HANDSHAKE" | "$HELPER" mcp --db "$SCRATCH/library.sqlite" 2>/dev/null || true)"
+REPLY="$(printf '%s\n' "$HANDSHAKE" | "$HELPER" mcp --db :memory: 2>/dev/null || true)"
 if ! printf '%s\n' "$REPLY" | grep -q '"serverInfo"'; then
   echo "The bundled command-line tool did not answer an MCP handshake." >&2
+  exit 65
+fi
+if printf '%s\n' "$HANDSHAKE" | "$HELPER" mcp --db "$SCRATCH/missing.sqlite" >/dev/null 2>&1 || [[ -e "$SCRATCH/missing.sqlite" ]]; then
+  echo "The bundled command-line tool created or accepted a missing read-only library." >&2
   exit 65
 fi
 

@@ -159,7 +159,12 @@ class CIWorkflowTests(unittest.TestCase):
             "\n  gate:\n", 1
         )[0]
 
-        self.assertEqual(scoped_job.count("    timeout-minutes: ${{ inputs.full_ui && 90 || 14 }}\n"), 1)
+        self.assertEqual(
+            scoped_job.count(
+                "    timeout-minutes: ${{ inputs.full_ui && 90 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || 14 }}\n"
+            ),
+            1,
+        )
 
     def test_the_fit_knows_the_ui_job_timeout(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(
@@ -173,10 +178,36 @@ class CIWorkflowTests(unittest.TestCase):
             re.search(r"export const UI_JOB_CEILING_MINUTES = (\d+);", catalog).group(1)
         )
 
-        ceiling = f"${{{{ inputs.full_ui && 90 || {ceiling_minutes} }}}}"
+        ceiling = (
+            f"${{{{ inputs.full_ui && 90 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || {ceiling_minutes} }}}}"
+        )
         self.assertIn(f"    timeout-minutes: {ceiling}\n", scoped_job)
         self.assertIn(f"          CEILING: {ceiling}\n", scoped_job)
         self.assertIn('--ceiling-minutes "$CEILING"', scoped_job)
+
+    def test_remote_swift_build_cache_runs_only_on_github_hosted_runners(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        nightly = (ROOT / ".github/workflows/ui-nightly.yml").read_text(encoding="utf-8")
+
+        self.assertEqual(
+            ci.count(
+                "      - name: Restore compatible Swift build state\n"
+                "        id: swift_cache\n"
+                "        if: runner.environment == 'github-hosted'\n"
+            ),
+            3,
+        )
+        self.assertEqual(
+            ci.count(
+                "if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+                " && steps.swift_cache.outputs.cache-hit != 'true' && runner.environment == 'github-hosted'"
+            ),
+            4,
+        )
+        self.assertEqual(
+            nightly.count("if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'"),
+            2,
+        )
 
     def test_build_lane_cuts_only_the_pull_request_ceiling(self):
         workflow = (ROOT / ".github/workflows/ci.yml").read_text(
@@ -187,7 +218,9 @@ class CIWorkflowTests(unittest.TestCase):
         )[0]
 
         self.assertEqual(
-            build_job.count("    timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || 17 }}\n"),
+            build_job.count(
+                "    timeout-minutes: ${{ github.event_name != 'pull_request' && 30 || vars.USE_LOCAL_MACOS_RUNNER == 'true' && 30 || 17 }}\n"
+            ),
             1,
         )
 
@@ -756,12 +789,12 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertNotIn("freshness", self.workflow)
         self.assertNotIn("actions: read", self.workflow)
 
-    def test_three_shards_share_one_build_and_cover_the_validated_catalog(self):
+    def test_four_shards_share_one_build_and_cover_the_validated_catalog(self):
         self.assertEqual(self.workflow.count("run: make test-ui-build"), 1)
         self.assertEqual(self.workflow.count("run: make test-ui-run"), 1)
         self.assertIn("node scripts/ui_test_scope.mjs --validate-catalog --all --format github", self.workflow)
-        self.assertIn("shard: [1, 2, 3]", self.workflow)
-        self.assertIn('--all --shard "${{ matrix.shard }}/3" --format github', self.workflow)
+        self.assertIn("shard: [1, 2, 3, 4]", self.workflow)
+        self.assertIn('--all --shard "${{ matrix.shard }}/4" --format github', self.workflow)
         self.assertIn("fail-fast: false", self.workflow)
         self.assertIn("UI_TEST_LOCALES: en", self.workflow)
         self.assertIn('UI_TEST_ENFORCE_RUNTIME_BUDGET: "false"', self.workflow)
@@ -776,12 +809,19 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertIn('if [[ "$STATE" != "passed" || "$VERIFIED" != "true" ]]; then', self.workflow)
         self.assertIn("VERIFIED: ${{ steps.classify.outputs.verified }}", self.workflow)
 
-    def test_a_night_never_holds_more_than_three_macos_slots(self):
+    def test_a_night_never_holds_more_than_two_macos_slots(self):
+        interruption = self.workflow.split("  interruption-controls:\n", 1)[1].split("\n  # Main's seeds", 1)[0]
+        clean = self.workflow.split("  clean-build-and-test:\n", 1)[1].split("\n  # After the jobs above", 1)[0]
         shard = self.workflow.split("  shard:\n", 1)[1].split("\n  alert:\n", 1)[0]
 
+        # Lightweight interruption controls overlap with build-ui-products, while
+        # clean-build-and-test waits for build-ui-products so two compiles never contend.
+        self.assertNotIn("needs:", interruption)
+        self.assertIn("needs: [build-ui-products]\n", clean)
         self.assertIn("needs: [build-ui-products, interruption-controls, clean-build-and-test]\n", shard)
         self.assertIn("!cancelled() && needs.build-ui-products.result == 'success'", shard)
-        self.assertEqual(self.workflow.split("\n  shard:\n", 1)[1].count("shard: [1, 2, 3]"), 1)
+        self.assertIn("max-parallel: 2\n", shard)
+        self.assertEqual(self.workflow.split("\n  shard:\n", 1)[1].count("shard: [1, 2, 3, 4]"), 1)
 
     def test_any_unverified_or_cancelled_job_reaches_the_alert(self):
         alert = self.workflow.split("\n  alert:\n", 1)[1]
@@ -867,7 +907,12 @@ class NightlyUIWorkflowTests(unittest.TestCase):
         self.assertIn("key: ${{ steps.swift_cache_key.outputs.clean_key }}", clean)
 
     def test_every_macos_job_uses_the_fixed_toolchain(self):
-        self.assertEqual(self.workflow.count("runs-on: macos-26"), 4)
+        self.assertEqual(
+            self.workflow.count(
+                "runs-on: ${{ vars.USE_LOCAL_MACOS_RUNNER == 'true' && 'tart-macos-26' || 'macos-26' }}"
+            ),
+            4,
+        )
         self.assertEqual(self.workflow.count("DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer"), 4)
         self.assertEqual(self.workflow.count("run: scripts/verify-ci-toolchain.sh 26 26.6"), 4)
 

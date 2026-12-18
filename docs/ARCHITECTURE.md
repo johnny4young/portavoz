@@ -5258,7 +5258,7 @@ launch and every 6 hours but calls Polar only once 7 days have passed since the
 last successful check (and on every look while the clock reads earlier than that
 check or the 30-day offline grace has lapsed), or when the user presses Verify
 now; Pro survives 30 days without a check. A Free user without a key never contacts Polar. The site's
-buy button loads `@polar-sh/checkout` from jsDelivr, pinned with SRI.
+buy button links directly to Polar's hosted checkout on `buy.polar.sh` without loading a third-party checkout script on `portavoz.app`.
 
 The field-validation adapter keeps that shipped format unchanged and packages
 it behind a separate protocol-2 manifest. Six canonical hardware/conversation
@@ -5896,7 +5896,7 @@ command that dispatches the full run. The test list and its owners live in
 `scripts/ui_test_catalog.mjs`, the rules in `scripts/ui_test_scope.mjs`, and editing
 either selects no UI test; Tooling tests own them. The selection records how many
 cases it defers. The complete English catalogue runs every night on
-`main` in three shards balanced by runtime budget
+`main` in four shards balanced by measured hosted timings
 (`.github/workflows/ui-nightly.yml`) and on demand through the `full_ui` dispatch
 input. A nightly shard succeeds only with
 verified evidence; a hosted-automation advisory fails the run. An unverified or
