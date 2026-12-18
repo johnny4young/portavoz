@@ -150,26 +150,33 @@ this composer and corrected text remains intentionally unmaterialized.
 
 ## Engine dependency boundary
 
-FluidAudio is pinned to the reviewed upstream release `0.18.5`
-(`84f3724aa6fd7b53cb90360270acdf0276665fb4`, D692), retiring the temporary D642
-fork now that both upstream PRs (#1164 and #1165) shipped in a tagged release.
+FluidAudio is pinned to the reviewed upstream release `0.18.7`
+(`a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb`, D724), carrying the D642 fixes
+(#1164 and #1165) plus `0.18.7` Cohere Transcribe 2.0 CoreML fixes (`v3`/`v4`
+`x * x` export, KV-cache ping-pong, memory-leak fix, 10 ms word timestamps),
+TDT seam-gap repairs (#1256), download path-traversal hardening (#1259), and
+offline diarizer fixes (#1224, #1251, #1252, #1254).
 The Swift 6.2 manifest enables
 only Diarizer; ASR/VAD remain available, while unused TTS resources and NeMo
 linkage are excluded. D516's explicit-review policy remains; D539 records the
-historical 0.15.8 admission, not this release's qualification. Upstream 0.18.5
-also changes decoding at streaming window seams (fresh decode of the first
-emitting window, previous-word end at seams, TDT joint top-K); the matched
-live/batch Spanish/mixed and AMI comparison that the fork-exit rule required has
-not run against it yet (GAPS, "Upstream FluidAudio 0.18.5 awaits matched field
-evidence"). Resolving another
-dependency cannot move this exact version pin. Production imports remain in the existing
-six transcription/diarization adapters, including `SileroVoiceActivityDetector`.
-App composition consumes Portavoz contracts. Upstream `0.18.5` re-decodes the final live window
-from a fresh state when the opening windows emitted no tokens, reuses `AudioConverter`
-across matching-format calls, backs TDT joint top-K outputs and RNNT decoder tensors,
-and resamples non-16 kHz mono capture audio at the SDK's default medium
-mastering quality. Model artifacts, window settings, batch serialization and deployment
-floors are unchanged.
+historical 0.15.8 admission, not this release's qualification. Matched
+public-clip `0.18.5` vs `0.18.7` evidence and the remaining real-recording and
+AMI field gates live in GAPS ("Upstream FluidAudio 0.18.7 matched public
+evidence and remaining field gates"). Resolving another
+dependency cannot move this exact version pin. Production imports remain in the
+seven transcription/diarization adapters (`ParakeetEngine`,
+`CohereTranscribe2Engine`, `NemotronLatin1120Engine`, `PyannoteDiarizer`,
+`PyannoteDiarizationRuntime`, `SileroSpeechRegionDetector`, and
+`SileroVoiceActivityDetector`).
+App composition consumes Portavoz contracts. Live Parakeet streaming keeps its
+window settings, batch serialization, and deployment floors unchanged.
+`CohereTranscribe2Engine` adds an opt-in Refine/Import quality engine (D724)
+backed by `ModelCatalog.cohereTranscribe2` (17 verified `f16` runtime files,
+`4.34 GB`, `Apache-2.0`, `minimumRAMGB: 16`) under the shared `.qualitySpeech`
+residency slot (mutually exclusive with MLX under D167, deferred during live
+capture, and released on idle) with its own `RefineTranscriptionOperationFingerprint`
+provider (`fluidaudio/cohere-transcribe-2.0`). Whisper large-v3-turbo stays the
+default quality engine (`ModelCatalog.recommended(for: .finalTranscription)`).
 An empty job validates terminal lineage without publishing a channel-scoped
 preview clear. Before any admitted PCM, native text is an unbound-source error,
 not microphone evidence.
@@ -663,7 +670,7 @@ cancelled run still persists.
    The development CLI returns a failing process status for invalid input or benchmark failure; automation also requires the JSON receipt for a completed score.
 4. **Accuracy lane (MODEL-001, Jul 2026)**: `TranscriptionAccuracy` (TranscriptionKit, pure, 5 tests) computes WER and CER with rolling-buffer Levenshtein over normalization that keeps Spanish accents — they are phonemic ("papa" vs "papá" is a real error), while case, punctuation, and whitespace are not. `bench-live --reference <txt> --output <json>` reports final-only WER/CER (`wer_source: final-only`). Short utterances may emit only volatile updates, so final-only WER can be 100% on them. The score does not certify user replacements or model quality without a representative corpus. Third-party accuracy tables are citations, never our measurements.
 5. **Nemotron challenger (MODEL-001/D355, Aug 2026)**: FluidAudio
-   introduced this capability before the current upstream 0.18.5 pin, which retains
+   introduced this capability before the current upstream 0.18.7 pin, which retains
    `StreamingNemotronMultilingualAsrManager` and tagged downloadable Nemotron
    3.5 ASR Streaming Multilingual 0.6B CoreML variants. The Latin-vocabulary
    ship serves English and Spanish, and the upstream benchmark documentation

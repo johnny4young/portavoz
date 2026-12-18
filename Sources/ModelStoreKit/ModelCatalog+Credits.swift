@@ -30,6 +30,7 @@ extension ModelCatalog {
         whisperLargeV3Turbo.credit("Whisper large-v3-turbo", by: "OpenAI"),
         whisperLargeV3_626MB.credit("Whisper large-v3", by: "OpenAI"),
         whisperTokenizer.credit("Whisper large-v3 tokenizer", by: "OpenAI"),
+        cohereTranscribe2.credit("Cohere Transcribe 2.0", by: "Cohere"),
         speakerDiarization.credit(
             "pyannote speaker-diarization-community-1 and WeSpeaker", by: "pyannote.audio and WeSpeaker"),
         sileroVAD.credit("Silero VAD v6.2.1", by: "Silero team"),

@@ -41,7 +41,7 @@ packages:
     from: 2.0.0
   secreteo:
     url: https://github.com/johnny4young/secreteo.git
-    revision: 02d258696cc188917e7e2dea0c5eb514b001b942
+    revision: 727fb6db75a30f173a387ef6b34be660cf0ecb7b
 
 targets:
   Portavoz:

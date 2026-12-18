@@ -186,11 +186,11 @@ final class AppServices {
     @ObservationIgnored var diarizationRuntimeLoad: DiarizationRuntimeLoad?
     @ObservationIgnored let modelMemoryPreferences: AppModelMemoryPreferences
     @ObservationIgnored let modelIdleReleaseScheduler: AppModelIdleReleaseScheduler
-    var whisper: WhisperEngine?
+    var whisper: QualitySpeechEngine?
     var whisperVariantID: String?
     @ObservationIgnored var whisperRuntimeLoad: WhisperRuntimeLoad?
     var whisperPreparationState: WhisperPreparationState = .idle
-    @ObservationIgnored var whisperPreparedModel: WhisperEngine.PreparedModel?
+    @ObservationIgnored var whisperPreparedModel: PreparedQualitySpeechModel?
     @ObservationIgnored var whisperPreparation: WhisperPreparation?
     @ObservationIgnored var whisperBackgroundPreparation: Task<Void, Never>?
     @ObservationIgnored var whisperProgressObservers: [UUID: WhisperPreparationObserver] = [:]

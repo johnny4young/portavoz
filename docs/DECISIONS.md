@@ -25159,3 +25159,50 @@ without reintroducing macOS 14.4 fallbacks or changing the hosted CI runner
 topology. Compiling with `MACOSX_DEPLOYMENT_TARGET = 15.0` under the Xcode 26
 SDK enforces availability safety at compile time across all targets while
 preserving full Foundation Models and SpeechAnalyzer functionality on macOS 26+.
+
+## D724 — Pin upstream FluidAudio 0.18.7 and ship Cohere Transcribe 2.0 FP16 as an opt-in Refine/Import quality engine (Dec 2026)
+
+**Context:** FluidAudio `0.18.6` introduced Cohere Transcribe 2.0 CoreML
+support, but shipped two blocking bugs (fp16 `pow` corruption on M2 Pro Neural
+Engine and a 74→762 MB repeated-call memory leak) that `0.18.7`
+(`a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb`) fixes via `cohere_encoder_v3` /
+`cohere_decoder_cache_external_v4` (`x * x`), KV-cache ping-pong, and 10 ms
+word timestamps (`#1240`, `#1241`, `#1243`, `#1247`, `#1248`), alongside TDT
+seam-gap repairs (`#1256`), download path-traversal hardening (`#1259`), and
+offline diarizer fixes (`#1224`, `#1251`, `#1252`, `#1254`). Matched
+`portavoz-cli` evaluation (`0.18.5` vs `0.18.7` on Apple Silicon public clips)
+confirmed zero regressions on Parakeet v3 batch ES (`3.25%` → `3.25%` WER,
+`73` → `67 MiB` peak footprint), EN (`19.35%` → `19.35%`, `50` → `45 MiB`),
+live 30 s mixed (`14` finals / `31` volatiles / `344` chars identical, peak
+footprint `54` → `40 MiB`), and Pyannote offline DER (`75.8%` / `50.5%`
+identical), with a +1 word delta on `batch_mixed` (`9.94%` → `10.53%`).
+Cohere Transcribe 2.0 FP16 (Apache-2.0, `transcribeLong` with auto-language,
+`pauseAligned`, `skipSilentWindows`, and `wordTimestamps`) cut WER from
+`3.25%` → `1.95%` on ES and `19.35%` → `7.26%` on EN, held flat physical
+footprint (`+49.9 MiB`, `991.5 → 1041.4 MiB`, 228/228 timed words, 0 capped
+windows) across a 2 h 05 m (`7,500 s`) audio run, and scored `12.87%` WER on
+tightly interleaved ES↔EN code-switching (vs `10.53%` Parakeet batch).
+
+**Decision:**
+1. Advance the exact `FluidAudio` pin from `0.18.5` to `0.18.7`
+   (`a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb`, matching Secreteo `727fb6db`)
+   while retaining the D516 exact-pin review rule and D355/D642 boundaries.
+2. Pin only the 17 runtime artifacts of `FluidInference/cohere-transcribe-2.0-coreml`
+   (`3f6bb6d6f043ce1b3f642a1e879f3aea01ece01c/f16`, `4.34 GB`, `Apache-2.0`,
+   `minimumRAMGB: 16`) in `ModelCatalog.cohereTranscribe2`, credited to Cohere
+   in `ModelCatalog.credits` and guarded by `CohereTranscribe2ModelLayout` so
+   legacy fp16-pow exports cannot shadow `v3`/`v4`.
+3. Ship `CohereTranscribe2Engine` both in `portavoz-cli bench-live --engine cohere-2`
+   and as an **opt-in** Refine/Import quality engine in Settings › Audio &
+   transcription (`qualitySpeechModelID`), keeping **Whisper large-v3-turbo** as
+   the default (`ModelCatalog.recommended(for: .finalTranscription)`) and
+   preserving `whisperCompact` backward compatibility. Cohere 2.0 shares the
+   `.qualitySpeech` residency slot (mutually exclusive with MLX under D167,
+   deferred during active capture, auto-released on idle) and produces its own
+   `RefineTranscriptionOperationFingerprint` (`providerID: "fluidaudio/cohere-transcribe-2.0"`).
+
+**Rationale:** Cohere 2.0 FP16 delivers substantially lower WER on clean
+Spanish and English without Whisper's 2 GiB+ active footprint, while its
+`4.3 GB` download, `16 GB+` RAM recommendation, and per-35 s-window language
+commitment make it strictly better as an explicit opt-in alongside Whisper
+Turbo/Compact than as a silent default replacement.

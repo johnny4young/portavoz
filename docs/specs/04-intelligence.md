@@ -128,7 +128,7 @@ Requires active Apple Intelligence (`unavailabilityReason()` provides the human-
 
 The canonical real-model preflight runs all six gated classes in the SwiftPM
 Release configuration. This is both candidate-representative and a privacy
-boundary: FluidAudio `0.18.5`
+boundary: FluidAudio `0.18.7`
 provides log controls, and Parakeet disables console mirroring and below-warning
 SDK messages before manager preparation. Unconfigured vendor DEBUG diagnostics
 can still contain partial transcripts. The Parakeet integration test therefore
