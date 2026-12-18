@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Verify that a release commit is backed by a green Nightly UI run on main.
 //
-// Accepts either an exact headSha match or a direct-ancestor green nightly when
+// Accepts either an exact headSha match or a green nightly on an ancestor when
 // every file changed between the verified nightly and the release commit is
 // strictly release-metadata/site copy (CHANGELOG.md, README.md, site/**).
-// Fails closed on a red latest nightly, non-ancestor history, non-metadata diff,
-// or unreadable Git/GitHub state.
+// Fails closed on a red or unfinished latest nightly, a release commit not on
+// origin/<branch>, non-ancestor history, non-metadata diff, or unreadable
+// Git/GitHub state.
 
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
@@ -82,23 +83,47 @@ export function verifyNightlyForRelease({
   fetchRuns = () => defaultFetchRuns(root, branch),
 } = {}) {
   const targetSha = resolveCommit(git, commit);
+  const mainRef = `refs/remotes/origin/${branch}`;
+  if (!isAncestor(git, targetSha, mainRef)) {
+    return {
+      ok: false,
+      mode: 'not-on-main',
+      targetSha,
+      reason: `Release commit ${targetSha.slice(0, 8)} is not on ${mainRef}; push it and fetch first.`,
+    };
+  }
   const runs = fetchRuns();
   if (!Array.isArray(runs)) {
     throw new Error('GitHub run list response is not an array');
   }
-  const eligible = runs.filter(
-    run => run && run.status === 'completed' && ACCEPTED_EVENTS.has(run.event),
-  );
+  const eligible = runs
+    .filter(run => run && ACCEPTED_EVENTS.has(run.event))
+    .map(run => ({run, created: Date.parse(run.createdAt)}));
+  if (eligible.some(({created}) => Number.isNaN(created))) {
+    throw new Error('A nightly run has no readable createdAt');
+  }
+  eligible.sort((a, b) => b.created - a.created);
   if (eligible.length === 0) {
     return {
       ok: false,
       mode: 'missing',
       targetSha,
-      reason: `No completed ${NIGHTLY_WORKFLOW} run found on ${branch}.`,
+      reason: `No ${NIGHTLY_WORKFLOW} run found on ${branch}.`,
     };
   }
-  // Never skip past a red latest nightly to an older green one.
-  const latest = eligible[0];
+  // Never skip past a red or re-running latest nightly to an older green one.
+  const latest = eligible[0].run;
+  if (latest.status !== 'completed') {
+    return {
+      ok: false,
+      mode: 'pending-latest',
+      targetSha,
+      nightlySha: latest.headSha || null,
+      runId: latest.databaseId || null,
+      runUrl: latest.url || null,
+      reason: `Latest ${NIGHTLY_WORKFLOW} run on ${branch} is ${latest.status || 'unknown'}; wait for it to finish.`,
+    };
+  }
   if (latest.conclusion !== 'success') {
     return {
       ok: false,

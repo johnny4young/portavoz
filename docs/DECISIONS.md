@@ -25104,3 +25104,21 @@ release qualification, resource evaluation, and leak verification while
 preserving identical fail-closed schemas, duplicate-key rejection, native RIFF/
 WAVE fixture joining, atomic owner-only publication, and deterministic test
 coverage on the pinned Node.js LTS runtime.
+
+## D721 — A release may reuse a green nightly across a metadata-only diff (Dec 2026)
+
+**Context:** D597 and D601 required a green Nightly UI run on the released
+commit itself. The release preparation pull request changes only
+`CHANGELOG.md`, `README.md` and `site/**`, yet forced one more full nightly
+before every release.
+
+**Decision:** `scripts/verify_nightly_for_release.mjs` qualifies a release
+commit that is on `origin/main` when the newest `ui-nightly.yml` run on `main`
+(by creation time) is completed and green, and its commit is either the
+release commit or an ancestor whose tree differs from it only in those
+metadata files (renames count both sides). A red, cancelled, queued or
+re-running newest run always blocks; the check never falls back to an older
+green run.
+
+**Consequences:** narrows D597/D601 for release qualification only; any other
+change since the nightly still requires a fresh run on the release commit.

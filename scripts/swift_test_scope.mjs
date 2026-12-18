@@ -74,7 +74,7 @@ export function noSwiftRequired(path) {
 }
 
 export function swiftRequired(changed) {
-  if (!changed || changed.length === 0) {
+  if (!changed || changed.length === 0 || changed.some(path => RUNS_THE_SUITE.has(path))) {
     return true;
   }
   return !changed.every(noSwiftRequired);

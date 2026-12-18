@@ -67,13 +67,30 @@ test('release-prep and site-only diffs require no Swift build and no Swift test 
   ]) {
     assert.equal(swiftRequired(changed), true, JSON.stringify(changed));
   }
-  const skippedPattern = new RegExp(
-    `"(?:${[...NO_SWIFT_REQUIRED_FILES].map(f => f.replaceAll('.', '\\.')).join('|')}|${NO_SWIFT_REQUIRED_PREFIXES.join('|')})`,
-  );
-  for (const target of TESTS) {
-    for (const source of walkSwift(join(ROOT, target))) {
-      const text = readFileSync(source, 'utf8');
-      assert.equal(skippedPattern.test(text), false, `${source} references a no-Swift-required path`);
+  // Any string literal naming a skipped file or a `site` component (bare, relative, or
+  // concatenated), and any listing of the checkout root itself, counts as a reader.
+  const names = [...NO_SWIFT_REQUIRED_FILES].map(f => f.replace(/\.md$/, ''));
+  const prefixes = NO_SWIFT_REQUIRED_PREFIXES.map(prefix => prefix.replace(/\/$/, ''));
+  const skippedPattern = new RegExp(`"(?:[^"\\n]*/)?(?:(?:${names.join('|')})(?:\\.md)?|${prefixes.join('|')})(?:"|/|\\.)`);
+  const rootListing = /(?:enumerator|contentsOfDirectory|subpathsOfDirectory)\((?:at(?:Path)?:\s*)?(?:Self\.)?(?:repoRoot|repositoryRoot)\b/;
+  for (const probe of ['"../site/index.html"', '"site"', '"README" + ".md"', '"../../CHANGELOG.md"', '"LICENSE"']) {
+    assert.equal(skippedPattern.test(probe), true, probe);
+  }
+  assert.equal(rootListing.test('FileManager.default.enumerator(atPath: repoRoot.path)'), true);
+  for (const source of walkSwift(join(ROOT, 'Tests'))) {
+    const text = readFileSync(source, 'utf8');
+    assert.equal(skippedPattern.test(text), false, `${source} references a no-Swift-required path`);
+    assert.equal(rootListing.test(text), false, `${source} lists the checkout root`);
+  }
+});
+
+test('a path that runs the suite always requires Swift, even if allowlisted', () => {
+  for (const path of RUNS_THE_SUITE) {
+    NO_SWIFT_REQUIRED_FILES.add(path);
+    try {
+      assert.equal(swiftRequired([path]), true, path);
+    } finally {
+      NO_SWIFT_REQUIRED_FILES.delete(path);
     }
   }
 });

@@ -78,6 +78,33 @@ test('missing or empty inputs fail closed instead of passing with nothing scanne
   assert.ok(missingInputs(dir).includes('docs/ (no Markdown files)'));
 }));
 
+function seedInputs(dir) {
+  for (const name of ['README.md', 'CLAUDE.md', 'Makefile', 'Package.swift', 'project.yml', '.swiftlint.yml']) {
+    writeFileSync(join(dir, name), 'Public English\n');
+  }
+  for (const name of ['scripts/tool.mjs', 'Sources/App/Good.swift', '.github/workflows/ci.yml', 'packaging/cask.rb', 'docs/GAPS.md']) {
+    mkdirSync(join(dir, name, '..'), {recursive: true});
+    writeFileSync(join(dir, name), '// English\n');
+  }
+}
+
+test('invalid UTF-8 fails closed instead of decoding to replacement characters', () => withRepo(dir => {
+  seedInputs(dir);
+  writeFileSync(join(dir, 'Sources/App/Latin.swift'), Buffer.from('// reuni\xF3n del equipo\n', 'latin1'));
+  let err = '';
+  assert.equal(main([], {root: dir, stderr: {write(chunk) { err += chunk; }}}), 1);
+  assert.match(err, /failed closed/);
+}));
+
+test('the checker exempts only literals in its own source, not its comments', () => withRepo(dir => {
+  seedInputs(dir);
+  const self = join(dir, 'scripts/check_english_source.mjs');
+  writeFileSync(self, "const NEEDLES = [' reunión', 'Pausar'];\nconst WORDS = /\\b(versión|fecha)\\b/gi;\n");
+  assert.deepEqual(findSourceProseFailures(dir), []);
+  writeFileSync(self, '// Error en la grabación\nconst NEEDLES = [];\n');
+  assert.deepEqual(findSourceProseFailures(dir).map(failure => failure.split(': ')[0]), ['scripts/check_english_source.mjs:1']);
+}));
+
 test('documentationProse strips inline code, quotes, and markdown link targets', () => {
   assert.equal(
     documentationProse('Label "Ajustes" and `reunión` see [link](https://example.invalid/versión).'),

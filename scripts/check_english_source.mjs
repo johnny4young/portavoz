@@ -48,6 +48,18 @@ function walkRelativeFiles(baseDir, prefix = '', out = []) {
   return out;
 }
 
+const REGEX_LITERAL = /\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n[])+\/[a-z]*/g;
+const STRING_LITERAL = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g;
+
+function withoutLiterals(line) {
+  return line.replace(REGEX_LITERAL, '').replace(STRING_LITERAL, '');
+}
+
+// Invalid UTF-8 fails like the Swift reader did instead of decoding to U+FFFD.
+function readUtf8(path) {
+  return new TextDecoder('utf-8', {fatal: true}).decode(readFileSync(path));
+}
+
 export function looksSpanish(text) {
   if (SPANISH_ACCENT_REGEX.test(text)) return true;
   return SPANISH_PROSE_NEEDLES.some(needle => text.includes(needle));
@@ -86,8 +98,8 @@ function isAllowedSpanishScriptFixture(relative, line) {
     return trimmed.startsWith('"');
   }
   if (relative === 'scripts/check_english_source.mjs') {
-    // This checker embeds its own allowlist needles and Spanish word patterns.
-    return true;
+    // Its needles and word lists are literals; its comments and code stay English.
+    return !looksSpanish(withoutLiterals(line));
   }
   return false;
 }
@@ -227,7 +239,7 @@ export function filesToScan(root = ROOT) {
 export function findSourceProseFailures(root = ROOT) {
   const failures = [];
   for (const relative of filesToScan(root)) {
-    const content = readFileSync(join(root, relative), 'utf8');
+    const content = readUtf8(join(root, relative));
     if (!looksSpanish(content)) continue;
     const lines = content.split(/\r\n|\r|\n/);
     for (let i = 0; i < lines.length; i += 1) {
@@ -252,7 +264,7 @@ export function findDocumentationProseFailures(root = ROOT) {
 
   const failures = [];
   for (const item of items) {
-    const lines = readFileSync(join(docsDir, item), 'utf8').split(/\r\n|\r|\n/);
+    const lines = readUtf8(join(docsDir, item)).split(/\r\n|\r|\n/);
     let insideFence = false;
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
@@ -292,8 +304,15 @@ export function main(argv = process.argv.slice(2), {root = ROOT, stderr = proces
     stderr.write(`English source check failed closed; missing inputs:\n${missing.join('\n')}\n`);
     return 1;
   }
-  const sourceFailures = findSourceProseFailures(root);
-  const docFailures = findDocumentationProseFailures(root);
+  let sourceFailures;
+  let docFailures;
+  try {
+    sourceFailures = findSourceProseFailures(root);
+    docFailures = findDocumentationProseFailures(root);
+  } catch (error) {
+    stderr.write(`English source check failed closed: ${error?.message ?? error}\n`);
+    return 1;
+  }
   if (sourceFailures.length > 0) {
     stderr.write(`Spanish prose outside approved resources/fixtures:\n${sourceFailures.join('\n')}\n`);
   }

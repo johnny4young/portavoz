@@ -19,6 +19,7 @@ function withGitRepo(fn) {
       writeFileSync(full, content);
       git('add', '-A');
       git('commit', '-q', '-m', msg);
+      git('update-ref', 'refs/remotes/origin/main', 'HEAD');
       return git('rev-parse', 'HEAD');
     };
     return fn({dir, git, commitFile});
@@ -40,7 +41,7 @@ function runRecord(headSha, overrides = {}) {
   };
 }
 
-test('accepts exact match and direct-ancestor metadata-only release commit', () => withGitRepo(({dir, commitFile}) => {
+test('accepts exact match and ancestor metadata-only release commit', () => withGitRepo(({dir, commitFile}) => {
   const baseSha = commitFile('Sources/App.swift', 'let a = 1\n');
   const exact = verifyNightlyForRelease({
     root: dir,
@@ -107,11 +108,12 @@ test('rejects non-metadata changes, red latest nightly, non-ancestor, and non-el
   assert.equal(notAncestor.mode, 'not-ancestor');
 }));
 
-test('a rename into site/ reports both sides, an unknown nightly fails, and only completed runs count', () => withGitRepo(({dir, git, commitFile}) => {
+test('a rename into site/ reports both sides, an unknown nightly fails, and an unfinished latest run blocks', () => withGitRepo(({dir, git, commitFile}) => {
   commitFile('Sources/App.swift', 'let a = 1\n');
   const baseSha = commitFile('site/index.html', '<p>Hi</p>\n');
   git('mv', 'Sources/App.swift', 'site/App.swift');
   git('commit', '-q', '-m', 'move');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   const movedSha = git('rev-parse', 'HEAD');
 
   const renamed = verifyNightlyForRelease({root: dir, commit: movedSha, fetchRuns: () => [runRecord(baseSha)]});
@@ -126,10 +128,32 @@ test('a rename into site/ reports both sides, an unknown nightly fails, and only
   const pending = verifyNightlyForRelease({
     root: dir,
     commit: baseSha,
-    fetchRuns: () => [runRecord(baseSha, {databaseId: 2002, status: 'in_progress', conclusion: ''}), runRecord(baseSha)],
+    // A re-run keeps its id and createdAt; gh order is not trusted.
+    fetchRuns: () => [
+      runRecord(baseSha),
+      runRecord(baseSha, {databaseId: 2002, status: 'in_progress', conclusion: '', createdAt: '2026-12-19T03:23:00Z'}),
+    ],
   });
-  assert.equal(pending.ok, true);
-  assert.equal(pending.runId, 1001);
+  assert.equal(pending.ok, false);
+  assert.equal(pending.mode, 'pending-latest');
+  assert.equal(pending.runId, 2002);
+
+  assert.throws(
+    () => verifyNightlyForRelease({root: dir, commit: baseSha, fetchRuns: () => [runRecord(baseSha, {createdAt: undefined})]}),
+    /createdAt/,
+  );
+}));
+
+test('a release commit that is not on origin/main fails', () => withGitRepo(({dir, git, commitFile}) => {
+  const baseSha = commitFile('Sources/App.swift', 'let a = 1\n');
+  git('checkout', '-q', '-b', 'local');
+  writeFileSync(join(dir, 'README.md'), 'local\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'local');
+  const localSha = git('rev-parse', 'HEAD');
+  const result = verifyNightlyForRelease({root: dir, commit: localSha, fetchRuns: () => [runRecord(baseSha)]});
+  assert.equal(result.ok, false);
+  assert.equal(result.mode, 'not-on-main');
 }));
 
 test('CLI outputs actionable failure message and JSON mode', () => withGitRepo(({dir, commitFile}) => {
