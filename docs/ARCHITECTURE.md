@@ -5878,7 +5878,7 @@ equals the listed total. A targeted run (`--filter`, `--skip`) keeps plain
 pull request whose diff touches only documentation, the website, CI configuration
 or tooling, `scripts/swift_test_scope.mjs` narrows the pooled run to the Swift test
 classes whose sources locate the checkout (`PORTAVOZ_SWIFT_TEST_SCOPE`); any
-other diff, the files that build or run the suite, every `main` push and an
+other diff, the files that build or run the suite, every manual run and an
 unreadable diff run the complete suite. Only a pull request replaces its older CI
 run: each `main` commit has its own concurrency group, so none is cancelled or
 dropped while pending.
@@ -5891,8 +5891,9 @@ The Swift test lane restores a compatible SwiftPM `.build` graph on every run. C
 identity binds the lane, a versioned build contract with its exact flags, absolute
 workspace, architecture, macOS build, runner image and Xcode/Swift/macOS SDK. The
 manifest and lock form a second level. A run restores the newest seed of its graph, then
-of its identity. Every push to `main` saves one seed after the complete suite passes, and
-the nightly clean build saves another, so a clean build still happens every day. Cancelled,
+of its identity. Every manual run on `main` saves one seed after the complete suite passes, and
+the clean build of a dispatched `ui-nightly.yml` saves another; a push to `main` runs no macOS
+lane, so a clean build happens only when that workflow is dispatched. Cancelled,
 failed or oversize `main` runs save nothing, so that
 seed can be a few commits behind. There is no cross-identity restore, cached test verdict or conditional
 test execution. A successful build records tracked source fingerprints. Only
@@ -5901,8 +5902,8 @@ new inputs remain fresh. Restoration never chooses paths outside the current Git
 inventory or follows source symlinks. Pull requests restore but never save. A
 hit whose fingerprints fail validation is discarded and the job builds cold. UI
 products, iOS portability, release/performance evidence and private model
-or library state are outside this cache. The iOS portability lane runs on every
-`main` push and manual run, and on a pull request only when it changes `Package.swift` or `Package.resolved`. The quality spec owns measurement and
+or library state are outside this cache. The iOS portability lane runs locally
+(`scripts/check-ios-portability.sh`) and on manual dispatch only. The quality spec owns measurement and
 invalidation checks; a hit alone is not evidence of a faster or passing build.
 
 Pull-request UI evidence is selected deterministically from changed paths, and
@@ -5913,7 +5914,7 @@ across the main surfaces: unit tests own their behavior. An edited UI test runs
 that method, the tests using an edited helper and the canaries, and a change
 outside any function runs its class. A string-catalog change runs the tests that
 quote a changed key or its previous/new English value as Xcode compiles
-it, plus the canaries. A pull request always runs the canaries, and the rest must
+it, plus the canaries. A dispatched run always runs the canaries, and the rest must
 fit a test budget; what does not fit is named and left to a full-catalog dispatch. A Spanish-only change needs no UI evidence. A dependency
 lock change runs the canaries and the owners of the moved pins. Shared-harness
 changes run the canaries and a harness self-test of the app handoffs. A manifest
@@ -5932,9 +5933,9 @@ and opens another while verified evidence on `main` is older than 48 hours. `ci-
 keeps one issue open each day while the newest 20 pull request heads miss the
 execution or total p95. A push run
 on `main` ends with an `alert` job that keeps one issue open while the newest push
-run is red, and the watch repairs that issue when the job could not.
-Pull requests run the interruption controls only when one of their behavior
-files changes. Repository hygiene runs beside the macOS lanes instead of before
+run is red; the dispatch-only watch can repair that issue when the job could not.
+The interruption controls run only on manual dispatch, and only when a behavior
+file changed. Repository hygiene runs beside the macOS lanes instead of before
 them. Each UI lane keeps a small receipt of what it selected and ran on every run,
 `pr-*` screenshots travel in their own artifact, and the large result bundle is kept
 only when a lane did not pass. XCUITest runs in
@@ -5967,7 +5968,7 @@ runtime. One `build-for-testing` result is reused across selected locales.
 On one Mac, locales run sequentially because macOS XCUITest shares host
 services and a parallel pass would measure contention rather than product
 behavior. The hosted workflow keeps that rule per host while removing the
-serial wall clock: nightly's `build-ui-products` job compiles `portavoz-app` via SwiftPM with
+serial wall clock: the full-catalog workflow's `build-ui-products` job compiles `portavoz-app` via SwiftPM with
 default traits (`EmbeddedMLX`), embeds the verified `mlx-swift_Cmlx.bundle`, wraps it into the
 disposable host with the `project-ui-runner.yml` runner, writes the exact products as an
 `xctestproducts` bundle (`UI_TEST_PRODUCTS_PATH`), and each shard restores that bundle (from the
@@ -6847,14 +6848,15 @@ reliability evidence retained from 9 Aug, is:
 - the Meeting Detail interaction contract contains 431 signals, 15 feature
   owners, and 30 explicitly owned UI journeys;
 - the complete English XCUITest catalogue is the release UI gate;
-- pull requests run their selected feature evidence or the smoke canaries, and
-  no path selects the complete English catalogue by itself; it runs nightly in three
-  shards and on demand;
-- hosted pull-request UI runs compile once, execute the English selection as a
+- pull requests run only `build-and-test` on macOS (skipped for no-Swift changes); UI
+  evidence, interruption controls and iOS portability run locally or by manual dispatch,
+  and no path selects the complete English catalogue by itself; it runs only by dispatch
+  (`ui-nightly.yml`, or `ci.yml` with `full_ui`);
+- hosted UI runs compile once, execute the English selection as a
   first attempt, preserve its result bundle, and then apply one fail-closed
   functional/receipt classifier. The enclosing job's ceiling is 14 minutes, and 90
   on a manual complete run; `build-and-test` stops at 17 minutes on a pull request
-  and 30 on main and manual runs. Each pull-request ceiling holds the slowest
+  and 30 on manual runs. Each pull-request ceiling holds the slowest
   measured cold build plus a minute, and a build too late for the canaries fails
   the fit by name instead of reaching the timeout. This does not alter any
   per-journey wait, assertion, runtime budget, selector, or retry policy;
@@ -7054,7 +7056,7 @@ A manual CI diagnostic compares two versions of the Meeting Detail review test
 on one hosted runner after the ordinary gate passes. It admits only one-method
 source changes with identical product, helper, dependency and budget inputs,
 freezes both UI product bundles, and retains six fresh-app executions and their
-receipts. It neither replaces nightly coverage nor qualifies the CI p95 cohort.
+receipts. It neither replaces full-catalog coverage nor qualifies the CI p95 cohort.
 
 CI diagnostic outcome classification is a separate pure policy module. It
 uses explicit attempt ownership and job inventory from its caller, retains
@@ -7120,7 +7122,7 @@ head and archive digest; the helper itself performs no network or archive reads.
 Optional supplied pre-fit and catalogue lists reconcile cuts and deferred names,
 without attesting their historical provenance or replacing the hosted gate.
 
-Nightly UI shards retain compact selection, outcome, runtime and execution
+Full-catalog UI shards retain compact selection, outcome, runtime and execution
 records on success as well as failure. Artifact names bind shard, run and
 origin attempt, so reruns do not replace earlier compact evidence. Full result
 bundles remain conditional on failed or unverified execution. Retention does
