@@ -82,12 +82,13 @@ jobs:
           fi
           ./scripts/check-site.sh
 
-      # Fail closed on the Polar checkout link; Turnstile site key defaults to ""
-      # when unset so the form falls back cleanly to /rss.xml.
-      - name: Inject Polar checkout URL and Turnstile site key
+      # Fail closed on the Pro checkout link; the Mac Suite bundle stays hidden
+      # when unset and Turnstile defaults to "" so the form falls back to /rss.xml.
+      - name: Inject Polar checkout URLs and Turnstile site key
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
         env:
           PUBLIC_POLAR_CHECKOUT_PRO: ${{ vars.PUBLIC_POLAR_CHECKOUT_PRO }}
+          PUBLIC_POLAR_CHECKOUT_MAC_BUNDLE: ${{ vars.PUBLIC_POLAR_CHECKOUT_MAC_BUNDLE }}
           PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.PUBLIC_TURNSTILE_SITE_KEY }}
         run: node scripts/inject_site_config.mjs site/index.html
 
