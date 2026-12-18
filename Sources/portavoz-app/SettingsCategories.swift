@@ -1,5 +1,6 @@
 import ApplicationKit
 import Foundation
+import PortavozCore
 import SwiftUI
 
 /// The Settings categories (design system 2a: "from an endless scroll to
@@ -154,13 +155,14 @@ struct LedgerSection: View {
         _ value: String,
         _ label: LocalizedStringKey,
         identifier: String,
-        tint: Color = .primary
+        tint: Color = PVDesign.ink
     ) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(value)
                 .font(.title3.weight(.bold).monospacedDigit())
                 .foregroundStyle(tint)
                 .accessibilityLabel(Text(verbatim: value))
+                .accessibilityHint(Text(label))
                 .accessibilityIdentifier(identifier)
             Text(label)
                 .font(.caption2)
@@ -190,5 +192,102 @@ struct LedgerSection: View {
         guard let snapshot else { return "…" }
         guard let voiceCount = snapshot.voiceCount else { return L10n.text("Unavailable") }
         return String(voiceCount)
+    }
+}
+
+/// Configurable filename/meeting title template and live preview in Settings › General.
+struct SettingsTitleSection: View {
+    @AppStorage("titleTemplate") private var titleTemplate = TitleTemplate.defaultTemplate
+    @State private var showTitleHelp = false
+
+    private var titleTokens: [(token: String, example: String, hint: String)] {
+        [
+            ("{date}", "2026-07-07", L10n.text("ISO date (sorts the library automatically)")),
+            ("{time}", "10.47", L10n.text("Start time")),
+            ("{seq}", "01", L10n.text("Daily sequence (01, 02…)")),
+            ("{weekday}", "martes", L10n.text("Weekday"))
+        ]
+    }
+
+    var body: some View {
+        Section("Recording titles") {
+            HStack {
+                TextField("Template", text: $titleTemplate)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.body.monospaced())
+                Button {
+                    showTitleHelp.toggle()
+                } label: {
+                    Image(systemName: "questionmark.circle")
+                        .foregroundStyle(PVDesign.ink2)
+                        .frame(minWidth: 24, minHeight: 24)
+                }
+                .buttonStyle(.plain)
+                .contentShape(Circle())
+                .contentShape(.focusEffect, Circle())
+                .help("Show available tokens and examples")
+                .accessibilityLabel(L10n.text("Show available tokens and examples"))
+                .accessibilityIdentifier("settings-title-help")
+                .popover(isPresented: $showTitleHelp, arrowEdge: .bottom) {
+                    titleHelpPopover
+                }
+            }
+            HStack(spacing: 6) {
+                ForEach(titleTokens, id: \.token) { item in
+                    Button {
+                        titleTemplate += item.token
+                    } label: {
+                        Text(item.token).font(.caption.monospaced())
+                    }
+                    .buttonStyle(.pvSecondary)
+                    .controlSize(.small)
+                    .help("\(item.hint) — e.g. \(item.example)")
+                    .accessibilityLabel(Text(item.hint))
+                    .accessibilityHint(Text("e.g. \(item.example)"))
+                    .accessibilityIdentifier("settings-title-token-\(item.token.dropFirst().dropLast())")
+                }
+                Spacer()
+                Button("Reset") { titleTemplate = TitleTemplate.defaultTemplate }
+                    .buttonStyle(.pvSecondary)
+                    .controlSize(.small)
+                    .disabled(titleTemplate == TitleTemplate.defaultTemplate)
+                    .accessibilityIdentifier("settings-title-reset")
+            }
+            LabeledContent(
+                "Preview",
+                value: TitleTemplate.render(titleTemplate, date: .now, sequence: 3))
+        }
+    }
+
+    private var titleHelpPopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Template tokens").font(.headline)
+            ForEach(titleTokens, id: \.token) { item in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(item.token)
+                        .font(.callout.monospaced())
+                        .frame(width: 90, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.hint)
+                        Text("e.g. \(item.example)")
+                            .font(.caption)
+                            .foregroundStyle(.ink3)
+                    }
+                }
+            }
+            PVDivider()
+            Text(
+                // One-line UI help text.
+                // swiftlint:disable:next line_length
+                "The rest of the text is preserved as written. Putting the ISO date first makes the library sort meetings automatically."
+            )
+            .font(.caption)
+            .foregroundStyle(.ink3)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(PVDesign.ink)
+        .padding(14)
+        .frame(width: 320)
+        .presentationBackground(PVDesign.paper)
     }
 }

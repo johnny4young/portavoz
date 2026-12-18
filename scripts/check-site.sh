@@ -38,6 +38,9 @@ grep -q 'href="__POLAR_CHECKOUT_PRO__"' site/index.html \
 if grep -qE '@polar-sh/checkout|embed\.global\.js|data-polar-checkout' site/index.html; then
 	fail "site/index.html must link directly to Polar checkout (no embedded @polar-sh/checkout script)"
 fi
+grep -q 'data-release-dmg-size' site/index.html || fail "site/index.html must display the notarized DMG size"
+grep -qi 'BYOK' site/index.html || fail "site/index.html must describe optional BYOK"
+node scripts/sync_site_release.mjs --check >/dev/null || fail "site/index.html DMG size labels must agree"
 
 # The site wears the design system's Night values; its :root must not drift.
 ds_dark="$(sed -n '/^\[data-theme="dark"\]/,/^}/p' docs/design/ds/tokens/colors.css)"

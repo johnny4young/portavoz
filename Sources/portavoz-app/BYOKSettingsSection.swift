@@ -57,6 +57,7 @@ struct BYOKSettingsSection: View {
             }
             HStack {
                 TextField("Model", text: $model, prompt: Text("Model identifier"))
+                    .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("settings-byok-model")
                 if onListModels != nil {

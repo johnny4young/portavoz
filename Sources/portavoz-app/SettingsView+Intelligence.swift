@@ -53,7 +53,9 @@ extension SettingsView {
                                 "settings-semantic-search-status-"
                                     + semanticSearchStatusIdentifier(model.phase))
                         if model.phase == .checking || model.phase == .preparing {
-                            ProgressView().controlSize(.small)
+                            ProgressView()
+                                .controlSize(.small)
+                                .accessibilityHidden(true)
                         }
                     }
                     Text(semanticSearchStatusDetail(model.phase))
@@ -141,23 +143,32 @@ extension SettingsView {
                             .foregroundStyle(.ink3)
                             .lineLimit(1)
                     }
+                    .accessibilityElement(children: .combine)
                     Spacer()
                     Button {
                         editingStructure = recipe
                         showingStructureSheet = true
                     } label: {
                         Image(systemName: "pencil")
+                            .foregroundStyle(PVDesign.ink2)
+                            .frame(minWidth: 26, minHeight: 26)
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Circle())
+                    .contentShape(.focusEffect, Circle())
                     .accessibilityLabel(L10n.format("Edit %@", recipe.displayName))
                     .accessibilityIdentifier("settings-edit-structure-\(recipe.id)")
                     Button {
                         CustomRecipeStore.delete(id: recipe.id)
                         customStructures = CustomRecipeStore.custom()
                     } label: {
-                        Image(systemName: "trash").foregroundStyle(PVDesign.caution)
+                        Image(systemName: "trash")
+                            .foregroundStyle(PVDesign.caution)
+                            .frame(minWidth: 26, minHeight: 26)
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Circle())
+                    .contentShape(.focusEffect, Circle())
                     .accessibilityLabel(L10n.format("Delete %@", recipe.displayName))
                     .accessibilityIdentifier("settings-delete-structure-\(recipe.id)")
                 }

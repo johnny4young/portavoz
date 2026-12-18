@@ -15,15 +15,21 @@ struct HowItWorksLink: View {
             Label("How it works", systemImage: "info.circle")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(PVDesign.accent)
+                .padding(.vertical, 2)
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .accessibilityHint(L10n.text("Shows an explanation"))
         .accessibilityIdentifier(identifier)
         .popover(isPresented: $showsExplanation, arrowEdge: .bottom) {
             Text(text)
                 .font(.callout)
+                .foregroundStyle(PVDesign.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 320, alignment: .leading)
                 .padding(16)
+                .presentationBackground(PVDesign.paper)
                 .accessibilityIdentifier("\(identifier)-popover")
         }
     }

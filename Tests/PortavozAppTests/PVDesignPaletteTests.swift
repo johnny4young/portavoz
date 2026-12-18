@@ -118,6 +118,40 @@ final class PVDesignPaletteTests: XCTestCase {
         XCTAssertEqual(Tone.ink3.hex(dark: true, increasedContrast: true), Tone.ink2.dark)
     }
 
+    func testSettingsSelectionAndPaywallCloseReadInLightAndIncreasedContrast() {
+        for increased in [false, true] {
+            let paper = Tone.paper.hex(dark: false, increasedContrast: increased)
+            let paperSunk = Tone.paperSunk.hex(dark: false, increasedContrast: increased)
+            let ink = Tone.ink.hex(dark: false, increasedContrast: increased)
+            let ink2 = Tone.ink2.hex(dark: false, increasedContrast: increased)
+
+            let tint = increased ? PVDesign.chipTintIncreased : PVDesign.chipTint
+            let selectedFill = Self.blend(ink, alpha: tint, over: paperSunk)
+            XCTAssertGreaterThanOrEqual(Self.contrast(ink, selectedFill), 7.0)
+
+            let closeBg = Self.blend(ink, alpha: PVDesign.chipOfferAlpha, over: paper)
+            XCTAssertGreaterThanOrEqual(Self.contrast(ink2, closeBg), 4.5)
+        }
+        let card = Tone.card.hex(dark: false, increasedContrast: true)
+        let paper = Tone.paper.hex(dark: false, increasedContrast: true)
+        XCTAssertGreaterThanOrEqual(
+            Self.contrast(Tone.green.hex(dark: false, increasedContrast: true), card), 7.0)
+        XCTAssertGreaterThanOrEqual(
+            Self.contrast(Tone.youInk.hex(dark: false, increasedContrast: true), paper), 7.0)
+    }
+
+    func testIncreasedContrastLinesKeepNonTextContrastAcrossSurfaces() {
+        for dark in [false, true] {
+            let ink = Tone.ink.hex(dark: dark, increasedContrast: true)
+            let surfaces = [Tone.paper, Tone.paperSunk, Tone.card, Tone.raise]
+                .map { $0.hex(dark: dark, increasedContrast: true) }
+            for surface in surfaces {
+                let border = Self.blend(ink, alpha: PVDesign.line2IncreasedAlpha, over: surface)
+                XCTAssertGreaterThanOrEqual(Self.contrast(border, surface), 3.0)
+            }
+        }
+    }
+
     private static func hex(of color: NSColor, in appearance: NSAppearance) -> UInt32? {
         var resolved: NSColor?
         appearance.performAsCurrentDrawingAppearance {

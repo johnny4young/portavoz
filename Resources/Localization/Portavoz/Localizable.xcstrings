@@ -3726,6 +3726,16 @@
         }
       }
     },
+    "Clear search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar búsqueda"
+          }
+        }
+      }
+    },
     "Client / Sales": {
       "extractionState": "manual",
       "localizations": {
@@ -4155,6 +4165,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Confirmar consentimiento"
+          }
+        }
+      }
+    },
+    "Confirm consent for %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar consentimiento para %@"
           }
         }
       }
@@ -6078,6 +6098,16 @@
         }
       }
     },
+    "Detecting local models…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detectando modelos locales…"
+          }
+        }
+      }
+    },
     "Detects questions during a recording and suggests answers.": {
       "localizations": {
         "es": {
@@ -7738,6 +7768,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Olvidar a %@"
+          }
+        }
+      }
+    },
+    "Forget %@?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Olvidar a %@?"
           }
         }
       }
@@ -9826,6 +9866,16 @@
         }
       }
     },
+    "Loading recording location": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando ubicación de grabaciones"
+          }
+        }
+      }
+    },
     "Loading suggested actions…": {
       "localizations": {
         "es": {
@@ -10705,6 +10755,16 @@
         }
       }
     },
+    "Moving recordings…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moviendo grabaciones…"
+          }
+        }
+      }
+    },
     "Mute your mic for Portavoz": {
       "localizations": {
         "es": {
@@ -11359,6 +11419,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sin resultados"
+          }
+        }
+      }
+    },
+    "No matching settings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay ajustes que coincidan"
           }
         }
       }
@@ -14151,6 +14221,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pon \"%@\" en el campo para revisarlo — corrige la ortografía si se escuchó mal y luego haz clic en Agregar"
+          }
+        }
+      }
+    },
+    "Put in the field to review before adding": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poner en el campo para revisar antes de agregar"
           }
         }
       }
@@ -16950,6 +17030,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Muestra un banner de un clic cuando empieza una llamada en Zoom, Teams, Slack o el navegador, aunque no esté en el calendario."
+          }
+        }
+      }
+    },
+    "Shows an explanation": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra una explicación"
           }
         }
       }
@@ -20702,6 +20792,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Actualizaciones incluidas hasta"
+          }
+        }
+      }
+    },
+    "Updating license status": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizando estado de la licencia"
           }
         }
       }

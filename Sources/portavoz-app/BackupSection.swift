@@ -34,7 +34,7 @@ struct BackupSection: View {
                     .accessibilityIdentifier("settings-backup-status")
             }
 
-            Divider()
+            PVDivider()
 
             Toggle(
                 "Auto-sync finished meetings to Markdown folder",
@@ -61,6 +61,7 @@ struct BackupSection: View {
                         vaultSync.clearFolder()
                     }
                     .disabled(vaultSync.isSyncing)
+                    .accessibilityHint(Text(vaultSync.folderDisplayName ?? ""))
                     .accessibilityIdentifier("settings-vault-clear-folder")
                 }
                 if let folderName = vaultSync.folderDisplayName {
