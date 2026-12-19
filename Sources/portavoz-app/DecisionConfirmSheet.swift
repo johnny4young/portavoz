@@ -1,6 +1,7 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozFeatureKit
 
 /// The explicit gesture that turns one generated decision into durable truth,
 /// optionally saying what it is about. The statement is shown exactly as the

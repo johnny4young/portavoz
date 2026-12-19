@@ -2,6 +2,8 @@ import AppKit
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Proactive pre-meeting banner (M13b, closes the brief loop): a small
 /// always-on-top, NON-ACTIVATING panel a few minutes before the next

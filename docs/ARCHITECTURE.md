@@ -118,9 +118,20 @@ flowchart TB
     PLAYBACK["AudioPlaybackKit\nplayback, waveform, clips, compression"]
     INTEGRATIONS["IntegrationsKit\nexports, external systems, sync transport"]
     PLATFORM["PlatformKit\nApple platform and security adapters"]
+    DESIGN["PortavozDesignKit\ncross-platform tokens, typography, motion"]
+    FEATURE["PortavozFeatureKit\nshared presentation models, Pro gate, demo seeder"]
 
+    UI --> DESIGN
+    UI --> FEATURE
     UI --> APP
     CLI --> APP
+
+    FEATURE --> APP
+    FEATURE --> CORE
+    FEATURE --> STORAGE
+    FEATURE --> INTEGRATIONS
+    FEATURE --> PLATFORM
+    FEATURE --> DESIGN
 
     UI -. composition .-> MODEL
     UI -. composition .-> STORAGE
@@ -209,11 +220,13 @@ remote replacement cannot silently undo a dismissal or deferral.
 | `AudioCaptureKit` | Call-safe raw microphone capture, explicit nondefault voice processing for bounded nonmeeting tools, macOS process taps, checked PCM geometry and native buffer views, single-owner failed-source retirement, dual-channel recording sessions, callback-liveness recovery, staged CAF writing, utility-priority finalization, audio validation, checksums, levels, and recovery inspection. |
 | `TranscriptionKit` | Live Parakeet, quality Whisper, and an optional macOS 26 SpeechAnalyzer live adapter for fixed installed locales; a CLI-only non-serving Nemotron challenger; a verified streaming Silero voice-activity adapter that no app path serves, plus whole-file Silero speech regions that limit batch Whisper to speech windows with one supported language each and drop rows stretched over the channel's noise floor; transcript scheduling; language-aware operation fingerprints; model preparation tokens; segment mapping; structured SpeechAnalyzer input ownership; and one-shot CPU fallback when a verified Whisper model cannot load on its preferred accelerator. |
 | `DiarizationKit` | Pyannote/Core ML speaker turns, clustering, attribution, voice matching, session-clock-anchored live windowing, and encrypted local voice-gallery support. |
-| `IntelligenceKit` | Foundation Models, Ollama/OpenAI-compatible, and embedded MLX summary providers (MLX behind the default `EmbeddedMLX` trait); structured summaries with deterministic action/evidence admission; Apuntador plus pure bounded proactive meeting-assist admission; retrieval and answer primitives; embeddings; provider fingerprints; and egress-aware clients. |
+| `IntelligenceKit` | Foundation Models, Ollama/OpenAI-compatible, and embedded MLX summary providers (MLX behind the default `EmbeddedMLX` trait, platform-scoped to macOS); structured summaries with deterministic action/evidence admission; Apuntador plus pure bounded proactive meeting-assist admission; retrieval and answer primitives; embeddings; provider fingerprints; and egress-aware clients. |
 | `StorageKit` | GRDB schema, migrations, strict record conversion, transactions, FTS5, scoped observations, query-specific projections, durable jobs, generation provenance, privacy receipts, typed evidence, immutable transcript-correction history with atomic multi-lane appends and sparse correction-search lineage, explicit topic and decision continuity with immutable evidence and append-only relationship history, explicitly confirmed decision-topic authority, local feedback, people, sync journal, aggregate replay, support-safe snapshots, and correction-fenced Spotlight projections. |
 | `AudioPlaybackKit` | Synchronized channel playback, reversible role-aware clear mixing validated on the timescale it is delivered on, stateless task-cancellable Accelerate waveform generation, silence skipping, voice-only playback, clip export, AAC compression, and verified tail trimming. |
 | `IntegrationsKit` | Canonical Markdown/PDF, identity-preserving diarized SRT/WebVTT, and issue exports; meeting bundles; EventKit mapping; MCP protocol handling; policy-checked HTTP transport and direct public-page Web retrieval; deterministic sync envelopes; protected CloudKit record/state adapters; and sync lifecycle policy. The current signed-entitlement capability probe is a macOS composition and fails closed on iOS until a signed iOS app adapter exists. |
-| `portavoz-app` | macOS scenes, navigation, localization, accessibility, observable feature owners including recording-scoped proactive-assist state, dependency construction, native panels, model-lifecycle composition, and background supervisors. |
+| `PortavozDesignKit` | Self-contained cross-platform visual tokens (`PVTone`/`PVDesign` with AppKit/UIKit light, dark, and Increase Contrast resolution), Fraunces typography (`PVFont`, `DisplayTimeText`), Reduce Motion helpers (`PVMotion`), brand mark (`PortavozMark`), and surface modifiers (`SurfaceAppearance`). Carries zero internal Kit dependencies. |
+| `PortavozFeatureKit` | Cross-platform presentation models (`LibraryModel`, `MeetingDetailModel`, `AskModel`, `CommitmentRadarModel`, `ProEntitlementModel`/`ProAccessGate`, `KeychainProTasteStore`, `MeetingSyncModel`, `AudioImportQueueModel`), shared localization bridge (`L10n`/`AppLanguage`), formatting/error helpers, and `DemoLibrarySeeder` shared across Apple app shells. |
+| `portavoz-app` | macOS scenes, navigation, localization, accessibility, macOS-only observable feature owners including recording-scoped proactive-assist state, dependency construction, native panels, model-lifecycle composition, and background supervisors. |
 | `portavoz-cli` / `PortavozCLIKit` | Command parsing, terminal and MCP-tool presentation, benchmark harnesses, and one process composition surface, in a library the app executable also runs when started as `portavoz-cli`. |
 
 ### Audio export compatibility boundary

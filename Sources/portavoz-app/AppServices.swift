@@ -10,6 +10,7 @@ import PortavozCore
 import StorageKit
 import SwiftUI
 import TranscriptionKit
+import PortavozFeatureKit
 
 /// A citation seek is scoped to one meeting and carries identity so repeated
 /// requests for the same timestamp still publish an observable change.

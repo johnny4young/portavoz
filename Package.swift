@@ -21,6 +21,8 @@ let package = Package(
         .library(name: "AudioPlaybackKit", targets: ["AudioPlaybackKit"]),
         .library(name: "PortavozCLIKit", targets: ["PortavozCLIKit"]),
         .library(name: "IntegrationsKit", targets: ["IntegrationsKit"]),
+        .library(name: "PortavozDesignKit", targets: ["PortavozDesignKit"]),
+        .library(name: "PortavozFeatureKit", targets: ["PortavozFeatureKit"]),
         .executable(name: "portavoz-cli", targets: ["portavoz-cli"]),
         .executable(name: "portavoz-app", targets: ["portavoz-app"]),
     ],
@@ -115,10 +117,10 @@ let package = Package(
             name: "IntelligenceKit",
             dependencies: [
                 "PortavozCore",
-                .product(name: "MLXLLM", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "MLXLMCommon", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "MLXHuggingFace", package: "mlx-swift-lm", condition: .when(traits: ["EmbeddedMLX"])),
-                .product(name: "Transformers", package: "swift-transformers", condition: .when(traits: ["EmbeddedMLX"])),
+                .product(name: "MLXLLM", package: "mlx-swift-lm", condition: .when(platforms: [.macOS], traits: ["EmbeddedMLX"])),
+                .product(name: "MLXLMCommon", package: "mlx-swift-lm", condition: .when(platforms: [.macOS], traits: ["EmbeddedMLX"])),
+                .product(name: "MLXHuggingFace", package: "mlx-swift-lm", condition: .when(platforms: [.macOS], traits: ["EmbeddedMLX"])),
+                .product(name: "Transformers", package: "swift-transformers", condition: .when(platforms: [.macOS], traits: ["EmbeddedMLX"])),
             ],
             resources: [
                 .copy("Resources/PortavozLiveQuestionClassifier.mlmodelc"),
@@ -161,6 +163,19 @@ let package = Package(
             name: "IntegrationsKit",
             dependencies: ["PortavozCore", "IntelligenceKit", "StorageKit"]),
 
+        // Shared cross-platform design tokens, editorial typography, motion,
+        // and surface modifiers consumed by macOS and iOS/iPadOS shells (D727).
+        .target(name: "PortavozDesignKit", dependencies: []),
+
+        // Shared cross-platform presentation models, localization bridge, Pro
+        // entitlement gate, and deterministic demo seeder (D727).
+        .target(
+            name: "PortavozFeatureKit",
+            dependencies: [
+                "PortavozCore", "ApplicationKit", "StorageKit",
+                "IntegrationsKit", "PlatformKit", "PortavozDesignKit",
+            ]),
+
         // The macOS app shell (M5). Built as a plain SPM executable and
         // wrapped into Portavoz.app by scripts/make-app.sh (D20); shipping
         // remains script-built, while project.yml exists only for XCUITest (D30).
@@ -168,7 +183,7 @@ let package = Package(
             name: "portavoz-app",
             dependencies: [
                 "ApplicationKit", "AudioCaptureKit", "PortavozCore", "ModelStoreKit",
-                "PlatformKit",
+                "PlatformKit", "PortavozDesignKit", "PortavozFeatureKit",
                 "TranscriptionKit", "DiarizationKit", "IntelligenceKit",
                 "StorageKit", "IntegrationsKit", "AudioPlaybackKit", "PortavozCLIKit",
                 .product(name: "Sparkle", package: "Sparkle"),
@@ -228,6 +243,8 @@ let package = Package(
                 "StorageKit",
                 "AudioPlaybackKit",
                 "IntegrationsKit",
+                "PortavozDesignKit",
+                "PortavozFeatureKit",
                 "CSQLiteVecResearch",
                 "SQLiteVecResearchKit",
                 .product(name: "GRDB", package: "GRDB.swift"),
@@ -255,6 +272,8 @@ let package = Package(
                 "IntelligenceKit",
                 "StorageKit",
                 "IntegrationsKit",
+                "PortavozDesignKit",
+                "PortavozFeatureKit",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ],
             path: "Tests/PortavozAppTests"

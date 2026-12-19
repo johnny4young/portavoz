@@ -1,5 +1,6 @@
 import Foundation
 import PortavozCore
+import PortavozFeatureKit
 
 /// UserDefaults is an app adapter; policy semantics stay in PortavozCore.
 /// A summary's explicit per-meeting override is persisted by its immutable

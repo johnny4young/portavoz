@@ -1,5 +1,7 @@
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Who is talking in the recording: the current speaker on top, then the
 /// most recent voices with when they last spoke and their share of talk, and

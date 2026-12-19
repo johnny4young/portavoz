@@ -4,6 +4,7 @@ import PortavozCore
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 /// Names applied after capture, stored suggestions and voice chips in Meeting Detail.
 @MainActor

@@ -1,5 +1,7 @@
 import AppKit
 import Observation
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The menu-bar mark, drawn from `PortavozMark` so it stays sharp at any
 /// scale. Idle is a template the menu bar tints; recording keeps the strands

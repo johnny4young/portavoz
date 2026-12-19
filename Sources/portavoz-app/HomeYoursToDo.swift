@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Open to-dos, each saying who said it, where and when, with its owner and
 /// due day. Checking one off is the same durable action as in Radar.

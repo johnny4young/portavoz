@@ -5,6 +5,7 @@ import PortavozCore
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 final class MeetingDetailPresentationTests: XCTestCase {
     private let utc = TimeZone(secondsFromGMT: 0)!

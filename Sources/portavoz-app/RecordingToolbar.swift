@@ -1,5 +1,7 @@
 import AppKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The live recording's control row: the Recording kicker, then Translate,
 /// Catch me up and More. Its labels give way to glyphs before anything wraps.

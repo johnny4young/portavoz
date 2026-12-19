@@ -16979,6 +16979,11 @@ those remain separate release authorities.
 
 ## D438 — Prove shared iOS portability before composing a mobile product (Aug 2026)
 
+> **Floor note (updated Dec 2026):** `Package.swift` raised the iOS floor from
+> `.iOS(.v17)` to `.iOS(.v26)` (and `scripts/check-ios-portability.sh` now builds
+> against `arm64-apple-ios26.0-simulator`). The phased mobile sequence below
+> remains binding alongside D727–D729.
+
 **Context:** `Package.swift` declared iOS 17, while the iOS plan described
 several Kits as portable without a destination build. A real iPhone Simulator
 compile immediately found macOS-only home-directory fallbacks in the default
@@ -25327,3 +25332,48 @@ Turbo/Compact than as a silent default replacement.
 4. Move Settings › Recordings state into process-scoped `AudioStorageSettingsModel` owned by `AppServices` and rendered by `SettingsRecordingsSection`, so closing Settings never cancels an in-flight batch compression or folder relocation, and surface `settings-recordings-audio-usage`, `settings-recordings-root-unavailable`, `settings-recordings-compress-existing`, `settings-recordings-compress-cancel`, and `settings-recordings-compress-status` with full EN/ES localization.
 
 **Rationale:** Makes multi-gigabyte audio savings discoverable and actionable in one click without risking open playback sessions, active recordings, concurrent folder relocations, or unmounted external drives.
+
+
+## D732 — iOS/iPadOS Xcode project, shared UI/feature packages, and MLX platform gating (Dec 2026)
+
+**Context:** D20 and D30 keep macOS shipping builds on SwiftPM + `scripts/make-app.sh` and restrict `project.yml` to the macOS XCUITest host. Extending Portavoz to iPhone and iPad requires an Xcode project for App Store/TestFlight signing, extensions, and iOS XCUITest without coupling to macOS host ratchets (`ui_host.mjs`, `dictation_ratchet.mjs`, `test_deployment_floor.py`). Meanwhile, ~3,500 lines of AppKit-free presentation state (`LibraryModel`, `MeetingDetailModel`, `AskModel`, `CommitmentRadarModel`, `ProEntitlementModel`/`ProAccessGate`, `MeetingSyncModel`, and the core `-seed-demo` seeder) plus the design tokens (`PVDesign`/`PVFont`) lived inside the macOS `portavoz-app` executable target, where an iOS target cannot import them. Finally, `Package.swift` enables the `EmbeddedMLX` trait by default; Xcode iOS targets resolve default package traits, which would unnecessarily compile `mlx-swift` and Metal shaders even though MLX is not an admitted iOS engine.
+
+**Decision:**
+1. Keep `project.yml` macOS-only and introduce a separate XcodeGen spec `project-ios.yml` (generating git-ignored `PortavozIOS.xcodeproj`) as the canonical iOS/iPadOS build, XCUITest, TestFlight, and App Store distribution path, targeting Universal iPhone + iPad (`deploymentTarget: "26.0"`, bundle ID `app.portavoz.ios`). Document that `app.portavoz.ios` is valid while macOS ships outside the Mac App Store; a future Universal Purchase would require unifying the bundle ID.
+2. Extract two platform-neutral SwiftPM library targets consumed by both `portavoz-app` and the future iOS app: `PortavozDesignKit` (zero internal Kit dependencies; color/contrast tokens, Fraunces typography, motion, brand mark, and surface modifiers) and `PortavozFeatureKit` (portable presentation models, `ProAccessGate`, shared localization bridge, `KeychainProTasteStore`, and `DemoLibrarySeeder`). `PortavozAppIntents.swift` remains in `portavoz-app` (D139); iOS intents (`AudioRecordingIntent`) live in shared app/widget sources in `project-ios.yml` rather than a static SPM library.
+3. Scope `IntelligenceKit`'s MLX/Transformers dependencies in `Package.swift` to `.when(platforms: [.macOS], traits: ["EmbeddedMLX"])` and guard `MLXSummaryProvider.swift` with `EmbeddedMLX && os(macOS)` (leaving `.default(enabledTraits: ["EmbeddedMLX"])` intact for macOS). Enforce this with `scripts/check_ios_xcodebuild.mjs` (default traits enabled) alongside the expanded `scripts/check-ios-portability.sh` target list and path-triggered `ios-portability` PR CI.
+
+**Rationale:** Separate XcodeGen specs protect macOS distribution and test ratchets, shared packages eliminate presentation duplication before any iOS view is written, and platform-scoped MLX dependencies keep iOS builds lean and fast without weakening macOS default builds.
+
+
+## D733 — iOS/iPadOS commercial licensing, Polar recognition, and StoreKit 2 IAP policy (Dec 2026)
+
+**Context:** D9 and D708 define Portavoz's macOS licensing via Polar.sh (`PortavozBuildReleaseDate <= expiresAt` for 1 year of updates), a 5-meeting `ProTaste` stored in `UserDefaults`, and D712's temporary early-user grant. On the iOS/iPadOS App Store, App Review Guidelines 3.1.1 and 3.1.3(b) prohibit external purchase links/steering while allowing recognition of existing multiplatform purchases only when equivalent Pro access is also offered via Apple In-App Purchase (StoreKit 2). Furthermore, App Store auto-updates prevent users from staying pinned to an older binary after a Polar key expires, `UserDefaults` resets on reinstall, and `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` blocks Keychain reads during background post-first-unlock sessions.
+
+**Decision:**
+1. **Feature gate parity:** iCloud Sync and whole-library Ask are Pro on iOS/iPadOS just as on macOS (D708), enforced through the shared `ProAccessGate` in `PortavozFeatureKit`.
+2. **Dual entitlement path (StoreKit 2 primary + Polar secondary):** In Settings › Pro and the Paywall, the primary CTA is StoreKit 2 **Non-Consumable** IAP (*Portavoz Pro for iOS/iPadOS*) plus mandatory **Restore Purchases** (Guideline 3.1.3(b)). Existing Polar license keys are recognized from day 1 under a secondary disclosure via `PolarValidator` + `URLSessionLicenseHTTPTransport`, with strict anti-steering (no external purchase links, web prices, or checkout CTAs). `PortavozCore` stays StoreKit-free behind a pure port; `PlatformKit` owns the concrete StoreKit 2 adapter (`Transaction.currentEntitlements` + persistent `Transaction.updates`).
+3. **Scope, Keychain accessibility, and device migration:** The v1 StoreKit 2 IAP is lifetime for **iOS/iPadOS only** (it does not unlock direct-download macOS builds in v1, and its lifetime term is explicitly distinguished from macOS's 1-year update window). Each iPhone/iPad activated with a Polar key consumes a seat within the key's activation limit, stored in Keychain with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (never `UserDefaults` or `identifierForVendor`), reusing existing activations per D708(5). Because `ThisDeviceOnly` items do not migrate across device backups, restoring to a new iPhone/iPad consumes a Polar seat (unless deactivated first) and resets the local taste counter.
+4. **Expired Polar keys on iOS:** Each Pro capability declares its iOS launch date (`ProFeature.introducedAt(on: .iOS)`); an expired Polar key continues unlocking every iOS Pro capability shipped on or before its `expiresAt`, while newer Pro capabilities require renewal (preserving D708 under App Store auto-updates). On brand-new iOS devices where Polar `/activate` returns `.keyExpired`, Phase 1 verifies whether `/validate` returns `expires_at` without consuming a seat; otherwise UI honestly states that activating a new device requires an active update window or StoreKit 2 IAP.
+5. **Taste fail-closed (amending D708(4) on iOS) and early-user boundaries:** On iOS, the 5-meeting `ProTaste` is persisted in Keychain with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` so reinstalling does not reset it. Amending D708(4) specifically for iOS Keychain taste, `KeychainProTasteStore` distinguishes locked/unreadable Keychain (`.unavailable`) from an empty store (`.loaded([])`) so pre-first-unlock or locked reads fail closed instead of granting 0/5 fresh taste slots or overwriting consumed slots. iOS never evaluates D712's pre-licensing early-user grant (no pre-December-2026 iOS library exists).
+6. **Release gate and WhatsApp audio:** Because iCloud Sync is Pro, Phase 1 (read-only continuity) ships to **TestFlight only**; public App Store submission waits until free in-person capture (Phase 2) ships (Guideline 4.2). WhatsApp `.ogg`/`.opus` import remains out of scope for v1 with an explicit user notice until a non-GPL decoder is evaluated (D3). Apple Watch remains feasibility backlog (D438), not a v1 Pro promise.
+
+**Rationale:** Honors existing macOS Polar buyers from day 1, complies cleanly with App Review 3.1.1 / 3.1.3(b) / 4.2, prevents locked-Keychain taste bypasses or wipes, and protects users against silent feature loss under App Store auto-updates.
+
+
+## D734 — iOS container isolation, App Group scope, export compliance, and lock-screen data protection matrix (Dec 2026)
+
+**Context:** iOS extensions (Widgets, Live Activities, Share Extension) communicate with the host app through an App Group (`group.app.portavoz.ios`), but placing a GRDB/SQLite database in a shared container risks `0xdead10cc` termination when iOS suspends the app while holding a file lock. Additionally, continuous background microphone recording, locked-screen stop/publication over `completeUnlessOpen` `.caf` files, silent CloudKit pushes, and voiceprint/sync secrets have distinct accessibility requirements when the device is locked.
+
+**Decision:**
+1. **Database and audio stay private:** On iOS/iPadOS, `MeetingStore` (SQLite), recorded `.caf` files, derived compressed `.m4a` assets (D729/D730), and downloaded CoreML models live exclusively in the app's private Application Support container — never in the App Group. Keeping SQLite private eliminates `0xdead10cc` without suspending GRDB writes during active background recording.
+2. **Minimal App Group contract:** `group.app.portavoz.ios` holds only (a) `PendingImports/` (URL-streamed atomic audio drops plus minimal manifest from the Share Extension for the main app to ingest via `ProcessAudioImports`/`ImportMeeting`, staying well below extension RAM limits) and (b) a lightweight atomic JSON snapshot (`completeUntilFirstUserAuthentication`) for Widgets and Live Activities.
+3. **Lock-screen data protection matrix:**
+   - Active recording `.caf` files use `FileProtectionType.completeUnlessOpen`; `CaptureFileWriter` pairs a read-only POSIX descriptor opened on `stagingURL` at creation so locked Stop can verify the finalized CAF header and compute the exact on-disk SHA-256 after `close()` without reopening by path, falling back to `pendingVerification`/`deferredUntilUnlocked` when relaunched locked.
+   - Local SQLite (`MeetingStore`: `.sqlite`, `-wal`, `-shm`, `-journal`) and recording-finalization metadata use `FileProtectionType.completeUntilFirstUserAuthentication` so stop/recovery and background segment writes finish safely after first unlock.
+   - Downloaded models use `FileProtectionType.completeUntilFirstUserAuthentication` plus `isExcludedFromBackup = true` (App Store storage compliance).
+   - Polar license activation and iOS Pro taste slots (`proLicenseActivation`, `proTasteMeetings`) use `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (D733).
+   - `CloudSyncProtectedFile` (`FileProtectionType.complete`) and sensitive Keychain secrets/voiceprint keys (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, D21) defer work whenever `isProtectedDataAvailable == false` (and pause mid-cycle sync on `protectedDataWillBecomeUnavailableNotification`), resuming on `protectedDataDidBecomeAvailableNotification`; audio capture never depends on them.
+4. **CloudKit container reuse & export compliance:** `app.portavoz.ios` shares macOS's existing CloudKit container `iCloud.app.portavoz.mac`, avoiding any migration for existing macOS sync users. Because iOS uses only Apple OS cryptography (`CryptoKit` / TLS), `Info.plist` declares `ITSAppUsesNonExemptEncryption = NO` starting in Phase 1 so TestFlight distribution is never blocked.
+
+**Rationale:** Eliminates `0xdead10cc` shared-SQLite crashes by construction, prevents locked-Stop `EPERM` deadlocks without compromising on-disk SHA-256 verification, and keeps strict data protection intact for sync payloads and biometric keys.

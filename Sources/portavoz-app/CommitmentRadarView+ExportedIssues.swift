@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 extension CommitmentRadarView {
     func filtersBar<Menus: View>(menus: Menus) -> some View {

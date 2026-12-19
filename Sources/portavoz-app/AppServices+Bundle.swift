@@ -4,6 +4,7 @@ import IntegrationsKit
 import PortavozCore
 import StorageKit
 import UniformTypeIdentifiers
+import PortavozFeatureKit
 
 extension UTType {
     /// The `.portavoz` interchange file (declared in Info.plist).

@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Exact temporal-baseline selector for ChangeSince. Titles are discovery
 /// hints only; the selected MeetingID is the sole query authority.

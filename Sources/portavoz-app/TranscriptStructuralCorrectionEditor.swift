@@ -2,6 +2,8 @@ import ApplicationKit
 import Foundation
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 private enum TranscriptStructuralDraft: Equatable {
     case split

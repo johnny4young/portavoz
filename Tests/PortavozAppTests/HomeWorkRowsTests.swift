@@ -4,6 +4,7 @@ import PortavozCore
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 final class HomeWorkRowsTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)

@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import IntelligenceKit
+import PortavozFeatureKit
 
 /// One app-owned interpretation of Apple's Foundation Models capability.
 /// Presentation, provider composition, and test fixtures consume this value

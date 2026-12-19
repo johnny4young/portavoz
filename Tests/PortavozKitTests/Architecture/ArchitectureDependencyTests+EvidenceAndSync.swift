@@ -359,7 +359,7 @@ extension ArchitectureDependencyTests {
                 "IntegrationsKit/CloudMeetingSyncStateStore.swift",
                 "IntegrationsKit/CloudRecordSystemFieldsCodec.swift",
                 "IntegrationsKit/CloudSyncFailureClassifier.swift",
-                "portavoz-app/MeetingSyncModel.swift",
+                "PortavozFeatureKit/MeetingSyncModel.swift",
             ])
         XCTAssertTrue(decisions.contains("## D92"))
     }
@@ -549,7 +549,7 @@ extension ArchitectureDependencyTests {
     func testCloudKitCompositionIsProvisionedLazyAndExplicitlyControlled() throws {
         let platform = try Self.contents(
             of: "Sources/IntegrationsKit/CloudKitMeetingSyncPlatform.swift")
-        let model = try Self.contents(of: "Sources/portavoz-app/MeetingSyncModel.swift")
+        let model = try Self.contents(of: "Sources/PortavozFeatureKit/MeetingSyncModel.swift")
         let composition = try Self.contents(
             of: "Sources/portavoz-app/AppServices+MeetingSync.swift")
         let resourceAdapter = try Self.contents(

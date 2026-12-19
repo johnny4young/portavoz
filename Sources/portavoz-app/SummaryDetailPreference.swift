@@ -1,5 +1,6 @@
 import Foundation
 import IntelligenceKit
+import PortavozFeatureKit
 
 /// The detail level new summaries use unless Regenerate picks another one.
 enum SummaryDetailPreference {

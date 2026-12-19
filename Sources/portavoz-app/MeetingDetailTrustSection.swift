@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 struct MeetingDetailOperationStatus: View {
     let progress: String?

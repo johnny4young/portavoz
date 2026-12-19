@@ -1,5 +1,6 @@
 import Foundation
 import PortavozCore
+import PortavozFeatureKit
 
 struct MeetingDetailPerformanceProfile {
     let shouldExerciseTranscriptScroll: Bool

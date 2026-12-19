@@ -944,7 +944,7 @@ extension ArchitectureDependencyTests {
         let graphLane = try Self.contents(
             of: "Sources/ApplicationKit/AskGraphFacts.swift")
         let presentation = try Self.contents(
-            of: "Sources/portavoz-app/AskModel.swift")
+            of: "Sources/PortavozFeatureKit/AskModel.swift")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
         XCTAssertTrue(graphLane.contains("enum AskGraphFactQuery"))
@@ -991,7 +991,7 @@ extension ArchitectureDependencyTests {
         let topicContinuity = try Self.contents(
             of: "Sources/ApplicationKit/TopicContinuity.swift")
         let presentation = try Self.contents(
-            of: "Sources/portavoz-app/AskModel.swift")
+            of: "Sources/PortavozFeatureKit/AskModel.swift")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
         for boundary in [
@@ -1042,7 +1042,7 @@ extension ArchitectureDependencyTests {
         let sharedAnswering = try Self.contents(
             of: "Sources/IntelligenceKit/RAGTextAnswering.swift")
         let presentation = try Self.contents(
-            of: "Sources/portavoz-app/AskModel.swift")
+            of: "Sources/PortavozFeatureKit/AskModel.swift")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
         for boundary in [
@@ -1174,7 +1174,7 @@ extension ArchitectureDependencyTests {
         let answerer = try Self.contents(
             of: "Sources/IntelligenceKit/RAGAnswerer.swift")
         let presentation = try Self.contents(
-            of: "Sources/portavoz-app/AskModel.swift")
+            of: "Sources/PortavozFeatureKit/AskModel.swift")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
         for boundary in [
@@ -1319,7 +1319,7 @@ extension ArchitectureDependencyTests {
         let appAdapter = try Self.contents(of: "Sources/portavoz-app/AppServices+Ask.swift")
         let resourceAdapter = try Self.contents(
             of: "Sources/portavoz-app/AppServices+ResourceGovernor.swift")
-        let askModel = try Self.contents(of: "Sources/portavoz-app/AskModel.swift")
+        let askModel = try Self.contents(of: "Sources/PortavozFeatureKit/AskModel.swift")
         let paletteModel = try Self.contents(
             of: "Sources/portavoz-app/CommandPaletteModel.swift")
         let askView = try Self.contents(of: "Sources/portavoz-app/AskView.swift")
@@ -1415,7 +1415,7 @@ extension ArchitectureDependencyTests {
         let scheduler = try Self.contents(
             of: "Sources/IntelligenceKit/IntelligenceScheduler.swift")
         let model = try Self.contents(
-            of: "Sources/portavoz-app/AskModel.swift")
+            of: "Sources/PortavozFeatureKit/AskModel.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/AskView.swift")
         let composition = try Self.contents(
@@ -1542,8 +1542,8 @@ extension ArchitectureDependencyTests {
             of: "Sources/ApplicationKit/LocalAskMeetingRetrieval.swift")
         let search = try Self.contents(
             of: "Sources/StorageKit/MeetingStore+Search.swift")
-        let model = try Self.contents(of: "Sources/portavoz-app/AskModel.swift")
-            + (try Self.contents(of: "Sources/portavoz-app/AskModelState.swift"))
+        let model = try Self.contents(of: "Sources/PortavozFeatureKit/AskModel.swift")
+            + (try Self.contents(of: "Sources/PortavozFeatureKit/AskModelState.swift"))
         let view = try Self.contents(of: "Sources/portavoz-app/AskView.swift")
             + (try Self.contents(of: "Sources/portavoz-app/AskView+Web.swift"))
         let palette = try Self.contents(
@@ -1636,7 +1636,7 @@ extension ArchitectureDependencyTests {
             of: "Sources/StorageKit/MeetingStore+PrivacyReceipt.swift")
         let schema = try Self.contents(
             of: "Sources/StorageKit/Schema+GlobalDataEgress.swift")
-        let model = try Self.contents(of: "Sources/portavoz-app/AskModel.swift")
+        let model = try Self.contents(of: "Sources/PortavozFeatureKit/AskModel.swift")
         let view = try Self.contents(of: "Sources/portavoz-app/AskView+Web.swift")
         let uiTest = try Self.contents(of: "Tests/PortavozUITests/LibraryUITests.swift")
         let uiSupport = try Self.contents(
@@ -1764,8 +1764,8 @@ extension ArchitectureDependencyTests {
             of: "Sources/StorageKit/Schema+ContextItemSearch.swift")
         let prompt = try Self.contents(
             of: "Sources/IntelligenceKit/RAGTextAnswering.swift")
-        let model = try Self.contents(of: "Sources/portavoz-app/AskModel.swift")
-            + (try Self.contents(of: "Sources/portavoz-app/AskModelState.swift"))
+        let model = try Self.contents(of: "Sources/PortavozFeatureKit/AskModel.swift")
+            + (try Self.contents(of: "Sources/PortavozFeatureKit/AskModelState.swift"))
         let view = try Self.contents(of: "Sources/portavoz-app/AskView.swift")
         let uiTest = try Self.contents(
             of: "Tests/PortavozUITests/LibraryUITests.swift")

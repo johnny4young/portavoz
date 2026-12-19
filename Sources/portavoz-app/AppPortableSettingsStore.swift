@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozFeatureKit
 
 /// Synchronous MainActor validation and mutation keep review admission adjacent
 /// to the write. UserDefaults persistence is not a crash-atomic database commit.

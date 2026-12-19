@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Settings › Automations: put the bundled `portavoz-cli` on the shell path
 /// and copy what Claude Code or another MCP client needs to reach this Mac.

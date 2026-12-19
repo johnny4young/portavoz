@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// What the hero numeral shows at one instant. Pure, so the switch to "now"
 /// at the start time is testable without a clock.

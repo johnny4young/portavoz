@@ -3,6 +3,7 @@ import Foundation
 import PortavozCore
 import SwiftUI
 import TranscriptionKit
+import PortavozFeatureKit
 
 /// Route-scoped composition for one Meeting Detail window destination.
 ///

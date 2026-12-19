@@ -3,6 +3,7 @@ import Foundation
 import IntegrationsKit
 import PortavozCore
 import StorageKit
+import PortavozFeatureKit
 
 extension AppServices {
     /// Creates the one presentation owner mounted by the resident menu-bar

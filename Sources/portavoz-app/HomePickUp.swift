@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Meetings to pick back up: each shows where listening stopped on its voice
 /// strip, its open to-dos and who spoke. A row opens the meeting, which

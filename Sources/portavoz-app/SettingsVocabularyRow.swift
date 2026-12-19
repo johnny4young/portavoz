@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Renders one typed glossary entry with role selection, optional alias/note
 /// editing, and removal while preserving existing `settings-vocabulary-*` IDs.

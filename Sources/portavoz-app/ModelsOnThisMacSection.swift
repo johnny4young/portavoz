@@ -1,5 +1,6 @@
 import ModelStoreKit
 import SwiftUI
+import PortavozFeatureKit
 
 /// What the shared store holds, and which other apps keep each model on disk.
 struct ModelsOnThisMacSection: View {

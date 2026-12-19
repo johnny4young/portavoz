@@ -86,10 +86,19 @@ class IOSPortabilityTests(unittest.TestCase):
         result, calls, root = self.run_runner()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 8)
         self.assertEqual(
             [call[call.index("--target") + 1] for call in calls],
-            ["PortavozCore", "StorageKit", "ApplicationKit", "IntegrationsKit"],
+            [
+                "PortavozCore",
+                "PlatformKit",
+                "AudioCaptureKit",
+                "StorageKit",
+                "ApplicationKit",
+                "IntegrationsKit",
+                "PortavozDesignKit",
+                "PortavozFeatureKit",
+            ],
         )
         for call in calls:
             self.assertEqual(call[0], "build")
@@ -123,7 +132,7 @@ class IOSPortabilityTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(
             [call[call.index("--target") + 1] for call in calls],
-            ["PortavozCore", "StorageKit"],
+            ["PortavozCore", "PlatformKit", "AudioCaptureKit", "StorageKit"],
         )
 
 

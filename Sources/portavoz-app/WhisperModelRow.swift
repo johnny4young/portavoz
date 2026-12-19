@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// One selectable Whisper variant with app-scoped download status. Download
 /// ownership lives in AppServices, so this row can disappear without stopping

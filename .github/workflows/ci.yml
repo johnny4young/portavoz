@@ -96,15 +96,23 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/swift_test_scope.mjs --base "$BASE_SHA" --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
-      # A dependency can break the iOS compile with no change to this repository's sources.
+      # Package/shared-Kit/iOS changes must prove iOS portability on the PR itself (D727).
       - name: Select the iOS lane
         id: ios
         if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
         run: |
-          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- Package.swift Package.resolved)"
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- \
+            Package.swift Package.resolved \
+            Sources/PortavozCore Sources/PlatformKit Sources/AudioCaptureKit \
+            Sources/StorageKit Sources/ApplicationKit Sources/IntegrationsKit \
+            Sources/ModelStoreKit Sources/TranscriptionKit Sources/DiarizationKit \
+            Sources/IntelligenceKit Sources/AudioPlaybackKit \
+            Sources/PortavozDesignKit Sources/PortavozFeatureKit \
+            Sources/portavoz-ios \
+            scripts/check-ios-portability.sh scripts/check_ios_xcodebuild.mjs)"
           if [[ -n "$changed" ]]; then required=true; else required=false; fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
 
@@ -248,9 +256,12 @@ jobs:
 
   ios-portability:
     needs: [repository-hygiene, scope, build-and-test]
-    # Runs locally (scripts/check-ios-portability.sh) and on manual workflow_dispatch only.
+    # Runs on manual workflow_dispatch and on pull requests touching Package.swift,
+    # shared iOS-portable Kits, or iOS sources/gates (D727).
     if: >-
-      !cancelled() && github.event_name == 'workflow_dispatch' &&
+      !cancelled() &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'pull_request' && needs.scope.outputs.ios_required == 'true')) &&
       needs.repository-hygiene.result == 'success' &&
       needs.build-and-test.result == 'success'
     # Compile the exact future shared surface in its own current-SDK lane. A
@@ -323,6 +334,8 @@ jobs:
           fi
       - name: Compile transport-neutral iOS 26 surface
         run: scripts/check-ios-portability.sh
+      - name: Verify iOS default-traits xcodebuild (no MLX)
+        run: node scripts/check_ios_xcodebuild.mjs --verify-build
       - name: Record successful source fingerprints
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.swift_cache.outputs.cache-hit != 'true' && steps.local_swift_cache.outputs.cache-hit != 'true'
         run: python3 scripts/ci_swift_source_stamps.py snapshot --receipt .build/ios-portability/ci-source-stamps.json
@@ -759,13 +772,20 @@ jobs:
             exit 1
           fi
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            for manual_lane in "ios-portability:$IOS_RESULT" "interruption:$CONTROLS_RESULT" "ui-tests:$UI_RESULT"; do
+            case "$IOS_REQUIRED:$IOS_RESULT" in
+              true:success|false:skipped) ;;
+              *)
+                echo "ios-portability contradicts selection: $EVENT_NAME/$IOS_REQUIRED/$IOS_RESULT" >&2
+                exit 1
+                ;;
+            esac
+            for manual_lane in "interruption:$CONTROLS_RESULT" "ui-tests:$UI_RESULT"; do
               if [[ "${manual_lane#*:}" != "skipped" ]]; then
                 echo "Manual-only lane ran unexpectedly on pull_request: ${manual_lane}" >&2
                 exit 1
               fi
             done
-            echo "Gate passed (pull_request, swift=$SWIFT_REQUIRED, build=$BUILD_RESULT; UI/iOS/interruption run locally or via workflow_dispatch)."
+            echo "Gate passed (pull_request, swift=$SWIFT_REQUIRED, build=$BUILD_RESULT, ios=$IOS_REQUIRED/$IOS_RESULT; UI/interruption run locally or via workflow_dispatch)."
             exit 0
           fi
           if [[ "$IOS_RESULT" != "success" ]]; then

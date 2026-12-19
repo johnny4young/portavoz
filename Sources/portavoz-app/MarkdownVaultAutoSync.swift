@@ -4,6 +4,7 @@ import IntegrationsKit
 import Observation
 import PortavozCore
 import StorageKit
+import PortavozFeatureKit
 
 /// Opt-in background Markdown vault sync for Obsidian / Logseq folders.
 /// Disabled by default and inert under `-use-temp-store` unless configured

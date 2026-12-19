@@ -2,6 +2,8 @@ import ApplicationKit
 import Foundation
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Review-first editor for creating one Linear issue from a pending action item.
 /// Team entry and immutable request review stay separate; only confirmation can

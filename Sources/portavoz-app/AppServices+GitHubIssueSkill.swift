@@ -3,6 +3,7 @@ import Foundation
 import IntegrationsKit
 import PortavozCore
 import StorageKit
+import PortavozFeatureKit
 
 /// AUTO-4b/D434 — review-first GitHub issue composition. The exact draft is
 /// rebuilt at confirmation before credentials, claims, receipts, or transport.

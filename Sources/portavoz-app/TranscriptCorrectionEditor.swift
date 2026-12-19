@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 struct TranscriptCorrectionEditor: View {
     let context: TranscriptCorrectionEditorContext

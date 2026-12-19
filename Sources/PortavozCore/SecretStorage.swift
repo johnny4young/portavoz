@@ -15,6 +15,7 @@ extension SecretIdentifier {
     public static let voiceprintKey = Self(rawValue: "app.portavoz.voiceprint-key")
     public static let voiceGalleryKey = Self(rawValue: "app.portavoz.voice-gallery-key")
     public static let proLicenseActivation = Self(rawValue: "app.portavoz.pro-license-activation")
+    public static let proTasteMeetings = Self(rawValue: "app.portavoz.pro-taste-meetings")
 }
 
 /// Storage port for secrets that must never enter SQLite, UserDefaults, sync,

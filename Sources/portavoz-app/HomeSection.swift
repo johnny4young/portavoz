@@ -1,4 +1,5 @@
 import SwiftUI
+import PortavozDesignKit
 
 /// A Today section title in the display face, with an optional trailing control.
 struct HomeSectionHeader<Trailing: View>: View {

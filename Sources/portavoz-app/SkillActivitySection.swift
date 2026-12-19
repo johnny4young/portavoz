@@ -2,6 +2,8 @@ import AppKit
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 enum SkillActivityPresentationState: Equatable {
     case loading

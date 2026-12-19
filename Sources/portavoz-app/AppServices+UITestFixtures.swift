@@ -3,6 +3,7 @@ import ApplicationKit
 import Foundation
 import IntelligenceKit
 import PortavozCore
+import PortavozFeatureKit
 
 extension AppServices {
     /// Seeds one deterministic meeting for `make test-ui`, including audio,
@@ -30,10 +31,9 @@ extension AppServices {
             displayName: Self.seedsUnnamedRemoteSpeaker ? nil : "Ana")
         try? await store.save([me, ana])
         let canonicalPersonID = await seedCanonicalPersonIfNeeded(ana)
-        let citedSegmentID = UUID(uuidString: "B5B00000-0000-4000-8000-000000000002")!
-        let companionQuestionID = UUID(
-            uuidString: "B5F00000-0000-4000-8000-000000000001")!
-        let seedSegments = Self.seedDemoTranscript(
+        let citedSegmentID = DemoLibrarySeeder.citedSegmentID
+        let companionQuestionID = DemoLibrarySeeder.companionQuestionID
+        let seedSegments = DemoLibrarySeeder.makeTranscript(
             meetingID: meeting.id,
             meID: me.id,
             remoteID: ana.id,
@@ -95,35 +95,6 @@ extension AppServices {
             text: "Comparto la pantalla con el tablero.", startTime: 210, endTime: 222, isFinal: true)])
     }
 
-    private static func seedDemoTranscript(
-        meetingID: MeetingID,
-        meID: SpeakerID,
-        remoteID: SpeakerID,
-        citedSegmentID: UUID,
-        companionQuestionID: UUID
-    ) -> [TranscriptSegment] {
-        [
-            TranscriptSegment(
-                meetingID: meetingID, speakerID: meID, channel: .microphone,
-                text: "Revisemos el presupuesto de transcripción.",
-                startTime: 0, endTime: 3, isFinal: true),
-            TranscriptSegment(
-                id: citedSegmentID,
-                meetingID: meetingID, speakerID: remoteID, channel: .system,
-                text: seedDemoCitedSegmentText,
-                startTime: 3, endTime: 6, isFinal: true),
-            TranscriptSegment(
-                id: companionQuestionID,
-                meetingID: meetingID, speakerID: remoteID, channel: .system,
-                text: "¿Cuándo es el rollout?",
-                startTime: 6, endTime: 8, isFinal: true),
-            TranscriptSegment(
-                meetingID: meetingID, speakerID: meID, channel: .microphone,
-                text: "Cerremos con los próximos pasos del rollout.",
-                startTime: 200, endTime: 205, isFinal: true)
-        ]
-    }
-
     private var seedDemoMeetingTitle: String {
         ProcessInfo.processInfo.arguments.contains("-seed-ai-suggestions")
             ? "2026-07-27 Meeting"
@@ -146,20 +117,11 @@ extension AppServices {
         questionSegmentID: UUID,
         answerSegmentID: UUID
     ) async {
-        let cardID = UUID(uuidString: "B5F00000-0000-4000-8000-000000000002")!
-        try? await store.save([
-            CompanionCard(
-                id: cardID,
-                question: "¿Cuándo es el rollout?", answer: "El rollout queda para el viernes.",
-                kind: .context, source: "on-device", askedAt: 6,
-                evidence: CompanionCardEvidence(
-                    cardID: cardID,
-                    questionSegmentIDs: [questionSegmentID],
-                    answerSegmentIDs: [answerSegmentID])),
-            CompanionCard(
-                question: "Ana, ¿te encargas del presupuesto?", answer: "",
-                kind: .context, source: "on-device", directed: true, askedAt: 200)
-        ], for: meetingID)
+        try? await store.save(
+            DemoLibrarySeeder.makeCompanionCards(
+                questionSegmentID: questionSegmentID,
+                answerSegmentID: answerSegmentID),
+            for: meetingID)
     }
 
     private func seedCanonicalPersonIfNeeded(_ speaker: Speaker) async -> PersonID? {
@@ -669,48 +631,7 @@ extension AppServices {
     /// Adopts isolated real audio when supplied; otherwise creates a short
     /// deterministic two-channel waveform for UI coverage.
     static func prepareSeedAudio() -> String? {
-        let manager = FileManager.default
-        let audioBase = audioRoot.appendingPathComponent("Audio", isDirectory: true)
-        if let existing = try? manager.contentsOfDirectory(
-            at: audioBase, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]),
-            let dir = existing.first(where: { url in
-                ["microphone.caf", "microphone.wav", "system.caf", "system.wav"]
-                    .contains { manager.fileExists(atPath: url.appendingPathComponent($0).path) }
-            }) {
-            return "Audio/\(dir.lastPathComponent)"
-        }
-
-        let uuid = UUID().uuidString
-        let dir = audioBase.appendingPathComponent(uuid, isDirectory: true)
-        guard (try? manager.createDirectory(at: dir, withIntermediateDirectories: true)) != nil
-        else { return nil }
-        let ok =
-            writeTone(dir.appendingPathComponent("microphone.wav"), frequency: 220, activeHalf: .first)
-            && writeTone(dir.appendingPathComponent("system.wav"), frequency: 440, activeHalf: .second)
-        return ok ? "Audio/\(uuid)" : nil
-    }
-
-    private enum ActiveHalf { case first, second }
-
-    private static func writeTone(_ url: URL, frequency: Double, activeHalf: ActiveHalf) -> Bool {
-        let rate = 16_000.0
-        guard
-            let format = AVAudioFormat(
-                commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false),
-            let file = try? AVAudioFile(forWriting: url, settings: format.settings),
-            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(rate * 6))
-        else { return false }
-        let frames = Int(rate * 6)
-        buffer.frameLength = AVAudioFrameCount(frames)
-        let samples = buffer.floatChannelData![0]
-        let half = frames / 2
-        for index in 0..<frames {
-            let active = activeHalf == .first ? index < half : index >= half
-            samples[index] = active
-                ? 0.5 * Float(sin(2 * Double.pi * frequency * Double(index) / rate))
-                : 0
-        }
-        return (try? file.write(from: buffer)) != nil
+        DemoLibrarySeeder.prepareSeedAudio(in: audioRoot)
     }
 
     /// Adds a second recipe only for the D45 disposable UI fixture.

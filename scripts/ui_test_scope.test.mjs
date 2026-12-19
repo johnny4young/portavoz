@@ -955,7 +955,7 @@ test('feature-specific source mappings remain tight and deterministic', () => {
       'Sources/ApplicationKit/ManageCommitmentRadar.swift',
       'Sources/StorageKit/MeetingStore+CommitmentRadar.swift',
       'Sources/portavoz-app/AppServices+CommitmentRadar.swift',
-      'Sources/portavoz-app/CommitmentRadarModel.swift',
+      'Sources/PortavozFeatureKit/CommitmentRadarModel.swift',
       'Sources/portavoz-app/CommitmentRadarView.swift',
       'Sources/portavoz-app/CommitmentRadarView+ReminderDraft.swift',
       'Sources/portavoz-app/ReminderDraftModel.swift',
@@ -965,8 +965,8 @@ test('feature-specific source mappings remain tight and deterministic', () => {
       'Sources/PortavozCore/CommitmentReviewQueue.swift',
       'Sources/ApplicationKit/CommitmentReviewVoices.swift',
       'Sources/portavoz-app/CommitmentReviewQueueView.swift',
-      'Sources/portavoz-app/CommitmentReviewPresentation.swift',
-      'Sources/portavoz-app/CommitmentDueBoard.swift',
+      'Sources/PortavozFeatureKit/CommitmentReviewPresentation.swift',
+      'Sources/PortavozFeatureKit/CommitmentDueBoard.swift',
       'Sources/portavoz-app/CommitmentDueBoardView.swift',
       'Sources/portavoz-app/CommitmentRadarAppEntityFocusBanner.swift',
     ]],
@@ -1551,7 +1551,7 @@ test('fixtures, lower layers, unknowns, and smoke subsets preserve contracts', (
   ]) {
     assert.equal(selectPaths([research]).required, false, research);
   }
-  for (const path of ['Sources/portavoz-app/L10n.swift', 'Sources/portavoz-app/AppLanguage.swift']) {
+  for (const path of ['Sources/PortavozFeatureKit/L10n.swift', 'Sources/PortavozFeatureKit/AppLanguage.swift']) {
     assert.deepEqual(selectPaths([path]).tests, smokeSelection(), path);
   }
   for (const path of ['Fixtures/NewCapability/future-app-resource.json', 'project.yml']) {

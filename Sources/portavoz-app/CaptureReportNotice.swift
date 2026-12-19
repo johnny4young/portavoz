@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Capture loss never disappears when a derived processing job succeeds.
 struct CaptureReportNotice: View {

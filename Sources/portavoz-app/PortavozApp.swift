@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The macOS shell (M5). All heavy lifting lives in the Kits; the app is
 /// glue: library browsing, live recording, and the post-meeting pipeline.

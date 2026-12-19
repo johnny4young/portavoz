@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import PortavozFeatureKit
 
 /// The sidebar destinations a meeting can be opened from.
 enum DetailSection: Equatable {

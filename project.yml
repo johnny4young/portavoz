@@ -105,6 +105,8 @@ targets:
           - IntelligenceKit
           - StorageKit
           - IntegrationsKit
+          - PortavozDesignKit
+          - PortavozFeatureKit
           - AudioPlaybackKit
           - PortavozCLIKit
       - package: Sparkle

@@ -7,6 +7,7 @@ import Testing
 
 @testable import portavoz_app
 @testable import PortavozTestSupport
+import PortavozFeatureKit
 
 extension MeetingDetailModelTests {
     func testTranscriptPresentationPreservesBothApplicationReadingsAndLineage() async throws {

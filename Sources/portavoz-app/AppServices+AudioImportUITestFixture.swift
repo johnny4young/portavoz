@@ -5,6 +5,7 @@ import DiarizationKit
 import Foundation
 import PortavozCore
 import TranscriptionKit
+import PortavozFeatureKit
 
 /// Real file/SQLite/controller/UI journeys use deterministic recognition, never
 /// a model-quality claim. Both flags are required; ordinary audio import cannot

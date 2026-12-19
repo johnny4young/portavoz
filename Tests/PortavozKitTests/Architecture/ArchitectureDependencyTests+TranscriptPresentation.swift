@@ -2,9 +2,9 @@ import XCTest
 
 extension ArchitectureDependencyTests {
     func testTranscriptPresentationDerivesOnlyAtOwnedInputBoundaries() throws {
-        let model = try Self.contents(of: "Sources/portavoz-app/MeetingDetailModel.swift")
+        let model = try Self.contents(of: "Sources/PortavozFeatureKit/MeetingDetailModel.swift")
         let view = try Self.contents(of: "Sources/portavoz-app/MeetingDetailView.swift")
-        let projection = try Self.contents(of: "Sources/portavoz-app/MeetingDetailTranscriptPresentation.swift")
+        let projection = try Self.contents(of: "Sources/PortavozFeatureKit/MeetingDetailTranscriptPresentation.swift")
 
         XCTAssertTrue(model.contains("isCore: update.isCore"))
         XCTAssertTrue(projection.contains("if case .core = self"))
@@ -17,7 +17,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(projection.contains("presentation = detail.map"))
         XCTAssertTrue(projection.contains("if resetChapterTitles { chapterTitles = [:] }"))
         XCTAssertTrue(model.contains("state = next"))
-        let metadata = try Self.contents(of: "Sources/portavoz-app/MeetingDetailMetadataSuggestionState.swift")
+        let metadata = try Self.contents(of: "Sources/PortavozFeatureKit/MeetingDetailMetadataSuggestionState.swift")
         XCTAssertTrue(model.contains("content: presentation.current"))
         XCTAssertTrue(metadata.contains("content.generationSegments(meetingID: review.meeting.id)"))
         XCTAssertFalse(metadata.contains("transcriptGenerationMaterial("))

@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import SwiftUI
 import UniformTypeIdentifiers
+import PortavozDesignKit
 
 struct AppLaunchRecoveryView: View {
     let model: AppLaunchModel

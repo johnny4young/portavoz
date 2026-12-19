@@ -6,6 +6,7 @@ import PortavozCore
 @testable import portavoz_app
 import XCTest
 @testable import PortavozTestSupport
+import PortavozFeatureKit
 
 final class SummaryCapabilityTests: XCTestCase {
     func testNoAppleIntelligenceFixtureReportsDisabledAppleIntelligence() throws {

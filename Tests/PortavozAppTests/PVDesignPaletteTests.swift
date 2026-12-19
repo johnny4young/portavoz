@@ -3,6 +3,7 @@ import ApplicationKit
 import XCTest
 
 @testable import portavoz_app
+import PortavozDesignKit
 
 final class PVDesignPaletteTests: XCTestCase {
     private typealias Tone = PVDesign.Tone

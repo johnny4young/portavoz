@@ -1,6 +1,7 @@
 import Foundation
 import ModelStoreKit
 import Synchronization
+import PortavozFeatureKit
 
 @MainActor
 extension AppServices {

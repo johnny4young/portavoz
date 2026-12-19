@@ -7,6 +7,7 @@ import XCTest
 @testable import portavoz_app
 @testable import PortavozTestSupport
 @testable import StorageKit
+import PortavozFeatureKit
 
 @MainActor
 final class AudioImportQueueModelTests: XCTestCase {

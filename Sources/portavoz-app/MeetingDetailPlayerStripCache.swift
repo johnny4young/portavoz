@@ -1,4 +1,5 @@
 import ApplicationKit
+import PortavozFeatureKit
 
 /// Keeps the player's voice strip between renders: it changes with the
 /// published core or the prepared session, never with the 5 fps clock.

@@ -4,6 +4,7 @@ import PortavozCore
 import StorageKit
 @testable import portavoz_app
 import XCTest
+import PortavozFeatureKit
 
 @MainActor
 final class AskWhoSaidItPresentationTests: XCTestCase {

@@ -1,4 +1,5 @@
 import SwiftUI
+import PortavozFeatureKit
 
 /// The page scroll's slot above the player. It takes the size it is offered
 /// without asking the scroll, so a minimum or ideal size query from the window

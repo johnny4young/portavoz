@@ -2,6 +2,7 @@ import ApplicationKit
 import Foundation
 import Observation
 import PortavozCore
+import PortavozFeatureKit
 
 enum AppReminderDraftAuthorization: Sendable, Equatable {
     case unknown

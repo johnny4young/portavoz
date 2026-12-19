@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Item-scoped controls and exact evidence stay separate from the generated
 /// document shell so adding a reviewed effect cannot grow that owner without

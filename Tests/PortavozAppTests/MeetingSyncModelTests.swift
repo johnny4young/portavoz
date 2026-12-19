@@ -5,6 +5,7 @@ import StorageKit
 @testable import portavoz_app
 import XCTest
 @testable import PortavozTestSupport
+import PortavozFeatureKit
 
 @MainActor
 final class MeetingSyncModelTests: XCTestCase {

@@ -43,8 +43,8 @@ extension ArchitectureDependencyTests {
         let targets = try TargetManifestParser.declarations(
             in: Self.contents(of: "Package.swift"))
         let allowedConsumers = Set([
-            "ApplicationKit", "portavoz-app", "PortavozCLIKit", "PortavozKitTests",
-            "PortavozAppTests", "PortavozTestSupport",
+            "ApplicationKit", "PortavozFeatureKit", "portavoz-app", "PortavozCLIKit",
+            "PortavozKitTests", "PortavozAppTests", "PortavozTestSupport",
         ])
         let violations = targets.values
             .filter { !allowedConsumers.contains($0.name) }
@@ -89,7 +89,8 @@ extension ArchitectureDependencyTests {
             "PortavozCore", "ApplicationKit", "PlatformKit", "ModelStoreKit",
             "AudioCaptureKit", "TranscriptionKit", "DiarizationKit",
             "IntelligenceKit", "StorageKit", "AudioPlaybackKit",
-            "IntegrationsKit", "PortavozCLIKit", "portavoz-app", "portavoz-cli",
+            "IntegrationsKit", "PortavozDesignKit", "PortavozFeatureKit",
+            "PortavozCLIKit", "portavoz-app", "portavoz-cli",
         ])
         let expected: [String: Set<String>] = [
             "PortavozCore": [],
@@ -102,11 +103,19 @@ extension ArchitectureDependencyTests {
             "StorageKit": ["PortavozCore"],
             "AudioPlaybackKit": [],
             "IntegrationsKit": ["IntelligenceKit", "PortavozCore", "StorageKit"],
+            "PortavozDesignKit": [],
+            "PortavozFeatureKit": [
+                "ApplicationKit", "IntegrationsKit", "PlatformKit",
+                "PortavozCore", "PortavozDesignKit", "StorageKit",
+            ],
             "ApplicationKit": [
                 "AudioPlaybackKit", "DiarizationKit", "IntelligenceKit",
                 "PortavozCore", "StorageKit", "TranscriptionKit",
             ],
-            "PortavozCLIKit": productionTargets.subtracting(["portavoz-app", "portavoz-cli", "PortavozCLIKit"]),
+            "PortavozCLIKit": productionTargets.subtracting([
+                "portavoz-app", "portavoz-cli", "PortavozCLIKit",
+                "PortavozDesignKit", "PortavozFeatureKit",
+            ]),
             // The app also runs the command-line tool when started as `portavoz-cli` (D582).
             "portavoz-app": productionTargets.subtracting(["portavoz-app", "portavoz-cli"]),
             "portavoz-cli": ["PortavozCLIKit"],
@@ -226,11 +235,12 @@ extension ArchitectureDependencyTests {
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
 
         XCTAssertTrue(runner.contains(
-            "targets=(PortavozCore StorageKit ApplicationKit IntegrationsKit)"))
+            "targets=(PortavozCore PlatformKit AudioCaptureKit StorageKit ApplicationKit IntegrationsKit PortavozDesignKit PortavozFeatureKit)"))
         XCTAssertTrue(runner.contains("arm64-apple-ios26.0-simulator"))
         XCTAssertTrue(runner.contains("for target in \"${targets[@]}\""))
         XCTAssertTrue(workflow.contains("  ios-portability:"))
         XCTAssertTrue(workflow.contains("run: scripts/check-ios-portability.sh"))
+        XCTAssertTrue(workflow.contains("run: node scripts/check_ios_xcodebuild.mjs --verify-build"))
         XCTAssertFalse(runner.contains("xcodebuild test"))
 
         XCTAssertTrue(commitmentMerge.contains(

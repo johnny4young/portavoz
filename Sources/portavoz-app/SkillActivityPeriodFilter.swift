@@ -1,5 +1,6 @@
 import PortavozCore
 import SwiftUI
+import PortavozFeatureKit
 
 /// One explicit rolling update-time lens for the bounded activity query.
 /// The parent owns selection so lifecycle, Skill, period, and window changes

@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Inline result for one exact commitment already returned by the confirmed
 /// person lane. It renders typed graph facts and exact transcript evidence;

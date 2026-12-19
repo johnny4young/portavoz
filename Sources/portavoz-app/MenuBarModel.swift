@@ -2,6 +2,7 @@ import ApplicationKit
 import Foundation
 import Observation
 import PortavozCore
+import PortavozFeatureKit
 
 /// Narrow composition contract for the resident menu-bar surface. GRDB and
 /// EventKit mechanics stay behind the app adapter.

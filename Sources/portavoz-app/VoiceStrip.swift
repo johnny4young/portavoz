@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The meeting's time axis as one flat strip: each column takes the colour of
 /// whoever spoke then, and silence shows the track.
@@ -234,24 +236,6 @@ struct VoiceDot: View {
             }
         }
         .frame(width: size, height: size)
-    }
-}
-
-/// How a voice is named: "You", else its name, else its diarization label.
-enum VoiceName {
-    nonisolated static func of(isMe: Bool, name: String?, label: String) -> String {
-        isMe ? L10n.text("You") : name ?? label
-    }
-
-    nonisolated static func of(_ speaker: Speaker) -> String {
-        of(isMe: speaker.isMe, name: speaker.displayName, label: speaker.label)
-    }
-
-    /// VoiceOver value: whether the name belongs to this meeting or a remembered person.
-    static func linkState(_ speaker: Speaker) -> String {
-        speaker.personID == nil
-            ? L10n.text("Meeting-only name")
-            : L10n.text("Linked to a remembered person")
     }
 }
 

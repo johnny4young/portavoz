@@ -1,6 +1,7 @@
 import Foundation
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
 
 /// Renders inline Markdown (**bold**, *italic*, `code`, ~~strikethrough~~,
 /// links) and optionally substitutes valid `[n]` citation markers without

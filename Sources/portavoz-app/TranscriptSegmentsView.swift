@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Synchronized transcript rows inside the meeting page's scroll, laid out
 /// whole while the transcript is short and in one lazy stack once it is long.

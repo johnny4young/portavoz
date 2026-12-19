@@ -1,4 +1,5 @@
 import Foundation
+import PortavozFeatureKit
 
 /// How the live recording screen divides its flexible height between the
 /// captions and the assist area.

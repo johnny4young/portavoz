@@ -2,6 +2,7 @@ import ApplicationKit
 import Foundation
 import Observation
 import PortavozCore
+import PortavozFeatureKit
 
 protocol CommandPaletteHistoryClient: AnyObject, Sendable {
     func observeCommandPaletteSearchHistory() -> AsyncThrowingStream<SearchQueryHistoryState, Error>

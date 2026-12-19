@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Names a voice by picking a known name or typing a new one. Known names
 /// come from the meeting's invitees, its cast before a Refine, confirmed

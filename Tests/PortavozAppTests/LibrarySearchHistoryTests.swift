@@ -6,6 +6,7 @@ import SwiftUI
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 @MainActor
 final class LibrarySearchHistoryTests: XCTestCase {

@@ -1,5 +1,6 @@
 import ApplicationKit
 import PortavozCore
+import PortavozFeatureKit
 
 extension AppServices {
     func makeCommitmentRadarModel() -> CommitmentRadarModel {

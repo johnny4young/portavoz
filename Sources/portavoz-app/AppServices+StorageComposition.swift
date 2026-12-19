@@ -37,6 +37,11 @@ struct AppStorageIsolationPolicy: Equatable, Sendable {
         simulatesDatabaseOpenFailure = usesTemporaryMeetingStore
             && arguments.contains("-simulate-database-open-failure")
     }
+
+    /// When the meeting library file was first created; the early-user grant compares it with the build (D712).
+    var libraryCreatedAt: Date? {
+        try? FileManager.default.attributesOfItem(atPath: meetingStoreURL.path)[.creationDate] as? Date
+    }
 }
 
 extension AppServices {

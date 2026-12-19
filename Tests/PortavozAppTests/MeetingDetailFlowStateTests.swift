@@ -3,6 +3,7 @@ import PortavozCore
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 @MainActor
 final class MeetingDetailFlowStateTests: XCTestCase {

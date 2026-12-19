@@ -143,14 +143,14 @@ extension ArchitectureDependencyTests {
 
     static func meetingDetailModelContents() throws -> String {
         try [
-            "Sources/portavoz-app/MeetingDetailModel.swift",
-            "Sources/portavoz-app/MeetingDetailModel+Actions.swift",
-            "Sources/portavoz-app/MeetingDetailModel+AudioEffects.swift",
-            "Sources/portavoz-app/MeetingDetailModel+SpeakerNames.swift",
-            "Sources/portavoz-app/MeetingDetailSpeakerNames.swift",
-            "Sources/portavoz-app/MeetingDetailReviewAccumulator.swift",
-            "Sources/portavoz-app/MeetingDetailMetadataSuggestionState.swift",
-            "Sources/portavoz-app/MeetingDetailPerformanceTrace.swift",
+            "Sources/PortavozFeatureKit/MeetingDetailModel.swift",
+            "Sources/PortavozFeatureKit/MeetingDetailModel+Actions.swift",
+            "Sources/PortavozFeatureKit/MeetingDetailModel+AudioEffects.swift",
+            "Sources/PortavozFeatureKit/MeetingDetailModel+SpeakerNames.swift",
+            "Sources/PortavozFeatureKit/MeetingDetailSpeakerNames.swift",
+            "Sources/PortavozFeatureKit/MeetingDetailReviewAccumulator.swift",
+            "Sources/PortavozFeatureKit/MeetingDetailMetadataSuggestionState.swift",
+            "Sources/PortavozFeatureKit/MeetingDetailPerformanceTrace.swift",
         ].map(contents(of:)).joined()
     }
 

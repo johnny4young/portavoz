@@ -2,6 +2,8 @@ import ApplicationKit
 import PortavozCore
 import ServiceManagement
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The resident menu-bar panel: the live meeting while one records, Stop or
 /// Record and Ask, the next meeting, recents with their voice strips, and the

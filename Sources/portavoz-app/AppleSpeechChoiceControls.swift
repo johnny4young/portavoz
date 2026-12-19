@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Shared Settings surface for the two independent live speech routes.
 /// The durable post-capture transcription engine does not change here.

@@ -3,10 +3,7 @@ import AudioCaptureKit
 import DiarizationKit
 import Foundation
 import PlatformKit
-
-enum LocalVoiceCaptureError: Error, Equatable {
-    case microphonePermissionDenied
-}
+import PortavozFeatureKit
 
 extension AppServices {
     func localVoiceIdentityStatus() async throws -> Voiceprint? {

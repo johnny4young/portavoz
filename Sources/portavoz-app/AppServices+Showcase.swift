@@ -1,5 +1,6 @@
 import Foundation
 import PortavozCore
+import PortavozFeatureKit
 
 /// `-seed-showcase` (with `-use-temp-store`): seeds a small FICTIONAL
 /// library rich enough for public screenshots — never real user data. The

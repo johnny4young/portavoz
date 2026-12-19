@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import PortavozFeatureKit
 
 extension Notification.Name {
     /// Posted with the panel as object when the user releases a handle drag.

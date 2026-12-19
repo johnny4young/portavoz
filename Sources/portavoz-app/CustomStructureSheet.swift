@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Create or edit a custom summary structure: a name, the sections (one per
 /// line), and optional shaping instructions. Saving hands back the `Recipe`.

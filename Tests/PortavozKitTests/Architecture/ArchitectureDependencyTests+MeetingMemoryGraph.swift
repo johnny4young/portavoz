@@ -441,7 +441,7 @@ extension ArchitectureDependencyTests {
 
     func testReleasedAskMemoryRequiresExactPersonSelection() throws {
         let model = try Self.contents(
-            of: "Sources/portavoz-app/AskMemoryModel.swift")
+            of: "Sources/PortavozFeatureKit/AskMemoryModel.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/AskMemoryView.swift")
         let askView = try Self.contents(
@@ -507,7 +507,7 @@ extension ArchitectureDependencyTests {
 
     func testReleasedAskTopicMemoryRequiresExactTopicSelection() throws {
         let model = try Self.contents(
-            of: "Sources/portavoz-app/AskTopicMemoryModel.swift")
+            of: "Sources/PortavozFeatureKit/AskTopicMemoryModel.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/AskTopicMemoryView.swift")
         let askView = try Self.contents(
@@ -596,9 +596,9 @@ extension ArchitectureDependencyTests {
 
     func testReleasedTopicFirstDiscussionRequiresOneCompleteExactFact() throws {
         let client = try Self.contents(
-            of: "Sources/portavoz-app/AskMemoryModel.swift")
+            of: "Sources/PortavozFeatureKit/AskMemoryModel.swift")
         let model = try Self.contents(
-            of: "Sources/portavoz-app/AskTopicMemoryModel.swift")
+            of: "Sources/PortavozFeatureKit/AskTopicMemoryModel.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/AskTopicMemoryView.swift")
         let composition = try Self.contents(
@@ -659,13 +659,13 @@ extension ArchitectureDependencyTests {
 
     func testReleasedTopicDecisionConflictsRequireExactReplacementEvidence() throws {
         let client = try Self.contents(
-            of: "Sources/portavoz-app/AskMemoryModel.swift")
+            of: "Sources/PortavozFeatureKit/AskMemoryModel.swift")
         let model = try Self.contents(
-            of: "Sources/portavoz-app/AskTopicMemoryModel.swift")
+            of: "Sources/PortavozFeatureKit/AskTopicMemoryModel.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/AskTopicMemoryView.swift")
         let relationship = try Self.contents(
-            of: "Sources/portavoz-app/AskTopicDecisionRelationship.swift")
+            of: "Sources/PortavozFeatureKit/AskTopicDecisionRelationship.swift")
         let relationshipView = try Self.contents(
             of: "Sources/portavoz-app/AskTopicDecisionChangesView.swift")
         let composition = try Self.contents(
@@ -732,7 +732,7 @@ extension ArchitectureDependencyTests {
 
     func testReleasedCommitmentBlockersRequireOneExactSelectedCommitment() throws {
         let model = try Self.contents(
-            of: "Sources/portavoz-app/AskMemoryModel.swift")
+            of: "Sources/PortavozFeatureKit/AskMemoryModel.swift")
         let parentView = try Self.contents(
             of: "Sources/portavoz-app/AskMemoryView.swift")
         let blockerView = try Self.contents(
@@ -806,13 +806,13 @@ extension ArchitectureDependencyTests {
 
     func testReleasedTopicChangesSinceRequiresExactMeetingAnchor() throws {
         let client = try Self.contents(
-            of: "Sources/portavoz-app/AskMemoryModel.swift")
+            of: "Sources/PortavozFeatureKit/AskMemoryModel.swift")
         let model = try Self.contents(
-            of: "Sources/portavoz-app/AskTopicMemoryModel.swift")
+            of: "Sources/PortavozFeatureKit/AskTopicMemoryModel.swift")
         let anchorModel = try Self.contents(
-            of: "Sources/portavoz-app/AskMeetingAnchorModel.swift")
+            of: "Sources/PortavozFeatureKit/AskMeetingAnchorModel.swift")
         let relationship = try Self.contents(
-            of: "Sources/portavoz-app/AskTopicDecisionRelationship.swift")
+            of: "Sources/PortavozFeatureKit/AskTopicDecisionRelationship.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/AskTopicMemoryView.swift")
         let anchorView = try Self.contents(

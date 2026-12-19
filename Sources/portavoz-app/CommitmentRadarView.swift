@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// One global review destination with two explicitly separated truth stages.
 /// Generated candidates never inherit confirmed Radar semantics.

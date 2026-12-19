@@ -2,6 +2,7 @@ import AppKit
 import ApplicationKit
 import PortavozCore
 import UniformTypeIdentifiers
+import PortavozFeatureKit
 
 /// Q12/D316 — the skill proposal flow. The coordinator resolves everything a
 /// proposal needs BEFORE the sheet exists (for export, the destination from

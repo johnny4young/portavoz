@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Everything the transcript needs to draw margin cards beside, or under,
 /// the line they belong to.

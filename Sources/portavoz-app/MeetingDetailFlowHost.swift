@@ -3,6 +3,8 @@ import IntelligenceKit
 import PortavozCore
 import SwiftUI
 import TranscriptionKit
+import PortavozDesignKit
+import PortavozFeatureKit
 
 struct MeetingDetailRefinePresentation {
     let status: String?

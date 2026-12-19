@@ -12,6 +12,7 @@ export const productSteps = new Set([
   'Repository, evidence, and CI policy contracts', 'Release performance ledger rules', 'Legacy tooling contracts',
   'Select the Swift test scope', 'Select the iOS lane',
   'Current-SDK build and selected test suite', 'Compile transport-neutral iOS 26 surface',
+  'Verify iOS default-traits xcodebuild (no MLX)',
   'Strict SwiftLint 0.65.0 from checksum-pinned official archive', 'Validate the selector catalog',
   'Select UI evidence', 'Verify interruption safety at the shared callback',
   'Build the UI host and runner once', 'Fit the selection to what remains of the job',

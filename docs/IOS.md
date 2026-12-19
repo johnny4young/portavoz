@@ -18,24 +18,40 @@ D11 conclusion (unchanged): the iPhone is an **in-person recorder + companion**.
 
 ## What compiles today and what still requires a real app (M14a)
 
-`Package.swift` declares `.iOS(.v17)`, and D438 now makes that declaration a
-real compiler contract rather than documentation. `scripts/check-ios-portability.sh`
-resolves the installed iPhone Simulator SDK and sequentially cross-builds the
-following targets for `arm64-apple-ios17.0-simulator` in one scratch graph:
+`Package.swift` declares `.iOS(.v26)` (raised from `.iOS(.v17)` alongside the
+macOS 26 SDK ratchet), and D438 + D727 make that declaration a real compiler
+contract rather than documentation. `scripts/check-ios-portability.sh` resolves
+the installed iPhone Simulator SDK and sequentially cross-builds the following
+targets for `arm64-apple-ios26.0-simulator` in one scratch graph:
 
 - **PortavozCore**: verified. It includes the portable meeting/evidence values,
   deterministic commitment replica merge, and deferred-Mac-work contract.
+- **PlatformKit**: verified. Includes Keychain secret storage, redirect-blocking
+  license HTTP transport, microphone permission client, file bookmarks/digests,
+  and iOS `task_info`/`getrusage`/`os_proc_available_memory` resource queries.
+- **AudioCaptureKit**: verified. `ProcessTapSource`, `AudioProcessCatalog`, and
+  `AudioDeviceCatalog` remain macOS-only; `MicrophoneSource` and
+  `RecordingSession` cross-build cleanly while awaiting the Phase 2
+  `AVAudioSession` controller.
 - **StorageKit**: verified. Its default SQLite URL uses the platform Application
-  Support container rather than a macOS home-directory fallback.
+  Support container rather than a macOS home-directory fallback (D729 keeps
+  SQLite and `.caf` audio in the private container, never in the App Group).
 - **ApplicationKit**: verified with its full dependency graph, including
-  ModelStoreKit, TranscriptionKit, DiarizationKit, IntelligenceKit,
-  AudioPlaybackKit, and StorageKit. Foundation Models providers and generated
-  response types declare both macOS 26 and iOS 26 availability; module presence
-  alone is not treated as a deployment-version guard.
+  ModelStoreKit, TranscriptionKit, DiarizationKit, IntelligenceKit (with
+  `EmbeddedMLX` scoped to macOS under D727), AudioPlaybackKit, and StorageKit.
+  Foundation Models providers and generated response types declare both macOS 26
+  and iOS 26 availability; module presence alone is not treated as a
+  deployment-version guard.
 - **IntegrationsKit**: verified, including the transport-neutral sync codec and
   CKSyncEngine types. The current `SecTask` signed-entitlement probe is
   deliberately macOS-only; iOS returns capability unavailable until a real
   signed iOS app adapter exists. A compiler pass is not CloudKit runtime proof.
+- **PortavozDesignKit & PortavozFeatureKit**: verified (D727). Shared visual
+  tokens/typography (`PVDesign`/`PVFont`/`PortavozMark`) and portable
+  presentation models (`LibraryModel`, `MeetingDetailModel`, `AskModel`,
+  `CommitmentRadarModel`, `ProEntitlementModel`/`ProAccessGate`,
+  `MeetingSyncModel`, and `DemoLibrarySeeder`) are extracted from `portavoz-app`
+  so macOS and the future iOS/iPadOS shell share one implementation.
 
 The default model, database, and voiceprint roots now all use
 `URL.applicationSupportDirectory`, which preserves the released macOS paths and
@@ -135,11 +151,13 @@ a field gate, not a unit-test claim.
   opt-in; one process model owns content-free wakes; six truthful phases and
   explicit enable/manual sync/retry/seed/pause/remove actions are bilingual
   (D97).
-- **Shared readiness complete (D438):** the four shared targets cross-build for
-  iOS 17; compatible commitment histories have a deterministic replica merge;
-  and future refine/diarization/summary handoff has a versioned content-free
-  request plus one-owner lease/CAS state machine. None is composed into an iOS
-  app, meeting CloudKit replica, worker, or UI yet.
+- **Shared readiness complete (D438/D727):** the eight shared targets
+  cross-build for iOS 26 (`arm64-apple-ios26.0-simulator`); `EmbeddedMLX` is
+  platform-gated to macOS; `PortavozDesignKit` and `PortavozFeatureKit` share
+  presentation state and tokens; compatible commitment histories have a
+  deterministic replica merge; and future refine/diarization/summary handoff
+  has a versioned content-free request plus one-owner lease/CAS state machine.
+  None is composed into an iOS app, meeting CloudKit replica, worker, or UI yet.
 - **Next — read-only continuity shell:** add the signed Xcode target and first
   prove account-scoped text-only meeting reads, explicit sync status, offline
   cache, relaunch, conflict disclosure, and correction/commitment review over

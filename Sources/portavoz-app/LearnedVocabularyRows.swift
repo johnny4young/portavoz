@@ -1,5 +1,6 @@
 import PortavozCore
 import SwiftUI
+import PortavozFeatureKit
 
 /// Displays user-confirmed `wrong → right` vocabulary corrections inside Settings › Vocabulary.
 struct LearnedVocabularyRows: View {

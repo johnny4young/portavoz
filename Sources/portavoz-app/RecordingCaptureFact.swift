@@ -1,5 +1,6 @@
 import CoreGraphics
 import PortavozCore
+import PortavozFeatureKit
 
 /// One fact the stage footer states about the capture: the input, call-safe
 /// capture or the spoken language.

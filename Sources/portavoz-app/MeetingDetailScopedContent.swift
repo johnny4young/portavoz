@@ -1,4 +1,5 @@
 import SwiftUI
+import PortavozFeatureKit
 
 /// Evaluates its content in its own body, so what the content observes (the
 /// toolbar's trim offer reads the playback duration) invalidates only this view.

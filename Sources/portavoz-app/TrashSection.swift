@@ -1,5 +1,6 @@
 import ApplicationKit
 import SwiftUI
+import PortavozFeatureKit
 
 /// Sidebar section: soft-deleted meetings with one-click restore. Deletes
 /// were ALWAYS tombstones (D4) — this finally gives them a door back.

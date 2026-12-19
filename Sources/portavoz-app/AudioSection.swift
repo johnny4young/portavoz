@@ -1,5 +1,6 @@
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
 
 /// Settings section: audio capture options — which microphone to record from,
 /// what to capture for the other side, and the call-safe capture invariant.

@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// First-run guided setup (GAPS #6): why-local welcome, guided permissions,
 /// model download with the hardware recommendation, and optional voice

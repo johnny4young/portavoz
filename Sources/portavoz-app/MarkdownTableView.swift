@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Pure column-width solver for GFM tables across wide, narrow, and scrolling panes.
 enum MarkdownTableLayoutMath {

@@ -1,5 +1,7 @@
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The post-meeting mirror (design system 6a-2): an opt-in card that shows
 /// the user their own numbers next to their personal average — "measured,

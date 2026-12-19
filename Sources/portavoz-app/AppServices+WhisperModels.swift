@@ -2,6 +2,7 @@ import Foundation
 import ModelStoreKit
 import PortavozCore
 import TranscriptionKit
+import PortavozFeatureKit
 
 extension AppServices {
     enum WhisperPreparationState: Equatable {

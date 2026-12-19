@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import PortavozDesignKit
 
 struct CommitmentReminderStatusCard: View {
     let model: CommitmentReminderModel

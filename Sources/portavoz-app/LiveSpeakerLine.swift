@@ -1,5 +1,7 @@
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Who is speaking now and who spoke just before, read off the live Voices
 /// table: "You speaking · then S1, S2". The menu bar and the HUD share it.

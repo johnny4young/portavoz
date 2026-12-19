@@ -5,6 +5,8 @@ import SwiftUI
 import XCTest
 
 @testable import portavoz_app
+import PortavozDesignKit
+import PortavozFeatureKit
 
 final class HomeNextMeetingHeroTests: XCTestCase {
     private let start = Date(timeIntervalSince1970: 1_800_000_000)

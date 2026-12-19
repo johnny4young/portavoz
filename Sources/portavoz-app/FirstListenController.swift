@@ -4,6 +4,7 @@ import PlatformKit
 import PortavozCore
 import SwiftUI
 import TranscriptionKit
+import PortavozFeatureKit
 
 enum FirstListenError: LocalizedError, Equatable {
     case microphonePermissionDenied

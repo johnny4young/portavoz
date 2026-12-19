@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozFeatureKit
 
 enum AppResourceGovernorAdmissionError: Error, Equatable, LocalizedError {
     case activeCaptureModelConflict

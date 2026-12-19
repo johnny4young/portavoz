@@ -2,6 +2,7 @@ import AppKit
 import ApplicationKit
 import Foundation
 import UniformTypeIdentifiers
+import PortavozFeatureKit
 
 extension AppServices: SettingsTransferClient {
     private var portableSettingsStore: AppPortableSettingsStore {

@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The Companion tab: the newest few cards open to a bounded height, older
 /// ones folded down to their question. Before D504 every card rendered at its

@@ -2,6 +2,7 @@ import ApplicationKit
 import IntelligenceKit
 import PortavozCore
 import SwiftUI
+import PortavozFeatureKit
 
 /// Composition surface for one reviewed meeting.
 ///

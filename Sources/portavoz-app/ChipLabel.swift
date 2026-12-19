@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The kinds of suggestion chip. Anything Portavoz proposes (✦ suggestion,
 /// voice match) rides the green tint; an offer stays a soft neutral, so a

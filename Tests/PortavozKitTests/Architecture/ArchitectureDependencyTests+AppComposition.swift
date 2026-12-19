@@ -249,14 +249,21 @@ extension ArchitectureDependencyTests {
     }
 
     func testAppAudioImportEntersThroughApplicationKit() throws {
-        let definitions = try Self.sourceMatches(
+        let appDefinitions = try Self.sourceMatches(
             under: "Sources/portavoz-app",
+            pattern: #"\bfunc\s+makeAudioImportWorker\s*\("#)
+        let featureDefinitions = try Self.sourceMatches(
+            under: "Sources/PortavozFeatureKit",
             pattern: #"\bfunc\s+makeAudioImportWorker\s*\("#)
 
         XCTAssertEqual(
-            definitions,
-            ["AppServices+ImportMeeting.swift", "AudioImportQueueModel.swift"],
-            "Only composition and its injected port may construct the import worker")
+            appDefinitions,
+            ["AppServices+ImportMeeting.swift"],
+            "Only app composition may construct the import worker in portavoz-app")
+        XCTAssertEqual(
+            featureDefinitions,
+            ["AudioImportQueueModel.swift"],
+            "Only the injected port may declare makeAudioImportWorker in PortavozFeatureKit")
     }
 
     func testAppMeetingRefineEntersThroughApplicationKit() throws {
@@ -444,9 +451,11 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(intents.contains(
             "struct ShowPersonCommitmentsIntent: OpenIntent"))
         XCTAssertTrue(intents.contains("struct OpenCommitmentIntent: OpenIntent"))
+        let routeFocus = try Self.contents(
+            of: "Sources/PortavozFeatureKit/CommitmentRadarRouteFocus.swift")
         XCTAssertTrue(contentView.contains("case library"))
-        XCTAssertTrue(contentView.contains("case person(PersonID)"))
-        XCTAssertTrue(contentView.contains("case commitment(CommitmentID)"))
+        XCTAssertTrue(routeFocus.contains("case person(PersonID)"))
+        XCTAssertTrue(routeFocus.contains("case commitment(CommitmentID)"))
         XCTAssertTrue(contentView.contains("case recordingRecovery"))
         XCTAssertTrue(appDelegate.contains(
             "services.pendingRoute = .recordingRecovery"))
@@ -964,7 +973,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(model.contains("didCompleteRecipeSuggestion"))
         XCTAssertTrue(coordinator.contains("model.send(.loadMetadataSuggestions)"))
         let transcriptPresentation = try Self.contents(
-            of: "Sources/portavoz-app/MeetingDetailTranscriptPresentation.swift")
+            of: "Sources/PortavozFeatureKit/MeetingDetailTranscriptPresentation.swift")
         XCTAssertTrue(model.contains("next.transcriptPresentationState.mergeChapterTitles("))
         XCTAssertTrue(model.contains("suggestions.chapterTitles, detail: state.readModel"))
         XCTAssertTrue(transcriptPresentation.contains("chapterTitles = merged"))
@@ -1034,7 +1043,7 @@ extension ArchitectureDependencyTests {
 
     func testLibraryFeatureOwnsStateAndActionsOutsideSwiftUI() throws {
         let model = try Self.contents(
-            of: "Sources/portavoz-app/LibraryModel.swift")
+            of: "Sources/PortavozFeatureKit/LibraryModel.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/LibraryView.swift")
         let trash = try Self.contents(
@@ -1059,7 +1068,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(content.contains("HomeView("))
         XCTAssertTrue(view.contains("LibraryNavigationControls("))
 
-        XCTAssertTrue(model.contains("@MainActor\n@Observable\nfinal class LibraryModel"))
+        XCTAssertTrue(model.contains("@MainActor\n@Observable\npublic final class LibraryModel"))
         XCTAssertTrue(model.contains("struct State"))
         XCTAssertTrue(model.contains("enum Action"))
         XCTAssertTrue(model.contains("enum Effect"))
@@ -1446,13 +1455,17 @@ extension ArchitectureDependencyTests {
         }
 
         for consumer in [
-            "InsightsView.swift", "MeetingDetailView.swift", "PVDesign.swift", "RecordingView.swift",
+            "InsightsView.swift", "MeetingDetailView.swift", "RecordingView.swift",
         ] {
             XCTAssertTrue(
                 try Self.contents(of: "Sources/portavoz-app/\(consumer)")
                     .contains("import ApplicationKit"),
                 "\(consumer) must consume meeting-review policy through ApplicationKit")
         }
+        XCTAssertTrue(
+            try Self.contents(of: "Sources/PortavozFeatureKit/VoicePalette+VoiceCast.swift")
+                .contains("import ApplicationKit"),
+            "VoicePalette+VoiceCast.swift must consume VoiceCast policy through ApplicationKit")
     }
 
     func testInsightsReadPoliciesStayInsideApplicationKit() throws {
@@ -1539,10 +1552,13 @@ extension ArchitectureDependencyTests {
         }
 
         for eventOnlyConsumer in [
-            "ContentView.swift", "LibraryModel.swift", "LibraryView.swift", "RecordingView.swift",
+            "Sources/portavoz-app/ContentView.swift",
+            "Sources/PortavozFeatureKit/LibraryModel.swift",
+            "Sources/portavoz-app/LibraryView.swift",
+            "Sources/portavoz-app/RecordingView.swift",
         ] {
             XCTAssertFalse(
-                try Self.contents(of: "Sources/portavoz-app/\(eventOnlyConsumer)")
+                try Self.contents(of: eventOnlyConsumer)
                     .contains("import IntegrationsKit"),
                 "\(eventOnlyConsumer) must not depend on the EventKit adapter for a Core value")
         }
@@ -1592,7 +1608,7 @@ extension ArchitectureDependencyTests {
         XCTAssertEqual(
             presentation.components(separatedBy: .newlines)
                 .filter { $0.hasPrefix("import ") },
-            ["import Foundation"])
+            ["import Foundation", "import PortavozFeatureKit"])
         for forbidden in [
             "AppLanguage",
             "AppServices",
@@ -2083,7 +2099,7 @@ extension ArchitectureDependencyTests {
     /// D536 rule 2: one SF Symbol per concept. Views name concepts through
     /// `PVSymbol`; `sparkles` is reserved for the generated-content chip.
     func testSymbolsAreDeclaredOncePerConcept() throws {
-        let design = try Self.contents(of: "Sources/portavoz-app/PVDesign.swift")
+        let design = try Self.contents(of: "Sources/PortavozDesignKit/PVDesign.swift")
         XCTAssertTrue(design.contains("enum PVSymbol"))
         for concept in [
             "today", "ask", "insights", "radar", "apuntador", "generate", "proactive",
@@ -2176,7 +2192,10 @@ extension ArchitectureDependencyTests {
 
         let okOwners = try Self.sourceMatches(
             under: "Sources/portavoz-app", pattern: #"PVDesign\.(Tone\.)?ok\b"#, codeOnly: true)
-        XCTAssertEqual(okOwners, ["PVDesign.swift"], "a state's tint and glyph come from PVStatus")
+        XCTAssertEqual(okOwners, [], "a state's tint and glyph come from PVStatus")
+        let designOkOwners = try Self.sourceMatches(
+            under: "Sources/PortavozDesignKit", pattern: #"PVDesign\.(Tone\.)?ok\b"#, codeOnly: true)
+        XCTAssertEqual(designOkOwners, ["PVDesign.swift"], "a state's tint and glyph come from PVStatus")
     }
 
     func testMotionGoesThroughTheReduceMotionHelper() throws {

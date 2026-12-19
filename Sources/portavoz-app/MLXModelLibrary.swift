@@ -2,6 +2,7 @@ import Foundation
 import ModelStoreKit
 import Observation
 import Synchronization
+import PortavozFeatureKit
 
 /// Bytes reported by one install attempt of an embedded MLX model.
 struct MLXDownloadProgress: Sendable, Equatable {

@@ -4,6 +4,7 @@ import IntelligenceKit
 import PortavozCore
 import TranscriptionKit
 import UniformTypeIdentifiers
+import PortavozFeatureKit
 
 extension MeetingDetailCoordinator {
     var recipes: [Recipe] {

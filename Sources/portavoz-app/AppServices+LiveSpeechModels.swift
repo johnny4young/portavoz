@@ -1,6 +1,7 @@
 import Foundation
 import PortavozCore
 import TranscriptionKit
+import PortavozFeatureKit
 
 extension AppServices {
     /// Explicit readiness for workflows that truly need both models.

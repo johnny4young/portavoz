@@ -1,5 +1,7 @@
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The recording's hero: the elapsed time in display type, the meeting with
 /// when it started and how many voices so far, and Stop. The type steps down

@@ -5,6 +5,7 @@ import StorageKit
 @testable import portavoz_app
 import UserNotifications
 import XCTest
+import PortavozFeatureKit
 
 final class CommitmentReminderNotificationSchedulerTests: XCTestCase {
     private let baseDate = Date(timeIntervalSinceReferenceDate: 2_000_000)

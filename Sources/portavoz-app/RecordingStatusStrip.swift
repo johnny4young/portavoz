@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// One thing the live recording wants the user to know, ranked so the strip
 /// can show the most important one and fold the rest behind a count.

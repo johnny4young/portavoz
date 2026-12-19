@@ -1,4 +1,5 @@
 import SwiftUI
+import PortavozDesignKit
 
 enum FocusedTranscriptMode: Equatable, Sendable {
     case playback

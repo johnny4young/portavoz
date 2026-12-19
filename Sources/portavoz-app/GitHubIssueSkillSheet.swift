@@ -2,6 +2,8 @@ import ApplicationKit
 import Foundation
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Review-first editor for exactly one pending action item. Repository entry
 /// and immutable request review are separate stages; only the second stage can
