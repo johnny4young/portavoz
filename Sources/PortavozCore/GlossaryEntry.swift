@@ -23,6 +23,9 @@ public struct GlossaryEntry: Codable, Equatable, Hashable, Identifiable, Sendabl
 
     public var id: String { canonical.lowercased() }
 
+    /// A plain vocabulary term with nothing the flat list cannot carry.
+    public var isBareTerm: Bool { kind == .term && aliases.isEmpty && roleOrNote == nil }
+
     public init(
         canonical: String,
         kind: GlossaryEntityKind = .term,
@@ -76,6 +79,11 @@ public enum GlossaryStore {
         return sanitized(entries)
     }
 
+    /// Adds each comma- or newline-separated term the user typed, skipping ones already listed.
+    public static func adding(_ typed: String, to entries: [GlossaryEntry]) -> [GlossaryEntry] {
+        sanitized(entries + VocabularyNormalizer.parse(typed).map { GlossaryEntry(canonical: $0) })
+    }
+
     public static func isValidEncoding(_ json: String) -> Bool {
         (try? JSONDecoder().decode([LossyGlossaryEntry].self, from: Data(json.utf8))) != nil
     }
@@ -89,8 +97,7 @@ public enum GlossaryStore {
                 result.append(entry)
                 continue
             }
-            let existing = result[index]
-            if existing.kind == .term, existing.aliases.isEmpty, existing.roleOrNote == nil {
+            if result[index].isBareTerm {
                 result[index] = entry
             }
         }

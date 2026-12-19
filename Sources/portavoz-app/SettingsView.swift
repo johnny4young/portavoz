@@ -538,11 +538,7 @@ extension SettingsView {
     private func addTerm() {
         let term = newTerm.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return }
-        var entries = vocabularyEntries
-        if !entries.contains(where: { $0.canonical.caseInsensitiveCompare(term) == .orderedSame }) {
-            entries.append(GlossaryEntry(canonical: term, kind: .term))
-        }
-        saveVocabularyEntries(entries)
+        saveVocabularyEntries(GlossaryStore.adding(term, to: vocabularyEntries))
         newTerm = ""
 
         if let pending = pendingSuggestion {

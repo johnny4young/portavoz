@@ -22,7 +22,8 @@ final class PortableSettingsTests: XCTestCase {
         let data = try PortableSettingsTransfer.export(store.snapshot())
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let values = try XCTUnwrap(object["settings"] as? [String: Any])
-        XCTAssertEqual(Set(values.keys), Set(PortableSettingsKey.allCases.map(\.rawValue)))
+        // Bare terms already travel in `vocabulary`, so older builds can still read the file.
+        XCTAssertEqual(Set(values.keys), Set(PortableSettingsKey.allCases.map(\.rawValue)).subtracting(["glossary"]))
         XCTAssertEqual(values["vocabulary"] as? String, "Cóndor, Don’t, C++")
         XCTAssertEqual(values["menuBarVisible"] as? Bool, false)
         let text = try XCTUnwrap(String(data: data, encoding: .utf8))

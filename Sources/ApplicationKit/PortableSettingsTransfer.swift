@@ -18,6 +18,12 @@ public enum PortableSettingsTransfer {
 
     public static func export(_ values: [PortableSettingsKey: PortableSettingsValue]) throws -> Data {
         try PortableSettingsValidation.validate(values)
+        var values = values
+        // Bare terms already travel in `vocabulary`; leaving the key out keeps older builds able to import.
+        if case .text(let json)? = values[.glossary],
+           GlossaryStore.decode(entriesJSON: json, fallbackFlat: "").allSatisfy(\.isBareTerm) {
+            values[.glossary] = nil
+        }
         let file = File(
             format: "portavoz-settings", version: 1,
             settings: Dictionary(uniqueKeysWithValues: values.map { ($0.key.rawValue, $0.value) }))

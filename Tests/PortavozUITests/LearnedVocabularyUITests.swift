@@ -76,8 +76,10 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
         let field = app.textFields["settings-vocabulary-field"]
         XCTAssertTrue(field.waitForExistenceFast(timeout: 5))
         field.click()
-        typeText("Cognosos", in: app)
+        typeText("Cognosos, FastAPI", in: app)
         app.buttons["settings-vocabulary-add"].click()
+        XCTAssertTrue(app.buttons["settings-vocabulary-remove-FastAPI"].waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(app.buttons["settings-vocabulary-remove-Cognosos, FastAPI"].exists)
 
         let kindPicker = app.popUpButtons["settings-vocabulary-kind-Cognosos"]
         XCTAssertTrue(kindPicker.waitForExistenceFast(timeout: 5))

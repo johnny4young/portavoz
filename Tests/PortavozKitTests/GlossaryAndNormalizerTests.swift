@@ -10,7 +10,7 @@ import XCTest
 final class GlossaryAndNormalizerTests: XCTestCase {
     private static let testLexicon = VocabularyLexicon { word, spanish in
         let english: Set<String> = [
-            "the", "fast", "phase", "past", "open", "api", "node", "house", "meeting",
+            "the", "fast", "phase", "past", "open", "node", "house", "meeting",
             "team", "service", "deploy", "review", "control", "keep", "week", "next"
         ]
         let spanishWords: Set<String> = [
@@ -205,6 +205,23 @@ final class GlossaryAndNormalizerTests: XCTestCase {
             language: "es", startTime: 0, endTime: 4, isFinal: true)
         let result = VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: [segment], lexicon: .system)
         XCTAssertEqual(result[0].text, "Daniel dijo que Fernando y Adrian revisan Kubernetes con Daniela.")
+    }
+
+    func testOrdinaryWordsNeverBecomeCompoundsAcronymsOrContractions() {
+        let lexicon = VocabularyLexicon { word, _ in
+            ["they", "are", "linked", "in", "the", "doc", "save", "one", "drive", "copy", "i", "think",
+             "it", "works", "don", "t", "know", "us"].contains(word.lowercased())
+        }
+        let terms = ["LinkedIn", "OneDrive", "IT", "US", "Don’t", "FastAPI"]
+        for sample in ["they are linked in the doc, save one drive copy", "I think it works for us", "I don't know"] {
+            XCTAssertEqual(VocabularyNormalizer.applying(terms, to: sample, lexicon: lexicon), sample)
+        }
+        XCTAssertEqual(VocabularyNormalizer.applying(terms, to: "fast api ships", lexicon: lexicon), "FastAPI ships")
+    }
+
+    func testAddingTypedTextSplitsCommaSeparatedTerms() {
+        let entries = GlossaryStore.adding("Cognosos, FastAPI, cognosos", to: [GlossaryEntry(canonical: "FastAPI")])
+        XCTAssertEqual(entries.map(\.canonical), ["FastAPI", "Cognosos"])
     }
 
     func testAliasesThatCanNeverBecomeRulesAreRejected() {

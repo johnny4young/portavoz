@@ -25187,8 +25187,9 @@ capped at 80 chars) with lossless migration from `customVocabulary`, bump
 drops whole terms, never the role rules, keeping empty-glossary digests unchanged), and exclude `.organization`/`.product`
 canonical names and aliases from `SuggestMeetingSpeakerNames` and
 `NameSpeakersBeforeSummary`. Portable settings carry the typed glossary as a
-`glossary` key beside the flat `vocabulary` key; an import adds new entries and
-upgrades only bare `.term` entries. (4) Keep TDT single-token `setCustomVocabulary` and
+`glossary` key beside the flat `vocabulary` key, written only when an entry has
+a kind, alias or note so plain exports stay readable by older builds; an import
+adds new entries and upgrades only bare `.term` entries. (4) Keep TDT single-token `setCustomVocabulary` and
 `parakeet-ctc-110m` off by default.
 
 ## D724 — Pin upstream FluidAudio 0.18.7 and ship Cohere Transcribe 2.0 FP16 as an opt-in Refine/Import quality engine (Dec 2026)

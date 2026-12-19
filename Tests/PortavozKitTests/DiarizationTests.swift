@@ -143,6 +143,14 @@ final class SpeakerAttributorTests: XCTestCase {
 
         XCTAssertEqual(pieces.map(\.text), ["usamos GitHub hoy y", "mañana revisamos todo"])
         XCTAssertEqual(pieces.map(\.rawText), ["usamos github hoy y", nil])
+
+        // Joined words keep their raw spelling on the piece that shows them.
+        var joined = segment("we use FastAPI today ok", channel: .system, from: 0, to: 8)
+        joined.rawText = "we use fast api today ok"
+        let joinedPieces = SpeakerAttributor.attribute(
+            segments: [joined], turns: turns, meetingID: meeting).segments
+        XCTAssertEqual(joinedPieces.map(\.text), ["we use FastAPI", "today ok"])
+        XCTAssertEqual(joinedPieces.map(\.rawText), ["we use fast api", nil])
     }
 
     /// Turns separated by a gap: the cut lands midway through the gap, and

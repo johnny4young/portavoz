@@ -123,7 +123,7 @@ public enum VocabularyNormalizer {
         var index = 0
         while index < tokens.count {
             if let (endIndex, replacement) = matchMultiWord(
-                at: index, tokens: tokens, in: text, entries: multiWord, claimed: claimed) {
+                at: index, tokens: tokens, in: text, entries: multiWord, claimed: claimed, lexicon: lexicon) {
                 let span = tokens[index].range.lowerBound..<tokens[endIndex].range.upperBound
                 if text[span] != replacement { edits.append((span, replacement)) }
                 index = endIndex + 1
@@ -137,7 +137,7 @@ public enum VocabularyNormalizer {
                 continue
             }
             if let replacement = matchSplitCompound(
-                at: index, tokens: tokens, in: text, compounds: compounds, claimed: claimed) {
+                at: index, tokens: tokens, in: text, compounds: compounds, claimed: claimed, lexicon: lexicon) {
                 let span = tokens[index].range.lowerBound..<tokens[index + 1].range.upperBound
                 if text[span] != replacement { edits.append((span, replacement)) }
                 index += 2
@@ -170,7 +170,8 @@ public enum VocabularyNormalizer {
         if let entry = exactSingle[token.folded] {
             guard token.text != entry.spelling else { return nil }
             // "go" stays "go" for "Go"; inner capitals like "GitHub" still mark a term.
-            if isPlainCapitalization(entry.spelling), !isUnknownToBothDictionaries(token, lexicon: lexicon) {
+            if isPlainCapitalization(entry.spelling) || isShortAcronym(entry.spelling),
+               !isUnknownToBothDictionaries(token, lexicon: lexicon) {
                 return nil
             }
             return entry.spelling
@@ -244,7 +245,8 @@ public enum VocabularyNormalizer {
     }
 
     private static func matchMultiWord(
-        at start: Int, tokens: [Token], in text: String, entries: [Entry], claimed: (String) -> Bool
+        at start: Int, tokens: [Token], in text: String, entries: [Entry],
+        claimed: (String) -> Bool, lexicon: VocabularyLexicon
     ) -> (Int, String)? {
         for entry in entries {
             let count = entry.parts.count
@@ -265,6 +267,10 @@ public enum VocabularyNormalizer {
                 }
             }
             guard matched else { continue }
+            // A plain-capitalized phrase of dictionary words ("Don’t") is ordinary prose.
+            let words = tokens[start..<(start + count)].filter { $0.folded.count >= 2 }
+            if isPlainCapitalization(entry.spelling),
+               words.allSatisfy({ !isUnknownToBothDictionaries($0, lexicon: lexicon) }) { continue }
             let span = tokens[start].range.lowerBound..<tokens[start + count - 1].range.upperBound
             guard !claimed(String(text[span])) else { continue }
             return (start + count - 1, entry.spelling)
@@ -274,7 +280,7 @@ public enum VocabularyNormalizer {
 
     private static func matchSplitCompound(
         at start: Int, tokens: [Token], in text: String,
-        compounds: [String: Entry], claimed: (String) -> Bool
+        compounds: [String: Entry], claimed: (String) -> Bool, lexicon: VocabularyLexicon
     ) -> String? {
         guard start + 1 < tokens.count else { return nil }
         let first = tokens[start]
@@ -288,6 +294,9 @@ public enum VocabularyNormalizer {
         guard let entry = compounds[joined] else { return nil }
         // Space-separated pairs only join at an internal camelCase boundary (Fast|API, mac|OS).
         if sep == " ", !entry.camelSplitOffsets.contains(first.folded.count) { return nil }
+        // "linked in" and "one drive" are ordinary prose; join only when one half is not a word.
+        if sep == " ", !isUnknownToBothDictionaries(first, lexicon: lexicon),
+           !isUnknownToBothDictionaries(second, lexicon: lexicon) { return nil }
         let span = first.range.lowerBound..<second.range.upperBound
         guard !claimed(String(text[span])) else { return nil }
         return entry.spelling
@@ -331,6 +340,11 @@ public enum VocabularyNormalizer {
 
     private static func isPlainCapitalization(_ spelling: String) -> Bool {
         !spelling.dropFirst().contains(where: \.isUppercase)
+    }
+
+    /// "IT", "US", "AM": short acronyms that collide with everyday words.
+    private static func isShortAcronym(_ spelling: String) -> Bool {
+        spelling.count <= 3 && spelling.allSatisfy { $0.isLetter && $0.isUppercase }
     }
 
     private static func isUnknownToBothDictionaries(_ token: Token, lexicon: VocabularyLexicon) -> Bool {
