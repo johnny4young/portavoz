@@ -119,6 +119,7 @@ public struct EnhanceMeetingNotes: ApplicationUseCase {
             .filter { !$0.content.trimmingCharacters(in: .whitespaces).isEmpty }
         guard !notes.isEmpty else { return .noNotes }
         let glossary = await preferences.glossary()
+        let glossaryEntries = await preferences.glossaryEntries()
         let summaryRequest = SummaryRequest(
             meetingID: request.meetingID,
             segments: request.segments,
@@ -126,6 +127,7 @@ public struct EnhanceMeetingNotes: ApplicationUseCase {
             recipe: Self.notesRecipe,
             targetLanguage: request.targetLanguage,
             glossary: glossary,
+            glossaryEntries: glossaryEntries,
             contextItems: notes)
 
         switch await providers.resolve(override: request.providerOverride) {

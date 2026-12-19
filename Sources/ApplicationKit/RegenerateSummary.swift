@@ -69,6 +69,11 @@ public protocol SummaryRegenerationProviderResolver: Sendable {
 /// Reads app-owned summary preferences without leaking their platform store.
 public protocol SummaryRegenerationPreferences: Sendable {
     func glossary() async -> [String]
+    func glossaryEntries() async -> [GlossaryEntry]
+}
+
+extension SummaryRegenerationPreferences {
+    public func glossaryEntries() async -> [GlossaryEntry] { [] }
 }
 
 public struct SummaryRegenerationSnapshot: Sendable {
@@ -242,6 +247,7 @@ public struct RegenerateSummary: ApplicationUseCase {
     public func execute(_ request: RegenerateSummaryRequest) async -> SummaryRegenerationResult {
         let contextItems = (try? await store.regenerationContextItems(for: request.meetingID)) ?? []
         let glossary = await preferences.glossary()
+        let glossaryEntries = await preferences.glossaryEntries()
         let summaryRequest = SummaryRequest(
             meetingID: request.meetingID,
             segments: request.segments,
@@ -249,6 +255,7 @@ public struct RegenerateSummary: ApplicationUseCase {
             recipe: request.recipe,
             targetLanguage: request.targetLanguage,
             glossary: glossary,
+            glossaryEntries: glossaryEntries,
             contextItems: contextItems,
             detail: request.detail,
             meetingDate: request.meetingDate)

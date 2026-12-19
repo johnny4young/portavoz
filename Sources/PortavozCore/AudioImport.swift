@@ -6,17 +6,21 @@ public struct ImportMeetingPreferencesSnapshot: Codable, Equatable, Sendable {
     public let summaryLanguage: SummaryLanguagePolicy
     public let summaryFallbackLanguage: LanguageCode
     public let vocabulary: [String]
+    /// Optional so imports persisted before typed glossaries still decode.
+    public let glossaryEntries: [GlossaryEntry]?
 
     public init(
         transcriptLanguage: TranscriptLanguagePolicy,
         summaryLanguage: SummaryLanguagePolicy,
         summaryFallbackLanguage: LanguageCode,
-        vocabulary: [String]
+        vocabulary: [String],
+        glossaryEntries: [GlossaryEntry]? = nil
     ) {
         self.transcriptLanguage = transcriptLanguage
         self.summaryLanguage = summaryLanguage
         self.summaryFallbackLanguage = summaryFallbackLanguage
         self.vocabulary = vocabulary
+        self.glossaryEntries = glossaryEntries
     }
 }
 

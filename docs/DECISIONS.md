@@ -25159,3 +25159,30 @@ without reintroducing macOS 14.4 fallbacks or changing the hosted CI runner
 topology. Compiling with `MACOSX_DEPLOYMENT_TARGET = 15.0` under the Xcode 26
 SDK enforces availability safety at compile time across all targets while
 preserving full Foundation Models and SpeechAnalyzer functionality on macOS 26+.
+
+## D723 — Add 0-shot bilingual vocabulary normalization, raw-text provenance, and typed glossary roles (Dec 2026)
+
+**Context:** plain `customVocabulary` terms did not correct Parakeet transcripts
+until the user manually corrected each mishearing, rewrites discarded the
+pre-rewrite ASR text, and flat `[String]` glossaries gave small local models no
+role boundary between people, organizations, and products. Separately,
+evaluation of FluidAudio 0.18.7's single-token TDT `setCustomVocabulary` on 340
+public clips showed greedy insertions on ambiguous mixed speech (`spanglish_dev_synth`
+30.78% → 33.33% at `boost=3.0` / 35.10% default; `es_419` 2.29% → 2.34% / 2.45%;
+`en_us` 5.07% → 5.00% / 5.10%), failing the bilingual zero-regression gate.
+
+**Decision:** (1) Port Secreteo's deterministic MIT vocabulary normalizer
+and bilingual EN/ES phonetic folding into `PortavozCore.VocabularyNormalizer`
+with `NLEmbedding` dictionary guards and URL/email/path/handle protection, running
+after explicit learned rules and glossary aliases on Stop, post-capture, Whisper
+Refine, and audio import. (2) Add nullable `segment.rawText` (schema v73),
+populated only when normalization or a learned rule mutates `segment.text`
+and dealt across diarization splits like `text`; it is audit data no UI reads
+yet, and sync aggregates carry it as an optional field that older peers drop. (3) Add typed `GlossaryEntry` (`.term`, `.person`,
+`.organization`, `.product`, aliases, and single-line sanitized `roleOrNote`
+capped at 80 chars) with lossless migration from `customVocabulary`, bump
+`PromptFactory.glossaryDirectiveVersion` to `"g3"` (a 600-char block that
+drops whole terms, never the role rules, keeping empty-glossary digests unchanged), and exclude `.organization`/`.product`
+canonical names and aliases from `SuggestMeetingSpeakerNames` and
+`NameSpeakersBeforeSummary`. (4) Keep TDT single-token `setCustomVocabulary` and
+`parakeet-ctc-110m` off by default.

@@ -130,6 +130,21 @@ final class SpeakerAttributorTests: XCTestCase {
         XCTAssertEqual(attribution.segments[1].speakerID.flatMap { labelsByID[$0] }, "S2")
     }
 
+    func testSplitPiecesKeepTheirShareOfRawText() {
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 4),
+            SpeakerTurn(voiceLabel: "S2", startTime: 4, endTime: 8),
+        ]
+        var normalized = segment("usamos GitHub hoy y mañana revisamos todo", channel: .system, from: 0, to: 8)
+        normalized.rawText = "usamos github hoy y mañana revisamos todo"
+
+        let pieces = SpeakerAttributor.attribute(
+            segments: [normalized], turns: turns, meetingID: meeting).segments
+
+        XCTAssertEqual(pieces.map(\.text), ["usamos GitHub hoy y", "mañana revisamos todo"])
+        XCTAssertEqual(pieces.map(\.rawText), ["usamos github hoy y", nil])
+    }
+
     /// Turns separated by a gap: the cut lands midway through the gap, and
     /// back-to-back turns of the same voice never split.
     func testSliceCutsMidGapAndMergesSameVoice() {

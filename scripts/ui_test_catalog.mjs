@@ -182,6 +182,7 @@ export const FEATURE_TESTS = Object.freeze({
   ]),
   'meeting-correction': Object.freeze([
     testId('MeetingDetailUITests', 'testExplicitApuntadorRefreshUsesCorrectedTranscript'),
+    testId('LearnedVocabularyUITests', 'testSettingsTypedGlossaryKindAndAliases'),
     testId('LearnedVocabularyUITests', 'testTranscriptCorrectionCanRememberLearnedVocabulary'),
     testId('MeetingDetailUITests', 'testTranscriptCorrectionKeepsOriginalEvidenceAndDurableUndo'),
     testId('MeetingDetailUITests', 'testTranscriptStructuralCorrectionsSplitMergeHideAndRestoreEvidence'),

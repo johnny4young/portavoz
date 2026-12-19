@@ -105,6 +105,7 @@ public struct MLXSummaryProvider: SummaryProvider {
         let mapSystem = PromptFactory.notesInstructions(
             targetLanguage: request.targetLanguage,
             glossary: request.glossary,
+            glossaryEntries: request.glossaryEntries,
             detail: request.detail)
         var current = transcript
         for _ in 0..<Self.maximumCondensePasses where current.count > budget {

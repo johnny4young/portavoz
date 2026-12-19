@@ -136,6 +136,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 18, 2026
 
+- **📚 Smarter vocabulary & typed glossary** — terms in your Vocabulary list now fix casing, split words (`fast api` → `FastAPI`), spoken dots (`node dot js` → `Node.js`) and close mishearings on the first meeting, and you can tag each entry as a Term, Person, Organization or Product so companies and tools are never named as speakers.
 - **🌲 Runs on macOS 15 Sequoia and later** — Portavoz now runs on macOS 15 Sequoia with local Parakeet/Whisper transcription, diarization, search, and Ollama/MLX summaries, while keeping Apple Intelligence, Apple Speech and transcript translation for macOS 26 Tahoe+.
 - **🕘 Recent search history** — Library search and ⌘K remember recent queries on this Mac with instant filtering, ↑/↓ recall, per-item removal, and a switch to pause or clear history in Settings › Data & privacy.
 - **🪟 Solid or Glass surfaces in Settings** — switch Portavoz between macOS Glass/System chrome and crisp opaque Solid/Flat windows, panels, sheets and popovers under Settings › General, while always honoring Reduce Transparency and Increase Contrast.

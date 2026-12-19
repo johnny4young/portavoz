@@ -126,6 +126,8 @@ public struct StopRecordingRequest: Sendable {
     public let voiceprint: Voiceprint?
     /// Opt-in learned spellings applied to the captions before they persist.
     public let vocabularyCorrections: [VocabularyCorrection]
+    /// Typed glossary entries driving 0-shot normalization and alias rules.
+    public let glossaryEntries: [GlossaryEntry]
 
     public init(
         recordingShell: Meeting?,
@@ -137,7 +139,8 @@ public struct StopRecordingRequest: Sendable {
         companionTerminalRuns: [GenerationRun] = [],
         capture: StopRecordingCapture,
         voiceprint: Voiceprint?,
-        vocabularyCorrections: [VocabularyCorrection] = []
+        vocabularyCorrections: [VocabularyCorrection] = [],
+        glossaryEntries: [GlossaryEntry] = []
     ) {
         self.recordingShell = recordingShell
         self.reservedAssets = reservedAssets
@@ -149,6 +152,7 @@ public struct StopRecordingRequest: Sendable {
         self.capture = capture
         self.voiceprint = voiceprint
         self.vocabularyCorrections = vocabularyCorrections
+        self.glossaryEntries = glossaryEntries
     }
 }
 
@@ -337,8 +341,10 @@ public struct StopRecording: ApplicationUseCase {
         meeting.endedAt = timestamp
         meeting.lifecycleState = .captured
         meeting.lastProcessingError = nil
-        let captions = VocabularyCorrectionMatcher(request.vocabularyCorrections)
-            .applyDetectingLanguage(to: request.captions)
+        let captions = VocabularyNormalizer.apply(
+            glossary: request.glossaryEntries,
+            corrections: request.vocabularyCorrections,
+            to: request.captions)
         let attribution = SpeakerAttributor.attribute(
             segments: captions,
             turns: [],

@@ -60,4 +60,43 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
                 .waitForDisappearance(timeout: 5),
             "removing a learned correction must take effect immediately")
     }
+
+    @MainActor
+    func testSettingsTypedGlossaryKindAndAliases() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
+            #"{"learnedVocabularyCorrections":"","customVocabulary":"","typedGlossaryEntries":""}"#
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+
+        XCTAssertTrue(app.openSettingsWindow())
+        XCTAssertTrue(
+            app.openSettingsCategory("settings-category-audio", revealing: "settings-vocabulary-field"))
+        let field = app.textFields["settings-vocabulary-field"]
+        XCTAssertTrue(field.waitForExistenceFast(timeout: 5))
+        field.click()
+        typeText("Cognosos", in: app)
+        app.buttons["settings-vocabulary-add"].click()
+
+        let kindPicker = app.popUpButtons["settings-vocabulary-kind-Cognosos"]
+        XCTAssertTrue(kindPicker.waitForExistenceFast(timeout: 5))
+        kindPicker.click()
+        let organizationOption = app.menuItems["Organization"]
+        XCTAssertTrue(organizationOption.waitForExistenceFast(timeout: 5))
+        organizationOption.click()
+
+        let editButton = app.buttons["settings-vocabulary-edit-Cognosos"]
+        XCTAssertTrue(editButton.waitForExistenceFast(timeout: 5))
+        editButton.click()
+        let aliasesField = app.textFields["settings-vocabulary-aliases-field"]
+        XCTAssertTrue(aliasesField.waitForExistenceFast(timeout: 5))
+        aliasesField.click()
+        typeText("Cognos", in: app)
+        app.buttons["settings-vocabulary-edit-save"].click()
+        XCTAssertTrue(app.buttons["settings-vocabulary-remove-Cognosos"].waitForExistenceFast(timeout: 5))
+        XCTAssertEqual(kindPicker.value as? String, "Organization")
+        XCTAssertTrue(app.staticTexts["Cognos"].waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-typed-glossary")
+    }
 }

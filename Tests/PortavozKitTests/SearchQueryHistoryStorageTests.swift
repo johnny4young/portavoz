@@ -166,7 +166,7 @@ final class SearchQueryHistoryStorageTests: XCTestCase {
                     isFinal: true),
                 createdAt: seededMeeting.startedAt,
                 updatedAt: seededMeeting.startedAt)
-                .insert(db)
+                .insertPreRawTextFixture(db)
         }
         v71DB = nil
 

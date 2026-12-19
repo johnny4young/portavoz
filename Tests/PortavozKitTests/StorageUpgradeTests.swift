@@ -157,7 +157,7 @@ final class StorageUpgradeTests: XCTestCase {
                 updatedAt: timestamp)
             record.embedding = MeetingStore.blob(from: [1, 0])
             record.embeddingFingerprint = profile.fingerprint
-            try record.insert(database)
+            try record.insertPreRawTextFixture(database)
         }
         legacyDatabase = nil
 

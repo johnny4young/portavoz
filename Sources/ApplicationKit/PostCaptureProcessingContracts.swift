@@ -132,11 +132,18 @@ public struct PostCaptureSummaryProviderSelection: Sendable {
 public struct PostCaptureSummaryPreferences: Sendable {
     public let outputLanguage: String
     public let vocabulary: [String]
+    public let glossaryEntries: [GlossaryEntry]
     public let detail: SummaryDetail
 
-    public init(outputLanguage: String, vocabulary: [String], detail: SummaryDetail = .standard) {
+    public init(
+        outputLanguage: String,
+        vocabulary: [String],
+        glossaryEntries: [GlossaryEntry] = [],
+        detail: SummaryDetail = .standard
+    ) {
         self.outputLanguage = outputLanguage
         self.vocabulary = vocabulary
+        self.glossaryEntries = glossaryEntries
         self.detail = detail
     }
 }

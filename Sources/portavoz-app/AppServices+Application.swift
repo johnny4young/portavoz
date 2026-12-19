@@ -216,6 +216,7 @@ extension AppServices {
             recipe: .general,
             targetLanguage: targetLanguage,
             glossary: glossary,
+            glossaryEntries: LearnedVocabularyStore.loadGlossaryEntries(),
             contextItems: contextItems)
         let descriptor = ResourceWorkloadDescriptor(
             workloadClass: .liveInteractive,
@@ -325,6 +326,10 @@ private struct AppMeetingAudioFiles: MeetingAudioFiles {
 private struct AppSummaryRegenerationPreferences: SummaryRegenerationPreferences {
     func glossary() -> [String] {
         LearnedVocabularyStore.mergedVocabulary()
+    }
+
+    func glossaryEntries() -> [GlossaryEntry] {
+        LearnedVocabularyStore.loadGlossaryEntries()
     }
 }
 

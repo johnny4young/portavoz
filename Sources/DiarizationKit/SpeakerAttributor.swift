@@ -58,8 +58,13 @@ public enum SpeakerAttributor {
                 attributed.append(copy)
                 continue
             }
+            // Raw text is dealt across the same cuts, so each piece keeps its own provenance.
+            var rawSource = segment
+            rawSource.text = segment.rawText ?? ""
+            let rawPieces = segment.rawText == nil ? [] : slice(rawSource, across: index.window(for: segment))
             var preservesSourceIdentity = true
-            for piece in pieces where !piece.text.isEmpty {
+            for (offset, piece) in pieces.enumerated() where !piece.text.isEmpty {
+                let rawText = rawPieces.indices.contains(offset) ? rawPieces[offset].text : nil
                 attributed.append(
                     TranscriptSegment(
                         id: preservesSourceIdentity ? segment.id : UUID(),
@@ -69,6 +74,7 @@ public enum SpeakerAttributor {
                         },
                         channel: segment.channel,
                         text: piece.text,
+                        rawText: rawText == piece.text ? nil : rawText,
                         language: segment.language,
                         startTime: piece.startTime,
                         endTime: piece.endTime,

@@ -25,6 +25,8 @@ public struct TranscriptSegment: Codable, Sendable, Identifiable {
     public var speakerID: SpeakerID?
     public let channel: AudioChannel
     public var text: String
+    /// Original pre-rewrite ASR text when vocabulary normalization mutated `text`.
+    public var rawText: String?
     /// BCP-47 language tag of the spoken text (e.g. "en", "es").
     public var language: String?
     public let startTime: TimeInterval
@@ -38,7 +40,7 @@ public struct TranscriptSegment: Codable, Sendable, Identifiable {
     public var liveUpdateMode: LiveTranscriptUpdateMode?
 
     private enum CodingKeys: String, CodingKey {
-        case id, meetingID, speakerID, channel, text, language
+        case id, meetingID, speakerID, channel, text, rawText, language
         case startTime, endTime, confidence, isFinal
     }
 
@@ -48,6 +50,7 @@ public struct TranscriptSegment: Codable, Sendable, Identifiable {
         speakerID: SpeakerID? = nil,
         channel: AudioChannel,
         text: String,
+        rawText: String? = nil,
         language: String? = nil,
         startTime: TimeInterval,
         endTime: TimeInterval,
@@ -60,6 +63,7 @@ public struct TranscriptSegment: Codable, Sendable, Identifiable {
         self.speakerID = speakerID
         self.channel = channel
         self.text = text
+        self.rawText = rawText
         self.language = language
         self.startTime = startTime
         self.endTime = endTime

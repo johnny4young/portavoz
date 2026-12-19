@@ -319,6 +319,7 @@ struct SegmentRecord: Codable, FetchableRecord, PersistableRecord {
     var speakerID: String?
     var channel: String
     var text: String
+    var rawText: String?
     var language: String?
     var startTime: Double
     var endTime: Double
@@ -344,6 +345,7 @@ struct SegmentRecord: Codable, FetchableRecord, PersistableRecord {
         self.speakerID = segment.speakerID?.rawValue.uuidString
         self.channel = segment.channel.rawValue
         self.text = segment.text
+        self.rawText = segment.rawText
         self.language = segment.language
         self.startTime = segment.startTime
         self.endTime = segment.endTime
@@ -373,6 +375,7 @@ struct SegmentRecord: Codable, FetchableRecord, PersistableRecord {
                 ).map { SpeakerID(rawValue: $0) },
                 channel: parsedChannel,
                 text: text,
+                rawText: rawText,
                 language: language,
                 startTime: startTime,
                 endTime: endTime,

@@ -18,3 +18,21 @@ extension MeetingRecord {
             ])
     }
 }
+
+extension SegmentRecord {
+    /// Frozen v17–v72 row shape before v73 added `segment.rawText`.
+    func insertPreRawTextFixture(_ db: Database) throws {
+        XCTAssertNil(rawText, "legacy rows cannot carry future rawText provenance")
+        try db.execute(sql: """
+            INSERT INTO segment
+            (id,meetingID,speakerID,channel,text,language,startTime,endTime,
+             confidence,isFinal,generationRunID,createdAt,updatedAt,deletedAt,
+             embedding,embeddingFingerprint)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """, arguments: [
+                id, meetingID, speakerID, channel, text, language, startTime, endTime,
+                confidence, isFinal, generationRunID, createdAt, updatedAt, deletedAt,
+                embedding, embeddingFingerprint
+            ])
+    }
+}

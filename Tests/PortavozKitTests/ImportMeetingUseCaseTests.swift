@@ -18,7 +18,8 @@ final class ImportMeetingUseCaseTests: XCTestCase {
                 transcriptLanguage: .fixed(.spanish),
                 summaryLanguage: .followSpokenLanguage,
                 summaryFallbackLanguage: .english,
-                vocabulary: ["Portavoz"]),
+                vocabulary: ["Portavoz"],
+                glossaryEntries: [GlossaryEntry(canonical: "Portavoz", kind: .product)]),
             transcription: fixture.spanishTranscription,
             turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 8)])
         let useCase = fixture.useCase(dependencies: dependencies)
@@ -58,6 +59,7 @@ final class ImportMeetingUseCaseTests: XCTestCase {
         XCTAssertTrue(state.installed?.segments.allSatisfy { $0.speakerID != nil } == true)
         XCTAssertEqual(state.summaryRequest?.targetLanguage, "es")
         XCTAssertEqual(state.summaryRequest?.glossary, ["Portavoz"])
+        XCTAssertEqual(state.summaryRequest?.glossaryEntries.map(\.kind), [.product])
         XCTAssertEqual(state.savedSummary?.meetingID, fixture.meetingID)
         let summaryRequest = try XCTUnwrap(state.summaryRequest)
         let run = try XCTUnwrap(state.savedSummaryRun)

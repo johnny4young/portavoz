@@ -20,6 +20,8 @@ public struct SummaryRequest: Sendable {
     public var targetLanguage: String
     /// Terms to keep untranslated in the output (deploy, PR, rollback…).
     public var glossary: [String]
+    /// Typed glossary entries providing entity roles, aliases, and bounded notes (`g3`).
+    public var glossaryEntries: [GlossaryEntry]
     /// The user's own notes (D28): intent that the summary must expand and
     /// never contradict. Empty = summarize the material alone.
     public var contextItems: [ContextItem]
@@ -35,6 +37,7 @@ public struct SummaryRequest: Sendable {
         recipe: Recipe,
         targetLanguage: String = "en",
         glossary: [String] = [],
+        glossaryEntries: [GlossaryEntry] = [],
         contextItems: [ContextItem] = [],
         detail: SummaryDetail = .standard,
         meetingDate: Date? = nil
@@ -45,6 +48,7 @@ public struct SummaryRequest: Sendable {
         self.recipe = recipe
         self.targetLanguage = targetLanguage
         self.glossary = glossary
+        self.glossaryEntries = glossaryEntries
         self.contextItems = contextItems
         self.detail = detail
         self.meetingDate = meetingDate
