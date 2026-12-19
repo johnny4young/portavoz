@@ -136,7 +136,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 19, 2026
 
-- **📚 Smarter vocabulary & typed glossary** — terms in your Vocabulary list now fix casing, split words (`fast api` → `FastAPI`), spoken dots (`node dot js` → `Node.js`) and close mishearings on the first meeting, and you can tag each entry as a Term, Person, Organization or Product so companies and tools are never named as speakers.
+- **📚 Smarter vocabulary & typed glossary** — tag each Vocabulary entry as a Term, Person, Organization or Product: terms fix casing, split words (`fast api` → `FastAPI`), spoken dots (`node dot js` → `Node.js`) and close mishearings on the first meeting, people match only their exact name, and companies and tools are never named as speakers. Entries already on your list match exactly until you pick a type.
 
 ## December 18, 2026
 

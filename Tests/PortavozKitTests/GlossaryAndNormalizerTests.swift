@@ -230,6 +230,24 @@ final class GlossaryAndNormalizerTests: XCTestCase {
             ["Visual", "visual studio"])
     }
 
+    func testLegacyTermsStayExactUntilTheUserPicksAKind() {
+        let legacy = GlossaryStore.decode(entriesJSON: "", fallbackFlat: "Daniela")
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "Daniel dijo que daniela llega.",
+            language: "es", startTime: 0, endTime: 2, isFinal: true)
+        func normalized(_ glossary: [GlossaryEntry]) -> String {
+            VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: [segment], lexicon: .system)[0].text
+        }
+        XCTAssertEqual(normalized(legacy), "Daniel dijo que Daniela llega.")
+        XCTAssertEqual(GlossaryStore.encode(legacy), "", "untyped terms live only in the flat list")
+
+        let chosen = GlossaryStore.decode(
+            entriesJSON: GlossaryStore.encode([legacy[0].with(kind: .term)]), fallbackFlat: "Daniela")
+        XCTAssertEqual(chosen.map(\.isTyped), [true])
+        XCTAssertEqual(normalized(chosen), "Daniela dijo que Daniela llega.")
+        XCTAssertEqual(GlossaryStore.adding("Nuevo", to: legacy).map(\.isTyped), [false, true])
+    }
+
     func testLearnedRulesBeatAliasesAndAliasesKeepZeroShotCasing() {
         let glossary = [
             GlossaryEntry(canonical: "Cognosos", kind: .organization, aliases: ["kognos"]),

@@ -19,9 +19,8 @@ public enum PortableSettingsTransfer {
     public static func export(_ values: [PortableSettingsKey: PortableSettingsValue]) throws -> Data {
         try PortableSettingsValidation.validate(values)
         var values = values
-        // Bare terms already travel in `vocabulary`; leaving the key out keeps older builds able to import.
-        if case .text(let json)? = values[.glossary],
-           GlossaryStore.decode(entriesJSON: json, fallbackFlat: "").allSatisfy(\.isBareTerm) {
+        // Untyped terms already travel in `vocabulary`; leaving the key out keeps older builds able to import.
+        if case .text("")? = values[.glossary] {
             values[.glossary] = nil
         }
         let file = File(

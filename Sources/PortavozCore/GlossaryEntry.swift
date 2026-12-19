@@ -20,6 +20,13 @@ public struct GlossaryEntry: Codable, Equatable, Hashable, Identifiable, Sendabl
     public let kind: GlossaryEntityKind
     public let aliases: [String]
     public let roleOrNote: String?
+    /// False for terms migrated from the flat list: they match exactly until the user picks a kind.
+    /// Never encoded; presence in the typed JSON is what marks an entry typed.
+    public private(set) var isTyped = true
+
+    private enum CodingKeys: String, CodingKey {
+        case canonical, kind, aliases, roleOrNote
+    }
 
     public var id: String { canonical.lowercased() }
 
@@ -30,8 +37,10 @@ public struct GlossaryEntry: Codable, Equatable, Hashable, Identifiable, Sendabl
         canonical: String,
         kind: GlossaryEntityKind = .term,
         aliases: [String] = [],
-        roleOrNote: String? = nil
+        roleOrNote: String? = nil,
+        isTyped: Bool = true
     ) {
+        self.isTyped = isTyped
         let normalizedCanonical = GlossaryStore.sanitizeTerm(canonical)
         self.canonical = normalizedCanonical
         self.kind = kind
@@ -75,7 +84,7 @@ public enum GlossaryStore {
            let decoded = try? JSONDecoder().decode([LossyGlossaryEntry].self, from: data) {
             entries = decoded.compactMap(\.value)
         }
-        entries += VocabularyNormalizer.parse(fallbackFlat).map { GlossaryEntry(canonical: $0) }
+        entries += VocabularyNormalizer.parse(fallbackFlat).map { GlossaryEntry(canonical: $0, isTyped: false) }
         return sanitized(entries)
     }
 
@@ -104,8 +113,9 @@ public enum GlossaryStore {
         return sanitized(result)
     }
 
+    /// Writes typed entries only; untyped terms stay in the flat list alone.
     public static func encode(_ entries: [GlossaryEntry]) -> String {
-        let cleaned = sanitized(entries)
+        let cleaned = sanitized(entries).filter(\.isTyped)
         // Sorted keys keep the text stable, so equal glossaries compare equal.
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -127,7 +137,8 @@ public enum GlossaryStore {
                 canonical: entry.canonical,
                 kind: entry.kind,
                 aliases: Array(entry.aliases.prefix(maxAliasesPerEntry)),
-                roleOrNote: entry.roleOrNote))
+                roleOrNote: entry.roleOrNote,
+                isTyped: entry.isTyped))
         }
         return result
     }

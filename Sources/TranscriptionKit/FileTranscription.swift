@@ -71,7 +71,7 @@ extension VocabularyNormalizer {
             ? SpokenLanguageDetector.homogeneousLanguage(in: segments)
             : nil
         let terms = GlossaryStore.plainTerms(glossary)
-        let people = Set(glossary.filter { $0.kind == .person }.map(\.canonical))
+        let exactOnly = Set(glossary.filter { $0.kind == .person || !$0.isTyped }.map(\.canonical))
         // Only a learned spelling that differs from a glossary term needs shielding.
         let explicitTargets = Set(corrections.filter { !terms.contains($0.right) }.map {
             $0.right.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
@@ -90,7 +90,7 @@ extension VocabularyNormalizer {
                             options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
                         return explicitTargets.contains(key)
                     },
-                    exactOnly: people,
+                    exactOnly: exactOnly,
                     lexicon: lexicon)
             guard normalized != segment.text else { return segment }
             var copy = segment

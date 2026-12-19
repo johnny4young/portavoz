@@ -65,7 +65,7 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
     func testSettingsTypedGlossaryKindAndAliases() throws {
         let app = try XCUIApplication.portavoz(seedDemo: true)
         app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
-            #"{"learnedVocabularyCorrections":"","customVocabulary":"","typedGlossaryEntries":""}"#
+            #"{"learnedVocabularyCorrections":"","customVocabulary":"Daniela","typedGlossaryEntries":""}"#
         app.launchPortavoz()
         defer { finishUITestApplication(app) }
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
@@ -73,6 +73,16 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
         XCTAssertTrue(app.openSettingsWindow())
         XCTAssertTrue(
             app.openSettingsCategory("settings-category-audio", revealing: "settings-vocabulary-field"))
+        // A term from the old flat list has no kind until the user picks one.
+        let legacyPicker = app.popUpButtons["settings-vocabulary-kind-Daniela"]
+        XCTAssertTrue(legacyPicker.waitForExistenceFast(timeout: 5))
+        XCTAssertNotEqual(legacyPicker.value as? String, "Term")
+        legacyPicker.click()
+        let termOption = app.menuItems["Term"]
+        XCTAssertTrue(termOption.waitForExistenceFast(timeout: 5))
+        termOption.click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { legacyPicker.value as? String == "Term" })
+
         let field = app.textFields["settings-vocabulary-field"]
         XCTAssertTrue(field.waitForExistenceFast(timeout: 5))
         field.click()

@@ -27,12 +27,13 @@ struct SettingsVocabularyRow: View {
             Spacer()
             Picker(
                 L10n.text("Entity type"),
-                selection: Binding(
-                    get: { entry.kind },
-                    set: { onUpdate(entry.with(kind: $0)) })
+                // A migrated term shows no kind until the user picks one; it matches exactly until then.
+                selection: Binding<GlossaryEntityKind?>(
+                    get: { entry.isTyped ? entry.kind : nil },
+                    set: { kind in kind.map { onUpdate(entry.with(kind: $0)) } })
             ) {
                 ForEach(GlossaryEntityKind.allCases, id: \.self) { kind in
-                    Text(kind.localizedLabel).tag(kind)
+                    Text(kind.localizedLabel).tag(Optional(kind))
                 }
             }
             .labelsHidden()

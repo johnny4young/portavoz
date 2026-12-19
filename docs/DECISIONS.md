@@ -25180,7 +25180,10 @@ populated only when normalization or a learned rule mutates `segment.text`
 and dealt across diarization splits like `text`; it is local audit data no UI
 reads yet, kept out of sync aggregates and bundles, and a remote refresh keeps
 this Mac's copy. `.person` entries match only exactly (case or accents); fuzzy,
-phonetic and compound matching apply to terms, organizations and products. (3) Add typed `GlossaryEntry` (`.term`, `.person`,
+phonetic and compound matching apply to terms, organizations and products.
+Terms migrated from the flat `customVocabulary` list are untyped: they match
+exactly until the user picks a kind or edits them, and only typed entries are
+written to the typed glossary JSON, so presence there is the persisted mark. (3) Add typed `GlossaryEntry` (`.term`, `.person`,
 `.organization`, `.product`, aliases, and single-line sanitized `roleOrNote`
 capped at 80 chars) with lossless migration from `customVocabulary`, bump
 `PromptFactory.glossaryDirectiveVersion` to `"g3"` (a 600-char block that
