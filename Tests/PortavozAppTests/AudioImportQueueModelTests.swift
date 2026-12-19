@@ -132,7 +132,7 @@ final class AudioImportQueueModelTests: XCTestCase {
     func testARecoveredDrainKeepsAnExclusionFailureVisible() async throws {
         let fixture = try ImportQueueFixture()
         defer { fixture.remove() }
-        _ = try await fixture.admit()
+        let id = try await fixture.admit().meetingID
         let client = ImportQueueModelClient(fixture: fixture)
         let model = AudioImportQueueModel(client: client, failureBackoff: 1)
         // The first drain claims against a store that rejects writes.
@@ -143,7 +143,6 @@ final class AudioImportQueueModelTests: XCTestCase {
         model.start()
         try await waitForState { model.error != nil && !model.isDraining }
         client.exclusionFails = true
-        let id = try XCTUnwrap(model.page.entries.first?.id)
         await model.setExcludedFromSpotlight(true, for: id)
         let failure = model.error
         try await fixture.store.database.write { try $0.execute(sql: "DROP TRIGGER rejectClaims") }
