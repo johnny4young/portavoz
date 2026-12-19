@@ -228,6 +228,33 @@ final class MeetingSyncAggregateTests: XCTestCase {
         XCTAssertTrue(pending.isEmpty)
     }
 
+    func testRawTextStaysOnThisMacAndSurvivesRemoteRefresh() async throws {
+        let source = try MeetingStore.inMemory()
+        let seed = try await seedMeeting(in: source)
+        let segmentKey = seed.segments[0].id.uuidString
+        try await source.database.write { db in
+            try db.execute(sql: "UPDATE segment SET rawText = 'source raw' WHERE id = ?", arguments: [segmentKey])
+        }
+        let destination = try MeetingStore.inMemory()
+        _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))
+        try await destination.database.write { db in
+            try db.execute(sql: "UPDATE segment SET rawText = 'local raw' WHERE id = ?", arguments: [segmentKey])
+        }
+
+        var renamed = seed.meeting
+        renamed.title = "Portable — refreshed"
+        try await source.save(renamed)
+        _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))
+
+        let rawText = try await destination.database.read { db in
+            try String.fetchOne(db, sql: "SELECT rawText FROM segment WHERE id = ?", arguments: [segmentKey])
+        }
+        XCTAssertEqual(rawText, "local raw")
+        var segment = seed.segments[0]
+        segment.rawText = "source raw"
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(segment), as: UTF8.self).contains("rawText"))
+    }
+
     func testRemoteRefreshPreservesDeviceLocalSpeakerNameProposalsForMatchingCast() async throws {
         let source = try MeetingStore.inMemory()
         let seed = try await seedMeeting(in: source)

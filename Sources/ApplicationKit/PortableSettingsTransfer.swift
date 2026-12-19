@@ -1,4 +1,5 @@
 import Foundation
+import PortavozCore
 import TranscriptionKit
 
 public struct PortableSettingsReview: Equatable, Sendable {
@@ -44,6 +45,7 @@ public enum PortableSettingsTransfer {
         try PortableSettingsValidation.validate(current)
         try PortableSettingsValidation.validate(incoming)
         mergeVocabulary(&incoming, current: current)
+        mergeGlossary(&incoming, current: current)
         try PortableSettingsValidation.validate(incoming)
         return PortableSettingsReview(before: current, changes: incoming.filter { current[$0.key] != $0.value })
     }
@@ -56,6 +58,17 @@ public enum PortableSettingsTransfer {
         guard !captureActive else { throw PortableSettingsFailure.captureActive }
         guard current == review.before else { throw PortableSettingsFailure.staleReview }
         return review.changes
+    }
+
+    private static func mergeGlossary(
+        _ incoming: inout [PortableSettingsKey: PortableSettingsValue],
+        current: [PortableSettingsKey: PortableSettingsValue]
+    ) {
+        guard case .text(let new)? = incoming[.glossary], case .text(let old)? = current[.glossary] else { return }
+        let existing = GlossaryStore.decode(entriesJSON: old, fallbackFlat: "")
+        let merged = GlossaryStore.merged(
+            existing, with: GlossaryStore.decode(entriesJSON: new, fallbackFlat: ""))
+        incoming[.glossary] = .text(merged == existing ? old : GlossaryStore.encode(merged))
     }
 
     private static func mergeVocabulary(

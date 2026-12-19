@@ -29,6 +29,7 @@ public enum VocabularyNormalizer {
         let hasInternalApostrophe: Bool
         let isSpaceFree: Bool
         let camelSplitOffsets: Set<Int>
+        var exactOnly = false
     }
 
     private struct Token {
@@ -70,9 +71,16 @@ public enum VocabularyNormalizer {
         _ vocabulary: [String],
         to rawText: String,
         claimed: (String) -> Bool = { _ in false },
+        exactOnly: Set<String> = [],
         lexicon: VocabularyLexicon = .system
     ) -> String {
-        let entries = prepareEntries(vocabulary)
+        // People never fuzzy-match: NLEmbedding has no names, so "Daniel" would become "Daniela".
+        let exactKeys = Set(exactOnly.map(fold))
+        let entries = prepareEntries(vocabulary).map { entry in
+            var copy = entry
+            copy.exactOnly = exactKeys.contains(fold(entry.spelling))
+            return copy
+        }
         guard !entries.isEmpty, !rawText.isEmpty else { return rawText }
         let text = rawText.precomposedStringWithCanonicalMapping
         let dotEntries = Set(entries.filter(\.hasInternalDot).map { fold($0.spelling) })
@@ -100,13 +108,14 @@ public enum VocabularyNormalizer {
         for entry in multiWord where entry.isSpaceFree && entry.foldedJoined.count >= minimumJoinedPunctuatedLength {
             exactSingle[entry.foldedJoined] = exactSingle[entry.foldedJoined] ?? entry
         }
+        let approximate = singleWord.filter { !$0.exactOnly }
         let compounds = Dictionary(
-            singleWord.filter { $0.foldedJoined.count >= minimumCompoundLength }.map { ($0.foldedJoined, $0) },
+            approximate.filter { $0.foldedJoined.count >= minimumCompoundLength }.map { ($0.foldedJoined, $0) },
             uniquingKeysWith: { first, _ in first })
-        let fuzzyPool = singleWord.filter { $0.foldedJoined.count >= minimumFuzzyLength }
+        let fuzzyPool = approximate.filter { $0.foldedJoined.count >= minimumFuzzyLength }
         let dotEntries = entries.filter { $0.hasInternalDot && $0.isSpaceFree && $0.parts.count == 2 }
         let structuredPool = entries.filter {
-            $0.isSpaceFree && $0.foldedJoined.count >= minimumFuzzyLength
+            !$0.exactOnly && $0.isSpaceFree && $0.foldedJoined.count >= minimumFuzzyLength
                 && (!$0.camelSplitOffsets.isEmpty || $0.hasInternalDot)
         }
 
@@ -178,7 +187,7 @@ public enum VocabularyNormalizer {
         guard token.folded.hasSuffix("s") else { return nil }
         let stem = String(token.folded.dropLast())
         guard stem.count >= minimumPluralStemLength,
-              let entry = exactSingle[stem],
+              let entry = exactSingle[stem], !entry.exactOnly,
               !entry.foldedJoined.hasSuffix("s"),
               isUnknownToBothDictionaries(token, lexicon: lexicon) else { return nil }
         let pluralSpelling = entry.spelling + "s"

@@ -92,6 +92,11 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
         let aliasesField = app.textFields["settings-vocabulary-aliases-field"]
         XCTAssertTrue(aliasesField.waitForExistenceFast(timeout: 5))
         aliasesField.click()
+        typeText("Cognosos", in: app)
+        app.buttons["settings-vocabulary-edit-save"].click()
+        XCTAssertTrue(app.descendants(matching: .any)["settings-vocabulary-alias-error"].waitForExistenceFast(timeout: 5))
+        aliasesField.click()
+        typeKey("a", modifierFlags: .command, in: app)
         typeText("Cognos", in: app)
         app.buttons["settings-vocabulary-edit-save"].click()
         XCTAssertTrue(app.buttons["settings-vocabulary-remove-Cognosos"].waitForExistenceFast(timeout: 5))

@@ -25177,14 +25177,18 @@ with `NLEmbedding` dictionary guards and URL/email/path/handle protection, runni
 after explicit learned rules and glossary aliases on Stop, post-capture, Whisper
 Refine, and audio import. (2) Add nullable `segment.rawText` (schema v73),
 populated only when normalization or a learned rule mutates `segment.text`
-and dealt across diarization splits like `text`; it is audit data no UI reads
-yet, and sync aggregates carry it as an optional field that older peers drop. (3) Add typed `GlossaryEntry` (`.term`, `.person`,
+and dealt across diarization splits like `text`; it is local audit data no UI
+reads yet, kept out of sync aggregates and bundles, and a remote refresh keeps
+this Mac's copy. `.person` entries match only exactly (case or accents); fuzzy,
+phonetic and compound matching apply to terms, organizations and products. (3) Add typed `GlossaryEntry` (`.term`, `.person`,
 `.organization`, `.product`, aliases, and single-line sanitized `roleOrNote`
 capped at 80 chars) with lossless migration from `customVocabulary`, bump
 `PromptFactory.glossaryDirectiveVersion` to `"g3"` (a 600-char block that
 drops whole terms, never the role rules, keeping empty-glossary digests unchanged), and exclude `.organization`/`.product`
 canonical names and aliases from `SuggestMeetingSpeakerNames` and
-`NameSpeakersBeforeSummary`. (4) Keep TDT single-token `setCustomVocabulary` and
+`NameSpeakersBeforeSummary`. Portable settings carry the typed glossary as a
+`glossary` key beside the flat `vocabulary` key; an import adds new entries and
+upgrades only bare `.term` entries. (4) Keep TDT single-token `setCustomVocabulary` and
 `parakeet-ctc-110m` off by default.
 
 ## D724 — Pin upstream FluidAudio 0.18.7 and ship Cohere Transcribe 2.0 FP16 as an opt-in Refine/Import quality engine (Dec 2026)

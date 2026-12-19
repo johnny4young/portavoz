@@ -368,6 +368,8 @@ extension MeetingStore {
                 synced.value,
                 createdAt: synced.createdAt,
                 updatedAt: synced.updatedAt)
+            // Raw text never syncs, so a refresh keeps this Mac's copy.
+            record.rawText = local.segmentsByID[record.id]?.rawText
             if let localRecord = local.segmentsByID[record.id],
                localRecord.text == record.text {
                 record.embedding = localRecord.embedding

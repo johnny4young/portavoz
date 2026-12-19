@@ -22,7 +22,7 @@ final class SettingsTransferUITests: PortavozUITestCase {
         let before = try settings(at: output)
         XCTAssertEqual(before["vocabulary"] as? String, "Existing")
         XCTAssertEqual(Set(before.keys), ["interfaceLanguage", "recognitionLanguage", "summaryLanguage",
-            "menuBarVisible", "titleTemplate", "vocabulary"])
+            "menuBarVisible", "titleTemplate", "vocabulary", "glossary"])
         let importButton = app.buttons["settings-import-preferences"]
         XCTAssertTrue(importButton.isEnabled)
         importButton.click()
@@ -61,7 +61,8 @@ final class SettingsTransferUITests: PortavozUITestCase {
         let after = try settings(at: output)
         XCTAssertEqual(after["interfaceLanguage"] as? String, target)
         XCTAssertEqual(after["vocabulary"] as? String, "Existing, Cóndor, Don’t, C++")
-        for key in before.keys where !["interfaceLanguage", "vocabulary"].contains(key) {
+        XCTAssertTrue((after["glossary"] as? String)?.contains("Cóndor") == true, "imported terms join the glossary")
+        for key in before.keys where !["interfaceLanguage", "vocabulary", "glossary"].contains(key) {
             XCTAssertEqual(after[key] as? NSObject, before[key] as? NSObject, key)
         }
         attachScreenshot(of: app, named: "settings-preferences-imported")
@@ -121,7 +122,9 @@ final class SettingsTransferUITests: PortavozUITestCase {
     @MainActor
     private func application(input: URL, output: URL) throws -> XCUIApplication {
         let app = try XCUIApplication.portavoz(openSettings: true)
-        app.launchArguments += ["-seed-settings-transfer", "-customVocabulary", "Existing"]
+        app.launchArguments += [
+            "-seed-settings-transfer", "-customVocabulary", "Existing", "-typedGlossaryEntries", "",
+        ]
         app.launchEnvironment["PORTAVOZ_UI_TEST_SETTINGS_IMPORT"] = input.path
         app.launchEnvironment["PORTAVOZ_UI_TEST_SETTINGS_EXPORT"] = output.path
         return app

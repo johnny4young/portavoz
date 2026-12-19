@@ -76,10 +76,34 @@ public enum GlossaryStore {
         return sanitized(entries)
     }
 
+    public static func isValidEncoding(_ json: String) -> Bool {
+        (try? JSONDecoder().decode([LossyGlossaryEntry].self, from: Data(json.utf8))) != nil
+    }
+
+    /// Imported entries join by canonical name; one only replaces a bare `.term`
+    /// so a typed entry on this Mac is never downgraded.
+    public static func merged(_ current: [GlossaryEntry], with incoming: [GlossaryEntry]) -> [GlossaryEntry] {
+        var result = current
+        for entry in incoming {
+            guard let index = result.firstIndex(where: { $0.id == entry.id }) else {
+                result.append(entry)
+                continue
+            }
+            let existing = result[index]
+            if existing.kind == .term, existing.aliases.isEmpty, existing.roleOrNote == nil {
+                result[index] = entry
+            }
+        }
+        return sanitized(result)
+    }
+
     public static func encode(_ entries: [GlossaryEntry]) -> String {
         let cleaned = sanitized(entries)
+        // Sorted keys keep the text stable, so equal glossaries compare equal.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
         guard !cleaned.isEmpty,
-              let data = try? JSONEncoder().encode(cleaned),
+              let data = try? encoder.encode(cleaned),
               let string = String(data: data, encoding: .utf8)
         else { return "" }
         return string
@@ -106,6 +130,16 @@ public enum GlossaryStore {
         return sanitized(entries).compactMap { entry in
             guard seen.insert(entry.canonical.lowercased()).inserted else { return nil }
             return entry.canonical
+        }
+    }
+
+    /// Aliases that could never become a rule for `canonical` (too short or long,
+    /// the canonical itself, or a word inside it), so the editor can refuse them.
+    public static func rejectedAliases(_ aliases: [String], canonical: String) -> [String] {
+        let canonicalKey = VocabularyNormalizer.fold(sanitizeTerm(canonical))
+        return aliases.map(sanitizeTerm).filter { alias in
+            VocabularyNormalizer.fold(alias) == canonicalKey
+                || !VocabularyCorrectionEngine.isStructurallyValid(VocabularyCorrection(wrong: alias, right: canonical))
         }
     }
 

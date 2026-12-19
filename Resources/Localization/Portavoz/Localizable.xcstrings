@@ -3055,6 +3055,16 @@
         }
       }
     },
+    "Can't use as an alias: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sirve como alias: %@"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "es": {
@@ -12030,6 +12040,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notas y capítulos"
+          }
+        }
+      }
+    },
+    "Notes go into summary prompts, including a BYOK provider.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notas van en los prompts del resumen, también a un proveedor BYOK."
           }
         }
       }
@@ -21333,6 +21353,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "El vocabulario se combina. Los demás valores reemplazan tus preferencias actuales."
+          }
+        }
+      }
+    },
+    "Vocabulary types and aliases": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipos y alias del vocabulario"
           }
         }
       }

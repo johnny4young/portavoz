@@ -196,6 +196,23 @@ final class GlossaryAndNormalizerTests: XCTestCase {
         XCTAssertEqual(VocabularyNormalizer.applying([".NET"], to: dotNet, lexicon: lexicon), dotNet)
     }
 
+    func testPeopleOnlyMatchExactlySoNearbyRealNamesSurvive() {
+        let glossary = ["Daniela", "Fernanda", "Adriana"].map { GlossaryEntry(canonical: $0, kind: .person) }
+            + [GlossaryEntry(canonical: "Kubernetes", kind: .product)]
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system,
+            text: "Daniel dijo que Fernando y Adrian revisan cubernetis con daniela.",
+            language: "es", startTime: 0, endTime: 4, isFinal: true)
+        let result = VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: [segment], lexicon: .system)
+        XCTAssertEqual(result[0].text, "Daniel dijo que Fernando y Adrian revisan Kubernetes con Daniela.")
+    }
+
+    func testAliasesThatCanNeverBecomeRulesAreRejected() {
+        XCTAssertEqual(
+            GlossaryStore.rejectedAliases(["Visual", "visual studio", "VS", "vee es code"], canonical: "Visual Studio"),
+            ["Visual", "visual studio"])
+    }
+
     func testLearnedRulesBeatAliasesAndAliasesKeepZeroShotCasing() {
         let glossary = [
             GlossaryEntry(canonical: "Cognosos", kind: .organization, aliases: ["kognos"]),

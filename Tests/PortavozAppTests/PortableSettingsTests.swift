@@ -1,5 +1,6 @@
 import ApplicationKit
 import Foundation
+import PortavozCore
 import XCTest
 
 @testable import portavoz_app
@@ -158,6 +159,29 @@ final class PortableSettingsTests: XCTestCase {
             XCTAssertEqual(try store.apply(review, captureActive: false), 0)
             XCTAssertEqual(try store.snapshot(), before, "no-op import must not rewrite stored bytes")
         }
+    }
+
+    func testTypedGlossaryTravelsAndUpgradesBareTermsOnImport() async throws {
+        let source = preferences()
+        source.setVolatileDomain([
+            "typedGlossaryEntries": GlossaryStore.encode([
+                GlossaryEntry(canonical: "Cognosos", kind: .organization, aliases: ["Cognos"], roleOrNote: "IoT")
+            ]),
+        ], forName: UserDefaults.argumentDomain)
+        let data = try PortableSettingsTransfer.export(
+            AppPortableSettingsStore(defaults: source, temporary: true).snapshot())
+
+        let destination = preferences()
+        destination.setVolatileDomain(["customVocabulary": "Cognosos, Otro"], forName: UserDefaults.argumentDomain)
+        let store = AppPortableSettingsStore(defaults: destination, temporary: true)
+        let review = try PortableSettingsTransfer.review(data, current: store.snapshot())
+        try store.apply(review, captureActive: false)
+
+        let entries = LearnedVocabularyStore.loadGlossaryEntries(defaults: destination)
+        XCTAssertEqual(entries.map(\.canonical), ["Cognosos", "Otro"])
+        XCTAssertEqual(entries.map(\.kind), [.organization, .term])
+        XCTAssertEqual(entries[0].aliases, ["Cognos"])
+        XCTAssertEqual(entries[0].roleOrNote, "IoT")
     }
 
     private func preferences() -> UserDefaults {

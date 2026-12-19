@@ -26,6 +26,7 @@ public struct TranscriptSegment: Codable, Sendable, Identifiable {
     public let channel: AudioChannel
     public var text: String
     /// Original pre-rewrite ASR text when vocabulary normalization mutated `text`.
+    /// Local audit data: left out of Codable so sync and bundles never carry it.
     public var rawText: String?
     /// BCP-47 language tag of the spoken text (e.g. "en", "es").
     public var language: String?
@@ -40,7 +41,7 @@ public struct TranscriptSegment: Codable, Sendable, Identifiable {
     public var liveUpdateMode: LiveTranscriptUpdateMode?
 
     private enum CodingKeys: String, CodingKey {
-        case id, meetingID, speakerID, channel, text, rawText, language
+        case id, meetingID, speakerID, channel, text, language
         case startTime, endTime, confidence, isFinal
     }
 

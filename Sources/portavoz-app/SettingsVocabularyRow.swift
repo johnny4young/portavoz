@@ -11,6 +11,7 @@ struct SettingsVocabularyRow: View {
     @State private var editing = false
     @State private var aliasesDraft = ""
     @State private var noteDraft = ""
+    @State private var rejectedAliases: [String] = []
 
     var body: some View {
         HStack(spacing: 8) {
@@ -42,6 +43,7 @@ struct SettingsVocabularyRow: View {
             Button {
                 aliasesDraft = entry.aliases.joined(separator: ", ")
                 noteDraft = entry.roleOrNote ?? ""
+                rejectedAliases = []
                 editing = true
             } label: {
                 Image(systemName: "pencil.circle")
@@ -87,9 +89,19 @@ struct SettingsVocabularyRow: View {
             TextField(L10n.text("Aliases"), text: $aliasesDraft)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("settings-vocabulary-aliases-field")
+            if !rejectedAliases.isEmpty {
+                PVStatusLabel(
+                    L10n.format("Can't use as an alias: %@", rejectedAliases.joined(separator: ", ")),
+                    status: .warning)
+                    .font(.caption)
+                    .accessibilityIdentifier("settings-vocabulary-alias-error")
+            }
             TextField(L10n.text("Context note"), text: $noteDraft)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityIdentifier("settings-vocabulary-note-field")
+            Text(L10n.text("Notes go into summary prompts, including a BYOK provider."))
+                .font(.caption)
+                .foregroundStyle(.ink3)
             HStack {
                 Spacer()
                 Button(L10n.text("Cancel")) {
@@ -99,6 +111,8 @@ struct SettingsVocabularyRow: View {
                 .accessibilityIdentifier("settings-vocabulary-edit-cancel")
                 Button(L10n.text("Save")) {
                     let parsedAliases = VocabularyNormalizer.parse(aliasesDraft)
+                    rejectedAliases = GlossaryStore.rejectedAliases(parsedAliases, canonical: entry.canonical)
+                    guard rejectedAliases.isEmpty else { return }
                     let note = GlossaryStore.sanitizeNote(noteDraft)
                     onUpdate(entry.with(aliases: parsedAliases, roleOrNote: .some(note)))
                     editing = false

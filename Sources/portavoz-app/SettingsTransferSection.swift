@@ -134,6 +134,7 @@ private extension PortableSettingsKey {
         case .menuBarVisible: L10n.text("Menu bar visibility")
         case .titleTemplate: L10n.text("Meeting title template")
         case .vocabulary: L10n.text("Custom vocabulary")
+        case .glossary: L10n.text("Vocabulary types and aliases")
         }
     }
 }
