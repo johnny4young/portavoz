@@ -76,7 +76,7 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
         let field = app.textFields["settings-vocabulary-field"]
         XCTAssertTrue(field.waitForExistenceFast(timeout: 5))
         field.click()
-        typeText("Cognosos", in: app, modalAnchor: "settings-vocabulary-field")
+        typeText("Cognosos", in: app)
         app.buttons["settings-vocabulary-add"].click()
 
         let kindPicker = app.popUpButtons["settings-vocabulary-kind-Cognosos"]
@@ -92,9 +92,11 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
         let aliasesField = app.textFields["settings-vocabulary-aliases-field"]
         XCTAssertTrue(aliasesField.waitForExistenceFast(timeout: 5))
         aliasesField.click()
-        typeText("Cognos", in: app, modalAnchor: "settings-vocabulary-aliases-field")
+        typeText("Cognos", in: app)
         app.buttons["settings-vocabulary-edit-save"].click()
         XCTAssertTrue(app.buttons["settings-vocabulary-remove-Cognosos"].waitForExistenceFast(timeout: 5))
+        XCTAssertEqual(kindPicker.value as? String, "Organization")
+        XCTAssertTrue(app.staticTexts["Cognos"].waitForExistenceFast(timeout: 5))
         attachScreenshot(of: app, named: "pr-settings-typed-glossary")
     }
 }

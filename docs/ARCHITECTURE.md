@@ -1633,8 +1633,8 @@ a tombstoned root visible again.
 
 The current schema version is 73. Version 73 adds a nullable `rawText` column
 on `segment` so deterministic and phonetic vocabulary normalization preserves
-the original transcription string alongside the normalized display `text` for
-reversible inspection and re-normalization. Version 72 adds `searchQueryHistoryPolicy`
+the original transcription string alongside the normalized display `text` as
+audit data; no UI reads or reverts it yet. Version 72 adds `searchQueryHistoryPolicy`
 (a device-local singleton row tracking `isEnabled` and `generation`) and
 `searchQueryHistory` (scope-partitioned recent queries with normalized
 uniqueness, monotonic `sequence`, and bounded recency pruning) for Library search

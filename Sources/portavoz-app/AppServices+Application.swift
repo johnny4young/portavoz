@@ -216,6 +216,7 @@ extension AppServices {
             recipe: .general,
             targetLanguage: targetLanguage,
             glossary: glossary,
+            glossaryEntries: LearnedVocabularyStore.loadGlossaryEntries(),
             contextItems: contextItems)
         let descriptor = ResourceWorkloadDescriptor(
             workloadClass: .liveInteractive,

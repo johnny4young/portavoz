@@ -283,6 +283,7 @@ public struct ImportMeeting: ApplicationUseCase {
             recipe: .general,
             targetLanguage: language.identifier,
             glossary: preferences.vocabulary,
+            glossaryEntries: preferences.glossaryEntries ?? [],
             // Relative deadlines ("by Friday") resolve against the recording, not the import.
             meetingDate: meetingDate)
     }

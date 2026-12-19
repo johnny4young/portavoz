@@ -14,7 +14,7 @@ public enum GlossaryEntityKind: String, Codable, CaseIterable, Sendable {
 }
 
 /// A typed personal-vocabulary entry with optional aliases and a short,
-/// single-line context note for local summary prompts.
+/// single-line context note for summary prompts (sent to a BYOK provider when one is selected).
 public struct GlossaryEntry: Codable, Equatable, Hashable, Identifiable, Sendable {
     public let canonical: String
     public let kind: GlossaryEntityKind
@@ -59,41 +59,21 @@ public struct GlossaryEntry: Codable, Equatable, Hashable, Identifiable, Sendabl
 
 /// Lossless migration, persistence, and projection helpers for typed glossary entries.
 public enum GlossaryStore {
-    public static let maxEntries = 100
     public static let maxAliasesPerEntry = 8
     public static let maxNoteLength = 80
-    public static let maxTermLength = 64
 
     /// Decodes typed JSON entries and losslessly appends any plain comma/newline
     /// `customVocabulary` terms not already represented (defaulting to `.term`).
+    /// Storage keeps every term; consumers bound what they prompt or normalize.
     public static func decode(entriesJSON: String, fallbackFlat: String) -> [GlossaryEntry] {
-        var result: [GlossaryEntry] = []
-        var seen = Set<String>()
-
-        func append(_ entry: GlossaryEntry) {
-            guard !entry.canonical.isEmpty,
-                  result.count < maxEntries,
-                  seen.insert(entry.canonical.lowercased()).inserted
-            else { return }
-            let boundedAliases = Array(entry.aliases.prefix(maxAliasesPerEntry))
-            result.append(GlossaryEntry(
-                canonical: entry.canonical,
-                kind: entry.kind,
-                aliases: boundedAliases,
-                roleOrNote: entry.roleOrNote))
-        }
-
+        var entries: [GlossaryEntry] = []
         if !entriesJSON.isEmpty,
            let data = entriesJSON.data(using: .utf8),
            let decoded = try? JSONDecoder().decode([LossyGlossaryEntry].self, from: data) {
-            for entry in decoded.compactMap(\.value) {
-                append(entry)
-            }
+            entries = decoded.compactMap(\.value)
         }
-        for term in VocabularyNormalizer.parse(fallbackFlat) {
-            append(GlossaryEntry(canonical: term, kind: .term))
-        }
-        return result
+        entries += VocabularyNormalizer.parse(fallbackFlat).map { GlossaryEntry(canonical: $0) }
+        return sanitized(entries)
     }
 
     public static func encode(_ entries: [GlossaryEntry]) -> String {
@@ -110,7 +90,6 @@ public enum GlossaryStore {
         var seen = Set<String>()
         for entry in entries {
             guard !entry.canonical.isEmpty,
-                  result.count < maxEntries,
                   seen.insert(entry.canonical.lowercased()).inserted
             else { continue }
             result.append(GlossaryEntry(
@@ -192,8 +171,6 @@ public enum GlossaryStore {
         return String(collapsed)
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
-            .prefix(maxTermLength)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Keeps notes single-line, bounded, and free of control characters or

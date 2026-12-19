@@ -178,6 +178,64 @@ final class GlossaryAndNormalizerTests: XCTestCase {
             "Write every part of the output in English, regardless of the language spoken in the meeting. ".count + 600)
     }
 
+    func testStoredVocabularyKeepsEveryTermAtFullLength() {
+        let longTerm = String(repeating: "Larguísimo", count: 7)
+        let flat = ((1...120).map { "Term\($0)" } + [longTerm]).joined(separator: ", ")
+        let entries = GlossaryStore.decode(entriesJSON: "", fallbackFlat: flat)
+        XCTAssertEqual(entries.count, 121)
+        XCTAssertEqual(GlossaryStore.plainTerms(entries).last, longTerm)
+    }
+
+    func testDictionaryWordsAndPunctuatedTermsAreNotRewritten() {
+        let lexicon = VocabularyLexicon { word, _ in ["go", "teams", "net", "both"].contains(word.lowercased()) }
+        XCTAssertEqual(
+            VocabularyNormalizer.applying(
+                ["Go", "Teams", "GitHub"], to: "let's go, both teams use github", lexicon: lexicon),
+            "let's go, both teams use GitHub")
+        let dotNet = "We migrated the .NET service, net revenue is up"
+        XCTAssertEqual(VocabularyNormalizer.applying([".NET"], to: dotNet, lexicon: lexicon), dotNet)
+    }
+
+    func testLearnedRulesBeatAliasesAndAliasesKeepZeroShotCasing() {
+        let glossary = [
+            GlossaryEntry(canonical: "Cognosos", kind: .organization, aliases: ["kognos"]),
+            GlossaryEntry(canonical: "GitHub", kind: .product, aliases: ["git hub"])
+        ]
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "kognos subió a github",
+            language: "es", startTime: 0, endTime: 2, isFinal: true)
+        let result = VocabularyNormalizer.apply(
+            glossary: glossary,
+            corrections: [VocabularyCorrection(wrong: "kognos", right: "Cognos")],
+            to: [segment],
+            lexicon: Self.testLexicon)
+        XCTAssertEqual(result[0].text, "Cognos subió a GitHub")
+    }
+
+    func testGlossaryBudgetDropsWholeTermsButKeepsRoleRules() {
+        let entries = [GlossaryEntry(canonical: "Cognosos", kind: .organization)]
+            + (1...40).map { GlossaryEntry(canonical: "Componente\($0)") }
+        let directive = PromptFactory.languageDirective(targetLanguage: "en", glossary: [], glossaryEntries: entries)
+        XCTAssertTrue(directive.contains("never assign them as speakers or action-item owners."))
+        XCTAssertTrue(directive.contains("never replace ordinary words that already make sense."))
+        let kept = directive.components(separatedBy: "never translated: ")[1].components(separatedBy: ".")[0]
+        let canonicals = Set(entries.map(\.canonical))
+        XCTAssertTrue(kept.components(separatedBy: ", ").allSatisfy(canonicals.contains))
+        XCTAssertFalse(kept.contains("Componente40"))
+    }
+
+    func testImportPreferencesPersistedBeforeTypedGlossaryStillDecode() throws {
+        let legacy = try JSONEncoder().encode(ImportMeetingPreferencesSnapshot(
+            transcriptLanguage: .automatic,
+            summaryLanguage: .followSpokenLanguage,
+            summaryFallbackLanguage: .english,
+            vocabulary: ["Portavoz"]))
+        XCTAssertFalse(String(decoding: legacy, as: UTF8.self).contains("glossaryEntries"))
+        let decoded = try JSONDecoder().decode(ImportMeetingPreferencesSnapshot.self, from: legacy)
+        XCTAssertEqual(decoded.vocabulary, ["Portavoz"])
+        XCTAssertNil(decoded.glossaryEntries)
+    }
+
     func testExcludedOrganizationsAndProductsNeverBecomeSpeakerProposals() {
         let entries = [
             GlossaryEntry(canonical: "Cognosos", kind: .organization, aliases: ["Cognos"]),

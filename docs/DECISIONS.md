@@ -25176,12 +25176,13 @@ and bilingual EN/ES phonetic folding into `PortavozCore.VocabularyNormalizer`
 with `NLEmbedding` dictionary guards and URL/email/path/handle protection, running
 after explicit learned rules and glossary aliases on Stop, post-capture, Whisper
 Refine, and audio import. (2) Add nullable `segment.rawText` (schema v73),
-populated only when normalization or a learned rule mutates `segment.text`;
-sync envelopes stay unchanged. (3) Add typed `GlossaryEntry` (`.term`, `.person`,
+populated only when normalization or a learned rule mutates `segment.text`
+and dealt across diarization splits like `text`; it is audit data no UI reads
+yet, and sync aggregates carry it as an optional field that older peers drop. (3) Add typed `GlossaryEntry` (`.term`, `.person`,
 `.organization`, `.product`, aliases, and single-line sanitized `roleOrNote`
 capped at 80 chars) with lossless migration from `customVocabulary`, bump
-`PromptFactory.glossaryDirectiveVersion` to `"g3"` (bounded 600-char block,
-keeping empty-glossary digests unchanged), and exclude `.organization`/`.product`
+`PromptFactory.glossaryDirectiveVersion` to `"g3"` (a 600-char block that
+drops whole terms, never the role rules, keeping empty-glossary digests unchanged), and exclude `.organization`/`.product`
 canonical names and aliases from `SuggestMeetingSpeakerNames` and
 `NameSpeakersBeforeSummary`. (4) Keep TDT single-token `setCustomVocabulary` and
 `parakeet-ctc-110m` off by default.

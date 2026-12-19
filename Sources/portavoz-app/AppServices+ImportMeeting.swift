@@ -68,7 +68,8 @@ extension AppServices: AudioImportQueueClient {
             transcriptLanguage: MeetingLanguagePreferences.transcript(),
             summaryLanguage: MeetingLanguagePreferences.summary(),
             summaryFallbackLanguage: LanguageCode(localeLanguage) ?? .english,
-            vocabulary: LearnedVocabularyStore.mergedVocabulary())
+            vocabulary: LearnedVocabularyStore.mergedVocabulary(),
+            glossaryEntries: LearnedVocabularyStore.loadGlossaryEntries())
     }
 }
 

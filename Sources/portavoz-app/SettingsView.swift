@@ -431,9 +431,7 @@ extension SettingsView {
     }
 
     private func saveVocabularyEntries(_ entries: [GlossaryEntry]) {
-        let cleaned = GlossaryStore.sanitized(entries)
-        typedGlossaryEntries = GlossaryStore.encode(cleaned)
-        customVocabulary = GlossaryStore.plainTerms(cleaned).joined(separator: ", ")
+        LearnedVocabularyStore.saveGlossaryEntries(entries)
     }
 
     private var vocabularyTerms: [String] {

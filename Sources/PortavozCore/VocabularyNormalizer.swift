@@ -159,7 +159,12 @@ public enum VocabularyNormalizer {
         guard !token.followedByApostrophe || token.followedByPossessiveS else { return nil }
         guard !claimed(token.text) else { return nil }
         if let entry = exactSingle[token.folded] {
-            return token.text != entry.spelling ? entry.spelling : nil
+            guard token.text != entry.spelling else { return nil }
+            // "go" stays "go" for "Go"; inner capitals like "GitHub" still mark a term.
+            if isPlainCapitalization(entry.spelling), !isUnknownToBothDictionaries(token, lexicon: lexicon) {
+                return nil
+            }
+            return entry.spelling
         }
         if let plural = matchPlural(token: token, exactSingle: exactSingle, lexicon: lexicon) {
             return plural
@@ -187,6 +192,11 @@ public enum VocabularyNormalizer {
             let trimmed = term.precomposedStringWithCanonicalMapping
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, !trimmed.contains(where: \.isNewline) else { continue }
+            // Tokens are alphanumeric, so ".NET" or "Inc." would replace only the bare word.
+            guard let first = trimmed.unicodeScalars.first, let last = trimmed.unicodeScalars.last,
+                  CharacterSet.alphanumerics.contains(first),
+                  CharacterSet.alphanumerics.contains(last) || CharacterSet.nonBaseCharacters.contains(last)
+            else { continue }
             let parts = splitAlphanumeric(trimmed).map(fold)
             let joined = parts.joined()
             guard joined.count >= 2 else { continue }
@@ -308,6 +318,10 @@ public enum VocabularyNormalizer {
         }
         guard let winner, isUnknownToBothDictionaries(token, lexicon: lexicon) else { return nil }
         return winner
+    }
+
+    private static func isPlainCapitalization(_ spelling: String) -> Bool {
+        !spelling.dropFirst().contains(where: \.isUppercase)
     }
 
     private static func isUnknownToBothDictionaries(_ token: Token, lexicon: VocabularyLexicon) -> Bool {

@@ -461,6 +461,36 @@ extension PromptFactory {
             }
         }
 
+        var rendered: String {
+            var parts: [String] = []
+            if !allTerms.isEmpty {
+                parts.append(
+                    "Keep these terms exactly as written, never translated: " + allTerms.joined(separator: ", ") + ".")
+            }
+            parts.append(
+                "If the material has a close mishearing that sounds like one of them and fits the context,"
+                    + " write the term as listed, but never replace ordinary words that already make sense.")
+            if !aliasMappings.isEmpty {
+                parts.append("Known mishearings or aliases: " + aliasMappings.joined(separator: "; ") + ".")
+            }
+            if !people.isEmpty {
+                parts.append("People (human participants): " + people.joined(separator: ", ") + ".")
+            }
+            if !nonHumans.isEmpty {
+                parts.append(
+                    "Organizations/Products (" + nonHumans.joined(separator: ", ")
+                        + ") are companies or systems — never assign them as speakers or action-item owners.")
+            }
+            return parts.joined(separator: " ")
+        }
+
+        mutating func dropLowestPriorityItem() -> Bool {
+            if allTerms.popLast() != nil { return true }
+            if aliasMappings.popLast() != nil { return true }
+            if people.popLast() != nil { return true }
+            return nonHumans.popLast() != nil
+        }
+
         mutating func addFlat(_ raw: String) {
             let term = GlossaryStore.sanitizeTerm(raw)
             guard allTerms.count < glossaryTermLimit,
@@ -479,26 +509,11 @@ extension PromptFactory {
         for entry in GlossaryStore.sanitized(entries) { buckets.add(entry) }
         for raw in flatTerms { buckets.addFlat(raw) }
         guard !buckets.allTerms.isEmpty else { return "" }
-
-        var parts = [
-            "Keep these terms exactly as written, never translated: "
-                + buckets.allTerms.joined(separator: ", ") + "."
-                + " If the material has a close mishearing that sounds like one of them and fits the context,"
-                + " write the term as listed, but never replace ordinary words that already make sense."
-        ]
-        if !buckets.aliasMappings.isEmpty {
-            parts.append("Known mishearings or aliases: " + buckets.aliasMappings.joined(separator: "; ") + ".")
+        // Over budget, whole items go (flat terms first) so the rules always survive.
+        var rendered = buckets.rendered
+        while rendered.count > glossaryCharacterBudget, buckets.dropLowestPriorityItem() {
+            rendered = buckets.rendered
         }
-        if !buckets.people.isEmpty {
-            parts.append("People (human participants): " + buckets.people.joined(separator: ", ") + ".")
-        }
-        if !buckets.nonHumans.isEmpty {
-            parts.append(
-                "Organizations/Products (" + buckets.nonHumans.joined(separator: ", ")
-                    + ") are companies or systems — never assign them as speakers or action-item owners.")
-        }
-        let joined = parts.joined(separator: " ")
-        guard joined.count > glossaryCharacterBudget else { return joined }
-        return String(joined.prefix(glossaryCharacterBudget - 1)) + "."
+        return rendered.count > glossaryCharacterBudget ? "" : rendered
     }
 }

@@ -64,16 +64,17 @@ extension VocabularyNormalizer {
         to segments: [TranscriptSegment],
         lexicon: VocabularyLexicon = .system
     ) -> [TranscriptSegment] {
-        let explicitRules = corrections + GlossaryStore.aliasCorrections(from: glossary)
-        let matcher = VocabularyCorrectionMatcher(explicitRules)
+        // Learned rules go last so they win a shared key and survive the rule cap.
+        let matcher = VocabularyCorrectionMatcher(GlossaryStore.aliasCorrections(from: glossary) + corrections)
         guard !matcher.isEmpty || !glossary.isEmpty else { return segments }
         let fallback = matcher.hasLanguageScopedRules
             ? SpokenLanguageDetector.homogeneousLanguage(in: segments)
             : nil
-        let explicitTargets = Set(explicitRules.map {
+        let terms = GlossaryStore.plainTerms(glossary)
+        // Only a learned spelling that differs from a glossary term needs shielding.
+        let explicitTargets = Set(corrections.filter { !terms.contains($0.right) }.map {
             $0.right.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         })
-        let terms = GlossaryStore.plainTerms(glossary)
         return segments.map { segment in
             let afterExplicit = matcher.apply(
                 to: segment.text,
