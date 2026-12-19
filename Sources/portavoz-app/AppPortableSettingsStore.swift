@@ -26,6 +26,9 @@ struct AppPortableSettingsStore {
                 values[key] = .text(defaults.string(forKey: key.defaultsKey) ?? TitleTemplate.defaultTemplate)
             case .vocabulary:
                 values[key] = .text(defaults.string(forKey: key.defaultsKey) ?? "")
+            case .glossary:
+                let entries = LearnedVocabularyStore.loadGlossaryEntries(defaults: defaults)
+                values[key] = .text(GlossaryStore.encode(entries))
             }
         }
         try PortableSettingsValidation.validate(values)
@@ -66,7 +69,8 @@ extension PortableSettingsKey {
         case .summaryLanguage: MeetingLanguagePreferences.summaryKey
         case .menuBarVisible: "menuBarEnabled"
         case .titleTemplate: "titleTemplate"
-        case .vocabulary: "customVocabulary"
+        case .vocabulary: LearnedVocabularyStore.flatVocabularyKey
+        case .glossary: LearnedVocabularyStore.glossaryEntriesKey
         }
     }
 }

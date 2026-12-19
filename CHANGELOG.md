@@ -134,6 +134,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 19, 2026
+
+- **📚 Smarter vocabulary & typed glossary** — tag each Vocabulary entry as a Term, Person, Organization or Product: terms fix casing, split words (`fast api` → `FastAPI`), spoken dots (`node dot js` → `Node.js`) and close mishearings on the first meeting, people match only their exact name, and companies and tools are never named as speakers. Entries already on your list match exactly until you pick a type.
+
 ## December 18, 2026
 
 - **🎯 Cohere Transcribe 2.0 (opt-in) & FluidAudio 0.18.7** — choose Cohere Transcribe 2.0 FP16 (Apache-2.0, automatic language detection, 16 GB+ RAM) under Settings › Audio & transcription for higher-accuracy post-meeting Refine and audio imports while keeping Whisper Turbo as the default, backed by FluidAudio 0.18.7 speech and diarization fixes.

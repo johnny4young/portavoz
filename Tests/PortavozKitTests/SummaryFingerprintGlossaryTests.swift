@@ -51,8 +51,22 @@ final class SummaryFingerprintGlossaryTests: XCTestCase {
         XCTAssertNotEqual(
             currentGlossaryDigest,
             legacyGlossaryDigest,
-            "non-empty glossaries must invalidate pre-g2 cached summaries")
+            "non-empty glossaries must invalidate pre-g3 cached summaries")
         XCTAssertNotEqual(currentGlossaryDigest, legacyEmptyDigest)
+
+        let typedRequest = SummaryRequest(
+            meetingID: meetingID, segments: segments, speakers: [speaker],
+            recipe: .general, targetLanguage: "es",
+            glossary: ["Parakeet", "Portavoz"],
+            glossaryEntries: [
+                GlossaryEntry(canonical: "Parakeet", kind: .product),
+                GlossaryEntry(canonical: "Portavoz", kind: .product, aliases: ["porta voz"])
+            ])
+        let typedDigest = SummaryFingerprint.compute(request: typedRequest, providerID: "fm")
+        XCTAssertNotEqual(
+            typedDigest,
+            currentGlossaryDigest,
+            "typing glossary entries or adding aliases/notes must invalidate flat g3 cache entries")
     }
 
     /// A summary cached under an earlier prompt must not be reused or pivoted.

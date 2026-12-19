@@ -202,7 +202,7 @@ hidden stage. A main-file or WAL size/modification change across the private
 copy also fails closed rather than publishing a mixed point in time. The source is never opened through `MeetingStore`, so no
 migration/configuration write can occur, and it is never renamed or deleted.
 
-### Schema (`v1`–`v72` migrations registered in `Sources/StorageKit/Schema.swift`)
+### Schema (`v1`–`v73` migrations registered in `Sources/StorageKit/Schema.swift`)
 
 Singular camelCase tables, 1:1 with Codable records:
 
@@ -220,6 +220,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `contextItem` (v3) | id, meetingID (FK CASCADE), kind (note/link/codeSnippet/file), content, timestamp (seconds from start), tombstone — user notes (D28) |
 | `mcpLiveWindowPolicy` / `liveRecordingCaption` (v70) | singleton local-only opt-in policy (`id = 1`, `allowLiveRecordingRead` defaulting OFF) and bounded ephemeral live caption mirror (FK CASCADE on `meeting`, cleared on opt-out and recording stop) |
 | `searchQueryHistoryPolicy` / `searchQueryHistory` (v72) | singleton device-local policy (`id = 1`, `isEnabled DEFAULT 1`, monotonic `generation`) and scope-partitioned recent query table (`scope`, `query`, `normalizedQuery`, `lastSearchedAt`, monotonic `sequence`) with `UNIQUE(scope, normalizedQuery)` and `searchQueryHistory_on_scope_recency` index; excluded from sync, exports, Spotlight, and diagnostics |
+| `segment.rawText` (v73) | nullable pre-normalization text column preserving verbatim transcription output whenever deterministic or phonetic vocabulary normalization rewrites `segment.text`; device-local, never synced or bundled |
 | `contextItemSearch` (v45) | FTS5 external-content projection over `contextItem.content`, synchronized by insert/update/delete triggers; product note search joins the live source and owner, structurally admits only raw `kind = note` rows, and never indexes `enhancedNote` (D389) |
 | `companionCard` (v5) | id, meetingID (FK CASCADE), question, answer, kind, source, directed, askedAt, generationRunID? (v6), createdAt/updatedAt/deletedAt — reviewable Apuntador snapshot (D26) |
 | `audioAsset` (v6) | id, meetingID, channel, role, unique relativePath, optional finalized media metadata/checksum/levels, healthStatus, sourceAssetID lineage, createdAt/updatedAt/supersededAt/deletedAt |

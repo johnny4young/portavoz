@@ -10,6 +10,8 @@ public enum PortableSettingsKey: String, CaseIterable, Codable, Sendable {
     case menuBarVisible
     case titleTemplate
     case vocabulary
+    /// Typed glossary JSON (kinds, aliases, notes); files without it import `vocabulary` alone.
+    case glossary
 
     /// Keys a 1.x export wrote for dictation, which has left the app; import skips them.
     public static let retiredRawValues: Set<String> = ["dictationLanguage", "removeFillers", "replacements"]
@@ -75,6 +77,10 @@ public enum PortableSettingsValidation {
         case .summaryLanguage:
             try validateLanguage(text, following: "spoken")
         case .titleTemplate, .vocabulary: break
+        case .glossary:
+            guard text.isEmpty || GlossaryStore.isValidEncoding(text) else {
+                throw PortableSettingsFailure.invalidValue
+            }
         case .menuBarVisible: throw PortableSettingsFailure.invalidValue
         }
     }

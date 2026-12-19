@@ -1540,6 +1540,16 @@
         }
       }
     },
+    "Aliases": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alias"
+          }
+        }
+      }
+    },
     "All": {
       "localizations": {
         "es": {
@@ -3045,6 +3055,16 @@
         }
       }
     },
+    "Can't use as an alias: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sirve como alias: %@"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "es": {
@@ -4538,6 +4558,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Contexto"
+          }
+        }
+      }
+    },
+    "Context note": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota de contexto"
           }
         }
       }
@@ -6940,6 +6970,16 @@
         }
       }
     },
+    "Edit \"%@\"": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar «%@»"
+          }
+        }
+      }
+    },
     "Edit %@": {
       "localizations": {
         "es": {
@@ -7240,6 +7280,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enter para una respuesta completa con fuentes."
+          }
+        }
+      }
+    },
+    "Entity type": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipo de entidad"
           }
         }
       }
@@ -11994,6 +12044,16 @@
         }
       }
     },
+    "Notes go into summary prompts, including a BYOK provider.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notas van en los prompts del resumen, también a un proveedor BYOK."
+          }
+        }
+      }
+    },
     "Notes · %d": {
       "localizations": {
         "es": {
@@ -12824,6 +12884,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "O sáltalo: se descargan en tu primera grabación."
+          }
+        }
+      }
+    },
+    "Organization": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organización"
           }
         }
       }
@@ -14245,6 +14315,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Procesando en este Mac"
+          }
+        }
+      }
+    },
+    "Product": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Producto"
           }
         }
       }
@@ -18590,6 +18670,16 @@
         }
       }
     },
+    "Term": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Término"
+          }
+        }
+      }
+    },
     "Text": {
       "localizations": {
         "es": {
@@ -21263,6 +21353,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "El vocabulario se combina. Los demás valores reemplazan tus preferencias actuales."
+          }
+        }
+      }
+    },
+    "Vocabulary types and aliases": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipos y alias del vocabulario"
           }
         }
       }

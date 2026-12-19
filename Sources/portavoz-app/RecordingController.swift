@@ -801,7 +801,8 @@ extension RecordingController {
             companionTerminalRuns: companionTerminalRuns,
             capture: pending.capture,
             voiceprint: pending.voiceprint,
-            vocabularyCorrections: LearnedVocabularyStore.load()))
+            vocabularyCorrections: LearnedVocabularyStore.load(),
+            glossaryEntries: LearnedVocabularyStore.loadGlossaryEntries()))
         applyStopRecordingResult(result, services: services)
     }
 

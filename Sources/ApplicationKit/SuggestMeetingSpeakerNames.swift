@@ -80,11 +80,20 @@ public struct SuggestMeetingSpeakerNamesRequest: Sendable {
     public let ownerName: String?
     /// False runs only the no-model calendar 1:1 rule.
     public let allowsModel: Bool
+    /// Normalized names/aliases of `.organization` and `.product` glossary entries
+    /// that must never be proposed as human speaker names.
+    public let excludedEntityNames: Set<String>
 
-    public init(meetingID: MeetingID, ownerName: String? = nil, allowsModel: Bool = true) {
+    public init(
+        meetingID: MeetingID,
+        ownerName: String? = nil,
+        allowsModel: Bool = true,
+        excludedEntityNames: Set<String> = []
+    ) {
         self.meetingID = meetingID
         self.ownerName = ownerName
         self.allowsModel = allowsModel
+        self.excludedEntityNames = excludedEntityNames
     }
 }
 
@@ -138,7 +147,8 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             unnamedLabels: unnamedLabels,
             attendeeCandidates: matched.events[0],
             ownerName: request.ownerName,
-            takenNames: takenNames) {
+            takenNames: takenNames,
+            excludedEntityNames: request.excludedEntityNames) {
             return [oneOnOne]
         }
         guard request.allowsModel else { return [] }
@@ -152,7 +162,8 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             unnamedLabels: unnamedLabels,
             attendeeCandidates: attendeeCandidates,
             ownerName: request.ownerName,
-            takenNames: takenNames)
+            takenNames: takenNames,
+            excludedEntityNames: request.excludedEntityNames)
     }
 
     /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is
@@ -163,7 +174,8 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         unnamedLabels: Set<String>,
         attendeeCandidates: [String],
         ownerName: String? = nil,
-        takenNames: [String] = []
+        takenNames: [String] = [],
+        excludedEntityNames: Set<String> = []
     ) -> MeetingNameSuggestion? {
         guard unnamedLabels.count == 1, let onlyLabel = unnamedLabels.first else {
             return nil
@@ -177,6 +189,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             guard let name = PersonAliasNormalizer.displayName(raw) else { continue }
             let key = nameKey(name)
             guard !taken.contains(key),
+                  !isExcludedEntity(name, excluded: excludedEntityNames),
                   !isOwnerAddressed(name, owner: ownerName),
                   seenKeys.insert(key).inserted
             else { continue }
@@ -196,7 +209,8 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         unnamedLabels: Set<String>,
         attendeeCandidates: [String],
         ownerName: String? = nil,
-        takenNames: [String] = []
+        takenNames: [String] = [],
+        excludedEntityNames: Set<String> = []
     ) -> [MeetingNameSuggestion] {
         let transcriptLines = transcriptLines.compactMap(PersonAliasNormalizer.displayName)
         let candidates = attendeeCandidates.compactMap(PersonAliasNormalizer.displayName)
@@ -228,6 +242,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
                   !admittedLabels.contains(label),
                   !ambiguous.contains(nameKey(name)),
                   !taken.contains(nameKey(name)),
+                  !isExcludedEntity(name, excluded: excludedEntityNames),
                   !isOwnerAddressed(name, owner: ownerName)
             else {
                 continue
@@ -254,6 +269,13 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
                 evidence: evidence))
         }
         return suggestions
+    }
+
+    private static func isExcludedEntity(_ name: String, excluded: Set<String>) -> Bool {
+        guard !excluded.isEmpty, let normalized = PersonAliasNormalizer.normalize(name) else {
+            return false
+        }
+        return excluded.contains(normalized)
     }
 
     /// Case- and diacritic-folded identity for a display name.

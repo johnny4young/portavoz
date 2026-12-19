@@ -68,7 +68,8 @@ extension AppServices: AudioImportQueueClient {
             transcriptLanguage: MeetingLanguagePreferences.transcript(),
             summaryLanguage: MeetingLanguagePreferences.summary(),
             summaryFallbackLanguage: LanguageCode(localeLanguage) ?? .english,
-            vocabulary: LearnedVocabularyStore.mergedVocabulary())
+            vocabulary: LearnedVocabularyStore.mergedVocabulary(),
+            glossaryEntries: LearnedVocabularyStore.loadGlossaryEntries())
     }
 }
 
@@ -151,7 +152,8 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
                     channel: .system)
             }
         }
-        return await result.applyingLearnedCorrections(corrections)
+        let glossary = LearnedVocabularyStore.loadGlossaryEntries()
+        return await result.applyingLearnedCorrections(corrections, glossary: glossary)
     }
 
     func diarize(audio: ImportedMeetingAudio) async throws -> [SpeakerTurn] {

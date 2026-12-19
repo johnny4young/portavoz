@@ -183,6 +183,7 @@ extension ProcessPostCaptureJobs {
             recipe: recipe,
             targetLanguage: style?.outputLanguage ?? preferences.outputLanguage,
             glossary: preferences.vocabulary,
+            glossaryEntries: preferences.glossaryEntries,
             contextItems: try await store.postCaptureContextItems(meeting.id),
             detail: style?.detail ?? preferences.detail,
             meetingDate: meeting.startedAt)

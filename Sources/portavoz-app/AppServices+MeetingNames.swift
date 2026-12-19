@@ -31,7 +31,8 @@ extension AppServices {
             proposer: proposer)
             .execute(.init(
                 meetingID: meetingID,
-                ownerName: RecordingController.companionOwnerName()))
+                ownerName: RecordingController.companionOwnerName(),
+                excludedEntityNames: LearnedVocabularyStore.excludedSpeakerNames()))
         let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
         return suggestions.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: declined) }
     }
@@ -49,7 +50,8 @@ extension AppServices {
             .execute(.init(
                 meetingID: meetingID,
                 ownerName: RecordingController.companionOwnerName(),
-                allowsModel: false))
+                allowsModel: false,
+                excludedEntityNames: LearnedVocabularyStore.excludedSpeakerNames()))
         let declined = (try? await store.declinedSpeakerNames(for: meetingID)) ?? []
         return suggestions.filter { !SpeakerNameProposalPolicy.isDeclined($0.name, in: declined) }
     }
@@ -70,6 +72,7 @@ extension AppServices {
                 SpeakerNamingWorkload.postCapture.isDeferred(stage, captureState: captureState.current)
             },
             autoNameByVoiceEnabled: { VoiceAutoNamingPreference.isEnabled() },
+            excludedEntityNames: { LearnedVocabularyStore.excludedSpeakerNames() },
             onReport: SpeakerNamingLog.record)
     }
 

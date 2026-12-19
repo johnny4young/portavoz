@@ -61,6 +61,7 @@ final class SettingsTransferUITests: PortavozUITestCase {
         let after = try settings(at: output)
         XCTAssertEqual(after["interfaceLanguage"] as? String, target)
         XCTAssertEqual(after["vocabulary"] as? String, "Existing, Cóndor, Don’t, C++")
+        XCTAssertNil(after["glossary"], "bare terms travel only in vocabulary")
         for key in before.keys where !["interfaceLanguage", "vocabulary"].contains(key) {
             XCTAssertEqual(after[key] as? NSObject, before[key] as? NSObject, key)
         }
@@ -121,7 +122,9 @@ final class SettingsTransferUITests: PortavozUITestCase {
     @MainActor
     private func application(input: URL, output: URL) throws -> XCUIApplication {
         let app = try XCUIApplication.portavoz(openSettings: true)
-        app.launchArguments += ["-seed-settings-transfer", "-customVocabulary", "Existing"]
+        app.launchArguments += [
+            "-seed-settings-transfer", "-customVocabulary", "Existing", "-typedGlossaryEntries", "",
+        ]
         app.launchEnvironment["PORTAVOZ_UI_TEST_SETTINGS_IMPORT"] = input.path
         app.launchEnvironment["PORTAVOZ_UI_TEST_SETTINGS_EXPORT"] = output.path
         return app

@@ -21,6 +21,7 @@ struct SettingsView: View {
     @AppStorage(AppLanguage.storageKey) private var appLanguageRaw = AppLanguage.system.rawValue
 
     @AppStorage("customVocabulary") private var customVocabulary = ""
+    @AppStorage(LearnedVocabularyStore.glossaryEntriesKey) private var typedGlossaryEntries = ""
     @State private var newTerm = ""
     /// Domain terms mined from past transcripts (VocabularyMiner). A chip
     /// PRE-FILLS the add field for review — the miner surfaces what the
@@ -426,34 +427,31 @@ extension SettingsView {
 
     /// Stored as the same comma-separated string the pipeline parses; the
     /// UI just gives it list ergonomics (Enter to add, − to remove).
+    private var vocabularyEntries: [GlossaryEntry] {
+        GlossaryStore.decode(entriesJSON: typedGlossaryEntries, fallbackFlat: customVocabulary)
+    }
+
+    private func saveVocabularyEntries(_ entries: [GlossaryEntry]) {
+        LearnedVocabularyStore.saveGlossaryEntries(entries)
+    }
+
     private var vocabularyTerms: [String] {
-        var seen = Set<String>()
-        return VocabularyPrompt.parse(customVocabulary).filter {
-            seen.insert($0.lowercased()).inserted
-        }
+        GlossaryStore.plainTerms(vocabularyEntries)
     }
 
     private var vocabularySection: some View {
         Section("Vocabulary") {
-            ForEach(vocabularyTerms, id: \.self) { term in
-                HStack {
-                    Text(term)
-                    Spacer()
-                    Button {
-                        customVocabulary = vocabularyTerms.filter { $0 != term }
-                            .joined(separator: ", ")
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
-                            .foregroundStyle(PVDesign.ink2)
-                            .frame(minWidth: 24, minHeight: 24)
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(Circle())
-                    .contentShape(.focusEffect, Circle())
-                    .help("Remove \"\(term)\"")
-                    .accessibilityLabel(L10n.format("Remove \"%@\"", term))
-                    .accessibilityIdentifier("settings-vocabulary-remove-\(term)")
-                }
+            ForEach(vocabularyEntries) { entry in
+                SettingsVocabularyRow(
+                    entry: entry,
+                    onUpdate: { updated in
+                        saveVocabularyEntries(vocabularyEntries.map {
+                            $0.id == entry.id ? updated : $0
+                        })
+                    },
+                    onRemove: {
+                        saveVocabularyEntries(vocabularyEntries.filter { $0.id != entry.id })
+                    })
             }
             HStack {
                 TextField("Add term (QVTL, Ilarion…)", text: $newTerm)
@@ -540,11 +538,7 @@ extension SettingsView {
     private func addTerm() {
         let term = newTerm.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return }
-        var terms = vocabularyTerms
-        if !terms.contains(where: { $0.caseInsensitiveCompare(term) == .orderedSame }) {
-            terms.append(term)
-        }
-        customVocabulary = terms.joined(separator: ", ")
+        saveVocabularyEntries(GlossaryStore.adding(term, to: vocabularyEntries))
         newTerm = ""
 
         if let pending = pendingSuggestion {

@@ -60,4 +60,60 @@ final class LearnedVocabularyUITests: PortavozUITestCase {
                 .waitForDisappearance(timeout: 5),
             "removing a learned correction must take effect immediately")
     }
+
+    @MainActor
+    func testSettingsTypedGlossaryKindAndAliases() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchEnvironment["PORTAVOZ_UI_TEST_DEFAULTS"] =
+            #"{"learnedVocabularyCorrections":"","customVocabulary":"Daniela","typedGlossaryEntries":""}"#
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+
+        XCTAssertTrue(app.openSettingsWindow())
+        XCTAssertTrue(
+            app.openSettingsCategory("settings-category-audio", revealing: "settings-vocabulary-field"))
+        // A term from the old flat list has no kind until the user picks one.
+        let legacyPicker = app.popUpButtons["settings-vocabulary-kind-Daniela"]
+        XCTAssertTrue(legacyPicker.waitForExistenceFast(timeout: 5))
+        XCTAssertNotEqual(legacyPicker.value as? String, "Term")
+        legacyPicker.click()
+        let termOption = app.menuItems["Term"]
+        XCTAssertTrue(termOption.waitForExistenceFast(timeout: 5))
+        termOption.click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { legacyPicker.value as? String == "Term" })
+
+        let field = app.textFields["settings-vocabulary-field"]
+        XCTAssertTrue(field.waitForExistenceFast(timeout: 5))
+        field.click()
+        typeText("Cognosos, FastAPI", in: app)
+        app.buttons["settings-vocabulary-add"].click()
+        XCTAssertTrue(app.buttons["settings-vocabulary-remove-FastAPI"].waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(app.buttons["settings-vocabulary-remove-Cognosos, FastAPI"].exists)
+
+        let kindPicker = app.popUpButtons["settings-vocabulary-kind-Cognosos"]
+        XCTAssertTrue(kindPicker.waitForExistenceFast(timeout: 5))
+        kindPicker.click()
+        let organizationOption = app.menuItems["Organization"]
+        XCTAssertTrue(organizationOption.waitForExistenceFast(timeout: 5))
+        organizationOption.click()
+
+        let editButton = app.buttons["settings-vocabulary-edit-Cognosos"]
+        XCTAssertTrue(editButton.waitForExistenceFast(timeout: 5))
+        editButton.click()
+        let aliasesField = app.textFields["settings-vocabulary-aliases-field"]
+        XCTAssertTrue(aliasesField.waitForExistenceFast(timeout: 5))
+        aliasesField.click()
+        typeText("Cognosos", in: app)
+        app.buttons["settings-vocabulary-edit-save"].click()
+        XCTAssertTrue(app.descendants(matching: .any)["settings-vocabulary-alias-error"].waitForExistenceFast(timeout: 5))
+        aliasesField.click()
+        typeKey("a", modifierFlags: .command, in: app)
+        typeText("Cognos", in: app)
+        app.buttons["settings-vocabulary-edit-save"].click()
+        XCTAssertTrue(app.buttons["settings-vocabulary-remove-Cognosos"].waitForExistenceFast(timeout: 5))
+        XCTAssertEqual(kindPicker.value as? String, "Organization")
+        XCTAssertTrue(app.staticTexts["Cognos"].waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-typed-glossary")
+    }
 }

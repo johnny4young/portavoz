@@ -103,6 +103,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     private let now: @Sendable () -> Date
     private let isDeferred: @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool
     private let autoNameByVoiceEnabled: @Sendable () -> Bool
+    private let excludedEntityNames: @Sendable () async -> Set<String>
     private let onReport: @Sendable (AutomaticSpeakerNamingReport) -> Void
 
     public init(
@@ -116,13 +117,16 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         now: @escaping @Sendable () -> Date = { Date() },
         isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false },
         autoNameByVoiceEnabled: @escaping @Sendable () -> Bool = { true },
+        excludedEntityNames: @escaping @Sendable () async -> Set<String> = { [] },
         onReport: @escaping @Sendable (AutomaticSpeakerNamingReport) -> Void = { _ in }
     ) {
         self.init(
             library: library, voices: voices, candidates: candidates, proposer: proposer,
             proposals: proposals, ownerName: ownerName, budget: budget,
             clock: .continuous, now: now, isDeferred: isDeferred,
-            autoNameByVoiceEnabled: autoNameByVoiceEnabled, onReport: onReport)
+            autoNameByVoiceEnabled: autoNameByVoiceEnabled,
+            excludedEntityNames: excludedEntityNames,
+            onReport: onReport)
     }
 
     init(
@@ -137,6 +141,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         now: @escaping @Sendable () -> Date,
         isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false },
         autoNameByVoiceEnabled: @escaping @Sendable () -> Bool = { true },
+        excludedEntityNames: @escaping @Sendable () async -> Set<String> = { [] },
         onReport: @escaping @Sendable (AutomaticSpeakerNamingReport) -> Void
     ) {
         self.library = library
@@ -150,6 +155,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         self.now = now
         self.isDeferred = isDeferred
         self.autoNameByVoiceEnabled = autoNameByVoiceEnabled
+        self.excludedEntityNames = excludedEntityNames
         self.onReport = onReport
     }
 
@@ -187,7 +193,8 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         }
         let pass = Pass(
             owner: await ownerName(),
-            declined: (try? await proposals.declinedSpeakerNames(for: meetingID)) ?? [])
+            declined: (try? await proposals.declinedSpeakerNames(for: meetingID)) ?? [],
+            excludedEntities: await excludedEntityNames())
 
         await applyVoiceMatches(initial, pass: pass, report: &report)
         guard !Task.isCancelled, let afterVoice = await currentDetail(meetingID, report: &report) else {
@@ -195,7 +202,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         }
         await applyCalendarOneOnOne(afterVoice, pass: pass, report: &report)
         guard !Task.isCancelled else { return report }
-        await suggestTheRest(meetingID, owner: pass.owner, report: &report)
+        await suggestTheRest(meetingID, pass: pass, report: &report)
         guard !Task.isCancelled else { return report }
         await finish(meetingID, owed: owed, report: &report)
         return report
@@ -208,6 +215,7 @@ private extension NameSpeakersBeforeSummary {
         let owner: String?
         /// Read once for an early skip; the write checks again in its transaction.
         let declined: [String]
+        let excludedEntities: Set<String>
     }
 
     func applyVoiceMatches(
@@ -255,7 +263,8 @@ private extension NameSpeakersBeforeSummary {
                 unnamedLabels: [speaker.label],
                 attendeeCandidates: matched.events[0],
                 ownerName: pass.owner,
-                takenNames: detail.speakers.compactMap(\.displayName))
+                takenNames: detail.speakers.compactMap(\.displayName),
+                excludedEntityNames: pass.excludedEntities)
         else { return }
         if await voiceContradicts(suggestion.name, for: speaker, report: &report) {
             report.skips.append(.refused(.calendar))
@@ -289,7 +298,7 @@ private extension NameSpeakersBeforeSummary {
 
     func suggestTheRest(
         _ meetingID: MeetingID,
-        owner: String?,
+        pass: Pass,
         report: inout AutomaticSpeakerNamingReport
     ) async {
         guard let detail = await currentDetail(meetingID, report: &report) else { return }
@@ -303,7 +312,10 @@ private extension NameSpeakersBeforeSummary {
         let suggestions: [MeetingNameSuggestion]
         do {
             suggestions = try await bounded(budget.model) {
-                try await suggester.execute(.init(meetingID: meetingID, ownerName: owner))
+                try await suggester.execute(.init(
+                    meetingID: meetingID,
+                    ownerName: pass.owner,
+                    excludedEntityNames: pass.excludedEntities))
             }
         } catch {
             report.skips.append(await skip(error, stage: .model))
@@ -336,6 +348,7 @@ private extension NameSpeakersBeforeSummary {
         let stage: AutomaticSpeakerNamingReport.Stage = source == .voice ? .voice : .calendar
         guard let shown = PersonAliasNormalizer.displayName(name),
               pass.owner.flatMap(PersonAliasNormalizer.normalize) != PersonAliasNormalizer.normalize(shown),
+              !pass.excludedEntities.contains(PersonAliasNormalizer.normalize(shown) ?? ""),
               !SpeakerNameProposalPolicy.isDeclined(shown, in: pass.declined)
         else {
             report.skips.append(.refused(stage))

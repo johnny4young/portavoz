@@ -122,6 +122,29 @@ final class StopRecordingUseCaseTests: XCTestCase {
             ["Probamos Portavoz con Parakeet.", "The porta voz demo went well."])
     }
 
+    func testGlossaryTermsFixTheLiveTranscriptAndKeepRawText() async {
+        let fixture = StopRecordingFixture()
+        let dependencies = StopRecordingDependencies(shell: fixture.shell)
+        let captions = [
+            fixture.segment(channel: .system, text: "Revisamos github con Cognos.", language: "es", start: 0),
+            fixture.segment(channel: .microphone, text: "Nos vemos el lunes.", language: "es", start: 2)
+        ]
+
+        let result = await fixture.useCase(dependencies).execute(fixture.request(
+            captions: captions,
+            glossaryEntries: [
+                GlossaryEntry(canonical: "GitHub", kind: .product),
+                GlossaryEntry(canonical: "Cognosos", kind: .organization, aliases: ["Cognos"])
+            ]))
+
+        guard case .completed = result else {
+            return XCTFail("published capture should complete")
+        }
+        let segments = await dependencies.state().installs.first?.snapshot.segments
+        XCTAssertEqual(segments?.map(\.text), ["Revisamos GitHub con Cognosos.", "Nos vemos el lunes."])
+        XCTAssertEqual(segments?.map(\.rawText), ["Revisamos github con Cognos.", nil])
+    }
+
     func testEmptyTranscriptAdmitsDurableAudioRecovery() async {
         let fixture = StopRecordingFixture()
         let dependencies = StopRecordingDependencies(shell: fixture.shell)
@@ -782,7 +805,8 @@ struct StopRecordingFixture {
         capture: StopRecordingCapture? = nil,
         companionArtifacts: [CompanionGenerationArtifact] = [],
         companionTerminalRuns: [GenerationRun] = [],
-        vocabularyCorrections: [VocabularyCorrection] = []
+        vocabularyCorrections: [VocabularyCorrection] = [],
+        glossaryEntries: [GlossaryEntry] = []
     ) -> StopRecordingRequest {
         StopRecordingRequest(
             recordingShell: includeShell ? (shell ?? self.shell) : nil,
@@ -804,7 +828,8 @@ struct StopRecordingFixture {
             capture: capture ?? StopRecordingCapture(
                 publishedFiles: [.system: publishedFile()]),
             voiceprint: Voiceprint(embedding: [0.1, 0.2], createdAt: startedAt),
-            vocabularyCorrections: vocabularyCorrections)
+            vocabularyCorrections: vocabularyCorrections,
+            glossaryEntries: glossaryEntries)
     }
 
     func useCase(

@@ -43,6 +43,7 @@ public enum SpeakerEchoFilter {
                     meetingID: segment.meetingID,
                     channel: .system,
                     text: segment.text,
+                    rawText: segment.rawText,
                     language: segment.language,
                     startTime: segment.startTime,
                     endTime: segment.endTime,

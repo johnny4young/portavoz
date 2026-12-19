@@ -1,5 +1,6 @@
 import ApplicationKit
 import Foundation
+import PortavozCore
 import XCTest
 
 @testable import portavoz_app
@@ -21,7 +22,8 @@ final class PortableSettingsTests: XCTestCase {
         let data = try PortableSettingsTransfer.export(store.snapshot())
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let values = try XCTUnwrap(object["settings"] as? [String: Any])
-        XCTAssertEqual(Set(values.keys), Set(PortableSettingsKey.allCases.map(\.rawValue)))
+        // Bare terms already travel in `vocabulary`, so older builds can still read the file.
+        XCTAssertEqual(Set(values.keys), Set(PortableSettingsKey.allCases.map(\.rawValue)).subtracting(["glossary"]))
         XCTAssertEqual(values["vocabulary"] as? String, "Cóndor, Don’t, C++")
         XCTAssertEqual(values["menuBarVisible"] as? Bool, false)
         let text = try XCTUnwrap(String(data: data, encoding: .utf8))
@@ -158,6 +160,29 @@ final class PortableSettingsTests: XCTestCase {
             XCTAssertEqual(try store.apply(review, captureActive: false), 0)
             XCTAssertEqual(try store.snapshot(), before, "no-op import must not rewrite stored bytes")
         }
+    }
+
+    func testTypedGlossaryTravelsAndUpgradesBareTermsOnImport() async throws {
+        let source = preferences()
+        source.setVolatileDomain([
+            "typedGlossaryEntries": GlossaryStore.encode([
+                GlossaryEntry(canonical: "Cognosos", kind: .organization, aliases: ["Cognos"], roleOrNote: "IoT")
+            ]),
+        ], forName: UserDefaults.argumentDomain)
+        let data = try PortableSettingsTransfer.export(
+            AppPortableSettingsStore(defaults: source, temporary: true).snapshot())
+
+        let destination = preferences()
+        destination.setVolatileDomain(["customVocabulary": "Cognosos, Otro"], forName: UserDefaults.argumentDomain)
+        let store = AppPortableSettingsStore(defaults: destination, temporary: true)
+        let review = try PortableSettingsTransfer.review(data, current: store.snapshot())
+        try store.apply(review, captureActive: false)
+
+        let entries = LearnedVocabularyStore.loadGlossaryEntries(defaults: destination)
+        XCTAssertEqual(entries.map(\.canonical), ["Cognosos", "Otro"])
+        XCTAssertEqual(entries.map(\.kind), [.organization, .term])
+        XCTAssertEqual(entries[0].aliases, ["Cognos"])
+        XCTAssertEqual(entries[0].roleOrNote, "IoT")
     }
 
     private func preferences() -> UserDefaults {

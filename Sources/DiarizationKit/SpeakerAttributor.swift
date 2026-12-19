@@ -58,8 +58,10 @@ public enum SpeakerAttributor {
                 attributed.append(copy)
                 continue
             }
+            let rawPieces = segment.rawText.map { rawShares($0, of: pieces.map(\.text)) } ?? []
             var preservesSourceIdentity = true
-            for piece in pieces where !piece.text.isEmpty {
+            for (offset, piece) in pieces.enumerated() where !piece.text.isEmpty {
+                let rawText = rawPieces.indices.contains(offset) ? rawPieces[offset] : nil
                 attributed.append(
                     TranscriptSegment(
                         id: preservesSourceIdentity ? segment.id : UUID(),
@@ -69,6 +71,7 @@ public enum SpeakerAttributor {
                         },
                         channel: segment.channel,
                         text: piece.text,
+                        rawText: rawText == piece.text ? nil : rawText,
                         language: segment.language,
                         startTime: piece.startTime,
                         endTime: piece.endTime,
@@ -87,6 +90,61 @@ public enum SpeakerAttributor {
     }
 
     // MARK: - Multi-turn slicing
+
+    /// Deals raw words to the pieces that show them. Words shared by both texts
+    /// anchor the cut; a rewritten run ("fast api" → "FastAPI") goes with its output.
+    static func rawShares(_ raw: String, of pieceTexts: [String]) -> [String] {
+        let rawWords = raw.split(separator: " ").map(String.init)
+        let words = pieceTexts.flatMap { $0.split(separator: " ").map(String.init) }
+        let anchors = commonWordPairs(words, rawWords)
+        var shares: [String] = []
+        var rawStart = 0
+        var wordEnd = 0
+        for (offset, text) in pieceTexts.enumerated() {
+            wordEnd += text.split(separator: " ").count
+            let rawEnd: Int
+            if offset == pieceTexts.count - 1 {
+                rawEnd = rawWords.count
+            } else {
+                let previous = anchors.last { $0.word < wordEnd }
+                let next = anchors.first { $0.word >= wordEnd }
+                let rewrittenBeforeCut = (previous?.word ?? -1) + 1 < wordEnd
+                rawEnd = rewrittenBeforeCut ? (next?.raw ?? rawWords.count) : (previous?.raw ?? -1) + 1
+            }
+            let end = max(rawStart, min(rawEnd, rawWords.count))
+            shares.append(rawWords[rawStart..<end].joined(separator: " "))
+            rawStart = end
+        }
+        return shares
+    }
+
+    /// Longest common subsequence of two word lists, as index pairs in order.
+    private static func commonWordPairs(_ lhs: [String], _ rhs: [String]) -> [(word: Int, raw: Int)] {
+        guard !lhs.isEmpty, !rhs.isEmpty else { return [] }
+        var lengths = Array(repeating: Array(repeating: 0, count: rhs.count + 1), count: lhs.count + 1)
+        for i in stride(from: lhs.count - 1, through: 0, by: -1) {
+            for j in stride(from: rhs.count - 1, through: 0, by: -1) {
+                lengths[i][j] = lhs[i] == rhs[j]
+                    ? lengths[i + 1][j + 1] + 1
+                    : max(lengths[i + 1][j], lengths[i][j + 1])
+            }
+        }
+        var pairs: [(word: Int, raw: Int)] = []
+        var i = 0
+        var j = 0
+        while i < lhs.count, j < rhs.count {
+            if lhs[i] == rhs[j] {
+                pairs.append((i, j))
+                i += 1
+                j += 1
+            } else if lengths[i + 1][j] >= lengths[i][j + 1] {
+                i += 1
+            } else {
+                j += 1
+            }
+        }
+        return pairs
+    }
 
     struct Piece: Equatable {
         /// nil = no turn covered this stretch.
