@@ -1,3 +1,4 @@
+import AVFoundation
 import FluidAudio
 import Foundation
 import ModelStoreKit
@@ -70,6 +71,49 @@ final class CohereTranscribe2Tests: XCTestCase {
         try Data("{}".utf8).write(to: external)
         try FileManager.default.createSymbolicLink(at: target, withDestinationURL: external)
         XCTAssertThrowsError(try CohereTranscribe2ModelLayout.validate(directory: root))
+    }
+
+    func testFileLoadKeepsEveryChunkAtNativeDeviceRates() throws {
+        for rate in [48_000.0, 44_100.0] {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent("cohere-resample-\(UUID().uuidString).wav")
+            defer { try? FileManager.default.removeItem(at: url) }
+            let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1))
+            let frames = AVAudioFrameCount(rate * 10)
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+            buffer.frameLength = frames
+            let channel = try XCTUnwrap(buffer.floatChannelData?[0])
+            for index in 0..<Int(frames) { channel[index] = sin(Float(index) * 0.05) * 0.5 }
+            try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+
+            let samples = try CohereTranscribe2Engine.loadMono16k(at: url)
+            XCTAssertEqual(Double(samples.count), 160_000, accuracy: 16, "\(rate) Hz")
+        }
+    }
+
+    func testSegmentsKeepTheTextOfAWindowTheAlignerCouldNotTime() throws {
+        // The middle window failed alignment: its words are in the text but untimed.
+        let timings = [
+            TokenTiming(token: "▁Hola", tokenId: -1, startTime: 0.1, endTime: 0.4, confidence: 0.9),
+            TokenTiming(token: "▁mundo.", tokenId: -1, startTime: 0.4, endTime: 0.9, confidence: 0.9),
+            TokenTiming(token: "▁Last", tokenId: -1, startTime: 70.0, endTime: 70.3, confidence: 0.9),
+            TokenTiming(token: "▁words.", tokenId: -1, startTime: 70.3, endTime: 70.8, confidence: 0.9)
+        ]
+        let result = CoherePipeline.TranscriptionResult(
+            text: "Hola mundo. Fast speech here. Last words.",
+            tokenIds: [],
+            encoderSeconds: 0.1,
+            decoderSeconds: 0.1,
+            totalSeconds: 0.2,
+            cappedWindows: 0,
+            tokenTimings: timings,
+            alignmentError: "35 frames are too few for 80 CTC labels")
+        let segments = CohereTranscribe2Engine.segments(
+            from: result, audioDuration: 71, meetingID: MeetingID(), channel: .system, language: nil)
+        XCTAssertEqual(segments.map(\.text).joined(separator: " "), result.text)
+        let untimed = try XCTUnwrap(segments.first { $0.text.contains("Fast") })
+        XCTAssertGreaterThanOrEqual(untimed.startTime, 0.9)
+        XCTAssertLessThanOrEqual(untimed.endTime, 70.0)
     }
 
     func testSegmentsGroupWordTimingsAndFallbackWithoutTimings() {
