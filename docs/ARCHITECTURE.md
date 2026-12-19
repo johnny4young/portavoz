@@ -1631,7 +1631,10 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 72. Version 72 adds `searchQueryHistoryPolicy`
+The current schema version is 73. Version 73 adds a nullable `rawText` column
+on `segment` so deterministic and phonetic vocabulary normalization preserves
+the original transcription string alongside the normalized display `text` for
+reversible inspection and re-normalization. Version 72 adds `searchQueryHistoryPolicy`
 (a device-local singleton row tracking `isEnabled` and `generation`) and
 `searchQueryHistory` (scope-partitioned recent queries with normalized
 uniqueness, monotonic `sequence`, and bounded recency pruning) for Library search
