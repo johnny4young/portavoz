@@ -151,17 +151,12 @@ actor LiveTranscriptionAttacher {
         for channel in channels {
             guard let stream = feeds.stream(for: channel) else { continue }
             let remapper = OSAllocatedUnfairLock(initialState: LiveTimelineRemapper())
-            let observedStream = AsyncStream<AudioChunk> { continuation in
-                let pump = Task {
-                    for await chunk in stream {
-                        remapper.withLock { $0.observe(chunk) }
-                        continuation.yield(chunk)
-                    }
-                    continuation.finish()
-                }
-                continuation.onTermination = { _ in pump.cancel() }
-            }
-            let segments = transcriber.transcribe(observedStream, hints: hints)
+            // Pull-based so a slow engine leaves the backlog in the bounded feed,
+            // where eviction and drop accounting apply.
+            let observed = ObservedLiveFeed(stream, remapper: remapper)
+            let segments = transcriber.transcribe(
+                AsyncStream(unfolding: { await observed.next() }),
+                hints: hints)
             let telemetry = telemetry
             consumers.append(Task { [weak self] in
                 let span = telemetry.begin(ResourceWorkloadDescriptor(
@@ -214,5 +209,22 @@ actor LiveTranscriptionAttacher {
         // belongs to the active session.
         guard active else { return }
         callbacks.liveTranscription(.failed)
+    }
+}
+
+/// Single-consumer pass-through that records file-time anchors as the engine pulls.
+private final class ObservedLiveFeed: @unchecked Sendable {
+    private var iterator: AsyncStream<AudioChunk>.Iterator
+    private let remapper: OSAllocatedUnfairLock<LiveTimelineRemapper>
+
+    init(_ stream: AsyncStream<AudioChunk>, remapper: OSAllocatedUnfairLock<LiveTimelineRemapper>) {
+        iterator = stream.makeAsyncIterator()
+        self.remapper = remapper
+    }
+
+    func next() async -> AudioChunk? {
+        guard let chunk = await iterator.next() else { return nil }
+        remapper.withLock { $0.observe(chunk) }
+        return chunk
     }
 }

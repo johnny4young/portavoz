@@ -95,6 +95,15 @@ public struct CaptureChannelReport: Codable, Equatable, Sendable {
     /// the stored or synced meeting unreadable.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        // A map reshaped by a newer peer is dropped and marked truncated.
+        var discontinuities: [CaptureDiscontinuity]?
+        var mapUndecodable = false
+        do {
+            discontinuities = try container.decodeIfPresent(
+                [CaptureDiscontinuity].self, forKey: .discontinuities)
+        } catch {
+            mapUndecodable = true
+        }
         let decoded = CaptureChannelReport(
             channel: try container.decode(AudioChannel.self, forKey: .channel),
             acceptedFrames: try container.decodeIfPresent(Int64.self, forKey: .acceptedFrames),
@@ -106,9 +115,8 @@ public struct CaptureChannelReport: Codable, Equatable, Sendable {
             addedProcessIDs: try container.decodeIfPresent([Int32].self, forKey: .addedProcessIDs),
             sampleRate: try container.decodeIfPresent(Double.self, forKey: .sampleRate),
             alignmentPaddingFrames: try container.decodeIfPresent(Int64.self, forKey: .alignmentPaddingFrames),
-            discontinuities: try container.decodeIfPresent(
-                [CaptureDiscontinuity].self, forKey: .discontinuities),
-            discontinuitiesTruncated: try container.decodeIfPresent(
+            discontinuities: discontinuities,
+            discontinuitiesTruncated: mapUndecodable ? true : try container.decodeIfPresent(
                 Bool.self, forKey: .discontinuitiesTruncated))
         self = decoded.hasValidDiagnostics ? decoded : decoded.sanitizingInvalidDiagnostics()
     }

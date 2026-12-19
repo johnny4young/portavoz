@@ -126,7 +126,7 @@ public actor RecordingSession {
             [.posixPermissions: 0o700], ofItemAtPath: outputDirectory.path)
 
         do {
-            let sessionClock = HostClock()
+            let sessionClock = HostClock(anchorHostTime: mach_absolute_time())
             for source in newSources {
                 let channel = source.channel
                 let stagingURL = outputDirectory.appendingPathComponent(

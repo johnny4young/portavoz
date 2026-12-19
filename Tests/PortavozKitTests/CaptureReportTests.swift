@@ -115,6 +115,18 @@ final class CaptureReportTests: XCTestCase {
         XCTAssertTrue(decoded.channels[0].hasValidDiagnostics)
     }
 
+    func testReshapedDiscontinuityMapIsDroppedInsteadOfFailingTheReport() throws {
+        let json = Data("""
+        {"channels":[{"channel":"system","acceptedFrames":100000,"paddingFrames":9600,"rejectedFrames":0,\
+        "writtenFrames":100000,"publicationFailed":false,"sampleRate":48000,\
+        "discontinuities":[{"startFrame":48000}]}]}
+        """.utf8)
+        let decoded = try JSONDecoder().decode(CaptureReport.self, from: json)
+        XCTAssertEqual(decoded.channels[0].acceptedFrames, 100_000)
+        XCTAssertNil(decoded.channels[0].discontinuities)
+        XCTAssertEqual(decoded.channels[0].discontinuitiesTruncated, true)
+    }
+
     func testTolerantDecodeAcceptsUnknownReasonAndSanitizesBrokenDiagnostics() throws {
         let futureReasonJSON = Data("""
         {"channels":[{"channel":"system","acceptedFrames":100000,"paddingFrames":9600,"rejectedFrames":0,\
@@ -174,7 +186,7 @@ final class CaptureReportTests: XCTestCase {
             discontinuities: [CaptureDiscontinuity(startFrame: 48_000, frameCount: 48_000, reason: .recovery)])])
         XCTAssertTrue(oneSecond.requiresAttention)
 
-        // 248 s initial offset (field case 4F381018) -> aligned, no banner.
+        // 248 s initial offset -> aligned, no banner.
         let lateStartFrames: Int64 = 248 * 48_000
         let lateStart = try CaptureReport(channels: [CaptureChannelReport(
             channel: .system, acceptedFrames: lateStartFrames + 48_000, paddingFrames: 0,
