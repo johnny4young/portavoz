@@ -89,29 +89,6 @@ public enum VocabularyNormalizer {
         return output
     }
 
-    /// Runs explicit learned/alias rules first, then deterministic 0-shot
-    /// normalization while protecting explicit replacements from re-mutation.
-    /// Returns `rawText` only when the text actually changed.
-    public static func applyingCombined(
-        glossary: [GlossaryEntry],
-        corrections: [VocabularyCorrection],
-        to text: String,
-        language: String? = nil,
-        lexicon: VocabularyLexicon = .system
-    ) -> (text: String, rawText: String?) {
-        let explicitRules = corrections + GlossaryStore.aliasCorrections(from: glossary)
-        let matcher = VocabularyCorrectionMatcher(explicitRules)
-        let afterExplicit = matcher.apply(to: text, language: language)
-        let explicitTargets = Set(explicitRules.map { fold($0.right) })
-        let terms = GlossaryStore.plainTerms(glossary)
-        let normalized = applying(
-            terms,
-            to: afterExplicit,
-            claimed: { span in explicitTargets.contains(fold(span)) },
-            lexicon: lexicon)
-        return normalized == text ? (text, nil) : (normalized, text)
-    }
-
     private static func collectEdits(
         tokens: [Token], in text: String, entries: [Entry],
         claimed: (String) -> Bool, lexicon: VocabularyLexicon

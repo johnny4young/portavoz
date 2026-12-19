@@ -67,13 +67,18 @@ final class GlossaryAndNormalizerTests: XCTestCase {
             VocabularyNormalizer.applying(terms, to: "Hablamos con srikan del deploy.", lexicon: Self.testLexicon),
             "Hablamos con Srikant del deploy.")
 
-        let combined = VocabularyNormalizer.applyingCombined(
-            glossary: glossary,
-            corrections: [],
-            to: "El equipo de Cognos migra fast api el viernes.",
-            lexicon: Self.testLexicon)
-        XCTAssertEqual(combined.text, "El equipo de Cognosos migra FastAPI el viernes.")
-        XCTAssertEqual(combined.rawText, "El equipo de Cognos migra fast api el viernes.")
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(),
+            channel: .system,
+            text: "El equipo de Cognos migra fast api el viernes.",
+            language: "es",
+            startTime: 0,
+            endTime: 3,
+            isFinal: true)
+        let combined = VocabularyNormalizer.apply(
+            glossary: glossary, corrections: [], to: [segment], lexicon: Self.testLexicon)
+        XCTAssertEqual(combined[0].text, "El equipo de Cognosos migra FastAPI el viernes.")
+        XCTAssertEqual(combined[0].rawText, "El equipo de Cognos migra fast api el viernes.")
     }
 
     func testNormalizerProtectsProseURLsEmailsPathsHandlesAndDeterminers() {

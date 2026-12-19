@@ -97,15 +97,3 @@ extension VocabularyNormalizer {
         }
     }
 }
-
-extension VocabularyCorrectionMatcher {
-    /// Untagged segments fall back to the transcript's homogeneous language,
-    /// detected only when a rule is language-scoped.
-    public func applyDetectingLanguage(to segments: [TranscriptSegment]) -> [TranscriptSegment] {
-        guard !isEmpty else { return segments }
-        let fallback = hasLanguageScopedRules
-            ? SpokenLanguageDetector.homogeneousLanguage(in: segments)
-            : nil
-        return apply(to: segments, fallbackLanguage: fallback)
-    }
-}
