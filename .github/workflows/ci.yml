@@ -105,6 +105,7 @@ jobs:
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
         run: |
           changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- \
+            .github/workflows/ci.yml \
             Package.swift Package.resolved \
             Sources/PortavozCore Sources/PlatformKit Sources/AudioCaptureKit \
             Sources/StorageKit Sources/ApplicationKit Sources/IntegrationsKit \
@@ -112,7 +113,10 @@ jobs:
             Sources/IntelligenceKit Sources/AudioPlaybackKit \
             Sources/PortavozDesignKit Sources/PortavozFeatureKit \
             Sources/portavoz-ios \
-            scripts/check-ios-portability.sh scripts/check_ios_xcodebuild.mjs)"
+            scripts/check-ios-portability.sh scripts/check_ios_xcodebuild.mjs \
+            scripts/verify-ci-toolchain.sh scripts/ci_local_cache.mjs \
+            scripts/ci_swift_cache_key.mjs scripts/ci_swift_source_stamps.py \
+            scripts/check-swift-cache-size.sh)"
           if [[ -n "$changed" ]]; then required=true; else required=false; fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
 

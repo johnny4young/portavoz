@@ -303,8 +303,11 @@ class CIWorkflowTests(unittest.TestCase):
         self.assertIn("github.event_name == 'workflow_dispatch' ||", lane)
         self.assertIn("github.event_name == 'pull_request' && needs.scope.outputs.ios_required == 'true'", lane)
         self.assertIn("needs.repository-hygiene.result == 'success'", lane)
+        self.assertIn(".github/workflows/ci.yml", select)
         self.assertIn("Sources/PortavozFeatureKit", select)
         self.assertIn("Sources/portavoz-ios", select)
+        self.assertIn("scripts/ci_swift_cache_key.mjs", select)
+        self.assertIn("scripts/verify-ci-toolchain.sh", select)
         self.assertNotIn("ios-scope", ci)
         self.assertFalse((ROOT / "scripts/ios_portability_scope.py").exists())
 

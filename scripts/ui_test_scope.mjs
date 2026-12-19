@@ -1057,6 +1057,7 @@ const SEED_FIXTURE_FILES = new Set([
   'AppServices+LiveAssistUITestFixture.swift',
   'AppServices+StorageComposition.swift',
   'AppServices+AskTopicMemoryUITestFixture.swift',
+  'DemoLibrarySeeder.swift',
   'UITestDefaults.swift',
 ]);
 

@@ -38,6 +38,7 @@ extension AppServices {
             meID: me.id,
             remoteID: ana.id,
             citedSegmentID: citedSegmentID,
+            citedSegmentText: Self.seedDemoCitedSegmentText,
             companionQuestionID: companionQuestionID)
         try? await store.save(seedSegments)
         await seedVoiceMatchSpeechIfRequested(meetingID: meeting.id, speakerID: ana.id)
@@ -570,10 +571,8 @@ extension AppServices {
             at: old.addingTimeInterval(240))
     }
 
-    static let seedActionItemID = UUID(
-        uuidString: "B5E00000-0000-4000-8000-000000000001")!
-    static let seedDecisionObservationID = SummaryDecisionID(rawValue: UUID(
-        uuidString: "B5D40000-0000-4000-8000-000000000001")!)
+    static let seedActionItemID = DemoLibrarySeeder.actionItemID
+    static let seedDecisionObservationID = DemoLibrarySeeder.decisionObservationID
     private static let seedReviewActionItemID = UUID(
         uuidString: "B5E00000-0000-4000-8000-000000000002")!
     private static let seedWaitingSkillProposalID = UUID(

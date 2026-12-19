@@ -35,6 +35,7 @@ public struct OwnProcessResourceUsage: Equatable, Sendable {
             diskWrittenBytes: extendedCounters ? usage.ri_diskio_byteswritten : nil,
             lifetimeMaxPhysicalFootprintBytes: extendedCounters ? usage.ri_lifetime_max_phys_footprint : nil)
         #else
+        guard !extendedCounters else { throw ReadError.unavailable }
         var vmInfo = task_vm_info_data_t()
         var count = mach_msg_type_number_t(
             MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
@@ -43,9 +44,13 @@ public struct OwnProcessResourceUsage: Equatable, Sendable {
                 task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
             }
         }
+        let footprintBytesNeeded = (MemoryLayout<task_vm_info_data_t>.offset(of: \.phys_footprint) ?? Int.max)
+            + MemoryLayout<mach_vm_size_t>.size
+        let returnedBytes = Int(count) * MemoryLayout<natural_t>.size
         var resourceUsage = rusage()
         var timebase = mach_timebase_info_data_t()
         guard vmStatus == KERN_SUCCESS,
+              returnedBytes >= footprintBytesNeeded,
               getrusage(RUSAGE_SELF, &resourceUsage) == 0,
               mach_timebase_info(&timebase) == KERN_SUCCESS,
               let cpuMicroseconds = Self.totalCPUMicroseconds(
@@ -68,12 +73,12 @@ public struct OwnProcessResourceUsage: Equatable, Sendable {
         #endif
     }
 
-    /// Remaining process memory budget on mobile Apple platforms (`os_proc_available_memory`).
-    /// Returns `nil` on macOS, where the kernel does not impose a per-app jetsam budget.
+    /// Remaining process memory budget on physical mobile Apple devices (`os_proc_available_memory`).
+    /// Preserves `0` on physical devices (imminent jetsam). Returns `nil` on macOS and Simulator,
+    /// where the kernel does not impose a per-app jetsam budget.
     public static func availableMemoryBytes() -> UInt64? {
-        #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
-        let bytes = os_proc_available_memory()
-        return bytes > 0 ? UInt64(bytes) : nil
+        #if (os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)) && !targetEnvironment(simulator)
+        return UInt64(os_proc_available_memory())
         #else
         return nil
         #endif

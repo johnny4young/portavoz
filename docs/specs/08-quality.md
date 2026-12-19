@@ -251,14 +251,15 @@ on GitHub Actions
 (`.github/workflows/ci.yml`: explicit macos-26/Xcode 26.6 current-SDK
 build/test, checksum-pinned
 **SwiftLint 0.65.0 `--strict`** on Ubuntu 24.04 (its Linux build needs `libxml2.so.2`,
-which Ubuntu 26.04 dropped), a separate current-SDK iOS 17
-Simulator compile for the four shared targets, and a repository-hygiene/tooling
+which Ubuntu 26.04 dropped), a separate current-SDK iOS 26.0
+Simulator compile for the eight shared targets plus default-traits `xcodebuild`
+verification (`scripts/check_ios_xcodebuild.mjs`, D727), and a repository-hygiene/tooling
 gate that runs beside the macOS lanes (D617)). Each behavioral Swift lane owns one
 test invocation, so compilation and tests use the same flags instead of a
 build/test pair that can compile twice. The iOS portability lane owns only its
 sequential destination compiles and cannot claim runtime/device behavior. It
-runs locally and on manual dispatch only; a pull request or `main` push never runs it
-(superseding the D633 trigger).
+runs locally, on manual dispatch, and on pull requests that touch `Package.swift`,
+`Package.resolved`, shared Kits, iOS sources, or the iOS/CI portability scripts (D727).
 
 A push run on `main` ends with an `alert` job (`scripts/ui_nightly_health.mjs push-alert`). It
 needs `repository-hygiene` and `lint` (macOS lanes do not run on `main` pushes), and treats anything but success in one of them as red. Red opens the one

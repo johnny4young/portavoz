@@ -287,7 +287,8 @@ test('no single path selects the complete catalog', () => {
     'Package.swift', 'Package.resolved', uiScope.CATALOG, 'Makefile', 'project.yml',
     'scripts/ui_test_scope.mjs', 'scripts/ui_test_catalog.mjs', 'docs/evidence/ui-test-runtime-budget.json',
     'Sources/portavoz-app/MeetingDetailPageLayout.swift', 'Sources/portavoz-app/UITestDefaults.swift',
-    'Sources/portavoz-app/L10n.swift', 'Resources/Unknown.bin',
+    'Sources/PortavozFeatureKit/DemoLibrarySeeder.swift',
+    'Sources/PortavozFeatureKit/L10n.swift', 'Resources/Unknown.bin',
     'Tests/PortavozUITests/UITestSupport.swift',
   ];
   for (const path of everyKind) {
@@ -932,7 +933,7 @@ test('feature-specific source mappings remain tight and deterministic', () => {
       'docs/evidence/live-assist-validation-budget.json',
     ]],
     [FEATURE_TESTS['meeting-performance'], [
-      'Sources/portavoz-app/MeetingDetailPerformanceTrace.swift',
+      'Sources/PortavozFeatureKit/MeetingDetailPerformanceTrace.swift',
       'Sources/portavoz-app/AppServices+ScaleBenchmark.swift',
     ]],
     [FEATURE_TESTS['meeting-correction'], [
@@ -1195,6 +1196,7 @@ test('harness, fixture, and leak-evidence paths follow exact safety boundaries',
     'Sources/portavoz-app/AppServices+LiveAssistUITestFixture.swift',
     'Sources/portavoz-app/AppServices+StorageComposition.swift',
     'Sources/portavoz-app/AppServices+AskTopicMemoryUITestFixture.swift',
+    'Sources/PortavozFeatureKit/DemoLibrarySeeder.swift',
     'Sources/portavoz-app/UITestDefaults.swift',
   ]) {
     const sel = selectPaths([path]);

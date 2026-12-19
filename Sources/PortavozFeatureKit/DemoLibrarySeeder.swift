@@ -12,7 +12,7 @@ public enum DemoLibrarySeeder {
     public static let companionCardID = UUID(uuidString: "B5F00000-0000-4000-8000-000000000002")!
     public static let actionItemID = UUID(uuidString: "B5E00000-0000-4000-8000-000000000001")!
     public static let decisionObservationID = SummaryDecisionID(
-        rawValue: UUID(uuidString: "B5D00000-0000-4000-8000-000000000001")!)
+        rawValue: UUID(uuidString: "B5D40000-0000-4000-8000-000000000001")!)
     public static let citedSegmentText = "El rollout del modelo queda para el viernes."
 
     public struct SeededDemoMeeting: Sendable {
@@ -31,7 +31,7 @@ public enum DemoLibrarySeeder {
 
     /// Seeds the base deterministic demo meeting (meeting row, speakers, bilingual
     /// transcript, context note, companion cards, and optional audio + summary).
-    /// Returns `nil` when the store already contains meetings.
+    /// Returns `nil` when the store already contains meetings or persistence fails.
     @discardableResult
     public static func seedBaseDemo(
         into store: MeetingStore,
@@ -41,7 +41,7 @@ public enum DemoLibrarySeeder {
         includeSummary: Bool = true,
         includeAudio: Bool = true
     ) async -> SeededDemoMeeting? {
-        guard ((try? await store.meetings()) ?? []).isEmpty else { return nil }
+        guard let existing = try? await store.meetings(), existing.isEmpty else { return nil }
 
         let audioDirectory = includeAudio ? prepareSeedAudio(in: audioRoot) : nil
         let meeting = Meeting(
@@ -50,38 +50,38 @@ public enum DemoLibrarySeeder {
             endedAt: Date(timeIntervalSince1970: 1_700_001_800),
             language: "es",
             audioDirectory: audioDirectory)
-        try? await store.save(meeting)
-
         let me = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
         let remote = Speaker(
             meetingID: meeting.id,
             label: "S1",
             displayName: unnamedRemoteSpeaker ? nil : "Ana")
-        try? await store.save([me, remote])
-
         let segments = makeTranscript(
             meetingID: meeting.id,
             meID: me.id,
             remoteID: remote.id,
             citedSegmentID: citedSegmentID,
             companionQuestionID: companionQuestionID)
-        try? await store.save(segments)
 
-        try? await store.save([ContextItem(
-            meetingID: meeting.id,
-            kind: .note,
-            content: "revisar budget Q3",
-            timestamp: 12)])
-
-        try? await store.save(
-            makeCompanionCards(
-                questionSegmentID: companionQuestionID,
-                answerSegmentID: citedSegmentID),
-            for: meeting.id)
-
-        if includeSummary {
-            _ = try? await store.saveSummary(
-                makeBaseSummary(meetingID: meeting.id, ownerID: remote.id))
+        do {
+            try await store.save(meeting)
+            try await store.save([me, remote])
+            try await store.save(segments)
+            try await store.save([ContextItem(
+                meetingID: meeting.id,
+                kind: .note,
+                content: "revisar budget Q3",
+                timestamp: 12)])
+            try await store.save(
+                makeCompanionCards(
+                    questionSegmentID: companionQuestionID,
+                    answerSegmentID: citedSegmentID),
+                for: meeting.id)
+            if includeSummary {
+                _ = try await store.saveSummary(
+                    makeBaseSummary(meetingID: meeting.id, ownerID: remote.id))
+            }
+        } catch {
+            return nil
         }
 
         return SeededDemoMeeting(
@@ -132,6 +132,7 @@ public enum DemoLibrarySeeder {
         meID: SpeakerID,
         remoteID: SpeakerID,
         citedSegmentID: UUID = citedSegmentID,
+        citedSegmentText: String = citedSegmentText,
         companionQuestionID: UUID = companionQuestionID
     ) -> [TranscriptSegment] {
         [

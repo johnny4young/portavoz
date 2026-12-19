@@ -667,6 +667,11 @@ extension ProEntitlementModel {
             clock = now
         }
         // Only a licensed build decides, so a source build never records an answer for a later release.
+        // iOS never evaluates D712's pre-licensing macOS early-user grant (D728).
+        #if os(iOS)
+        let isEarlyUser = false
+        let persistentTasteStore: any ProTasteStoring = KeychainProTasteStore(secrets: secrets)
+        #else
         let isEarlyUser: Bool = if !requiresLicense {
             false
         } else if usesTemporaryStore {
@@ -674,6 +679,8 @@ extension ProEntitlementModel {
         } else {
             earlyUserRecord.resolve(libraryCreatedAt: libraryCreatedAt)
         }
+        let persistentTasteStore: any ProTasteStoring = UserDefaultsProTasteStore(defaults: defaults)
+        #endif
         let service = ProEntitlementService(
             authority: PolarValidator(
                 configuration: configuration,
@@ -681,7 +688,7 @@ extension ProEntitlementModel {
             activationStore: activationStore,
             // `defaults` is the user's real domain even in a disposable launch.
             tasteStore: usesTemporaryStore
-                ? disposableTasteStore(arguments: arguments) : UserDefaultsProTasteStore(defaults: defaults),
+                ? disposableTasteStore(arguments: arguments) : persistentTasteStore,
             instanceLabelProvider: { labelStore.currentLabel() },
             now: clock,
             requiresLicense: requiresLicense,

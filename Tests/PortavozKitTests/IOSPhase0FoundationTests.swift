@@ -64,6 +64,40 @@ final class IOSPhase0FoundationTests: XCTestCase {
 
     // MARK: - PortavozFeatureKit KeychainProTasteStore & DemoLibrarySeeder
 
+    private final class FailingSecretStore: SecretStoring, @unchecked Sendable {
+        enum StubError: Error { case locked }
+
+        var shouldFailRead = false
+        var shouldFailWrite = false
+        var shouldFailDelete = false
+        var readCount = 0
+        var writeCount = 0
+        var stored: [SecretIdentifier: String] = [:]
+
+        func value(for identifier: SecretIdentifier) throws -> String? {
+            readCount += 1
+            if shouldFailRead {
+                throw StubError.locked
+            }
+            return stored[identifier]
+        }
+
+        func set(_ value: String, for identifier: SecretIdentifier) throws {
+            writeCount += 1
+            if shouldFailWrite {
+                throw StubError.locked
+            }
+            stored[identifier] = value
+        }
+
+        func delete(_ identifier: SecretIdentifier) throws {
+            if shouldFailDelete {
+                throw StubError.locked
+            }
+            stored.removeValue(forKey: identifier)
+        }
+    }
+
     func testKeychainProTasteStoreDeduplicatesPersistsAndClears() throws {
         let secrets = VolatileSecretStore()
         let store = KeychainProTasteStore(secrets: secrets)
@@ -80,12 +114,56 @@ final class IOSPhase0FoundationTests: XCTestCase {
         let reopened = KeychainProTasteStore(secrets: secrets)
         XCTAssertEqual(reopened.usedMeetingIDs(), [first, second])
 
-        // Corrupt entries are ignored without losing valid UUIDs.
+        // Corrupt entries are ignored without losing valid UUIDs on a fresh load.
         try secrets.set("\(first.rawValue.uuidString),not-a-uuid,\(second.rawValue.uuidString)", for: .proTasteMeetings)
-        XCTAssertEqual(reopened.usedMeetingIDs(), [first, second])
+        let afterCorruption = KeychainProTasteStore(secrets: secrets)
+        XCTAssertEqual(afterCorruption.usedMeetingIDs(), [first, second])
 
-        reopened.clear()
-        XCTAssertEqual(reopened.usedMeetingIDs(), [])
+        afterCorruption.clear()
+        XCTAssertEqual(afterCorruption.usedMeetingIDs(), [])
+    }
+
+    func testKeychainProTasteStoreCachesReadsAndNeverWipesOnLockedKeychain() {
+        let secrets = FailingSecretStore()
+        let first = MeetingID()
+        let second = MeetingID()
+        secrets.stored[.proTasteMeetings] = first.rawValue.uuidString
+
+        // Locked read before first load must never overwrite existing stored slots.
+        let lockedStore = KeychainProTasteStore(secrets: secrets)
+        secrets.shouldFailRead = true
+        lockedStore.recordMeetingID(second)
+        XCTAssertEqual(secrets.writeCount, 0)
+        XCTAssertEqual(secrets.stored[.proTasteMeetings], first.rawValue.uuidString)
+
+        // Once unlocked and loaded, repeated reads hit memory and survive subsequent lock.
+        secrets.shouldFailRead = false
+        XCTAssertEqual(lockedStore.usedMeetingIDs(), [first])
+        let readsAfterWarm = secrets.readCount
+        secrets.shouldFailRead = true
+        XCTAssertEqual(lockedStore.usedMeetingIDs(), [first])
+        XCTAssertEqual(secrets.readCount, readsAfterWarm)
+
+        // Failed write or delete does not mutate cached snapshot.
+        secrets.shouldFailWrite = true
+        lockedStore.recordMeetingID(second)
+        XCTAssertEqual(lockedStore.usedMeetingIDs(), [first])
+        secrets.shouldFailDelete = true
+        lockedStore.clear()
+        XCTAssertEqual(lockedStore.usedMeetingIDs(), [first])
+    }
+
+    func testDemoLibrarySeederPreservesDeterministicIDsAndCustomCitedText() {
+        XCTAssertEqual(
+            DemoLibrarySeeder.decisionObservationID.rawValue.uuidString,
+            "B5D40000-0000-4000-8000-000000000001")
+        let segments = DemoLibrarySeeder.makeTranscript(
+            meetingID: MeetingID(),
+            meID: SpeakerID(),
+            remoteID: SpeakerID(),
+            citedSegmentText: "El rollout de porta voz queda para el viernes.")
+        let cited = segments.first { $0.id == DemoLibrarySeeder.citedSegmentID }
+        XCTAssertEqual(cited?.text, "El rollout de porta voz queda para el viernes.")
     }
 
     func testDemoLibrarySeederPopulatesDeterministicMeetingOnce() async throws {
