@@ -29,3 +29,9 @@ public protocol CaptureReportingSource: AudioCaptureSource {
     var captureReport: CaptureChannelReport { get }
     func setCaptureFailureHandler(_ handler: @escaping @Sendable () -> Void)
 }
+
+/// Internal hook allowing `RecordingSession` to bind one shared `HostClock`
+/// across all capture channels before starting them.
+protocol SessionClockAwareAudioCaptureSource: AudioCaptureSource {
+    func bindSessionClock(_ clock: HostClock)
+}

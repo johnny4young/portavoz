@@ -1015,6 +1015,64 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertEqual(request?.kinds, ProcessPostCaptureJobs.supportedKinds)
         XCTAssertEqual(request?.after, now)
     }
+
+    func testPostCaptureTranscriptionSplitsAcrossCaptureDiscontinuities() async throws {
+        let fixture = Fixture(now: now)
+        let report = try CaptureReport(channels: [
+            CaptureChannelReport(
+                channel: .system,
+                acceptedFrames: 960_000,
+                paddingFrames: 96_000,
+                rejectedFrames: 0,
+                writtenFrames: 960_000,
+                sampleRate: 48_000,
+                discontinuities: [
+                    CaptureDiscontinuity(startFrame: 240_000, frameCount: 96_000, reason: .routeChange)
+                ])
+        ])
+        var meeting = fixture.meeting
+        meeting.captureReport = report
+        let systemAsset = fixture.asset(channel: .system, sha256: "sys-sha-discontinuity")
+        let fingerprint = try XCTUnwrap(InitialTranscriptionOperationFingerprint.compute(
+            meetingID: meeting.id,
+            transcriptRevision: meeting.transcriptRevision,
+            assets: [systemAsset]))
+        let job = fixture.job(kind: .transcription, fingerprint: fingerprint)
+        let detail = MeetingDetail(meeting: meeting, speakers: [], segments: [], summaries: [])
+        let store = WorkflowStoreFake(
+            jobs: [job],
+            details: [meeting.id: detail],
+            assets: [meeting.id: [systemAsset]])
+
+        let spanning = TranscriptSegment(
+            meetingID: meeting.id,
+            channel: .system,
+            text: "Before gap after gap",
+            language: "en",
+            startTime: 3.0,
+            endTime: 9.0,
+            confidence: 0.95,
+            isFinal: true)
+        let capabilities = WorkflowCapabilitiesFake(
+            transcriptions: [.system: fixture.transcription([spanning])],
+            turns: [
+                SpeakerTurn(voiceLabel: "Speaker 1", startTime: 3.0, endTime: 9.0, confidence: 0.9)
+            ])
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+
+        _ = await workflow.execute(.init(owner: "test-owner"))
+
+        let published = await store.transcriptionPublication()
+        let segments = try XCTUnwrap(published?.artifact.segments)
+        XCTAssertEqual(segments.count, 2)
+        for seg in segments {
+            XCTAssertFalse(seg.startTime < 7.0 && seg.endTime > 5.0)
+        }
+    }
 }
 
 private struct Fixture {

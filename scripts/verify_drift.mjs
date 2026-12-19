@@ -21,9 +21,9 @@ import {isEntryPoint} from './entry_point.mjs';
 
 export const COARSE_HOP_MS = 5;
 export const FINE_HOP_MS = 1;
-// ScreenCaptureKit takes ~2.4s to deliver its first system-audio buffer, so
-// the mic file legitimately leads by that much; the search range must cover
-// it or the correlation locks onto a spurious in-range peak.
+// Core Audio process taps align to the shared session host clock via
+// `.initialOffset`, so normal recordings start near zero lag; keeping a ±5 s
+// search window still catches legacy recordings or coarse hardware skew.
 export const MAX_LAG_MS = 5000;
 export const FINE_SPAN_MS = 15;
 

@@ -6971,12 +6971,25 @@ only when the writer consumes them. Overflow closes producer admission and
 quiesces that graph off IO while preserving accepted packets for Stop.
 
 `CaptureReport` is an optional, validated Meeting-root value stored atomically
-in schema v50 and carried by existing bundle/sync codecs. It separates capture
+and carried by existing bundle/sync codecs. It separates capture
 completeness from media-file health and derived processing success. Per-channel
 counts are exact where known and explicitly nullable otherwise; dependency
 error text is excluded. Recording presentation observes immediate microphone
 and system failures, while Meeting Detail reads the durable report. A legacy
 sync peer cannot erase existing capture evidence.
+
+Both capture sources bind to one shared session host clock per recording so
+startup skew and mid-recording graph rebuilds align to one timeline. Callback
+closures are generation-fenced against retired hardware graphs, ignore invalid
+host timestamps without synthesizing wall time, and reconcile gaps above 20 ms
+on startup alignment, graph rebuilds, silent rate flips, and steady-state
+callback jumps while keeping the half-second steady-state safety net. Optional
+integer-frame discontinuity metadata and exact stream sample rate are recorded
+on each channel report, decode tolerantly on unknown reasons or broken
+diagnostic invariants without making stored or synced meetings unreadable, and
+drive single-gap attention checks, Whisper decode-window hard cuts, live
+timeline remapping over duration-sized feeds, and safety-net segment/turn
+splitting across Stop, post-capture recovery, and Refine.
 
 ## Inference preparation evidence
 

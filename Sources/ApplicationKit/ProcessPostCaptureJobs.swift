@@ -271,7 +271,8 @@ private extension ProcessPostCaptureJobs {
 
         let segments = try await transcriptionSegments(
             assets: assets,
-            meetingID: job.meetingID)
+            meetingID: job.meetingID,
+            captureReport: detail.meeting.captureReport)
         guard !segments.isEmpty else { throw PostCaptureProcessingError.emptyTranscript }
         let attribution = SpeakerAttributor.attribute(
             segments: segments,
@@ -307,17 +308,20 @@ private extension ProcessPostCaptureJobs {
 
     private func transcriptionSegments(
         assets: [AudioAsset],
-        meetingID: MeetingID
+        meetingID: MeetingID,
+        captureReport: CaptureReport?
     ) async throws -> [TranscriptSegment] {
         let current = Self.currentCaptures(in: assets)
         let hints = TranscriptionHints(meetingID: meetingID)
         var systemSegments: [TranscriptSegment] = []
         if let system = current[.system], Self.isTranscribable(system) {
-            systemSegments = TranscriptContentPolicy.retainLexicalSegments(
-                try await audio.transcribePostCaptureAudio(
-                    system,
-                    channel: .system,
-                    hints: hints).segments)
+            systemSegments = TranscriptDiscontinuitySplitter.split(
+                TranscriptContentPolicy.retainLexicalSegments(
+                    try await audio.transcribePostCaptureAudio(
+                        system,
+                        channel: .system,
+                        hints: hints).segments),
+                captureReport: captureReport)
         }
 
         var microphoneSegments: [TranscriptSegment] = []
@@ -326,11 +330,13 @@ private extension ProcessPostCaptureJobs {
                 microphone,
                 channel: .microphone,
                 hints: hints).segments
-            let voiced = raw.filter {
-                !TranscriptNoiseFilter.isLikelyNoise(
-                    text: $0.text,
-                    confidence: $0.confidence)
-            }
+            let voiced = TranscriptDiscontinuitySplitter.split(
+                raw.filter {
+                    !TranscriptNoiseFilter.isLikelyNoise(
+                        text: $0.text,
+                        confidence: $0.confidence)
+                },
+                captureReport: captureReport)
             var profile: MicrophoneEchoProfile?
             if let system = current[.system], Self.isTranscribable(system) {
                 profile = await audio.postCaptureMicrophoneEchoProfile(
@@ -375,11 +381,14 @@ private extension ProcessPostCaptureJobs {
                 replacement: Self.diarizationJobRequest(fingerprint: fingerprint))
         }
 
-        let turns = if let systemAsset, Self.isDiarizable(systemAsset) {
+        let rawTurns = if let systemAsset, Self.isDiarizable(systemAsset) {
             try await audio.diarizePostCaptureAudio(systemAsset, voiceprint: voiceprint)
         } else {
             [SpeakerTurn]()
         }
+        let turns = TranscriptDiscontinuitySplitter.split(
+            rawTurns,
+            captureReport: detail.meeting.captureReport)
         let attribution = SpeakerAttributor.attribute(
             segments: detail.segments,
             turns: turns,

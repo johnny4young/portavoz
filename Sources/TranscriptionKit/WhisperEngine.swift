@@ -154,7 +154,8 @@ public actor WhisperEngine {
         at url: URL,
         hints: TranscriptionHints = TranscriptionHints(),
         channel: AudioChannel = .system,
-        speechDetector: (any SpeechRegionDetecting)? = nil
+        speechDetector: (any SpeechRegionDetecting)? = nil,
+        discontinuities: [Range<TimeInterval>] = []
     ) async throws -> FileTranscription {
         // Domain vocabulary rides in as conditioning context (biasing, not
         // forcing); WhisperKit filters special tokens out of the prompt.
@@ -199,7 +200,8 @@ public actor WhisperEngine {
         if let regions {
             segments = Self.postprocessSegments(try await transcribeSpeech(
                 samples,
-                windows: SpeechDecodeWindows.plan(regions, duration: fileDuration),
+                windows: SpeechDecodeWindows.plan(
+                    regions, duration: fileDuration, discontinuities: discontinuities),
                 options: options,
                 meetingID: meetingID,
                 channel: channel))

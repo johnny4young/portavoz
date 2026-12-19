@@ -94,56 +94,7 @@ public enum SpeakerAttributor {
     /// Deals raw words to the pieces that show them. Words shared by both texts
     /// anchor the cut; a rewritten run ("fast api" → "FastAPI") goes with its output.
     static func rawShares(_ raw: String, of pieceTexts: [String]) -> [String] {
-        let rawWords = raw.split(separator: " ").map(String.init)
-        let words = pieceTexts.flatMap { $0.split(separator: " ").map(String.init) }
-        let anchors = commonWordPairs(words, rawWords)
-        var shares: [String] = []
-        var rawStart = 0
-        var wordEnd = 0
-        for (offset, text) in pieceTexts.enumerated() {
-            wordEnd += text.split(separator: " ").count
-            let rawEnd: Int
-            if offset == pieceTexts.count - 1 {
-                rawEnd = rawWords.count
-            } else {
-                let previous = anchors.last { $0.word < wordEnd }
-                let next = anchors.first { $0.word >= wordEnd }
-                let rewrittenBeforeCut = (previous?.word ?? -1) + 1 < wordEnd
-                rawEnd = rewrittenBeforeCut ? (next?.raw ?? rawWords.count) : (previous?.raw ?? -1) + 1
-            }
-            let end = max(rawStart, min(rawEnd, rawWords.count))
-            shares.append(rawWords[rawStart..<end].joined(separator: " "))
-            rawStart = end
-        }
-        return shares
-    }
-
-    /// Longest common subsequence of two word lists, as index pairs in order.
-    private static func commonWordPairs(_ lhs: [String], _ rhs: [String]) -> [(word: Int, raw: Int)] {
-        guard !lhs.isEmpty, !rhs.isEmpty else { return [] }
-        var lengths = Array(repeating: Array(repeating: 0, count: rhs.count + 1), count: lhs.count + 1)
-        for i in stride(from: lhs.count - 1, through: 0, by: -1) {
-            for j in stride(from: rhs.count - 1, through: 0, by: -1) {
-                lengths[i][j] = lhs[i] == rhs[j]
-                    ? lengths[i + 1][j + 1] + 1
-                    : max(lengths[i + 1][j], lengths[i][j + 1])
-            }
-        }
-        var pairs: [(word: Int, raw: Int)] = []
-        var i = 0
-        var j = 0
-        while i < lhs.count, j < rhs.count {
-            if lhs[i] == rhs[j] {
-                pairs.append((i, j))
-                i += 1
-                j += 1
-            } else if lengths[i + 1][j] >= lengths[i][j + 1] {
-                i += 1
-            } else {
-                j += 1
-            }
-        }
-        return pairs
+        TranscriptWordAlignment.rawShares(raw, of: pieceTexts)
     }
 
     struct Piece: Equatable {
@@ -278,6 +229,35 @@ public enum SpeakerAttributor {
 
     static func overlap(_ turn: SpeakerTurn, _ segment: TranscriptSegment) -> TimeInterval {
         max(0, min(turn.endTime, segment.endTime) - max(turn.startTime, segment.startTime))
+    }
+}
+
+public extension TranscriptDiscontinuitySplitter {
+    /// Subtracts recorded `.system` capture discontinuities from diarization
+    /// turns so speaker attribution never stretches across padded silence.
+    static func split(
+        _ turns: [SpeakerTurn],
+        captureReport: CaptureReport?
+    ) -> [SpeakerTurn] {
+        guard let captureReport else { return turns }
+        let systemGaps = captureReport.discontinuityIntervals(for: .system)
+        guard !systemGaps.isEmpty else { return turns }
+
+        var output: [SpeakerTurn] = []
+        output.reserveCapacity(turns.count)
+        for turn in turns {
+            guard turn.endTime > turn.startTime else { continue }
+            for span in survivingIntervals(
+                for: turn.startTime..<turn.endTime,
+                subtracting: systemGaps) {
+                output.append(SpeakerTurn(
+                    voiceLabel: turn.voiceLabel,
+                    startTime: span.lowerBound,
+                    endTime: span.upperBound,
+                    confidence: turn.confidence))
+            }
+        }
+        return output
     }
 }
 

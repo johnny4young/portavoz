@@ -341,10 +341,15 @@ public struct StopRecording: ApplicationUseCase {
         meeting.endedAt = timestamp
         meeting.lifecycleState = .captured
         meeting.lastProcessingError = nil
+        let preservedIDs = Self.companionEvidenceSegmentIDs(in: request)
+        let splitCaptions = TranscriptDiscontinuitySplitter.split(
+            request.captions,
+            captureReport: meeting.captureReport,
+            preservedIDs: preservedIDs)
         let captions = VocabularyNormalizer.apply(
             glossary: request.glossaryEntries,
             corrections: request.vocabularyCorrections,
-            to: request.captions)
+            to: splitCaptions)
         let attribution = SpeakerAttributor.attribute(
             segments: captions,
             turns: [],

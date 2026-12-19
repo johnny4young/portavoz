@@ -460,12 +460,26 @@ Hardened against 3 REAL WhisperKit failures (all reproduced and verified, Jul 20
    from the attributed result and clears stale aggregate metadata when the
    result is mixed or unknown.
 
-6. **Speech-gated windows (D603)**: when the caller passes a
+6. **Speech-gated windows & discontinuity safety (D603, D725)**: when the caller passes a
    `SpeechRegionDetecting` (Refine, audio import and the CLI pass
    `SileroSpeechRegionDetector`), the peak-normalized channel is segmented by
    Silero (threshold 0.5, minimum speech 0.25 s, minimum silence 0.5 s,
-   regions at most 28 s). `SpeechDecodeWindows.plan` pads regions by 0.2 s and
-   packs neighbours separated by at most 2 s into windows of at most 28 s.
+   regions at most 28 s). `SpeechDecodeWindows.plan` pads regions by 0.2 s,
+   clamps padding at recorded capture-discontinuity boundaries, refuses to merge
+   neighbours across a discontinuity even when the gap is under 2 s, and
+   packs remaining neighbours separated by at most 2 s into windows of at most 28 s.
+   `TranscriptDiscontinuitySplitter` (PortavozCore) also acts as a universal
+   safety net in `StopRecording` (preserving caption IDs referenced by live
+   Companion provenance), `ProcessPostCaptureJobs`, and `RefineMeeting`,
+   splitting any segment or system speaker turn that spans a recorded channel
+   discontinuity using `TranscriptWordAlignment.rawShares` and largest-remainder
+   word allocation. On the live lane, `BoundedLiveAudioFeeds` sizes `.system` to
+   `1_024` packets (~10.9 s at 512-frame IOProc callbacks) and `.microphone` to
+   `128` packets (~10.9 s at 4096-frame callbacks), inspects `yield` `.dropped`
+   evictions to distinguish `isPadding` bursts from real-audio loss (triggering
+   `requiresRecovery` only on real-audio drops), and `LiveTimelineRemapper` maps
+   cumulative engine fed-time back to CAF file time with `0.5 / sampleRate`
+   sub-sample tolerance and left-continuous end boundaries.
    Silence between windows never reaches the decoder. In automatic mode each
    window's language comes from WhisperKit's temperature-0 detection, limited
    to English and Spanish: a window detected as anything else takes the

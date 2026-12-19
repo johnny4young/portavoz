@@ -99,6 +99,41 @@ final class CapturePCMGeometryTests: XCTestCase {
         XCTAssertEqual(delivered, 489_600)
     }
 
+    func testInitialAlignmentAndPostDiscontinuityReconcileSubHalfSecondGaps() throws {
+        let rate = 48_000.0
+        // Below 20 ms tolerance: no padding, sampleTimestamp stays at delivered / rate.
+        let subThreshold = try CapturePCMGeometry.delivery(
+            elapsed: 0.019, sampleRate: rate, delivered: 0, incoming: 512,
+            mode: .initialAlignment(toleranceSeconds: 0.02))
+        XCTAssertEqual(subThreshold.paddingFrameCount, 0)
+        XCTAssertEqual(subThreshold.sampleTimestamp, 0, accuracy: 1e-9)
+
+        // 248 s initial offset (field case 4F381018).
+        let lateStart = try CapturePCMGeometry.delivery(
+            elapsed: 248.0, sampleRate: rate, delivered: 0, incoming: 512,
+            mode: .initialAlignment(toleranceSeconds: 0.02))
+        XCTAssertEqual(lateStart.paddingFrameCount, 248 * 48_000)
+        XCTAssertEqual(lateStart.paddingTimestamp, 0, accuracy: 1e-9)
+        XCTAssertEqual(lateStart.sampleTimestamp, 248.0, accuracy: 1e-9)
+        XCTAssertEqual(lateStart.deliveredFrameCount, 248 * 48_000 + 512)
+
+        // 200 ms and 341 ms post-discontinuity rebuild gaps reconcile cleanly.
+        let afterRebuild = try CapturePCMGeometry.delivery(
+            elapsed: 1.2, sampleRate: rate, delivered: 48_000, incoming: 512,
+            mode: .afterDiscontinuity(toleranceSeconds: 0.02))
+        XCTAssertEqual(afterRebuild.paddingFrameCount, 9_600)
+        XCTAssertEqual(afterRebuild.paddingTimestamp, 1.0, accuracy: 1e-9)
+        XCTAssertEqual(afterRebuild.sampleTimestamp, 1.2, accuracy: 1e-9)
+        XCTAssertEqual(afterRebuild.deliveredFrameCount, 48_000 + 9_600 + 512)
+
+        // Negative gap after restart never drops samples or produces negative padding.
+        let negative = try CapturePCMGeometry.delivery(
+            elapsed: 0.99, sampleRate: rate, delivered: 48_000, incoming: 512,
+            mode: .afterDiscontinuity(toleranceSeconds: 0.02))
+        XCTAssertEqual(negative.paddingFrameCount, 0)
+        XCTAssertEqual(negative.sampleTimestamp, 1.0, accuracy: 1e-9)
+    }
+
     func testInvalidWriterRateNeverReachesNativeFormatOrCreatesAnArtifact() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)

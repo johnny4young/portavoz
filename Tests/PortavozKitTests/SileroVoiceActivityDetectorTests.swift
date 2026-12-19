@@ -171,6 +171,24 @@ final class SileroVoiceActivityDetectorTests: XCTestCase {
         XCTAssertEqual(retried.observations[0].frameStart, 0)
     }
 
+    func testContinuousFilePositionTimestampsAcrossPaddingDoNotResetVADState() async throws {
+        let vad = SileroVoiceActivityDetector(channel: .system) { _, state in
+            VadStreamResult(state: state, event: nil, probability: 0.2)
+        }
+        let paddingChunk = AudioChunk(
+            channel: .system, samples: [Float](repeating: 0, count: 4_800),
+            sampleRate: 48_000, timestamp: 0.0, isPadding: true)
+        let speechChunk = AudioChunk(
+            channel: .system, samples: [Float](repeating: 0.2, count: 4_800),
+            sampleRate: 48_000, timestamp: 0.1, isPadding: false)
+
+        let first = try await vad.process(paddingChunk)
+        let second = try await vad.process(speechChunk)
+
+        XCTAssertFalse(first.didResetForDiscontinuity)
+        XCTAssertFalse(second.didResetForDiscontinuity)
+    }
+
     func testRealSileroModelRejectsExactDigitalSilenceWhenInstalled() async throws {
         guard let root = ProcessInfo.processInfo.environment["PORTAVOZ_TEST_SILERO_MODEL_ROOT"] else {
             throw XCTSkip("Install the pinned Silero fixture for this real-model lane")

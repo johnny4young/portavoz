@@ -154,6 +154,15 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
         hints: TranscriptionHints,
         channel: AudioChannel
     ) async throws -> FileTranscription {
+        try await transcribe(fileURL: fileURL, hints: hints, channel: channel, discontinuities: [])
+    }
+
+    func transcribe(
+        fileURL: URL,
+        hints: TranscriptionHints,
+        channel: AudioChannel,
+        discontinuities: [Range<TimeInterval>]
+    ) async throws -> FileTranscription {
         guard let services, let engine = whisperRuntime?.engine else {
             throw AppRefineMeetingError.transcriberUnavailable
         }
@@ -171,7 +180,8 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
                     at: fileURL,
                     hints: hints,
                     channel: channel,
-                    speechDetector: speechDetector)
+                    speechDetector: speechDetector,
+                    discontinuities: discontinuities)
             case .cohereTranscribe2(let cohere):
                 try await cohere.transcribeFile(
                     at: fileURL,
