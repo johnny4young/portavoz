@@ -13,7 +13,7 @@ public enum TranscriptDiscontinuitySplitter {
         guard let captureReport else { return segments }
         var gapsByChannel: [AudioChannel: [Range<TimeInterval>]] = [:]
         for channelReport in captureReport.channels {
-            let merged = merge(captureReport.discontinuityIntervals(for: channelReport.channel))
+            let merged = merged(captureReport.discontinuityIntervals(for: channelReport.channel))
             if !merged.isEmpty {
                 gapsByChannel[channelReport.channel] = merged
             }
@@ -44,7 +44,7 @@ public enum TranscriptDiscontinuitySplitter {
         for range: Range<TimeInterval>,
         subtracting intervals: [Range<TimeInterval>]
     ) -> [Range<TimeInterval>] {
-        let gaps = merge(intervals)
+        let gaps = merged(intervals)
         guard !gaps.isEmpty else {
             return range.upperBound > range.lowerBound + epsilon ? [range] : []
         }
@@ -161,7 +161,8 @@ public enum TranscriptDiscontinuitySplitter {
         return counts
     }
 
-    private static func merge(_ intervals: [Range<TimeInterval>]) -> [Range<TimeInterval>] {
+    /// Sorted, finite, non-empty intervals with overlapping or touching ones joined.
+    public static func merged(_ intervals: [Range<TimeInterval>]) -> [Range<TimeInterval>] {
         let valid = intervals
             .filter { $0.lowerBound.isFinite && $0.upperBound.isFinite && $0.upperBound > $0.lowerBound }
             .sorted { $0.lowerBound < $1.lowerBound }

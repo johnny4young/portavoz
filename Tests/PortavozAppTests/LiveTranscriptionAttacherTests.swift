@@ -1,5 +1,6 @@
 import ApplicationKit
 import Foundation
+import os
 import PortavozCore
 @testable import TranscriptionKit
 import XCTest
@@ -289,6 +290,33 @@ final class LiveTranscriptionAttacherTests: XCTestCase {
 
         XCTAssertTrue(requiresRecovery, "evicting real audio must force durable recovery")
         XCTAssertEqual(probe.captionTimes, [2.0, 3.0])
+    }
+
+    func testSlowAttachedEngineLeavesBacklogInTheBoundedFeed() async throws {
+        let probe = LiveTranscriptionProbe()
+        let gate = OSAllocatedUnfairLock(initialState: false)
+        let attacher = LiveTranscriptionAttacher(
+            channels: [.microphone],
+            hints: TranscriptionHints(meetingID: MeetingID()),
+            callbacks: StartRecordingLiveCallbacks(
+                caption: { probe.record(caption: $0) },
+                liveTranscription: { probe.record(event: $0) }),
+            initialRuntime: LiveTranscriptionRuntime(
+                engine: GatedLiveTranscriptionEngine(gate: gate),
+                completion: { probe.recordRuntimeFinish() }),
+            capacityPerChannel: 2)
+        await attacher.recordingDidStart(
+            loader: { throw LiveTranscriptionTestFailure.unexpectedLoad })
+        // Paced yields give any eager drain time to empty the feed between chunks.
+        for index in 0..<8 {
+            attacher.feeds.yield(chunk(at: index))
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        gate.withLock { $0 = true }
+        let requiresRecovery = await attacher.finish()
+
+        XCTAssertGreaterThan(attacher.feeds.dropCounts(for: .microphone).realAudio, 0)
+        XCTAssertTrue(requiresRecovery, "audio the engine never saw must force durable recovery")
     }
 
     private func makeAttacher(
@@ -1177,6 +1205,33 @@ private struct FinalFlushFailingEngine: TranscriptionEngine {
                         isFinal: true))
                 }
                 continuation.finish(throwing: LiveTranscriptionTestFailure.loadFailed)
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+/// Reads nothing until the gate opens, like an engine busy decoding.
+private struct GatedLiveTranscriptionEngine: TranscriptionEngine {
+    let gate: OSAllocatedUnfairLock<Bool>
+    let descriptor = EngineDescriptor(
+        id: "test-gated-live",
+        displayName: "Test gated live",
+        realTimeFactor: 0,
+        runsOnDevice: true,
+        approximateMemoryMB: 0)
+
+    func transcribe(
+        _ audio: AsyncStream<AudioChunk>,
+        hints: TranscriptionHints
+    ) -> AsyncThrowingStream<TranscriptSegment, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                while !gate.withLock({ $0 }) {
+                    try? await Task.sleep(for: .milliseconds(5))
+                }
+                for await _ in audio {}
+                continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }
         }

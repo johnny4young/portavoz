@@ -477,7 +477,8 @@ Hardened against 3 REAL WhisperKit failures (all reproduced and verified, Jul 20
    `1_024` packets (~10.9 s at 512-frame IOProc callbacks) and `.microphone` to
    `128` packets (~10.9 s at 4096-frame callbacks), inspects `yield` `.dropped`
    evictions to distinguish `isPadding` bursts from real-audio loss (triggering
-   `requiresRecovery` only on real-audio drops), and `LiveTimelineRemapper` maps
+   `requiresRecovery` only on real-audio drops; the engine pulls straight from
+   the bounded feed, so a slow engine's backlog stays where eviction applies), and `LiveTimelineRemapper` maps
    cumulative engine fed-time back to CAF file time with `0.5 / sampleRate`
    sub-sample tolerance and left-continuous end boundaries.
    Silence between windows never reaches the decoder. In automatic mode each

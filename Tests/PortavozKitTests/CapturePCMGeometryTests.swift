@@ -108,7 +108,7 @@ final class CapturePCMGeometryTests: XCTestCase {
         XCTAssertEqual(subThreshold.paddingFrameCount, 0)
         XCTAssertEqual(subThreshold.sampleTimestamp, 0, accuracy: 1e-9)
 
-        // 248 s initial offset (field case 4F381018).
+        // 248 s initial offset.
         let lateStart = try CapturePCMGeometry.delivery(
             elapsed: 248.0, sampleRate: rate, delivered: 0, incoming: 512,
             mode: .initialAlignment(toleranceSeconds: 0.02))

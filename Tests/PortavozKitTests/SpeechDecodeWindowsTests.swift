@@ -115,6 +115,14 @@ final class SpeechDecodeWindowsTests: XCTestCase {
         XCTAssertFalse(TranscriptionTextFilter.isKnownSilenceHallucination("Gracias por el reporte"))
     }
 
+    func testPaddingNeverEntersAGapThatStartsJustBeforeTheRegionEnds() {
+        let windows = SpeechDecodeWindows.plan(
+            [1.0...5.00005], duration: 20, discontinuities: [5.0..<5.8])
+
+        XCTAssertEqual(windows.count, 1)
+        XCTAssertLessThanOrEqual(windows[0].upperBound, 5.0)
+    }
+
     func testDiscontinuitiesPreventMergingAcrossSubTwoSecondGapsAndClampPadding() {
         // Two speech regions separated by a 0.8 s discontinuity (< 2 s maximumGap).
         let windows = SpeechDecodeWindows.plan(

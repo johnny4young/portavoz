@@ -78,17 +78,21 @@ struct AudioRouteTransitionGate: Sendable {
     }
 }
 
-/// Converts Core Audio host times into seconds elapsed since the first
-/// valid callback of a session. Shared across channels by `RecordingSession`.
+/// Converts Core Audio host times into seconds elapsed since the anchor:
+/// the given host time, or else the first valid callback. `RecordingSession`
+/// anchors before any source starts, so a channel whose callback lands late
+/// but whose audio started earlier still keeps its true offset.
 final class HostClock: Sendable {
-    private let start = Mutex<UInt64>(0)
+    private let start: Mutex<UInt64>
     private let toSeconds: @Sendable (UInt64) -> TimeInterval
 
     init(
+        anchorHostTime: UInt64 = 0,
         hostTimeToSeconds: @escaping @Sendable (UInt64) -> TimeInterval = {
             AVAudioTime.seconds(forHostTime: $0)
         }
     ) {
+        start = Mutex(anchorHostTime)
         toSeconds = hostTimeToSeconds
     }
 
@@ -189,8 +193,10 @@ struct DeliveryTimelineState {
     }
 
     mutating func commit(_ prepared: PreparedDelivery, expectedGeneration: UInt64) {
+        // The buffer already holds these frames, even when a rebuild retired
+        // their generation between prepare and commit.
+        samplesDelivered += prepared.plan.paddingFrameCount + prepared.samples.count
         guard generation == expectedGeneration else { return }
-        samplesDelivered = prepared.plan.deliveredFrameCount
         if prepared.hasValidHostTime {
             pendingDiscontinuity = nil
         }

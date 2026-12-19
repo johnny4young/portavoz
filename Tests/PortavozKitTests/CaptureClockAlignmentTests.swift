@@ -94,7 +94,7 @@ final class CaptureClockAlignmentTests: XCTestCase {
             targetRate: 48_000,
             continuation: tapBuffer)
 
-        // Mic delivers first at t = 0 (24 kHz, matching field case 4F381018).
+        // Mic delivers first at t = 0 (24 kHz, an AirPods HFP start).
         let micFrames = try makeMonoPCMBuffer(sampleRate: 24_000, samples: [Float](repeating: 0.2, count: 480))
         micTap(micFrames, AVAudioTime(hostTime: hostTicks(seconds: 0)))
 
@@ -211,7 +211,7 @@ final class CaptureClockAlignmentTests: XCTestCase {
             XCTAssertTrue(report.requiresAttention)
         }
 
-        // Direction 2: Reverse 24 kHz (AirPods HFP at Start, 4F381018) -> 48 kHz built-in mic.
+        // Direction 2: Reverse 24 kHz (AirPods HFP at start) -> 48 kHz built-in mic.
         do {
             let clock = makeClock()
             let mic = MicrophoneSource()
@@ -448,6 +448,57 @@ final class CaptureClockAlignmentTests: XCTestCase {
         XCTAssertTrue(report.requiresAttention)
     }
 
+    func testEarlierMicStartProcessedAfterSystemKeepsItsOffsetFromTheSessionAnchor() async throws {
+        let clock = HostClock(anchorHostTime: hostTicks(seconds: 0)) { Double($0) / Self.ticksPerSecond }
+        let mic = MicrophoneSource()
+        let tap = ProcessTapSource()
+        mic.bindSessionClock(clock)
+        tap.bindSessionClock(clock)
+        let micBuffer = CaptureDeliveryBuffer(channel: .microphone)
+        let tapBuffer = CaptureDeliveryBuffer(channel: .system)
+        let micTap = mic.makeInputTap(target: 48_000, continuation: micBuffer)
+        let tapHandler = tap.makeInputHandler(
+            format: monoFloat32ASBD(sampleRate: 48_000), targetRate: 48_000, continuation: tapBuffer)
+
+        // The system IOProc runs first; the mic buffer that began earlier arrives after it.
+        invokeTapHandler(tapHandler, samples: [Float](repeating: 0.3, count: 512), hostTime: hostTicks(seconds: 0.2))
+        let micFrames = try makeMonoPCMBuffer(sampleRate: 48_000, samples: [Float](repeating: 0.2, count: 4_096))
+        micTap(micFrames, AVAudioTime(hostTime: hostTicks(seconds: 0.1)))
+
+        micBuffer.finish()
+        tapBuffer.finish()
+        for try await _ in micBuffer.stream() {}
+        for try await _ in tapBuffer.stream() {}
+        XCTAssertEqual(micBuffer.report().alignmentPaddingFrames, 4_800)
+        XCTAssertEqual(tapBuffer.report().alignmentPaddingFrames, 9_600)
+    }
+
+    func testSessionAnchorsTheSharedClockBeforeAnySourceStarts() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = ClockProbeSource()
+        let session = RecordingSession(outputDirectory: root)
+        try await session.start(sources: [source])
+        _ = await session.stop()
+
+        let (clock, startedAt) = try XCTUnwrap(source.observation)
+        XCTAssertGreaterThan(clock.elapsed(hostTime: startedAt), 0)
+    }
+
+    func testFramesAcceptedAcrossARetiredGenerationStillAdvanceTheTimeline() throws {
+        var state = DeliveryTimelineState()
+        let generation = state.beginGeneration(discontinuityReason: nil)
+        let prepared = try XCTUnwrap(state.prepare(.init(
+            samples: [Float](repeating: 0.1, count: 512), nativeRate: 48_000, targetRate: 48_000,
+            muted: false, hostTime: hostTicks(seconds: 0), clock: makeClock(),
+            expectedGeneration: generation)))
+        // A rebuild retires the generation while the buffer append is in flight.
+        state.invalidateGeneration()
+        _ = state.beginGeneration(discontinuityReason: .routeChange)
+        state.commit(prepared, expectedGeneration: generation)
+        XCTAssertEqual(state.samplesDelivered, 512)
+    }
+
     func testSystemCaptureLivenessEmitsNeverStartedOnceWithoutRequestingRecovery() {
         var policy = SystemCaptureLivenessPolicy(configuration: .init(stallAfter: 8, retryEvery: 8))
         policy.markStarted(channels: [.microphone, .system], at: 100)
@@ -503,6 +554,28 @@ private final class BrokenDiagnosticsSource: CaptureReportingSource, Sendable {
                 timestamp: 0))
             continuation.finish()
         }
+    }
+
+    func stop() async {}
+}
+
+private final class ClockProbeSource: SessionClockAwareAudioCaptureSource, Sendable {
+    let channel: AudioChannel = .microphone
+    private let state = OSAllocatedUnfairLock<(clock: HostClock?, startedAt: UInt64?)>(
+        initialState: (nil, nil))
+
+    var observation: (HostClock, UInt64)? {
+        state.withLock { value in
+            guard let clock = value.clock, let startedAt = value.startedAt else { return nil }
+            return (clock, startedAt)
+        }
+    }
+
+    func bindSessionClock(_ clock: HostClock) { state.withLock { $0.clock = clock } }
+
+    func start() async throws -> AsyncThrowingStream<AudioChunk, Error> {
+        state.withLock { $0.startedAt = mach_absolute_time() }
+        return AsyncThrowingStream { $0.finish() }
     }
 
     func stop() async {}

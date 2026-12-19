@@ -1,4 +1,5 @@
 import Foundation
+import PortavozCore
 
 /// Finds where people speak in 16 kHz mono samples.
 public protocol SpeechRegionDetecting: Sendable {
@@ -19,7 +20,7 @@ public enum SpeechDecodeWindows {
         duration: TimeInterval,
         discontinuities: [Range<TimeInterval>] = []
     ) -> [Range<TimeInterval>] {
-        let gaps = normalizeDiscontinuities(discontinuities)
+        let gaps = TranscriptDiscontinuitySplitter.merged(discontinuities)
         let padded = regions
             .flatMap { paddedSlices(for: $0, duration: duration, gaps: gaps) }
             .sorted { $0.lowerBound < $1.lowerBound }
@@ -45,23 +46,6 @@ public enum SpeechDecodeWindows {
         return windows
     }
 
-    private static func normalizeDiscontinuities(
-        _ intervals: [Range<TimeInterval>]
-    ) -> [Range<TimeInterval>] {
-        let valid = intervals
-            .filter { $0.lowerBound.isFinite && $0.upperBound.isFinite && $0.upperBound > $0.lowerBound }
-            .sorted { $0.lowerBound < $1.lowerBound }
-        var merged: [Range<TimeInterval>] = []
-        for interval in valid {
-            if let last = merged.last, interval.lowerBound <= last.upperBound {
-                merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, interval.upperBound)
-            } else {
-                merged.append(interval)
-            }
-        }
-        return merged
-    }
-
     private static func paddedSlices(
         for region: ClosedRange<TimeInterval>,
         duration: TimeInterval,
@@ -71,24 +55,15 @@ public enum SpeechDecodeWindows {
             let slice = max(0, region.lowerBound - padding)..<min(duration, region.upperBound + padding)
             return slice.isEmpty ? [] : [slice]
         }
-        var slices: [Range<TimeInterval>] = []
-        var cursor = max(0, region.lowerBound)
+        let regionStart = max(0, region.lowerBound)
         let regionEnd = min(duration, region.upperBound)
-        guard regionEnd > cursor else { return [] }
-        for gap in gaps {
-            if gap.upperBound <= cursor { continue }
-            if gap.lowerBound >= regionEnd { break }
-            if gap.lowerBound > cursor {
-                slices.append(cursor..<min(gap.lowerBound, regionEnd))
-            }
-            cursor = max(cursor, gap.upperBound)
-        }
-        if regionEnd > cursor {
-            slices.append(cursor..<regionEnd)
-        }
+        guard regionEnd > regionStart else { return [] }
+        let slices = TranscriptDiscontinuitySplitter.survivingIntervals(
+            for: regionStart..<regionEnd, subtracting: gaps)
         return slices.compactMap { slice in
-            let floorBound = gaps.last { $0.upperBound <= slice.lowerBound }?.upperBound ?? 0
-            let ceilBound = gaps.first { $0.lowerBound >= slice.upperBound }?.lowerBound ?? duration
+            // Slice ends may sit within the splitter's epsilon of a gap edge.
+            let floorBound = gaps.last { $0.lowerBound < slice.lowerBound }?.upperBound ?? 0
+            let ceilBound = gaps.first { $0.upperBound > slice.upperBound }?.lowerBound ?? duration
             let start = max(floorBound, max(0, slice.lowerBound - padding))
             let end = min(ceilBound, min(duration, slice.upperBound + padding))
             return end > start ? start..<end : nil
