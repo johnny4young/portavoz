@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 import PortavozCore
 import StorageKit
 import TranscriptionKit
@@ -196,15 +197,52 @@ final class GlossaryAndNormalizerTests: XCTestCase {
         XCTAssertEqual(VocabularyNormalizer.applying([".NET"], to: dotNet, lexicon: lexicon), dotNet)
     }
 
-    func testPeopleOnlyMatchExactlySoNearbyRealNamesSurvive() {
+    /// Like NLEmbedding: knows everyday words and no proper names (checked against
+    /// the real embeddings in `testRealDictionariesHaveNoNamesSoPeopleMatchExactly`).
+    private static let nameFreeLexicon = VocabularyLexicon { word, _ in
+        ["dijo", "que", "y", "revisan", "con", "llega"].contains(word.lowercased())
+    }
+    private static let peopleSentence = "Daniel dijo que Fernando y Adrian revisan cubernetis con daniela."
+
+    private static func peopleResult(_ lexicon: VocabularyLexicon) -> String {
         let glossary = ["Daniela", "Fernanda", "Adriana"].map { GlossaryEntry(canonical: $0, kind: .person) }
             + [GlossaryEntry(canonical: "Kubernetes", kind: .product)]
         let segment = TranscriptSegment(
-            meetingID: MeetingID(), channel: .system,
-            text: "Daniel dijo que Fernando y Adrian revisan cubernetis con daniela.",
+            meetingID: MeetingID(), channel: .system, text: peopleSentence,
             language: "es", startTime: 0, endTime: 4, isFinal: true)
-        let result = VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: [segment], lexicon: .system)
-        XCTAssertEqual(result[0].text, "Daniel dijo que Fernando y Adrian revisan Kubernetes con Daniela.")
+        return VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: [segment], lexicon: lexicon)[0].text
+    }
+
+    func testPeopleOnlyMatchExactlySoNearbyRealNamesSurvive() {
+        XCTAssertEqual(
+            Self.peopleResult(Self.nameFreeLexicon),
+            "Daniel dijo que Fernando y Adrian revisan Kubernetes con Daniela.")
+    }
+
+    func testRealDictionariesHaveNoNamesSoPeopleMatchExactly() throws {
+        guard let english = NLEmbedding.wordEmbedding(for: .english),
+              let spanish = NLEmbedding.wordEmbedding(for: .spanish)
+        else { throw XCTSkip("This Mac has no English and Spanish word embeddings.") }
+        for name in ["daniel", "daniela", "fernando", "fernanda", "adrian", "adriana"] {
+            XCTAssertFalse(english.contains(name) || spanish.contains(name), name)
+        }
+        XCTAssertEqual(
+            Self.peopleResult(.system),
+            "Daniel dijo que Fernando y Adrian revisan Kubernetes con Daniela.")
+    }
+
+    func testWithoutDictionariesOnlyDistinctiveSpellingsAndAliasesApply() {
+        let glossary = [
+            GlossaryEntry(canonical: "Daniela", kind: .person), GlossaryEntry(canonical: "Kubernetes", kind: .product),
+            GlossaryEntry(canonical: "GitHub", kind: .product, aliases: ["git jab"]),
+        ]
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "daniela sube cubernetis a github y git jab.",
+            language: "es", startTime: 0, endTime: 3, isFinal: true)
+        let noDictionaries = VocabularyLexicon { _, _ in nil }
+        XCTAssertEqual(
+            VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: [segment], lexicon: noDictionaries)[0].text,
+            "daniela sube cubernetis a GitHub y GitHub.")
     }
 
     func testOrdinaryWordsNeverBecomeCompoundsAcronymsOrContractions() {
@@ -236,7 +274,8 @@ final class GlossaryAndNormalizerTests: XCTestCase {
             meetingID: MeetingID(), channel: .system, text: "Daniel dijo que daniela llega.",
             language: "es", startTime: 0, endTime: 2, isFinal: true)
         func normalized(_ glossary: [GlossaryEntry]) -> String {
-            VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: [segment], lexicon: .system)[0].text
+            VocabularyNormalizer.apply(
+                glossary: glossary, corrections: [], to: [segment], lexicon: Self.nameFreeLexicon)[0].text
         }
         XCTAssertEqual(normalized(legacy), "Daniel dijo que Daniela llega.")
         XCTAssertEqual(GlossaryStore.encode(legacy), "", "untyped terms live only in the flat list")
