@@ -20,7 +20,7 @@ extension ArchitectureDependencyTests {
 
     func testFluidAudioRequirementAndResolutionStayAtReviewedVersion() throws {
         let requiredVersion = try Self.requiredFluidAudioVersion()
-        XCTAssertEqual(requiredVersion, "0.18.5",
+        XCTAssertEqual(requiredVersion, "0.18.7",
             "A new speech SDK source requires explicit review rather than only changing the manifest")
         let resolved = try Self.jsonObject(at: "Package.resolved")
         let pins = try XCTUnwrap(resolved["pins"] as? [[String: Any]])
@@ -33,7 +33,7 @@ extension ArchitectureDependencyTests {
         XCTAssertEqual(state["version"] as? String, requiredVersion,
             "The resolved dependency must equal the exact reviewed release")
         XCTAssertNil(state["branch"])
-        XCTAssertEqual(state["revision"] as? String, "84f3724aa6fd7b53cb90360270acdf0276665fb4",
+        XCTAssertEqual(state["revision"] as? String, "a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb",
             "The resolved dependency must equal the exact reviewed release commit")
     }
 
@@ -124,6 +124,7 @@ extension ArchitectureDependencyTests {
         XCTAssertEqual(imports, [
             "DiarizationKit/DiarizationEvaluation.swift",
             "DiarizationKit/PyannoteDiarizer.swift",
+            "TranscriptionKit/CohereTranscribe2Engine.swift",
             "TranscriptionKit/NemotronLatin1120Engine.swift",
             "TranscriptionKit/ParakeetEngine.swift",
             "TranscriptionKit/ParakeetSegmentMapper.swift",
@@ -142,6 +143,7 @@ extension ArchitectureDependencyTests {
             under: "Tests", pattern: Self.fluidAudioImportPattern, codeOnly: true)
         XCTAssertEqual(imports, [
             "PortavozAppTests/TranscriptionTests.swift",
+            "PortavozKitTests/CohereTranscribe2Tests.swift",
             "PortavozKitTests/NemotronLatin1120Tests.swift",
             "PortavozKitTests/ParakeetLanguageConfigurationTests.swift",
             "PortavozKitTests/ParakeetModelLeaseTests.swift",

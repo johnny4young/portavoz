@@ -92,7 +92,14 @@ struct WhisperModelRow: View {
     }
 
     private var variantTitle: String {
-        L10n.text(variant.compact ? "Compact — less disk" : "Turbo — best quality")
+        switch variant.kind {
+        case .turbo:
+            L10n.text("Turbo — best quality")
+        case .compact:
+            L10n.text("Compact — less disk")
+        case .cohere2:
+            L10n.text("Cohere Transcribe 2.0 — highest accuracy")
+        }
     }
 
     @ViewBuilder

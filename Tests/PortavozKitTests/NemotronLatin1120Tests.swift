@@ -47,7 +47,7 @@ final class NemotronLatin1120Tests: XCTestCase {
         XCTAssertNil(BenchLiveEngineChoice(rawValue: "nemotron"))
         XCTAssertEqual(
             BenchLiveEngineChoice.usage,
-            "parakeet|speech|nemotron-latin-1120")
+            "parakeet|speech|nemotron-latin-1120|cohere-2")
     }
 
     func testHintsRequireExplicitEnglishOrSpanishBeforeLoadingModels() throws {

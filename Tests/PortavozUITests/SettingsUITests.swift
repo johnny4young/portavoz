@@ -189,10 +189,14 @@ final class SettingsUITests: PortavozUITestCase {
             "a clean install must offer proactive Whisper preparation before Refine")
         let turboRow = app.buttons["settings-whisper-turbo"]
         let compactRow = app.buttons["settings-whisper-compact"]
+        let cohereRow = app.buttons["settings-whisper-cohere2"]
+        let cohereDownload = app.control(withIdentifier: "settings-whisper-download-cohere2")
         // Read-only: choosing a variant would write the host's real defaults.
         XCTAssertTrue(waitForUITestCondition(timeout: 5) {
-            turboRow.exists && compactRow.exists && turboRow.isSelected != compactRow.isSelected
-        }, "exactly one Whisper variant must expose the selected trait")
+            let selectedCount = [turboRow, compactRow, cohereRow].filter(\.isSelected).count
+            return turboRow.exists && compactRow.exists && cohereRow.exists
+                && cohereDownload.exists && selectedCount == 1
+        }, "exactly one improvement model variant must expose the selected trait")
         let settingsWindow = app.windows.containing(
             .any,
             identifier: "settings-whisper-turbo"

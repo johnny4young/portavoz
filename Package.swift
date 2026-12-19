@@ -36,16 +36,17 @@ let package = Package(
         // caption behavior, so an upgrade needs matched ASR, diarization and
         // resource evidence. A minor bump is categorically riskier still —
         // FluidAudio renames public types across minors (0.12 → 0.15 did).
-        // Upstream tagged release carrying both D642 fixes (#1164, #1165).
+        // Upstream tagged release carrying D642 fixes (#1164, #1165) plus
+        // 0.18.7 Cohere 2.0, TDT seam/gap, offline diarizer and download fixes.
         // Unused TTS/NeMo are excluded via Swift 6.2 traits.
         .package(
             url: "https://github.com/FluidInference/FluidAudio.git",
-            exact: "0.18.5",
+            exact: "0.18.7",
             traits: ["Diarizer"]),
         // Dictation ownership (MIT), shared with Secreteo: 2.0 only releases a claim 1.x left behind.
         .package(
             url: "https://github.com/johnny4young/secreteo.git",
-            revision: "02d258696cc188917e7e2dea0c5eb514b001b942"),
+            revision: "727fb6db75a30f173a387ef6b34be660cf0ecb7b"),
         // The on-disk model store shared with Secreteo (MIT).
         .package(url: "https://github.com/johnny4young/local-model-store.git", exact: "0.1.3"),
         // SQLite toolkit (MIT) — D4: GRDB + FTS5, never SwiftData.

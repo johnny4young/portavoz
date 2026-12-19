@@ -20,32 +20,65 @@ extension AppServices {
         }
     }
 
+    static let qualityModelPreferenceKey = "qualitySpeechModelID"
+
+    enum QualitySpeechEngine {
+        case whisper(WhisperEngine)
+        case cohereTranscribe2(CohereTranscribe2Engine)
+    }
+
+    enum PreparedQualitySpeechModel: Sendable {
+        case whisper(WhisperEngine.PreparedModel)
+        case cohereTranscribe2(CohereTranscribe2Engine.PreparedModel)
+
+        var descriptorID: String {
+            switch self {
+            case .whisper(let model): model.descriptorID
+            case .cohereTranscribe2(let model): model.descriptorID
+            }
+        }
+    }
+
+    enum WhisperVariantKind: Equatable {
+        case turbo
+        case compact
+        case cohere2
+    }
+
     struct WhisperVariant: Identifiable {
         let id: String
-        let compact: Bool
+        let kind: WhisperVariantKind
         let downloaded: Bool
         /// On-disk bytes if complete, otherwise the expected model size.
         let bytes: Int64
         let minimumRAMGB: Int
 
-        var accessibilitySuffix: String { compact ? "compact" : "turbo" }
+        var compact: Bool { kind == .compact }
+
+        var accessibilitySuffix: String {
+            switch kind {
+            case .turbo: "turbo"
+            case .compact: "compact"
+            case .cohere2: "cohere2"
+            }
+        }
     }
 
     struct WhisperPreparation {
         let generation: UUID
         let descriptorID: String
-        let task: Task<WhisperEngine.PreparedModel, Error>
+        let task: Task<PreparedQualitySpeechModel, Error>
     }
 
     struct WhisperRuntimeLoad {
         let generation: UUID
         let descriptorID: String
         let ticket: ResourceModelLoadTicket
-        let task: Task<WhisperEngine, Error>
+        let task: Task<QualitySpeechEngine, Error>
     }
 
     struct WhisperRuntimeLease {
-        let engine: WhisperEngine
+        let engine: QualitySpeechEngine
         let descriptorID: String
         fileprivate let residency: ResourceModelUseLease
     }
@@ -72,7 +105,10 @@ extension AppServices {
             descriptor,
             workloadClass: workloadClass,
             observer: preparationProgress)
-        progress(L10n.text("Loading Whisper…"))
+        progress(
+            descriptor.id == ModelCatalog.cohereTranscribe2.id
+                ? L10n.text("Loading Cohere Transcribe 2.0…")
+                : L10n.text("Loading Whisper…"))
 
         if let runtime = try residentWhisperRuntime(descriptorID: descriptor.id) {
             return runtime
@@ -93,14 +129,20 @@ extension AppServices {
             throw WhisperRuntimeError.inconsistentResidency
         }
         let telemetry = workloadTelemetry
-        let task = Task { @MainActor in
+        let task = Task<QualitySpeechEngine, Error> { @MainActor in
             try await telemetry.measure(
                 ResourceWorkloadDescriptor(
                     workloadClass: workloadClass,
                     kind: .qualityTranscription,
                     operation: .load)
             ) {
-                try await WhisperEngine.loadPrepared(prepared)
+                switch prepared {
+                case .whisper(let model):
+                    return .whisper(try await WhisperEngine.loadPrepared(model))
+                case .cohereTranscribe2(let model):
+                    return .cohereTranscribe2(
+                        try await CohereTranscribe2Engine.loadPrepared(model))
+                }
             }
         }
         let load = WhisperRuntimeLoad(
@@ -135,9 +177,36 @@ extension AppServices {
     }
 
     static func preferredWhisperDescriptor(defaults: UserDefaults = .standard) -> ModelDescriptor {
-        defaults.bool(forKey: "whisperCompact")
+        if let stored = defaults.string(forKey: qualityModelPreferenceKey),
+           let descriptor = whisperDescriptor(stored) {
+            return descriptor
+        }
+        return defaults.bool(forKey: "whisperCompact")
             ? ModelCatalog.whisperLargeV3_626MB
             : ModelCatalog.whisperLargeV3Turbo
+    }
+
+    static func qualityProviderID(for descriptor: ModelDescriptor) -> String {
+        descriptor.id == ModelCatalog.cohereTranscribe2.id
+            ? "fluidaudio/cohere-transcribe-2.0"
+            : "whisperkit/coreml"
+    }
+
+    static var compactQualityModelID: String {
+        ModelCatalog.whisperLargeV3_626MB.id
+    }
+
+    static func activeQualityModelID(
+        storedID: String,
+        whisperCompact: Bool,
+        variants: [WhisperVariant]
+    ) -> String {
+        if !storedID.isEmpty, variants.contains(where: { $0.id == storedID }) {
+            return storedID
+        }
+        return whisperCompact
+            ? ModelCatalog.whisperLargeV3_626MB.id
+            : ModelCatalog.whisperLargeV3Turbo.id
     }
 
     func whisperVariants() async -> [WhisperVariant] {
@@ -146,11 +215,15 @@ extension AppServices {
             return [
                 Self.whisperVariant(
                     ModelCatalog.whisperLargeV3Turbo,
-                    compact: false,
+                    kind: .turbo,
                     downloaded: false),
                 Self.whisperVariant(
                     ModelCatalog.whisperLargeV3_626MB,
-                    compact: true,
+                    kind: .compact,
+                    downloaded: false),
+                Self.whisperVariant(
+                    ModelCatalog.cohereTranscribe2,
+                    kind: .cohere2,
                     downloaded: false)
             ]
         }
@@ -160,18 +233,24 @@ extension AppServices {
             for: ModelCatalog.whisperLargeV3Turbo)
         async let compact = modelLifecycle.installation(
             for: ModelCatalog.whisperLargeV3_626MB)
-        let (tokenizerInstallation, turboInstallation, compactInstallation) =
-            await (tokenizer, turbo, compact)
+        async let cohere = modelLifecycle.installation(
+            for: ModelCatalog.cohereTranscribe2)
+        let (tokenizerInstallation, turboInstallation, compactInstallation, cohereInstallation) =
+            await (tokenizer, turbo, compact, cohere)
         let tokenizerReady = tokenizerInstallation != nil
         return [
             Self.whisperVariant(
                 ModelCatalog.whisperLargeV3Turbo,
-                compact: false,
+                kind: .turbo,
                 downloaded: tokenizerReady && turboInstallation != nil),
             Self.whisperVariant(
                 ModelCatalog.whisperLargeV3_626MB,
-                compact: true,
-                downloaded: tokenizerReady && compactInstallation != nil)
+                kind: .compact,
+                downloaded: tokenizerReady && compactInstallation != nil),
+            Self.whisperVariant(
+                ModelCatalog.cohereTranscribe2,
+                kind: .cohere2,
+                downloaded: cohereInstallation != nil)
         ]
     }
 
@@ -297,7 +376,7 @@ extension AppServices {
         _ descriptor: ModelDescriptor,
         workloadClass: ResourceWorkloadClass,
         observer: WhisperPreparationObserver?
-    ) async throws -> WhisperEngine.PreparedModel {
+    ) async throws -> PreparedQualitySpeechModel {
         if let whisperPreparedModel,
             whisperPreparedModel.descriptorID == descriptor.id {
             return whisperPreparedModel
@@ -353,7 +432,7 @@ extension AppServices {
         _ descriptor: ModelDescriptor,
         workloadClass: ResourceWorkloadClass,
         size: String
-    ) -> Task<WhisperEngine.PreparedModel, Error> {
+    ) -> Task<PreparedQualitySpeechModel, Error> {
         let telemetry = workloadTelemetry
         let store = modelStore
         return Task { [weak self] in
@@ -362,7 +441,23 @@ extension AppServices {
                 kind: .qualityTranscription,
                 operation: .prepare)
             ) {
-                try await WhisperEngine.prepare(
+                if descriptor.id == ModelCatalog.cohereTranscribe2.id {
+                    let prepared = try await CohereTranscribe2Engine.prepare(
+                        store: store,
+                        descriptor: descriptor
+                    ) { update in
+                        let percent = min(100, max(0, Int(update.fraction * 100)))
+                        Task { @MainActor in
+                            self?.reportWhisperProgress(
+                                descriptorID: descriptor.id,
+                                size: size,
+                                percent: percent,
+                                isDownloading: update.isDownloading)
+                        }
+                    }
+                    return .cohereTranscribe2(prepared)
+                }
+                let prepared = try await WhisperEngine.prepare(
                     store: store,
                     descriptor: descriptor
                 ) { update in
@@ -375,13 +470,14 @@ extension AppServices {
                             isDownloading: update.isDownloading)
                     }
                 }
+                return .whisper(prepared)
             }
         }
     }
 
     private func finishWhisperPreparation(
         _ preparation: WhisperPreparation
-    ) async throws -> WhisperEngine.PreparedModel {
+    ) async throws -> PreparedQualitySpeechModel {
         do {
             let prepared = try await preparation.task.value
             if whisperPreparation?.generation == preparation.generation {
@@ -426,23 +522,29 @@ extension AppServices {
             ModelCatalog.whisperLargeV3Turbo
         case ModelCatalog.whisperLargeV3_626MB.id:
             ModelCatalog.whisperLargeV3_626MB
+        case ModelCatalog.cohereTranscribe2.id:
+            ModelCatalog.cohereTranscribe2
         default:
             nil
         }
     }
 
     private static func whisperSizeLabel(_ descriptor: ModelDescriptor) -> String {
-        descriptor.id == ModelCatalog.whisperLargeV3_626MB.id ? "626 MB" : "1.6 GB"
+        switch descriptor.id {
+        case ModelCatalog.whisperLargeV3_626MB.id: "626 MB"
+        case ModelCatalog.cohereTranscribe2.id: "4.3 GB"
+        default: "1.6 GB"
+        }
     }
 
     private static func whisperVariant(
         _ descriptor: ModelDescriptor,
-        compact: Bool,
+        kind: WhisperVariantKind,
         downloaded: Bool
     ) -> WhisperVariant {
         return WhisperVariant(
             id: descriptor.id,
-            compact: compact,
+            kind: kind,
             downloaded: downloaded,
             bytes: Int64(descriptor.totalSizeBytes),
             minimumRAMGB: descriptor.minimumRAMGB)
