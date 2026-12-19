@@ -37,7 +37,7 @@ policy or audio callback scheduling.
   exception that terminates the process. Capture waits for an in-flight warm-up
   before installing its tap, and every warm-up, start, stop, and device-restart
   graph mutation is serialized on one queue.
-- **Device-change resilience (D163, D725)**: observes `AVAudioEngineConfigurationChange` (connecting headphones silently stops and uninitializes the engine). The callback only submits a delayed request and returns from AVFAudio's internal queue. A pure generation gate coalesces burst notifications, bounds retries to 10 attempts (~5 s) before surfacing a terminal `.sourceFailed` channel failure, and invalidates pending work at Stop. The admitted handoff retires the old graph and creates a fresh `AVAudioEngine`, where exactly one noncoercing tap (`format: nil`) follows the settled hardware. Each tap/IOProc closure captures a monotonic delivery generation so stale retired callbacks cannot mutate timeline state. `MicrophoneSource` and `ProcessTapSource` share one session `HostClock` (created by `RecordingSession.start`), check `isHostTimeValid` / `.hostTimeValid` without synthesizing wall time, and reconcile gaps `> 20 ms` on initial channel alignment (`.initialOffset`), explicit graph rebuilds (`.routeChange`, `.processJoined`, `.globalSwitch`, `.recovery`), silent native-rate flips, and steady-state per-callback jumps (`> max(20 ms, 2 * nativeDuration)`), while keeping the `> 0.5 s` steady-state safety net. `CaptureDeliveryBuffer` records exact integer-frame discontinuities (capped at `1_024` with `discontinuitiesTruncated = true`), separates startup `.initialOffset` into `alignmentPaddingFrames`, and flags `requiresAttention` only when a single mid-stream discontinuity exceeds `0.5 s` (preserving legacy `paddingFrames > 0` when `sampleRate == nil`). This prevents both stale-format failures and cumulative sub-500 ms drift across Bluetooth HFP and per-app tap rebuilds.
+- **Device-change resilience (D163, D725)**: observes `AVAudioEngineConfigurationChange` (connecting headphones silently stops and uninitializes the engine). The callback only submits a delayed request and returns from AVFAudio's internal queue. A pure generation gate coalesces burst notifications, bounds retries to 10 attempts (~5 s) before surfacing a terminal `.sourceFailed` channel failure, and invalidates pending work at Stop. The admitted handoff retires the old graph and creates a fresh `AVAudioEngine`, where exactly one noncoercing tap (`format: nil`) follows the settled hardware. Each tap/IOProc closure captures a monotonic delivery generation so stale retired callbacks cannot mutate timeline state. `MicrophoneSource` and `ProcessTapSource` share one session `HostClock` (created by `RecordingSession.start`), check `isHostTimeValid` / `.hostTimeValid` without synthesizing wall time, and reconcile gaps `> 20 ms` on initial channel alignment (`.initialOffset`), explicit graph rebuilds (`.routeChange`, `.processJoined`, `.globalSwitch`, `.recovery`), silent native-rate flips, and steady-state per-callback jumps (`> max(20 ms, 2 * nativeDuration)`), while keeping the `> 0.5 s` steady-state safety net. `CaptureDeliveryBuffer` records exact integer-frame discontinuities (capped at `1_024` with `discontinuitiesTruncated = true`), separates startup `.initialOffset` into `alignmentPaddingFrames`, and flags `requiresAttention` when any single mid-stream discontinuity exceeds `0.5 s` (`CaptureDiscontinuity.significantGapSeconds`) or cumulative mid-stream `paddingFrames` exceeds `2.0 s` (`CaptureChannelReport.cumulativeMidStreamAttentionSeconds`), preserving legacy `paddingFrames > 0` when `sampleRate == nil` (D726). This prevents both stale-format failures and cumulative sub-500 ms drift across Bluetooth HFP and per-app tap rebuilds.
 - **Rate conversion carries its phase (D503)**: each source owns one
   `LinearResampler` under its delivery lock. Its capture-specific geometry
   wrapper delegates interpolation to the pure shared
@@ -354,16 +354,20 @@ pipeline (today only peak-normalize before Whisper, spec 02).
 Playback/waveform/clips, skip silence, AAC transcode, and import are already
 implemented in M11 (spec 06 + AudioPlaybackKit).
 
-### Bounded pull delivery and independent failure evidence (D482)
+### Bounded pull delivery and independent failure evidence (D482, D726)
 
 `CaptureDeliveryBuffer` retains at most 1,048,576 mono Float frames (4 MiB) and
-256 fixed ring slots per producer. Descriptor capacity is independent so tiny
-callbacks cannot create unbounded metadata. Both downmix input and resampling
-output counts are admitted before allocation. This is a starting engineering
-budget: it allows roughly 21.8 seconds at 48 kHz with 4096-frame callbacks, not
-an SLA for slow disks. Native buffers, callback scratch arrays and one in-flight
-pull are outside the retained-queue count and must be included in process-level
-resource measurements.
+4,096 fixed ring slots (~256 KiB descriptor ring) per producer. Descriptor
+capacity is sized so `packets * 256 >= frames`, keeping the 4 MiB frame budget
+as the governing limit for Core Audio IO callbacks of 256 frames or more
+(including default 512-frame process-tap callbacks and low-latency clients)
+while still preventing tiny callbacks from creating unbounded metadata. Both
+downmix input and resampling output counts are admitted before allocation;
+`finish` logs content-free `highWater` (`peakFrames`, `peakPackets`) telemetry
+off the real-time audio thread for active channels. This is a starting engineering budget (~21.8 s at 48 kHz),
+not an SLA for slow disks. Native buffers, callback scratch arrays and one
+in-flight pull are outside the retained-queue count and must be included in
+process-level resource measurements.
 
 Packets carry padding counts/timestamps instead of silence arrays. One
 `AsyncThrowingStream(unfolding:)` pulls chunks of at most 4096 frames; it has no
