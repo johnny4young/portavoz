@@ -2063,10 +2063,11 @@ forward-compatible `CaptureDiscontinuityReason` decoding (unknown future values
 decode to `.unknown` and strip only the diagnostic map instead of throwing so
 stored or synced meetings stay readable), optional `discontinuitiesTruncated`,
 and no PCM, paths, or provider text. `requiresAttention` is computed on read and
-flags mid-stream padding whenever cumulative `paddingFrames` exceeds `2.0 s`,
-any single mid-stream discontinuity exceeds `0.5 s`, or (when the discontinuity
-map is missing/truncated) `paddingFrames` exceeds `0.5 s` (preserving legacy
-`paddingFrames > 0` when `sampleRate == nil`; D726). Core counters still fail closed on corrupt
+flags mid-stream padding when any single mid-stream discontinuity exceeds
+`0.5 s`, when mid-stream discontinuities longer than `100 ms` add up to more
+than `2.0 s`, or (when the discontinuity map is missing/truncated)
+`paddingFrames` exceeds `0.5 s` (preserving legacy `paddingFrames > 0` when
+`sampleRate == nil`; D726). Core counters still fail closed on corrupt
 values; `CaptureReport.hasSameEvidence(as:)` excludes optional diagnostic fields
 (`addedProcessIDs`, `sampleRate`, `alignmentPaddingFrames`, `discontinuities`,
 `discontinuitiesTruncated`) so older sync peers remain conflict-free.

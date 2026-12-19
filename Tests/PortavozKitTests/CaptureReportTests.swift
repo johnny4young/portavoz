@@ -222,9 +222,13 @@ final class CaptureReportTests: XCTestCase {
         XCTAssertFalse(try midStreamReport(gapFrames: 19_200, count: 5).requiresAttention)
         XCTAssertTrue(try midStreamReport(gapFrames: 19_200, count: 5, extraFrames: 1).requiresAttention)
 
-        // Reconcilable jitter: 50 × 30 ms (1.5 s) stays quiet; 60 × 40 ms (2.4 s) triggers.
-        XCTAssertFalse(try midStreamReport(gapFrames: 1_440, count: 50).requiresAttention)
-        XCTAssertTrue(try midStreamReport(gapFrames: 1_920, count: 60).requiresAttention)
+        // Clock jitter never accumulates: 60 × 40 ms (2.4 s) and 1,000 × 40 ms (40 s) stay quiet.
+        XCTAssertFalse(try midStreamReport(gapFrames: 1_920, count: 60).requiresAttention)
+        XCTAssertFalse(try midStreamReport(gapFrames: 1_920, count: 1_000).requiresAttention)
+
+        // The jitter floor is exactly 100 ms: 25 × 4_800 frames stay quiet; 25 × 4_801 (> 2.0 s) trigger.
+        XCTAssertFalse(try midStreamReport(gapFrames: 4_800, count: 25).requiresAttention)
+        XCTAssertTrue(try midStreamReport(gapFrames: 4_801, count: 25).requiresAttention)
 
         // Exact 0.5 s single gap stays quiet; +1 frame (24_001) triggers even well below 2.0 s total.
         XCTAssertFalse(try midStreamReport(gapFrames: 24_000, count: 1).requiresAttention)

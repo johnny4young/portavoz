@@ -50,6 +50,9 @@ public struct CaptureChannelReport: Codable, Equatable, Sendable {
     /// Total mid-stream silence above this duration flags `requiresAttention`
     /// even when every individual discontinuity stays below `significantGapSeconds`.
     public static let cumulativeMidStreamAttentionSeconds: TimeInterval = 2.0
+    /// Mid-stream gaps up to this length are clock jitter and never count toward
+    /// the cumulative total, so long recordings do not accumulate false alerts.
+    public static let cumulativeJitterFloorSeconds: TimeInterval = 0.1
 
     public let channel: AudioChannel
     /// Counts include timeline padding. Nil means the producer cannot prove it.
@@ -145,16 +148,18 @@ public struct CaptureChannelReport: Codable, Equatable, Sendable {
     private var hasSignificantMidStreamPadding: Bool {
         guard let paddingFrames, paddingFrames > 0 else { return false }
         guard let sampleRate, sampleRate.isFinite, sampleRate > 0 else { return true }
-        if Double(paddingFrames) > sampleRate * Self.cumulativeMidStreamAttentionSeconds {
-            return true
-        }
         let singleThreshold = sampleRate * CaptureDiscontinuity.significantGapSeconds
-        if let discontinuities, discontinuitiesTruncated != true {
-            return discontinuities.contains {
-                $0.reason != .initialOffset && Double($0.frameCount) > singleThreshold
-            }
+        guard let discontinuities, discontinuitiesTruncated != true else {
+            return Double(paddingFrames) > singleThreshold
         }
-        return Double(paddingFrames) > singleThreshold
+        let jitterFloor = sampleRate * Self.cumulativeJitterFloorSeconds
+        var cumulative = 0.0
+        for gap in discontinuities where gap.reason != .initialOffset {
+            let frames = Double(gap.frameCount)
+            if frames > singleThreshold { return true }
+            if frames > jitterFloor { cumulative += frames }
+        }
+        return cumulative > sampleRate * Self.cumulativeMidStreamAttentionSeconds
     }
 
     public var hasValidCounts: Bool {
