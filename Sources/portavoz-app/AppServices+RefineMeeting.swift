@@ -125,7 +125,7 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
 
     func transcriptionProvider() -> RefineMeetingTranscriptionProvider {
         RefineMeetingTranscriptionProvider(
-            providerID: "whisperkit/coreml",
+            providerID: AppServices.qualityProviderID(for: descriptor),
             modelID: descriptor.id,
             modelRevision: descriptor.revision)
     }
@@ -133,7 +133,9 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
     func prepare(progress: @escaping RefineMeetingProgressHandler) async throws {
         guard let services else { throw AppRefineMeetingError.servicesUnavailable }
         if whisperRuntime != nil { return }
-        speechDetector = await services.batchSpeechDetector()
+        if descriptor.id != ModelCatalog.cohereTranscribe2.id {
+            speechDetector = await services.batchSpeechDetector()
+        }
         whisperRuntime = try await services.acquireWhisperRuntime(
             descriptor: descriptor,
             progress: { _ in },
@@ -152,7 +154,7 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
         hints: TranscriptionHints,
         channel: AudioChannel
     ) async throws -> FileTranscription {
-        guard let services, let whisper = whisperRuntime?.engine else {
+        guard let services, let engine = whisperRuntime?.engine else {
             throw AppRefineMeetingError.transcriberUnavailable
         }
         let corrections = LearnedVocabularyStore.load()
@@ -163,11 +165,19 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
                 kind: .qualityTranscription,
                 operation: .execute)
         ) {
-            try await whisper.transcribeFile(
-                at: fileURL,
-                hints: hints,
-                channel: channel,
-                speechDetector: speechDetector)
+            switch engine {
+            case .whisper(let whisper):
+                try await whisper.transcribeFile(
+                    at: fileURL,
+                    hints: hints,
+                    channel: channel,
+                    speechDetector: speechDetector)
+            case .cohereTranscribe2(let cohere):
+                try await cohere.transcribeFile(
+                    at: fileURL,
+                    hints: hints,
+                    channel: channel)
+            }
         }
         return await result.applyingLearnedCorrections(corrections, glossary: glossary)
     }

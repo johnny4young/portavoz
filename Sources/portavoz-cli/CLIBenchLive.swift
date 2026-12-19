@@ -4,10 +4,10 @@ import PortavozCore
 import TranscriptionKit
 
 /// `portavoz-cli bench-live --file <wav|caf>
-///                          [--engine parakeet|speech|nemotron-latin-1120]
+///                          [--engine parakeet|speech|nemotron-latin-1120|cohere-2]
 ///                          [--seconds N] [--language es] [--vocab "a,b"]
-///                          [--models-dir <dir>] [--reference <txt>]
-///                          [--output <json>]`
+///                          [--models-dir <dir>] [--model-dir <dir>]
+///                          [--reference <txt>] [--output <json>]`
 ///
 /// Thin CLI front for `LiveTranscriptionBench` (TranscriptionKit). NOTE:
 /// `--engine speech` only works INSIDE the app bundle (Speech daemon won't
@@ -26,6 +26,7 @@ enum BenchLiveCommand {
         var language: String?
         var vocabulary: [String] = []
         var modelsDir: String?
+        var directModelDir: String?
         var referencePath: String?
         var outputPath: String?
 
@@ -55,6 +56,9 @@ enum BenchLiveCommand {
                 case "--models-dir":
                     modelsDir = try CLIOptionValue.string(
                         arguments, index: &index, option: "--models-dir")
+                case "--model-dir":
+                    directModelDir = try CLIOptionValue.string(
+                        arguments, index: &index, option: "--model-dir")
                 case "--reference":
                     referencePath = try CLIOptionValue.string(
                         arguments, index: &index, option: "--reference")
@@ -74,7 +78,7 @@ enum BenchLiveCommand {
             return CLIDiagnostics.usage(
                 // One-line usage text.
                 // swiftlint:disable:next line_length
-                "Usage: portavoz-cli bench-live --file <wav|caf> [--engine parakeet|speech|nemotron-latin-1120] [--seconds N] [--language es] [--vocab \"a,b\"] [--reference <txt>] [--output <json>]"
+                "Usage: portavoz-cli bench-live --file <wav|caf> [--engine parakeet|speech|nemotron-latin-1120|cohere-2] [--seconds N] [--language es] [--vocab \"a,b\"] [--models-dir <dir>] [--model-dir <dir>] [--reference <txt>] [--output <json>]"
             )
         }
 
@@ -100,6 +104,8 @@ enum BenchLiveCommand {
                 #endif
             case .nemotronLatin1120:
                 _ = try NemotronLatin1120Engine.validate(hints: hints)
+            case .cohere2:
+                _ = try CohereTranscribe2Engine.validate(hints: hints)
             }
             if let status = CLIDiagnostics.rejectedAudio(atPath: file) { return status }
             let reference = referencePath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
@@ -142,6 +148,14 @@ enum BenchLiveCommand {
                     file: URL(fileURLWithPath: file), seconds: seconds,
                     transcribe: { engine.transcribe($0, hints: hints) },
                     log: { print($0) })
+            case .cohere2:
+                let store = CLISupport.modelStore(fromModelsDir: modelsDir)
+                let engine = try await CLISupport.loadCohere2ResearchEngine(
+                    store: store, directDirectory: directModelDir)
+                result = try await LiveTranscriptionBench.run(
+                    file: URL(fileURLWithPath: file), seconds: seconds,
+                    transcribe: { engine.transcribe($0, hints: hints) },
+                    log: { print($0) })
             }
 
             print("")
@@ -170,6 +184,8 @@ enum BenchLiveCommand {
             return CLIExitStatus.success
         } catch let error as NemotronLatin1120Error where isUsageError(error) {
             return CLIDiagnostics.usage("error: \(error.localizedDescription)")
+        } catch let error as CohereTranscribe2Error where isUsageError(error) {
+            return CLIDiagnostics.usage("error: \(error.localizedDescription)")
         } catch {
             return CLIDiagnostics.failure("error: \(error.localizedDescription)")
         }
@@ -180,6 +196,15 @@ enum BenchLiveCommand {
         case .languageRequired, .unsupportedLanguage, .vocabularyUnsupported:
             return true
         case .invalidAudioChunk, .invalidModelLayout, .invalidTokenTiming, .timingCursorRegressed:
+            return false
+        }
+    }
+
+    private static func isUsageError(_ error: CohereTranscribe2Error) -> Bool {
+        switch error {
+        case .unsupportedLanguage, .vocabularyUnsupported:
+            return true
+        case .invalidAudioChunk, .invalidAudioFormat, .invalidModelLayout:
             return false
         }
     }
@@ -232,6 +257,7 @@ enum BenchLiveEngineChoice: String, CaseIterable {
     case parakeet
     case speech
     case nemotronLatin1120 = "nemotron-latin-1120"
+    case cohere2 = "cohere-2"
 
     static var usage: String {
         allCases.map(\.rawValue).joined(separator: "|")

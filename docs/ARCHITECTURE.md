@@ -6658,29 +6658,34 @@ not the vendor download-capable loader. Missing artifacts fail locally; an optio
 CTC head outside the curated graph is rejected before loading. Synchronous CoreML
 loading explicitly runs off the caller's actor. Models and compute units are unchanged.
 
-The Swift package requires the reviewed upstream FluidAudio release `0.18.5`
-(`84f3724aa6fd7b53cb90360270acdf0276665fb4`), which carries both upstreamed fixes
+The Swift package requires the reviewed upstream FluidAudio release `0.18.7`
+(`a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb`), carrying the upstreamed fixes
 (fresh final re-decode after token-empty windows and `AudioConverter` reuse)
-plus TDT top-K output backing and RNNT decoder tensor reuse; resampling uses the
-SDK's default medium mastering quality.
+plus `0.18.7` Cohere Transcribe 2.0 CoreML fixes (`v3`/`v4` `x * x` export,
+KV-cache ping-pong, leak fix, 10 ms word timestamps), TDT seam-gap repairs,
+download path-traversal hardening, and offline diarizer improvements.
 Swift 6.2 dependency traits retain ASR/VAD and Diarizer while excluding unused
 TTS resources and NeMo linkage; the macOS 15/iOS 26 deployment floors and
-curated model artifacts are unchanged.
+existing Parakeet/Whisper/Pyannote model artifacts are unchanged, while
+`ModelCatalog.cohereTranscribe2` pins the 17 `f16` runtime artifacts (`4.34 GB`,
+`Apache-2.0`, `minimumRAMGB: 16`) as an opt-in Refine/Import quality engine
+sharing the `.qualitySpeech` residency slot (Whisper Turbo remains default).
 The decision ledger owns every immutable dependency admission; `docs/GAPS.md`
-tracks unqualified upstream behavior (0.18.5's window-seam decoding changes still
-await matched live/batch and AMI evidence, and any future embedding-model switch
-could affect `voice-gallery.enc`). No floating
+tracks matched `0.18.5` vs `0.18.7` public evidence and the remaining
+real-recording and AMI field gates. No floating
 branch or unrelated package refresh can admit another SDK. Vendor types enter
 production only through the reviewed transcription and diarization adapters:
-`ParakeetEngine`, `ParakeetSegmentMapper`,
+`ParakeetEngine`, `ParakeetSegmentMapper`, `CohereTranscribe2Engine`,
 `NemotronLatin1120Engine`, `SileroVoiceActivityDetector`,
 `SileroSpeechRegionDetector`, `PyannoteDiarizer` and `DiarizationEvaluation`. No app path serves the streaming Silero adapter; batch Whisper
-uses `SileroSpeechRegionDetector` over a channel already loaded from disk. Core,
+uses `SileroSpeechRegionDetector` over a channel already loaded from disk, and
+opt-in `CohereTranscribe2Engine` uses `CoherePipeline.transcribeLong` with
+pause-aligned chunking and silence skipping. Core,
 ApplicationKit and executable presentation consume Portavoz contracts instead. In
 the test tree the vendor import is confined to engine-specific suites
 `TranscriptionTests`, `ParakeetLanguageConfigurationTests`,
-`NemotronLatin1120Tests`, `SileroVoiceActivityDetectorTests` and
-`ParakeetModelLeaseTests`. `TranscriptionTests` also keeps the rejected
+`CohereTranscribe2Tests`, `NemotronLatin1120Tests`,
+`SileroVoiceActivityDetectorTests` and `ParakeetModelLeaseTests`. `TranscriptionTests` also keeps the rejected
 timestamp adapter (`ParakeetSegmentMapper.LiveStream`) as a characterization of
 why serving uses revisions.
 

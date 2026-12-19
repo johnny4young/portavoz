@@ -64,6 +64,7 @@ struct SettingsView: View {
     @AppStorage("summaryEngine") private var summaryEngine = SummaryEngine.mlx.rawValue
     @AppStorage("ollamaModel") private var ollamaModel = ""
     @AppStorage("whisperCompact") private var whisperCompact = false
+    @AppStorage(AppServices.qualityModelPreferenceKey) private var qualitySpeechModelID = ""
     @State private var ollamaModels: [LocalSummaryModel] = []
     @State private var ollamaStatus: String?
     @State private var detectingOllama = false
@@ -649,8 +650,15 @@ extension SettingsView {
         }
     }
 
+    private var activeQualityModelID: String {
+        AppServices.activeQualityModelID(
+            storedID: qualitySpeechModelID,
+            whisperCompact: whisperCompact,
+            variants: whisperVariants)
+    }
+
     private var whisperSection: some View {
-        Section("Improvement model (Whisper large-v3)") {
+        Section("Improvement model") {
             if whisperVariants.isEmpty {
                 HStack(spacing: 8) {
                     ProgressView()
@@ -666,10 +674,13 @@ extension SettingsView {
             ForEach(whisperVariants) { variant in
                 WhisperModelRow(
                     variant: variant,
-                    active: variant.compact == whisperCompact,
+                    active: variant.id == activeQualityModelID,
                     belowCatalogRAM: services.modelMemoryPreferences.capacity.isBelowCatalogRAM(variant.minimumRAMGB),
                     preparationState: services.whisperPreparationState,
-                    select: { whisperCompact = variant.compact },
+                    select: {
+                        qualitySpeechModelID = variant.id
+                        whisperCompact = variant.kind == .compact
+                    },
                     download: { services.prepareWhisperVariant(variant.id) },
                     delete: {
                         Task {
@@ -680,7 +691,8 @@ extension SettingsView {
             }
             Text(
                 // One-line UI help text.
-                "Download Whisper before your first improvement. Turbo is the default; Compact saves about 1 GB."
+                // swiftlint:disable:next line_length
+                "Download before your first improvement. Whisper Turbo is the default; Compact saves ~1 GB; Cohere 2.0 maximizes bilingual accuracy."
             )
             .font(.caption)
             .foregroundStyle(.ink3)
@@ -720,7 +732,10 @@ extension SettingsView {
         if let model = selection.ollamaModel {
             ollamaModel = model
         }
-        if recommendation.preferCompactWhisper { whisperCompact = true }
+        if recommendation.preferCompactWhisper {
+            whisperCompact = true
+            qualitySpeechModelID = AppServices.compactQualityModelID
+        }
     }
 }
 

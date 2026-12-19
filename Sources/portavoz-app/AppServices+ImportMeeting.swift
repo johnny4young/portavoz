@@ -90,8 +90,12 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
     ) async throws {
         guard let services else { throw AppImportMeetingError.servicesUnavailable }
         if whisperRuntime != nil { return }
-        speechDetector = await services.batchSpeechDetector()
+        let descriptor = AppServices.preferredWhisperDescriptor()
+        if descriptor.id != ModelCatalog.cohereTranscribe2.id {
+            speechDetector = await services.batchSpeechDetector()
+        }
         whisperRuntime = try await services.acquireWhisperRuntime(
+            descriptor: descriptor,
             progress: { _ in },
             preparationProgress: { size, percent, isDownloading in
                 Task {
@@ -120,7 +124,7 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
         languageHint: String?,
         vocabulary: [String]
     ) async throws -> FileTranscription {
-        guard let services, let whisper = whisperRuntime?.engine else {
+        guard let services, let engine = whisperRuntime?.engine else {
             throw AppImportMeetingError.transcriberUnavailable
         }
         let hints = TranscriptionHints(
@@ -134,11 +138,19 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
                 kind: .qualityTranscription,
                 operation: .execute)
         ) {
-            try await whisper.transcribeFile(
-                at: audio.fileURL,
-                hints: hints,
-                channel: .system,
-                speechDetector: speechDetector)
+            switch engine {
+            case .whisper(let whisper):
+                try await whisper.transcribeFile(
+                    at: audio.fileURL,
+                    hints: hints,
+                    channel: .system,
+                    speechDetector: speechDetector)
+            case .cohereTranscribe2(let cohere):
+                try await cohere.transcribeFile(
+                    at: audio.fileURL,
+                    hints: hints,
+                    channel: .system)
+            }
         }
         let glossary = LearnedVocabularyStore.loadGlossaryEntries()
         return await result.applyingLearnedCorrections(corrections, glossary: glossary)

@@ -71,7 +71,7 @@ enum SettingsCategory: String, CaseIterable, Identifiable {
         case .audio:
             [
                 "call safe capture echo aec microphone mic level system audio",
-                "whisper refine transcription language vocabulary apple speech parakeet"
+                "whisper cohere refine transcription language vocabulary apple speech parakeet"
             ]
         case .intelligence:
             [

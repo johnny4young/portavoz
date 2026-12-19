@@ -67,11 +67,15 @@ extension AppServices {
             SupportModelReadiness(
                 capability: "whisper-turbo",
                 state: whisperState(
-                    for: resolvedVariants.first(where: { !$0.compact }))),
+                    for: resolvedVariants.first(where: { $0.kind == .turbo }))),
             SupportModelReadiness(
                 capability: "whisper-compact",
                 state: whisperState(
-                    for: resolvedVariants.first(where: \.compact))),
+                    for: resolvedVariants.first(where: { $0.kind == .compact }))),
+            SupportModelReadiness(
+                capability: "cohere-transcribe-2",
+                state: whisperState(
+                    for: resolvedVariants.first(where: { $0.kind == .cohere2 }))),
             SupportModelReadiness(
                 capability: "apple-foundation-models",
                 state: foundationModelsCapability.isAvailable ? .available : .unavailable),

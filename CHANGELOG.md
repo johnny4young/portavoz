@@ -134,9 +134,13 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
-## December 18, 2026
+## December 19, 2026
 
 - **📚 Smarter vocabulary & typed glossary** — terms in your Vocabulary list now fix casing, split words (`fast api` → `FastAPI`), spoken dots (`node dot js` → `Node.js`) and close mishearings on the first meeting, and you can tag each entry as a Term, Person, Organization or Product so companies and tools are never named as speakers.
+
+## December 18, 2026
+
+- **🎯 Cohere Transcribe 2.0 (opt-in) & FluidAudio 0.18.7** — choose Cohere Transcribe 2.0 FP16 (Apache-2.0, automatic language detection, 16 GB+ RAM) under Settings › Audio & transcription for higher-accuracy post-meeting Refine and audio imports while keeping Whisper Turbo as the default, backed by FluidAudio 0.18.7 speech and diarization fixes.
 - **🌲 Runs on macOS 15 Sequoia and later** — Portavoz now runs on macOS 15 Sequoia with local Parakeet/Whisper transcription, diarization, search, and Ollama/MLX summaries, while keeping Apple Intelligence, Apple Speech and transcript translation for macOS 26 Tahoe+.
 - **🕘 Recent search history** — Library search and ⌘K remember recent queries on this Mac with instant filtering, ↑/↓ recall, per-item removal, and a switch to pause or clear history in Settings › Data & privacy.
 - **🪟 Solid or Glass surfaces in Settings** — switch Portavoz between macOS Glass/System chrome and crisp opaque Solid/Flat windows, panels, sheets and popovers under Settings › General, while always honoring Reduce Transparency and Increase Contrast.

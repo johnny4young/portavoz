@@ -277,18 +277,23 @@ on real hardware that `system.caf` still lines up with `microphone.caf` and
 that the silence notice appears. Rebuild gaps under half a second are not
 padded, so several late helpers can add up to a small offset.
 
-### Upstream FluidAudio 0.18.5 awaits matched field evidence
+### Upstream FluidAudio 0.18.7 matched public evidence and remaining field gates
 
-D692 pinned upstream FluidAudio 0.18.5 and retired the fork without the evidence
-the fork-exit rule required: a matched live/batch comparison on the declared
-Spanish and mixed code-switching cells, plus the public AMI diarization
-calibration. Upstream 0.18.5 also changes decoding at streaming window seams:
-the first emitting window decodes fresh, the previous word's end moves at
-seams, and the TDT joint reads top-K output. Those changes can move live
-captions, stable-token delivery and Refine text. The owner reruns the declared
-live/batch ES/mixed cells, the 56 recorded field phrases, AMI DER at the
-0.25-second collar and the live/batch two-speaker checks with real recordings on
-the 0.18.5 pin. Until then, no fork-era WER, latency or DER figure applies to it.
+D724 advanced the upstream `FluidAudio` pin from `0.18.5` to `0.18.7`
+(`a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb`) with matched `portavoz-cli`
+public-clip evidence: Parakeet v3 batch ES (`3.25%` → `3.25%` WER, peak
+footprint `73` → `67 MiB`), batch EN (`19.35%` → `19.35%`, `50` → `45 MiB`),
+batch mixed (`9.94%` → `10.53%`, +1 boundary word, `54` → `47 MiB`), live 30 s
+mixed (`14` finals / `31` volatiles / `344` chars unchanged, peak footprint
+`54` → `40 MiB`), and synthetic Pyannote DER (`75.8%` and `50.5%`, identical).
+Cohere Transcribe 2.0 FP16 (`transcribeLong`, auto-language) scored `1.95%` WER
+on ES, `7.26%` on EN, `12.87%` on tightly interleaved ES↔EN code-switching, and
+held flat `+49.9 MiB` physical footprint across a 2 h 05 m (`7,500 s`) probe.
+Real-recording owner field gates remain open: the 56 recorded field phrases,
+public AMI diarization calibration at the 0.25-second collar, live/batch
+two-speaker real-meeting recordings, and a real >2 h meeting Refine with
+Cohere 2.0 FP16 on 16 GB hardware (peak RSS `7.86 GiB` from mmap weights +
+full-file Float32 PCM buffer).
 
 ### Speech-gated Refine needs quiet-speaker and language evidence
 

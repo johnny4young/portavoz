@@ -461,14 +461,14 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(bench.contains("loadNemotronResearchEngine"))
         let cli = try Self.contents(of: "Sources/portavoz-cli/CLI.swift")
         XCTAssertTrue(cli.contains(
-            "[--engine parakeet|speech|nemotron-latin-1120]"))
+            "[--engine parakeet|speech|nemotron-latin-1120|cohere-2]"))
 
         let productMatches = try Self.sourceMatches(
             under: "Sources/portavoz-app",
             pattern: #"NemotronLatin1120|nemotronLatin1120"#)
         XCTAssertTrue(
             productMatches.isEmpty,
-            "D355 challenger cannot enter product composition")
+            "D355 Nemotron challenger cannot enter product composition")
 
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
         XCTAssertTrue(decisions.contains(

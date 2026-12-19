@@ -3930,6 +3930,22 @@
         }
       }
     },
+    "Cohere Transcribe 2.0 — highest accuracy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe 2.0 — highest accuracy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cohere Transcribe 2.0 — máxima precisión"
+          }
+        }
+      }
+    },
     "Collapsed": {
       "localizations": {
         "es": {
@@ -6671,12 +6687,18 @@
         }
       }
     },
-    "Download Whisper before your first improvement. Turbo is the default; Compact saves about 1 GB.": {
+    "Download before your first improvement. Whisper Turbo is the default; Compact saves ~1 GB; Cohere 2.0 maximizes bilingual accuracy.": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download before your first improvement. Whisper Turbo is the default; Compact saves ~1 GB; Cohere 2.0 maximizes bilingual accuracy."
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Descarga Whisper antes de tu primera mejora. Turbo es el predeterminado; Compacto ahorra cerca de 1 GB."
+            "value": "Descárgalo antes de tu primera mejora. Whisper Turbo es el predeterminado; Compact ahorra ~1 GB; Cohere 2.0 maximiza la precisión bilingüe."
           }
         }
       }
@@ -8659,12 +8681,18 @@
         }
       }
     },
-    "Improvement model (Whisper large-v3)": {
+    "Improvement model": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Improvement model"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Modelo de mejora (Whisper large-v3)"
+            "value": "Modelo de mejora"
           }
         }
       }
@@ -9912,6 +9940,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "La traducción en vivo comenzará cuando haya subtítulos disponibles."
+          }
+        }
+      }
+    },
+    "Loading Cohere Transcribe 2.0…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading Cohere Transcribe 2.0…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando Cohere Transcribe 2.0…"
           }
         }
       }
@@ -23160,12 +23204,18 @@
         }
       }
     },
-    "whisper refine transcription language vocabulary apple speech parakeet": {
+    "whisper cohere refine transcription language vocabulary apple speech parakeet": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "whisper cohere refine transcription language vocabulary apple speech parakeet"
+          }
+        },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "whisper mejorar idioma transcripción vocabulario apple speech parakeet"
+            "value": "whisper cohere mejorar refinamiento transcripción idioma vocabulario apple speech parakeet"
           }
         }
       }
