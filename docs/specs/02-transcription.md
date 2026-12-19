@@ -177,6 +177,9 @@ residency slot (mutually exclusive with MLX under D167, deferred during live
 capture, and released on idle) with its own `RefineTranscriptionOperationFingerprint`
 provider (`fluidaudio/cohere-transcribe-2.0`). Whisper large-v3-turbo stays the
 default quality engine (`ModelCatalog.recommended(for: .finalTranscription)`).
+Cohere resamples native-rate files to 16 kHz through one streaming converter,
+and words its aligner leaves untimed keep their text, timed between their timed
+neighbours.
 An empty job validates terminal lineage without publishing a channel-scoped
 preview clear. Before any admitted PCM, native text is an unbound-source error,
 not microphone evidence.

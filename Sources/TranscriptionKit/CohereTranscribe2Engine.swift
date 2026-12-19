@@ -199,6 +199,7 @@ public final class CohereTranscribe2Engine: TranscriptionEngine, @unchecked Send
                         collected.append(contentsOf: resampled)
                         index += 1
                     }
+                    collected.append(contentsOf: try Self.flushResampler(converter))
                     guard !collected.isEmpty else {
                         continuation.finish()
                         return
@@ -294,7 +295,8 @@ public final class CohereTranscribe2Engine: TranscriptionEngine, @unchecked Send
     ) -> [TranscriptSegment] {
         ParakeetSegmentMapper.segments(
             fromBatchText: result.text,
-            tokenTimings: result.tokenTimings ?? [],
+            tokenTimings: timingsCoveringText(
+                result.text, timings: result.tokenTimings ?? [], audioDuration: audioDuration),
             audioDuration: audioDuration,
             confidence: 1.0,
             meetingID: meetingID,
@@ -302,7 +304,53 @@ public final class CohereTranscribe2Engine: TranscriptionEngine, @unchecked Send
             language: language)
     }
 
-    private static func loadMono16k(at url: URL) throws -> [Float] {
+    /// The mapper builds text from timings, so words the aligner left untimed
+    /// (a window it could not align) get times spread between their timed
+    /// neighbours. Lists that do not follow the text word for word, such as
+    /// per-character Japanese or Chinese timings, pass through unchanged.
+    static func timingsCoveringText(
+        _ text: String,
+        timings: [TokenTiming],
+        audioDuration: TimeInterval
+    ) -> [TokenTiming] {
+        guard !timings.isEmpty else { return timings }
+        let words = text.split(whereSeparator: \.isWhitespace).map { "▁" + $0 }
+        var matched: [TokenTiming?] = []
+        var next = 0
+        for word in words {
+            if next < timings.count, timings[next].token == word {
+                matched.append(timings[next])
+                next += 1
+            } else {
+                matched.append(nil)
+            }
+        }
+        guard next == timings.count, matched.contains(where: { $0 == nil }) else { return timings }
+        var covered: [TokenTiming] = []
+        var index = 0
+        while index < matched.count {
+            if let timing = matched[index] {
+                covered.append(timing)
+                index += 1
+                continue
+            }
+            var end = index
+            while end < matched.count, matched[end] == nil { end += 1 }
+            let start = covered.last?.endTime ?? 0
+            let stop = (end < matched.count ? matched[end] : nil)?.startTime ?? audioDuration
+            let step = max(0, stop - start) / Double(end - index)
+            for offset in index..<end {
+                let wordStart = start + step * Double(offset - index)
+                covered.append(TokenTiming(
+                    token: words[offset], tokenId: -1,
+                    startTime: wordStart, endTime: wordStart + step, confidence: 0))
+            }
+            index = end
+        }
+        return covered
+    }
+
+    static func loadMono16k(at url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)
         let format = file.processingFormat
         guard format.sampleRate.isFinite, format.sampleRate > 0, format.channelCount > 0 else {
@@ -330,6 +378,7 @@ public final class CohereTranscribe2Engine: TranscriptionEngine, @unchecked Send
                 cachedRate: &cachedRate)
             output.append(contentsOf: chunk)
         }
+        output.append(contentsOf: try flushResampler(converter))
         return output
     }
 
@@ -390,8 +439,9 @@ public final class CohereTranscribe2Engine: TranscriptionEngine, @unchecked Send
         let fed = OneShotBufferBox(inputBuffer)
         var conversionError: NSError?
         let status = activeConverter.convert(to: outBuffer, error: &conversionError) { _, outStatus in
+            // `.endOfStream` here would close the converter for every later chunk.
             guard let next = fed.take() else {
-                outStatus.pointee = .endOfStream
+                outStatus.pointee = .noDataNow
                 return nil
             }
             outStatus.pointee = .haveData
@@ -401,6 +451,26 @@ public final class CohereTranscribe2Engine: TranscriptionEngine, @unchecked Send
             throw conversionError ?? CohereTranscribe2Error.invalidAudioFormat
         }
         return monoSamples(from: outBuffer)
+    }
+
+    /// Ends the stream once so the converter releases the frames it still holds.
+    private static func flushResampler(_ converter: AVAudioConverter?) throws -> [Float] {
+        guard let converter else { return [] }
+        var output: [Float] = []
+        while let buffer = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: 4_096) {
+            var conversionError: NSError?
+            let status = converter.convert(to: buffer, error: &conversionError) { _, outStatus in
+                outStatus.pointee = .endOfStream
+                return nil
+            }
+            if status == .error {
+                throw conversionError ?? CohereTranscribe2Error.invalidAudioFormat
+            }
+            let samples = monoSamples(from: buffer)
+            output.append(contentsOf: samples)
+            if status != .haveData || samples.isEmpty { break }
+        }
+        return output
     }
 }
 
