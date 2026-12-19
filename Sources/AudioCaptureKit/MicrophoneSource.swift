@@ -52,11 +52,14 @@ enum AudioInputTapPolicy {
 /// `@unchecked Sendable`: the engine and continuation are mutated only from
 /// `start()`/`stop()` and the serial `restartQueue`; the tap block runs
 /// serialized on the render thread and closes over its own continuation.
-public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureReportingSource, @unchecked Sendable {
+public final class MicrophoneSource: RecoverableAudioCaptureSource,
+    CaptureReportingSource,
+    SessionClockAwareAudioCaptureSource,
+    @unchecked Sendable {
     public let channel: AudioChannel = .microphone
 
     private var engine = AVAudioEngine()
-    private let clock = HostClock()
+    private let sessionClock = OSAllocatedUnfairLock<HostClock>(initialState: HostClock())
     private let deviceIdentifier: String?
     private let voiceProcessing: Bool
     private let restartQueue = DispatchQueue(label: "app.portavoz.mic-restart")
@@ -68,6 +71,10 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
     public var captureReport: CaptureChannelReport { delivery.report() }
     /// Raw capture: voice processing stays with the meeting app and the call is never ducked.
     public var isCallSafe: Bool { !voiceProcessing }
+
+    func bindSessionClock(_ clock: HostClock) {
+        sessionClock.withLock { $0 = clock }
+    }
 
     public func setCaptureFailureHandler(_ handler: @escaping @Sendable () -> Void) {
         failureHandler.withLock { $0 = handler }
@@ -105,16 +112,14 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
     private var observer: (any NSObjectProtocol)?
     private var tapInstalled = false
     private var routeTransitions = AudioRouteTransitionGate()
+    private var pendingRestartReason: CaptureDiscontinuityReason?
     /// Rate of the first device; the stream promises this rate for its whole
     /// life, so replacement devices get resampled to it. Written once.
     private var streamSampleRate: Double = 0
-    /// Total samples yielded so far, for gap accounting after a device
-    /// change. Touched from the render thread and the restart queue.
+    /// Generation-fenced timeline and resampling state. Touched from the render
+    /// thread and the restart queue; never held across delivery buffer append.
     private let deliveredLock = NSLock()
-    private var samplesDelivered = 0
-    /// Phase carries across callbacks so a rate-mismatched device does not
-    /// drift into a half-second silence pad. Guarded by `deliveredLock`.
-    private var resampler = LinearResampler()
+    private var timeline = DeliveryTimelineState()
     /// When muted, the tap yields silence instead of the captured samples —
     /// so Portavoz stops recording/transcribing YOUR voice while the meeting
     /// app keeps its own mic (this mutes the app, not the system input). The
@@ -245,6 +250,7 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
     /// Stops and detaches the current graph without ending the capture stream.
     /// Must run on `restartQueue`.
     private func discardCurrentEngine() {
+        invalidateCaptureGeneration()
         if let observer {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -263,7 +269,7 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
             object: observedEngine,
             queue: nil
         ) { [weak self] _ in
-            self?.requestRestart()
+            self?.requestRestart(reason: .routeChange)
         }
     }
 
@@ -271,13 +277,9 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
     /// stream's original rate when they differ, and padding any capture gap
     /// (device switch downtime) with silence to keep the timeline aligned.
     private func installTap() {
-        // A replacement device starts a new stream: the carried sample belongs
-        // to the retired device, on the far side of the silence pad, and the
-        // carried phase is expressed in the old device's frames. Interpolating
-        // across that boundary blends two unrelated streams.
-        deliveredLock.lock()
-        resampler.reset()
-        deliveredLock.unlock()
+        let reason = pendingRestartReason
+        pendingRestartReason = nil
+        let generation = beginCaptureGeneration(reason: reason)
         let input = engine.inputNode
         let target = streamSampleRate
         guard
@@ -292,14 +294,39 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
             onBus: 0,
             bufferSize: 4096,
             format: AudioInputTapPolicy.requestedFormat,
-            block: makeInputTap(target: target, continuation: continuation))
+            block: makeInputTap(target: target, continuation: continuation, generation: generation))
         tapInstalled = true
+    }
+
+    @discardableResult
+    func beginCaptureGeneration(reason: CaptureDiscontinuityReason?) -> UInt64 {
+        deliveredLock.lock()
+        defer { deliveredLock.unlock() }
+        return timeline.beginGeneration(discontinuityReason: reason)
+    }
+
+    private func invalidateCaptureGeneration() {
+        deliveredLock.lock()
+        timeline.invalidateGeneration()
+        deliveredLock.unlock()
     }
 
     /// The exact native callback, independent of graph installation so format
     /// transitions can be exercised with real PCM buffers without microphone access.
-    func makeInputTap(target: Double, continuation: CaptureDeliveryBuffer) -> AVAudioNodeTapBlock {
-        let clock = clock
+    func makeInputTap(
+        target: Double,
+        continuation: CaptureDeliveryBuffer,
+        generation: UInt64? = nil
+    ) -> AVAudioNodeTapBlock {
+        let clock = sessionClock.withLock { $0 }
+        let callbackGeneration: UInt64
+        if let generation {
+            callbackGeneration = generation
+        } else {
+            deliveredLock.lock()
+            callbackGeneration = timeline.generation
+            deliveredLock.unlock()
+        }
         return { [weak self] buffer, when in
             guard let self, continuation.isAccepting else { return }
             guard let native = AudioInputTapPolicy.sourceSampleRate(
@@ -307,22 +334,24 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
             ) else {
                 return
             }
-            var samples: [Float]
-            let elapsed: TimeInterval
-            let plan: CapturePCMGeometry.Delivery
+            let prepared: DeliveryTimelineState.PreparedDelivery?
             do {
-                samples = try Downmix.mono(from: buffer) { frames in
+                var samples = try Downmix.mono(from: buffer) { frames in
                     try continuation.admitNativeFrames(frames, sourceRate: native, targetRate: target)
                 }
                 guard !samples.isEmpty else { return }
-                elapsed = clock.elapsed(hostTime: when.hostTime)
                 // Local mute preserves the raw file's timeline, not the call's input.
                 let muted = self.isMuted
                 if muted { samples = [Float](repeating: 0, count: samples.count) }
-                samples = try self.resampled(samples, from: native, to: target, muted: muted)
-                plan = try CapturePCMGeometry.delivery(
-                    elapsed: elapsed, sampleRate: target,
-                    delivered: self.deliveredSnapshot(), incoming: samples.count)
+                let validHostTime: UInt64? = (when.isHostTimeValid && when.hostTime > 0) ? when.hostTime : nil
+                prepared = try self.prepareDelivery(.init(
+                    samples: samples,
+                    nativeRate: native,
+                    targetRate: target,
+                    muted: muted,
+                    hostTime: validHostTime,
+                    clock: clock,
+                    expectedGeneration: callbackGeneration))
             } catch Downmix.InputError.unavailable {
                 // Disabled native input keeps its stream/route recovery alive.
                 return
@@ -333,8 +362,14 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
                 continuation.finish(failure: .invalidFormat)
                 return
             }
-            if continuation.append(samples: samples, rate: target, timestamp: elapsed, plan: plan) {
-                self.setDelivered(plan.deliveredFrameCount)
+            guard let prepared else { return }
+            if continuation.append(
+                samples: prepared.samples,
+                rate: target,
+                plan: prepared.plan,
+                discontinuityReason: prepared.reason
+            ) {
+                self.commitDelivery(prepared, generation: callbackGeneration)
             }
         }
     }
@@ -345,10 +380,13 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
     /// owns exactly one tap and avoids AVFAudio's process-terminating
     /// "one tap per bus" precondition when route notifications arrive in a
     /// burst. Gap padding covers the handoff downtime.
-    private func requestRestart() {
+    private func requestRestart(reason: CaptureDiscontinuityReason) {
         restartQueue.async { [weak self] in
             guard let self, let ticket = self.routeTransitions.request() else {
                 return
+            }
+            if self.pendingRestartReason != .recovery {
+                self.pendingRestartReason = reason
             }
             self.scheduleRestart(
                 ticket: ticket,
@@ -407,7 +445,7 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
     /// Best-effort recovery requested after the writer observes that microphone
     /// callbacks stopped while the remote channel remains alive.
     public func requestRecovery() async {
-        requestRestart()
+        requestRestart(reason: .recovery)
     }
 
     /// Re-selects the pinned input device. `required` start fails hard on a
@@ -444,27 +482,20 @@ public final class MicrophoneSource: RecoverableAudioCaptureSource, CaptureRepor
         #endif
     }
 
-    private func resampled(
-        _ samples: [Float],
-        from source: Double,
-        to target: Double,
-        muted: Bool
-    ) throws -> [Float] {
+    private func prepareDelivery(
+        _ callback: DeliveryTimelineState.IncomingCallback
+    ) throws -> DeliveryTimelineState.PreparedDelivery? {
         deliveredLock.lock()
         defer { deliveredLock.unlock() }
-        if muted { resampler.discardCarriedSample() }
-        return try resampler.resample(samples, from: source, to: target)
+        return try timeline.prepare(callback)
     }
 
-    private func deliveredSnapshot() -> Int {
+    private func commitDelivery(
+        _ prepared: DeliveryTimelineState.PreparedDelivery,
+        generation: UInt64
+    ) {
         deliveredLock.lock()
-        defer { deliveredLock.unlock() }
-        return samplesDelivered
-    }
-
-    private func setDelivered(_ count: Int) {
-        deliveredLock.lock()
-        defer { deliveredLock.unlock() }
-        samplesDelivered = count
+        timeline.commit(prepared, expectedGeneration: generation)
+        deliveredLock.unlock()
     }
 }

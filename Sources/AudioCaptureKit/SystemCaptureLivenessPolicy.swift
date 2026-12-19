@@ -18,6 +18,7 @@ struct SystemCaptureLivenessPolicy {
 
     enum Signal: Equatable {
         case stalled(channel: AudioChannel, secondsWithoutFrames: TimeInterval)
+        case neverStarted(channel: AudioChannel, secondsWaiting: TimeInterval)
         case recoveryDue(channel: AudioChannel, attempt: Int, secondsWithoutFrames: TimeInterval)
         case recovered(channel: AudioChannel, outageSeconds: TimeInterval)
     }
@@ -29,6 +30,8 @@ struct SystemCaptureLivenessPolicy {
     }
 
     private let configuration: Configuration
+    private var startedAt: [AudioChannel: TimeInterval] = [:]
+    private var neverStartedReported: Set<AudioChannel> = []
     private var lastFrameAt: [AudioChannel: TimeInterval] = [:]
     private var incidents: [AudioChannel: Incident] = [:]
 
@@ -36,7 +39,15 @@ struct SystemCaptureLivenessPolicy {
         self.configuration = configuration
     }
 
+    mutating func markStarted(channels: Set<AudioChannel>, at timestamp: TimeInterval) {
+        for channel in channels {
+            startedAt[channel] = timestamp
+        }
+    }
+
     mutating func retire(channel: AudioChannel) {
+        startedAt.removeValue(forKey: channel)
+        neverStartedReported.remove(channel)
         lastFrameAt.removeValue(forKey: channel)
         incidents.removeValue(forKey: channel)
     }
@@ -52,7 +63,17 @@ struct SystemCaptureLivenessPolicy {
                 outageSeconds: max(0, timestamp - recoveredIncident.startedAt)))
         }
 
-        guard let peerLastFrameAt = lastFrameAt[peer] else { return signals }
+        guard let peerLastFrameAt = lastFrameAt[peer] else {
+            if let peerStartedAt = startedAt[peer],
+               !neverStartedReported.contains(peer) {
+                let waiting = max(0, timestamp - peerStartedAt)
+                if waiting >= configuration.stallAfter {
+                    neverStartedReported.insert(peer)
+                    signals.append(.neverStarted(channel: peer, secondsWaiting: waiting))
+                }
+            }
+            return signals
+        }
         let outage = max(0, timestamp - peerLastFrameAt)
         guard outage >= configuration.stallAfter else { return signals }
 
@@ -106,6 +127,12 @@ final class SystemCaptureLivenessMonitor: Sendable {
         self.configuration = configuration
         self.monotonicNow = monotonicNow
         policy = Mutex(SystemCaptureLivenessPolicy(configuration: configuration))
+    }
+
+    func markStarted(channels: Set<AudioChannel>) {
+        policy.withLock { state in
+            state.markStarted(channels: channels, at: monotonicNow())
+        }
     }
 
     func observe(channel: AudioChannel) -> [SystemCaptureLivenessPolicy.Signal] {

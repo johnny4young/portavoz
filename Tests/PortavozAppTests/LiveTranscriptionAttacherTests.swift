@@ -245,6 +245,52 @@ final class LiveTranscriptionAttacherTests: XCTestCase {
         XCTAssertTrue(probe.captionTimes.isEmpty)
     }
 
+    func testPaddingBurstEvictionRemapsCaptionsWithoutForcingRecovery() async throws {
+        let probe = LiveTranscriptionProbe()
+        let attacher = makeAttacher(probe: probe, initialAvailable: true, capacity: 2)
+        // Yield 5 padding chunks followed by 1 real chunk BEFORE recordingDidStart attaches,
+        // so all 4 evicted chunks are pure padding (isPadding == true).
+        for index in 0..<5 {
+            attacher.feeds.yield(AudioChunk(
+                channel: .microphone,
+                samples: [0],
+                sampleRate: 16_000,
+                timestamp: TimeInterval(index),
+                isPadding: true))
+        }
+        attacher.feeds.yield(AudioChunk(
+            channel: .microphone,
+            samples: [0.5],
+            sampleRate: 16_000,
+            timestamp: 20.0,
+            isPadding: false))
+
+        await attacher.recordingDidStart(
+            loader: { throw LiveTranscriptionTestFailure.unexpectedLoad })
+        try await waitUntil { probe.captionTimes.count == 2 }
+        let requiresRecovery = await attacher.finish()
+
+        XCTAssertFalse(requiresRecovery, "evicting pure padding chunks must not force durable recovery")
+        XCTAssertEqual(probe.captionTimes, [4.0, 20.0])
+    }
+
+    func testRealAudioEvictionForcesRecoveryAndRemapsSurvivingCaptions() async throws {
+        let probe = LiveTranscriptionProbe()
+        let attacher = makeAttacher(probe: probe, initialAvailable: true, capacity: 2)
+        // Yield 4 real chunks into a 2-slot buffer -> 2 real chunks evicted.
+        for index in 0..<4 {
+            attacher.feeds.yield(chunk(at: index))
+        }
+
+        await attacher.recordingDidStart(
+            loader: { throw LiveTranscriptionTestFailure.unexpectedLoad })
+        try await waitUntil { probe.captionTimes.count == 2 }
+        let requiresRecovery = await attacher.finish()
+
+        XCTAssertTrue(requiresRecovery, "evicting real audio must force durable recovery")
+        XCTAssertEqual(probe.captionTimes, [2.0, 3.0])
+    }
+
     private func makeAttacher(
         probe: LiveTranscriptionProbe,
         initialAvailable: Bool,
@@ -1118,13 +1164,16 @@ private struct FinalFlushFailingEngine: TranscriptionEngine {
     ) -> AsyncThrowingStream<TranscriptSegment, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
+                var fedSeconds: TimeInterval = 0
                 for await chunk in audio {
+                    let start = fedSeconds
+                    fedSeconds += chunk.duration
                     continuation.yield(TranscriptSegment(
                         meetingID: hints.meetingID ?? MeetingID(),
                         channel: chunk.channel,
                         text: "chunk \(Int(chunk.timestamp))",
-                        startTime: chunk.timestamp,
-                        endTime: chunk.timestamp + 0.1,
+                        startTime: start,
+                        endTime: start + 0.1,
                         isFinal: true))
                 }
                 continuation.finish(throwing: LiveTranscriptionTestFailure.loadFailed)
@@ -1148,13 +1197,16 @@ private struct EchoLiveTranscriptionEngine: TranscriptionEngine {
     ) -> AsyncThrowingStream<TranscriptSegment, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
+                var fedSeconds: TimeInterval = 0
                 for await chunk in audio {
+                    let start = fedSeconds
+                    fedSeconds += chunk.duration
                     continuation.yield(TranscriptSegment(
                         meetingID: hints.meetingID ?? MeetingID(),
                         channel: chunk.channel,
                         text: "chunk \(Int(chunk.timestamp))",
-                        startTime: chunk.timestamp,
-                        endTime: chunk.timestamp + 0.1,
+                        startTime: start,
+                        endTime: start + 0.1,
                         isFinal: true))
                 }
                 continuation.finish()

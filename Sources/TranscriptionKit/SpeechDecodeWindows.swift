@@ -16,11 +16,12 @@ public enum SpeechDecodeWindows {
 
     public static func plan(
         _ regions: [ClosedRange<TimeInterval>],
-        duration: TimeInterval
+        duration: TimeInterval,
+        discontinuities: [Range<TimeInterval>] = []
     ) -> [Range<TimeInterval>] {
+        let gaps = normalizeDiscontinuities(discontinuities)
         let padded = regions
-            .map { max(0, $0.lowerBound - padding)..<min(duration, $0.upperBound + padding) }
-            .filter { !$0.isEmpty }
+            .flatMap { paddedSlices(for: $0, duration: duration, gaps: gaps) }
             .sorted { $0.lowerBound < $1.lowerBound }
         var windows: [Range<TimeInterval>] = []
         for region in padded {
@@ -29,7 +30,11 @@ public enum SpeechDecodeWindows {
                 continue
             }
             let joined = last.lowerBound..<max(last.upperBound, region.upperBound)
-            if region.lowerBound <= last.upperBound
+            let crossesGap = gaps.contains {
+                $0.upperBound > last.lowerBound && $0.lowerBound < region.upperBound
+            }
+            if !crossesGap,
+               region.lowerBound <= last.upperBound
                 || (region.lowerBound - last.upperBound <= maximumGap
                     && joined.upperBound - joined.lowerBound <= maximumWindow) {
                 windows[windows.count - 1] = joined
@@ -38,6 +43,56 @@ public enum SpeechDecodeWindows {
             }
         }
         return windows
+    }
+
+    private static func normalizeDiscontinuities(
+        _ intervals: [Range<TimeInterval>]
+    ) -> [Range<TimeInterval>] {
+        let valid = intervals
+            .filter { $0.lowerBound.isFinite && $0.upperBound.isFinite && $0.upperBound > $0.lowerBound }
+            .sorted { $0.lowerBound < $1.lowerBound }
+        var merged: [Range<TimeInterval>] = []
+        for interval in valid {
+            if let last = merged.last, interval.lowerBound <= last.upperBound {
+                merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, interval.upperBound)
+            } else {
+                merged.append(interval)
+            }
+        }
+        return merged
+    }
+
+    private static func paddedSlices(
+        for region: ClosedRange<TimeInterval>,
+        duration: TimeInterval,
+        gaps: [Range<TimeInterval>]
+    ) -> [Range<TimeInterval>] {
+        guard !gaps.isEmpty else {
+            let slice = max(0, region.lowerBound - padding)..<min(duration, region.upperBound + padding)
+            return slice.isEmpty ? [] : [slice]
+        }
+        var slices: [Range<TimeInterval>] = []
+        var cursor = max(0, region.lowerBound)
+        let regionEnd = min(duration, region.upperBound)
+        guard regionEnd > cursor else { return [] }
+        for gap in gaps {
+            if gap.upperBound <= cursor { continue }
+            if gap.lowerBound >= regionEnd { break }
+            if gap.lowerBound > cursor {
+                slices.append(cursor..<min(gap.lowerBound, regionEnd))
+            }
+            cursor = max(cursor, gap.upperBound)
+        }
+        if regionEnd > cursor {
+            slices.append(cursor..<regionEnd)
+        }
+        return slices.compactMap { slice in
+            let floorBound = gaps.last { $0.upperBound <= slice.lowerBound }?.upperBound ?? 0
+            let ceilBound = gaps.first { $0.lowerBound >= slice.upperBound }?.lowerBound ?? duration
+            let start = max(floorBound, max(0, slice.lowerBound - padding))
+            let end = min(ceilBound, min(duration, slice.upperBound + padding))
+            return end > start ? start..<end : nil
+        }
     }
 
     /// Romance languages Whisper confuses with Spanish on far or quiet speech.

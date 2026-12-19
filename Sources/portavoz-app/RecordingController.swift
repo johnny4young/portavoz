@@ -340,7 +340,8 @@ final class RecordingController {
         phase = .preparing
         let (diarizerStream, diarizerFeed) = AsyncStream.makeStream(
             of: AudioChunk.self,
-            bufferingPolicy: .bufferingNewest(128))
+            bufferingPolicy: .bufferingNewest(
+                BoundedLiveAudioFeeds.defaultCapacity(for: .system)))
         let levelRelay = RecordingLevelRelay { [weak self] snapshot in
             self?.applyRecordingLevels(snapshot)
         }
@@ -1052,6 +1053,9 @@ extension RecordingController {
         switch event {
         case .stalled(_, let secondsWithoutFrames):
             health = .stalled(secondsWithoutFrames: secondsWithoutFrames)
+        case .neverStarted:
+            // Observational diagnostic only: keep live HUD state unchanged.
+            break
         case .recoveryRequested(_, let attempt, let secondsWithoutFrames):
             health = .recovering(
                 attempt: attempt,

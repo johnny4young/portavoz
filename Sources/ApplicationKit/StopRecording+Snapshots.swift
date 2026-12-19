@@ -9,6 +9,23 @@ import TranscriptionKit
 /// case keeps its outcome ladder and this file keeps the snapshot shapes that
 /// ladder degrades through.
 extension StopRecording {
+    static func companionEvidenceSegmentIDs(in request: StopRecordingRequest) -> Set<UUID> {
+        var ids = Set<UUID>()
+        for card in request.companionCards {
+            if let evidence = card.evidence {
+                ids.formUnion(evidence.questionSegmentIDs)
+                ids.formUnion(evidence.answerSegmentIDs)
+            }
+        }
+        for artifact in request.companionArtifacts {
+            if let evidence = artifact.card.evidence {
+                ids.formUnion(evidence.questionSegmentIDs)
+                ids.formUnion(evidence.answerSegmentIDs)
+            }
+        }
+        return ids
+    }
+
     func capturedSnapshot(
         _ request: StopRecordingRequest,
         meeting: Meeting,

@@ -95,6 +95,14 @@ this migration.
 - Segments resolve against a `TurnIndex` — the turns sorted once with a running
   maximum-end prefix — so each segment inspects only the turns that can
   overlap it (two binary searches) instead of the whole meeting (D503).
+- `TranscriptWordAlignment.rawShares` lives in `PortavozCore` so speaker-turn
+  slicing and capture-discontinuity splitting share one `rawText` alignment
+  algorithm. Before attribution in `ProcessPostCaptureJobs` and `RefineMeeting`,
+  `TranscriptDiscontinuitySplitter.split(_ turns:captureReport:)` subtracts
+  recorded `.system` discontinuities from `SpeakerTurn`s so turns never bridge
+  padded silence. Live diarization (`RecordingController`'s `diarizerStream`)
+  uses `.bufferingNewest(1_024)` to match the system tap's 512-frame callback
+  cadence (~10.9 s headroom, D725).
 
 Standalone terminal diarization enters `ApplicationKit.DiarizeAudioFile`.
 ApplicationKit owns file admission, threshold forwarding, elapsed-time policy,

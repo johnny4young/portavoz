@@ -2056,7 +2056,16 @@ derived corpus row, or product maintenance operation.
 A nullable `meeting.captureReport` blob stores the validated Codable root
 value using sorted JSON keys so repeat-safe writes compare canonical bytes. Existing rows remain NULL/unknown; no migration fabricates conservation
 evidence. Reports have one to three unique channel records, nonnegative
-integer counts, closed failure codes, and no PCM, paths, or provider text.
+integer counts, closed failure codes, optional pinned `sampleRate`, optional
+`alignmentPaddingFrames` (startup `.initialOffset` alignment excluded from
+mid-stream `paddingFrames`), optional integer-frame `discontinuities` with open
+forward-compatible `CaptureDiscontinuityReason` decoding (unknown future values
+decode to `.unknown` and strip only the diagnostic map instead of throwing so
+stored or synced meetings stay readable), optional `discontinuitiesTruncated`,
+and no PCM, paths, or provider text. Core counters still fail closed on corrupt
+values; `CaptureReport.hasSameEvidence(as:)` excludes optional diagnostic fields
+(`addedProcessIDs`, `sampleRate`, `alignmentPaddingFrames`, `discontinuities`,
+`discontinuitiesTruncated`) so older sync peers remain conflict-free.
 Stop installs the report in the captured aggregate transaction; a failed
 zero-file capture retains a needs-attention shell instead of being discarded.
 Successful derived jobs clear only their own processing errors. Bundle and

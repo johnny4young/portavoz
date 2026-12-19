@@ -24,7 +24,10 @@ import os
 ///
 /// `@unchecked Sendable`: Core Audio object IDs are plain integers; mutable
 /// state is owned by `start()`/`stop()` and the serialized IO/rebuild queues.
-public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureReportingSource, @unchecked Sendable {
+public final class ProcessTapSource: RecoverableAudioCaptureSource,
+    CaptureReportingSource,
+    SessionClockAwareAudioCaptureSource,
+    @unchecked Sendable {
     public let channel: AudioChannel = .system
 
     private var processIDs: [pid_t]
@@ -35,7 +38,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     private let addedProcessIDsLock = OSAllocatedUnfairLock<[Int32]>(initialState: [])
     private let ioQueue = DispatchQueue(label: "app.portavoz.tap-io")
     private let rebuildQueue = DispatchQueue(label: "app.portavoz.tap-rebuild")
-    private let clock = HostClock()
+    private let sessionClock = OSAllocatedUnfairLock<HostClock>(initialState: HostClock())
 
     /// Process objects the tap holds or is being rebuilt to hold, so each one
     /// triggers at most one rebuild.
@@ -59,7 +62,15 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
             writtenFrames: base.writtenFrames,
             failure: base.failure,
             publicationFailed: base.publicationFailed,
-            addedProcessIDs: added)
+            addedProcessIDs: added,
+            sampleRate: base.sampleRate,
+            alignmentPaddingFrames: base.alignmentPaddingFrames,
+            discontinuities: base.discontinuities,
+            discontinuitiesTruncated: base.discontinuitiesTruncated)
+    }
+
+    func bindSessionClock(_ clock: HostClock) {
+        sessionClock.withLock { $0 = clock }
     }
 
     public func setCaptureFailureHandler(_ handler: @escaping @Sendable () -> Void) {
@@ -78,16 +89,14 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     private var processListListener: AudioObjectPropertyListenerBlock?
     private var processPollTimer: DispatchSourceTimer?
     private var routeTransitions = AudioRouteTransitionGate()
+    private var pendingRebuildReason: CaptureDiscontinuityReason?
     /// Rate of the first graph; the stream promises this rate for its whole
     /// life, so a rebuild on a device with a different rate gets resampled.
     private var streamSampleRate: Double = 0
-    /// Total samples yielded, for gap accounting after an output switch.
-    /// Touched from the IO thread and the rebuild queue.
+    /// Generation-fenced timeline and resampling state. Touched from the IO
+    /// thread and rebuild queue; never held across delivery buffer append.
     private let deliveredLock = NSLock()
-    private var samplesDelivered = 0
-    /// Phase carries across callbacks so a rate-mismatched device does not
-    /// drift into a half-second silence pad. Guarded by `deliveredLock`.
-    private var resampler = LinearResampler()
+    private var timeline = DeliveryTimelineState()
 
     /// - Parameters:
     ///   - processIDs: PIDs whose output to capture. Empty captures every
@@ -159,12 +168,10 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     /// Creates the tap + aggregate + IOProc against the CURRENT default
     /// output and starts it, yielding into `self.continuation`. On the first
     /// build it pins `streamSampleRate`; later builds resample to it.
-    private func buildGraph() throws { // swiftlint:disable:this function_body_length
-        // A rebuilt graph is a new stream; the carried sample and phase belong
-        // to the retired one.
-        deliveredLock.lock()
-        resampler.reset()
-        deliveredLock.unlock()
+    private func buildGraph() throws {
+        let reason = pendingRebuildReason
+        pendingRebuildReason = nil
+        let generation = beginCaptureGeneration(reason: reason)
         guard let continuation else { return }
 
         // Preserve explicit per-app isolation: if specific meeting PIDs were
@@ -216,44 +223,15 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
         )
         aggregateID = aggregate
 
-        let nativeRate = format.mSampleRate
         let targetRate = streamSampleRate
-        let clock = clock
         var procID: AudioDeviceIOProcID?
         let status = AudioDeviceCreateIOProcIDWithBlock(
-            &procID, aggregate, ioQueue
-        ) { [weak self] _, inputData, inputTime, _, _ in
-            guard let self, continuation.isAccepting else { return }
-            var samples: [Float]
-            let elapsed: TimeInterval
-            // Pad the output-switch downtime with silence so the system file
-            // stays aligned with wall-clock (and the mic channel).
-            let plan: CapturePCMGeometry.Delivery
-            do {
-                samples = try Downmix.mono(fromBufferList: inputData, format: format) { frames in
-                    try continuation.admitNativeFrames(frames, sourceRate: nativeRate, targetRate: targetRate)
-                }
-                guard !samples.isEmpty else { return }
-                elapsed = clock.elapsed(hostTime: inputTime.pointee.mHostTime)
-                samples = try self.resampled(
-                    samples, from: nativeRate, to: targetRate)
-                plan = try CapturePCMGeometry.delivery(
-                    elapsed: elapsed, sampleRate: targetRate,
-                    delivered: self.deliveredSnapshot(), incoming: samples.count)
-            } catch Downmix.InputError.unavailable {
-                // Disabled native input keeps its stream/route recovery alive.
-                return
-            } catch let failure as CaptureDeliveryFailure {
-                continuation.finish(failure: failure.cause)
-                return
-            } catch {
-                continuation.finish(failure: .invalidFormat)
-                return
-            }
-            if continuation.append(samples: samples, rate: targetRate, timestamp: elapsed, plan: plan) {
-                self.setDelivered(plan.deliveredFrameCount)
-            }
-        }
+            &procID, aggregate, ioQueue,
+            makeInputHandler(
+                format: format,
+                targetRate: targetRate,
+                continuation: continuation,
+                generation: generation))
         try check(status, "AudioDeviceCreateIOProcIDWithBlock")
         ioProcID = procID
         try check(AudioDeviceStart(aggregate, procID), "AudioDeviceStart")
@@ -262,10 +240,13 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     /// Rebuilds the tap graph on the new default output. Runs serialized so a
     /// burst of change notifications can't race; retries shortly if the new
     /// device isn't ready yet.
-    private func requestRebuild() {
+    private func requestRebuild(reason: CaptureDiscontinuityReason) {
         rebuildQueue.async { [weak self] in
             guard let self, let ticket = self.routeTransitions.request() else {
                 return
+            }
+            if self.pendingRebuildReason != .recovery {
+                self.pendingRebuildReason = reason
             }
             self.scheduleRebuild(
                 ticket: ticket,
@@ -326,7 +307,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     /// stopped delivering frames while the microphone remains alive. The
     /// serialized rebuild queue preserves the current stream and its timeline.
     public func requestRecovery() async {
-        requestRebuild()
+        requestRebuild(reason: .recovery)
     }
 
     /// Switches a live per-process tap to global system capture, without
@@ -342,7 +323,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
                 self.excludedProcessIDs = excluded
                 self.removeProcessListListener()
                 if self.continuation != nil {
-                    self.requestRebuild()
+                    self.requestRebuild(reason: .globalSwitch)
                 }
                 done.resume()
             }
@@ -373,7 +354,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     private func handleProcessListChanged() {
         guard routeTransitions.isActive, let processDiscovery, !processIDs.isEmpty else { return }
         if !adoptDiscoveredProcesses(processDiscovery(), object: Self.processObject(for:)).isEmpty {
-            requestRebuild()
+            requestRebuild(reason: .processJoined)
         }
     }
 
@@ -425,7 +406,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
             mElement: kAudioObjectPropertyElementMain
         )
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            self?.requestRebuild()
+            self?.requestRebuild(reason: .routeChange)
         }
         let status = AudioObjectAddPropertyListenerBlock(
             AudioObjectID(kAudioObjectSystemObject), &address, rebuildQueue, listener)
@@ -447,6 +428,7 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
     /// Tears down tap/aggregate/IOProc WITHOUT ending the stream — used
     /// between rebuilds so the consumer and file keep going.
     private func destroyGraph() {
+        invalidateCaptureGeneration()
         if aggregateID != AudioObjectID(kAudioObjectUnknown) {
             if let procID = ioProcID {
                 AudioDeviceStop(aggregateID, procID)
@@ -484,33 +466,102 @@ public final class ProcessTapSource: RecoverableAudioCaptureSource, CaptureRepor
 
 // MARK: - Core Audio plumbing
 
+extension ProcessTapSource {
+    @discardableResult
+    func beginCaptureGeneration(reason: CaptureDiscontinuityReason?) -> UInt64 {
+        deliveredLock.lock()
+        defer { deliveredLock.unlock() }
+        return timeline.beginGeneration(discontinuityReason: reason)
+    }
+
+    /// Exact Core Audio IOProc callback extracted for deterministic testing
+    /// without hardware tap permissions.
+    func makeInputHandler(
+        format: AudioStreamBasicDescription,
+        targetRate: Double,
+        continuation: CaptureDeliveryBuffer,
+        generation: UInt64? = nil
+    ) -> AudioDeviceIOBlock {
+        let nativeRate = format.mSampleRate
+        let clock = sessionClock.withLock { $0 }
+        let callbackGeneration: UInt64
+        if let generation {
+            callbackGeneration = generation
+        } else {
+            deliveredLock.lock()
+            callbackGeneration = timeline.generation
+            deliveredLock.unlock()
+        }
+        return { [weak self] _, inputData, inputTime, _, _ in
+            guard let self, continuation.isAccepting else { return }
+            let prepared: DeliveryTimelineState.PreparedDelivery?
+            do {
+                let samples = try Downmix.mono(fromBufferList: inputData, format: format) { frames in
+                    try continuation.admitNativeFrames(frames, sourceRate: nativeRate, targetRate: targetRate)
+                }
+                guard !samples.isEmpty else { return }
+                let stamp = inputTime.pointee
+                let validHostTime: UInt64? = (stamp.mFlags.contains(.hostTimeValid) && stamp.mHostTime > 0)
+                    ? stamp.mHostTime : nil
+                prepared = try self.prepareDelivery(.init(
+                    samples: samples,
+                    nativeRate: nativeRate,
+                    targetRate: targetRate,
+                    muted: false,
+                    hostTime: validHostTime,
+                    clock: clock,
+                    expectedGeneration: callbackGeneration))
+            } catch Downmix.InputError.unavailable {
+                // Disabled native input keeps its stream/route recovery alive.
+                return
+            } catch let failure as CaptureDeliveryFailure {
+                continuation.finish(failure: failure.cause)
+                return
+            } catch {
+                continuation.finish(failure: .invalidFormat)
+                return
+            }
+            guard let prepared else { return }
+            if continuation.append(
+                samples: prepared.samples,
+                rate: targetRate,
+                plan: prepared.plan,
+                discontinuityReason: prepared.reason
+            ) {
+                self.commitDelivery(prepared, generation: callbackGeneration)
+            }
+        }
+    }
+}
+
 private extension ProcessTapSource {
+    func invalidateCaptureGeneration() {
+        deliveredLock.lock()
+        timeline.invalidateGeneration()
+        deliveredLock.unlock()
+    }
+
     func check(_ status: OSStatus, _ operation: String) throws {
         guard status == noErr else {
             throw AudioCaptureError.coreAudioError(operation: operation, status: status)
         }
     }
 
-    func resampled(
-        _ samples: [Float],
-        from source: Double,
-        to target: Double
-    ) throws -> [Float] {
+    func prepareDelivery(
+        _ callback: DeliveryTimelineState.IncomingCallback
+    ) throws -> DeliveryTimelineState.PreparedDelivery? {
         deliveredLock.lock()
         defer { deliveredLock.unlock() }
-        return try resampler.resample(samples, from: source, to: target)
+        return try timeline.prepare(callback)
     }
 
-    func deliveredSnapshot() -> Int {
+    func commitDelivery(
+        _ prepared: DeliveryTimelineState.PreparedDelivery,
+        generation: UInt64
+    ) {
         deliveredLock.lock()
-        defer { deliveredLock.unlock() }
-        return samplesDelivered
-    }
-
-    func setDelivered(_ count: Int) {
-        deliveredLock.lock()
-        defer { deliveredLock.unlock() }
-        samplesDelivered = count
+        timeline.commit(prepared, expectedGeneration: generation)
+        deliveredLock.unlock()
     }
 
     /// Translates a POSIX PID into the Core Audio process object that taps target.

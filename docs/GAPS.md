@@ -1300,3 +1300,11 @@ when capture subsequently begins; that overlap needs a native lifecycle
 receipt and any coordination mechanism proven from it. The historical
 one-file M12 result is not that evidence. Do not change the default
 engine or claim a general speed/accuracy improvement until those gates pass.
+
+
+## Track clock alignment & discontinuity follow-ups (D725)
+
+1. **Physical live-call & Bluetooth HFP field verification:** unit and stress tests cover shared `HostClock` alignment, generation fencing, bidirectional `48 ↔ 16/24 kHz` HFP transitions, per-callback jumps, live feed drop counts, and discontinuity splitting, but a real 10-minute two-party call plus mid-call AirPods HFP switch verified with `scripts/verify_drift.mjs` (target `< 50 ms` cumulative drift, `realAudio == 0` live feed drops) remains a physical hardware field gate.
+2. **Echo/bleed during system padding:** while `.system` is padded with silence during a rebuild or outage, local speaker bleed into `.microphone` cannot be echo-cancelled against silent reference frames.
+3. **Mixed-version sync peers:** `CaptureChannelReport.hasSameEvidence(as:)` intentionally excludes the new optional diagnostic fields (`sampleRate`, `alignmentPaddingFrames`, `discontinuities`, `discontinuitiesTruncated`). A Mac receiving a meeting from an older peer lacks discontinuity bounds for Refine; conversely, an older build receiving a new report with sub-500 ms rebuild padding evaluates its legacy `paddingFrames > 0` rule and may show `"Recording interrupted"`.
+4. **Separate non-goals tracked outside D725:** (a) `CaptureDeliveryBuffer.Limits.production`'s 256-packet descriptor cap versus real 512-frame (~10.7 ms) Core Audio IOProc callbacks (~2.7 s stall headroom before `.overloaded`); and (b) live process-list updates via `kAudioTapPropertyDescription` instead of full aggregate rebuilds when a call helper joins.

@@ -114,4 +114,18 @@ final class SpeechDecodeWindowsTests: XCTestCase {
         XCTAssertTrue(TranscriptionTextFilter.isKnownSilenceHallucination("Gracias por ver el video."))
         XCTAssertFalse(TranscriptionTextFilter.isKnownSilenceHallucination("Gracias por el reporte"))
     }
+
+    func testDiscontinuitiesPreventMergingAcrossSubTwoSecondGapsAndClampPadding() {
+        // Two speech regions separated by a 0.8 s discontinuity (< 2 s maximumGap).
+        let windows = SpeechDecodeWindows.plan(
+            [1.0...4.95, 5.85...9.0],
+            duration: 20,
+            discontinuities: [5.0..<5.8])
+
+        XCTAssertEqual(windows.count, 2)
+        XCTAssertEqual(windows[0].lowerBound, 0.8, accuracy: 1e-6)
+        XCTAssertEqual(windows[0].upperBound, 5.0, accuracy: 1e-6)
+        XCTAssertEqual(windows[1].lowerBound, 5.8, accuracy: 1e-6)
+        XCTAssertEqual(windows[1].upperBound, 9.2, accuracy: 1e-6)
+    }
 }

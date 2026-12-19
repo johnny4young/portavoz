@@ -18,14 +18,23 @@ public struct AudioChunk: Sendable {
     public let channel: AudioChannel
     public let samples: [Float]
     public let sampleRate: Double
-    /// Seconds since the recording session started.
+    /// Exact channel file-timeline position in seconds, anchored to the session host clock.
     public let timestamp: TimeInterval
+    /// True when generated as synthetic discontinuity/alignment silence rather than captured input.
+    public let isPadding: Bool
 
-    public init(channel: AudioChannel, samples: [Float], sampleRate: Double, timestamp: TimeInterval) {
+    public init(
+        channel: AudioChannel,
+        samples: [Float],
+        sampleRate: Double,
+        timestamp: TimeInterval,
+        isPadding: Bool = false
+    ) {
         self.channel = channel
         self.samples = samples
         self.sampleRate = sampleRate
         self.timestamp = timestamp
+        self.isPadding = isPadding
     }
 
     public var duration: TimeInterval {

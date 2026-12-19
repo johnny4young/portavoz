@@ -1,5 +1,6 @@
 import ApplicationKit
 import Foundation
+import os
 import PortavozCore
 import TranscriptionKit
 
@@ -45,13 +46,14 @@ actor LiveTranscriptionAttacher {
     private var runtime: LiveTranscriptionRuntime?
     private var active = false
     private var requiresRecovery: Bool
+    private let realAudioDropped = OSAllocatedUnfairLock<Bool>(initialState: false)
 
     init(
         channels: [AudioChannel],
         hints: TranscriptionHints,
         callbacks: StartRecordingLiveCallbacks,
         initialRuntime: LiveTranscriptionRuntime?,
-        capacityPerChannel: Int = 128,
+        capacityPerChannel: Int? = nil,
         telemetry: ResourceWorkloadTelemetry = .disabled
     ) {
         self.channels = Array(Set(channels))
@@ -60,9 +62,20 @@ actor LiveTranscriptionAttacher {
         self.telemetry = telemetry
         runtime = initialRuntime
         requiresRecovery = initialRuntime == nil
-        feeds = BoundedLiveAudioFeeds(
-            channels: channels,
-            capacityPerChannel: capacityPerChannel)
+        let droppedFlag = realAudioDropped
+        let onRealAudioDropped: @Sendable (AudioChannel) -> Void = { _ in
+            droppedFlag.withLock { $0 = true }
+        }
+        if let capacityPerChannel {
+            feeds = BoundedLiveAudioFeeds(
+                channels: channels,
+                capacityPerChannel: capacityPerChannel,
+                onRealAudioDropped: onRealAudioDropped)
+        } else {
+            feeds = BoundedLiveAudioFeeds(
+                channels: channels,
+                onRealAudioDropped: onRealAudioDropped)
+        }
     }
 
     func recordingDidStart(
@@ -113,7 +126,7 @@ actor LiveTranscriptionAttacher {
         let runtime = runtime
         self.runtime = nil
         await runtime?.finish()
-        return requiresRecovery
+        return requiresRecovery || realAudioDropped.withLock { $0 }
     }
 
     private func attachLoaded(_ runtime: LiveTranscriptionRuntime) async {
@@ -137,7 +150,18 @@ actor LiveTranscriptionAttacher {
     private func attach(_ transcriber: any TranscriptionEngine) {
         for channel in channels {
             guard let stream = feeds.stream(for: channel) else { continue }
-            let segments = transcriber.transcribe(stream, hints: hints)
+            let remapper = OSAllocatedUnfairLock(initialState: LiveTimelineRemapper())
+            let observedStream = AsyncStream<AudioChunk> { continuation in
+                let pump = Task {
+                    for await chunk in stream {
+                        remapper.withLock { $0.observe(chunk) }
+                        continuation.yield(chunk)
+                    }
+                    continuation.finish()
+                }
+                continuation.onTermination = { _ in pump.cancel() }
+            }
+            let segments = transcriber.transcribe(observedStream, hints: hints)
             let telemetry = telemetry
             consumers.append(Task { [weak self] in
                 let span = telemetry.begin(ResourceWorkloadDescriptor(
@@ -153,13 +177,14 @@ actor LiveTranscriptionAttacher {
                         // The captured feed owns channel identity. Some OS
                         // recognizers label every result as microphone even
                         // when this consumer reads the system-audio feed.
-                        let admitted = segment.channel == channel ? segment : TranscriptSegment(
+                        let channelOwned = segment.channel == channel ? segment : TranscriptSegment(
                             id: segment.id, meetingID: segment.meetingID,
                             speakerID: segment.speakerID, channel: channel,
-                            text: segment.text, language: segment.language,
+                            text: segment.text, rawText: segment.rawText, language: segment.language,
                             startTime: segment.startTime, endTime: segment.endTime,
                             confidence: segment.confidence, isFinal: segment.isFinal,
                             liveUpdateMode: segment.liveUpdateMode)
+                        let admitted = remapper.withLock { $0.remap(channelOwned) }
                         await self.callbacks.caption(admitted)
                     }
                     telemetry.finish(span, outcome: .completed)

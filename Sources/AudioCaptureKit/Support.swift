@@ -79,16 +79,146 @@ struct AudioRouteTransitionGate: Sendable {
 }
 
 /// Converts Core Audio host times into seconds elapsed since the first
-/// callback of a session.
+/// valid callback of a session. Shared across channels by `RecordingSession`.
 final class HostClock: Sendable {
     private let start = Mutex<UInt64>(0)
+    private let toSeconds: @Sendable (UInt64) -> TimeInterval
+
+    init(
+        hostTimeToSeconds: @escaping @Sendable (UInt64) -> TimeInterval = {
+            AVAudioTime.seconds(forHostTime: $0)
+        }
+    ) {
+        toSeconds = hostTimeToSeconds
+    }
 
     func elapsed(hostTime: UInt64) -> TimeInterval {
+        guard hostTime > 0 else { return 0 }
         let anchor = start.withLock { current -> UInt64 in
             if current == 0 { current = hostTime }
             return current
         }
-        return AVAudioTime.seconds(forHostTime: hostTime) - AVAudioTime.seconds(forHostTime: anchor)
+        guard hostTime >= anchor else { return 0 }
+        // Subtract integer ticks before converting to Double to avoid
+        // mantissa loss after long Mac uptime.
+        return toSeconds(hostTime - anchor)
+    }
+}
+
+/// Generation-fenced timeline and resampling state shared by capture sources
+/// behind their per-source lock. Never held across `CaptureDeliveryBuffer.append`.
+struct DeliveryTimelineState {
+    struct IncomingCallback {
+        let samples: [Float]
+        let nativeRate: Double
+        let targetRate: Double
+        let muted: Bool
+        let hostTime: UInt64?
+        let clock: HostClock
+        let expectedGeneration: UInt64
+    }
+
+    struct PreparedDelivery {
+        let samples: [Float]
+        let plan: CapturePCMGeometry.Delivery
+        let reason: CaptureDiscontinuityReason?
+        let hasValidHostTime: Bool
+        let callbackEndSeconds: TimeInterval
+        let nativeRate: Double
+        let nativeDuration: TimeInterval
+    }
+
+    var generation: UInt64 = 0
+    var samplesDelivered = 0
+    var resampler = LinearResampler()
+    var pendingDiscontinuity: CaptureDiscontinuityReason?
+    var lastNativeRate: Double?
+    var lastCallbackEndSeconds: TimeInterval?
+    var lastNativeDuration: TimeInterval = 0
+
+    mutating func invalidateGeneration() {
+        generation &+= 1
+    }
+
+    mutating func beginGeneration(discontinuityReason: CaptureDiscontinuityReason?) -> UInt64 {
+        generation &+= 1
+        resampler.reset()
+        if samplesDelivered > 0, let discontinuityReason {
+            armDiscontinuity(discontinuityReason)
+        }
+        return generation
+    }
+
+    mutating func armDiscontinuity(_ reason: CaptureDiscontinuityReason) {
+        if pendingDiscontinuity == .recovery { return }
+        pendingDiscontinuity = reason
+    }
+
+    mutating func prepare(_ callback: IncomingCallback) throws -> PreparedDelivery? {
+        guard generation == callback.expectedGeneration else { return nil }
+        let nativeDuration = Double(callback.samples.count) / callback.nativeRate
+        let hasValidHostTime = callback.hostTime != nil
+        let elapsed: TimeInterval
+        if let hostTime = callback.hostTime {
+            elapsed = callback.clock.elapsed(hostTime: hostTime)
+        } else {
+            elapsed = lastCallbackEndSeconds ?? (Double(samplesDelivered) / callback.targetRate)
+        }
+        let (mode, reason) = reconcilePolicy(
+            hasValidHostTime: hasValidHostTime,
+            elapsed: elapsed,
+            nativeRate: callback.nativeRate)
+        if callback.muted { resampler.discardCarriedSample() }
+        let resampled = try resampler.resample(
+            callback.samples, from: callback.nativeRate, to: callback.targetRate)
+        let geometryElapsed = hasValidHostTime ? elapsed : (Double(samplesDelivered) / callback.targetRate)
+        let plan = try CapturePCMGeometry.delivery(
+            elapsed: geometryElapsed,
+            sampleRate: callback.targetRate,
+            delivered: samplesDelivered,
+            incoming: resampled.count,
+            mode: mode)
+        return PreparedDelivery(
+            samples: resampled,
+            plan: plan,
+            reason: plan.paddingFrameCount > 0 ? reason : nil,
+            hasValidHostTime: hasValidHostTime,
+            callbackEndSeconds: elapsed + nativeDuration,
+            nativeRate: callback.nativeRate,
+            nativeDuration: nativeDuration)
+    }
+
+    mutating func commit(_ prepared: PreparedDelivery, expectedGeneration: UInt64) {
+        guard generation == expectedGeneration else { return }
+        samplesDelivered = prepared.plan.deliveredFrameCount
+        if prepared.hasValidHostTime {
+            pendingDiscontinuity = nil
+        }
+        lastNativeRate = prepared.nativeRate
+        lastCallbackEndSeconds = prepared.callbackEndSeconds
+        lastNativeDuration = prepared.nativeDuration
+    }
+
+    private func reconcilePolicy(
+        hasValidHostTime: Bool,
+        elapsed: TimeInterval,
+        nativeRate: Double
+    ) -> (CapturePCMGeometry.ReconcileMode, CaptureDiscontinuityReason?) {
+        guard hasValidHostTime else { return (.steadyState, nil) }
+        if samplesDelivered == 0 {
+            return (.initialAlignment(toleranceSeconds: 0.02), .initialOffset)
+        }
+        if let armed = pendingDiscontinuity {
+            return (.afterDiscontinuity(toleranceSeconds: 0.02), armed)
+        }
+        if let lastNativeRate, lastNativeRate != nativeRate {
+            return (.afterDiscontinuity(toleranceSeconds: 0.02), .routeChange)
+        }
+        if let lastCallbackEndSeconds,
+           elapsed - lastCallbackEndSeconds > max(0.02, 2.0 * lastNativeDuration) {
+            return (.afterDiscontinuity(toleranceSeconds: 0.02), .clockJump)
+        }
+        return (.steadyState, .clockJump)
     }
 }
 

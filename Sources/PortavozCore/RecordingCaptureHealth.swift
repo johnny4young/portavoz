@@ -5,6 +5,9 @@ import Foundation
 /// was merely silent, because silent PCM still produces frames.
 public enum RecordingCaptureHealthEvent: Equatable, Sendable {
     case stalled(channel: AudioChannel, secondsWithoutFrames: TimeInterval)
+    /// Observational event emitted once when a started channel has not yet
+    /// delivered its first frame after `stallAfter` while its peer is active.
+    case neverStarted(channel: AudioChannel, secondsWaiting: TimeInterval)
     case recoveryRequested(
         channel: AudioChannel,
         attempt: Int,
@@ -17,6 +20,7 @@ public enum RecordingCaptureHealthEvent: Equatable, Sendable {
     public var channel: AudioChannel {
         switch self {
         case .stalled(let channel, _),
+             .neverStarted(let channel, _),
              .recoveryRequested(let channel, _, _),
              .recovered(let channel, _),
              .streamFailed(let channel),

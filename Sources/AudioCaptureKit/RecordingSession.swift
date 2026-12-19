@@ -126,10 +126,14 @@ public actor RecordingSession {
             [.posixPermissions: 0o700], ofItemAtPath: outputDirectory.path)
 
         do {
+            let sessionClock = HostClock()
             for source in newSources {
                 let channel = source.channel
                 let stagingURL = outputDirectory.appendingPathComponent(
                     AudioCapturePath.stagingFilename(for: channel))
+                if let clockAware = source as? any SessionClockAwareAudioCaptureSource {
+                    clockAware.bindSessionClock(sessionClock)
+                }
                 if let reporting = source as? any CaptureReportingSource {
                     reporting.setCaptureFailureHandler { onHealthEvent?(.streamFailed(channel: channel)) }
                     reportingSources[channel] = reporting
@@ -146,6 +150,7 @@ public actor RecordingSession {
                     onLevel: onLevel,
                     onHealthEvent: onHealthEvent)
             }
+            systemLiveness.markStarted(channels: startedChannels)
         } catch {
             // Startup is all-or-nothing: if mic starts but the system tap fails
             // (or any later source fails), release the sources that are already
@@ -343,13 +348,18 @@ public actor RecordingSession {
             let failure: CaptureFailure? = failures[channel] == .diskFull
                 ? .diskFull
                 : (producer?.failure ?? failures[channel])
-            return CaptureChannelReport(
+            let raw = CaptureChannelReport(
                 channel: channel, acceptedFrames: producer?.acceptedFrames,
                 paddingFrames: producer?.paddingFrames, rejectedFrames: producer?.rejectedFrames,
                 writtenFrames: failures[channel] == .writerFailed ? nil : frames[channel] ?? 0,
                 failure: failure,
                 publicationFailed: publicationErrors.contains(channel),
-                addedProcessIDs: producer?.addedProcessIDs)
+                addedProcessIDs: producer?.addedProcessIDs,
+                sampleRate: producer?.sampleRate,
+                alignmentPaddingFrames: producer?.alignmentPaddingFrames,
+                discontinuities: producer?.discontinuities,
+                discontinuitiesTruncated: producer?.discontinuitiesTruncated)
+            return raw.hasValidDiagnostics ? raw : raw.sanitizingInvalidDiagnostics()
         }
         // Reports are constructed from checked native counts, not dependency text.
         do {
@@ -369,6 +379,10 @@ public actor RecordingSession {
                 events.append(.stalled(
                     channel: channel,
                     secondsWithoutFrames: secondsWithoutFrames))
+            case .neverStarted(let channel, let secondsWaiting):
+                events.append(.neverStarted(
+                    channel: channel,
+                    secondsWaiting: secondsWaiting))
             case .recoveryDue(let channel, let attempt, let secondsWithoutFrames):
                 guard let source = sources[channel]?.source as? any RecoverableAudioCaptureSource else {
                     continue

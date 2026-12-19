@@ -34,6 +34,83 @@ final class CaptureDeliveryBufferTests: XCTestCase {
         XCTAssertEqual(buffer.report().paddingFrames, 13)
     }
 
+    func testPaddingChunksMarkIsPaddingAndRecordExactIntegerFrameDiscontinuities() async throws {
+        let delivery = CaptureDeliveryBuffer(
+            channel: .system,
+            limits: .init(frames: 4096, packets: 8, chunkFrames: 512))
+        let initialPlan = try CapturePCMGeometry.delivery(
+            elapsed: 1.0, sampleRate: 48_000, delivered: 0, incoming: 512,
+            mode: .initialAlignment(toleranceSeconds: 0.02))
+        XCTAssertTrue(delivery.append(
+            samples: [Float](repeating: 0.25, count: 512), rate: 48_000,
+            plan: initialPlan, discontinuityReason: .initialOffset))
+        let rebuildPlan = try CapturePCMGeometry.delivery(
+            elapsed: 1.0 + (512.0 / 48_000.0) + 0.2, sampleRate: 48_000,
+            delivered: initialPlan.deliveredFrameCount, incoming: 512,
+            mode: .afterDiscontinuity(toleranceSeconds: 0.02))
+        XCTAssertTrue(delivery.append(
+            samples: [Float](repeating: 0.5, count: 512), rate: 48_000,
+            plan: rebuildPlan, discontinuityReason: .processJoined))
+        delivery.finish()
+
+        var paddingChunkCount = 0
+        var realChunkCount = 0
+        var totalFrames = 0
+        for try await chunk in delivery.stream() {
+            if chunk.isPadding {
+                paddingChunkCount += 1
+            } else {
+                realChunkCount += 1
+            }
+            totalFrames += chunk.samples.count
+        }
+        XCTAssertGreaterThan(paddingChunkCount, 0)
+        XCTAssertEqual(realChunkCount, 2)
+        XCTAssertEqual(totalFrames, rebuildPlan.deliveredFrameCount)
+
+        let report = delivery.report(writtenFrames: Int64(totalFrames))
+        XCTAssertTrue(report.hasValidCounts)
+        XCTAssertTrue(report.hasValidDiagnostics)
+        XCTAssertEqual(report.sampleRate, 48_000)
+        XCTAssertEqual(report.alignmentPaddingFrames, 48_000)
+        XCTAssertEqual(report.paddingFrames, Int64(rebuildPlan.paddingFrameCount))
+        XCTAssertFalse(report.requiresAttention)
+        XCTAssertEqual(report.discontinuities, [
+            CaptureDiscontinuity(startFrame: 0, frameCount: 48_000, reason: .initialOffset),
+            CaptureDiscontinuity(
+                startFrame: 48_512,
+                frameCount: Int64(rebuildPlan.paddingFrameCount),
+                reason: .processJoined)
+        ])
+    }
+
+    func testDiscontinuityCapSetsTruncatedFlagWhilePreservingFrameTotals() async throws {
+        let totalEvents = CaptureDeliveryBuffer.maximumDiscontinuities + 6
+        let delivery = CaptureDeliveryBuffer(
+            channel: .microphone,
+            limits: .init(frames: 4096, packets: totalEvents + 8, chunkFrames: 512))
+        var delivered = 0
+        for _ in 0..<totalEvents {
+            let plan = CapturePCMGeometry.Delivery(
+                paddingFrameCount: 10,
+                paddingTimestamp: Double(delivered) / 1000,
+                sampleTimestamp: Double(delivered + 10) / 1000,
+                deliveredFrameCount: delivered + 11)
+            XCTAssertTrue(delivery.append(
+                samples: [0.1], rate: 1000, plan: plan, discontinuityReason: .clockJump))
+            delivered = plan.deliveredFrameCount
+        }
+        delivery.finish()
+        for try await _ in delivery.stream() {}
+
+        let report = delivery.report(writtenFrames: Int64(delivered))
+        XCTAssertTrue(report.hasValidCounts)
+        XCTAssertTrue(report.hasValidDiagnostics)
+        XCTAssertEqual(report.discontinuities?.count, CaptureDeliveryBuffer.maximumDiscontinuities)
+        XCTAssertEqual(report.discontinuitiesTruncated, true)
+        XCTAssertEqual(report.paddingFrames, Int64(totalEvents * 10))
+    }
+
     func testBackpressureFailsOnceWithoutEvictingAcceptedPCM() async throws {
         let buffer = buffer()
         let failures = OSAllocatedUnfairLock(initialState: 0)

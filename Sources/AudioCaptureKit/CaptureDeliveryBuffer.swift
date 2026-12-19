@@ -6,6 +6,8 @@ import PortavozCore
 /// Producers never await the file writer. Overflow closes admission, retires
 /// hardware off IO, and leaves every admitted packet available to the consumer.
 final class CaptureDeliveryBuffer: Sendable {
+    static let maximumDiscontinuities = 1_024
+
     struct Limits: Sendable {
         let frames: Int
         let packets: Int
@@ -34,6 +36,10 @@ final class CaptureDeliveryBuffer: Sendable {
         var peakPackets = 0
         var accepted: Int64 = 0
         var padding: Int64 = 0
+        var alignmentPadding: Int64 = 0
+        var sampleRate: Double?
+        var discontinuities: [CaptureDiscontinuity] = []
+        var discontinuitiesTruncated = false
         var rejected: Int64? = 0
         var finished = false
         var nextInProgress = false
@@ -105,7 +111,11 @@ final class CaptureDeliveryBuffer: Sendable {
             CaptureChannelReport(
                 channel: channel, acceptedFrames: $0.accepted, paddingFrames: $0.padding,
                 rejectedFrames: $0.rejected, writtenFrames: writtenFrames,
-                failure: $0.failure, publicationFailed: publicationFailed)
+                failure: $0.failure, publicationFailed: publicationFailed,
+                sampleRate: $0.sampleRate,
+                alignmentPaddingFrames: $0.alignmentPadding > 0 ? $0.alignmentPadding : nil,
+                discontinuities: $0.discontinuities.isEmpty ? nil : $0.discontinuities,
+                discontinuitiesTruncated: $0.discontinuitiesTruncated ? true : nil)
         }
     }
 
@@ -125,14 +135,57 @@ final class CaptureDeliveryBuffer: Sendable {
     }
 
     @discardableResult
+    func append(
+        samples: [Float],
+        rate: Double,
+        plan: CapturePCMGeometry.Delivery,
+        discontinuityReason: CaptureDiscontinuityReason? = nil
+    ) -> Bool {
+        appendPacket(
+            samples: samples, rate: rate, timestamp: plan.sampleTimestamp,
+            plan: plan, discontinuityReason: discontinuityReason)
+    }
+
+    @discardableResult
     func append(samples: [Float], rate: Double, timestamp: TimeInterval, plan: CapturePCMGeometry.Delivery) -> Bool {
+        appendPacket(
+            samples: samples, rate: rate, timestamp: timestamp, plan: plan,
+            discontinuityReason: plan.paddingFrameCount > 0 ? .clockJump : nil)
+    }
+
+    private func appendPacket(
+        samples: [Float],
+        rate: Double,
+        timestamp: TimeInterval,
+        plan: CapturePCMGeometry.Delivery,
+        discontinuityReason: CaptureDiscontinuityReason?
+    ) -> Bool {
         let result = state.withLock { state -> (Bool, CheckedContinuation<Void, Never>?) in
             guard !state.finished, state.count < limits.packets,
                   samples.count <= limits.frames - state.retainedFrames
             else { return (false, nil) }
-            let (total, overflow) = state.accepted.addingReportingOverflow(
-                Int64(samples.count) + Int64(plan.paddingFrameCount))
-            guard !overflow else { return (false, nil) }
+            let paddingCount = Int64(plan.paddingFrameCount)
+            let (delta, deltaOverflow) = Int64(samples.count).addingReportingOverflow(paddingCount)
+            let (total, totalOverflow) = state.accepted.addingReportingOverflow(delta)
+            guard !deltaOverflow, !totalOverflow else { return (false, nil) }
+            let reason = plan.paddingFrameCount > 0 ? (discontinuityReason ?? .clockJump) : nil
+            let nextAlignment: Int64
+            let nextPadding: Int64
+            if reason == .initialOffset {
+                let (sum, overflow) = state.alignmentPadding.addingReportingOverflow(paddingCount)
+                guard !overflow else { return (false, nil) }
+                nextAlignment = sum
+                nextPadding = state.padding
+            } else {
+                let (sum, overflow) = state.padding.addingReportingOverflow(paddingCount)
+                guard !overflow else { return (false, nil) }
+                nextAlignment = state.alignmentPadding
+                nextPadding = sum
+            }
+            let startFrame = state.accepted
+            if state.sampleRate == nil, CapturePCMGeometry.isUsable(sampleRate: rate) {
+                state.sampleRate = rate
+            }
             let index = (state.head + state.count) % limits.packets
             state.ring[index] = Packet(
                 samples: samples, sampleRate: rate, timestamp: timestamp,
@@ -142,7 +195,16 @@ final class CaptureDeliveryBuffer: Sendable {
             state.peakFrames = max(state.peakFrames, state.retainedFrames)
             state.peakPackets = max(state.peakPackets, state.count)
             state.accepted = total
-            state.padding += Int64(plan.paddingFrameCount)
+            state.alignmentPadding = nextAlignment
+            state.padding = nextPadding
+            if let reason {
+                if state.discontinuities.count < Self.maximumDiscontinuities {
+                    state.discontinuities.append(CaptureDiscontinuity(
+                        startFrame: startFrame, frameCount: paddingCount, reason: reason))
+                } else {
+                    state.discontinuitiesTruncated = true
+                }
+            }
             let waiter = state.waiter
             state.waiter = nil
             return (true, waiter)
@@ -183,11 +245,11 @@ final class CaptureDeliveryBuffer: Sendable {
                 case .samples(let samples, let range, let rate, let time):
                     return AudioChunk(
                         channel: channel, samples: range == samples.indices ? samples : Array(samples[range]),
-                        sampleRate: rate, timestamp: time)
+                        sampleRate: rate, timestamp: time, isPadding: false)
                 case .silence(let count, let rate, let time):
                     return AudioChunk(
                         channel: channel, samples: Array(repeating: 0, count: count),
-                        sampleRate: rate, timestamp: time)
+                        sampleRate: rate, timestamp: time, isPadding: true)
                 case .finished(let failure):
                     if failure == .cancelled { throw CancellationError() }
                     try Task.checkCancellation()

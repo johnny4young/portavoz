@@ -114,11 +114,29 @@ public protocol RefineMeetingProcessor: Sendable {
         hints: TranscriptionHints,
         channel: AudioChannel
     ) async throws -> FileTranscription
+    func transcribe(
+        fileURL: URL,
+        hints: TranscriptionHints,
+        channel: AudioChannel,
+        discontinuities: [Range<TimeInterval>]
+    ) async throws -> FileTranscription
     func diarize(fileURL: URL) async throws -> [SpeakerTurn]
     func scheduleIdleRelease() async
     /// Speaker echo measured from both channel files; nil when the microphone
     /// did not hear the speakers or the measurement is unavailable.
     func microphoneEchoProfile(microphone: URL, system: URL) async -> MicrophoneEchoProfile?
+}
+
+public extension RefineMeetingProcessor {
+    func transcribe(
+        fileURL: URL,
+        hints: TranscriptionHints,
+        channel: AudioChannel,
+        discontinuities: [Range<TimeInterval>]
+    ) async throws -> FileTranscription {
+        _ = discontinuities
+        return try await transcribe(fileURL: fileURL, hints: hints, channel: channel)
+    }
 }
 
 public enum RefineMeetingError: Error, Equatable, LocalizedError, Sendable {
@@ -230,8 +248,11 @@ public struct RefineMeeting: ApplicationUseCase {
             let (segments, speechEvidence) = try await transcribe(
                 audio: audio,
                 hints: hints,
+                captureReport: detail.meeting.captureReport,
                 progress: request.progress)
-            let turns = try await speakerTurns(audio: audio, progress: request.progress)
+            let turns = TranscriptDiscontinuitySplitter.split(
+                try await speakerTurns(audio: audio, progress: request.progress),
+                captureReport: detail.meeting.captureReport)
             let attribution = SpeakerAttributor.attribute(
                 segments: segments,
                 turns: turns,
@@ -341,6 +362,7 @@ public struct RefineMeeting: ApplicationUseCase {
     private func transcribe(
         audio: RefineMeetingAudio,
         hints: TranscriptionHints,
+        captureReport: CaptureReport?,
         progress: RefineMeetingProgressHandler
     ) async throws -> ([TranscriptSegment], SpeechDecodeEvidence?) {
         var segments: [TranscriptSegment] = []
@@ -350,15 +372,17 @@ public struct RefineMeeting: ApplicationUseCase {
             let result = try await processor.transcribe(
                 fileURL: system.fileURL,
                 hints: hints,
-                channel: .system)
+                channel: .system,
+                discontinuities: captureReport?.discontinuityIntervals(for: .system) ?? [])
             results.append(result)
             await progress(.transcribed(
                 channel: .system,
                 audioDuration: result.audioDuration,
                 processingTime: result.processingTime,
                 speedFactor: result.speedFactor))
-            segments.append(contentsOf: TranscriptContentPolicy.retainLexicalSegments(
-                result.segments))
+            segments.append(contentsOf: TranscriptDiscontinuitySplitter.split(
+                TranscriptContentPolicy.retainLexicalSegments(result.segments),
+                captureReport: captureReport))
             try Task.checkCancellation()
         }
         if let microphone = audio.microphone, !microphone.isSilent {
@@ -366,18 +390,21 @@ public struct RefineMeeting: ApplicationUseCase {
             let result = try await processor.transcribe(
                 fileURL: microphone.fileURL,
                 hints: hints,
-                channel: .microphone)
+                channel: .microphone,
+                discontinuities: captureReport?.discontinuityIntervals(for: .microphone) ?? [])
             results.append(result)
             await progress(.transcribed(
                 channel: .microphone,
                 audioDuration: result.audioDuration,
                 processingTime: result.processingTime,
                 speedFactor: result.speedFactor))
-            let voiced = TranscriptContentPolicy.retainLexicalSegments(result.segments).filter {
-                !TranscriptNoiseFilter.isLikelyNoise(
-                    text: $0.text,
-                    confidence: $0.confidence)
-            }
+            let voiced = TranscriptDiscontinuitySplitter.split(
+                TranscriptContentPolicy.retainLexicalSegments(result.segments).filter {
+                    !TranscriptNoiseFilter.isLikelyNoise(
+                        text: $0.text,
+                        confidence: $0.confidence)
+                },
+                captureReport: captureReport)
             var profile: MicrophoneEchoProfile?
             if let system = audio.system, !system.isSilent {
                 profile = await processor.microphoneEchoProfile(

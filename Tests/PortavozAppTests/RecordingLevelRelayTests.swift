@@ -271,4 +271,27 @@ final class RecordingMicrophoneMuteTests: XCTestCase {
         XCTAssertFalse(controller.micLevelLow)
         XCTAssertFalse(controller.liveVoices.youSpeaking)
     }
+
+    func testInitialOffset248sPaddingBurstCoalescesIntoSingleDrainAndNeverStartedKeepsHealthClean() async throws {
+        var buffer = RecordingLevelBuffer()
+        let firstGeneration = try XCTUnwrap(buffer.submit(PersistedAudioLevel(
+            channel: .system, peak: 0, rms: 0, timestamp: 0, duration: 4096.0 / 48_000.0)))
+        for index in 1..<2_900 {
+            XCTAssertNil(buffer.submit(PersistedAudioLevel(
+                channel: .system,
+                peak: 0,
+                rms: 0,
+                timestamp: Double(index) * (4096.0 / 48_000.0),
+                duration: 4096.0 / 48_000.0)))
+        }
+        XCTAssertEqual(buffer.pendingValueCount, 1)
+        XCTAssertTrue(buffer.isDeliveryScheduled)
+        let snapshot = try XCTUnwrap(buffer.drain(generation: firstGeneration))
+        XCTAssertTrue(snapshot.hasSystemSamples)
+        XCTAssertEqual(buffer.pendingValueCount, 0)
+
+        let controller = RecordingController()
+        controller.receiveCaptureHealth(.neverStarted(channel: .system, secondsWaiting: 8))
+        XCTAssertEqual(controller.systemCaptureHealth, .healthy)
+    }
 }
