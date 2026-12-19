@@ -277,6 +277,63 @@ final class CaptureDeliveryBufferTests: XCTestCase {
         XCTAssertEqual(microphone.stops.withLock { $0 }, 1)
         XCTAssertEqual(system.stops.withLock { $0 }, 1)
     }
+
+    func testProductionLimitsLetFrameBudgetGovernCallbacksOf256FramesOrMore() throws {
+        let limits = CaptureDeliveryBuffer.Limits.production
+        XCTAssertGreaterThanOrEqual(limits.packets * 256, limits.frames)
+
+        // Direct append: 2,048 × 512 frames fills the 4 MiB PCM budget without hitting the packet cap.
+        let direct512 = CaptureDeliveryBuffer(channel: .system, limits: limits)
+        let block512 = [Float](repeating: 0.1, count: 512)
+        for index in 0..<2_048 {
+            let plan = CapturePCMGeometry.Delivery(
+                paddingFrameCount: 0, paddingTimestamp: 0,
+                deliveredFrameCount: (index + 1) * 512)
+            XCTAssertTrue(
+                direct512.append(
+                    samples: block512, rate: 48_000,
+                    timestamp: Double(index) * 512.0 / 48_000.0, plan: plan),
+                "Expected 512-frame packet \(index) to fit within Limits.production")
+        }
+        XCTAssertEqual(direct512.highWater.frames, limits.frames)
+        XCTAssertEqual(direct512.highWater.packets, 2_048)
+        let overflow512 = CapturePCMGeometry.Delivery(
+            paddingFrameCount: 0, paddingTimestamp: 0, deliveredFrameCount: 2_049 * 512)
+        XCTAssertFalse(direct512.append(samples: block512, rate: 48_000, timestamp: 22.0, plan: overflow512))
+        direct512.finish()
+
+        // Direct append: 4,096 × 256 frames fills both caps cleanly; packet 4,097 is rejected.
+        let direct256 = CaptureDeliveryBuffer(channel: .system, limits: limits)
+        let block256 = [Float](repeating: 0.1, count: 256)
+        for index in 0..<4_096 {
+            let plan = CapturePCMGeometry.Delivery(
+                paddingFrameCount: 0, paddingTimestamp: 0,
+                deliveredFrameCount: (index + 1) * 256)
+            XCTAssertTrue(
+                direct256.append(
+                    samples: block256, rate: 48_000,
+                    timestamp: Double(index) * 256.0 / 48_000.0, plan: plan))
+        }
+        XCTAssertEqual(direct256.highWater.packets, 4_096)
+        let overflow256 = CapturePCMGeometry.Delivery(
+            paddingFrameCount: 0, paddingTimestamp: 0, deliveredFrameCount: 4_097 * 256)
+        XCTAssertFalse(direct256.append(samples: block256, rate: 48_000, timestamp: 22.0, plan: overflow256))
+        direct256.finish()
+
+        // admitNativeFrames reserves streamingCarryFrames (1 frame), so 2,047 × 512 pass and 2,048 fails closed.
+        let admitted = CaptureDeliveryBuffer(channel: .system, limits: limits)
+        for index in 0..<2_047 {
+            try admitted.admitNativeFrames(512, sourceRate: 48_000, targetRate: 48_000)
+            let plan = CapturePCMGeometry.Delivery(
+                paddingFrameCount: 0, paddingTimestamp: 0,
+                deliveredFrameCount: (index + 1) * 512)
+            XCTAssertTrue(admitted.append(
+                samples: block512, rate: 48_000, timestamp: Double(index) * 512.0 / 48_000.0, plan: plan))
+        }
+        XCTAssertThrowsError(try admitted.admitNativeFrames(512, sourceRate: 48_000, targetRate: 48_000))
+        XCTAssertEqual(admitted.report().failure, .overloaded)
+        XCTAssertEqual(admitted.report().rejectedFrames, 512)
+    }
 }
 
 private final class BufferedCaptureFixture: CaptureReportingSource, Sendable {

@@ -29,6 +29,10 @@ public enum CaptureDiscontinuityReason: String, Codable, Equatable, Sendable {
 
 /// Exact integer-frame silence interval padded into a channel's CAF stream.
 public struct CaptureDiscontinuity: Codable, Equatable, Sendable {
+    /// Mid-stream silence intervals above this duration flag `requiresAttention`
+    /// as a single significant capture loss.
+    public static let significantGapSeconds: TimeInterval = 0.5
+
     public let startFrame: Int64
     public let frameCount: Int64
     public let reason: CaptureDiscontinuityReason
@@ -43,6 +47,10 @@ public struct CaptureDiscontinuity: Codable, Equatable, Sendable {
 }
 
 public struct CaptureChannelReport: Codable, Equatable, Sendable {
+    /// Total mid-stream silence above this duration flags `requiresAttention`
+    /// even when every individual discontinuity stays below `significantGapSeconds`.
+    public static let cumulativeMidStreamAttentionSeconds: TimeInterval = 2.0
+
     public let channel: AudioChannel
     /// Counts include timeline padding. Nil means the producer cannot prove it.
     public let acceptedFrames: Int64?
@@ -136,16 +144,17 @@ public struct CaptureChannelReport: Codable, Equatable, Sendable {
 
     private var hasSignificantMidStreamPadding: Bool {
         guard let paddingFrames, paddingFrames > 0 else { return false }
-        if let sampleRate, sampleRate.isFinite, sampleRate > 0 {
-            let halfSecond = sampleRate / 2
-            if let discontinuities, discontinuitiesTruncated != true {
-                return discontinuities.contains {
-                    $0.reason != .initialOffset && Double($0.frameCount) > halfSecond
-                }
-            }
-            return Double(paddingFrames) > halfSecond
+        guard let sampleRate, sampleRate.isFinite, sampleRate > 0 else { return true }
+        if Double(paddingFrames) > sampleRate * Self.cumulativeMidStreamAttentionSeconds {
+            return true
         }
-        return true
+        let singleThreshold = sampleRate * CaptureDiscontinuity.significantGapSeconds
+        if let discontinuities, discontinuitiesTruncated != true {
+            return discontinuities.contains {
+                $0.reason != .initialOffset && Double($0.frameCount) > singleThreshold
+            }
+        }
+        return Double(paddingFrames) > singleThreshold
     }
 
     public var hasValidCounts: Bool {

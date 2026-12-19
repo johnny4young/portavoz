@@ -7,14 +7,15 @@ import PortavozCore
 /// hardware off IO, and leaves every admitted packet available to the consumer.
 final class CaptureDeliveryBuffer: Sendable {
     static let maximumDiscontinuities = 1_024
+    private static let logger = Logger(subsystem: "app.portavoz", category: "CaptureDeliveryBuffer")
 
     struct Limits: Sendable {
         let frames: Int
         let packets: Int
         let chunkFrames: Int
-        // 4 MiB PCM/channel, at most 256 packet descriptors. At 48 kHz and
-        // 4096-frame callbacks this holds about 21.8 s of stalled writing.
-        static let production = Limits(frames: 1_048_576, packets: 256, chunkFrames: 4096)
+        // 4 MiB PCM/channel; 4,096 packet descriptors (~256 KiB ring) keep the
+        // frame budget governing for Core Audio IO callbacks >= 256 frames.
+        static let production = Limits(frames: 1_048_576, packets: 4_096, chunkFrames: 4096)
     }
 
     private struct Packet: Sendable {
@@ -119,19 +120,60 @@ final class CaptureDeliveryBuffer: Sendable {
         }
     }
 
+    private struct FinishOutcome {
+        let waiter: CheckedContinuation<Void, Never>?
+        let onFailure: (@Sendable () -> Void)?
+        let peakFrames: Int
+        let peakPackets: Int
+        let shouldLog: Bool
+    }
+
     /// The first rejected callback is evidence; later callbacks are not read.
     func finish(failure: CaptureFailure? = nil, rejectedFrames: Int? = nil) {
-        let delivery = state.withLock { state -> (CheckedContinuation<Void, Never>?, (@Sendable () -> Void)?) in
-            guard !state.finished else { return (nil, nil) }
+        let outcome: FinishOutcome? = state.withLock { state in
+            guard !state.finished else { return nil }
             state.finished = true
             state.failure = failure
             state.rejected = failure == nil ? 0 : rejectedFrames.flatMap { $0 >= 0 ? Int64($0) : nil }
             let waiter = state.waiter
             state.waiter = nil
-            return (waiter, failure == nil ? nil : state.onFailure)
+            return FinishOutcome(
+                waiter: waiter,
+                onFailure: failure == nil ? nil : state.onFailure,
+                peakFrames: state.peakFrames,
+                peakPackets: state.peakPackets,
+                shouldLog: state.peakPackets > 0 || failure != nil)
         }
-        delivery.0?.resume()
-        delivery.1?()
+        guard let outcome else { return }
+        outcome.waiter?.resume()
+        outcome.onFailure?()
+        if outcome.shouldLog {
+            let channelName = channel.rawValue
+            let maxFrames = limits.frames
+            let maxPackets = limits.packets
+            let peakFrames = outcome.peakFrames
+            let peakPackets = outcome.peakPackets
+            // Dispatch off the Core Audio real-time IO thread so logging never stalls HAL callbacks.
+            DispatchQueue.global(qos: .utility).async {
+                if let failure {
+                    let failureName = failure.rawValue
+                    Self.logger.warning(
+                        """
+                        capture buffer failed channel=\(channelName, privacy: .public) \
+                        failure=\(failureName, privacy: .public) \
+                        peakFrames=\(peakFrames)/\(maxFrames) peakPackets=\(peakPackets)/\(maxPackets)
+                        """
+                    )
+                } else {
+                    Self.logger.info(
+                        """
+                        capture buffer finished channel=\(channelName, privacy: .public) \
+                        peakFrames=\(peakFrames)/\(maxFrames) peakPackets=\(peakPackets)/\(maxPackets)
+                        """
+                    )
+                }
+            }
+        }
     }
 
     @discardableResult

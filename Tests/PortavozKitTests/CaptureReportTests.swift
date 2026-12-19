@@ -196,6 +196,69 @@ final class CaptureReportTests: XCTestCase {
         XCTAssertFalse(lateStart.requiresAttention)
     }
 
+    func testRequiresAttentionFlagsCumulativeShortMidStreamGapsAboveTwoSeconds() throws {
+        func midStreamReport(gapFrames: Int64, count: Int, extraFrames: Int64 = 0) throws -> CaptureReport {
+            var cursor: Int64 = 48_000
+            var entries: [CaptureDiscontinuity] = []
+            entries.reserveCapacity(count)
+            var totalPadding: Int64 = 0
+            for index in 0..<count {
+                let length = gapFrames + (index == count - 1 ? extraFrames : 0)
+                entries.append(CaptureDiscontinuity(startFrame: cursor, frameCount: length, reason: .routeChange))
+                totalPadding += length
+                cursor += length + 48_000
+            }
+            let accepted = cursor + 48_000
+            return try CaptureReport(channels: [CaptureChannelReport(
+                channel: .system, acceptedFrames: accepted, paddingFrames: totalPadding,
+                rejectedFrames: 0, writtenFrames: accepted, sampleRate: 48_000,
+                discontinuities: entries)])
+        }
+
+        // 20 × 400 ms (19_200 frames each = 8.0 s cumulative) -> requiresAttention true.
+        XCTAssertTrue(try midStreamReport(gapFrames: 19_200, count: 20).requiresAttention)
+
+        // Exact 2.0 s boundary (5 × 19_200 = 96_000 frames) stays quiet; +1 frame triggers.
+        XCTAssertFalse(try midStreamReport(gapFrames: 19_200, count: 5).requiresAttention)
+        XCTAssertTrue(try midStreamReport(gapFrames: 19_200, count: 5, extraFrames: 1).requiresAttention)
+
+        // Reconcilable jitter: 50 × 30 ms (1.5 s) stays quiet; 60 × 40 ms (2.4 s) triggers.
+        XCTAssertFalse(try midStreamReport(gapFrames: 1_440, count: 50).requiresAttention)
+        XCTAssertTrue(try midStreamReport(gapFrames: 1_920, count: 60).requiresAttention)
+
+        // Exact 0.5 s single gap stays quiet; +1 frame (24_001) triggers even well below 2.0 s total.
+        XCTAssertFalse(try midStreamReport(gapFrames: 24_000, count: 1).requiresAttention)
+        XCTAssertTrue(try midStreamReport(gapFrames: 24_001, count: 1).requiresAttention)
+
+        // Large startup .initialOffset (10 s) does not add to cumulative mid-stream padding.
+        let initialPlusShort = try CaptureReport(channels: [CaptureChannelReport(
+            channel: .system, acceptedFrames: 1_000_000, paddingFrames: 28_800,
+            rejectedFrames: 0, writtenFrames: 1_000_000, sampleRate: 48_000,
+            alignmentPaddingFrames: 480_000,
+            discontinuities: [
+                CaptureDiscontinuity(startFrame: 0, frameCount: 480_000, reason: .initialOffset),
+                CaptureDiscontinuity(startFrame: 500_000, frameCount: 9_600, reason: .routeChange),
+                CaptureDiscontinuity(startFrame: 600_000, frameCount: 9_600, reason: .routeChange),
+                CaptureDiscontinuity(startFrame: 700_000, frameCount: 9_600, reason: .routeChange)
+            ])])
+        XCTAssertFalse(initialPlusShort.requiresAttention)
+
+        // Truncated map with non-empty sub-0.5 s entries still falls back to paddingFrames > 0.5 s.
+        let truncatedWithEntries = try CaptureReport(channels: [CaptureChannelReport(
+            channel: .system, acceptedFrames: 240_000, paddingFrames: 28_800,
+            rejectedFrames: 0, writtenFrames: 240_000, sampleRate: 48_000,
+            discontinuities: [CaptureDiscontinuity(startFrame: 48_000, frameCount: 9_600, reason: .routeChange)],
+            discontinuitiesTruncated: true)])
+        XCTAssertTrue(truncatedWithEntries.requiresAttention)
+
+        // Missing map (nil discontinuities) also falls back to paddingFrames > 0.5 s.
+        let missingMap = try CaptureReport(channels: [CaptureChannelReport(
+            channel: .system, acceptedFrames: 240_000, paddingFrames: 28_800,
+            rejectedFrames: 0, writtenFrames: 240_000, sampleRate: 48_000,
+            discontinuities: nil, discontinuitiesTruncated: nil)])
+        XCTAssertTrue(missingMap.requiresAttention)
+    }
+
     func testHasSameEvidenceIgnoresOptionalDiagnosticMetadataAndSanitizingPreservesCounters() throws {
         let legacy = try CaptureReport(channels: [CaptureChannelReport(
             channel: .system, acceptedFrames: 240_000, paddingFrames: 9_600, rejectedFrames: 0,
