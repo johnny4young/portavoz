@@ -190,6 +190,7 @@ extension MeetingStore {
         }
         for segment in snapshot.segments {
             try SegmentRecord(segment, createdAt: timestamp, updatedAt: timestamp).insert(db)
+            try syncSegmentWords(segment, in: db)
         }
         if let summary = snapshot.summary {
             _ = try insertSummarySnapshot(

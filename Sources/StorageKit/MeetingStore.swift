@@ -455,6 +455,7 @@ public final class MeetingStore: Sendable {
                     record.embeddingFingerprint = existing?.embeddingFingerprint
                 }
                 try record.save(db)
+                try Self.syncSegmentWordsOnDirectSave(segment, existing: existing, in: db)
             }
         }
     }
@@ -512,35 +513,30 @@ public final class MeetingStore: Sendable {
     }
 
     public func detail(_ id: MeetingID) async throws -> MeetingDetail? {
-        return try await database.read { db in
-            guard let core = try Self.fetchMeetingReviewCore(id, in: db) else { return nil }
-            let key = id.rawValue.uuidString
-            let summaries = try SummaryRecord
-                .filter(Column("meetingID") == key)
-                .filter(Column("deletedAt") == nil)
-                .order(
-                    Column("createdAt").desc,
-                    Column("version").desc,
-                    Column("recipeID").asc,
-                    Column("id").asc)
-                .fetchAll(db)
-                .map {
-                    SummaryInfo(
-                        recipeID: $0.recipeID, language: $0.language,
-                        version: $0.version, createdAt: $0.createdAt)
-                }
-            return MeetingDetail(
-                meeting: core.meeting,
-                speakers: core.speakers,
-                segments: core.segments,
-                summaries: summaries)
-        }
+        try await database.read { try Self.fetchDetail(id, in: $0) }
+    }
+
+    static func fetchDetail(_ id: MeetingID, in db: Database) throws -> MeetingDetail? {
+        guard let core = try fetchMeetingReviewCore(id, in: db) else { return nil }
+        let summaries = try SummaryRecord
+            .filter(Column("meetingID") == id.rawValue.uuidString)
+            .filter(Column("deletedAt") == nil)
+            .order(
+                Column("createdAt").desc, Column("version").desc,
+                Column("recipeID").asc, Column("id").asc)
+            .fetchAll(db)
+            .map {
+                SummaryInfo(
+                    recipeID: $0.recipeID, language: $0.language,
+                    version: $0.version, createdAt: $0.createdAt)
+            }
+        return MeetingDetail(
+            meeting: core.meeting, speakers: core.speakers,
+            segments: core.segments, summaries: summaries)
     }
 
     /// Atomically retires a meeting's current transcript (tombstones, D4)
-    /// and installs a new cast of segments + speakers — the quality
-    /// re-pass path (D7): Whisper replaces the live transcript once the
-    /// meeting is over. Summary snapshots are untouched history.
+    /// and installs a new cast of segments + speakers; summaries stay intact.
     public func replaceCast(
         for id: MeetingID,
         speakers: [Speaker],
@@ -548,9 +544,7 @@ public final class MeetingStore: Sendable {
     ) async throws {
         let key = id.rawValue.uuidString
         try await database.write { db in
-            guard try MeetingRecord.exists(db, key: key) else {
-                throw StorageError.meetingNotFound(id)
-            }
+            guard try MeetingRecord.exists(db, key: key) else { throw StorageError.meetingNotFound(id) }
             let now = Date()
             try db.execute(
                 sql: "UPDATE segment SET deletedAt = ?, updatedAt = ? WHERE meetingID = ? AND deletedAt IS NULL",
@@ -559,13 +553,13 @@ public final class MeetingStore: Sendable {
                 sql: "UPDATE speaker SET deletedAt = ?, updatedAt = ? WHERE meetingID = ? AND deletedAt IS NULL",
                 arguments: [now, now, key])
             for speaker in speakers {
-                let record = SpeakerRecord(speaker, createdAt: now, updatedAt: now)
-                try record.save(db)
+                try SpeakerRecord(speaker, createdAt: now, updatedAt: now).save(db)
             }
             for segment in segments {
-                let record = SegmentRecord(segment, createdAt: now, updatedAt: now)
-                try record.save(db)
+                try SegmentRecord(segment, createdAt: now, updatedAt: now).save(db)
+                try Self.syncSegmentWords(segment, in: db)
             }
+            try Self.deleteTombstonedSegmentWords(meetingKey: key, in: db)
         }
     }
 

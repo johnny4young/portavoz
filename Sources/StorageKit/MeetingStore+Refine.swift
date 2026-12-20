@@ -82,7 +82,9 @@ private extension MeetingStore {
                 createdAt: timestamp,
                 updatedAt: timestamp)
                 .save(db)
+            try syncSegmentWords(segment, in: db)
         }
+        try deleteTombstonedSegmentWords(meetingKey: key, in: db)
         meeting.language = install.language
         meeting.transcriptRevision += 1
         meeting.updatedAt = timestamp
