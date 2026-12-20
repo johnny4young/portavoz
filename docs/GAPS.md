@@ -304,14 +304,18 @@ Spanish per window, so a meeting in another language needs a fixed
 transcription language. Whisper still loads the whole channel into memory
 before segmentation, about 650 MB per channel for a three-hour meeting.
 
-### Word-timed speaker attribution misses Whisper Refine and Import
+### Word-timed speaker attribution misses live-caption recordings and Whisper
 
-D728 attributes multi-speaker segments by word timestamps for post-capture
-recordings (via local-only `v74` `segmentWords` hydrated in
-`postCaptureDetail(_:)`), Refine and Import with Cohere Transcribe 2.0, and
-CLI `diarize` and `summarize` with Parakeet. Whisper Refine and Import still
-request no word timestamps, so they fall back to proportional splitting
-(`noWords`). Closing this needs benchmark-gated Whisper `wordTimestamps`.
+D728 attributes multi-speaker segments by word timestamps for recordings
+transcribed by the post-capture Parakeet job (via local-only `v74`
+`segmentWords` hydrated in `postCaptureDetail(_:)`), Refine and Import with
+Cohere Transcribe 2.0, and CLI `diarize` and `summarize` with Parakeet. A
+normal recording with live captions skips that job: Stop diarizes the live
+captions, and no live engine (Parakeet revision stream, Nemotron,
+SpeechAnalyzer) emits word timings, so it still splits proportionally
+(`noWords`). Whisper Refine and Import request no word timestamps either.
+Closing this needs live word timings carried through caption coalescing and
+benchmark-gated Whisper `wordTimestamps`.
 
 ### Call-ended thresholds need field evidence
 

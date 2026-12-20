@@ -1637,8 +1637,9 @@ a compact text-free binary `data` blob storing millisecond bounds, per-word
 UTF-8 lengths, relative deltas, and leading-space flags) for eligible
 `.system`/`.room` word-aligned segments. The table is excluded from sync,
 bundles, and normal `detail(_:)` / UI observations; only `postCaptureDetail(_:)`
-hydrates stored word timings for post-capture diarization, transactional cast
-replacements prune tombstoned rows after upserts, and sync replay preserves a
+hydrates stored word timings (diarization is their only consumer), cast
+replacements, audio trim, and direct saves prune rows of retired or changed
+segments, and sync replay preserves a
 segment's local word timings only when its text, bounds, channel, and rewrite
 state remain unchanged. Version 73 adds a nullable `rawText` column
 on `segment` so deterministic and phonetic vocabulary normalization preserves
