@@ -186,20 +186,17 @@ public struct DiarizeAudioFile: ApplicationUseCase {
     private let processor: any AudioFileDiarizationProcessor
     private let makeMeetingID: @Sendable () -> MeetingID
     private let now: @Sendable () -> Date
-    private let diagnostics: any TranscriptProcessingDiagnostics
 
     public init(
         files: any ApplicationInputFileAccess,
         processor: any AudioFileDiarizationProcessor,
         makeMeetingID: @escaping @Sendable () -> MeetingID = { MeetingID() },
-        now: @escaping @Sendable () -> Date = { Date() },
-        diagnostics: any TranscriptProcessingDiagnostics = InertTranscriptProcessingDiagnostics()
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.files = files
         self.processor = processor
         self.makeMeetingID = makeMeetingID
         self.now = now
-        self.diagnostics = diagnostics
     }
 
     public func execute(_ request: DiarizeAudioFileRequest) async throws -> DiarizeAudioFileResult {
@@ -234,9 +231,6 @@ public struct DiarizeAudioFile: ApplicationUseCase {
             segments: transcription.segments,
             turns: turns,
             meetingID: meetingID)
-        diagnostics.recordSpeakerAttribution(
-            workflow: .analyzeAudioFile,
-            metrics: attribution.metrics)
         return DiarizeAudioFileResult(
             turns: turns,
             speakers: attribution.speakers,
@@ -336,22 +330,19 @@ public struct SummarizeAudioFile: ApplicationUseCase {
     private let store: (any AnalyzedMeetingStore)?
     private let makeMeetingID: @Sendable () -> MeetingID
     private let now: @Sendable () -> Date
-    private let diagnostics: any TranscriptProcessingDiagnostics
 
     public init(
         files: any ApplicationInputFileAccess,
         processor: any AudioFileSummaryProcessor,
         store: (any AnalyzedMeetingStore)? = nil,
         makeMeetingID: @escaping @Sendable () -> MeetingID = { MeetingID() },
-        now: @escaping @Sendable () -> Date = { Date() },
-        diagnostics: any TranscriptProcessingDiagnostics = InertTranscriptProcessingDiagnostics()
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.files = files
         self.processor = processor
         self.store = store
         self.makeMeetingID = makeMeetingID
         self.now = now
-        self.diagnostics = diagnostics
     }
 
     public func execute(_ request: SummarizeAudioFileRequest) async throws -> SummarizeAudioFileResult {
@@ -375,9 +366,6 @@ public struct SummarizeAudioFile: ApplicationUseCase {
             segments: transcription.segments,
             turns: turns,
             meetingID: meetingID)
-        diagnostics.recordSpeakerAttribution(
-            workflow: .analyzeAudioFile,
-            metrics: attribution.metrics)
 
         if let store {
             let finishedAt = now()

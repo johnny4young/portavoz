@@ -8,7 +8,6 @@ public enum TranscriptProcessingWorkflow: String, Sendable {
     case postCapture
     case refine
     case importMeeting
-    case analyzeAudioFile
 }
 
 /// Narrow, content-free diagnostics port owned by ApplicationKit. Only closed
