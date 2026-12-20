@@ -134,6 +134,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 20, 2026
+
+- **🗣️ Sharper speaker switches in your recordings** — when two people share one transcript line in a recording, Portavoz now splits it by real word timestamps instead of guessing by duration, so quick replies land on the right speaker.
+
 ## December 19, 2026
 
 - **🗣️ Sharper speaker switches with Cohere 2.0** — when you Refine or Import with Cohere Transcribe 2.0 and two people share one transcript line, Portavoz splits it by real word timestamps instead of guessing by duration, keeping quick replies and Japanese/Chinese text on the right speaker.
