@@ -32,22 +32,21 @@ extension MeetingStore {
 
     /// Reconciles `segmentWords` during direct `save(_ segments:)`: writes when
     /// words are present, preserves unchanged rows across unhydrated round-trips,
-    /// and deletes stale rows whenever text, timing, channel, or `rawText` changed.
+    /// and deletes stale rows whenever text, timing, channel, or `rawText` changed
+    /// or the row is tombstoned.
     static func syncSegmentWordsOnDirectSave(
         _ segment: TranscriptSegment,
         saved record: SegmentRecord,
         existing: SegmentRecord?,
         in db: Database
     ) throws {
-        if segment.words != nil {
-            try syncSegmentWords(segment, in: db)
-            return
+        if record.deletedAt == nil {
+            if segment.words != nil { return try syncSegmentWords(segment, in: db) }
+            if existing.map(record.keepsSegmentWordsAnchor(of:)) == true { return }
         }
-        if !(existing.map(record.keepsSegmentWordsAnchor(of:)) ?? false) {
-            try db.execute(
-                sql: "DELETE FROM segmentWords WHERE segmentID = ?",
-                arguments: [segment.id.uuidString])
-        }
+        try db.execute(
+            sql: "DELETE FROM segmentWords WHERE segmentID = ?",
+            arguments: [segment.id.uuidString])
     }
 
     /// Removes `segmentWords` rows belonging to tombstoned segments of `meetingKey`.
