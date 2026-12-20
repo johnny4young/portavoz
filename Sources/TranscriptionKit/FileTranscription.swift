@@ -112,6 +112,7 @@ extension VocabularyNormalizer {
             var copy = segment
             copy.rawText = copy.rawText ?? segment.text
             copy.text = normalized
+            copy.words = nil
             return copy
         }
     }

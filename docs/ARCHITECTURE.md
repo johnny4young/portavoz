@@ -6989,7 +6989,13 @@ on each channel report, decode tolerantly on unknown reasons or broken
 diagnostic invariants without making stored or synced meetings unreadable, and
 drive single-gap attention checks, Whisper decode-window hard cuts, live
 timeline remapping over duration-sized feeds, and safety-net segment/turn
-splitting across Stop, post-capture recovery, and Refine.
+splitting across Stop, post-capture recovery, and Refine. Decode windows and
+transcript segments cut only at gaps of at least `significantGapSeconds`;
+shorter edge gaps still trim segment bounds, and turns subtract every gap.
+Parakeet and Cohere 2.0 attach transient `TimedWord` timings (never persisted)
+so `TimedWordIntervalAlignment` places each word on its spoken side of a gap.
+Every pipeline splits before vocabulary normalization, which drops those
+timings when it rewrites text.
 
 ## Inference preparation evidence
 

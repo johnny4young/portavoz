@@ -476,7 +476,7 @@ Hardened against 3 REAL WhisperKit failures (all reproduced and verified, Jul 20
    of any length and splits across interior discontinuities `>= 0.5 s` in
    `StopRecording` (preserving caption IDs referenced by live Companion
    provenance), `ProcessPostCaptureJobs`, and `RefineMeeting` **before**
-   per-channel `VocabularyNormalizer` runs. Segments with real `words` split via
+   per-channel `VocabularyNormalizer` runs (a rewrite clears that segment's `words`). Segments with real `words` split via
    `TimedWordIntervalAlignment` (`0.25 s` edge tolerance, monotonic clamp,
    discarding real-timed words deeper inside digital silence); segments without
    `words` or with interpolated timings fall back to proportional allocation

@@ -44,6 +44,7 @@ public struct VocabularyCorrectionMatcher: Sendable {
             var copy = segment
             copy.rawText = copy.rawText ?? segment.text
             copy.text = updated
+            copy.words = nil
             return copy
         }
     }
