@@ -1,0 +1,122 @@
+import Foundation
+import GRDB
+import PortavozCore
+
+extension MeetingStore {
+    /// Only remote-channel segments participate in speaker attribution and
+    /// therefore benefit from persisted word timings.
+    static func isEligibleForStoredSegmentWords(_ segment: TranscriptSegment) -> Bool {
+        segment.channel == .system || segment.channel == .room
+    }
+
+    /// Upserts encoded word timings when the segment is remote-channel and
+    /// word-aligned; otherwise deletes any stale row keyed to `segment.id`.
+    static func syncSegmentWords(_ segment: TranscriptSegment, in db: Database) throws {
+        let segmentID = segment.id.uuidString
+        if isEligibleForStoredSegmentWords(segment),
+           let words = segment.alignedWords,
+           let data = SegmentWordsCodec.encode(words, for: segment) {
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO segmentWords (segmentID, data) VALUES (?, ?)",
+                arguments: [segmentID, data])
+        } else {
+            try db.execute(
+                sql: "DELETE FROM segmentWords WHERE segmentID = ?",
+                arguments: [segmentID])
+        }
+    }
+
+    /// Reconciles `segmentWords` during direct `save(_ segments:)`: writes when
+    /// words are present, preserves unchanged rows across unhydrated round-trips,
+    /// and deletes stale rows whenever text, timing, channel, or `rawText` changed.
+    static func syncSegmentWordsOnDirectSave(
+        _ segment: TranscriptSegment,
+        existing: SegmentRecord?,
+        in db: Database
+    ) throws {
+        if segment.words != nil {
+            try syncSegmentWords(segment, in: db)
+            return
+        }
+        let preservesExisting = existing.map {
+            $0.text.utf8.elementsEqual(segment.text.utf8)
+                && $0.startTime == segment.startTime
+                && $0.endTime == segment.endTime
+                && $0.channel == segment.channel.rawValue
+                && segment.rawText == nil
+        } ?? false
+        if !preservesExisting {
+            try db.execute(
+                sql: "DELETE FROM segmentWords WHERE segmentID = ?",
+                arguments: [segment.id.uuidString])
+        }
+    }
+
+    /// Removes `segmentWords` rows belonging to tombstoned segments of `meetingKey`.
+    /// Must run AFTER upserting the live revision's `segment` and `segmentWords` rows.
+    static func deleteTombstonedSegmentWords(meetingKey: String, in db: Database) throws {
+        try db.execute(
+            sql: """
+                DELETE FROM segmentWords
+                WHERE segmentID IN (
+                    SELECT id FROM segment
+                    WHERE meetingID = ? AND deletedAt IS NOT NULL
+                )
+                """,
+            arguments: [meetingKey])
+    }
+
+    /// Reads raw `segmentWords` blobs for live segments of `meetingKey` inside
+    /// an active database transaction (used by both atomic hydration and sync replay).
+    static func fetchSegmentWordsData(
+        meetingKey: String,
+        in db: Database
+    ) throws -> [String: Data] {
+        let rows = try Row.fetchAll(
+            db,
+            sql: """
+                SELECT sw.segmentID, sw.data
+                FROM segmentWords AS sw
+                JOIN segment AS s ON s.id = sw.segmentID
+                WHERE s.meetingID = ? AND s.deletedAt IS NULL
+                """,
+            arguments: [meetingKey])
+        var result: [String: Data] = [:]
+        result.reserveCapacity(rows.count)
+        for row in rows {
+            if let segmentID: String = row["segmentID"], let data: Data = row["data"] {
+                result[segmentID] = data
+            }
+        }
+        return result
+    }
+
+    /// Reads `MeetingDetail` and its matching `segmentWords` blobs in a single
+    /// snapshot transaction and hydrates `segment.words`. Intended exclusively
+    /// for `postCaptureDetail(_:)` before diarization; `detail(_:)` and UI
+    /// observations never touch `segmentWords`.
+    public func detailWithSegmentWords(_ id: MeetingID) async throws -> MeetingDetail? {
+        let key = id.rawValue.uuidString
+        let snapshot: (detail: MeetingDetail, rawByID: [String: Data])? = try await database.read { db in
+            guard let detail = try Self.fetchDetail(id, in: db) else { return nil }
+            let rawByID = try Self.fetchSegmentWordsData(meetingKey: key, in: db)
+            return (detail, rawByID)
+        }
+        guard let snapshot else { return nil }
+        guard !snapshot.rawByID.isEmpty else { return snapshot.detail }
+        let hydratedSegments = snapshot.detail.segments.map { segment -> TranscriptSegment in
+            guard Self.isEligibleForStoredSegmentWords(segment),
+                  let data = snapshot.rawByID[segment.id.uuidString],
+                  let words = SegmentWordsCodec.decode(data, for: segment)
+            else { return segment }
+            var copy = segment
+            copy.words = words
+            return copy
+        }
+        return MeetingDetail(
+            meeting: snapshot.detail.meeting,
+            speakers: snapshot.detail.speakers,
+            segments: hydratedSegments,
+            summaries: snapshot.detail.summaries)
+    }
+}

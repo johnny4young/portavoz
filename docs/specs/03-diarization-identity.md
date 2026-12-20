@@ -106,11 +106,13 @@ this migration.
   (`multiTurnSegmentCount`, `wordTimedCount`, and per-reason fallback counts),
   reported through `TranscriptProcessingDiagnostics.recordSpeakerAttribution`
   from `RefineMeeting`, `ProcessPostCaptureJobs`, and `ImportMeeting`.
-- Word timings are transient, so only paths that attribute freshly transcribed
-  segments can use them: Refine and Import with Cohere Transcribe 2.0, and CLI
-  `diarize` and `summarize` with Parakeet. Whisper emits no word timings, and
-  post-capture diarization reads durable segments without `words`, so normal
-  recordings still fall back with `noWords` until word timings are persisted.
+- Word timings persist locally in schema `v74` (`segmentWords`, D728) for
+  eligible `.system`/`.room` word-aligned segments and are hydrated exclusively
+  in `MeetingStore.postCaptureDetail(_:)` before post-capture diarization.
+  Post-capture recordings (Parakeet), Refine and Import with Cohere Transcribe
+  2.0, and CLI `diarize`/`summarize` with Parakeet therefore attribute multi-turn
+  segments by word timestamps; Whisper Refine and Import still fall back with
+  `noWords` until benchmark-gated Whisper `wordTimestamps` are evaluated.
 - Turns labeled "Me" (voiceprint on the system channel) are merged with the user's identity.
 - Segments resolve against a `TurnIndex` — the turns sorted once with a running
   maximum-end prefix — so each segment inspects only the turns that can

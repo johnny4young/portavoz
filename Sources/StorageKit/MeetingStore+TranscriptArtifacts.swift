@@ -115,7 +115,9 @@ extension MeetingStore {
             let record = SegmentRecord(
                 segment, createdAt: timestamp, updatedAt: timestamp)
             try record.save(db)
+            try syncSegmentWords(segment, in: db)
         }
+        try deleteTombstonedSegmentWords(meetingKey: key, in: db)
         meeting.language = artifact.language
         meeting.transcriptRevision += 1
         meeting.updatedAt = timestamp

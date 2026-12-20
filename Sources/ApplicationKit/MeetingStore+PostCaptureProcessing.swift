@@ -44,7 +44,7 @@ extension MeetingStore: PostCaptureProcessingStore {
     }
 
     public func postCaptureDetail(_ meetingID: MeetingID) async throws -> MeetingDetail? {
-        try await detail(meetingID)
+        try await detailWithSegmentWords(meetingID)
     }
 
     public func postCaptureAudioAssets(_ meetingID: MeetingID) async throws -> [AudioAsset] {

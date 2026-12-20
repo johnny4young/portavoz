@@ -1631,7 +1631,16 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 73. Version 73 adds a nullable `rawText` column
+The current schema version is 74. Version 74 adds a device-local `segmentWords`
+table (`segmentID` primary key with `ON DELETE CASCADE` to `segment(id)`, and
+a compact text-free binary `data` blob storing millisecond bounds, per-word
+UTF-8 lengths, relative deltas, and leading-space flags) for eligible
+`.system`/`.room` word-aligned segments. The table is excluded from sync,
+bundles, and normal `detail(_:)` / UI observations; only `postCaptureDetail(_:)`
+hydrates stored word timings for post-capture diarization, transactional cast
+replacements prune tombstoned rows after upserts, and sync replay preserves a
+segment's local word timings only when its text, bounds, channel, and rewrite
+state remain unchanged. Version 73 adds a nullable `rawText` column
 on `segment` so deterministic and phonetic vocabulary normalization preserves
 the original transcription string alongside the normalized display `text` as
 audit data; no UI reads or reverts it yet. Version 72 adds `searchQueryHistoryPolicy`

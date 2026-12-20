@@ -405,6 +405,7 @@ extension MeetingStore {
             let record = SegmentRecord(
                 segment, createdAt: timestamp, updatedAt: timestamp)
             try record.insert(db)
+            try syncSegmentWords(segment, in: db)
         }
         try insertUnpersistedRecordingInput(snapshot.contextItems, at: timestamp, in: db)
         for run in snapshot.companionTerminalRuns {

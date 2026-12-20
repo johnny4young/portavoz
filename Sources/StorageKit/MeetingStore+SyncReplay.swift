@@ -9,6 +9,7 @@ struct MeetingSyncLocalState {
     let excludeFromSystemIndex: Bool?
     let peopleBySpeakerID: [String: String]
     let segmentsByID: [String: SegmentRecord]
+    let wordsDataBySegmentID: [String: Data]
     let summariesByID: [String: SummaryRecord]
     let portableSummariesByID: [String: MeetingSyncSummary]
     let cardsByID: [String: CompanionCardRecord]
@@ -255,6 +256,9 @@ extension MeetingStore {
                 id: { $0.id },
                 meetingKey: meetingKey,
                 in: db),
+            wordsDataBySegmentID: fetchSegmentWordsData(
+                meetingKey: meetingKey,
+                in: db),
             summariesByID: dictionary(
                 of: SummaryRecord.self,
                 id: { $0.id },
@@ -377,6 +381,20 @@ extension MeetingStore {
                 record.generationRunID = localRecord.generationRunID
             }
             try record.insert(db)
+            if isEligibleForStoredSegmentWords(synced.value),
+               record.deletedAt == nil,
+               let localRecord = local.segmentsByID[record.id],
+               localRecord.deletedAt == nil,
+               localRecord.text.utf8.elementsEqual(record.text.utf8),
+               localRecord.startTime == record.startTime,
+               localRecord.endTime == record.endTime,
+               localRecord.channel == record.channel,
+               record.rawText == nil,
+               let wordsData = local.wordsDataBySegmentID[record.id] {
+                try db.execute(
+                    sql: "INSERT OR REPLACE INTO segmentWords (segmentID, data) VALUES (?, ?)",
+                    arguments: [record.id, wordsData])
+            }
         }
     }
 

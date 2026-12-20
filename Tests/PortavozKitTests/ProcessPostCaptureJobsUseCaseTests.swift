@@ -302,6 +302,111 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertEqual(releaseCount, 1)
     }
 
+    func testRealStorePersistsWordTimingsFromTranscriptionToWordTimedDiarization() async throws {
+        let fixture = Fixture(now: now)
+        let store = try MeetingStore.inMemory()
+        var meeting = fixture.meeting
+        let directory = "Audio/\(meeting.id.rawValue.uuidString)"
+        meeting.audioDirectory = directory
+        meeting.endedAt = nil
+        meeting.lifecycleState = .recording
+        let pending = AudioAsset.pendingCapture(
+            meetingID: meeting.id, channel: .system,
+            relativePath: AudioCapturePath.stagingRelativePath(directory: directory, channel: .system),
+            at: meeting.startedAt)
+        try await store.beginRecording(meeting, assets: [pending])
+
+        meeting.endedAt = fixture.meeting.endedAt
+        meeting.lifecycleState = .captured
+        var systemAsset = pending
+        systemAsset.relativePath = AudioCapturePath.publishedRelativePath(
+            directory: directory, channel: .system)
+        systemAsset.container = "caf"
+        systemAsset.codec = "pcm-s16le"
+        systemAsset.sampleRate = 16_000
+        systemAsset.channelCount = 1
+        systemAsset.durationSeconds = 30
+        systemAsset.byteCount = 960_000
+        systemAsset.sha256 = String(repeating: "a", count: 64)
+        systemAsset.healthStatus = .healthy
+        systemAsset.peakDBFS = -6
+        systemAsset.rmsDBFS = -18
+
+        let transcriptionFingerprint = try XCTUnwrap(InitialTranscriptionOperationFingerprint.compute(
+            meetingID: meeting.id,
+            transcriptRevision: meeting.transcriptRevision,
+            assets: [systemAsset]))
+        let transcriptionRequest = ProcessingJobRequest(
+            kind: .transcription,
+            inputFingerprint: transcriptionFingerprint,
+            priority: 30)
+        try await store.installCapturedSnapshot(
+            CapturedMeetingSnapshot(
+                meeting: meeting, assets: [systemAsset], speakers: [], segments: [],
+                contextItems: [], companionCards: []),
+            enqueue: [transcriptionRequest],
+            at: now)
+
+        // 5 fast words in [0.2..2.2] (S1) + 1 slow word in [8.0..9.5] (S2).
+        // Proportional split across [0..5] / [5..10] would yield 3/3; persisted
+        // v74 segmentWords must hydrate in Job 2 and split 5/1.
+        let words = [
+            TimedWord(text: "we", startTime: 0.2, endTime: 0.5),
+            TimedWord(text: "can", startTime: 0.55, endTime: 0.8),
+            TimedWord(text: "ship", startTime: 0.85, endTime: 1.2),
+            TimedWord(text: "this", startTime: 1.25, endTime: 1.6),
+            TimedWord(text: "today", startTime: 1.65, endTime: 2.2),
+            TimedWord(text: "agreed", startTime: 8.0, endTime: 9.5),
+        ]
+        let rawSegment = TranscriptSegment(
+            meetingID: meeting.id,
+            channel: .system,
+            text: TimedWord.joinedText(words),
+            language: "en",
+            startTime: 0,
+            endTime: 10,
+            confidence: 0.95,
+            isFinal: true,
+            words: words)
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 5),
+            SpeakerTurn(voiceLabel: "S2", startTime: 5, endTime: 10),
+        ]
+        let diagnostics = RecordingTranscriptDiagnostics()
+        let capabilities = WorkflowCapabilitiesFake(
+            transcriptions: [.system: fixture.transcription([rawSegment])],
+            turns: turns)
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow },
+            diagnostics: diagnostics)
+
+        let result = await workflow.execute(.init(owner: "word-timed-roundtrip"))
+
+        XCTAssertEqual(result.processedJobCount, 2)
+        XCTAssertTrue(result.issues.isEmpty)
+
+        // Plain detail() stays unhydrated; segments reflect exact 5/1 word-timed attribution.
+        let rawDetail = try await store.detail(meeting.id)
+        let detail = try XCTUnwrap(rawDetail)
+        XCTAssertEqual(detail.segments.map(\.text), ["we can ship this today", "agreed"])
+        XCTAssertTrue(detail.segments.allSatisfy { $0.words == nil })
+
+        // Post-capture detail hydrates the split pieces' persisted words too.
+        let rawHydrated = try await store.postCaptureDetail(meeting.id)
+        let hydrated = try XCTUnwrap(rawHydrated)
+        XCTAssertEqual(hydrated.segments[0].words, Array(words.prefix(5)))
+        XCTAssertEqual(hydrated.segments[1].words, Array(words.suffix(1)))
+
+        let attributionEvents = diagnostics.attributionEvents()
+        XCTAssertEqual(attributionEvents.count, 1)
+        XCTAssertEqual(attributionEvents[0].workflow, .postCapture)
+        XCTAssertEqual(attributionEvents[0].metrics.multiTurnSegmentCount, 1)
+        XCTAssertEqual(attributionEvents[0].metrics.wordTimedCount, 1)
+    }
+
     func testNamesLandBeforeTheSummaryIsBuiltAndTheSummarySeesThem() async throws {
         let fixture = Fixture(now: now)
         let store = try await realStoreAwaitingDiarization(fixture)
