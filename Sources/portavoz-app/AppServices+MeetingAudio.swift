@@ -1,5 +1,4 @@
 import ApplicationKit
-import AudioPlaybackKit
 import Foundation
 import PortavozCore
 import StorageKit
@@ -32,7 +31,7 @@ extension AppServices {
     ) async throws -> MeetingAudioCompressionResult {
         try await CompressMeetingAudio(
             resolver: AppMeetingAudioChannelResolver(),
-            compressor: AppMeetingAudioCompressor(),
+            compressor: AudioTranscoderMeetingCompressor(),
             compressionAdmission: store,
             assetStore: store,
             telemetry: workloadTelemetry).execute(request)
@@ -62,55 +61,7 @@ extension AppServices {
     }
 }
 
-private struct AppMeetingAudioCompressor: MeetingAudioCompressing {
-    func totalBytes(of files: [URL]) -> Int64 {
-        AudioTranscoder.totalBytes(of: files)
-    }
-
-    func compress(_ sources: [URL]) async throws -> [URL] {
-        try await AudioTranscoder.toAAC(sources: sources, deleteSources: true)
-    }
-
-    func compress(
-        _ sources: [URL],
-        beforePublish: AudioTranscoder.BeforePublishHook?,
-        onPublished: AudioTranscoder.PublishedChannelsHook?
-    ) async throws -> [URL] {
-        try await AudioTranscoder.toAAC(
-            sources: sources,
-            deleteSources: true,
-            beforePublish: beforePublish,
-            onPublished: onPublished)
-    }
-
-    func removeAbandonedStagingFiles(in directory: URL) {
-        AudioTranscoder.removeAbandonedStagingFiles(in: directory)
-    }
-
-    func reconcileSettledDirectory(
-        _ directory: URL,
-        losslessExtensions: Set<String>
-    ) throws -> AudioTranscoder.DirectoryReconciliation? {
-        try AudioTranscoder.reconcileSettledDirectory(
-            directory,
-            losslessExtensions: losslessExtensions)
-    }
-
-    func losslessChannelFiles(
-        in directory: URL,
-        losslessExtensions: Set<String>
-    ) -> [URL] {
-        AudioTranscoder.losslessChannelFiles(
-            in: directory,
-            losslessExtensions: losslessExtensions)
-    }
-
-    func removeFiles(_ urls: [URL]) {
-        AudioTranscoder.removeFiles(urls)
-    }
-}
-
-private struct AppMeetingAudioChannelResolver: MeetingAudioChannelResolving {
+struct AppMeetingAudioChannelResolver: MeetingAudioChannelResolving {
     private let location: RecordingsLocation
 
     init(location: RecordingsLocation = RecordingsLocation.shared) {

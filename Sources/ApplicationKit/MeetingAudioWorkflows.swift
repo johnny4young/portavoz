@@ -453,6 +453,57 @@ public extension MeetingAudioCompressing {
     func removeFiles(_ urls: [URL]) {}
 }
 
+/// Production compressor backed by `AudioTranscoder`.
+public struct AudioTranscoderMeetingCompressor: MeetingAudioCompressing {
+    public init() {}
+
+    public func totalBytes(of files: [URL]) -> Int64 {
+        AudioTranscoder.totalBytes(of: files)
+    }
+
+    public func compress(_ sources: [URL]) async throws -> [URL] {
+        try await AudioTranscoder.toAAC(sources: sources, deleteSources: true)
+    }
+
+    public func compress(
+        _ sources: [URL],
+        beforePublish: AudioTranscoder.BeforePublishHook?,
+        onPublished: AudioTranscoder.PublishedChannelsHook?
+    ) async throws -> [URL] {
+        try await AudioTranscoder.toAAC(
+            sources: sources,
+            deleteSources: true,
+            beforePublish: beforePublish,
+            onPublished: onPublished)
+    }
+
+    public func removeAbandonedStagingFiles(in directory: URL) {
+        AudioTranscoder.removeAbandonedStagingFiles(in: directory)
+    }
+
+    public func reconcileSettledDirectory(
+        _ directory: URL,
+        losslessExtensions: Set<String>
+    ) throws -> AudioTranscoder.DirectoryReconciliation? {
+        try AudioTranscoder.reconcileSettledDirectory(
+            directory,
+            losslessExtensions: losslessExtensions)
+    }
+
+    public func losslessChannelFiles(
+        in directory: URL,
+        losslessExtensions: Set<String>
+    ) -> [URL] {
+        AudioTranscoder.losslessChannelFiles(
+            in: directory,
+            losslessExtensions: losslessExtensions)
+    }
+
+    public func removeFiles(_ urls: [URL]) {
+        AudioTranscoder.removeFiles(urls)
+    }
+}
+
 /// Compresses all raw channels as one failure-safe batch and reports actual
 /// disk savings.
 public struct CompressMeetingAudio: ApplicationUseCase {

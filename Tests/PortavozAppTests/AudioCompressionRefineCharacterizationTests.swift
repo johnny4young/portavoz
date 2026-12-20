@@ -72,8 +72,8 @@ struct AudioCompressionRefineCharacterizationTests {
         #expect(beforeChannel.contentFingerprint == captureInfo.sha256)
 
         // Compress the meeting audio via the real workflow + transcoder.
-        let compressor = AppTestAudioCompressor()
-        let resolver = AppTestChannelResolver(location: location)
+        let compressor = AudioTranscoderMeetingCompressor()
+        let resolver = AppMeetingAudioChannelResolver(location: location)
         _ = try await CompressMeetingAudio(
             resolver: resolver,
             compressor: compressor,
@@ -169,47 +169,3 @@ struct AudioCompressionRefineCharacterizationTests {
     }
 }
 
-private struct AppTestChannelResolver: MeetingAudioChannelResolving {
-    let location: RecordingsLocation
-
-    func resolve(relativeAudioDirectory: String) throws -> MeetingAudioChannels {
-        let directory = location.resolve(relativeAudioDirectory)
-        return MeetingAudioChannels(
-            system: MeetingAudioLayout.channelFile(named: "system", in: directory),
-            microphone: MeetingAudioLayout.channelFile(named: "microphone", in: directory))
-    }
-
-    func resolveDirectory(relativeAudioDirectory: String) throws -> URL? {
-        location.resolve(relativeAudioDirectory)
-    }
-}
-
-private struct AppTestAudioCompressor: MeetingAudioCompressing {
-    func totalBytes(of files: [URL]) -> Int64 { AudioTranscoder.totalBytes(of: files) }
-    func compress(_ sources: [URL]) async throws -> [URL] {
-        try await AudioTranscoder.toAAC(sources: sources, deleteSources: true)
-    }
-    func compress(
-        _ sources: [URL],
-        beforePublish: AudioTranscoder.BeforePublishHook?,
-        onPublished: AudioTranscoder.PublishedChannelsHook?
-    ) async throws -> [URL] {
-        try await AudioTranscoder.toAAC(
-            sources: sources, deleteSources: true,
-            beforePublish: beforePublish, onPublished: onPublished)
-    }
-    func removeAbandonedStagingFiles(in directory: URL) {
-        AudioTranscoder.removeAbandonedStagingFiles(in: directory)
-    }
-    func reconcileSettledDirectory(
-        _ directory: URL, losslessExtensions: Set<String>
-    ) throws -> AudioTranscoder.DirectoryReconciliation? {
-        try AudioTranscoder.reconcileSettledDirectory(directory, losslessExtensions: losslessExtensions)
-    }
-    func losslessChannelFiles(in directory: URL, losslessExtensions: Set<String>) -> [URL] {
-        AudioTranscoder.losslessChannelFiles(in: directory, losslessExtensions: losslessExtensions)
-    }
-    func removeFiles(_ urls: [URL]) {
-        AudioTranscoder.removeFiles(urls)
-    }
-}
