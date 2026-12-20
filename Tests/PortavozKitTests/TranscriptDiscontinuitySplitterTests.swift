@@ -593,6 +593,61 @@ final class TranscriptDiscontinuitySplitterTests: XCTestCase {
         XCTAssertNil(gapDraft.segments[0].rawText)
         XCTAssertNil(gapDraft.segments[1].rawText)
     }
+
+    func testVocabularyRewritesDropStaleWordTimings() {
+        let words = [
+            TimedWord(text: "fast", startTime: 0.0, endTime: 0.5),
+            TimedWord(text: "api", startTime: 0.5, endTime: 1.0)
+        ]
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "fast api", language: "en",
+            startTime: 0.0, endTime: 1.0, isFinal: true, words: words)
+
+        let normalized = VocabularyNormalizer.apply(
+            glossary: [], corrections: [VocabularyCorrection(wrong: "fast api", right: "FastAPI")],
+            to: [segment])
+        XCTAssertEqual(normalized.first?.text, "FastAPI")
+        XCTAssertNil(normalized.first?.words)
+
+        let matched = VocabularyCorrectionMatcher([VocabularyCorrection(wrong: "fast api", right: "FastAPI")])
+            .apply(to: [segment], fallbackLanguage: nil)
+        XCTAssertEqual(matched.first?.text, "FastAPI")
+        XCTAssertNil(matched.first?.words)
+    }
+
+    func testTimedWordIntervalAlignmentCases() {
+        let spans: [Range<TimeInterval>] = [0..<2, 5..<8]
+        func word(_ start: TimeInterval, _ end: TimeInterval) -> TimedWord {
+            TimedWord(text: "w", startTime: start, endTime: end)
+        }
+        let cases: [(name: String, word: TimedWord, expected: Int?)] = [
+            ("inside first", word(0.5, 1.0), 0),
+            ("larger overlap wins", word(1.5, 5.2), 0),
+            ("drift exactly at tolerance", word(2.25, 2.3), 0),
+            ("drift beyond tolerance", word(2.3, 2.4), nil),
+            ("deep inside gap", word(3.5, 3.5), nil),
+            ("zero duration inside", word(6.0, 6.0), 1),
+            ("inverted end collapses to start", word(7.0, 6.5), 1),
+            ("non-finite", word(.nan, 1.0), nil)
+        ]
+        for testCase in cases {
+            XCTAssertEqual(
+                TimedWordIntervalAlignment.assign([testCase.word], to: spans).first ?? nil,
+                testCase.expected, testCase.name)
+        }
+        XCTAssertEqual(TimedWordIntervalAlignment.assign([], to: spans), [])
+        XCTAssertEqual(TimedWordIntervalAlignment.assign([word(0, 1)], to: []), [nil])
+    }
+
+    func testSignificantGapsKeepsOnlyMergedGapsAtTheThreshold() {
+        let threshold = CaptureDiscontinuity.significantGapSeconds
+        XCTAssertEqual(TranscriptDiscontinuitySplitter.significantGaps(in: [0..<threshold]), [0..<threshold])
+        XCTAssertEqual(TranscriptDiscontinuitySplitter.significantGaps(in: [0..<(threshold - 0.001)]), [])
+        // Two touching sub-threshold gaps merge into one significant gap.
+        XCTAssertEqual(
+            TranscriptDiscontinuitySplitter.significantGaps(in: [1..<1.3, 1.3..<1.6]),
+            [1..<1.6])
+    }
 }
 
 private actor DiscontinuityCapturingRefineProcessor: RefineMeetingProcessor {
