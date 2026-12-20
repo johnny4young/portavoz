@@ -117,6 +117,57 @@ public struct TranscriptSegment: Codable, Sendable, Identifiable {
     }
 }
 
+/// Alignment eligibility of a `TranscriptSegment`'s word timings.
+public enum SegmentWordAlignment: Equatable, Sendable {
+    /// Ordered by fixed precedence in `TranscriptSegment.wordAlignment`:
+    /// `rewritten` -> `noWords` -> `interpolated` -> `nonFinite` -> `textMismatch`.
+    public enum UnavailableReason: String, Equatable, Sendable {
+        case rewritten
+        case noWords
+        case interpolated
+        case nonFinite
+        case textMismatch
+    }
+
+    case aligned([TimedWord])
+    case unavailable(UnavailableReason)
+}
+
+public extension TranscriptSegment {
+    /// Resolves whether this segment carries real, finite word timings aligned
+    /// to its trimmed text.
+    ///
+    /// Precedence is fixed by contract:
+    /// `rewritten` (`rawText != nil`) -> `noWords` -> `interpolated` -> `nonFinite` -> `textMismatch`.
+    var wordAlignment: SegmentWordAlignment {
+        if rawText != nil {
+            return .unavailable(.rewritten)
+        }
+        guard let words, !words.isEmpty else {
+            return .unavailable(.noWords)
+        }
+        if words.contains(where: \.isInterpolated) {
+            return .unavailable(.interpolated)
+        }
+        if words.contains(where: { !$0.startTime.isFinite || !$0.endTime.isFinite }) {
+            return .unavailable(.nonFinite)
+        }
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty,
+              !words.contains(where: { $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
+              TimedWord.joinedText(words) == trimmedText
+        else {
+            return .unavailable(.textMismatch)
+        }
+        return .aligned(words)
+    }
+
+    var alignedWords: [TimedWord]? {
+        if case .aligned(let words) = wordAlignment { return words }
+        return nil
+    }
+}
+
 /// One observed participant in a meeting. `isMe` is resolved from the
 /// microphone channel (hardware truth) or from the user's enrolled voiceprint.
 /// `personID` is a separately confirmed cross-meeting identity; diarization,

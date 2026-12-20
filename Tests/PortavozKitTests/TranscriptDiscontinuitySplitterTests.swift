@@ -875,6 +875,78 @@ final class TranscriptDiscontinuitySplitterTests: XCTestCase {
         XCTAssertEqual(dropEvents.first?.droppedWordCount, 2)
         XCTAssertEqual(dropEvents.first?.droppedSegmentCount, 1)
     }
+
+    func testNonFiniteWordTimestampFallsBackToProportionalSplitting() throws {
+        // Explicit A2 contract: shared `SegmentWordAlignment` treats any non-finite
+        // word timestamp as unavailable, so the splitter falls back proportionally
+        // rather than dropping the word.
+        let report = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 96_000, frameCount: 240_000, reason: .recovery) // [2..7)
+        ])
+        let words = [
+            TimedWord(text: "one", startTime: 0.5, endTime: 1.0),
+            TimedWord(text: "two", startTime: .nan, endTime: 1.8),
+            TimedWord(text: "three", startTime: 7.2, endTime: 8.0),
+            TimedWord(text: "four", startTime: 8.2, endTime: 8.8),
+        ]
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "one two three four",
+            startTime: 0.0, endTime: 9.0, isFinal: true, words: words)
+
+        let result = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            [segment], captureReport: report, channel: .system)
+
+        XCTAssertEqual(result.droppedWordCount, 0)
+        XCTAssertEqual(result.droppedSegmentCount, 0)
+        XCTAssertEqual(result.segments.map(\.text).joined(separator: " "), "one two three four")
+        XCTAssertTrue(result.segments.allSatisfy { $0.words == nil })
+    }
+
+    func testRefineMeetingRecordsSpeakerAttributionMetricsInDiagnosticsPort() async throws {
+        let meetingID = MeetingID()
+        let startedAt = Date(timeIntervalSince1970: 1_783_695_600)
+        let audioFiles = StaticRefineAudioFiles(audio: RefineMeetingAudio(
+            system: RefineMeetingAudioChannel(
+                fileURL: URL(fileURLWithPath: "/tmp/system.caf"),
+                isSilent: false,
+                contentFingerprint: String(repeating: "d", count: 64)),
+            microphone: nil))
+        let words = [
+            TimedWord(text: "first", startTime: 0.5, endTime: 1.2),
+            TimedWord(text: "second", startTime: 6.0, endTime: 7.0),
+        ]
+        let aligned = TranscriptSegment(
+            meetingID: meetingID, channel: .system, text: "first second",
+            language: "en", startTime: 0, endTime: 8, isFinal: true, words: words)
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 4),
+            SpeakerTurn(voiceLabel: "S2", startTime: 4, endTime: 8),
+        ]
+        let recorder = RecordingTranscriptDiagnostics()
+        let processor = DiscontinuityCapturingRefineProcessor(
+            systemSegments: [aligned], turns: turns)
+        let meeting = Meeting(
+            id: meetingID, title: "Attribution metrics", startedAt: startedAt,
+            endedAt: startedAt.addingTimeInterval(10), audioDirectory: "Audio/test",
+            lifecycleState: .ready)
+
+        _ = try await RefineMeeting(
+            audioFiles: audioFiles,
+            preferences: StaticRefinePreferences(),
+            processor: processor,
+            store: NoOpRefineStore(),
+            diagnostics: recorder,
+            now: { startedAt.addingTimeInterval(20) }
+        ).execute(RefineMeetingRequest(
+            detail: MeetingDetail(meeting: meeting, speakers: [], segments: [], summaries: []),
+            progress: { _ in }))
+
+        let events = recorder.attributionEvents()
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0].workflow, .refine)
+        XCTAssertEqual(events[0].metrics.multiTurnSegmentCount, 1)
+        XCTAssertEqual(events[0].metrics.wordTimedCount, 1)
+    }
 }
 
 struct RecordedSplitDiagnostic: Equatable, Sendable {
@@ -885,9 +957,15 @@ struct RecordedSplitDiagnostic: Equatable, Sendable {
     let droppedSegmentCount: Int
 }
 
+struct RecordedAttributionDiagnostic: Equatable, Sendable {
+    let workflow: TranscriptProcessingWorkflow
+    let metrics: SpeakerAttributor.AttributionMetrics
+}
+
 final class RecordingTranscriptDiagnostics: TranscriptProcessingDiagnostics, @unchecked Sendable {
     private let lock = NSLock()
     private var recorded: [RecordedSplitDiagnostic] = []
+    private var recordedAttribution: [RecordedAttributionDiagnostic] = []
 
     func recordDiscontinuitySplit(
         workflow: TranscriptProcessingWorkflow,
@@ -906,8 +984,23 @@ final class RecordingTranscriptDiagnostics: TranscriptProcessingDiagnostics, @un
         }
     }
 
+    func recordSpeakerAttribution(
+        workflow: TranscriptProcessingWorkflow,
+        metrics: SpeakerAttributor.AttributionMetrics
+    ) {
+        lock.withLock {
+            recordedAttribution.append(RecordedAttributionDiagnostic(
+                workflow: workflow,
+                metrics: metrics))
+        }
+    }
+
     func events() -> [RecordedSplitDiagnostic] {
         lock.withLock { recorded }
+    }
+
+    func attributionEvents() -> [RecordedAttributionDiagnostic] {
+        lock.withLock { recordedAttribution }
     }
 }
 

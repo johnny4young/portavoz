@@ -29,6 +29,7 @@ public struct ProcessAudioImports: ApplicationUseCase {
     let leaseDuration: TimeInterval
     let heartbeatInterval: Duration
     let onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
+    let diagnostics: any TranscriptProcessingDiagnostics
 
     public init(
         store: MeetingStore, files: any AudioImportFiles,
@@ -36,7 +37,8 @@ public struct ProcessAudioImports: ApplicationUseCase {
         summaries: any ImportMeetingSummaryProviderResolver,
         leaseDuration: TimeInterval = 120, heartbeatInterval: Duration = .seconds(30),
         now: @escaping @Sendable () -> Date = { Date() },
-        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
+        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil,
+        diagnostics: any TranscriptProcessingDiagnostics = InertTranscriptProcessingDiagnostics()
     ) {
         self.onSummaryFailure = onSummaryFailure
         self.store = store
@@ -46,6 +48,7 @@ public struct ProcessAudioImports: ApplicationUseCase {
         self.leaseDuration = leaseDuration
         self.heartbeatInterval = heartbeatInterval
         self.now = now
+        self.diagnostics = diagnostics
     }
 
     public func execute(_ request: ProcessAudioImportsRequest) async throws -> Int {
@@ -121,7 +124,7 @@ public struct ProcessAudioImports: ApplicationUseCase {
             audioFiles: OwnedImportAudio(copy: copy), preferences: OwnedImportPreferences(value: input.preferences),
             processor: processor, store: OwnedImportStore(store: store, job: job, owner: owner, copy: copy, now: now),
             summaryProviders: summaries, makeMeetingID: { job.meetingID }, now: now,
-            onSummaryFailure: onSummaryFailure)
+            onSummaryFailure: onSummaryFailure, diagnostics: diagnostics)
         _ = try await useCase.execute(ImportMeetingRequest(
             sourceURL: copy.fileURL, title: input.title, recordedAt: input.sourceModifiedAt
         ) { phase in

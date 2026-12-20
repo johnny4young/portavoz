@@ -10,19 +10,69 @@ import PortavozCore
 ///   voiceprint arrive labeled "Me" too (M6): same speaker record, so the
 ///   user's voice through a room mic still counts as theirs.
 /// - `.system`/`.room` segments take the diarization turn with the largest
-///   temporal overlap. A segment spanning *several* turns (long batch
-///   segments) is split at the turn boundaries, distributing its words
-///   proportionally to time — coarse, but far better for who-said-what
-///   than handing six turns of text to one speaker.
+///   temporal overlap. A segment spanning *several* turns is sliced across
+///   contiguous turn-boundary tiles using word timings when aligned, falling
+///   back to proportional word distribution otherwise.
 /// - Segments no turn covers keep `speakerID == nil` (better unattributed
 ///   than misattributed).
 public enum SpeakerAttributor {
+    /// Content-free counters for multi-turn speaker attribution paths.
+    public struct AttributionMetrics: Equatable, Sendable {
+        public var multiTurnSegmentCount: Int
+        public var wordTimedCount: Int
+        public var fallbackNoWordsCount: Int
+        public var fallbackInterpolatedCount: Int
+        public var fallbackRewrittenCount: Int
+        public var fallbackTextMismatchCount: Int
+        public var fallbackNonFiniteCount: Int
+
+        public init(
+            multiTurnSegmentCount: Int = 0,
+            wordTimedCount: Int = 0,
+            fallbackNoWordsCount: Int = 0,
+            fallbackInterpolatedCount: Int = 0,
+            fallbackRewrittenCount: Int = 0,
+            fallbackTextMismatchCount: Int = 0,
+            fallbackNonFiniteCount: Int = 0
+        ) {
+            self.multiTurnSegmentCount = multiTurnSegmentCount
+            self.wordTimedCount = wordTimedCount
+            self.fallbackNoWordsCount = fallbackNoWordsCount
+            self.fallbackInterpolatedCount = fallbackInterpolatedCount
+            self.fallbackRewrittenCount = fallbackRewrittenCount
+            self.fallbackTextMismatchCount = fallbackTextMismatchCount
+            self.fallbackNonFiniteCount = fallbackNonFiniteCount
+        }
+
+        mutating func recordFallback(_ reason: SegmentWordAlignment.UnavailableReason) {
+            switch reason {
+            case .noWords: fallbackNoWordsCount += 1
+            case .interpolated: fallbackInterpolatedCount += 1
+            case .rewritten: fallbackRewrittenCount += 1
+            case .textMismatch: fallbackTextMismatchCount += 1
+            case .nonFinite: fallbackNonFiniteCount += 1
+            }
+        }
+    }
+
     public struct Attribution: Sendable {
         /// Segments with `speakerID` filled in where attribution held;
         /// multi-turn segments arrive split into per-speaker pieces.
         public let segments: [TranscriptSegment]
         /// One record per distinct voice, "Me" first when present.
         public let speakers: [Speaker]
+        /// Multi-turn word-timed vs fallback attribution counters.
+        public let metrics: AttributionMetrics
+
+        public init(
+            segments: [TranscriptSegment],
+            speakers: [Speaker],
+            metrics: AttributionMetrics = AttributionMetrics()
+        ) {
+            self.segments = segments
+            self.speakers = speakers
+            self.metrics = metrics
+        }
     }
 
     public static func attribute(
@@ -41,6 +91,7 @@ public enum SpeakerAttributor {
 
         let index = TurnIndex(turns)
         var attributed: [TranscriptSegment] = []
+        var metrics = AttributionMetrics()
         for segment in segments {
             if segment.channel == .microphone {
                 var mine = segment
@@ -49,7 +100,10 @@ public enum SpeakerAttributor {
                 continue
             }
 
-            let pieces = slice(segment, across: index.window(for: segment))
+            let pieces = sliceWithMetrics(
+                segment,
+                across: index.window(for: segment),
+                metrics: &metrics)
             if pieces.count <= 1 {
                 var copy = segment
                 copy.speakerID = pieces.first?.voiceLabel.map {
@@ -76,7 +130,8 @@ public enum SpeakerAttributor {
                         startTime: piece.startTime,
                         endTime: piece.endTime,
                         confidence: segment.confidence,
-                        isFinal: segment.isFinal
+                        isFinal: segment.isFinal,
+                        words: piece.words
                     ))
                 preservesSourceIdentity = false
             }
@@ -86,7 +141,7 @@ public enum SpeakerAttributor {
             if first.isMe != second.isMe { return first.isMe }
             return first.label < second.label
         }
-        return Attribution(segments: attributed, speakers: speakers)
+        return Attribution(segments: attributed, speakers: speakers, metrics: metrics)
     }
 
     // MARK: - Multi-turn slicing
@@ -103,26 +158,57 @@ public enum SpeakerAttributor {
         let startTime: TimeInterval
         let endTime: TimeInterval
         let text: String
+        let words: [TimedWord]?
+
+        init(
+            voiceLabel: String?,
+            startTime: TimeInterval,
+            endTime: TimeInterval,
+            text: String,
+            words: [TimedWord]? = nil
+        ) {
+            self.voiceLabel = voiceLabel
+            self.startTime = startTime
+            self.endTime = endTime
+            self.text = text
+            self.words = words
+        }
     }
 
-    /// Cuts a segment at the boundaries of the turns it spans and deals its
-    /// words out proportionally to each piece's duration. One or zero
+    /// Cuts a segment at the boundaries of the turns it spans, assigning words
+    /// by timestamp when aligned or proportionally otherwise. One or zero
     /// overlapping turns → a single piece (whole segment, that label/nil).
     static func slice(_ segment: TranscriptSegment, across turns: [SpeakerTurn]) -> [Piece] {
+        var ignored = AttributionMetrics()
+        return sliceWithMetrics(segment, across: turns, metrics: &ignored)
+    }
+
+    private static func sliceWithMetrics(
+        _ segment: TranscriptSegment,
+        across turns: [SpeakerTurn],
+        metrics: inout AttributionMetrics
+    ) -> [Piece] {
         let overlapping = turns
             .filter { overlap($0, segment) > 0 }
             .sorted { $0.startTime < $1.startTime }
         let merged = mergedStretches(from: overlapping, within: segment)
 
-        guard merged.count > 1, segment.endTime > segment.startTime else {
+        guard merged.count > 1,
+              segment.startTime.isFinite,
+              segment.endTime.isFinite,
+              segment.endTime > segment.startTime
+        else {
             return [
                 Piece(
                     voiceLabel: merged.first?.label,
                     startTime: segment.startTime,
                     endTime: segment.endTime,
-                    text: segment.text)
+                    text: segment.text,
+                    words: segment.words)
             ]
         }
+
+        metrics.multiTurnSegmentCount += 1
 
         // Cut midway through the space between consecutive turns (also the
         // right answer when turns overlap: the midpoint of the overlap). A cut
@@ -135,15 +221,99 @@ public enum SpeakerAttributor {
         }
         cuts.append(segment.endTime)
 
+        switch segment.wordAlignment {
+        case .aligned(let words):
+            if let wordPieces = sliceByWordTimings(words, merged: merged, cuts: cuts) {
+                metrics.wordTimedCount += 1
+                return wordPieces
+            }
+            metrics.recordFallback(.nonFinite)
+            return sliceProportionally(segment, merged: merged, cuts: cuts)
+        case .unavailable(let reason):
+            metrics.recordFallback(reason)
+            return sliceProportionally(segment, merged: merged, cuts: cuts)
+        }
+    }
+
+    private static func sliceByWordTimings(
+        _ words: [TimedWord],
+        merged: [Stretch],
+        cuts: [TimeInterval]
+    ) -> [Piece]? {
+        guard cuts.count == merged.count + 1, cuts.allSatisfy(\.isFinite) else { return nil }
+        let tiles = (0..<merged.count).map { cuts[$0]..<max(cuts[$0], cuts[$0 + 1]) }
+        let activeIndices = (0..<merged.count).filter { cuts[$0] < cuts[$0 + 1] }
+        guard !activeIndices.isEmpty else { return nil }
+        let activeTiles = activeIndices.map { tiles[$0] }
+        let assignments = TimedWordIntervalAlignment.assign(words, to: activeTiles, edgeTolerance: .infinity)
+        var buckets = Array(repeating: [TimedWord](), count: merged.count)
+        for (word, assignment) in zip(words, assignments) {
+            guard let activeIndex = assignment else { return nil }
+            buckets[activeIndices[activeIndex]].append(word)
+        }
+
+        var pieces: [Piece] = []
+        pieces.reserveCapacity(merged.count)
+        var pendingLeadingStart: TimeInterval?
+
+        for index in 0..<merged.count {
+            let tile = tiles[index]
+            let bucket = buckets[index]
+            if bucket.isEmpty {
+                if let last = pieces.last {
+                    pieces[pieces.count - 1] = Piece(
+                        voiceLabel: last.voiceLabel,
+                        startTime: last.startTime,
+                        endTime: max(last.endTime, tile.upperBound),
+                        text: last.text,
+                        words: last.words)
+                } else if pendingLeadingStart == nil {
+                    pendingLeadingStart = tile.lowerBound
+                }
+                continue
+            }
+
+            let label = merged[index].label
+            let start = pendingLeadingStart ?? tile.lowerBound
+            pendingLeadingStart = nil
+            let end = max(start, tile.upperBound)
+
+            if let last = pieces.last, last.voiceLabel == label {
+                let combinedWords = (last.words ?? []) + bucket
+                pieces[pieces.count - 1] = Piece(
+                    voiceLabel: label,
+                    startTime: last.startTime,
+                    endTime: max(last.endTime, end),
+                    text: TimedWord.joinedText(combinedWords),
+                    words: combinedWords)
+            } else {
+                pieces.append(Piece(
+                    voiceLabel: label,
+                    startTime: start,
+                    endTime: end,
+                    text: TimedWord.joinedText(bucket),
+                    words: bucket))
+            }
+        }
+        return pieces.isEmpty ? nil : pieces
+    }
+
+    private static func sliceProportionally(
+        _ segment: TranscriptSegment,
+        merged: [Stretch],
+        cuts: [TimeInterval]
+    ) -> [Piece] {
         let words = segment.text.split(separator: " ").map(String.init)
         let totalDuration = segment.endTime - segment.startTime
+        let hasFiniteDuration = totalDuration.isFinite && totalDuration > 0
         var pieces: [Piece] = []
         var dealt = 0
         for index in 0..<merged.count {
             let start = cuts[index]
             let end = max(start, cuts[index + 1])
             let isLast = index == merged.count - 1
-            let share = Int((Double(words.count) * ((end - start) / totalDuration)).rounded())
+            let ratio = hasFiniteDuration ? (end - start) / totalDuration : 0
+            let share = ratio.isFinite ? Int((Double(words.count) * ratio).rounded()) : 0
             let count = isLast ? words.count - dealt : min(max(share, 0), words.count - dealt)
             let text = words[dealt..<(dealt + count)].joined(separator: " ")
             dealt += count

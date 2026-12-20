@@ -1,3 +1,4 @@
+import DiarizationKit
 import Foundation
 import PortavozCore
 
@@ -6,6 +7,8 @@ public enum TranscriptProcessingWorkflow: String, Sendable {
     case stopRecording
     case postCapture
     case refine
+    case importMeeting
+    case analyzeAudioFile
 }
 
 /// Narrow, content-free diagnostics port owned by ApplicationKit. Only closed
@@ -17,6 +20,11 @@ public protocol TranscriptProcessingDiagnostics: Sendable {
         hadDiscontinuities: Bool,
         droppedWordCount: Int,
         droppedSegmentCount: Int
+    )
+
+    func recordSpeakerAttribution(
+        workflow: TranscriptProcessingWorkflow,
+        metrics: SpeakerAttributor.AttributionMetrics
     )
 }
 
@@ -30,5 +38,10 @@ public struct InertTranscriptProcessingDiagnostics: TranscriptProcessingDiagnost
         hadDiscontinuities: Bool,
         droppedWordCount: Int,
         droppedSegmentCount: Int
+    ) {}
+
+    public func recordSpeakerAttribution(
+        workflow: TranscriptProcessingWorkflow,
+        metrics: SpeakerAttributor.AttributionMetrics
     ) {}
 }

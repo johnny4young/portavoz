@@ -142,14 +142,14 @@ public enum TranscriptDiscontinuitySplitter {
                 segment.startTime >= $0.lowerBound + epsilon && segment.startTime <= $0.upperBound - epsilon
             }
             if insideGap {
-                let realWordCount = eligibleTimedWords(for: segment)?.count ?? 0
+                let realWordCount = segment.alignedWords?.count ?? 0
                 return SegmentSplit(segments: [], droppedWordCount: realWordCount, droppedSegmentCount: 1)
             }
             return SegmentSplit(segments: [segment], droppedWordCount: 0, droppedSegmentCount: 0)
         }
 
         guard let trimmedRange = trimEdges(of: segment.startTime..<segment.endTime, gaps: gaps) else {
-            let realWordCount = eligibleTimedWords(for: segment)?.count ?? 0
+            let realWordCount = segment.alignedWords?.count ?? 0
             return SegmentSplit(segments: [], droppedWordCount: realWordCount, droppedSegmentCount: 1)
         }
 
@@ -165,7 +165,7 @@ public enum TranscriptDiscontinuitySplitter {
                abs(trimmedRange.upperBound - segment.endTime) <= epsilon {
                 return SegmentSplit(segments: [segment], droppedWordCount: 0, droppedSegmentCount: 0)
             }
-            if let timedWords = eligibleTimedWords(for: segment) {
+            if let timedWords = segment.alignedWords {
                 return distributeByWordTimings(segment, words: timedWords, across: [trimmedRange])
             }
             let trimmed = TranscriptSegment(
@@ -187,11 +187,11 @@ public enum TranscriptDiscontinuitySplitter {
 
         let surviving = subtract(range: trimmedRange, gaps: interiorGaps)
         guard !surviving.isEmpty else {
-            let realWordCount = eligibleTimedWords(for: segment)?.count ?? 0
+            let realWordCount = segment.alignedWords?.count ?? 0
             return SegmentSplit(segments: [], droppedWordCount: realWordCount, droppedSegmentCount: 1)
         }
 
-        if let timedWords = eligibleTimedWords(for: segment) {
+        if let timedWords = segment.alignedWords {
             return distributeByWordTimings(segment, words: timedWords, across: surviving)
         }
         let pieces = distributeProportionally(segment, across: surviving)
@@ -220,19 +220,6 @@ public enum TranscriptDiscontinuitySplitter {
             }
         }
         return end > start + epsilon ? start..<end : nil
-    }
-
-    private static func eligibleTimedWords(for segment: TranscriptSegment) -> [TimedWord]? {
-        // Pre-normalized segments (rawText != nil) or interpolated Cohere timings
-        // fall back to proportional splitting so real text is never dropped or reverted.
-        guard segment.rawText == nil,
-              let words = segment.words,
-              !words.isEmpty,
-              !words.contains(where: \.isInterpolated)
-        else { return nil }
-        let trimmedText = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard TimedWord.joinedText(words) == trimmedText else { return nil }
-        return words
     }
 
     private static func distributeByWordTimings(

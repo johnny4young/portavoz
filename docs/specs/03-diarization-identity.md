@@ -1,6 +1,6 @@
 # Spec 03 — Diarization and identity (DiarizationKit + naming)
 
-Status: implemented; the upstream FluidAudio 0.18.5 pin (D692) awaits matched diarization evidence; real-meeting field limits remain explicit. Decisions: D5 (structural Me), D17 (threshold), D21 (voiceprint + verified names), D46 (degradable external-audio attribution), D47 (reviewable refine attribution), D48 (application-owned initial Stop request), D49 (recording-scoped Start runtime), D65 (accepted Refine transcript provenance), D86 (explicit canonical people), D103 (terminal diarization and local-voice workflows), D104 (application-owned durable attribution policy), D105 (application-owned participant voice memory), D106 (application-owned app enrollment), D107 (application-owned verified name suggestions), D133 (stable split lineage), D148 (content-free resource measurement), D164 (process-owned model residency with fresh sessions), D303 (session-clock-anchored live windows), D357 (fail-closed encrypted identity recovery), D516 (reviewed exact speech-engine pin), D539 (evidence-backed FluidAudio 0.15.8 upgrade), D559 (explicit token authority, now upstream), D692 (upstream FluidAudio 0.18.5 pin, field evidence pending).
+Status: implemented; the upstream FluidAudio 0.18.5 pin (D692) awaits matched diarization evidence; real-meeting field limits remain explicit. Decisions: D5 (structural Me), D17 (threshold), D21 (voiceprint + verified names), D46 (degradable external-audio attribution), D47 (reviewable refine attribution), D48 (application-owned initial Stop request), D49 (recording-scoped Start runtime), D65 (accepted Refine transcript provenance), D86 (explicit canonical people), D103 (terminal diarization and local-voice workflows), D104 (application-owned durable attribution policy), D105 (application-owned participant voice memory), D106 (application-owned app enrollment), D107 (application-owned verified name suggestions), D133 (stable split lineage), D148 (content-free resource measurement), D164 (process-owned model residency with fresh sessions), D303 (session-clock-anchored live windows), D357 (fail-closed encrypted identity recovery), D516 (reviewed exact speech-engine pin), D539 (evidence-backed FluidAudio 0.15.8 upgrade), D559 (explicit token authority, now upstream), D692 (upstream FluidAudio 0.18.5 pin, field evidence pending), D728 (word-timed speaker attribution over contiguous turn tiles).
 
 The shared FluidAudio dependency is pinned to the reviewed upstream release
 `0.18.5` (`84f3724aa6fd7b53cb90360270acdf0276665fb4`, D692), retiring the
@@ -84,13 +84,29 @@ this migration.
 ## Attribution — `SpeakerAttributor` (pure functions)
 
 - Mic channel → "Me" (hardware truth, D5). System channel → turn with the greatest temporal overlap.
-- Multi-turn segments are split at turn boundaries with proportional word
-  distribution. The first non-empty child retains the source segment ID and
-  later children receive fresh IDs, preserving provenance and consumer
-  identity without conflating the new pieces. A turn nested inside another
-  voice's longer turn gets its own piece, and the outer voice resumes after it;
-  pieces stay time-ordered and non-overlapping however many voices overlap.
-  No turn → unattributed (honest, editable in the UI).
+- Multi-turn segments (`merged.count > 1`) check `TranscriptSegment.wordAlignment`
+  (`SegmentWordAlignment`, fixed precedence `rewritten → noWords → interpolated → nonFinite → textMismatch`, D728).
+  When `.aligned(let words)`, words are assigned across contiguous turn-boundary
+  tiles (`cuts[0...merged.count]`) via `TimedWordIntervalAlignment.assign(_:to:edgeTolerance: .infinity)`,
+  empty tiles are absorbed into adjacent non-empty pieces, and adjacent pieces
+  sharing the same `voiceLabel` merge — collapsing `[S1, S2, S1]` with an empty
+  middle turn back into a single piece that preserves the source `segment.id`
+  and `segment.words`. Multi-piece word-timed output propagates `words` and
+  preserves exact `TimedWord.joinedText` (Latin and unspaced CJK) and contiguous
+  bounds. Segments without aligned word timings (including live captions,
+  interpolated windows, or vocabulary-rewritten text) fall back to proportional
+  word distribution, retaining `rawText` alignment via `TranscriptWordAlignment.rawShares`.
+  The first non-empty child retains the source segment ID and later children
+  receive fresh IDs, preserving provenance and consumer identity without
+  conflating the new pieces. A turn nested inside another voice's longer turn
+  gets its own piece, and the outer voice resumes after it; pieces stay
+  time-ordered and non-overlapping however many voices overlap. No turn →
+  unattributed (honest, editable in the UI).
+- `SpeakerAttributor.Attribution` carries content-free `AttributionMetrics`
+  (`multiTurnSegmentCount`, `wordTimedCount`, and per-reason fallback counts),
+  reported through `TranscriptProcessingDiagnostics.recordSpeakerAttribution`
+  from `RefineMeeting`, `ProcessPostCaptureJobs`, `ImportMeeting`, and
+  `AnalyzeAudioFile` (`DiarizeAudioFile` / `SummarizeAudioFile`).
 - Turns labeled "Me" (voiceprint on the system channel) are merged with the user's identity.
 - Segments resolve against a `TurnIndex` — the turns sorted once with a running
   maximum-end prefix — so each segment inspects only the turns that can
