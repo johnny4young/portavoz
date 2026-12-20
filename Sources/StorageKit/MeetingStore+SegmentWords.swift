@@ -16,9 +16,7 @@ extension MeetingStore {
         if isEligibleForStoredSegmentWords(segment),
            let words = segment.alignedWords,
            let data = SegmentWordsCodec.encode(words, for: segment) {
-            try db.execute(
-                sql: "INSERT OR REPLACE INTO segmentWords (segmentID, data) VALUES (?, ?)",
-                arguments: [segmentID, data])
+            try upsertSegmentWordsData(data, segmentID: segmentID, in: db)
         } else {
             try db.execute(
                 sql: "DELETE FROM segmentWords WHERE segmentID = ?",
@@ -26,11 +24,18 @@ extension MeetingStore {
         }
     }
 
+    static func upsertSegmentWordsData(_ data: Data, segmentID: String, in db: Database) throws {
+        try db.execute(
+            sql: "INSERT OR REPLACE INTO segmentWords (segmentID, data) VALUES (?, ?)",
+            arguments: [segmentID, data])
+    }
+
     /// Reconciles `segmentWords` during direct `save(_ segments:)`: writes when
     /// words are present, preserves unchanged rows across unhydrated round-trips,
     /// and deletes stale rows whenever text, timing, channel, or `rawText` changed.
     static func syncSegmentWordsOnDirectSave(
         _ segment: TranscriptSegment,
+        saved record: SegmentRecord,
         existing: SegmentRecord?,
         in db: Database
     ) throws {
@@ -38,14 +43,7 @@ extension MeetingStore {
             try syncSegmentWords(segment, in: db)
             return
         }
-        let preservesExisting = existing.map {
-            $0.text.utf8.elementsEqual(segment.text.utf8)
-                && $0.startTime == segment.startTime
-                && $0.endTime == segment.endTime
-                && $0.channel == segment.channel.rawValue
-                && segment.rawText == nil
-        } ?? false
-        if !preservesExisting {
+        if !(existing.map(record.keepsSegmentWordsAnchor(of:)) ?? false) {
             try db.execute(
                 sql: "DELETE FROM segmentWords WHERE segmentID = ?",
                 arguments: [segment.id.uuidString])
@@ -118,5 +116,17 @@ extension MeetingStore {
             speakers: snapshot.detail.speakers,
             segments: hydratedSegments,
             summaries: snapshot.detail.summaries)
+    }
+}
+
+extension SegmentRecord {
+    /// True when stored word timings anchored to `stored` still fit this row:
+    /// same raw UTF-8 text, bounds and channel, and no vocabulary rewrite.
+    func keepsSegmentWordsAnchor(of stored: SegmentRecord) -> Bool {
+        stored.text.utf8.elementsEqual(text.utf8)
+            && stored.startTime == startTime
+            && stored.endTime == endTime
+            && stored.channel == channel
+            && rawText == nil
     }
 }

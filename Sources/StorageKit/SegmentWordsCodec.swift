@@ -4,14 +4,14 @@ import PortavozCore
 /// Compact, text-free binary codec for `TimedWord` arrays anchored to a
 /// segment's trimmed UTF-8 bytes and millisecond bounds (21-byte LE header
 /// + 11 bytes per word).
-public enum SegmentWordsCodec {
+enum SegmentWordsCodec {
     private static let formatVersion: UInt8 = 0x01
     private static let headerBytes = 21
     private static let entryBytes = 11
     private static let leadingSpaceFlag: UInt8 = 0x01
     private static let maxSafeTimestampMs: Double = 4_503_599_627_370_496
 
-    public static func encode(
+    static func encode(
         _ words: [TimedWord],
         for segment: TranscriptSegment
     ) -> Data? {
@@ -57,7 +57,7 @@ public enum SegmentWordsCodec {
         return data
     }
 
-    public static func decode(
+    static func decode(
         _ data: Data,
         for segment: TranscriptSegment
     ) -> [TimedWord]? {

@@ -455,7 +455,8 @@ public final class MeetingStore: Sendable {
                     record.embeddingFingerprint = existing?.embeddingFingerprint
                 }
                 try record.save(db)
-                try Self.syncSegmentWordsOnDirectSave(segment, existing: existing, in: db)
+                try Self.syncSegmentWordsOnDirectSave(
+                    segment, saved: record, existing: existing, in: db)
             }
         }
     }
