@@ -136,6 +136,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 19, 2026
 
+- **✂️ Word-accurate transcript splits after audio gaps** — when a recording hits a real dropout (`>= 0.5 s`), Parakeet and Cohere 2.0 now split sentences by exact word timestamps instead of guessing by duration, brief micro-gaps stay unbroken, and Japanese/Chinese text keeps every word intact.
 - **🛡️ Catch repeated short dropouts & ride out brief disk stalls** — Portavoz now alerts you when repeated audio dropouts (over a tenth of a second each) add up to more than 2 seconds of lost audio, and gives system-audio capture a larger packet buffer so brief disk slowdowns don't cut off recordings early.
 - **⏱️ Stay in sync across Bluetooth switches & audio hiccups** — microphone and remote audio now share one session clock, keep exact alignment through AirPods switches and call-app reconnects without spurious interruption warnings, and keep transcripts and speaker turns cleanly separated across any real dropout.
 - **📚 Smarter vocabulary & typed glossary** — tag each Vocabulary entry as a Term, Person, Organization or Product: terms fix casing, split words (`fast api` → `FastAPI`), spoken dots (`node dot js` → `Node.js`) and close mishearings on the first meeting, people match only their exact name, and companies and tools are never named as speakers. Entries already on your list match exactly until you pick a type.

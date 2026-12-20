@@ -20,7 +20,7 @@ public enum SpeechDecodeWindows {
         duration: TimeInterval,
         discontinuities: [Range<TimeInterval>] = []
     ) -> [Range<TimeInterval>] {
-        let gaps = TranscriptDiscontinuitySplitter.merged(discontinuities)
+        let gaps = TranscriptDiscontinuitySplitter.significantGaps(in: discontinuities)
         let padded = regions
             .flatMap { paddedSlices(for: $0, duration: duration, gaps: gaps) }
             .sorted { $0.lowerBound < $1.lowerBound }

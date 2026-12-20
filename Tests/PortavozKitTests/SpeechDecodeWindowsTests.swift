@@ -136,4 +136,26 @@ final class SpeechDecodeWindowsTests: XCTestCase {
         XCTAssertEqual(windows[1].lowerBound, 5.8, accuracy: 1e-6)
         XCTAssertEqual(windows[1].upperBound, 9.2, accuracy: 1e-6)
     }
+
+    func testSubSignificantJitterGapsDoNotSplitOrBlockWindowMerging() {
+        // 25 ms and 300 ms discontinuities (< 0.5 s) stay inside the window.
+        let windows = SpeechDecodeWindows.plan(
+            [1.0...4.95, 5.25...9.0],
+            duration: 20,
+            discontinuities: [2.5..<2.525, 4.95..<5.25])
+
+        XCTAssertEqual(windows.count, 1)
+        XCTAssertEqual(windows[0].lowerBound, 0.8, accuracy: 1e-6)
+        XCTAssertEqual(windows[0].upperBound, 9.2, accuracy: 1e-6)
+
+        // Exact 0.5 s discontinuity meets CaptureDiscontinuity.significantGapSeconds and splits.
+        let splitAtThreshold = SpeechDecodeWindows.plan(
+            [1.0...4.95, 5.45...9.0],
+            duration: 20,
+            discontinuities: [4.95..<5.45])
+
+        XCTAssertEqual(splitAtThreshold.count, 2)
+        XCTAssertEqual(splitAtThreshold[0].upperBound, 4.95, accuracy: 1e-6)
+        XCTAssertEqual(splitAtThreshold[1].lowerBound, 5.45, accuracy: 1e-6)
+    }
 }

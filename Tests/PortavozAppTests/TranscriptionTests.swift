@@ -1027,6 +1027,72 @@ final class ParakeetSegmentMapperTests: XCTestCase {
         }
     }
 
+    func testBatchPopulatesTimedWordsAcrossPunctuationSubwordsKoreanAndCJK() throws {
+        // Opening mark, contraction subword, and late closing mark (does not stretch endTime).
+        let spanishAndEnglish = [
+            timing("▁¿", 1.0, 1.1),
+            timing("▁don", 1.2, 1.5),
+            timing("'t", 1.5, 1.7),
+            timing("▁know", 1.7, 2.0),
+            timing("?", 2.6, 2.7),
+        ]
+        let segments = ParakeetSegmentMapper.segments(
+            fromBatchText: "¿ don't know?",
+            tokenTimings: spanishAndEnglish,
+            audioDuration: 3.0,
+            confidence: 0.9,
+            meetingID: meeting,
+            channel: .system,
+            language: nil
+        )
+        let first = try XCTUnwrap(segments.first)
+        XCTAssertEqual(first.text, "¿ don't know?")
+        let words = try XCTUnwrap(first.words)
+        XCTAssertEqual(words.count, 2)
+        XCTAssertEqual(words[0], TimedWord(text: "¿ don't", startTime: 1.2, endTime: 1.7))
+        XCTAssertEqual(words[1], TimedWord(text: "know?", startTime: 1.7, endTime: 2.0))
+        XCTAssertEqual(TimedWord.joinedText(words), first.text)
+
+        // Korean Hangul uses spaces: non-initial Hangul subwords merge into one TimedWord.
+        let korean = [
+            timing("▁안녕", 0.0, 0.2),
+            timing("하세", 0.2, 0.4),
+            timing("요", 0.4, 0.6),
+            timing("▁세계", 0.6, 1.0),
+        ]
+        let koreanWords = ParakeetSegmentMapper.timedWords(from: korean)
+        XCTAssertEqual(koreanWords.map(\.text), ["안녕하세요", "세계"])
+        XCTAssertEqual(koreanWords[0].startTime, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(koreanWords[0].endTime, 0.6, accuracy: 1e-6)
+        XCTAssertEqual(TimedWord.joinedText(koreanWords), "안녕하세요 세계")
+
+        // Unspaced Han/Kana tokens without "▁" stay individually timed with hasLeadingSpace == false.
+        let japanese = [
+            timing("▁日本", 0.0, 0.3),
+            timing("語", 0.3, 0.5),
+            timing("テスト", 0.5, 0.9),
+        ]
+        let japaneseWords = ParakeetSegmentMapper.timedWords(from: japanese)
+        XCTAssertEqual(japaneseWords.map(\.text), ["日本", "語", "テスト"])
+        XCTAssertEqual(japaneseWords.map(\.hasLeadingSpace), [true, false, false])
+        XCTAssertEqual(TimedWord.joinedText(japaneseWords), "日本語テスト")
+
+        // Leading closing mark and interpolated closing mark preserve text parity and isInterpolated.
+        let leadingClosing = [
+            timing("▁,", 0.0, 0.1),
+            timing("▁hello", 0.2, 0.5),
+            timing(".", 0.6, 0.7),
+        ]
+        let closingWords = ParakeetSegmentMapper.timedWords(
+            from: leadingClosing, interpolatedTokenIndices: [2])
+        XCTAssertEqual(closingWords.count, 1)
+        XCTAssertEqual(closingWords[0].text, ", hello.")
+        XCTAssertEqual(closingWords[0].startTime, 0.2, accuracy: 1e-6)
+        XCTAssertEqual(closingWords[0].endTime, 0.5, accuracy: 1e-6)
+        XCTAssertTrue(closingWords[0].isInterpolated)
+        XCTAssertEqual(TimedWord.joinedText(closingWords), ParakeetSegmentMapper.joinedText(of: leadingClosing))
+    }
+
     private func timing(_ token: String, _ start: TimeInterval, _ end: TimeInterval) -> TokenTiming {
         TokenTiming(token: token, tokenId: 0, startTime: start, endTime: end, confidence: 0.9)
     }

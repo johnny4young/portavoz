@@ -32,15 +32,22 @@ final class AppPostCaptureProcessingCapabilities:
         let runtime = try await services.acquireLiveSpeechRuntime(
             workloadClass: .postCapture)
         defer { _ = services.finishLiveSpeechRuntime(runtime) }
-        let corrections = LearnedVocabularyStore.load()
-        let glossary = LearnedVocabularyStore.loadGlossaryEntries()
-        let result = try await services.transcriptionScheduler.batch {
+        return try await services.transcriptionScheduler.batch {
             try await runtime.engine.transcribeFile(
                 at: url,
                 hints: hints,
                 channel: channel)
         }
-        return await result.applyingLearnedCorrections(corrections, glossary: glossary)
+    }
+
+    func normalizePostCaptureSegments(_ segments: [TranscriptSegment]) async -> [TranscriptSegment] {
+        guard !segments.isEmpty else { return segments }
+        let corrections = LearnedVocabularyStore.load()
+        let glossary = LearnedVocabularyStore.loadGlossaryEntries()
+        return await VocabularyNormalizer.applyAsync(
+            glossary: glossary,
+            corrections: corrections,
+            to: segments)
     }
 
     func currentPostCaptureVoiceprint() async -> Voiceprint? {

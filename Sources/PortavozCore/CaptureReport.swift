@@ -29,8 +29,9 @@ public enum CaptureDiscontinuityReason: String, Codable, Equatable, Sendable {
 
 /// Exact integer-frame silence interval padded into a channel's CAF stream.
 public struct CaptureDiscontinuity: Codable, Equatable, Sendable {
-    /// Mid-stream silence intervals above this duration flag `requiresAttention`
-    /// as a single significant capture loss.
+    /// Shared discontinuity threshold: mid-stream gaps above this duration flag
+    /// `requiresAttention`, and gaps of at least this duration split decode
+    /// windows and transcript segments.
     public static let significantGapSeconds: TimeInterval = 0.5
 
     public let startFrame: Int64

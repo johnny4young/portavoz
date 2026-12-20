@@ -168,6 +168,8 @@ public protocol PostCaptureAudioProcessing: Sendable {
         microphone: AudioAsset,
         system: AudioAsset
     ) async -> MicrophoneEchoProfile?
+    /// Applies learned spellings and glossary normalization after discontinuity splitting.
+    func normalizePostCaptureSegments(_ segments: [TranscriptSegment]) async -> [TranscriptSegment]
 }
 
 extension PostCaptureAudioProcessing {
@@ -175,6 +177,10 @@ extension PostCaptureAudioProcessing {
         microphone: AudioAsset,
         system: AudioAsset
     ) async -> MicrophoneEchoProfile? { nil }
+
+    public func normalizePostCaptureSegments(
+        _ segments: [TranscriptSegment]
+    ) async -> [TranscriptSegment] { segments }
 }
 
 /// Samples the currently configured summary provider and output preferences

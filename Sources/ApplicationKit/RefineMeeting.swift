@@ -125,6 +125,8 @@ public protocol RefineMeetingProcessor: Sendable {
     /// Speaker echo measured from both channel files; nil when the microphone
     /// did not hear the speakers or the measurement is unavailable.
     func microphoneEchoProfile(microphone: URL, system: URL) async -> MicrophoneEchoProfile?
+    /// Applies learned spellings and glossary normalization after discontinuity splitting.
+    func normalizeSegments(_ segments: [TranscriptSegment]) async -> [TranscriptSegment]
 }
 
 public extension RefineMeetingProcessor {
@@ -136,6 +138,10 @@ public extension RefineMeetingProcessor {
     ) async throws -> FileTranscription {
         _ = discontinuities
         return try await transcribe(fileURL: fileURL, hints: hints, channel: channel)
+    }
+
+    func normalizeSegments(_ segments: [TranscriptSegment]) async -> [TranscriptSegment] {
+        segments
     }
 }
 
@@ -380,9 +386,10 @@ public struct RefineMeeting: ApplicationUseCase {
                 audioDuration: result.audioDuration,
                 processingTime: result.processingTime,
                 speedFactor: result.speedFactor))
-            segments.append(contentsOf: TranscriptDiscontinuitySplitter.split(
+            let splitSystem = TranscriptDiscontinuitySplitter.split(
                 TranscriptContentPolicy.retainLexicalSegments(result.segments),
-                captureReport: captureReport))
+                captureReport: captureReport)
+            segments.append(contentsOf: await processor.normalizeSegments(splitSystem))
             try Task.checkCancellation()
         }
         if let microphone = audio.microphone, !microphone.isSilent {
@@ -398,13 +405,14 @@ public struct RefineMeeting: ApplicationUseCase {
                 audioDuration: result.audioDuration,
                 processingTime: result.processingTime,
                 speedFactor: result.speedFactor))
-            let voiced = TranscriptDiscontinuitySplitter.split(
+            let splitMic = TranscriptDiscontinuitySplitter.split(
                 TranscriptContentPolicy.retainLexicalSegments(result.segments).filter {
                     !TranscriptNoiseFilter.isLikelyNoise(
                         text: $0.text,
                         confidence: $0.confidence)
                 },
                 captureReport: captureReport)
+            let voiced = await processor.normalizeSegments(splitMic)
             var profile: MicrophoneEchoProfile?
             if let system = audio.system, !system.isSilent {
                 profile = await processor.microphoneEchoProfile(
