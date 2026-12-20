@@ -304,6 +304,16 @@ Spanish per window, so a meeting in another language needs a fixed
 transcription language. Whisper still loads the whole channel into memory
 before segmentation, about 650 MB per channel for a three-hour meeting.
 
+### Word-timed speaker attribution misses normal recordings
+
+D728 attributes multi-speaker segments by word timestamps only where
+attribution sees freshly transcribed segments: Refine and Import with Cohere
+Transcribe 2.0, and CLI `diarize` and `summarize` with Parakeet. `TimedWord`
+timings are not persisted, so post-capture diarization of a normal recording
+still splits proportionally (`noWords`), and Whisper Refine and Import
+request no word timestamps. Closing this needs local-only word-timing
+persistence for post-capture and benchmark-gated Whisper word timestamps.
+
 ### Call-ended thresholds need field evidence
 
 D604's quiet thresholds (about -50 dBFS remote, -40 dBFS microphone, 2 s
