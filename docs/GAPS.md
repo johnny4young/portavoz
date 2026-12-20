@@ -304,7 +304,7 @@ Spanish per window, so a meeting in another language needs a fixed
 transcription language. Whisper still loads the whole channel into memory
 before segmentation, about 650 MB per channel for a three-hour meeting.
 
-### Word-timed speaker attribution misses live-caption recordings and Whisper
+### Word-timed speaker attribution misses live-caption recordings and stays opt-in on Whisper
 
 D728 attributes multi-speaker segments by word timestamps for recordings
 transcribed by the post-capture Parakeet job (via local-only `v74`
@@ -313,9 +313,19 @@ Cohere Transcribe 2.0, and CLI `diarize` and `summarize` with Parakeet. A
 normal recording with live captions skips that job: Stop diarizes the live
 captions, and no live engine (Parakeet revision stream, Nemotron,
 SpeechAnalyzer) emits word timings, so it still splits proportionally
-(`noWords`). Whisper Refine and Import request no word timestamps either.
-Closing this needs live word timings carried through caption coalescing and
-benchmark-gated Whisper `wordTimestamps`.
+(`noWords`). On Whisper Refine and Import, `WhisperEngine` maps WhisperKit
+`WordTiming` arrays via `WhisperEngine.mapWordTimings` (`100%` alignment
+eligibility across `267/267` measured AMI segments) and shifts `words` across
+VAD windows (`TranscriptSegment.shifted(by:)`), but keeps
+`WhisperEngine.defaultWordTimestamps = false` behind an explicit opt-in: paired
+Apple Silicon runs (`whisper-large-v3-turbo`, AMI `IS1009a` 14.0 min VAD and
+180 s VAD/whole-file) showed WhisperKit's `wordTimestamps: true` mutates the
+decoder's `seek` cursor (`TranscribeTask.swift:221-223`), diverging text and
+dropping spoken utterances (`exactTextMatch = false`, `1,429` word diffs on
+14 min VAD; `37 → 34` segments dropping a spoken sentence on 180 s whole-file;
+`+34.4%` overhead on 180 s VAD, `+2.6%` on 14 min VAD). Closing this needs live
+word timings carried through caption coalescing and an upstream WhisperKit
+release that computes word timestamps without mutating `seek`.
 
 ### Call-ended thresholds need field evidence
 

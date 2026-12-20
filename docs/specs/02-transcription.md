@@ -492,7 +492,22 @@ Hardened against 3 REAL WhisperKit failures (all reproduced and verified, Jul 20
    and `RefineMeeting` report counts through the content-free
    `TranscriptProcessingDiagnostics` port (inert by default; backed by
    `os.Logger` in the app). Diarization `SpeakerTurn` splitting continues to
-   subtract every recorded `.system` gap. On the live lane, `BoundedLiveAudioFeeds` sizes `.system` to
+   subtract every recorded `.system` gap.
+7. **Opt-in Whisper word timestamps (D728)**: `WhisperEngine.transcribeFile`
+   accepts `wordTimestamps: Bool = WhisperEngine.defaultWordTimestamps`
+   (default `false`), maps `segment.words: [WordTiming]?` onto
+   `cleanedSegmentText` via `WhisperEngine.mapWordTimings` (whitespace-free
+   Unicode scalar stream alignment with exact UTF-8 byte verification), and
+   shifts `words` alongside `startTime`/`endTime` in
+   `TranscriptSegment.shifted(by:)` while preserving `rawText` and
+   `liveUpdateMode`. Although the mapper reached 100% alignment eligibility
+   (267/267 segments on AMI `IS1009a` with `whisper-large-v3-turbo`), paired
+   Apple Silicon runs showed WhisperKit's `wordTimestamps: true` mutates
+   decoder `seek` (`TranscribeTask.swift:221-223`), diverging text and dropping
+   spoken sentences (`exactTextMatch = false`, `1,429` word diffs on 14 min
+   VAD; `+34.4%` overhead on 180 s VAD, `+2.6%` on 14 min VAD). Default stays
+   `false` until upstream WhisperKit decouples word timestamps from `seek`
+   (see `docs/GAPS.md`). On the live lane, `BoundedLiveAudioFeeds` sizes `.system` to
    `1_024` packets (~10.9 s at 512-frame IOProc callbacks) and `.microphone` to
    `128` packets (~10.9 s at 4096-frame callbacks), inspects `yield` `.dropped`
    evictions to distinguish `isPadding` bursts from real-audio loss (triggering

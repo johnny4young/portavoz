@@ -144,6 +144,9 @@ public actor WhisperEngine {
             installationLeases: [prepared.modelLease, prepared.tokenizerLease])
     }
 
+    /// Default word-timestamp extraction policy (gated by paired Apple Silicon benchmark, D728).
+    public static let defaultWordTimestamps = false
+
     /// Batch quality transcription. Segments come out sentence-sized with
     /// Whisper's native punctuation and timestamps.
     ///
@@ -155,7 +158,8 @@ public actor WhisperEngine {
         hints: TranscriptionHints = TranscriptionHints(),
         channel: AudioChannel = .system,
         speechDetector: (any SpeechRegionDetecting)? = nil,
-        discontinuities: [Range<TimeInterval>] = []
+        discontinuities: [Range<TimeInterval>] = [],
+        wordTimestamps: Bool = WhisperEngine.defaultWordTimestamps
     ) async throws -> FileTranscription {
         // Domain vocabulary rides in as conditioning context (biasing, not
         // forcing); WhisperKit filters special tokens out of the prompt.
@@ -175,6 +179,7 @@ public actor WhisperEngine {
             // Explicit automatic detection makes each VAD chunk choose its
             // spoken language while `.transcribe` preserves that language.
             detectLanguage: Self.shouldDetectLanguage(for: hints),
+            wordTimestamps: wordTimestamps,
             promptTokens: promptTokens,
             // The default (16!) races the workers over shared decoder state
             // and chunks vanish SILENTLY: a real 482 s meeting collapsed to
@@ -293,7 +298,11 @@ public actor WhisperEngine {
             let results = try await pipe.transcribe(audioArray: slice, decodeOptions: windowOptions)
             let offset = windows[index].lowerBound
             segments += Self.buildSegments(
-                from: results, meetingID: meetingID, channel: channel, language: languages[index]
+                from: results,
+                meetingID: meetingID,
+                channel: channel,
+                language: languages[index],
+                includeWordTimings: windowOptions.wordTimestamps
             ).map { $0.shifted(by: offset) }
             try Task.checkCancellation()
         }
@@ -309,7 +318,11 @@ public actor WhisperEngine {
     ) async throws -> [TranscriptSegment] {
         let results = try await pipe.transcribe(audioArray: samples, decodeOptions: options)
         var segments = Self.postprocessSegments(Self.buildSegments(
-            from: results, meetingID: meetingID, channel: channel, language: language))
+            from: results,
+            meetingID: meetingID,
+            channel: channel,
+            language: language,
+            includeWordTimings: options.wordTimestamps))
 
         // The VAD-chunked path SWALLOWS failed chunks (they only reach the
         // debug log), so a systematic per-chunk failure looks like a mostly
@@ -329,8 +342,11 @@ public actor WhisperEngine {
             let retried = try await pipe.transcribe(
                 audioArray: samples, decodeOptions: sequential)
             let rebuilt = Self.postprocessSegments(Self.buildSegments(
-                from: retried, meetingID: meetingID, channel: channel,
-                language: language))
+                from: retried,
+                meetingID: meetingID,
+                channel: channel,
+                language: language,
+                includeWordTimings: sequential.wordTimestamps))
             if Self.coverage(of: rebuilt) > Self.coverage(of: segments) {
                 segments = rebuilt
             }
@@ -346,14 +362,22 @@ public actor WhisperEngine {
         from results: [TranscriptionResult],
         meetingID: MeetingID,
         channel: AudioChannel,
-        language: String?
+        language: String?,
+        includeWordTimings: Bool = true
     ) -> [TranscriptSegment] {
         var segments: [TranscriptSegment] = []
         for result in results {
             for segment in result.segments {
-                let text = TranscriptionTextFilter.strippingCaptionMarkers(
-                    Self.cleanSegmentText(segment.text))
+                let rawCleaned = Self.cleanSegmentText(segment.text)
+                let text = TranscriptionTextFilter.strippingCaptionMarkers(rawCleaned)
                 guard TranscriptContentPolicy.hasLexicalContent(text) else { continue }
+                let strippedPrefix = String(rawCleaned.prefix(rawCleaned.count - text.count))
+                let words = includeWordTimings
+                    ? Self.mapWordTimings(
+                        segment.words,
+                        cleanedSegmentText: text,
+                        strippedPrefix: strippedPrefix)
+                    : nil
                 segments.append(
                     TranscriptSegment(
                         meetingID: meetingID,
@@ -363,7 +387,8 @@ public actor WhisperEngine {
                         startTime: TimeInterval(segment.start),
                         endTime: TimeInterval(segment.end),
                         confidence: min(1, Double(exp(segment.avgLogprob))),
-                        isFinal: true
+                        isFinal: true,
+                        words: words
                     ))
             }
         }
@@ -396,11 +421,130 @@ public actor WhisperEngine {
     }
 }
 
-private extension TranscriptSegment {
+extension WhisperEngine {
+    /// Maps WhisperKit `WordTiming` entries onto `cleanedSegmentText` by matching
+    /// the whitespace-free Unicode scalar stream and deriving `hasLeadingSpace`
+    /// directly from `cleanedSegmentText`. Returns `nil` unless the mapped words
+    /// reproduce `cleanedSegmentText`'s trimmed UTF-8 bytes exactly.
+    static func mapWordTimings(
+        _ wordTimings: [WordTiming]?,
+        cleanedSegmentText: String,
+        strippedPrefix: String = ""
+    ) -> [TimedWord]? {
+        guard let wordTimings, !wordTimings.isEmpty else { return nil }
+        let trimmed = cleanedSegmentText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let prefixScalars = Array(strippedPrefix.unicodeScalars.filter { !isTrimmedWhitespace($0) })
+        var prefixOffset = 0
+        let scalars = trimmed.unicodeScalars
+        var cursor = scalars.startIndex
+        var mapped: [TimedWord] = []
+        mapped.reserveCapacity(wordTimings.count)
+
+        for timing in wordTimings {
+            let cleanedWord = Self.cleanSegmentText(timing.word)
+            let rawScalars = Array(cleanedWord.unicodeScalars.filter { !isTrimmedWhitespace($0) })
+            guard !rawScalars.isEmpty else { continue }
+            guard let wordScalars = consumeStrippedPrefix(
+                from: rawScalars,
+                prefix: prefixScalars,
+                offset: &prefixOffset)
+            else { return nil }
+            guard !wordScalars.isEmpty else { continue }
+
+            let start = TimeInterval(timing.start)
+            let end = TimeInterval(timing.end)
+            guard start.isFinite, end.isFinite, start >= 0, end >= 0 else { return nil }
+
+            guard let match = matchWordScalars(
+                wordScalars,
+                in: scalars,
+                cursor: &cursor,
+                isFirstWord: mapped.isEmpty)
+            else { return nil }
+            mapped.append(TimedWord(
+                text: match.text,
+                startTime: start,
+                endTime: max(start, end),
+                hasLeadingSpace: match.hasLeadingSpace,
+                isInterpolated: false))
+        }
+
+        guard prefixOffset == prefixScalars.count,
+              cursor == scalars.endIndex,
+              !mapped.isEmpty,
+              TimedWord.joinedText(mapped).utf8.elementsEqual(trimmed.utf8)
+        else { return nil }
+        return mapped
+    }
+
+    private static func consumeStrippedPrefix(
+        from wordScalars: [Unicode.Scalar],
+        prefix: [Unicode.Scalar],
+        offset: inout Int
+    ) -> [Unicode.Scalar]? {
+        var consumed = 0
+        while offset < prefix.count && consumed < wordScalars.count {
+            guard wordScalars[consumed] == prefix[offset] else { return nil }
+            offset += 1
+            consumed += 1
+        }
+        return consumed > 0 ? Array(wordScalars.dropFirst(consumed)) : wordScalars
+    }
+
+    private static func matchWordScalars(
+        _ wordScalars: [Unicode.Scalar],
+        in scalars: String.UnicodeScalarView,
+        cursor: inout String.UnicodeScalarView.Index,
+        isFirstWord: Bool
+    ) -> (text: String, hasLeadingSpace: Bool)? {
+        let beforeSkip = cursor
+        while cursor < scalars.endIndex, isTrimmedWhitespace(scalars[cursor]) {
+            cursor = scalars.index(after: cursor)
+        }
+        let sawLeadingSpace = !isFirstWord && cursor > beforeSkip
+        let tokenStart = cursor
+        for (index, expected) in wordScalars.enumerated() {
+            if index > 0 {
+                while cursor < scalars.endIndex, isTrimmedWhitespace(scalars[cursor]) {
+                    cursor = scalars.index(after: cursor)
+                }
+            }
+            guard cursor < scalars.endIndex, scalars[cursor] == expected else { return nil }
+            cursor = scalars.index(after: cursor)
+        }
+        return (String(scalars[tokenStart..<cursor]), sawLeadingSpace)
+    }
+
+    private static func isTrimmedWhitespace(_ scalar: Unicode.Scalar) -> Bool {
+        CharacterSet.whitespacesAndNewlines.contains(scalar)
+    }
+}
+
+extension TranscriptSegment {
     func shifted(by offset: TimeInterval) -> TranscriptSegment {
-        TranscriptSegment(
-            id: id, meetingID: meetingID, speakerID: speakerID, channel: channel, text: text,
-            language: language, startTime: startTime + offset, endTime: endTime + offset,
-            confidence: confidence, isFinal: isFinal)
+        guard offset.isFinite else { return self }
+        return TranscriptSegment(
+            id: id,
+            meetingID: meetingID,
+            speakerID: speakerID,
+            channel: channel,
+            text: text,
+            rawText: rawText,
+            language: language,
+            startTime: startTime + offset,
+            endTime: endTime + offset,
+            confidence: confidence,
+            isFinal: isFinal,
+            liveUpdateMode: liveUpdateMode,
+            words: words?.map { word in
+                TimedWord(
+                    text: word.text,
+                    startTime: word.startTime + offset,
+                    endTime: word.endTime + offset,
+                    hasLeadingSpace: word.hasLeadingSpace,
+                    isInterpolated: word.isInterpolated)
+            })
     }
 }

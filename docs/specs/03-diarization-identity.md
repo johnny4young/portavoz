@@ -114,8 +114,11 @@ this migration.
   Import with Cohere Transcribe 2.0, and CLI `diarize`/`summarize` with
   Parakeet therefore attribute multi-turn segments by word timestamps. Stop
   diarizes live captions directly and no live engine emits words, so
-  live-caption recordings, like Whisper Refine and Import, still fall back with
-  `noWords`.
+  live-caption recordings still fall back with `noWords`. Whisper Refine and
+  Import keep `WhisperEngine.defaultWordTimestamps = false` (opt-in only,
+  falling back with `noWords` by default) because paired Apple Silicon
+  benchmarking showed WhisperKit's `wordTimestamps: true` mutates decoder
+  `seek` and alters transcript text (D728, `docs/GAPS.md`).
 - Turns labeled "Me" (voiceprint on the system channel) are merged with the user's identity.
 - Segments resolve against a `TurnIndex` — the turns sorted once with a running
   maximum-end prefix — so each segment inspects only the turns that can
