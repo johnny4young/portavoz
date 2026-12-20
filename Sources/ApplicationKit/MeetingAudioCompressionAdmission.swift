@@ -1,4 +1,5 @@
 import Foundation
+import PortavozCore
 import StorageKit
 
 /// Read authority shared by presentation eligibility and the destructive workflow.
@@ -7,6 +8,25 @@ public protocol MeetingAudioCompressionChecking: Sendable {
 }
 
 extension MeetingStore: MeetingAudioCompressionChecking {}
+
+/// Persistence boundary for derived `.compressed` `audioAsset` rows and DB/FS
+/// reconciliation without altering `.capture` lineage or sync state.
+public protocol MeetingCompressedAudioAssetStoring: Sendable {
+    func recordCompressedAudioAssets(
+        _ assets: [CompressedAudioAssetMetadata],
+        forRelativeAudioDirectory relativeAudioDirectory: String,
+        at timestamp: Date
+    ) async throws
+
+    @discardableResult
+    func tombstoneMissingCompressedAudioAssets(
+        presentRelativePaths: Set<String>,
+        forRelativeAudioDirectory relativeAudioDirectory: String,
+        at timestamp: Date
+    ) async throws -> Int
+}
+
+extension MeetingStore: MeetingCompressedAudioAssetStoring {}
 
 /// Refreshes mutation eligibility without recreating the playback session.
 public struct CheckMeetingAudioCompression: ApplicationUseCase {

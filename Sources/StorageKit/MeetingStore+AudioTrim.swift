@@ -9,25 +9,9 @@ extension MeetingStore {
         meetingID: MeetingID,
         relativeAudioDirectory: String
     ) async throws -> Bool {
-        guard try await canCompressMeetingAudio(relativeAudioDirectory: relativeAudioDirectory) else {
-            return false
-        }
-        return try await database.read { db in
-            let key = meetingID.rawValue.uuidString
-            guard let meeting = try MeetingRecord
-                .filter(Column("id") == key)
-                .filter(Column("deletedAt") == nil)
-                .fetchOne(db),
-                meeting.audioDirectory == relativeAudioDirectory,
-                meeting.lifecycleState == MeetingLifecycleState.ready.rawValue
-            else { return false }
-            let activeJobs = try ProcessingJobRecord
-                .filter(Column("meetingID") == key)
-                .filter([ProcessingJobState.pending.rawValue, ProcessingJobState.running.rawValue]
-                    .contains(Column("state")))
-                .fetchCount(db)
-            return activeJobs == 0
-        }
+        try await isMeetingAudioSettled(
+            meetingID: meetingID,
+            relativeAudioDirectory: relativeAudioDirectory)
     }
 
     /// Ends the transcript at `cutoff` seconds in one revision-fenced write:

@@ -11,6 +11,38 @@ public struct AudioAssetRole: RawRepresentable, Codable, Hashable, Sendable {
 
     /// Original channel file produced by a recording source.
     public static let capture = AudioAssetRole(rawValue: "capture")
+
+    /// Speech-tuned AAC copy derived from a lossless channel file.
+    public static let compressed = AudioAssetRole(rawValue: "compressed")
+}
+
+/// Verified metadata for a published compressed channel file.
+public struct CompressedAudioAssetMetadata: Equatable, Sendable {
+    public let channel: AudioChannel
+    public let relativePath: String
+    public let sampleRate: Double
+    public let channelCount: Int
+    public let durationSeconds: TimeInterval
+    public let byteCount: Int64
+    public let sha256: String
+
+    public init(
+        channel: AudioChannel,
+        relativePath: String,
+        sampleRate: Double,
+        channelCount: Int,
+        durationSeconds: TimeInterval,
+        byteCount: Int64,
+        sha256: String
+    ) {
+        self.channel = channel
+        self.relativePath = relativePath
+        self.sampleRate = sampleRate
+        self.channelCount = channelCount
+        self.durationSeconds = durationSeconds
+        self.byteCount = byteCount
+        self.sha256 = sha256
+    }
 }
 
 public enum AudioAssetHealthStatus: String, Codable, CaseIterable, Sendable {
