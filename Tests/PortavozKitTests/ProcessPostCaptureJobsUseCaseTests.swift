@@ -1141,6 +1141,69 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             XCTAssertFalse(seg.startTime < 7.0 && seg.endTime > 5.0)
         }
     }
+
+    func testPostCaptureReportsDiscontinuityCountsForEachChannel() async throws {
+        let fixture = Fixture(now: now)
+        var meeting = fixture.meeting
+        meeting.captureReport = try CaptureReport(channels: [
+            CaptureChannelReport(
+                channel: .system,
+                acceptedFrames: 960_000,
+                paddingFrames: 96_000,
+                rejectedFrames: 0,
+                writtenFrames: 960_000,
+                sampleRate: 48_000,
+                discontinuities: [
+                    CaptureDiscontinuity(startFrame: 240_000, frameCount: 96_000, reason: .routeChange)
+                ])
+        ])
+        let assets = [
+            fixture.asset(channel: .system, sha256: "sys-sha-diagnostics"),
+            fixture.asset(channel: .microphone, sha256: "mic-sha-diagnostics")
+        ]
+        let fingerprint = try XCTUnwrap(InitialTranscriptionOperationFingerprint.compute(
+            meetingID: meeting.id,
+            transcriptRevision: meeting.transcriptRevision,
+            assets: assets))
+        let store = WorkflowStoreFake(
+            jobs: [fixture.job(kind: .transcription, fingerprint: fingerprint)],
+            details: [meeting.id: MeetingDetail(meeting: meeting, speakers: [], segments: [], summaries: [])],
+            assets: [meeting.id: assets])
+        // The middle word sits deep inside the [5..7) gap, so only it is dropped.
+        let systemWords = [
+            TimedWord(text: "before", startTime: 3.0, endTime: 4.5),
+            TimedWord(text: "ghost", startTime: 5.6, endTime: 6.4),
+            TimedWord(text: "after", startTime: 7.5, endTime: 9.0)
+        ]
+        let system = TranscriptSegment(
+            meetingID: meeting.id, channel: .system, text: TimedWord.joinedText(systemWords),
+            language: "en", startTime: 3.0, endTime: 9.0, confidence: 0.95, isFinal: true,
+            words: systemWords)
+        let capabilities = WorkflowCapabilitiesFake(transcriptions: [
+            .system: fixture.transcription([system]),
+            .microphone: fixture.transcription([
+                fixture.segment(channel: .microphone, text: "Gracias", language: "es", start: 2)
+            ])
+        ])
+        let recorder = RecordingTranscriptDiagnostics()
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow },
+            diagnostics: recorder)
+
+        _ = await workflow.execute(.init(owner: "test-owner"))
+
+        XCTAssertEqual(recorder.events(), [
+            RecordedSplitDiagnostic(
+                workflow: .postCapture, channel: .system, hadDiscontinuities: true,
+                droppedWordCount: 1, droppedSegmentCount: 0),
+            RecordedSplitDiagnostic(
+                workflow: .postCapture, channel: .microphone, hadDiscontinuities: false,
+                droppedWordCount: 0, droppedSegmentCount: 0)
+        ])
+    }
 }
 
 private struct Fixture {

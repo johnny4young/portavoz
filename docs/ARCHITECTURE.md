@@ -6995,7 +6995,12 @@ shorter edge gaps still trim segment bounds, and turns subtract every gap.
 Parakeet and Cohere 2.0 attach transient `TimedWord` timings (never persisted)
 so `TimedWordIntervalAlignment` places each word on its spoken side of a gap.
 Every pipeline splits before vocabulary normalization, which drops those
-timings when it rewrites text.
+timings when it rewrites text. `splitWithMetrics` returns a `SplitResult` with
+content-free gap, dropped real-timed word, and dropped segment counts. Stop,
+post-capture, and Refine report them through ApplicationKit's
+`TranscriptProcessingDiagnostics` port, inert by default and backed in the app
+by an `os.Logger` adapter that logs only closed names and counts; Refine also
+stores them in `GenerationRun.metricsJSON`.
 
 ## Inference preparation evidence
 
