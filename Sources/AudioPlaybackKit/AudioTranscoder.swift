@@ -230,9 +230,10 @@ public enum AudioTranscoder {
 
         // Publication has crossed its durable boundary. If persisting derived
         // metadata fails, keep both the valid `.m4a` and lossless originals so
-        // the next settled reconciliation rolls forward cleanly.
+        // the next settled reconciliation rolls forward cleanly. The caller's
+        // cancellation no longer applies past this point.
         if let onPublished {
-            try await onPublished(verifiedInfos)
+            try await Task { try await onPublished(verifiedInfos) }.value
         }
 
         if deleteSources {
@@ -315,7 +316,7 @@ extension AudioTranscoder {
         }
 
         if hasM4A, !losslessMatches.isEmpty {
-            let inspectedM4A = try? inspectAudio(at: m4aURL)
+            let inspectedM4A = try inspectAudioIfReadable(at: m4aURL)
             var allMatch = inspectedM4A != nil
             var anyReadableSource = false
             for source in losslessMatches {
@@ -348,7 +349,7 @@ extension AudioTranscoder {
                 rolledBackOutput: nil)
         }
 
-        if hasM4A, let info = try? inspectAudio(at: m4aURL) {
+        if hasM4A, let info = try inspectAudioIfReadable(at: m4aURL) {
             return ChannelReconciliationOutcome(
                 validCompressed: info,
                 rollForwardSources: [],
@@ -479,6 +480,17 @@ extension AudioTranscoder {
             sha256: digest)
     }
 
+    /// A cancelled hash must not make a valid file look unreadable.
+    private static func inspectAudioIfReadable(at url: URL) throws -> ChannelFileInfo? {
+        do {
+            return try inspectAudio(at: url)
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            return nil
+        }
+    }
+
     private static func sha256(of url: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
@@ -497,24 +509,45 @@ extension AudioTranscoder {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func exclusiveRename(from staged: URL, to destination: URL) throws {
-        let result = staged.withUnsafeFileSystemRepresentation { sourcePath in
-            destination.withUnsafeFileSystemRepresentation { destPath -> Int32 in
+    static func exclusiveRename(
+        from staged: URL,
+        to destination: URL,
+        renameExclusive: (UnsafePointer<CChar>, UnsafePointer<CChar>) -> Int32 = {
+            renamex_np($0, $1, UInt32(RENAME_EXCL))
+        }
+    ) throws {
+        try staged.withUnsafeFileSystemRepresentation { sourcePath in
+            try destination.withUnsafeFileSystemRepresentation { destPath in
                 guard let sourcePath, let destPath else {
-                    errno = EINVAL
-                    return -1
+                    throw publicationError(EINVAL, destination: destination)
                 }
-                return renamex_np(sourcePath, destPath, UInt32(RENAME_EXCL))
+                if renameExclusive(sourcePath, destPath) == 0 { return }
+                let code = errno
+                // exFAT and some network volumes lack RENAME_EXCL: reserve the
+                // name with O_EXCL, then replace that placeholder.
+                guard code == ENOTSUP || code == EINVAL else {
+                    throw publicationError(code, destination: destination)
+                }
+                let placeholder = open(destPath, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+                guard placeholder >= 0 else {
+                    throw publicationError(errno, destination: destination)
+                }
+                close(placeholder)
+                guard rename(sourcePath, destPath) == 0 else {
+                    let renameError = errno
+                    unlink(destPath)
+                    throw publicationError(renameError, destination: destination)
+                }
             }
         }
-        guard result == 0 else {
-            let code = errno
-            if code == EEXIST {
-                throw TranscodeError.outputAlreadyExists(destination.lastPathComponent)
-            }
-            let message = String(cString: strerror(code))
-            throw TranscodeError.exportFailed("could not publish compressed audio: \(message)")
+    }
+
+    private static func publicationError(_ code: Int32, destination: URL) -> TranscodeError {
+        if code == EEXIST {
+            return .outputAlreadyExists(destination.lastPathComponent)
         }
+        let message = String(cString: strerror(code))
+        return .exportFailed("could not publish compressed audio: \(message)")
     }
 
     private static func flushFileToDisk(_ url: URL) throws {
