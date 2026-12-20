@@ -478,8 +478,10 @@ Hardened against 3 REAL WhisperKit failures (all reproduced and verified, Jul 20
    provenance), `ProcessPostCaptureJobs`, and `RefineMeeting` **before**
    per-channel `VocabularyNormalizer` runs (a rewrite clears that segment's `words`). Segments with real `words` split via
    `TimedWordIntervalAlignment` (`0.25 s` edge tolerance, monotonic clamp,
-   discarding real-timed words deeper inside digital silence); segments without
-   `words` or with interpolated timings fall back to proportional allocation
+   discarding real-timed words deeper inside digital silence); segments whose
+   `TranscriptSegment.wordAlignment` is unavailable (no `words`, interpolated or
+   non-finite timings, an empty or whitespace-only word, or joined words that
+   do not match the text, D728) fall back to proportional allocation
    (`NLTokenizer(unit: .word)` with grapheme fallback for unspaced scripts such
    as Japanese/Chinese). `TranscriptDiscontinuitySplitter.splitWithMetrics`
    exposes content-free `hadDiscontinuities`, exact real-timed
