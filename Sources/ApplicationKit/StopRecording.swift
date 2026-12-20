@@ -292,19 +292,22 @@ public struct StopRecording: ApplicationUseCase {
     private let lifecycle: any StopRecordingLifecycle
     private let now: @Sendable () -> Date
     private let telemetry: ResourceWorkloadTelemetry
+    private let diagnostics: any TranscriptProcessingDiagnostics
 
     public init(
         audioFiles: any StopRecordingAudioFiles,
         store: any StopRecordingStore,
         lifecycle: any StopRecordingLifecycle,
         now: @escaping @Sendable () -> Date = { Date() },
-        telemetry: ResourceWorkloadTelemetry = .disabled
+        telemetry: ResourceWorkloadTelemetry = .disabled,
+        diagnostics: any TranscriptProcessingDiagnostics = InertTranscriptProcessingDiagnostics()
     ) {
         self.audioFiles = audioFiles
         self.store = store
         self.lifecycle = lifecycle
         self.now = now
         self.telemetry = telemetry
+        self.diagnostics = diagnostics
     }
 
     public func execute(_ request: StopRecordingRequest) async -> StopRecordingResult {
@@ -342,14 +345,20 @@ public struct StopRecording: ApplicationUseCase {
         meeting.lifecycleState = .captured
         meeting.lastProcessingError = nil
         let preservedIDs = Self.companionEvidenceSegmentIDs(in: request)
-        let splitCaptions = TranscriptDiscontinuitySplitter.split(
+        let splitCaptions = TranscriptDiscontinuitySplitter.splitWithMetrics(
             request.captions,
             captureReport: meeting.captureReport,
             preservedIDs: preservedIDs)
+        diagnostics.recordDiscontinuitySplit(
+            workflow: .stopRecording,
+            channel: nil,
+            hadDiscontinuities: splitCaptions.hadDiscontinuities,
+            droppedWordCount: splitCaptions.droppedWordCount,
+            droppedSegmentCount: splitCaptions.droppedSegmentCount)
         let captions = VocabularyNormalizer.apply(
             glossary: request.glossaryEntries,
             corrections: request.vocabularyCorrections,
-            to: splitCaptions)
+            to: splitCaptions.segments)
         let attribution = SpeakerAttributor.attribute(
             segments: captions,
             turns: [],
