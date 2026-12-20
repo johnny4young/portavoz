@@ -383,17 +383,10 @@ extension MeetingStore {
             try record.insert(db)
             if isEligibleForStoredSegmentWords(synced.value),
                record.deletedAt == nil,
+               let wordsData = local.wordsDataBySegmentID[record.id],
                let localRecord = local.segmentsByID[record.id],
-               localRecord.deletedAt == nil,
-               localRecord.text.utf8.elementsEqual(record.text.utf8),
-               localRecord.startTime == record.startTime,
-               localRecord.endTime == record.endTime,
-               localRecord.channel == record.channel,
-               record.rawText == nil,
-               let wordsData = local.wordsDataBySegmentID[record.id] {
-                try db.execute(
-                    sql: "INSERT OR REPLACE INTO segmentWords (segmentID, data) VALUES (?, ?)",
-                    arguments: [record.id, wordsData])
+               record.keepsSegmentWordsAnchor(of: localRecord) {
+                try upsertSegmentWordsData(wordsData, segmentID: record.id, in: db)
             }
         }
     }
