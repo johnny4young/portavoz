@@ -522,6 +522,9 @@ final class TranscriptDiscontinuitySplitterTests: XCTestCase {
 
     func testRefineSplitBeforeNormalizeMatchesZeroGapBaselineAndBlocksCrossGapRewrite() async throws {
         let glossary = [GlossaryEntry(canonical: "FastAPI", kind: .product)]
+        let lexicon = VocabularyLexicon { word, _ in
+            ["we", "use", "works"].contains(word.lowercased())
+        }
         let meetingID = MeetingID()
         let startedAt = Date(timeIntervalSince1970: 1_783_695_600)
         let audioFiles = StaticRefineAudioFiles(audio: RefineMeetingAudio(
@@ -542,13 +545,13 @@ final class TranscriptDiscontinuitySplitterTests: XCTestCase {
             meetingID: meetingID, channel: .system, text: TimedWord.joinedText(cleanWords),
             language: "en", startTime: 0.0, endTime: 1.5, isFinal: true, words: cleanWords)
         let directNormalized = VocabularyNormalizer.apply(
-            glossary: glossary, corrections: [], to: [cleanSegment])
+            glossary: glossary, corrections: [], to: [cleanSegment], lexicon: lexicon)
         let cleanMeeting = Meeting(
             id: meetingID, title: "Clean", startedAt: startedAt,
             endedAt: startedAt.addingTimeInterval(10), audioDirectory: "Audio/test",
             lifecycleState: .ready, captureReport: nil)
         let cleanProcessor = DiscontinuityCapturingRefineProcessor(
-            systemSegments: [cleanSegment], turns: [], glossary: glossary)
+            systemSegments: [cleanSegment], turns: [], glossary: glossary, lexicon: lexicon)
         let cleanDraft = try await RefineMeeting(
             audioFiles: audioFiles, preferences: StaticRefinePreferences(),
             processor: cleanProcessor, store: NoOpRefineStore(),
@@ -578,7 +581,7 @@ final class TranscriptDiscontinuitySplitterTests: XCTestCase {
             endedAt: startedAt.addingTimeInterval(10), audioDirectory: "Audio/test",
             lifecycleState: .ready, captureReport: gapReport)
         let gapProcessor = DiscontinuityCapturingRefineProcessor(
-            systemSegments: [splitSegment], turns: [], glossary: glossary)
+            systemSegments: [splitSegment], turns: [], glossary: glossary, lexicon: lexicon)
         let gapDraft = try await RefineMeeting(
             audioFiles: audioFiles, preferences: StaticRefinePreferences(),
             processor: gapProcessor, store: NoOpRefineStore(),
@@ -596,13 +599,20 @@ private actor DiscontinuityCapturingRefineProcessor: RefineMeetingProcessor {
     private let systemSegments: [TranscriptSegment]
     private let turns: [SpeakerTurn]
     private let glossary: [GlossaryEntry]
+    private let lexicon: VocabularyLexicon
     private var capturedDiscontinuities: [AudioChannel: [Range<TimeInterval>]] = [:]
     private var recordedNormalizedBatches: [[TranscriptSegment]] = []
 
-    init(systemSegments: [TranscriptSegment], turns: [SpeakerTurn], glossary: [GlossaryEntry] = []) {
+    init(
+        systemSegments: [TranscriptSegment],
+        turns: [SpeakerTurn],
+        glossary: [GlossaryEntry] = [],
+        lexicon: VocabularyLexicon = .system
+    ) {
         self.systemSegments = systemSegments
         self.turns = turns
         self.glossary = glossary
+        self.lexicon = lexicon
     }
 
     func recordedDiscontinuities(for channel: AudioChannel) -> [Range<TimeInterval>] {
@@ -616,7 +626,8 @@ private actor DiscontinuityCapturingRefineProcessor: RefineMeetingProcessor {
     func normalizeSegments(_ segments: [TranscriptSegment]) async -> [TranscriptSegment] {
         recordedNormalizedBatches.append(segments)
         guard !glossary.isEmpty else { return segments }
-        return VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: segments)
+        return VocabularyNormalizer.apply(
+            glossary: glossary, corrections: [], to: segments, lexicon: lexicon)
     }
 
     func transcriptionProvider() async -> RefineMeetingTranscriptionProvider {

@@ -82,6 +82,9 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
 
     func testPostCaptureSplitsBeforeNormalizingVocabulary() async throws {
         let glossary = [GlossaryEntry(canonical: "FastAPI", kind: .product)]
+        let lexicon = VocabularyLexicon { word, _ in
+            ["we", "use", "works"].contains(word.lowercased())
+        }
         let fixture = Fixture(now: now)
         let systemAsset = fixture.asset(channel: .system, sha256: "system-sha")
         let assets = [systemAsset]
@@ -129,7 +132,8 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             assets: [fixture.meeting.id: assets])
         let capabilities = WorkflowCapabilitiesFake(
             transcriptions: [.system: fixture.transcription([segment])],
-            glossary: glossary)
+            glossary: glossary,
+            lexicon: lexicon)
         let workflow = ProcessPostCaptureJobs(
             store: store,
             capabilities: capabilities,
@@ -1478,6 +1482,7 @@ actor WorkflowCapabilitiesFake:
     private var diarizedVoiceprints: [Voiceprint?] = []
     private let turns: [SpeakerTurn]
     private let glossary: [GlossaryEntry]
+    private let lexicon: VocabularyLexicon
     private var actions: [MeetingID] = []
     private var releases = 0
 
@@ -1490,10 +1495,12 @@ actor WorkflowCapabilitiesFake:
             outputLanguage: "en",
             vocabulary: []),
         turns: [SpeakerTurn] = [],
-        glossary: [GlossaryEntry] = []
+        glossary: [GlossaryEntry] = [],
+        lexicon: VocabularyLexicon = .system
     ) {
         self.turns = turns
         self.glossary = glossary
+        self.lexicon = lexicon
         self.transcriptions = transcriptions
         self.provider = provider
         self.voiceprint = voiceprint
@@ -1528,7 +1535,8 @@ actor WorkflowCapabilitiesFake:
 
     func normalizePostCaptureSegments(_ segments: [TranscriptSegment]) async -> [TranscriptSegment] {
         guard !glossary.isEmpty else { return segments }
-        return VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: segments)
+        return VocabularyNormalizer.apply(
+            glossary: glossary, corrections: [], to: segments, lexicon: lexicon)
     }
     func postCaptureSummaryProvider() -> PostCaptureSummaryProviderSelection? { provider }
 
