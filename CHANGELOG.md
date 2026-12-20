@@ -136,7 +136,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 20, 2026
 
-- **🗣️ Sharper speaker switches in your recordings** — when two people share one transcript line in a recording, Portavoz now splits it by real word timestamps instead of guessing by duration, so quick replies land on the right speaker.
+- **🗣️ Sharper speaker switches when Portavoz transcribes after you stop** — recordings without live captions, or whose live transcript is recovered, now split a line two people share by real word timestamps instead of guessing by duration, so quick replies land on the right speaker.
 
 ## December 19, 2026
 
