@@ -435,14 +435,7 @@ extension CohereTranscribe2Engine {
     /// (a window it could not align) get times spread between their timed
     /// neighbours. Lists that do not follow the text word for word, such as
     /// per-character Japanese or Chinese timings, pass through unchanged.
-    static func timingsCoveringText(
-        _ text: String,
-        timings: [TokenTiming],
-        audioDuration: TimeInterval
-    ) -> [TokenTiming] {
-        coveredTimings(text, timings: timings, audioDuration: audioDuration).timings
-    }
-
+    /// `interpolatedIndices` marks the spread entries.
     static func coveredTimings(
         _ text: String,
         timings: [TokenTiming],
