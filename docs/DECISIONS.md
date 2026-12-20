@@ -25302,7 +25302,6 @@ Turbo/Compact than as a silent default replacement.
 
 **Rationale:** Reusing one alignment predicate and interval assigner across discontinuity splitting and speaker attribution keeps multi-turn boundaries faithful to actual word timing without dropping text, handles empty mid-turns and unspaced scripts cleanly, and preserves identical fallback behavior whenever real word timings are unavailable.
 
-
 ## D729 — Speech-tuned crash-safe AAC transcoding, unified settled admission, and derived `.compressed` audio assets (Dec 2026)
 
 **Context:** Manual audio compression previously exported through `AVAssetExportPresetAppleM4A` (~239 kbps on 48 kHz mono speech), wrote directly to the canonical `.m4a` path before duration verification, did not reconcile interrupted channel batches (leaving later retries permanently blocked by `outputAlreadyExists`), left `audioAsset` rows pointing at removed `.caf` files, and checked import state separately from `canTrimMeetingAudio`'s settled-job check.

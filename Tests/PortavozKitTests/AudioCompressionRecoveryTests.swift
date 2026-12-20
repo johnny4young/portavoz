@@ -522,7 +522,7 @@ private struct CompressionStoreFixture {
     }
 
     func useCase(
-        compressor: any MeetingAudioCompressing = RealAudioCompressorAdapter(),
+        compressor: any MeetingAudioCompressing = AudioTranscoderMeetingCompressor(),
         telemetry: ResourceWorkloadTelemetry = .disabled
     ) -> CompressMeetingAudio {
         CompressMeetingAudio(
@@ -555,49 +555,6 @@ private struct RootChannelResolver: MeetingAudioChannelResolving {
 
     func resolveDirectory(relativeAudioDirectory: String) throws -> URL? {
         root.appendingPathComponent(relativeAudioDirectory, isDirectory: true)
-    }
-}
-
-private struct RealAudioCompressorAdapter: MeetingAudioCompressing {
-    func totalBytes(of files: [URL]) -> Int64 { AudioTranscoder.totalBytes(of: files) }
-
-    func compress(_ sources: [URL]) async throws -> [URL] {
-        try await AudioTranscoder.toAAC(sources: sources, deleteSources: true)
-    }
-
-    func compress(
-        _ sources: [URL],
-        beforePublish: AudioTranscoder.BeforePublishHook?,
-        onPublished: AudioTranscoder.PublishedChannelsHook?
-    ) async throws -> [URL] {
-        try await AudioTranscoder.toAAC(
-            sources: sources,
-            deleteSources: true,
-            beforePublish: beforePublish,
-            onPublished: onPublished)
-    }
-
-    func removeAbandonedStagingFiles(in directory: URL) {
-        AudioTranscoder.removeAbandonedStagingFiles(in: directory)
-    }
-
-    func reconcileSettledDirectory(
-        _ directory: URL,
-        losslessExtensions: Set<String>
-    ) throws -> AudioTranscoder.DirectoryReconciliation? {
-        try AudioTranscoder.reconcileSettledDirectory(
-            directory, losslessExtensions: losslessExtensions)
-    }
-
-    func losslessChannelFiles(
-        in directory: URL,
-        losslessExtensions: Set<String>
-    ) -> [URL] {
-        AudioTranscoder.losslessChannelFiles(in: directory, losslessExtensions: losslessExtensions)
-    }
-
-    func removeFiles(_ urls: [URL]) {
-        AudioTranscoder.removeFiles(urls)
     }
 }
 
