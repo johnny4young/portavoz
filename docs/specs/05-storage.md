@@ -2155,8 +2155,9 @@ Existing non-import recordings and completed imports keep compression behavior
 for lossless channels (`MeetingAudioLayout.losslessChannelExtensions`: CAF, WAV,
 AIFF, AIF); imported MP3, AAC and M4B are never re-encoded. Compression never
 rewrites input authority or substitutes a lossy Retry source. After durable
-publication (`renamex_np(..., RENAME_EXCL)` + parent-directory `fsync`),
-`recordCompressedAudioAssets` upserts derived `AudioAssetRole.compressed`
+publication (`renamex_np(..., RENAME_EXCL)`, or an `O_EXCL` placeholder plus
+`rename` on volumes such as exFAT that lack it, then parent-directory `fsync`),
+`recordCompressedAudioAssets` runs outside the caller's cancellation and upserts derived `AudioAssetRole.compressed`
 (`role = "compressed"`, `container = "m4a"`, `codec = "aac"`, linked via
 `sourceAssetID`) without marking capture rows `supersededAt` and without bumping
 `meetingSyncState`; `tombstoneMissingCompressedAudioAssets` reconciles any

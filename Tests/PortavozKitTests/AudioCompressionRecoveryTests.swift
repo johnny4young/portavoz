@@ -259,6 +259,73 @@ struct AudioCompressionRecoveryTests {
             atPath: fixture.directory.appendingPathComponent("system.m4a").path))
     }
 
+    @Test
+    func cancelledReconciliationKeepsValidCompressedAudio() async throws {
+        let fixture = try await CompressionStoreFixture(seconds: 3)
+        defer { fixture.remove() }
+        _ = try await AudioTranscoder.toAAC(sources: [fixture.systemCAF], deleteSources: false)
+        let systemM4A = fixture.directory.appendingPathComponent("system.m4a")
+
+        let directory = fixture.directory
+        let reconcile = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try AudioTranscoder.reconcileSettledDirectory(
+                directory, losslessExtensions: MeetingAudioLayout.losslessChannelExtensions)
+        }
+
+        await #expect(throws: CancellationError.self) { _ = try await reconcile.value }
+        #expect(FileManager.default.fileExists(atPath: systemM4A.path))
+        #expect(FileManager.default.fileExists(atPath: fixture.systemCAF.path))
+    }
+
+    @Test
+    func cancellationAfterPublicationStillRecordsMetadataAndRemovesSources() async throws {
+        let dir = try makeTempDirectory("cancel-after-publish")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let source = dir.appendingPathComponent("system.wav")
+        try writePCM(to: source, sampleRate: 16_000, channels: 1, seconds: 2)
+        let recorded = Mutex(false)
+
+        let compression = Task {
+            try await AudioTranscoder.toAAC(
+                sources: [source],
+                beforePublish: { withUnsafeCurrentTask { $0?.cancel() } },
+                onPublished: { _ in
+                    try Task.checkCancellation()
+                    recorded.withLock { $0 = true }
+                })
+        }
+
+        let outputs = try await compression.value
+        #expect(recorded.withLock { $0 })
+        #expect(outputs.map(\.lastPathComponent) == ["system.m4a"])
+        #expect(FileManager.default.fileExists(atPath: source.path) == false)
+    }
+
+    @Test
+    func publicationFallsBackWhenTheVolumeLacksExclusiveRename() throws {
+        let dir = try makeTempDirectory("rename-fallback")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let staged = dir.appendingPathComponent(".system.staged.partial.m4a")
+        let destination = dir.appendingPathComponent("system.m4a")
+        let unsupported: (UnsafePointer<CChar>, UnsafePointer<CChar>) -> Int32 = { _, _ in
+            errno = ENOTSUP
+            return -1
+        }
+
+        try Data("staged".utf8).write(to: staged)
+        try AudioTranscoder.exclusiveRename(from: staged, to: destination, renameExclusive: unsupported)
+        #expect(try Data(contentsOf: destination) == Data("staged".utf8))
+        #expect(FileManager.default.fileExists(atPath: staged.path) == false)
+
+        try Data("second".utf8).write(to: staged)
+        #expect(throws: AudioTranscoder.TranscodeError.outputAlreadyExists("system.m4a")) {
+            try AudioTranscoder.exclusiveRename(
+                from: staged, to: destination, renameExclusive: unsupported)
+        }
+        #expect(try Data(contentsOf: destination) == Data("staged".utf8))
+    }
+
     // MARK: - Concurrency (RENAME_EXCL) & Anti-TOCTOU
 
     @Test
