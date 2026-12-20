@@ -2,19 +2,8 @@ import Foundation
 import PortavozCore
 
 /// Compact, text-free binary codec for `TimedWord` arrays anchored to a
-/// `TranscriptSegment`'s trimmed text and millisecond bounds.
-///
-/// Layout (all multi-byte integers little-endian):
-/// - Header (21 bytes):
-///   `version: UInt8 (0x01)`
-///   `segmentStartMs: Int64`
-///   `segmentEndMs: Int64`
-///   `wordCount: UInt32`
-/// - Entry (11 bytes per word):
-///   `utf8Length: UInt16`
-///   `startDeltaMs: Int32` (relative to `segmentStartMs`)
-///   `endDeltaMs: Int32` (relative to `segmentStartMs`)
-///   `flags: UInt8` (`bit 0 = hasLeadingSpace`; upper bits reserved and must be 0)
+/// segment's trimmed UTF-8 bytes and millisecond bounds (21-byte LE header
+/// + 11 bytes per word).
 public enum SegmentWordsCodec {
     private static let formatVersion: UInt8 = 0x01
     private static let headerBytes = 21
