@@ -313,6 +313,394 @@ final class SpeakerAttributorTests: XCTestCase {
         XCTAssertEqual(
             SpeakerAttributor.overlap(turn, segment("x", channel: .system, from: 0, to: 10)), 4)
     }
+
+    // MARK: - Word-timed attribution (#439)
+
+    func testSegmentWordAlignmentPrecedenceIsFixed() {
+        // rewritten beats noWords, interpolated, nonFinite, and textMismatch
+        let rewrittenNoWords = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "FastAPI", rawText: "fast api",
+            startTime: 0, endTime: 2, isFinal: true, words: nil)
+        XCTAssertEqual(rewrittenNoWords.wordAlignment, .unavailable(.rewritten))
+        XCTAssertNil(rewrittenNoWords.alignedWords)
+
+        let rewrittenAllBad = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "FastAPI", rawText: "fast api",
+            startTime: 0, endTime: 2, isFinal: true,
+            words: [TimedWord(text: "wrong", startTime: .nan, endTime: 1, isInterpolated: true)])
+        XCTAssertEqual(rewrittenAllBad.wordAlignment, .unavailable(.rewritten))
+
+        // noWords beats everything after rewritten
+        let noWords = segment("hello", channel: .system, from: 0, to: 1)
+        XCTAssertEqual(noWords.wordAlignment, .unavailable(.noWords))
+
+        let emptyWords = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "hello",
+            startTime: 0, endTime: 1, isFinal: true, words: [])
+        XCTAssertEqual(emptyWords.wordAlignment, .unavailable(.noWords))
+
+        // interpolated beats nonFinite and textMismatch
+        let interpolated = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "hello",
+            startTime: 0, endTime: 1, isFinal: true,
+            words: [TimedWord(text: "wrong", startTime: .nan, endTime: 1, isInterpolated: true)])
+        XCTAssertEqual(interpolated.wordAlignment, .unavailable(.interpolated))
+
+        // nonFinite beats textMismatch
+        let nonFinite = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "hello",
+            startTime: 0, endTime: 1, isFinal: true,
+            words: [TimedWord(text: "wrong", startTime: .infinity, endTime: 1)])
+        XCTAssertEqual(nonFinite.wordAlignment, .unavailable(.nonFinite))
+
+        // textMismatch when joined text does not match trimmed segment text
+        let mismatch = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "hello world",
+            startTime: 0, endTime: 2, isFinal: true,
+            words: [TimedWord(text: "hello", startTime: 0, endTime: 1)])
+        XCTAssertEqual(mismatch.wordAlignment, .unavailable(.textMismatch))
+
+        // aligned accepts trimmed text matching TimedWord.joinedText
+        let validWords = [
+            TimedWord(text: "hello", startTime: 0.1, endTime: 0.4),
+            TimedWord(text: "world", startTime: 0.5, endTime: 0.9),
+        ]
+        let aligned = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "  hello world \n",
+            startTime: 0, endTime: 1, isFinal: true, words: validWords)
+        XCTAssertEqual(aligned.wordAlignment, .aligned(validWords))
+        XCTAssertEqual(aligned.alignedWords, validWords)
+    }
+
+    func testWordTimedAttributionBeatsProportionalOnUnevenSpeechPace() {
+        // S1 speaks 5 fast words in [0.2..2.2], long pause, S2 speaks 1 slow word in [8.0..9.5].
+        // Turn boundary at 5.0 would split proportionally 3/3, whereas word timings split 5/1.
+        let words = [
+            TimedWord(text: "we", startTime: 0.2, endTime: 0.5),
+            TimedWord(text: "can", startTime: 0.55, endTime: 0.8),
+            TimedWord(text: "ship", startTime: 0.85, endTime: 1.2),
+            TimedWord(text: "this", startTime: 1.25, endTime: 1.6),
+            TimedWord(text: "today", startTime: 1.65, endTime: 2.2),
+            TimedWord(text: "agreed", startTime: 8.0, endTime: 9.5),
+        ]
+        let source = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: TimedWord.joinedText(words),
+            startTime: 0, endTime: 10, isFinal: true, words: words)
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 5),
+            SpeakerTurn(voiceLabel: "S2", startTime: 5, endTime: 10),
+        ]
+
+        let attribution = SpeakerAttributor.attribute(
+            segments: [source], turns: turns, meetingID: meeting)
+        let labelsByID = Dictionary(
+            uniqueKeysWithValues: attribution.speakers.map { ($0.id, $0.label) })
+
+        XCTAssertEqual(attribution.segments.count, 2)
+        XCTAssertEqual(attribution.segments[0].text, "we can ship this today")
+        XCTAssertEqual(attribution.segments[1].text, "agreed")
+        XCTAssertEqual(attribution.segments[0].speakerID.flatMap { labelsByID[$0] }, "S1")
+        XCTAssertEqual(attribution.segments[1].speakerID.flatMap { labelsByID[$0] }, "S2")
+        XCTAssertEqual(attribution.segments[0].words, Array(words.prefix(5)))
+        XCTAssertEqual(attribution.segments[1].words, Array(words.suffix(1)))
+        XCTAssertEqual(attribution.segments[0].startTime, 0)
+        XCTAssertEqual(attribution.segments[0].endTime, 5)
+        XCTAssertEqual(attribution.segments[1].startTime, 5)
+        XCTAssertEqual(attribution.segments[1].endTime, 10)
+        XCTAssertEqual(attribution.metrics.multiTurnSegmentCount, 1)
+        XCTAssertEqual(attribution.metrics.wordTimedCount, 1)
+        XCTAssertEqual(
+            TimedWord.joinedText(attribution.segments.flatMap { $0.words ?? [] }),
+            source.text)
+    }
+
+    func testWordTimedAttributionPreservesCJKUnspacedScriptInvariant() {
+        let words = [
+            TimedWord(text: "今日", startTime: 0.2, endTime: 0.8, hasLeadingSpace: false),
+            TimedWord(text: "は", startTime: 0.8, endTime: 1.1, hasLeadingSpace: false),
+            TimedWord(text: "会議", startTime: 1.2, endTime: 2.0, hasLeadingSpace: false),
+            TimedWord(text: "を", startTime: 5.5, endTime: 5.8, hasLeadingSpace: false),
+            TimedWord(text: "始め", startTime: 5.8, endTime: 6.5, hasLeadingSpace: false),
+            TimedWord(text: "ます", startTime: 6.5, endTime: 7.2, hasLeadingSpace: false),
+        ]
+        let source = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "今日は会議を始めます",
+            startTime: 0, endTime: 8, isFinal: true, words: words)
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 4),
+            SpeakerTurn(voiceLabel: "S2", startTime: 4, endTime: 8),
+        ]
+
+        let attribution = SpeakerAttributor.attribute(
+            segments: [source], turns: turns, meetingID: meeting)
+
+        XCTAssertEqual(attribution.segments.map(\.text), ["今日は会議", "を始めます"])
+        XCTAssertEqual(
+            TimedWord.joinedText(attribution.segments.flatMap { $0.words ?? [] }),
+            source.text)
+        XCTAssertEqual(attribution.segments[0].endTime, attribution.segments[1].startTime)
+        XCTAssertEqual(attribution.metrics.wordTimedCount, 1)
+    }
+
+    func testEmptyMiddleTileCollapsesSameVoiceAndPreservesSegmentIdentityAndWords() {
+        // [S1, S2, S1] where S2 contains no words collapses into one S1 piece.
+        let words = [
+            TimedWord(text: "first", startTime: 0.5, endTime: 1.5),
+            TimedWord(text: "part", startTime: 1.6, endTime: 2.5),
+            TimedWord(text: "continues", startTime: 7.5, endTime: 8.5),
+            TimedWord(text: "here", startTime: 8.6, endTime: 9.5),
+        ]
+        let source = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: TimedWord.joinedText(words),
+            startTime: 0, endTime: 10, isFinal: true, words: words)
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 4),
+            SpeakerTurn(voiceLabel: "S2", startTime: 4, endTime: 6),
+            SpeakerTurn(voiceLabel: "S1", startTime: 6, endTime: 10),
+        ]
+
+        let pieces = SpeakerAttributor.slice(source, across: turns)
+        XCTAssertEqual(pieces.count, 1)
+        XCTAssertEqual(pieces[0].voiceLabel, "S1")
+        XCTAssertEqual(pieces[0].startTime, 0)
+        XCTAssertEqual(pieces[0].endTime, 10)
+        XCTAssertEqual(pieces[0].words, words)
+
+        let attribution = SpeakerAttributor.attribute(
+            segments: [source], turns: turns, meetingID: meeting)
+        XCTAssertEqual(attribution.segments.count, 1)
+        XCTAssertEqual(attribution.segments[0].id, source.id)
+        XCTAssertEqual(attribution.segments[0].words, words)
+        XCTAssertEqual(attribution.speakers.map(\.label), ["S1"])
+        XCTAssertEqual(attribution.metrics.multiTurnSegmentCount, 1)
+        XCTAssertEqual(attribution.metrics.wordTimedCount, 1)
+    }
+
+    func testLeadingAndTrailingEmptyTilesAreAbsorbedContiguously() {
+        let words = [
+            TimedWord(text: "middle", startTime: 4.2, endTime: 4.8),
+            TimedWord(text: "later", startTime: 8.1, endTime: 8.9),
+        ]
+        let source = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "middle later",
+            startTime: 0, endTime: 12, isFinal: true, words: words)
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 3),
+            SpeakerTurn(voiceLabel: "S2", startTime: 3, endTime: 6),
+            SpeakerTurn(voiceLabel: "S3", startTime: 6, endTime: 7.5),
+            SpeakerTurn(voiceLabel: "S4", startTime: 7.5, endTime: 9.5),
+            SpeakerTurn(voiceLabel: "S5", startTime: 9.5, endTime: 12),
+        ]
+
+        let pieces = SpeakerAttributor.slice(source, across: turns)
+        XCTAssertEqual(pieces.map(\.voiceLabel), ["S2", "S4"])
+        XCTAssertEqual(pieces[0].startTime, 0)
+        XCTAssertEqual(pieces[0].endTime, 7.5)
+        XCTAssertEqual(pieces[1].startTime, 7.5)
+        XCTAssertEqual(pieces[1].endTime, 12)
+        XCTAssertEqual(pieces.map(\.text), ["middle", "later"])
+    }
+
+    func testWordInInterTurnSilenceAndOutsideSegmentBoundsAreNeverDropped() {
+        // Turns S1 [0..3] and S2 [7..10] -> midpoint cut at 5.0.
+        // Words include out-of-bounds aligner drift (-0.4..-0.1 and 10.4..10.8)
+        // and words in the [3..7] inter-turn silence on both sides of 5.0.
+        let words = [
+            TimedWord(text: "early", startTime: -0.4, endTime: -0.1),
+            TimedWord(text: "beforeMid", startTime: 3.8, endTime: 4.4),
+            TimedWord(text: "afterMid", startTime: 5.6, endTime: 6.2),
+            TimedWord(text: "late", startTime: 10.4, endTime: 10.8),
+        ]
+        let source = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: TimedWord.joinedText(words),
+            startTime: 0, endTime: 10, isFinal: true, words: words)
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 3),
+            SpeakerTurn(voiceLabel: "S2", startTime: 7, endTime: 10),
+        ]
+
+        let pieces = SpeakerAttributor.slice(source, across: turns)
+        XCTAssertEqual(pieces.map(\.voiceLabel), ["S1", "S2"])
+        XCTAssertEqual(pieces.map(\.text), ["early beforeMid", "afterMid late"])
+        XCTAssertEqual(
+            TimedWord.joinedText(pieces.flatMap { $0.words ?? [] }),
+            source.text)
+    }
+
+    func testFallbackMetricsCountEveryUnavailableReasonAndIgnoreSingleTurn() {
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 5),
+            SpeakerTurn(voiceLabel: "S2", startTime: 5, endTime: 10),
+        ]
+        let singleTurn = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "only one",
+            startTime: 0, endTime: 4, isFinal: true, words: nil)
+        let noWords = segment("a b c d", channel: .system, from: 0, to: 10)
+        let interpolated = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "a b c d",
+            startTime: 0, endTime: 10, isFinal: true,
+            words: [
+                TimedWord(text: "a", startTime: 1, endTime: 2, isInterpolated: true),
+                TimedWord(text: "b", startTime: 3, endTime: 4, isInterpolated: true),
+                TimedWord(text: "c", startTime: 6, endTime: 7, isInterpolated: true),
+                TimedWord(text: "d", startTime: 8, endTime: 9, isInterpolated: true),
+            ])
+        let rewritten = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "use FastAPI now ok",
+            rawText: "use fast api now ok",
+            startTime: 0, endTime: 10, isFinal: true, words: nil)
+        let mismatch = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "a b c d",
+            startTime: 0, endTime: 10, isFinal: true,
+            words: [TimedWord(text: "a", startTime: 1, endTime: 2)])
+        let nonFinite = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "a b c d",
+            startTime: 0, endTime: 10, isFinal: true,
+            words: [
+                TimedWord(text: "a", startTime: 1, endTime: 2),
+                TimedWord(text: "b", startTime: .nan, endTime: 4),
+                TimedWord(text: "c", startTime: 6, endTime: 7),
+                TimedWord(text: "d", startTime: 8, endTime: 9),
+            ])
+
+        let attribution = SpeakerAttributor.attribute(
+            segments: [singleTurn, noWords, interpolated, rewritten, mismatch, nonFinite],
+            turns: turns,
+            meetingID: meeting)
+
+        XCTAssertEqual(attribution.metrics.multiTurnSegmentCount, 5)
+        XCTAssertEqual(attribution.metrics.wordTimedCount, 0)
+        XCTAssertEqual(attribution.metrics.fallbackNoWordsCount, 1)
+        XCTAssertEqual(attribution.metrics.fallbackInterpolatedCount, 1)
+        XCTAssertEqual(attribution.metrics.fallbackRewrittenCount, 1)
+        XCTAssertEqual(attribution.metrics.fallbackTextMismatchCount, 1)
+        XCTAssertEqual(attribution.metrics.fallbackNonFiniteCount, 1)
+
+        // Proportional fallback never propagates stale or non-finite words.
+        let nonFinitePieces = attribution.segments.suffix(2)
+        XCTAssertTrue(nonFinitePieces.allSatisfy { $0.words == nil })
+        XCTAssertEqual(nonFinitePieces.map(\.text), ["a b", "c d"])
+    }
+
+    func testLiveSpeakerLabelerBehaviorUnchangedWithoutWordTimings() {
+        let closed = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "one two three four",
+            startTime: 0, endTime: 8, isFinal: true, words: nil)
+        let growing = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "still speaking",
+            startTime: 8, endTime: 10, isFinal: false, words: nil)
+        let updated = LiveSpeakerLabeler.relabel(
+            captions: [closed, growing],
+            turns: [
+                SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 4),
+                SpeakerTurn(voiceLabel: "S2", startTime: 4, endTime: 8),
+            ],
+            meetingID: meeting)
+        XCTAssertEqual(updated.captions.map(\.text), ["one two", "three four", "still speaking"])
+        XCTAssertTrue(updated.captions.allSatisfy { $0.words == nil })
+        XCTAssertEqual(updated.labels[updated.captions[0].id], "S1")
+        XCTAssertEqual(updated.labels[updated.captions[1].id], "S2")
+        XCTAssertNil(updated.labels[updated.captions[2].id])
+    }
+
+    func testWordTimedSliceInvariantsHoldForGeneratedTurns() {
+        var state: UInt64 = 0x517C_C1B7_2722_0A95
+        func next(_ bound: Int) -> Int {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((state >> 33) % UInt64(bound))
+        }
+        var words: [TimedWord] = []
+        var cursor: TimeInterval = 0.2
+        for idx in 1...16 {
+            let duration = 0.2 + Double(next(12)) * 0.1
+            words.append(TimedWord(
+                text: "w\(idx)",
+                startTime: cursor,
+                endTime: cursor + duration))
+            cursor += duration + Double(next(8)) * 0.15
+        }
+        let source = TranscriptSegment(
+            meetingID: meeting,
+            channel: .system,
+            text: TimedWord.joinedText(words),
+            startTime: 0,
+            endTime: max(20, cursor + 1),
+            isFinal: true,
+            words: words)
+
+        for _ in 0..<200 {
+            let turns = (0..<(2 + next(5))).map { _ -> SpeakerTurn in
+                let start = Double(next(24)) - 2
+                return SpeakerTurn(
+                    voiceLabel: ["A", "B", "C"][next(3)],
+                    startTime: start,
+                    endTime: start + 0.5 + Double(next(14)))
+            }
+            let pieces = SpeakerAttributor.slice(source, across: turns)
+            XCTAssertEqual(pieces.first?.startTime, source.startTime)
+            XCTAssertEqual(pieces.last?.endTime, source.endTime)
+            for (previous, nextPiece) in zip(pieces, pieces.dropFirst()) {
+                XCTAssertEqual(previous.endTime, nextPiece.startTime, accuracy: 1e-9)
+                XCTAssertNotEqual(previous.voiceLabel, nextPiece.voiceLabel)
+            }
+            XCTAssertEqual(
+                TimedWord.joinedText(pieces.flatMap { $0.words ?? [] }),
+                source.text)
+        }
+    }
+
+    func testZeroWidthOrUltrashortTileDoesNotEmitZeroDurationPiece() {
+        let words = [
+            TimedWord(text: "lead", startTime: 4.95, endTime: 5.0),
+            TimedWord(text: "rest", startTime: 6.0, endTime: 7.0),
+        ]
+        let source = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "lead rest",
+            startTime: 5.0, endTime: 10.0, isFinal: true, words: words)
+        // A sliver turn at the leading edge must not produce a zero-duration piece
+        // or drop words when a leading word drifts slightly before segment.startTime.
+        let turns = [
+            SpeakerTurn(voiceLabel: "A", startTime: 5.0, endTime: 5.0 + 1e-12),
+            SpeakerTurn(voiceLabel: "B", startTime: 5.0 + 1e-12, endTime: 10.0),
+        ]
+        let pieces = SpeakerAttributor.slice(source, across: turns)
+        XCTAssertTrue(pieces.allSatisfy { $0.endTime > $0.startTime })
+        XCTAssertEqual(pieces.first?.startTime, 5.0)
+        XCTAssertEqual(pieces.last?.endTime, 10.0)
+        XCTAssertEqual(TimedWord.joinedText(pieces.flatMap { $0.words ?? [] }), "lead rest")
+    }
+
+    func testWhitespaceOnlyTimedWordRejectedAsTextMismatch() {
+        let words = [
+            TimedWord(text: "hello", startTime: 0.5, endTime: 1.0),
+            TimedWord(text: " ", startTime: 4.5, endTime: 4.8),
+            TimedWord(text: "world", startTime: 7.0, endTime: 8.0),
+        ]
+        let segment = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "hello   world",
+            startTime: 0, endTime: 10, isFinal: true, words: words)
+        XCTAssertEqual(segment.wordAlignment, .unavailable(.textMismatch))
+        XCTAssertNil(segment.alignedWords)
+    }
+
+    func testNonFiniteSegmentBoundsStaySinglePieceWithoutTrapping() {
+        let words = [
+            TimedWord(text: "first", startTime: 1.0, endTime: 2.0),
+            TimedWord(text: "second", startTime: 6.0, endTime: 7.0),
+        ]
+        let source = TranscriptSegment(
+            meetingID: meeting, channel: .system, text: "first second",
+            startTime: -.infinity, endTime: 10.0, isFinal: true, words: words)
+        let turns = [
+            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 5),
+            SpeakerTurn(voiceLabel: "S2", startTime: 5, endTime: 10),
+        ]
+        let attribution = SpeakerAttributor.attribute(
+            segments: [source], turns: turns, meetingID: meeting)
+        XCTAssertEqual(attribution.segments.count, 1)
+        XCTAssertEqual(attribution.segments[0].id, source.id)
+        XCTAssertEqual(attribution.metrics.multiTurnSegmentCount, 0)
+    }
 }
 
 // MARK: - Phantom tail speakers

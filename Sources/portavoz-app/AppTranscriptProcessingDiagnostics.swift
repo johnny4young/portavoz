@@ -1,4 +1,5 @@
 import ApplicationKit
+import DiarizationKit
 import Foundation
 import PortavozCore
 import os
@@ -26,6 +27,26 @@ struct AppTranscriptProcessingDiagnostics: TranscriptProcessingDiagnostics {
             hadDiscontinuities=\(hadDiscontinuities, privacy: .public) \
             droppedWords=\(droppedWordCount, privacy: .public) \
             droppedSegments=\(droppedSegmentCount, privacy: .public)
+            """
+        )
+    }
+
+    func recordSpeakerAttribution(
+        workflow: TranscriptProcessingWorkflow,
+        metrics: SpeakerAttributor.AttributionMetrics
+    ) {
+        guard metrics.multiTurnSegmentCount > 0 else { return }
+        let workflowName = workflow.rawValue
+        Self.logger.info(
+            """
+            speaker attribution workflow=\(workflowName, privacy: .public) \
+            multiTurn=\(metrics.multiTurnSegmentCount, privacy: .public) \
+            wordTimed=\(metrics.wordTimedCount, privacy: .public) \
+            fallbackNoWords=\(metrics.fallbackNoWordsCount, privacy: .public) \
+            fallbackInterpolated=\(metrics.fallbackInterpolatedCount, privacy: .public) \
+            fallbackRewritten=\(metrics.fallbackRewrittenCount, privacy: .public) \
+            fallbackTextMismatch=\(metrics.fallbackTextMismatchCount, privacy: .public) \
+            fallbackNonFinite=\(metrics.fallbackNonFiniteCount, privacy: .public)
             """
         )
     }

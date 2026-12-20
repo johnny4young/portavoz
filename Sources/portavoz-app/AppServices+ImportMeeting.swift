@@ -47,7 +47,8 @@ extension AppServices: AudioImportQueueClient {
             },
             summaries: summaries,
             now: { Date().addingTimeInterval(fixture?.clockOffset ?? 0) },
-            onSummaryFailure: Self.logSummaryFailure)
+            onSummaryFailure: Self.logSummaryFailure,
+            diagnostics: AppTranscriptProcessingDiagnostics())
     }
 
     func nextAudioImportWake() async throws -> Date? {

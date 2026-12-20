@@ -266,6 +266,9 @@ public struct RefineMeeting: ApplicationUseCase {
                 segments: transcribed.segments,
                 turns: turns,
                 meetingID: detail.meeting.id)
+            diagnostics.recordSpeakerAttribution(
+                workflow: .refine,
+                metrics: attribution.metrics)
             return refinedDraft(
                 detail: detail,
                 attribution: attribution,

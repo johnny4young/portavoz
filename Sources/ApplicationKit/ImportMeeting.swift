@@ -143,6 +143,7 @@ public struct ImportMeeting: ApplicationUseCase {
     private let makeGenerationRunID: @Sendable () -> GenerationRunID
     private let now: @Sendable () -> Date
     private let onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
+    private let diagnostics: any TranscriptProcessingDiagnostics
 
     public init(
         audioFiles: any ImportMeetingAudioFiles,
@@ -155,7 +156,8 @@ public struct ImportMeeting: ApplicationUseCase {
             GenerationRunID()
         },
         now: @escaping @Sendable () -> Date = { Date() },
-        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
+        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil,
+        diagnostics: any TranscriptProcessingDiagnostics = InertTranscriptProcessingDiagnostics()
     ) {
         self.onSummaryFailure = onSummaryFailure
         self.audioFiles = audioFiles
@@ -166,6 +168,7 @@ public struct ImportMeeting: ApplicationUseCase {
         self.makeMeetingID = makeMeetingID
         self.makeGenerationRunID = makeGenerationRunID
         self.now = now
+        self.diagnostics = diagnostics
     }
 
     public func execute(_ request: ImportMeetingRequest) async throws -> MeetingID {
@@ -259,6 +262,9 @@ public struct ImportMeeting: ApplicationUseCase {
             segments: transcription.segments.sorted { $0.startTime < $1.startTime },
             turns: turns,
             meetingID: meetingID)
+        diagnostics.recordSpeakerAttribution(
+            workflow: .importMeeting,
+            metrics: attribution.metrics)
         return ImportedMeetingContent(
             audioDuration: transcription.audioDuration,
             segments: attribution.segments,

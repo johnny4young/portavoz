@@ -1,7 +1,7 @@
 import Foundation
 
 /// Pure word-to-interval assignment shared between discontinuity splitting and
-/// future word-level speaker attribution.
+/// word-level speaker attribution.
 public enum TimedWordIntervalAlignment {
     /// Roughly three 80 ms TDT encoder frames: real aligned words drifting this
     /// far into an adjacent gap still attach to the nearest surviving edge.

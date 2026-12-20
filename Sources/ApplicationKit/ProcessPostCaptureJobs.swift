@@ -408,12 +408,11 @@ private extension ProcessPostCaptureJobs {
             [SpeakerTurn]()
         }
         let turns = TranscriptDiscontinuitySplitter.split(
-            rawTurns,
-            captureReport: detail.meeting.captureReport)
+            rawTurns, captureReport: detail.meeting.captureReport)
         let attribution = SpeakerAttributor.attribute(
-            segments: detail.segments,
-            turns: turns,
-            meetingID: job.meetingID)
+            segments: detail.segments, turns: turns, meetingID: job.meetingID)
+        diagnostics.recordSpeakerAttribution(
+            workflow: .postCapture, metrics: attribution.metrics)
         // Slicing emits pieces in source position with fresh identities, so the
         // attributed order is not yet the durable one. The summary follow-up
         // fingerprint predicts what the summary worker will read back, and the
