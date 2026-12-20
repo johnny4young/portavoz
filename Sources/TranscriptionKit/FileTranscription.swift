@@ -55,6 +55,22 @@ public struct FileTranscription: Sendable {
 }
 
 extension VocabularyNormalizer {
+    /// Applies explicit learned/alias pairs plus 0-shot normalization off the
+    /// main actor so callers running on `@MainActor` stay responsive.
+    @concurrent
+    public static func applyAsync(
+        glossary: [GlossaryEntry],
+        corrections: [VocabularyCorrection],
+        to segments: [TranscriptSegment],
+        lexicon: VocabularyLexicon = .system
+    ) async -> [TranscriptSegment] {
+        apply(
+            glossary: glossary,
+            corrections: corrections,
+            to: segments,
+            lexicon: lexicon)
+    }
+
     /// Applies explicit learned/alias pairs plus 0-shot normalization across a
     /// transcript's segments, falling back to the homogeneous language when a
     /// segment has none. Preserves the earliest `rawText` on modified segments.

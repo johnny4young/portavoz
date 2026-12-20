@@ -315,13 +315,14 @@ private extension ProcessPostCaptureJobs {
         let hints = TranscriptionHints(meetingID: meetingID)
         var systemSegments: [TranscriptSegment] = []
         if let system = current[.system], Self.isTranscribable(system) {
-            systemSegments = TranscriptDiscontinuitySplitter.split(
+            let splitSystem = TranscriptDiscontinuitySplitter.split(
                 TranscriptContentPolicy.retainLexicalSegments(
                     try await audio.transcribePostCaptureAudio(
                         system,
                         channel: .system,
                         hints: hints).segments),
                 captureReport: captureReport)
+            systemSegments = await audio.normalizePostCaptureSegments(splitSystem)
         }
 
         var microphoneSegments: [TranscriptSegment] = []
@@ -330,13 +331,14 @@ private extension ProcessPostCaptureJobs {
                 microphone,
                 channel: .microphone,
                 hints: hints).segments
-            let voiced = TranscriptDiscontinuitySplitter.split(
+            let splitMic = TranscriptDiscontinuitySplitter.split(
                 raw.filter {
                     !TranscriptNoiseFilter.isLikelyNoise(
                         text: $0.text,
                         confidence: $0.confidence)
                 },
                 captureReport: captureReport)
+            let voiced = await audio.normalizePostCaptureSegments(splitMic)
             var profile: MicrophoneEchoProfile?
             if let system = current[.system], Self.isTranscribable(system) {
                 profile = await audio.postCaptureMicrophoneEchoProfile(

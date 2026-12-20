@@ -1,9 +1,12 @@
 import Foundation
+import NaturalLanguage
 
-/// Safety-net splitter that prevents any transcript segment or system speaker
-/// turn from stretching across recorded capture-discontinuity silence intervals.
+/// Safety-net splitter that trims edge discontinuities and prevents any
+/// transcript segment from stretching across recorded capture-discontinuity
+/// silence intervals of at least `CaptureDiscontinuity.significantGapSeconds`.
 public enum TranscriptDiscontinuitySplitter {
     private static let epsilon: TimeInterval = 1e-4
+    private static let durationRoundingTolerance: TimeInterval = 1e-9
 
     public static func split(
         _ segments: [TranscriptSegment],
@@ -51,6 +54,16 @@ public enum TranscriptDiscontinuitySplitter {
         return subtract(range: range, gaps: gaps)
     }
 
+    /// Returns merged discontinuity intervals that meet the shared split threshold.
+    public static func significantGaps(
+        in intervals: [Range<TimeInterval>]
+    ) -> [Range<TimeInterval>] {
+        merged(intervals).filter {
+            ($0.upperBound - $0.lowerBound) + durationRoundingTolerance
+                >= CaptureDiscontinuity.significantGapSeconds
+        }
+    }
+
     private static func split(
         _ segment: TranscriptSegment,
         subtracting gaps: [Range<TimeInterval>]
@@ -62,14 +75,24 @@ public enum TranscriptDiscontinuitySplitter {
             return insideGap ? [] : [segment]
         }
 
-        let surviving = subtract(range: segment.startTime..<segment.endTime, gaps: gaps)
-        guard !surviving.isEmpty else { return [] }
+        guard let trimmedRange = trimEdges(of: segment.startTime..<segment.endTime, gaps: gaps) else {
+            return []
+        }
 
-        if surviving.count == 1 {
-            let span = surviving[0]
-            if abs(span.lowerBound - segment.startTime) <= epsilon,
-               abs(span.upperBound - segment.endTime) <= epsilon {
+        let interiorGaps = gaps.filter { gap in
+            gap.lowerBound > trimmedRange.lowerBound + epsilon
+                && gap.upperBound < trimmedRange.upperBound - epsilon
+                && (gap.upperBound - gap.lowerBound) + durationRoundingTolerance
+                    >= CaptureDiscontinuity.significantGapSeconds
+        }
+
+        if interiorGaps.isEmpty {
+            if abs(trimmedRange.lowerBound - segment.startTime) <= epsilon,
+               abs(trimmedRange.upperBound - segment.endTime) <= epsilon {
                 return [segment]
+            }
+            if let timedWords = eligibleTimedWords(for: segment) {
+                return distributeByWordTimings(segment, words: timedWords, across: [trimmedRange])
             }
             return [
                 TranscriptSegment(
@@ -80,37 +103,155 @@ public enum TranscriptDiscontinuitySplitter {
                     text: segment.text,
                     rawText: segment.rawText,
                     language: segment.language,
-                    startTime: span.lowerBound,
-                    endTime: span.upperBound,
+                    startTime: trimmedRange.lowerBound,
+                    endTime: trimmedRange.upperBound,
                     confidence: segment.confidence,
                     isFinal: segment.isFinal,
-                    liveUpdateMode: segment.liveUpdateMode)
+                    liveUpdateMode: segment.liveUpdateMode,
+                    words: nil)
             ]
         }
 
-        return distribute(segment, across: surviving)
+        let surviving = subtract(range: trimmedRange, gaps: interiorGaps)
+        guard !surviving.isEmpty else { return [] }
+
+        if let timedWords = eligibleTimedWords(for: segment) {
+            return distributeByWordTimings(segment, words: timedWords, across: surviving)
+        }
+        return distributeProportionally(segment, across: surviving)
     }
 
-    private static func distribute(
+    private static func trimEdges(
+        of range: Range<TimeInterval>,
+        gaps: [Range<TimeInterval>]
+    ) -> Range<TimeInterval>? {
+        var start = range.lowerBound
+        var end = range.upperBound
+        for gap in gaps {
+            if gap.upperBound <= start + epsilon { continue }
+            if gap.lowerBound <= start + epsilon {
+                start = max(start, gap.upperBound)
+            }
+        }
+        for gap in gaps.reversed() {
+            if gap.lowerBound >= end - epsilon { continue }
+            if gap.upperBound >= end - epsilon {
+                end = min(end, gap.lowerBound)
+            }
+        }
+        return end > start + epsilon ? start..<end : nil
+    }
+
+    private static func eligibleTimedWords(for segment: TranscriptSegment) -> [TimedWord]? {
+        // Pre-normalized segments (rawText != nil) or interpolated Cohere timings
+        // fall back to proportional splitting so real text is never dropped or reverted.
+        guard segment.rawText == nil,
+              let words = segment.words,
+              !words.isEmpty,
+              !words.contains(where: \.isInterpolated)
+        else { return nil }
+        let trimmedText = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard TimedWord.joinedText(words) == trimmedText else { return nil }
+        return words
+    }
+
+    private static func distributeByWordTimings(
+        _ segment: TranscriptSegment,
+        words: [TimedWord],
+        across spans: [Range<TimeInterval>]
+    ) -> [TranscriptSegment] {
+        let assignments = TimedWordIntervalAlignment.assign(words, to: spans)
+        var buckets = Array(repeating: [TimedWord](), count: spans.count)
+        for (word, assignment) in zip(words, assignments) {
+            guard let index = assignment else { continue }
+            buckets[index].append(word)
+        }
+
+        var pieces: [TranscriptSegment] = []
+        pieces.reserveCapacity(spans.count)
+        for (span, bucket) in zip(spans, buckets) where !bucket.isEmpty {
+            let pieceText = TimedWord.joinedText(bucket)
+            guard !pieceText.isEmpty else { continue }
+            let rawStart = bucket.map(\.startTime).min() ?? span.lowerBound
+            let rawEnd = bucket.map { max($0.startTime, $0.endTime) }.max() ?? span.upperBound
+            let clampedRange = clampedPieceRange(rawStart: rawStart, rawEnd: rawEnd, within: span)
+            pieces.append(TranscriptSegment(
+                id: pieces.isEmpty ? segment.id : UUID(),
+                meetingID: segment.meetingID,
+                speakerID: segment.speakerID,
+                channel: segment.channel,
+                text: pieceText,
+                rawText: nil,
+                language: segment.language,
+                startTime: clampedRange.lowerBound,
+                endTime: clampedRange.upperBound,
+                confidence: segment.confidence,
+                isFinal: segment.isFinal,
+                liveUpdateMode: segment.liveUpdateMode,
+                words: bucket))
+        }
+        return pieces
+    }
+
+    private static func clampedPieceRange(
+        rawStart: TimeInterval,
+        rawEnd: TimeInterval,
+        within span: Range<TimeInterval>
+    ) -> Range<TimeInterval> {
+        let clampedStart = max(span.lowerBound, min(span.upperBound, rawStart))
+        let clampedEnd = max(clampedStart, min(span.upperBound, rawEnd))
+        if clampedEnd > clampedStart + epsilon {
+            return clampedStart..<clampedEnd
+        }
+        // Edge-attached words strictly outside `span` anchor tightly to the
+        // nearest boundary rather than inflating across the whole span.
+        let desiredWidth = max(rawEnd - rawStart, epsilon * 2)
+        if rawEnd <= span.lowerBound + epsilon {
+            return span.lowerBound..<min(span.upperBound, span.lowerBound + desiredWidth)
+        }
+        return max(span.lowerBound, span.upperBound - desiredWidth)..<span.upperBound
+    }
+
+    private static func distributeProportionally(
         _ segment: TranscriptSegment,
         across spans: [Range<TimeInterval>]
     ) -> [TranscriptSegment] {
-        let words = segment.text.split(separator: " ").map(String.init)
+        let words = segment.text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
 
-        let counts = allocateWordCounts(totalWords: words.count, spans: spans)
+        let units: [String]
+        let separator: String
+        if words.count > 1 {
+            units = words
+            separator = " "
+        } else if containsUnspacedScript(words[0]) {
+            units = unspacedUnits(for: words[0])
+            separator = ""
+        } else {
+            units = words
+            separator = " "
+        }
+
         var nonEmptySpans: [(span: Range<TimeInterval>, text: String)] = []
-        var cursor = 0
-        for (span, count) in zip(spans, counts) where count > 0 {
-            let pieceText = words[cursor..<(cursor + count)].joined(separator: " ")
-            cursor += count
-            nonEmptySpans.append((span, pieceText))
+        if units.count == 1, let longest = spans.max(by: {
+            ($0.upperBound - $0.lowerBound) < ($1.upperBound - $1.lowerBound)
+        }) {
+            nonEmptySpans.append((longest, units[0]))
+        } else {
+            let counts = allocateWordCounts(totalWords: units.count, spans: spans)
+            var cursor = 0
+            for (span, count) in zip(spans, counts) where count > 0 {
+                let pieceText = units[cursor..<(cursor + count)].joined(separator: separator)
+                cursor += count
+                nonEmptySpans.append((span, pieceText))
+            }
         }
         guard !nonEmptySpans.isEmpty else { return [] }
 
-        let rawPieces = segment.rawText.map {
-            TranscriptWordAlignment.rawShares($0, of: nonEmptySpans.map(\.text))
-        } ?? []
+        let rawPieces = rawTextShares(
+            segment.rawText,
+            separator: separator,
+            entries: nonEmptySpans)
 
         var pieces: [TranscriptSegment] = []
         pieces.reserveCapacity(nonEmptySpans.count)
@@ -131,6 +272,79 @@ public enum TranscriptDiscontinuitySplitter {
                 liveUpdateMode: segment.liveUpdateMode))
         }
         return pieces
+    }
+
+    private static func rawTextShares(
+        _ rawText: String?,
+        separator: String,
+        entries: [(span: Range<TimeInterval>, text: String)]
+    ) -> [String] {
+        guard let raw = rawText else { return [] }
+        if separator == " " || raw.contains(" ") {
+            return TranscriptWordAlignment.rawShares(raw, of: entries.map(\.text))
+        }
+        let rawUnits = unspacedUnits(for: raw)
+        let rawCounts = allocateWordCounts(totalWords: rawUnits.count, spans: entries.map(\.span))
+        var rawCursor = 0
+        return rawCounts.map { count in
+            let slice = rawUnits[rawCursor..<(rawCursor + count)].joined()
+            rawCursor += count
+            return slice
+        }
+    }
+
+    private static func containsUnspacedScript(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x0E00...0x0E7F, 0x0E80...0x0EFF, 0x0F00...0x0FFF,
+                 0x1000...0x109F, 0x1780...0x17FF,
+                 0x3040...0x309F, 0x30A0...0x30FF, 0x31F0...0x31FF, 0xFF65...0xFF9F,
+                 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF,
+                 0x20000...0x2EBEF, 0x30000...0x323AF:
+                true
+            default:
+                false
+            }
+        }
+    }
+
+    /// Splits unspaced scripts (e.g. Japanese/Chinese) into word units via
+    /// `NLTokenizer`, preserving every character and falling back to graphemes
+    /// when the tokenizer yields fewer than two units.
+    private static func unspacedUnits(for text: String) -> [String] {
+        guard text.count > 1 else { return [text] }
+        let tokenizer = NLTokenizer(unit: .word)
+        tokenizer.string = text
+        var tokens: [String] = []
+        var pendingPrefix = ""
+        var cursor = text.startIndex
+        tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
+            if range.lowerBound > cursor {
+                let gap = String(text[cursor..<range.lowerBound])
+                if !tokens.isEmpty {
+                    tokens[tokens.count - 1] += gap
+                } else {
+                    pendingPrefix += gap
+                }
+            }
+            tokens.append(pendingPrefix + String(text[range]))
+            pendingPrefix = ""
+            cursor = range.upperBound
+            return true
+        }
+        if cursor < text.endIndex {
+            let tail = String(text[cursor..<text.endIndex])
+            if !tokens.isEmpty {
+                tokens[tokens.count - 1] += tail
+            } else {
+                pendingPrefix += tail
+            }
+        }
+        if tokens.isEmpty && !pendingPrefix.isEmpty {
+            tokens.append(pendingPrefix)
+        }
+        if tokens.count >= 2 { return tokens }
+        return text.map(String.init)
     }
 
     private static func allocateWordCounts(

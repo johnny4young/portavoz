@@ -460,20 +460,29 @@ Hardened against 3 REAL WhisperKit failures (all reproduced and verified, Jul 20
    from the attributed result and clears stale aggregate metadata when the
    result is mixed or unknown.
 
-6. **Speech-gated windows & discontinuity safety (D603, D725)**: when the caller passes a
+6. **Speech-gated windows & discontinuity safety (D603, D725, D727)**: when the caller passes a
    `SpeechRegionDetecting` (Refine, audio import and the CLI pass
    `SileroSpeechRegionDetector`), the peak-normalized channel is segmented by
    Silero (threshold 0.5, minimum speech 0.25 s, minimum silence 0.5 s,
    regions at most 28 s). `SpeechDecodeWindows.plan` pads regions by 0.2 s,
-   clamps padding at recorded capture-discontinuity boundaries, refuses to merge
-   neighbours across a discontinuity even when the gap is under 2 s, and
+   clamps padding at recorded capture discontinuities of at least
+   `CaptureDiscontinuity.significantGapSeconds` (`0.5 s`), refuses to merge
+   neighbours across such discontinuities even when the gap is under 2 s, and
    packs remaining neighbours separated by at most 2 s into windows of at most 28 s.
-   `TranscriptDiscontinuitySplitter` (PortavozCore) also acts as a universal
-   safety net in `StopRecording` (preserving caption IDs referenced by live
-   Companion provenance), `ProcessPostCaptureJobs`, and `RefineMeeting`,
-   splitting any segment or system speaker turn that spans a recorded channel
-   discontinuity using `TranscriptWordAlignment.rawShares` and largest-remainder
-   word allocation. On the live lane, `BoundedLiveAudioFeeds` sizes `.system` to
+   `ParakeetSegmentMapper` attaches transient `TimedWord` arrays (`words`,
+   excluded from `Codable` and SQLite) for Parakeet batch and Cohere 2.0,
+   marking only Cohere's synthesized untimed-window entries as `isInterpolated`.
+   `TranscriptDiscontinuitySplitter` (PortavozCore) trims edge discontinuities
+   of any length and splits across interior discontinuities `>= 0.5 s` in
+   `StopRecording` (preserving caption IDs referenced by live Companion
+   provenance), `ProcessPostCaptureJobs`, and `RefineMeeting` **before**
+   per-channel `VocabularyNormalizer` runs. Segments with real `words` split via
+   `TimedWordIntervalAlignment` (`0.25 s` edge tolerance, monotonic clamp,
+   discarding real-timed words deeper inside digital silence); segments without
+   `words` or with interpolated timings fall back to proportional allocation
+   (`NLTokenizer(unit: .word)` with grapheme fallback for unspaced scripts such
+   as Japanese/Chinese). Diarization `SpeakerTurn` splitting continues to
+   subtract every recorded `.system` gap. On the live lane, `BoundedLiveAudioFeeds` sizes `.system` to
    `1_024` packets (~10.9 s at 512-frame IOProc callbacks) and `.microphone` to
    `128` packets (~10.9 s at 4096-frame callbacks), inspects `yield` `.dropped`
    evictions to distinguish `isPadding` bursts from real-audio loss (triggering

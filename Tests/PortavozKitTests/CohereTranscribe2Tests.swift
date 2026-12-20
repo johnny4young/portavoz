@@ -114,6 +114,36 @@ final class CohereTranscribe2Tests: XCTestCase {
         let untimed = try XCTUnwrap(segments.first { $0.text.contains("Fast") })
         XCTAssertGreaterThanOrEqual(untimed.startTime, 0.9)
         XCTAssertLessThanOrEqual(untimed.endTime, 70.0)
+        // Aligned Cohere words (even with tokenId == -1) stay real; only synthesized words are interpolated.
+        let alignedFirst = try XCTUnwrap(segments.first { $0.text.contains("Hola") })
+        XCTAssertEqual(alignedFirst.words?.allSatisfy { !$0.isInterpolated }, true)
+        XCTAssertEqual(untimed.words?.allSatisfy(\.isInterpolated), true)
+        let alignedLast = try XCTUnwrap(segments.first { $0.text.contains("Last") })
+        XCTAssertEqual(alignedLast.words?.allSatisfy { !$0.isInterpolated }, true)
+    }
+
+    func testSegmentsPreserveRealAlignedCohereJapaneseWordTimings() throws {
+        // CohereWordAligner prepends "▁" to every aligned unit, including ja/zh.
+        let timings = [
+            TokenTiming(token: "▁日本", tokenId: -1, startTime: 0.1, endTime: 0.4, confidence: 0.9),
+            TokenTiming(token: "▁語", tokenId: -1, startTime: 0.4, endTime: 0.6, confidence: 0.9),
+            TokenTiming(token: "▁テスト", tokenId: -1, startTime: 0.6, endTime: 1.0, confidence: 0.9)
+        ]
+        let result = CoherePipeline.TranscriptionResult(
+            text: "日本語テスト",
+            tokenIds: [],
+            encoderSeconds: 0.1,
+            decoderSeconds: 0.1,
+            totalSeconds: 0.2,
+            cappedWindows: 0,
+            tokenTimings: timings)
+        let segments = CohereTranscribe2Engine.segments(
+            from: result, audioDuration: 1.2, meetingID: MeetingID(), channel: .system, language: "ja")
+        let first = try XCTUnwrap(segments.first)
+        let words = try XCTUnwrap(first.words)
+        XCTAssertEqual(words.count, 3)
+        XCTAssertTrue(words.allSatisfy { !$0.isInterpolated })
+        XCTAssertEqual(TimedWord.joinedText(words), first.text)
     }
 
     func testSegmentsGroupWordTimingsAndFallbackWithoutTimings() {

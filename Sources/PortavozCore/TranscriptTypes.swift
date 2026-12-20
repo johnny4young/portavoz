@@ -16,6 +16,44 @@ public enum LiveTranscriptUpdateMode: String, Codable, Sendable {
     case tokenContinuation
 }
 
+/// One timed word or unspaced token inside a `TranscriptSegment`.
+/// Transient decode metadata excluded from `Codable` and SQLite storage.
+public struct TimedWord: Equatable, Sendable {
+    public let text: String
+    public let startTime: TimeInterval
+    public let endTime: TimeInterval
+    /// Derived from the upstream word-boundary marker ("▁" or leading space).
+    public let hasLeadingSpace: Bool
+    /// True when timestamps were synthesized rather than aligned from audio.
+    public let isInterpolated: Bool
+
+    public init(
+        text: String,
+        startTime: TimeInterval,
+        endTime: TimeInterval,
+        hasLeadingSpace: Bool = true,
+        isInterpolated: Bool = false
+    ) {
+        self.text = text
+        self.startTime = startTime
+        self.endTime = endTime
+        self.hasLeadingSpace = hasLeadingSpace
+        self.isInterpolated = isInterpolated
+    }
+
+    /// Rebuilds text from a word slice while honoring each word's leading-space boundary.
+    public static func joinedText(_ words: [TimedWord]) -> String {
+        var result = ""
+        for (offset, word) in words.enumerated() {
+            if offset > 0 && word.hasLeadingSpace {
+                result.append(" ")
+            }
+            result.append(word.text)
+        }
+        return result
+    }
+}
+
 /// A segment of transcribed speech, attributed to a speaker and a channel.
 /// The `speakerID` may be nil while diarization is still resolving; the
 /// channel is always known at capture time.
@@ -39,6 +77,9 @@ public struct TranscriptSegment: Codable, Sendable, Identifiable {
     /// Storage adapters intentionally persist transcript facts, not this
     /// transient preview instruction.
     public var liveUpdateMode: LiveTranscriptUpdateMode?
+    /// Transient word-level timings emitted by batch engines that support them.
+    /// Excluded from `Codable` so sync, bundles, and SQLite stay unchanged.
+    public var words: [TimedWord]?
 
     private enum CodingKeys: String, CodingKey {
         case id, meetingID, speakerID, channel, text, language
@@ -57,7 +98,8 @@ public struct TranscriptSegment: Codable, Sendable, Identifiable {
         endTime: TimeInterval,
         confidence: Double? = nil,
         isFinal: Bool = false,
-        liveUpdateMode: LiveTranscriptUpdateMode? = nil
+        liveUpdateMode: LiveTranscriptUpdateMode? = nil,
+        words: [TimedWord]? = nil
     ) {
         self.id = id
         self.meetingID = meetingID
@@ -71,6 +113,7 @@ public struct TranscriptSegment: Codable, Sendable, Identifiable {
         self.confidence = confidence
         self.isFinal = isFinal
         self.liveUpdateMode = liveUpdateMode
+        self.words = words
     }
 }
 

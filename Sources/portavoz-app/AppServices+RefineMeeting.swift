@@ -166,9 +166,7 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
         guard let services, let engine = whisperRuntime?.engine else {
             throw AppRefineMeetingError.transcriberUnavailable
         }
-        let corrections = LearnedVocabularyStore.load()
-        let glossary = LearnedVocabularyStore.loadGlossaryEntries()
-        let result = try await services.workloadTelemetry.measure(
+        return try await services.workloadTelemetry.measure(
             ResourceWorkloadDescriptor(
                 workloadClass: .userInitiated,
                 kind: .qualityTranscription,
@@ -189,7 +187,16 @@ private final class AppRefineMeetingProcessor: RefineMeetingProcessor {
                     channel: channel)
             }
         }
-        return await result.applyingLearnedCorrections(corrections, glossary: glossary)
+    }
+
+    func normalizeSegments(_ segments: [TranscriptSegment]) async -> [TranscriptSegment] {
+        guard !segments.isEmpty else { return segments }
+        let corrections = LearnedVocabularyStore.load()
+        let glossary = LearnedVocabularyStore.loadGlossaryEntries()
+        return await VocabularyNormalizer.applyAsync(
+            glossary: glossary,
+            corrections: corrections,
+            to: segments)
     }
 
     func diarize(fileURL: URL) async throws -> [SpeakerTurn] {

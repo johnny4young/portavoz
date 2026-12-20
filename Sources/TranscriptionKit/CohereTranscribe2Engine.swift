@@ -286,70 +286,6 @@ public final class CohereTranscribe2Engine: TranscriptionEngine, @unchecked Send
             processingTime: processingTime)
     }
 
-    static func segments(
-        from result: CoherePipeline.TranscriptionResult,
-        audioDuration: TimeInterval,
-        meetingID: MeetingID,
-        channel: AudioChannel,
-        language: String?
-    ) -> [TranscriptSegment] {
-        ParakeetSegmentMapper.segments(
-            fromBatchText: result.text,
-            tokenTimings: timingsCoveringText(
-                result.text, timings: result.tokenTimings ?? [], audioDuration: audioDuration),
-            audioDuration: audioDuration,
-            confidence: 1.0,
-            meetingID: meetingID,
-            channel: channel,
-            language: language)
-    }
-
-    /// The mapper builds text from timings, so words the aligner left untimed
-    /// (a window it could not align) get times spread between their timed
-    /// neighbours. Lists that do not follow the text word for word, such as
-    /// per-character Japanese or Chinese timings, pass through unchanged.
-    static func timingsCoveringText(
-        _ text: String,
-        timings: [TokenTiming],
-        audioDuration: TimeInterval
-    ) -> [TokenTiming] {
-        guard !timings.isEmpty else { return timings }
-        let words = text.split(whereSeparator: \.isWhitespace).map { "▁" + $0 }
-        var matched: [TokenTiming?] = []
-        var next = 0
-        for word in words {
-            if next < timings.count, timings[next].token == word {
-                matched.append(timings[next])
-                next += 1
-            } else {
-                matched.append(nil)
-            }
-        }
-        guard next == timings.count, matched.contains(where: { $0 == nil }) else { return timings }
-        var covered: [TokenTiming] = []
-        var index = 0
-        while index < matched.count {
-            if let timing = matched[index] {
-                covered.append(timing)
-                index += 1
-                continue
-            }
-            var end = index
-            while end < matched.count, matched[end] == nil { end += 1 }
-            let start = covered.last?.endTime ?? 0
-            let stop = (end < matched.count ? matched[end] : nil)?.startTime ?? audioDuration
-            let step = max(0, stop - start) / Double(end - index)
-            for offset in index..<end {
-                let wordStart = start + step * Double(offset - index)
-                covered.append(TokenTiming(
-                    token: words[offset], tokenId: -1,
-                    startTime: wordStart, endTime: wordStart + step, confidence: 0))
-            }
-            index = end
-        }
-        return covered
-    }
-
     static func loadMono16k(at url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)
         let format = file.processingFormat
@@ -471,6 +407,86 @@ public final class CohereTranscribe2Engine: TranscriptionEngine, @unchecked Send
             if status != .haveData || samples.isEmpty { break }
         }
         return output
+    }
+}
+
+extension CohereTranscribe2Engine {
+    static func segments(
+        from result: CoherePipeline.TranscriptionResult,
+        audioDuration: TimeInterval,
+        meetingID: MeetingID,
+        channel: AudioChannel,
+        language: String?
+    ) -> [TranscriptSegment] {
+        let covered = coveredTimings(
+            result.text, timings: result.tokenTimings ?? [], audioDuration: audioDuration)
+        return ParakeetSegmentMapper.segments(
+            fromBatchText: result.text,
+            tokenTimings: covered.timings,
+            audioDuration: audioDuration,
+            confidence: 1.0,
+            meetingID: meetingID,
+            channel: channel,
+            language: language,
+            interpolatedTokenIndices: covered.interpolatedIndices)
+    }
+
+    /// The mapper builds text from timings, so words the aligner left untimed
+    /// (a window it could not align) get times spread between their timed
+    /// neighbours. Lists that do not follow the text word for word, such as
+    /// per-character Japanese or Chinese timings, pass through unchanged.
+    static func timingsCoveringText(
+        _ text: String,
+        timings: [TokenTiming],
+        audioDuration: TimeInterval
+    ) -> [TokenTiming] {
+        coveredTimings(text, timings: timings, audioDuration: audioDuration).timings
+    }
+
+    static func coveredTimings(
+        _ text: String,
+        timings: [TokenTiming],
+        audioDuration: TimeInterval
+    ) -> (timings: [TokenTiming], interpolatedIndices: Set<Int>) {
+        guard !timings.isEmpty else { return (timings, []) }
+        let words = text.split(whereSeparator: \.isWhitespace).map { "▁" + $0 }
+        var matched: [TokenTiming?] = []
+        var next = 0
+        for word in words {
+            if next < timings.count, timings[next].token == word {
+                matched.append(timings[next])
+                next += 1
+            } else {
+                matched.append(nil)
+            }
+        }
+        guard next == timings.count, matched.contains(where: { $0 == nil }) else {
+            return (timings, [])
+        }
+        var covered: [TokenTiming] = []
+        var interpolatedIndices: Set<Int> = []
+        var index = 0
+        while index < matched.count {
+            if let timing = matched[index] {
+                covered.append(timing)
+                index += 1
+                continue
+            }
+            var end = index
+            while end < matched.count, matched[end] == nil { end += 1 }
+            let start = covered.last?.endTime ?? 0
+            let stop = (end < matched.count ? matched[end] : nil)?.startTime ?? audioDuration
+            let step = max(0, stop - start) / Double(end - index)
+            for offset in index..<end {
+                let wordStart = start + step * Double(offset - index)
+                interpolatedIndices.insert(covered.count)
+                covered.append(TokenTiming(
+                    token: words[offset], tokenId: -1,
+                    startTime: wordStart, endTime: wordStart + step, confidence: 0))
+            }
+            index = end
+        }
+        return (covered, interpolatedIndices)
     }
 }
 

@@ -80,6 +80,70 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         ])
     }
 
+    func testPostCaptureSplitsBeforeNormalizingVocabulary() async throws {
+        let glossary = [GlossaryEntry(canonical: "FastAPI", kind: .product)]
+        let fixture = Fixture(now: now)
+        let systemAsset = fixture.asset(channel: .system, sha256: "system-sha")
+        let assets = [systemAsset]
+        let fingerprint = try XCTUnwrap(InitialTranscriptionOperationFingerprint.compute(
+            meetingID: fixture.meeting.id,
+            transcriptRevision: fixture.meeting.transcriptRevision,
+            assets: assets))
+        let job = fixture.job(kind: .transcription, fingerprint: fingerprint)
+
+        // Gap [2..4) sits between "fast" and "api": splitting first prevents rewriting across lost audio.
+        let report = try CaptureReport(channels: [CaptureChannelReport(
+            channel: .system,
+            acceptedFrames: 480_000,
+            paddingFrames: 96_000,
+            rejectedFrames: 0,
+            writtenFrames: 480_000,
+            sampleRate: 48_000,
+            discontinuities: [
+                CaptureDiscontinuity(startFrame: 96_000, frameCount: 96_000, reason: .routeChange)
+            ])])
+        var meetingWithGap = fixture.meeting
+        meetingWithGap.captureReport = report
+        let detailWithGap = MeetingDetail(
+            meeting: meetingWithGap, speakers: [], segments: [], summaries: [])
+
+        let words = [
+            TimedWord(text: "we", startTime: 0.0, endTime: 0.5),
+            TimedWord(text: "fast", startTime: 1.0, endTime: 1.8),
+            TimedWord(text: "api", startTime: 4.2, endTime: 5.0),
+            TimedWord(text: "works", startTime: 5.0, endTime: 5.8)
+        ]
+        let segment = TranscriptSegment(
+            meetingID: fixture.meeting.id,
+            channel: .system,
+            text: TimedWord.joinedText(words),
+            language: "en",
+            startTime: 0.0,
+            endTime: 6.0,
+            confidence: 0.95,
+            isFinal: true,
+            words: words)
+        let store = WorkflowStoreFake(
+            jobs: [job],
+            details: [fixture.meeting.id: detailWithGap],
+            assets: [fixture.meeting.id: assets])
+        let capabilities = WorkflowCapabilitiesFake(
+            transcriptions: [.system: fixture.transcription([segment])],
+            glossary: glossary)
+        let workflow = ProcessPostCaptureJobs(
+            store: store,
+            capabilities: capabilities,
+            heartbeatInterval: .seconds(3_600),
+            now: { processPostCaptureNow })
+
+        _ = await workflow.execute(.init(owner: "test-owner") { _ in })
+        let storedPublication = await store.transcriptionPublication()
+        let publication = try XCTUnwrap(storedPublication)
+        XCTAssertEqual(publication.artifact.segments.map(\.text), ["we fast", "api works"])
+        XCTAssertNil(publication.artifact.segments[0].rawText)
+        XCTAssertNil(publication.artifact.segments[1].rawText)
+    }
+
     func testSpeakerEchoLeavesMeAndRecoversWhatTheSystemTranscriptMissed() async throws {
         let fixture = Fixture(now: now)
         let assets = [
@@ -1413,6 +1477,7 @@ actor WorkflowCapabilitiesFake:
     private var channels: [AudioChannel] = []
     private var diarizedVoiceprints: [Voiceprint?] = []
     private let turns: [SpeakerTurn]
+    private let glossary: [GlossaryEntry]
     private var actions: [MeetingID] = []
     private var releases = 0
 
@@ -1424,9 +1489,11 @@ actor WorkflowCapabilitiesFake:
         preferences: PostCaptureSummaryPreferences = PostCaptureSummaryPreferences(
             outputLanguage: "en",
             vocabulary: []),
-        turns: [SpeakerTurn] = []
+        turns: [SpeakerTurn] = [],
+        glossary: [GlossaryEntry] = []
     ) {
         self.turns = turns
+        self.glossary = glossary
         self.transcriptions = transcriptions
         self.provider = provider
         self.voiceprint = voiceprint
@@ -1458,6 +1525,11 @@ actor WorkflowCapabilitiesFake:
         microphone: AudioAsset,
         system: AudioAsset
     ) -> MicrophoneEchoProfile? { echoProfile }
+
+    func normalizePostCaptureSegments(_ segments: [TranscriptSegment]) async -> [TranscriptSegment] {
+        guard !glossary.isEmpty else { return segments }
+        return VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: segments)
+    }
     func postCaptureSummaryProvider() -> PostCaptureSummaryProviderSelection? { provider }
 
     func postCaptureSummaryPreferences(

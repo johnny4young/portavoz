@@ -294,21 +294,329 @@ final class TranscriptDiscontinuitySplitterTests: XCTestCase {
         for seg in draft.segments {
             XCTAssertFalse(seg.startTime < 7.0 && seg.endTime > 5.0)
         }
+        let normalizedCalls = await processor.normalizedBatches()
+        XCTAssertEqual(normalizedCalls.count, 1)
+        XCTAssertEqual(normalizedCalls[0].count, 2, "normalizeSegments must run after discontinuity splitting")
+    }
+
+    func testWordTimedSplitPlacesUnevenSpeechOnTheCorrectSideOfTheGap() throws {
+        // Gap at [3..5). Eight rapid words spoken in [0..2), pause [2..3), two slow words in [5..9).
+        let report = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 144_000, frameCount: 96_000, reason: .routeChange)
+        ])
+        let words: [TimedWord] = [
+            TimedWord(text: "one", startTime: 0.0, endTime: 0.25),
+            TimedWord(text: "two", startTime: 0.25, endTime: 0.5),
+            TimedWord(text: "three", startTime: 0.5, endTime: 0.75),
+            TimedWord(text: "four", startTime: 0.75, endTime: 1.0),
+            TimedWord(text: "five", startTime: 1.0, endTime: 1.25),
+            TimedWord(text: "six", startTime: 1.25, endTime: 1.5),
+            TimedWord(text: "seven", startTime: 1.5, endTime: 1.75),
+            TimedWord(text: "eight", startTime: 1.75, endTime: 2.0),
+            TimedWord(text: "nine", startTime: 5.5, endTime: 7.0),
+            TimedWord(text: "ten", startTime: 7.0, endTime: 9.0)
+        ]
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(),
+            channel: .system,
+            text: TimedWord.joinedText(words),
+            startTime: 0.0,
+            endTime: 9.0,
+            isFinal: true,
+            words: words)
+
+        let result = TranscriptDiscontinuitySplitter.split([segment], captureReport: report)
+        XCTAssertEqual(result.count, 2)
+        XCTAssertEqual(result[0].id, segment.id)
+        XCTAssertEqual(result[0].text, "one two three four five six seven eight")
+        XCTAssertEqual(result[0].startTime, 0.0, accuracy: 1e-6)
+        XCTAssertEqual(result[0].endTime, 2.0, accuracy: 1e-6)
+        XCTAssertEqual(result[0].words?.count, 8)
+        XCTAssertEqual(result[1].text, "nine ten")
+        XCTAssertEqual(result[1].startTime, 5.5, accuracy: 1e-6)
+        XCTAssertEqual(result[1].endTime, 9.0, accuracy: 1e-6)
+        XCTAssertEqual(result[1].words?.count, 2)
+    }
+
+    func testSubSignificantInteriorGapsStayWholeInBothTimedAndUnalignedRoutesWhileEdgesTrim() throws {
+        // 25 ms jitter at [2.0..2.025) and 300 ms rebuild at [4.0..4.3) are both < 0.5 s;
+        // 200 ms leading edge gap at [0.0..0.2) still trims startTime.
+        let report = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 0, frameCount: 9_600, reason: .initialOffset),
+            CaptureDiscontinuity(startFrame: 96_000, frameCount: 1_200, reason: .clockJump),
+            CaptureDiscontinuity(startFrame: 192_000, frameCount: 14_400, reason: .routeChange)
+        ])
+        let words = [
+            TimedWord(text: "Keep", startTime: 0.1, endTime: 1.5),
+            TimedWord(text: "this", startTime: 1.5, endTime: 3.0),
+            TimedWord(text: "sentence", startTime: 3.0, endTime: 4.0),
+            TimedWord(text: "together", startTime: 4.3, endTime: 6.0)
+        ]
+        let timed = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: TimedWord.joinedText(words),
+            startTime: 0.0, endTime: 6.0, isFinal: true, words: words)
+        let unaligned = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "Keep this sentence together",
+            startTime: 0.0, endTime: 6.0, isFinal: true)
+
+        let timedResult = TranscriptDiscontinuitySplitter.split([timed], captureReport: report)
+        XCTAssertEqual(timedResult.count, 1)
+        XCTAssertEqual(timedResult[0].id, timed.id)
+        XCTAssertEqual(timedResult[0].startTime, 0.2, accuracy: 1e-6)
+        XCTAssertEqual(timedResult[0].endTime, 6.0, accuracy: 1e-6)
+        XCTAssertEqual(timedResult[0].words, words)
+
+        let unalignedResult = TranscriptDiscontinuitySplitter.split([unaligned], captureReport: report)
+        XCTAssertEqual(unalignedResult.count, 1)
+        XCTAssertEqual(unalignedResult[0].startTime, 0.2, accuracy: 1e-6)
+        XCTAssertEqual(unalignedResult[0].endTime, 6.0, accuracy: 1e-6)
+        XCTAssertEqual(unalignedResult[0].text, unaligned.text)
+    }
+
+    func testWordTimedSplitKeepsEdgeDriftDiscardsDeepGapWordsAndClampsInvertedOrder() throws {
+        // Wide 5 s gap at [2.0..7.0).
+        let report = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 96_000, frameCount: 240_000, reason: .recovery)
+        ])
+        let words: [TimedWord] = [
+            TimedWord(text: "before", startTime: 0.5, endTime: 1.8),
+            // 0.15 s drift into gap (<= 0.25 s tolerance) -> attaches to first span.
+            TimedWord(text: "edge", startTime: 2.1, endTime: 2.15),
+            // Deep inside digital silence (> 0.25 s from both edges) -> discarded.
+            TimedWord(text: "ghost", startTime: 4.0, endTime: 4.5),
+            // Real post-gap word followed by a slightly inverted timestamp -> clamped monotonically.
+            TimedWord(text: "after", startTime: 7.2, endTime: 7.6),
+            TimedWord(text: "inverted", startTime: 1.9, endTime: 1.95)
+        ]
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: TimedWord.joinedText(words),
+            startTime: 0.5, endTime: 8.5, isFinal: true, words: words)
+
+        let result = TranscriptDiscontinuitySplitter.split([segment], captureReport: report)
+        XCTAssertEqual(result.count, 2)
+        XCTAssertEqual(result[0].text, "before edge")
+        XCTAssertEqual(result[1].text, "after inverted")
+    }
+
+    func testInterpolatedWordTimingsFallBackToProportionalSplitWithoutDroppingText() throws {
+        // Wide 5 s gap at [2.0..7.0). Interpolated middle words sit inside [2..7) and must NOT be dropped.
+        let report = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 96_000, frameCount: 240_000, reason: .recovery)
+        ])
+        let words: [TimedWord] = [
+            TimedWord(text: "one", startTime: 0.2, endTime: 1.0, isInterpolated: false),
+            TimedWord(text: "two", startTime: 3.5, endTime: 4.5, isInterpolated: true),
+            TimedWord(text: "three", startTime: 4.5, endTime: 5.5, isInterpolated: true),
+            TimedWord(text: "four", startTime: 7.5, endTime: 8.5, isInterpolated: false)
+        ]
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: TimedWord.joinedText(words),
+            startTime: 0.0, endTime: 9.0, isFinal: true, words: words)
+
+        let result = TranscriptDiscontinuitySplitter.split([segment], captureReport: report)
+        XCTAssertEqual(result.count, 2)
+        XCTAssertEqual(result.map(\.text).joined(separator: " "), "one two three four")
+    }
+
+    func testUnspacedJapaneseFallsBackToNLTokenizerWithoutDroppingTextOrInsertingSpaces() throws {
+        // Gap at [3.0..5.0) splitting [0..8) into [0..3) and [5..8).
+        let report = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 144_000, frameCount: 96_000, reason: .routeChange)
+        ])
+        let text = "日本語の音声認識テストです"
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: text,
+            language: "ja", startTime: 0.0, endTime: 8.0, isFinal: true)
+
+        let result = TranscriptDiscontinuitySplitter.split([segment], captureReport: report)
+        XCTAssertEqual(result.count, 2)
+        XCTAssertFalse(result[0].text.isEmpty)
+        XCTAssertFalse(result[1].text.isEmpty)
+        XCTAssertEqual(result[0].text + result[1].text, text)
+        XCTAssertFalse(result[0].text.contains(" "))
+        XCTAssertFalse(result[1].text.contains(" "))
+
+        // Leading CJK bracket stays attached to its word instead of becoming a punctuation-only segment.
+        let quoted = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "「こんにちは」",
+            language: "ja", startTime: 0.0, endTime: 8.0, isFinal: true)
+        let quotedResult = TranscriptDiscontinuitySplitter.split([quoted], captureReport: report)
+        XCTAssertTrue(quotedResult.allSatisfy { $0.text != "「" })
+        XCTAssertEqual(quotedResult.map(\.text).joined(), "「こんにちは」")
+    }
+
+    func testSingleSpacedWordOnRouteBStaysIntactOnLongestSpan() throws {
+        // Gap at [2.0..4.0) leaves [0..2) (2 s) and [4..9) (5 s); single Latin word must never split mid-word.
+        let report = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 96_000, frameCount: 96_000, reason: .routeChange)
+        ])
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "Hello",
+            language: "en", startTime: 0.0, endTime: 9.0, isFinal: true)
+        let result = TranscriptDiscontinuitySplitter.split([segment], captureReport: report)
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].text, "Hello")
+        XCTAssertEqual(result[0].startTime, 4.0, accuracy: 1e-6)
+        XCTAssertEqual(result[0].endTime, 9.0, accuracy: 1e-6)
+    }
+
+    func testEdgeTrimmedTimedSegmentDropsSilenceWordsAndKeepsTightBoundsOnInvertedOrEdgeWords() throws {
+        // 1) Leading edge gap [0..7) drops a real-timed word deep in silence (0.5..1.0) and keeps real speech.
+        let edgeReport = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 0, frameCount: 336_000, reason: .initialOffset)
+        ])
+        let edgeWords = [
+            TimedWord(text: "phantom", startTime: 0.5, endTime: 1.0),
+            TimedWord(text: "real", startTime: 7.5, endTime: 8.0)
+        ]
+        let edgeSeg = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: TimedWord.joinedText(edgeWords),
+            startTime: 0.0, endTime: 10.0, isFinal: true, words: edgeWords)
+        let trimmed = TranscriptDiscontinuitySplitter.split([edgeSeg], captureReport: edgeReport)
+        XCTAssertEqual(trimmed.count, 1)
+        XCTAssertEqual(trimmed[0].text, "real")
+        XCTAssertEqual(trimmed[0].startTime, 7.5, accuracy: 1e-6)
+        XCTAssertEqual(trimmed[0].endTime, 8.0, accuracy: 1e-6)
+
+        // 2) Edge-only drift word and monotonically clamped inverted word keep tight bounds instead of full span.
+        let gapReport = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 720_000, frameCount: 48_000, reason: .routeChange) // [15..16)
+        ])
+        let tightWords = [
+            TimedWord(text: "uh", startTime: 15.1, endTime: 15.2),
+            TimedWord(text: "alpha", startTime: 16.5, endTime: 17.0),
+            TimedWord(text: "beta", startTime: 14.8, endTime: 14.9)
+        ]
+        let tightSeg = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: TimedWord.joinedText(tightWords),
+            startTime: 0.0, endTime: 30.0, isFinal: true, words: tightWords)
+        let tightResult = TranscriptDiscontinuitySplitter.split([tightSeg], captureReport: gapReport)
+        XCTAssertEqual(tightResult.count, 2)
+        XCTAssertEqual(tightResult[0].text, "uh")
+        XCTAssertLessThan(tightResult[0].endTime - tightResult[0].startTime, 0.5)
+        XCTAssertEqual(tightResult[1].text, "alpha beta")
+        XCTAssertEqual(tightResult[1].startTime, 16.0, accuracy: 1e-6)
+        XCTAssertEqual(tightResult[1].endTime, 17.0, accuracy: 1e-6)
+    }
+
+    func testTranscriptSegmentCodableExcludesTransientWords() throws {
+        let segment = TranscriptSegment(
+            meetingID: MeetingID(),
+            channel: .system,
+            text: "Hello world",
+            startTime: 0.0,
+            endTime: 1.0,
+            isFinal: true,
+            words: [
+                TimedWord(text: "Hello", startTime: 0.0, endTime: 0.5),
+                TimedWord(text: "world", startTime: 0.5, endTime: 1.0)
+            ])
+        let encoded = try JSONEncoder().encode(segment)
+        let json = String(decoding: encoded, as: UTF8.self)
+        XCTAssertFalse(json.contains("words"))
+        XCTAssertFalse(json.contains("isInterpolated"))
+        let decoded = try JSONDecoder().decode(TranscriptSegment.self, from: encoded)
+        XCTAssertNil(decoded.words)
+        XCTAssertEqual(decoded.text, segment.text)
+    }
+
+    func testRefineSplitBeforeNormalizeMatchesZeroGapBaselineAndBlocksCrossGapRewrite() async throws {
+        let glossary = [GlossaryEntry(canonical: "FastAPI", kind: .product)]
+        let meetingID = MeetingID()
+        let startedAt = Date(timeIntervalSince1970: 1_783_695_600)
+        let audioFiles = StaticRefineAudioFiles(audio: RefineMeetingAudio(
+            system: RefineMeetingAudioChannel(
+                fileURL: URL(fileURLWithPath: "/tmp/system.caf"),
+                isSilent: false,
+                contentFingerprint: String(repeating: "b", count: 64)),
+            microphone: nil))
+
+        // 1) Zero gaps: split -> normalize produces identical output to direct normalization.
+        let cleanWords = [
+            TimedWord(text: "we", startTime: 0.0, endTime: 0.3),
+            TimedWord(text: "use", startTime: 0.3, endTime: 0.6),
+            TimedWord(text: "fast", startTime: 0.6, endTime: 1.0),
+            TimedWord(text: "api", startTime: 1.0, endTime: 1.5)
+        ]
+        let cleanSegment = TranscriptSegment(
+            meetingID: meetingID, channel: .system, text: TimedWord.joinedText(cleanWords),
+            language: "en", startTime: 0.0, endTime: 1.5, isFinal: true, words: cleanWords)
+        let directNormalized = VocabularyNormalizer.apply(
+            glossary: glossary, corrections: [], to: [cleanSegment])
+        let cleanMeeting = Meeting(
+            id: meetingID, title: "Clean", startedAt: startedAt,
+            endedAt: startedAt.addingTimeInterval(10), audioDirectory: "Audio/test",
+            lifecycleState: .ready, captureReport: nil)
+        let cleanProcessor = DiscontinuityCapturingRefineProcessor(
+            systemSegments: [cleanSegment], turns: [], glossary: glossary)
+        let cleanDraft = try await RefineMeeting(
+            audioFiles: audioFiles, preferences: StaticRefinePreferences(),
+            processor: cleanProcessor, store: NoOpRefineStore(),
+            now: { startedAt.addingTimeInterval(20) }
+        ).execute(RefineMeetingRequest(
+            detail: MeetingDetail(meeting: cleanMeeting, speakers: [], segments: [], summaries: []),
+            progress: { _ in }))
+        XCTAssertEqual(cleanDraft.segments.map(\.text), directNormalized.map(\.text))
+        XCTAssertEqual(cleanDraft.segments.map(\.rawText), directNormalized.map(\.rawText))
+        XCTAssertEqual(cleanDraft.segments.first?.text, "we use FastAPI")
+
+        // 2) Gap between "fast" and "api": split runs first so lost audio is never bridged into "FastAPI".
+        let gapReport = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 96_000, frameCount: 96_000, reason: .routeChange)
+        ])
+        let splitWords = [
+            TimedWord(text: "we", startTime: 0.0, endTime: 0.5),
+            TimedWord(text: "fast", startTime: 1.0, endTime: 1.8),
+            TimedWord(text: "api", startTime: 4.2, endTime: 5.0),
+            TimedWord(text: "works", startTime: 5.0, endTime: 5.8)
+        ]
+        let splitSegment = TranscriptSegment(
+            meetingID: meetingID, channel: .system, text: TimedWord.joinedText(splitWords),
+            language: "en", startTime: 0.0, endTime: 6.0, isFinal: true, words: splitWords)
+        let gapMeeting = Meeting(
+            id: meetingID, title: "Gapped", startedAt: startedAt,
+            endedAt: startedAt.addingTimeInterval(10), audioDirectory: "Audio/test",
+            lifecycleState: .ready, captureReport: gapReport)
+        let gapProcessor = DiscontinuityCapturingRefineProcessor(
+            systemSegments: [splitSegment], turns: [], glossary: glossary)
+        let gapDraft = try await RefineMeeting(
+            audioFiles: audioFiles, preferences: StaticRefinePreferences(),
+            processor: gapProcessor, store: NoOpRefineStore(),
+            now: { startedAt.addingTimeInterval(20) }
+        ).execute(RefineMeetingRequest(
+            detail: MeetingDetail(meeting: gapMeeting, speakers: [], segments: [], summaries: []),
+            progress: { _ in }))
+        XCTAssertEqual(gapDraft.segments.map(\.text), ["we fast", "api works"])
+        XCTAssertNil(gapDraft.segments[0].rawText)
+        XCTAssertNil(gapDraft.segments[1].rawText)
     }
 }
 
 private actor DiscontinuityCapturingRefineProcessor: RefineMeetingProcessor {
     private let systemSegments: [TranscriptSegment]
     private let turns: [SpeakerTurn]
+    private let glossary: [GlossaryEntry]
     private var capturedDiscontinuities: [AudioChannel: [Range<TimeInterval>]] = [:]
+    private var recordedNormalizedBatches: [[TranscriptSegment]] = []
 
-    init(systemSegments: [TranscriptSegment], turns: [SpeakerTurn]) {
+    init(systemSegments: [TranscriptSegment], turns: [SpeakerTurn], glossary: [GlossaryEntry] = []) {
         self.systemSegments = systemSegments
         self.turns = turns
+        self.glossary = glossary
     }
 
     func recordedDiscontinuities(for channel: AudioChannel) -> [Range<TimeInterval>] {
         capturedDiscontinuities[channel] ?? []
+    }
+
+    func normalizedBatches() -> [[TranscriptSegment]] {
+        recordedNormalizedBatches
+    }
+
+    func normalizeSegments(_ segments: [TranscriptSegment]) async -> [TranscriptSegment] {
+        recordedNormalizedBatches.append(segments)
+        guard !glossary.isEmpty else { return segments }
+        return VocabularyNormalizer.apply(glossary: glossary, corrections: [], to: segments)
     }
 
     func transcriptionProvider() async -> RefineMeetingTranscriptionProvider {

@@ -89,8 +89,9 @@ enum ParakeetSegmentMapper {
 
     // Stable internal signature: every parameter is a distinct batch datum.
     /// Splits a batch result into segments at pauses (or a max duration),
-    /// rebuilding each segment's text from its SentencePiece tokens. With no
-    /// timings available the whole file becomes a single segment.
+    /// rebuilding each segment's text and transient word timings from its
+    /// SentencePiece tokens. With no timings available the whole file becomes
+    /// a single segment.
     static func segments( // swiftlint:disable:this function_parameter_count
         fromBatchText text: String,
         tokenTimings: [TokenTiming],
@@ -98,7 +99,8 @@ enum ParakeetSegmentMapper {
         confidence: Double,
         meetingID: MeetingID,
         channel: AudioChannel,
-        language: String?
+        language: String?,
+        interpolatedTokenIndices: Set<Int> = []
     ) -> [TranscriptSegment] {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
@@ -118,35 +120,40 @@ enum ParakeetSegmentMapper {
             ]
         }
 
-        var groups: [[TokenTiming]] = []
-        var current: [TokenTiming] = []
-        for timing in tokenTimings {
+        let indexed = tokenTimings.enumerated().map { (index: $0.offset, timing: $0.element) }
+        var groups: [[(index: Int, timing: TokenTiming)]] = []
+        var current: [(index: Int, timing: TokenTiming)] = []
+        for entry in indexed {
             // TDT often times a sentence's closing mark after a pause; it still closes that sentence.
-            if !current.isEmpty, punctuation(timing) == .closing {
-                current.append(timing)
+            if !current.isEmpty, punctuation(entry.timing) == .closing {
+                current.append(entry)
                 continue
             }
-            if let last = current.last,
+            if let last = current.last?.timing,
                 punctuation(last) != .opening,
-                let first = current.first,
-                timing.startTime - last.endTime > pauseSplitSeconds
-                    || timing.endTime - first.startTime > maxSegmentSeconds
+                let first = current.first?.timing,
+                entry.timing.startTime - last.endTime > pauseSplitSeconds
+                    || entry.timing.endTime - first.startTime > maxSegmentSeconds
                     || endsSentence(last) {
                 groups.append(current)
                 current = []
             }
-            current.append(timing)
+            current.append(entry)
         }
         if !current.isEmpty { groups.append(current) }
 
         return groups.compactMap { group in
-            let text = joinedText(of: group)
+            let timings = group.map(\.timing)
+            let text = joinedText(of: timings)
             // Marks are not speech, so they do not stretch the row's span.
-            guard let first = group.first(where: { punctuation($0) == nil }),
-                  let last = group.last(where: { punctuation($0) == nil })
+            guard let first = timings.first(where: { punctuation($0) == nil }),
+                  let last = timings.last(where: { punctuation($0) == nil })
             else { return nil }
             let meanConfidence =
-                group.map { Double($0.confidence) }.reduce(0, +) / Double(group.count)
+                timings.map { Double($0.confidence) }.reduce(0, +) / Double(timings.count)
+            let words = timedWords(
+                from: group,
+                interpolatedTokenIndices: interpolatedTokenIndices)
             return TranscriptSegment(
                 meetingID: meetingID,
                 channel: channel,
@@ -155,8 +162,134 @@ enum ParakeetSegmentMapper {
                 startTime: first.startTime,
                 endTime: max(first.startTime, last.endTime),
                 confidence: meanConfidence,
-                isFinal: true
+                isFinal: true,
+                words: words.isEmpty ? nil : words
             )
+        }
+    }
+
+    static func timedWords(
+        from timings: [TokenTiming],
+        interpolatedTokenIndices: Set<Int> = []
+    ) -> [TimedWord] {
+        timedWords(
+            from: timings.enumerated().map { (index: $0.offset, timing: $0.element) },
+            interpolatedTokenIndices: interpolatedTokenIndices)
+    }
+
+    private struct PendingOpening {
+        var text: String
+        var hasLeadingSpace: Bool
+        var isInterpolated: Bool
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
+    private static func timedWords(
+        from group: [(index: Int, timing: TokenTiming)],
+        interpolatedTokenIndices: Set<Int>
+    ) -> [TimedWord] {
+        var words: [TimedWord] = []
+        var pendingOpening: PendingOpening?
+        var pendingSpace = false
+
+        for entry in group {
+            let raw = entry.timing.token
+            let hasBoundary = raw.hasPrefix("▁") || raw.first?.isWhitespace == true
+            let endsWithBoundary = raw.hasSuffix("▁") || raw.last?.isWhitespace == true
+            let piece = raw.replacingOccurrences(of: "▁", with: " ")
+                .split(whereSeparator: \.isWhitespace)
+                .joined(separator: " ")
+            guard !piece.isEmpty else {
+                if hasBoundary || endsWithBoundary { pendingSpace = true }
+                continue
+            }
+
+            let startsWord = hasBoundary || pendingSpace
+            let isInterpolated = interpolatedTokenIndices.contains(entry.index)
+            pendingSpace = endsWithBoundary
+
+            switch punctuation(entry.timing) {
+            case .opening:
+                if var opening = pendingOpening {
+                    opening.text += (startsWord ? " " : "") + piece
+                    opening.isInterpolated = opening.isInterpolated || isInterpolated
+                    pendingOpening = opening
+                } else {
+                    pendingOpening = PendingOpening(
+                        text: piece,
+                        hasLeadingSpace: startsWord,
+                        isInterpolated: isInterpolated)
+                }
+            case .closing:
+                if let last = words.popLast() {
+                    words.append(TimedWord(
+                        text: last.text + (startsWord ? " " : "") + piece,
+                        startTime: last.startTime,
+                        endTime: last.endTime,
+                        hasLeadingSpace: last.hasLeadingSpace,
+                        isInterpolated: last.isInterpolated || isInterpolated))
+                } else if var opening = pendingOpening {
+                    opening.text += (startsWord ? " " : "") + piece
+                    opening.isInterpolated = opening.isInterpolated || isInterpolated
+                    pendingOpening = opening
+                } else {
+                    pendingOpening = PendingOpening(
+                        text: piece,
+                        hasLeadingSpace: startsWord,
+                        isInterpolated: isInterpolated)
+                }
+            case nil:
+                let start = entry.timing.startTime
+                let end = max(start, entry.timing.endTime)
+                if let opening = pendingOpening {
+                    words.append(TimedWord(
+                        text: opening.text + (startsWord ? " " : "") + piece,
+                        startTime: start,
+                        endTime: end,
+                        hasLeadingSpace: opening.hasLeadingSpace,
+                        isInterpolated: opening.isInterpolated || isInterpolated))
+                    pendingOpening = nil
+                } else if startsWord || words.isEmpty || isHanOrKana(piece) {
+                    words.append(TimedWord(
+                        text: piece,
+                        startTime: start,
+                        endTime: end,
+                        hasLeadingSpace: startsWord,
+                        isInterpolated: isInterpolated))
+                } else if let last = words.popLast() {
+                    words.append(TimedWord(
+                        text: last.text + piece,
+                        startTime: last.startTime,
+                        endTime: max(last.endTime, end),
+                        hasLeadingSpace: last.hasLeadingSpace,
+                        isInterpolated: last.isInterpolated || isInterpolated))
+                }
+            }
+        }
+
+        if let trailing = pendingOpening, let last = words.popLast() {
+            words.append(TimedWord(
+                text: last.text + (trailing.hasLeadingSpace ? " " : "") + trailing.text,
+                startTime: last.startTime,
+                endTime: last.endTime,
+                hasLeadingSpace: last.hasLeadingSpace,
+                isInterpolated: last.isInterpolated || trailing.isInterpolated))
+        }
+        return words
+    }
+
+    /// Matches FluidAudio's unspaced script set (`ja` / `zh` — Han, Hiragana,
+    /// Katakana). Korean Hangul uses spaces and is intentionally excluded.
+    private static func isHanOrKana(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x3040...0x309F, 0x30A0...0x30FF, 0x31F0...0x31FF, 0xFF65...0xFF9F,
+                 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF,
+                 0x20000...0x2EBEF, 0x30000...0x323AF:
+                true
+            default:
+                false
+            }
         }
     }
 
