@@ -62,6 +62,11 @@ extension MeetingStore {
                 activeJobs == 0
             else { throw StorageError.audioTrimUnavailable(meetingID) }
             let timestamp = Date()
+            // Word timings of cut or clipped rows no longer describe kept speech.
+            try db.execute(
+                sql: "DELETE FROM segmentWords WHERE segmentID IN (SELECT id FROM segment "
+                    + "WHERE meetingID = ? AND deletedAt IS NULL AND (startTime >= ? OR endTime > ?))",
+                arguments: [key, cutoff, cutoff])
             try db.execute(
                 sql: "UPDATE segment SET deletedAt = ?, updatedAt = ? "
                     + "WHERE meetingID = ? AND deletedAt IS NULL AND startTime >= ?",

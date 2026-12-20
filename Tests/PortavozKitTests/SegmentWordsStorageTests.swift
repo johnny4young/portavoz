@@ -327,6 +327,33 @@ final class SegmentWordsStorageTests: XCTestCase {
         XCTAssertEqual(stats.totalBytes, 1_500 * (21 + 12 * 11))
     }
 
+    func testTrimAndTombstonedDirectSaveLeaveNoWordsForCutOrRetiredSpeech() async throws {
+        let store = try MeetingStore.inMemory()
+        let start = Date(timeIntervalSince1970: 1_000)
+        let meeting = Meeting(
+            title: "Trim", startedAt: start, endedAt: start.addingTimeInterval(900),
+            audioDirectory: "Audio/trim", transcriptRevision: 2)
+        try await store.save(meeting)
+        func timed(_ start: TimeInterval, _ end: TimeInterval) -> TranscriptSegment {
+            makeWordTimedSegment(
+                meetingID: meeting.id, startTime: start, endTime: end,
+                words: [TimedWord(text: "hi", startTime: start + 1, endTime: end - 1)])
+        }
+        let kept = timed(0, 300)
+        let crossing = timed(380, 400)
+        let later = timed(500, 520)
+        try await store.save([kept, crossing, later])
+
+        try await store.trimMeetingTail(meetingID: meeting.id, expectedTranscriptRevision: 2, cutoff: 390)
+        // Re-saving a tombstoned row with words must not store them again.
+        try await store.save([later])
+
+        let storedIDs = try await store.database.read { db in
+            try String.fetchAll(db, sql: "SELECT segmentID FROM segmentWords")
+        }
+        XCTAssertEqual(storedIDs, [kept.id.uuidString])
+    }
+
     func testPurgeCascadesSegmentWordsAndDetailNeverHydratesWords() async throws {
         let store = try MeetingStore.inMemory()
         let meeting = Meeting(title: "Channels & Purge", startedAt: Date())
