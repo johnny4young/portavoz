@@ -251,7 +251,8 @@ extension AppServices {
             capabilities: AppPostCaptureProcessingCapabilities(services: self),
             translation: TranscriptTranslationWorker(store: store, translator: meetingTranslator),
             naming: postCaptureSpeakerNaming,
-            onSummaryFailure: Self.logSummaryFailure)
+            onSummaryFailure: Self.logSummaryFailure,
+            diagnostics: AppTranscriptProcessingDiagnostics())
     }
 
     /// Disposable launches never reach Apple's translator.

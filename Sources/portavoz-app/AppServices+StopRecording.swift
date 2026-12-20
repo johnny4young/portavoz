@@ -12,7 +12,8 @@ extension AppServices {
             audioFiles: AppRecordingAudioFiles(root: Self.audioRoot),
             store: store,
             lifecycle: AppStopRecordingLifecycle(services: self),
-            telemetry: workloadTelemetry)
+            telemetry: workloadTelemetry,
+            diagnostics: AppTranscriptProcessingDiagnostics())
     }
 }
 

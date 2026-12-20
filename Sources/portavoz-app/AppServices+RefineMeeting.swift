@@ -23,7 +23,8 @@ extension AppServices {
             store: store,
             reader: store,
             companion: AppRefineMeetingCompanion(services: self),
-            naming: postCaptureSpeakerNaming)
+            naming: postCaptureSpeakerNaming,
+            diagnostics: AppTranscriptProcessingDiagnostics())
     }
 }
 

@@ -481,7 +481,15 @@ Hardened against 3 REAL WhisperKit failures (all reproduced and verified, Jul 20
    discarding real-timed words deeper inside digital silence); segments without
    `words` or with interpolated timings fall back to proportional allocation
    (`NLTokenizer(unit: .word)` with grapheme fallback for unspaced scripts such
-   as Japanese/Chinese). Diarization `SpeakerTurn` splitting continues to
+   as Japanese/Chinese). `TranscriptDiscontinuitySplitter.splitWithMetrics`
+   exposes content-free `hadDiscontinuities`, exact real-timed
+   `droppedWordCount`, and `droppedSegmentCount` counts: `RefineMeeting`
+   records `droppedGapWords` and `droppedGapSegments` in
+   `GenerationRun.metricsJSON` whenever a processed channel had discontinuities
+   (omitting both keys when clean), and `StopRecording`, `ProcessPostCaptureJobs`,
+   and `RefineMeeting` report counts through the content-free
+   `TranscriptProcessingDiagnostics` port (inert by default; backed by
+   `os.Logger` in the app). Diarization `SpeakerTurn` splitting continues to
    subtract every recorded `.system` gap. On the live lane, `BoundedLiveAudioFeeds` sizes `.system` to
    `1_024` packets (~10.9 s at 512-frame IOProc callbacks) and `.microphone` to
    `128` packets (~10.9 s at 4096-frame callbacks), inspects `yield` `.dropped`

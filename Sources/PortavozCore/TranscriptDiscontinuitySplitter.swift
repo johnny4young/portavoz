@@ -5,6 +5,37 @@ import NaturalLanguage
 /// transcript segment from stretching across recorded capture-discontinuity
 /// silence intervals of at least `CaptureDiscontinuity.significantGapSeconds`.
 public enum TranscriptDiscontinuitySplitter {
+    /// Content-free outcome of splitting a transcript batch across capture gaps.
+    public struct SplitResult: Sendable {
+        public let segments: [TranscriptSegment]
+        /// True when the capture report had at least one discontinuity on the
+        /// scoped `channel` (or any evaluated segment's channel), or on any
+        /// channel when `channel` is `nil`.
+        public let hadDiscontinuities: Bool
+        /// Exact count of real-timed words dropped inside significant capture gaps.
+        public let droppedWordCount: Int
+        /// Input segments that produced zero surviving output segments.
+        public let droppedSegmentCount: Int
+
+        public init(
+            segments: [TranscriptSegment],
+            hadDiscontinuities: Bool,
+            droppedWordCount: Int,
+            droppedSegmentCount: Int
+        ) {
+            self.segments = segments
+            self.hadDiscontinuities = hadDiscontinuities
+            self.droppedWordCount = droppedWordCount
+            self.droppedSegmentCount = droppedSegmentCount
+        }
+    }
+
+    private struct SegmentSplit {
+        let segments: [TranscriptSegment]
+        let droppedWordCount: Int
+        let droppedSegmentCount: Int
+    }
+
     private static let epsilon: TimeInterval = 1e-4
     private static let durationRoundingTolerance: TimeInterval = 1e-9
 
@@ -13,7 +44,22 @@ public enum TranscriptDiscontinuitySplitter {
         captureReport: CaptureReport?,
         preservedIDs: Set<UUID> = []
     ) -> [TranscriptSegment] {
-        guard let captureReport else { return segments }
+        splitWithMetrics(segments, captureReport: captureReport, preservedIDs: preservedIDs).segments
+    }
+
+    public static func splitWithMetrics(
+        _ segments: [TranscriptSegment],
+        captureReport: CaptureReport?,
+        channel: AudioChannel? = nil,
+        preservedIDs: Set<UUID> = []
+    ) -> SplitResult {
+        guard let captureReport else {
+            return SplitResult(
+                segments: segments,
+                hadDiscontinuities: false,
+                droppedWordCount: 0,
+                droppedSegmentCount: 0)
+        }
         var gapsByChannel: [AudioChannel: [Range<TimeInterval>]] = [:]
         for channelReport in captureReport.channels {
             let merged = merged(captureReport.discontinuityIntervals(for: channelReport.channel))
@@ -21,10 +67,26 @@ public enum TranscriptDiscontinuitySplitter {
                 gapsByChannel[channelReport.channel] = merged
             }
         }
-        guard !gapsByChannel.isEmpty else { return segments }
+        guard !gapsByChannel.isEmpty else {
+            return SplitResult(
+                segments: segments,
+                hadDiscontinuities: false,
+                droppedWordCount: 0,
+                droppedSegmentCount: 0)
+        }
+
+        let hadDiscontinuities: Bool
+        if let channel {
+            hadDiscontinuities = gapsByChannel[channel] != nil
+                || segments.contains { gapsByChannel[$0.channel] != nil }
+        } else {
+            hadDiscontinuities = true
+        }
 
         var output: [TranscriptSegment] = []
         output.reserveCapacity(segments.count)
+        var droppedWords = 0
+        var droppedSegments = 0
         for segment in segments {
             // Preserve live segments cited by Companion evidence intact so
             // provenance lookups never break or observe zero-width spans.
@@ -36,9 +98,16 @@ public enum TranscriptDiscontinuitySplitter {
                 output.append(segment)
                 continue
             }
-            output.append(contentsOf: split(segment, subtracting: gaps))
+            let result = splitSegment(segment, subtracting: gaps)
+            output.append(contentsOf: result.segments)
+            droppedWords += result.droppedWordCount
+            droppedSegments += result.droppedSegmentCount
         }
-        return output
+        return SplitResult(
+            segments: output,
+            hadDiscontinuities: hadDiscontinuities,
+            droppedWordCount: droppedWords,
+            droppedSegmentCount: droppedSegments)
     }
 
     /// Subtracts merged discontinuity intervals from `range`, returning only
@@ -64,19 +133,24 @@ public enum TranscriptDiscontinuitySplitter {
         }
     }
 
-    private static func split(
+    private static func splitSegment(
         _ segment: TranscriptSegment,
         subtracting gaps: [Range<TimeInterval>]
-    ) -> [TranscriptSegment] {
+    ) -> SegmentSplit {
         guard segment.endTime > segment.startTime else {
             let insideGap = gaps.contains {
                 segment.startTime >= $0.lowerBound + epsilon && segment.startTime <= $0.upperBound - epsilon
             }
-            return insideGap ? [] : [segment]
+            if insideGap {
+                let realWordCount = eligibleTimedWords(for: segment)?.count ?? 0
+                return SegmentSplit(segments: [], droppedWordCount: realWordCount, droppedSegmentCount: 1)
+            }
+            return SegmentSplit(segments: [segment], droppedWordCount: 0, droppedSegmentCount: 0)
         }
 
         guard let trimmedRange = trimEdges(of: segment.startTime..<segment.endTime, gaps: gaps) else {
-            return []
+            let realWordCount = eligibleTimedWords(for: segment)?.count ?? 0
+            return SegmentSplit(segments: [], droppedWordCount: realWordCount, droppedSegmentCount: 1)
         }
 
         let interiorGaps = gaps.filter { gap in
@@ -89,36 +163,42 @@ public enum TranscriptDiscontinuitySplitter {
         if interiorGaps.isEmpty {
             if abs(trimmedRange.lowerBound - segment.startTime) <= epsilon,
                abs(trimmedRange.upperBound - segment.endTime) <= epsilon {
-                return [segment]
+                return SegmentSplit(segments: [segment], droppedWordCount: 0, droppedSegmentCount: 0)
             }
             if let timedWords = eligibleTimedWords(for: segment) {
                 return distributeByWordTimings(segment, words: timedWords, across: [trimmedRange])
             }
-            return [
-                TranscriptSegment(
-                    id: segment.id,
-                    meetingID: segment.meetingID,
-                    speakerID: segment.speakerID,
-                    channel: segment.channel,
-                    text: segment.text,
-                    rawText: segment.rawText,
-                    language: segment.language,
-                    startTime: trimmedRange.lowerBound,
-                    endTime: trimmedRange.upperBound,
-                    confidence: segment.confidence,
-                    isFinal: segment.isFinal,
-                    liveUpdateMode: segment.liveUpdateMode,
-                    words: nil)
-            ]
+            let trimmed = TranscriptSegment(
+                id: segment.id,
+                meetingID: segment.meetingID,
+                speakerID: segment.speakerID,
+                channel: segment.channel,
+                text: segment.text,
+                rawText: segment.rawText,
+                language: segment.language,
+                startTime: trimmedRange.lowerBound,
+                endTime: trimmedRange.upperBound,
+                confidence: segment.confidence,
+                isFinal: segment.isFinal,
+                liveUpdateMode: segment.liveUpdateMode,
+                words: nil)
+            return SegmentSplit(segments: [trimmed], droppedWordCount: 0, droppedSegmentCount: 0)
         }
 
         let surviving = subtract(range: trimmedRange, gaps: interiorGaps)
-        guard !surviving.isEmpty else { return [] }
+        guard !surviving.isEmpty else {
+            let realWordCount = eligibleTimedWords(for: segment)?.count ?? 0
+            return SegmentSplit(segments: [], droppedWordCount: realWordCount, droppedSegmentCount: 1)
+        }
 
         if let timedWords = eligibleTimedWords(for: segment) {
             return distributeByWordTimings(segment, words: timedWords, across: surviving)
         }
-        return distributeProportionally(segment, across: surviving)
+        let pieces = distributeProportionally(segment, across: surviving)
+        return SegmentSplit(
+            segments: pieces,
+            droppedWordCount: 0,
+            droppedSegmentCount: pieces.isEmpty ? 1 : 0)
     }
 
     private static func trimEdges(
@@ -159,11 +239,15 @@ public enum TranscriptDiscontinuitySplitter {
         _ segment: TranscriptSegment,
         words: [TimedWord],
         across spans: [Range<TimeInterval>]
-    ) -> [TranscriptSegment] {
+    ) -> SegmentSplit {
         let assignments = TimedWordIntervalAlignment.assign(words, to: spans)
         var buckets = Array(repeating: [TimedWord](), count: spans.count)
+        var droppedWords = 0
         for (word, assignment) in zip(words, assignments) {
-            guard let index = assignment else { continue }
+            guard let index = assignment else {
+                droppedWords += 1
+                continue
+            }
             buckets[index].append(word)
         }
 
@@ -190,7 +274,10 @@ public enum TranscriptDiscontinuitySplitter {
                 liveUpdateMode: segment.liveUpdateMode,
                 words: bucket))
         }
-        return pieces
+        return SegmentSplit(
+            segments: pieces,
+            droppedWordCount: droppedWords,
+            droppedSegmentCount: pieces.isEmpty ? 1 : 0)
     }
 
     private static func clampedPieceRange(
@@ -211,7 +298,9 @@ public enum TranscriptDiscontinuitySplitter {
         }
         return max(span.lowerBound, span.upperBound - desiredWidth)..<span.upperBound
     }
+}
 
+extension TranscriptDiscontinuitySplitter {
     private static func distributeProportionally(
         _ segment: TranscriptSegment,
         across spans: [Range<TimeInterval>]

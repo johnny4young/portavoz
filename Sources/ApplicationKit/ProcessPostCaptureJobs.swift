@@ -22,6 +22,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
     let heartbeatInterval: Duration
     let now: @Sendable () -> Date
     let onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
+    let diagnostics: any TranscriptProcessingDiagnostics
 
     public init(
         store: any PostCaptureProcessingStore,
@@ -33,7 +34,8 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         leaseDuration: TimeInterval = 120,
         heartbeatInterval: Duration = .seconds(30),
         now: @escaping @Sendable () -> Date = { Date() },
-        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
+        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil,
+        diagnostics: any TranscriptProcessingDiagnostics = InertTranscriptProcessingDiagnostics()
     ) {
         self.store = store
         self.audio = audio
@@ -45,6 +47,7 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         self.heartbeatInterval = heartbeatInterval
         self.now = now
         self.onSummaryFailure = onSummaryFailure
+        self.diagnostics = diagnostics
     }
 
     /// Composition roots may implement the three narrow ports with one
@@ -57,7 +60,8 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
         leaseDuration: TimeInterval = 120,
         heartbeatInterval: Duration = .seconds(30),
         now: @escaping @Sendable () -> Date = { Date() },
-        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil
+        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil,
+        diagnostics: any TranscriptProcessingDiagnostics = InertTranscriptProcessingDiagnostics()
     ) where Capabilities: PostCaptureAudioProcessing,
         Capabilities: PostCaptureSummaryConfiguration,
         Capabilities: PostCaptureCompletionActions {
@@ -71,7 +75,8 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
             leaseDuration: leaseDuration,
             heartbeatInterval: heartbeatInterval,
             now: now,
-            onSummaryFailure: onSummaryFailure)
+            onSummaryFailure: onSummaryFailure,
+            diagnostics: diagnostics)
     }
 
     public func execute(
@@ -315,14 +320,21 @@ private extension ProcessPostCaptureJobs {
         let hints = TranscriptionHints(meetingID: meetingID)
         var systemSegments: [TranscriptSegment] = []
         if let system = current[.system], Self.isTranscribable(system) {
-            let splitSystem = TranscriptDiscontinuitySplitter.split(
+            let splitSystem = TranscriptDiscontinuitySplitter.splitWithMetrics(
                 TranscriptContentPolicy.retainLexicalSegments(
                     try await audio.transcribePostCaptureAudio(
                         system,
                         channel: .system,
                         hints: hints).segments),
-                captureReport: captureReport)
-            systemSegments = await audio.normalizePostCaptureSegments(splitSystem)
+                captureReport: captureReport,
+                channel: .system)
+            diagnostics.recordDiscontinuitySplit(
+                workflow: .postCapture,
+                channel: .system,
+                hadDiscontinuities: splitSystem.hadDiscontinuities,
+                droppedWordCount: splitSystem.droppedWordCount,
+                droppedSegmentCount: splitSystem.droppedSegmentCount)
+            systemSegments = await audio.normalizePostCaptureSegments(splitSystem.segments)
         }
 
         var microphoneSegments: [TranscriptSegment] = []
@@ -331,14 +343,21 @@ private extension ProcessPostCaptureJobs {
                 microphone,
                 channel: .microphone,
                 hints: hints).segments
-            let splitMic = TranscriptDiscontinuitySplitter.split(
+            let splitMic = TranscriptDiscontinuitySplitter.splitWithMetrics(
                 raw.filter {
                     !TranscriptNoiseFilter.isLikelyNoise(
                         text: $0.text,
                         confidence: $0.confidence)
                 },
-                captureReport: captureReport)
-            let voiced = await audio.normalizePostCaptureSegments(splitMic)
+                captureReport: captureReport,
+                channel: .microphone)
+            diagnostics.recordDiscontinuitySplit(
+                workflow: .postCapture,
+                channel: .microphone,
+                hadDiscontinuities: splitMic.hadDiscontinuities,
+                droppedWordCount: splitMic.droppedWordCount,
+                droppedSegmentCount: splitMic.droppedSegmentCount)
+            let voiced = await audio.normalizePostCaptureSegments(splitMic.segments)
             var profile: MicrophoneEchoProfile?
             if let system = current[.system], Self.isTranscribable(system) {
                 profile = await audio.postCaptureMicrophoneEchoProfile(

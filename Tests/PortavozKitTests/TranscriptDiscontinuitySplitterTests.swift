@@ -648,6 +648,223 @@ final class TranscriptDiscontinuitySplitterTests: XCTestCase {
             TranscriptDiscontinuitySplitter.significantGaps(in: [1..<1.3, 1.3..<1.6]),
             [1..<1.6])
     }
+
+    func testSplitWithMetricsCountsDroppedRealWordsSegmentsPreservedIDsAndLateralEdgeBehavior() throws {
+        // Wide 5 s gap at [2.0..7.0).
+        let report = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 96_000, frameCount: 240_000, reason: .recovery)
+        ])
+
+        // 1) Deep word inside gap is counted as 1 dropped word, 0 dropped segments.
+        let deepWords = [
+            TimedWord(text: "before", startTime: 0.5, endTime: 1.8),
+            TimedWord(text: "ghost", startTime: 4.0, endTime: 4.5),
+            TimedWord(text: "after", startTime: 7.2, endTime: 7.8)
+        ]
+        let partialSeg = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: TimedWord.joinedText(deepWords),
+            startTime: 0.5, endTime: 7.8, isFinal: true, words: deepWords)
+        let partial = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            [partialSeg], captureReport: report, channel: .system)
+        XCTAssertTrue(partial.hadDiscontinuities)
+        XCTAssertEqual(partial.segments.map(\.text), ["before", "after"])
+        XCTAssertEqual(partial.droppedWordCount, 1)
+        XCTAssertEqual(partial.droppedSegmentCount, 0)
+
+        // 2) Segment spanning the gap whose real words all sit > 0.25 s inside silence -> drops whole segment.
+        let allGhostWords = [
+            TimedWord(text: "phantom", startTime: 3.5, endTime: 4.0),
+            TimedWord(text: "noise", startTime: 4.2, endTime: 4.8)
+        ]
+        let allGhostSeg = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: TimedWord.joinedText(allGhostWords),
+            startTime: 1.5, endTime: 7.5, isFinal: true, words: allGhostWords)
+        let allGhost = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            [allGhostSeg], captureReport: report, channel: .system)
+        XCTAssertTrue(allGhost.segments.isEmpty)
+        XCTAssertEqual(allGhost.droppedWordCount, 2)
+        XCTAssertEqual(allGhost.droppedSegmentCount, 1)
+
+        // 3) Unaligned segment wholly inside gap (trimEdges == nil) counts 1 dropped segment, 0 estimated words.
+        let unalignedInside = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "wholly inside silence",
+            startTime: 3.0, endTime: 5.0, isFinal: true)
+        let unalignedResult = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            [unalignedInside], captureReport: report, channel: .system)
+        XCTAssertTrue(unalignedResult.segments.isEmpty)
+        XCTAssertEqual(unalignedResult.droppedWordCount, 0)
+        XCTAssertEqual(unalignedResult.droppedSegmentCount, 1)
+
+        // 4) Zero-duration segment inside gap: real-timed counts words, unaligned counts 0 words, both count 1 segment.
+        let pointTimed = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "blip",
+            startTime: 4.0, endTime: 4.0, isFinal: true,
+            words: [TimedWord(text: "blip", startTime: 4.0, endTime: 4.0)])
+        let pointResult = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            [pointTimed], captureReport: report, channel: .system)
+        XCTAssertTrue(pointResult.segments.isEmpty)
+        XCTAssertEqual(pointResult.droppedWordCount, 1)
+        XCTAssertEqual(pointResult.droppedSegmentCount, 1)
+
+        // 5) Preserved Companion ID is never trimmed or counted.
+        let preserved = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            [allGhostSeg], captureReport: report, channel: .system, preservedIDs: [allGhostSeg.id])
+        XCTAssertEqual(preserved.segments.count, 1)
+        XCTAssertEqual(preserved.droppedWordCount, 0)
+        XCTAssertEqual(preserved.droppedSegmentCount, 0)
+
+        // 6) Lateral finding documented in GAPS.md: a short segment wholly inside a gap yet
+        // <= 0.25 s from its edge is removed by trimEdges == nil and counted explicitly.
+        let edgeWord = [TimedWord(text: "near", startTime: 2.05, endTime: 2.15)]
+        let shortNearEdge = TranscriptSegment(
+            meetingID: MeetingID(), channel: .system, text: "near",
+            startTime: 2.05, endTime: 2.15, isFinal: true, words: edgeWord)
+        let lateral = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            [shortNearEdge], captureReport: report, channel: .system)
+        XCTAssertTrue(lateral.segments.isEmpty)
+        XCTAssertEqual(lateral.droppedWordCount, 1)
+        XCTAssertEqual(lateral.droppedSegmentCount, 1)
+
+        // 7) Channel-exact hadDiscontinuities: microphone has no discontinuities even when system does,
+        // while channel == nil (whole-capture StopRecording) or mixed-channel batches reflect any active gap.
+        let micEmpty = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            [], captureReport: report, channel: .microphone)
+        XCTAssertFalse(micEmpty.hadDiscontinuities)
+
+        let micOnlyCaption = TranscriptSegment(
+            meetingID: MeetingID(), channel: .microphone, text: "mic stays clear",
+            startTime: 0.5, endTime: 1.5, isFinal: true)
+        let wholeCapture = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            [micOnlyCaption], captureReport: report, channel: nil)
+        XCTAssertTrue(wholeCapture.hadDiscontinuities)
+        XCTAssertEqual(wholeCapture.droppedWordCount, 0)
+
+        let mixedChannelBatch = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            [allGhostSeg], captureReport: report, channel: .microphone)
+        XCTAssertTrue(mixedChannelBatch.hadDiscontinuities)
+        XCTAssertEqual(mixedChannelBatch.droppedWordCount, 2)
+        XCTAssertEqual(mixedChannelBatch.droppedSegmentCount, 1)
+    }
+
+    func testRefineMeetingRecordsDiscontinuityMetricsInGenerationRunAndDiagnosticsPort() async throws {
+        let meetingID = MeetingID()
+        let startedAt = Date(timeIntervalSince1970: 1_783_695_600)
+        let audioFiles = StaticRefineAudioFiles(audio: RefineMeetingAudio(
+            system: RefineMeetingAudioChannel(
+                fileURL: URL(fileURLWithPath: "/tmp/system.caf"),
+                isSilent: false,
+                contentFingerprint: String(repeating: "c", count: 64)),
+            microphone: nil))
+
+        func runRefine(
+            report: CaptureReport?,
+            segments: [TranscriptSegment]
+        ) async throws -> (RefineDraft, [RecordedSplitDiagnostic]) {
+            let meeting = Meeting(
+                id: meetingID, title: "Metrics test", startedAt: startedAt,
+                endedAt: startedAt.addingTimeInterval(20), audioDirectory: "Audio/test",
+                lifecycleState: .ready, captureReport: report)
+            let recorder = RecordingTranscriptDiagnostics()
+            let processor = DiscontinuityCapturingRefineProcessor(systemSegments: segments, turns: [])
+            let draft = try await RefineMeeting(
+                audioFiles: audioFiles,
+                preferences: StaticRefinePreferences(),
+                processor: processor,
+                store: NoOpRefineStore(),
+                diagnostics: recorder,
+                now: { startedAt.addingTimeInterval(30) }
+            ).execute(RefineMeetingRequest(
+                detail: MeetingDetail(meeting: meeting, speakers: [], segments: [], summaries: []),
+                progress: { _ in }))
+            return (draft, recorder.events())
+        }
+
+        // Case A: no discontinuities -> keys omitted from metricsJSON.
+        let cleanSeg = TranscriptSegment(
+            meetingID: meetingID, channel: .system, text: "Hello world",
+            language: "en", startTime: 0.0, endTime: 1.5, isFinal: true)
+        let (cleanDraft, cleanEvents) = try await runRefine(report: nil, segments: [cleanSeg])
+        let cleanJSON = try XCTUnwrap(cleanDraft.generationRun?.metricsJSON)
+        XCTAssertFalse(cleanJSON.contains("droppedGapWords"))
+        XCTAssertFalse(cleanJSON.contains("droppedGapSegments"))
+        XCTAssertEqual(cleanEvents.count, 1)
+        XCTAssertFalse(cleanEvents[0].hadDiscontinuities)
+
+        // Case B: discontinuity present with 0 dropped words/segments -> keys emitted as 0 (distinguishes M5).
+        let report = try makeReport(systemDiscontinuities: [
+            CaptureDiscontinuity(startFrame: 96_000, frameCount: 240_000, reason: .recovery) // [2..7)
+        ])
+        let safeWords = [
+            TimedWord(text: "before", startTime: 0.5, endTime: 1.5),
+            TimedWord(text: "after", startTime: 7.5, endTime: 8.5)
+        ]
+        let safeSeg = TranscriptSegment(
+            meetingID: meetingID, channel: .system, text: TimedWord.joinedText(safeWords),
+            language: "en", startTime: 0.5, endTime: 8.5, isFinal: true, words: safeWords)
+        let (zeroDropDraft, zeroDropEvents) = try await runRefine(report: report, segments: [safeSeg])
+        let zeroDropJSON = try XCTUnwrap(zeroDropDraft.generationRun?.metricsJSON)
+        XCTAssertTrue(zeroDropJSON.contains("\"droppedGapSegments\":0"))
+        XCTAssertTrue(zeroDropJSON.contains("\"droppedGapWords\":0"))
+        XCTAssertEqual(zeroDropEvents.first?.hadDiscontinuities, true)
+        XCTAssertEqual(zeroDropEvents.first?.droppedWordCount, 0)
+
+        // Case C: discontinuity drops 1 deep word and 1 whole segment -> exact counts recorded, zero text leaked.
+        let mixedWords = [
+            TimedWord(text: "before", startTime: 0.5, endTime: 1.5),
+            TimedWord(text: "hallucinated", startTime: 4.0, endTime: 4.5),
+            TimedWord(text: "after", startTime: 7.5, endTime: 8.5)
+        ]
+        let mixedSeg = TranscriptSegment(
+            meetingID: meetingID, channel: .system, text: TimedWord.joinedText(mixedWords),
+            language: "en", startTime: 0.5, endTime: 8.5, isFinal: true, words: mixedWords)
+        let swallowedSeg = TranscriptSegment(
+            meetingID: meetingID, channel: .system, text: "secret-swallowed",
+            language: "en", startTime: 3.0, endTime: 5.0, isFinal: true,
+            words: [TimedWord(text: "secret-swallowed", startTime: 3.5, endTime: 4.5)])
+        let (dropDraft, dropEvents) = try await runRefine(
+            report: report, segments: [mixedSeg, swallowedSeg])
+        let dropJSON = try XCTUnwrap(dropDraft.generationRun?.metricsJSON)
+        XCTAssertTrue(dropJSON.contains("\"droppedGapSegments\":1"))
+        XCTAssertTrue(dropJSON.contains("\"droppedGapWords\":2"))
+        XCTAssertFalse(dropJSON.contains("hallucinated"))
+        XCTAssertFalse(dropJSON.contains("secret-swallowed"))
+        XCTAssertEqual(dropEvents.first?.droppedWordCount, 2)
+        XCTAssertEqual(dropEvents.first?.droppedSegmentCount, 1)
+    }
+}
+
+private struct RecordedSplitDiagnostic: Equatable, Sendable {
+    let workflow: TranscriptProcessingWorkflow
+    let channel: AudioChannel?
+    let hadDiscontinuities: Bool
+    let droppedWordCount: Int
+    let droppedSegmentCount: Int
+}
+
+private final class RecordingTranscriptDiagnostics: TranscriptProcessingDiagnostics, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [RecordedSplitDiagnostic] = []
+
+    func recordDiscontinuitySplit(
+        workflow: TranscriptProcessingWorkflow,
+        channel: AudioChannel?,
+        hadDiscontinuities: Bool,
+        droppedWordCount: Int,
+        droppedSegmentCount: Int
+    ) {
+        lock.withLock {
+            recorded.append(RecordedSplitDiagnostic(
+                workflow: workflow,
+                channel: channel,
+                hadDiscontinuities: hadDiscontinuities,
+                droppedWordCount: droppedWordCount,
+                droppedSegmentCount: droppedSegmentCount))
+        }
+    }
+
+    func events() -> [RecordedSplitDiagnostic] {
+        lock.withLock { recorded }
+    }
 }
 
 private actor DiscontinuityCapturingRefineProcessor: RefineMeetingProcessor {

@@ -184,6 +184,7 @@ public struct RefineMeeting: ApplicationUseCase {
     private let preferences: any RefineMeetingPreferences
     private let processor: any RefineMeetingProcessor
     private let store: any RefineMeetingStore
+    private let diagnostics: any TranscriptProcessingDiagnostics
     private let makeGenerationRunID: @Sendable () -> GenerationRunID
     private let now: @Sendable () -> Date
 
@@ -192,6 +193,7 @@ public struct RefineMeeting: ApplicationUseCase {
         preferences: any RefineMeetingPreferences,
         processor: any RefineMeetingProcessor,
         store: any RefineMeetingStore,
+        diagnostics: any TranscriptProcessingDiagnostics = InertTranscriptProcessingDiagnostics(),
         makeGenerationRunID: @escaping @Sendable () -> GenerationRunID = {
             GenerationRunID()
         },
@@ -201,6 +203,7 @@ public struct RefineMeeting: ApplicationUseCase {
         self.preferences = preferences
         self.processor = processor
         self.store = store
+        self.diagnostics = diagnostics
         self.makeGenerationRunID = makeGenerationRunID
         self.now = now
     }
@@ -251,7 +254,7 @@ public struct RefineMeeting: ApplicationUseCase {
             audio: audio,
             hints: hints)
         do {
-            let (segments, speechEvidence) = try await transcribe(
+            let transcribed = try await transcribe(
                 audio: audio,
                 hints: hints,
                 captureReport: detail.meeting.captureReport,
@@ -260,13 +263,14 @@ public struct RefineMeeting: ApplicationUseCase {
                 try await speakerTurns(audio: audio, progress: request.progress),
                 captureReport: detail.meeting.captureReport)
             let attribution = SpeakerAttributor.attribute(
-                segments: segments,
+                segments: transcribed.segments,
                 turns: turns,
                 meetingID: detail.meeting.id)
             return refinedDraft(
                 detail: detail,
                 attribution: attribution,
-                speechEvidence: speechEvidence,
+                speechEvidence: transcribed.speechEvidence,
+                discontinuityMetrics: transcribed.discontinuityMetrics,
                 attempt: attempt)
         } catch {
             if let attempt {
@@ -291,6 +295,7 @@ public struct RefineMeeting: ApplicationUseCase {
         detail: MeetingDetail,
         attribution: SpeakerAttributor.Attribution,
         speechEvidence: SpeechDecodeEvidence?,
+        discontinuityMetrics: DiscontinuitySplitMetrics,
         attempt: RefinedTranscriptGenerationAttempt?
     ) -> RefineDraft {
         let language = SpokenLanguageDetector.homogeneousLanguage(
@@ -320,6 +325,7 @@ public struct RefineMeeting: ApplicationUseCase {
                 outcome: .succeeded,
                 outputLanguage: language,
                 segments: attribution.segments,
+                discontinuityMetrics: discontinuityMetrics,
                 at: now()),
             oldNamedSpeakerCount: detail.speakers.filter { !$0.isMe && $0.displayName != nil }.count,
             namedSpeakerCount: speakers.filter { !$0.isMe && $0.displayName != nil }.count + carried.count)
@@ -365,66 +371,121 @@ public struct RefineMeeting: ApplicationUseCase {
             startedAt: now())
     }
 
+    private struct TranscriptionOutput {
+        let segments: [TranscriptSegment]
+        let speechEvidence: SpeechDecodeEvidence?
+        let discontinuityMetrics: DiscontinuitySplitMetrics
+    }
+
     private func transcribe(
         audio: RefineMeetingAudio,
         hints: TranscriptionHints,
         captureReport: CaptureReport?,
         progress: RefineMeetingProgressHandler
-    ) async throws -> ([TranscriptSegment], SpeechDecodeEvidence?) {
+    ) async throws -> TranscriptionOutput {
         var segments: [TranscriptSegment] = []
         var results: [FileTranscription] = []
+        var splitMetrics = DiscontinuitySplitMetrics()
         if let system = audio.system, !system.isSilent {
-            await progress(.transcribingParticipants)
-            let result = try await processor.transcribe(
-                fileURL: system.fileURL,
-                hints: hints,
-                channel: .system,
-                discontinuities: captureReport?.discontinuityIntervals(for: .system) ?? [])
+            let (systemSegments, result) = try await transcribeSystem(
+                system, hints: hints, captureReport: captureReport,
+                splitMetrics: &splitMetrics, progress: progress)
             results.append(result)
-            await progress(.transcribed(
-                channel: .system,
-                audioDuration: result.audioDuration,
-                processingTime: result.processingTime,
-                speedFactor: result.speedFactor))
-            let splitSystem = TranscriptDiscontinuitySplitter.split(
-                TranscriptContentPolicy.retainLexicalSegments(result.segments),
-                captureReport: captureReport)
-            segments.append(contentsOf: await processor.normalizeSegments(splitSystem))
+            segments.append(contentsOf: systemSegments)
             try Task.checkCancellation()
         }
         if let microphone = audio.microphone, !microphone.isSilent {
-            await progress(.transcribingMicrophone)
-            let result = try await processor.transcribe(
-                fileURL: microphone.fileURL,
-                hints: hints,
-                channel: .microphone,
-                discontinuities: captureReport?.discontinuityIntervals(for: .microphone) ?? [])
+            let (micSegments, result) = try await transcribeMicrophone(
+                microphone, systemAudio: audio.system, systemSegments: segments,
+                hints: hints, captureReport: captureReport,
+                splitMetrics: &splitMetrics, progress: progress)
             results.append(result)
-            await progress(.transcribed(
-                channel: .microphone,
-                audioDuration: result.audioDuration,
-                processingTime: result.processingTime,
-                speedFactor: result.speedFactor))
-            let splitMic = TranscriptDiscontinuitySplitter.split(
-                TranscriptContentPolicy.retainLexicalSegments(result.segments).filter {
-                    !TranscriptNoiseFilter.isLikelyNoise(
-                        text: $0.text,
-                        confidence: $0.confidence)
-                },
-                captureReport: captureReport)
-            let voiced = await processor.normalizeSegments(splitMic)
-            var profile: MicrophoneEchoProfile?
-            if let system = audio.system, !system.isSilent {
-                profile = await processor.microphoneEchoProfile(
-                    microphone: microphone.fileURL, system: system.fileURL)
-            }
-            let echo = SpeakerEchoFilter.resolve(microphone: voiced, system: segments, profile: profile)
-            let microphoneSegments = MicBleedFilter.filter(microphone: echo.microphone, system: segments)
-            segments.append(contentsOf: echo.recoveredSystem)
-            segments.append(contentsOf: microphoneSegments)
+            segments.append(contentsOf: micSegments)
             try Task.checkCancellation()
         }
-        return (segments.sorted { $0.startTime < $1.startTime }, SpeechDecodeEvidence(results))
+        return TranscriptionOutput(
+            segments: segments.sorted { $0.startTime < $1.startTime },
+            speechEvidence: SpeechDecodeEvidence(results),
+            discontinuityMetrics: splitMetrics)
+    }
+
+    private func transcribeSystem(
+        _ system: RefineMeetingAudioChannel,
+        hints: TranscriptionHints,
+        captureReport: CaptureReport?,
+        splitMetrics: inout DiscontinuitySplitMetrics,
+        progress: RefineMeetingProgressHandler
+    ) async throws -> ([TranscriptSegment], FileTranscription) {
+        await progress(.transcribingParticipants)
+        let result = try await processor.transcribe(
+            fileURL: system.fileURL,
+            hints: hints,
+            channel: .system,
+            discontinuities: captureReport?.discontinuityIntervals(for: .system) ?? [])
+        await progress(.transcribed(
+            channel: .system,
+            audioDuration: result.audioDuration,
+            processingTime: result.processingTime,
+            speedFactor: result.speedFactor))
+        let splitSystem = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            TranscriptContentPolicy.retainLexicalSegments(result.segments),
+            captureReport: captureReport,
+            channel: .system)
+        splitMetrics.accumulate(splitSystem)
+        recordDiscontinuitySplit(channel: .system, result: splitSystem)
+        return (await processor.normalizeSegments(splitSystem.segments), result)
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    private func transcribeMicrophone(
+        _ microphone: RefineMeetingAudioChannel,
+        systemAudio: RefineMeetingAudioChannel?,
+        systemSegments: [TranscriptSegment],
+        hints: TranscriptionHints,
+        captureReport: CaptureReport?,
+        splitMetrics: inout DiscontinuitySplitMetrics,
+        progress: RefineMeetingProgressHandler
+    ) async throws -> ([TranscriptSegment], FileTranscription) {
+        await progress(.transcribingMicrophone)
+        let result = try await processor.transcribe(
+            fileURL: microphone.fileURL,
+            hints: hints,
+            channel: .microphone,
+            discontinuities: captureReport?.discontinuityIntervals(for: .microphone) ?? [])
+        await progress(.transcribed(
+            channel: .microphone,
+            audioDuration: result.audioDuration,
+            processingTime: result.processingTime,
+            speedFactor: result.speedFactor))
+        let splitMic = TranscriptDiscontinuitySplitter.splitWithMetrics(
+            TranscriptContentPolicy.retainLexicalSegments(result.segments).filter {
+                !TranscriptNoiseFilter.isLikelyNoise(text: $0.text, confidence: $0.confidence)
+            },
+            captureReport: captureReport,
+            channel: .microphone)
+        splitMetrics.accumulate(splitMic)
+        recordDiscontinuitySplit(channel: .microphone, result: splitMic)
+        let voiced = await processor.normalizeSegments(splitMic.segments)
+        var profile: MicrophoneEchoProfile?
+        if let system = systemAudio, !system.isSilent {
+            profile = await processor.microphoneEchoProfile(
+                microphone: microphone.fileURL, system: system.fileURL)
+        }
+        let echo = SpeakerEchoFilter.resolve(microphone: voiced, system: systemSegments, profile: profile)
+        let microphoneSegments = MicBleedFilter.filter(microphone: echo.microphone, system: systemSegments)
+        return (echo.recoveredSystem + microphoneSegments, result)
+    }
+
+    private func recordDiscontinuitySplit(
+        channel: AudioChannel,
+        result: TranscriptDiscontinuitySplitter.SplitResult
+    ) {
+        diagnostics.recordDiscontinuitySplit(
+            workflow: .refine,
+            channel: channel,
+            hadDiscontinuities: result.hadDiscontinuities,
+            droppedWordCount: result.droppedWordCount,
+            droppedSegmentCount: result.droppedSegmentCount)
     }
 
     private func speakerTurns(
@@ -550,13 +611,15 @@ public struct RefineMeetingUseCases: Sendable {
         store: any RefineMeetingStore,
         reader: any PersistedMeetingRefineReading,
         companion: any RefineMeetingCompanion,
-        naming: (any PostCaptureSpeakerNaming)? = nil
+        naming: (any PostCaptureSpeakerNaming)? = nil,
+        diagnostics: any TranscriptProcessingDiagnostics = InertTranscriptProcessingDiagnostics()
     ) {
         draft = RefineMeeting(
             audioFiles: audioFiles,
             preferences: preferences,
             processor: processor,
-            store: store)
+            store: store,
+            diagnostics: diagnostics)
         apply = ApplyRefinedMeeting(store: store, companion: companion, naming: naming, reader: reader)
         run = RefinePersistedMeeting(
             audioFiles: audioFiles,
@@ -660,76 +723,5 @@ public struct RefinePersistedMeeting: ApplicationUseCase {
             segmentCount: refined.segments.count,
             speakerCount: refined.speakers.count,
             transcriptRevision: applied.transcriptRevision)
-    }
-}
-
-private struct RefinedTranscriptGenerationAttempt: Sendable {
-    let id: GenerationRunID
-    let meetingID: MeetingID
-    let provider: RefineMeetingTranscriptionProvider
-    let inputFingerprint: String
-    let sourceTranscriptRevision: Int
-    let channels: [AudioChannel]
-    let languageHint: String?
-    let vocabularyCount: Int
-    let startedAt: Date
-
-    func finish(
-        outcome: GenerationRunOutcome,
-        outputLanguage: String?,
-        segments: [TranscriptSegment]?,
-        at finishedAt: Date
-    ) -> GenerationRun {
-        GenerationRun(
-            id: id,
-            meetingID: meetingID,
-            kind: .transcript,
-            providerID: provider.providerID,
-            modelID: provider.modelID,
-            modelRevision: provider.modelRevision,
-            inputFingerprint: inputFingerprint,
-            configJSON: Self.json(Configuration(
-                channels: channels.map(\.rawValue),
-                languageMode: languageHint == nil ? "automatic" : "fixed",
-                operation: "transcribe",
-                sourceTranscriptRevision: sourceTranscriptRevision,
-                vocabularyCount: vocabularyCount,
-                workflow: "meeting-refine")),
-            outputLanguage: outputLanguage,
-            startedAt: startedAt,
-            finishedAt: finishedAt,
-            outcome: outcome,
-            metricsJSON: segments.map {
-                Self.json(Metrics(
-                    outputUTF8Bytes: $0.reduce(0) { $0 + $1.text.utf8.count },
-                    segmentCount: $0.count,
-                    speechMilliseconds: Int(($0.reduce(0.0) {
-                        $0 + max(0, $1.endTime - $1.startTime)
-                    } * 1_000).rounded())))
-            })
-    }
-
-    private static func json<Value: Encodable>(_ value: Value) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        guard let data = try? encoder.encode(value),
-              let json = String(data: data, encoding: .utf8)
-        else { return "{}" }
-        return json
-    }
-
-    private struct Configuration: Encodable {
-        let channels: [String]
-        let languageMode: String
-        let operation: String
-        let sourceTranscriptRevision: Int
-        let vocabularyCount: Int
-        let workflow: String
-    }
-
-    private struct Metrics: Encodable {
-        let outputUTF8Bytes: Int
-        let segmentCount: Int
-        let speechMilliseconds: Int
     }
 }
