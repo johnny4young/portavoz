@@ -23,6 +23,7 @@ public enum StorageError: Error, LocalizedError {
     case legacyDictationHorizonUnavailable
     case staleRefineDraft(meetingID: MeetingID, expected: Int, actual: Int)
     case invalidRecordingReservation(String)
+    case invalidAudioAsset(String)
     case invalidProcessingJob(String)
     case invalidGenerationRun(String)
     case invalidDataEgressEvent(String)
@@ -84,6 +85,8 @@ public enum StorageError: Error, LocalizedError {
                 + "\(expected), current revision is \(actual)"
         case .invalidRecordingReservation(let reason):
             return "invalid recording reservation: \(reason)"
+        case .invalidAudioAsset(let reason):
+            return "invalid audio asset: \(reason)"
         case .invalidProcessingJob(let reason):
             return "invalid processing job: \(reason)"
         case .invalidGenerationRun(let reason):

@@ -28,15 +28,16 @@ extension AppServices {
     }
 }
 
-private struct AppRefineMeetingAudioFiles: RefineMeetingAudioFiles {
+struct AppRefineMeetingAudioFiles: RefineMeetingAudioFiles {
     let store: MeetingStore
+    var location: RecordingsLocation = .shared
 
     func resolveRefineAudio(
         _ relativeDirectory: String,
         meetingID: MeetingID
     ) async throws -> RefineMeetingAudio {
         let assets = (try? await store.audioAssets(for: meetingID)) ?? []
-        let base = RecordingsLocation.shared.resolve(relativeDirectory)
+        let base = location.resolve(relativeDirectory)
         return try await Task.detached(priority: .utility) {
             let systemURL = MeetingAudioLayout.channelFile(named: "system", in: base)
             let microphoneURL = MeetingAudioLayout.channelFile(named: "microphone", in: base)
@@ -79,7 +80,8 @@ private struct AppRefineMeetingAudioFiles: RefineMeetingAudioFiles {
         let relativePath = "\(relativeDirectory)/\(fileURL.lastPathComponent)"
         let asset = assets.last {
             $0.channel == channel
-                && $0.role == .capture
+                && ($0.role == .compressed || $0.role == .capture)
+                && $0.deletedAt == nil
                 && $0.supersededAt == nil
                 && $0.relativePath == relativePath
         }

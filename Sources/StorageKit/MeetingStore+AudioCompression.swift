@@ -3,43 +3,236 @@ import GRDB
 import PortavozCore
 
 extension MeetingStore {
-    /// Destructive replacement requires one live, canonical recording owner.
+    /// Single source of truth for settled meeting audio: one live owner,
+    /// `ready` lifecycle, completed import authority when applicable, and zero
+    /// `pending` or `running` processing jobs.
+    public func isMeetingAudioSettled(
+        meetingID: MeetingID,
+        relativeAudioDirectory: String
+    ) async throws -> Bool {
+        try await database.read { db in
+            try Self.settledAudioOwner(
+                relativeAudioDirectory: relativeAudioDirectory,
+                expectedMeetingID: meetingID,
+                in: db) != nil
+        }
+    }
+
+    /// Destructive replacement requires one live, settled recording owner.
     /// An import's immutable copy remains Retry authority until job success.
     public func canCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool {
-        let parts = relativeAudioDirectory.split(separator: "/", omittingEmptySubsequences: false)
-        guard parts.count >= 2, parts[0] == "Audio",
-              parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { return false }
-        return try await database.read { db in
-            // The path has no uniqueness constraint. Even UUID-shaped paths
-            // must reject a second owner instead of trusting their first ID.
-            let matches = try Self.audioCompressionDirectoryOwners(relativeAudioDirectory).fetchAll(db)
-            guard matches.count == 1, let meeting = matches.first, meeting.deletedAt == nil,
-                  (try? meeting.meeting) != nil else { return false }
-            let jobs = try ProcessingJobRecord
-                .filter(Column("meetingID") == meeting.id)
-                .filter(Column("kind") == ProcessingJobKind.audioImport.rawValue)
-                .limit(2)
-                .fetchAll(db)
-            let input = try AudioImportInputRecord.fetchOne(db, key: meeting.id)
-            guard let input else {
-                // A missing authority row must not turn an import into an
-                // ordinary recording, even if the job disappeared with it.
-                return jobs.isEmpty && !parts.contains(where: { $0.lowercased() == "imports" })
-            }
-            guard jobs.count == 1, let job = jobs.first,
-                  job.id == input.jobID, job.meetingID == input.meetingID,
-                  job.inputFingerprint == input.inputFingerprint,
-                  let request = try? input.decoded(),
-                  request.copyDirectory == relativeAudioDirectory,
-                  request.copiedAudioDirectory == relativeAudioDirectory,
-                  request.sourceBookmark == nil, request.copiedAudioDigest != nil,
-                  meeting.transcriptRevision > 0,
-                  let validated = try? job.job else { return false }
-            return validated.state == .succeeded
+        try await database.read { db in
+            try Self.settledAudioOwner(
+                relativeAudioDirectory: relativeAudioDirectory,
+                expectedMeetingID: nil,
+                in: db) != nil
         }
+    }
+
+    /// Inserts or updates derived `.compressed` `audioAsset` rows for a live
+    /// meeting without altering capture rows (`supersededAt` remains nil) or
+    /// bumping `meetingSyncState`.
+    public func recordCompressedAudioAssets(
+        _ assets: [CompressedAudioAssetMetadata],
+        forRelativeAudioDirectory relativeAudioDirectory: String,
+        at timestamp: Date = Date()
+    ) async throws {
+        guard !assets.isEmpty else { return }
+        guard Self.isValidAudioDirectoryPath(relativeAudioDirectory) else { return }
+        for asset in assets {
+            try StoredAudioPath.validate(asset.relativePath)
+            guard asset.relativePath.hasPrefix("\(relativeAudioDirectory)/"),
+                  asset.sampleRate.isFinite, asset.sampleRate > 0,
+                  asset.channelCount > 0,
+                  asset.durationSeconds.isFinite, asset.durationSeconds >= 0,
+                  asset.byteCount >= 0,
+                  asset.sha256.count == 64
+            else {
+                throw StorageError.invalidAudioAsset(
+                    "invalid compressed audio metadata for \(asset.relativePath)")
+            }
+        }
+
+        try await database.write { db in
+            guard let meeting = try Self.singleLiveAudioDirectoryOwner(
+                relativeAudioDirectory, in: db)
+            else { return }
+            let meetingID = MeetingID(rawValue: try PersistedIdentity.required(
+                meeting.id, table: MeetingRecord.databaseTableName, column: "id"))
+            let existingAssets = try AudioAssetRecord
+                .filter(Column("meetingID") == meeting.id)
+                .fetchAll(db)
+
+            for asset in assets {
+                try Self.upsertCompressedAsset(
+                    asset,
+                    meetingID: meetingID,
+                    existingAssets: existingAssets,
+                    at: timestamp,
+                    in: db)
+            }
+        }
+    }
+
+    /// Soft-tombstones live `.compressed` `audioAsset` rows whose `.m4a` files
+    /// are no longer present on disk, leaving `.capture` rows and sync untouched.
+    @discardableResult
+    public func tombstoneMissingCompressedAudioAssets(
+        presentRelativePaths: Set<String>,
+        forRelativeAudioDirectory relativeAudioDirectory: String,
+        at timestamp: Date = Date()
+    ) async throws -> Int {
+        guard Self.isValidAudioDirectoryPath(relativeAudioDirectory) else { return 0 }
+        return try await database.write { db in
+            guard let meeting = try Self.singleLiveAudioDirectoryOwner(
+                relativeAudioDirectory, in: db)
+            else { return 0 }
+            let compressedRows = try AudioAssetRecord
+                .filter(Column("meetingID") == meeting.id)
+                .filter(Column("role") == AudioAssetRole.compressed.rawValue)
+                .filter(Column("deletedAt") == nil)
+                .fetchAll(db)
+
+            var tombstoned = 0
+            for var row in compressedRows where !presentRelativePaths.contains(row.relativePath) {
+                row.deletedAt = timestamp
+                row.updatedAt = timestamp
+                try row.update(db)
+                tombstoned += 1
+            }
+            return tombstoned
+        }
+    }
+
+    static func settledAudioOwner(
+        relativeAudioDirectory: String,
+        expectedMeetingID: MeetingID?,
+        in db: Database
+    ) throws -> MeetingRecord? {
+        guard isValidAudioDirectoryPath(relativeAudioDirectory) else { return nil }
+        guard let meeting = try singleLiveAudioDirectoryOwner(relativeAudioDirectory, in: db) else {
+            return nil
+        }
+        if let expectedMeetingID, meeting.id != expectedMeetingID.rawValue.uuidString {
+            return nil
+        }
+        guard meeting.lifecycleState == MeetingLifecycleState.ready.rawValue else { return nil }
+
+        let activeJobs = try ProcessingJobRecord
+            .filter(Column("meetingID") == meeting.id)
+            .filter([ProcessingJobState.pending.rawValue, ProcessingJobState.running.rawValue]
+                .contains(Column("state")))
+            .fetchCount(db)
+        guard activeJobs == 0 else { return nil }
+
+        let parts = relativeAudioDirectory.split(separator: "/", omittingEmptySubsequences: false)
+        let importJobs = try ProcessingJobRecord
+            .filter(Column("meetingID") == meeting.id)
+            .filter(Column("kind") == ProcessingJobKind.audioImport.rawValue)
+            .limit(2)
+            .fetchAll(db)
+        let input = try AudioImportInputRecord.fetchOne(db, key: meeting.id)
+        guard let input else {
+            // A missing authority row must not turn an import into an
+            // ordinary recording, even if the job disappeared with it.
+            return (importJobs.isEmpty && !parts.contains(where: { $0.lowercased() == "imports" }))
+                ? meeting
+                : nil
+        }
+        guard importJobs.count == 1, let job = importJobs.first,
+              job.id == input.jobID, job.meetingID == input.meetingID,
+              job.inputFingerprint == input.inputFingerprint,
+              let request = try? input.decoded(),
+              request.copyDirectory == relativeAudioDirectory,
+              request.copiedAudioDirectory == relativeAudioDirectory,
+              request.sourceBookmark == nil, request.copiedAudioDigest != nil,
+              meeting.transcriptRevision > 0,
+              let validated = try? job.job,
+              validated.state == .succeeded
+        else { return nil }
+        return meeting
     }
 
     static func audioCompressionDirectoryOwners(_ directory: String) -> QueryInterfaceRequest<MeetingRecord> {
         MeetingRecord.filter(Column("audioDirectory") == directory).limit(2)
+    }
+
+    private static func isValidAudioDirectoryPath(_ relativeAudioDirectory: String) -> Bool {
+        let parts = relativeAudioDirectory.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count >= 2
+            && parts[0] == "Audio"
+            && parts.allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
+    }
+
+    private static func singleLiveAudioDirectoryOwner(
+        _ relativeAudioDirectory: String,
+        in db: Database
+    ) throws -> MeetingRecord? {
+        // The path has no uniqueness constraint. Even UUID-shaped paths
+        // must reject a second owner instead of trusting their first ID.
+        let matches = try audioCompressionDirectoryOwners(relativeAudioDirectory).fetchAll(db)
+        guard matches.count == 1, let meeting = matches.first, meeting.deletedAt == nil,
+              (try? meeting.meeting) != nil else { return nil }
+        return meeting
+    }
+
+    private static func upsertCompressedAsset(
+        _ asset: CompressedAudioAssetMetadata,
+        meetingID: MeetingID,
+        existingAssets: [AudioAssetRecord],
+        at timestamp: Date,
+        in db: Database
+    ) throws {
+        let captureSource = existingAssets.last {
+            $0.channel == asset.channel.rawValue
+                && $0.role == AudioAssetRole.capture.rawValue
+                && $0.deletedAt == nil
+                && $0.supersededAt == nil
+        }
+        let sourceID = captureSource?.id
+        let inheritedHealth = captureSource?.healthStatus ?? AudioAssetHealthStatus.healthy.rawValue
+
+        if var existing = try AudioAssetRecord
+            .filter(Column("relativePath") == asset.relativePath)
+            .fetchOne(db) {
+            guard existing.meetingID == meetingID.rawValue.uuidString,
+                  existing.role == AudioAssetRole.compressed.rawValue
+            else {
+                throw StorageError.invalidAudioAsset(
+                    "compressed path \(asset.relativePath) collides with another asset")
+            }
+            existing.container = "m4a"
+            existing.codec = "aac"
+            existing.sampleRate = asset.sampleRate
+            existing.channelCount = asset.channelCount
+            existing.durationSeconds = asset.durationSeconds
+            existing.byteCount = asset.byteCount
+            existing.sha256 = asset.sha256
+            existing.healthStatus = inheritedHealth
+            existing.sourceAssetID = sourceID
+            existing.supersededAt = nil
+            existing.deletedAt = nil
+            existing.updatedAt = timestamp
+            try existing.update(db)
+            return
+        }
+
+        let record = AudioAssetRecord(AudioAsset(
+            meetingID: meetingID,
+            channel: asset.channel,
+            role: .compressed,
+            relativePath: asset.relativePath,
+            container: "m4a",
+            codec: "aac",
+            sampleRate: asset.sampleRate,
+            channelCount: asset.channelCount,
+            durationSeconds: asset.durationSeconds,
+            byteCount: asset.byteCount,
+            sha256: asset.sha256,
+            healthStatus: AudioAssetHealthStatus(rawValue: inheritedHealth) ?? .healthy,
+            sourceAssetID: sourceID.flatMap(UUID.init(uuidString:)).map(AudioAssetID.init(rawValue:)),
+            createdAt: timestamp,
+            updatedAt: timestamp))
+        try record.insert(db)
     }
 }
