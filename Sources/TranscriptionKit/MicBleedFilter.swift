@@ -244,9 +244,9 @@ public enum MicBleedFilter {
             && sharedSuffix < right.count
     }
 
-    /// Lowercase, diacritic-folded words. A contraction keeps only its stem
-    /// ("we'll" -> "we", "can't" -> "can"): one token that matches its bare
-    /// word but never an unrelated one ("well").
+    /// Lowercase, diacritic-folded words. An English contraction keeps only its
+    /// stem ("we'll" -> "we", "can't" -> "can"), so it matches its bare word but
+    /// never "well"; elisions and names ("c'est", "O'Brien") stay whole.
     private static func words(_ text: String) -> [String] {
         let folded = text.folding(
             options: [.caseInsensitive, .diacriticInsensitive],
@@ -254,27 +254,35 @@ public enum MicBleedFilter {
         let scalars = Array(folded.unicodeScalars)
         var tokens: [String] = []
         var current = String.UnicodeScalarView()
-        var inSuffix = false
         let apostrophes: Set<Unicode.Scalar> = ["'", "\u{2019}", "\u{2018}", "\u{02BC}"]
         let lexical = CharacterSet.letters.union(.decimalDigits)
 
         for (index, scalar) in scalars.enumerated() {
             if lexical.contains(scalar) {
-                if !inSuffix { current.append(scalar) }
+                current.append(scalar)
             } else if apostrophes.contains(scalar),
                       !current.isEmpty,
                       index + 1 < scalars.count,
                       lexical.contains(scalars[index + 1]) {
-                inSuffix = true
-            } else {
-                if !current.isEmpty { tokens.append(String(current)) }
+                current.append("'")
+            } else if !current.isEmpty {
+                tokens.append(String(current))
                 current.removeAll(keepingCapacity: true)
-                inSuffix = false
             }
         }
         if !current.isEmpty {
             tokens.append(String(current))
         }
-        return tokens
+        return tokens.map(contractionStem)
+    }
+
+    private static let irregularContractions = ["can't": "can", "won't": "will", "shan't": "shall"]
+    private static let contractionSuffixes = ["n't", "'ll", "'re", "'ve", "'d", "'s", "'m"]
+
+    private static func contractionStem(_ token: String) -> String {
+        if let bare = irregularContractions[token] { return bare }
+        guard let suffix = contractionSuffixes.first(where: { token.hasSuffix($0) && token.count > $0.count })
+        else { return token }
+        return String(token.dropLast(suffix.count))
     }
 }

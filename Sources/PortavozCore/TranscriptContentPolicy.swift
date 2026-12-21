@@ -11,7 +11,7 @@ public enum TranscriptContentPolicy {
     }
 
     private static let soundTag = try? NSRegularExpression(
-        pattern: #"\[[^\]]*\]|\([^)]*\)|[♪♫][^♪♫]*[♪♫]?"#)
+        pattern: #"\[[^\]]*\]|\([^)]*\)|[♪♫][^♪♫]*[♪♫]|[♪♫]"#)
 
     /// Only caption-style sound tags such as "[Music]", "(applause)" or
     /// "♪ melody ♪"; words outside the tags make it speech.

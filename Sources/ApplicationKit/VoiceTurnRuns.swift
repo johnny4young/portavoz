@@ -59,9 +59,10 @@ public enum VoiceTurnRuns {
                 continue
             }
 
+            // Inside the remote row a backchannel is transparent; past its end the gap is bounded.
             if let pending = suspended,
                pending.key == row.key,
-               row.start - pending.bridgeEnd <= maxBridgeGap,
+               pending.bridgeEnd <= pending.runEnd || row.start - pending.bridgeEnd <= maxBridgeGap,
                let last = turns[row.key]?.indices.last {
                 let run = turns[row.key]![last]
                 turns[row.key]![last] = run.lowerBound...max(run.upperBound, row.end)

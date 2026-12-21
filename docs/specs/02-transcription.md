@@ -697,7 +697,9 @@ unavailable, stay with the user. `MicBleedFilter` preserves its `>= 5` word
 containment rule and exact/edge rules while requiring a compact ordered span
 (exact LCS) plus bigram inside pause-bounded system streams for 3–4 word
 utterances so scattered common words never delete short user replies. A
-contraction compares as its stem ("we'll" matches "we", never "well").
+known English contraction (`n't`, `'ll`, `'re`, `'ve`, `'d`, `'s`, `'m`;
+"can't" -> "can", "won't" -> "will") compares as its stem, so "we'll" matches
+"we" but never "well"; elisions and names ("c'est", "O'Brien") stay whole.
 The analysis never writes audio; capture files remain raw. Required preparation/transcription errors
 propagate; diarization degrades to honest unattributed segments; cancellation
 is never swallowed. Every exit after model ownership begins schedules both

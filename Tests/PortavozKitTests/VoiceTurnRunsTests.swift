@@ -21,6 +21,18 @@ final class VoiceTurnRunsTests: XCTestCase {
         XCTAssertEqual(result.turns["Me"], [2.0...2.8])
     }
 
+    func testAPauseAfterAnEnclosedBackchannelKeepsTheRemoteTurn() {
+        let rows: [(key: String, start: TimeInterval, end: TimeInterval)] = [
+            ("S1", 0.0, 10.0),
+            ("Me", 3.0, 3.5),
+            ("S1", 10.8, 15.0),
+        ]
+
+        let result = VoiceTurnRuns.merge(rows, isBackchannel: isMeBackchannel)
+
+        XCTAssertEqual(result.turns["S1"], [0.0...15.0])
+    }
+
     func testBridgingShortUserBackchannelWithinGapDoesNotSplitRemoteTurn() {
         let rows: [(key: String, start: TimeInterval, end: TimeInterval)] = [
             ("S1", 0.0, 5.0),

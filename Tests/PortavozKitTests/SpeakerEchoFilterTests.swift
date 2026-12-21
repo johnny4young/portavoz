@@ -355,6 +355,17 @@ final class SpeakerEchoFilterTests: XCTestCase {
         }
     }
 
+    func testALeadingNoteBeforeWordsIsStillRemoteSpeech() {
+        XCTAssertTrue(TranscriptContentPolicy.isSoundAnnotation("♪"))
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [segment("Yes, I agree", .microphone, 2.1, 4)],
+            system: [segment("♪ Yes, I agree", .system, 2, 4)],
+            profile: quietOverMusic)
+
+        XCTAssertTrue(resolution.microphone.isEmpty)
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
     func testAnEchoedSoundTagNeverBecomesALine() {
         let resolution = SpeakerEchoFilter.resolve(
             microphone: [segment("[Music]", .microphone, 0, 30)],

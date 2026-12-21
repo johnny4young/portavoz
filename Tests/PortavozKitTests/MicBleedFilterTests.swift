@@ -127,6 +127,16 @@ final class MicBleedFilterShortUtteranceTests: XCTestCase {
         XCTAssertTrue(MicBleedFilter.filter(microphone: mic, system: system).isEmpty)
     }
 
+    func testElisionsAndNamesWithApostrophesStayWhole() {
+        for (remote, mine) in [("C'est l'idée", "C'est l'heure"), ("Ask O'Neill", "Ask O'Brien")] {
+            let system = [segment(remote, channel: .system, start: 10, end: 11)]
+            let mic = [segment(mine, channel: .microphone, start: 10, end: 11)]
+
+            XCTAssertEqual(
+                MicBleedFilter.filter(microphone: mic, system: system).map(\.id), mic.map(\.id), mine)
+        }
+    }
+
     func testPauseSeparatedSystemSegmentsDoNotFabricateSyntheticBigram() {
         let system = [
             segment("actually I think", channel: .system, start: 10.0, end: 10.8),
