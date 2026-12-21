@@ -20,10 +20,11 @@ public enum MeetingAudioLayout {
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
             // An empty m4a is a publication placeholder on volumes without
             // exclusive rename; the lossless original is still authoritative.
-            if ext == "m4a",
-               let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber,
-               size.int64Value == 0 {
-                continue
+            if ext == "m4a" {
+                let attributes: [FileAttributeKey: Any]? = try? FileManager.default
+                    .attributesOfItem(atPath: url.path)
+                let size: NSNumber? = attributes?[.size] as? NSNumber
+                if size?.int64Value == 0 { continue }
             }
             return url
         }
