@@ -244,12 +244,15 @@ stays available when compression is denied. Meeting Detail refreshes this
 permission from core/job observations while retaining its current player and
 waveform; the compression workflow rechecks authority before invoking the codec.
 Compression admits `ready` and `needsAttention` meetings with no pending or
-running job; tail trim stays `ready`-only. Before preparing playback, the app
-runs `ReconcileMeetingAudio` off the main actor so an interrupted compression
-rolls forward without the Compress button. Compression, that reconciliation,
-tail trim and Refine's stored-audio read hold the in-process
-`MeetingAudioDirectoryLock` for the meeting folder; the open-time pass skips a
-busy folder instead of waiting.
+running job, except a `needsAttention` meeting left by an interrupted capture;
+tail trim stays `ready`-only. Before preparing playback, the app runs
+`ReconcileMeetingAudio` off the main actor so an interrupted compression rolls
+forward without the Compress button; with no staging file and no lossless
+sibling beside an `.m4a` it returns before hashing or writing. Compression,
+reconciliation, tail trim and Refine's stored-audio read hold the in-process
+`MeetingAudioDirectoryLock` for the meeting folder. Its waits are cancellable,
+Refine prepares models before taking it, and the open-time pass skips a busy
+folder instead of waiting.
 The directory-owner lookup uses a nonunique index while retaining the two-owner
 refusal. Permission reads remain awaited within the review observation consumer;
 they do not write storage or recreate the player.

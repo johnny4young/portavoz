@@ -411,10 +411,11 @@ public protocol MeetingAudioCompressing: Sendable {
         onPublished: AudioTranscoder.PublishedChannelsHook?
     ) async throws -> [URL]
     func removeAbandonedStagingFiles(in directory: URL)
+    func needsReconciliation(in directory: URL, losslessExtensions: Set<String>) -> Bool
     func reconcileSettledDirectory(
         _ directory: URL,
         losslessExtensions: Set<String>,
-        recordedDurations: [String: TimeInterval]
+        recordedDigests: [String: String]
     ) throws -> AudioTranscoder.DirectoryReconciliation?
     func losslessChannelFiles(
         in directory: URL,
@@ -437,10 +438,14 @@ public extension MeetingAudioCompressing {
 
     func removeAbandonedStagingFiles(in directory: URL) {}
 
+    func needsReconciliation(in directory: URL, losslessExtensions: Set<String>) -> Bool {
+        true
+    }
+
     func reconcileSettledDirectory(
         _ directory: URL,
         losslessExtensions: Set<String>,
-        recordedDurations: [String: TimeInterval]
+        recordedDigests: [String: String]
     ) throws -> AudioTranscoder.DirectoryReconciliation? {
         nil
     }
@@ -483,15 +488,19 @@ public struct AudioTranscoderMeetingCompressor: MeetingAudioCompressing {
         AudioTranscoder.removeAbandonedStagingFiles(in: directory)
     }
 
+    public func needsReconciliation(in directory: URL, losslessExtensions: Set<String>) -> Bool {
+        AudioTranscoder.needsReconciliation(in: directory, losslessExtensions: losslessExtensions)
+    }
+
     public func reconcileSettledDirectory(
         _ directory: URL,
         losslessExtensions: Set<String>,
-        recordedDurations: [String: TimeInterval]
+        recordedDigests: [String: String]
     ) throws -> AudioTranscoder.DirectoryReconciliation? {
         try AudioTranscoder.reconcileSettledDirectory(
             directory,
             losslessExtensions: losslessExtensions,
-            recordedDurations: recordedDurations)
+            recordedDigests: recordedDigests)
     }
 
     public func losslessChannelFiles(
@@ -638,8 +647,8 @@ public struct CompressMeetingAudio: ApplicationUseCase {
 
 /// Repairs an interrupted compression when a meeting's audio is opened, so
 /// leftover lossless originals beside published `.m4a` files never depend on
-/// the Compress button. A folder busy with another audio operation is skipped
-/// until the next open.
+/// the Compress button. A folder with nothing to heal, or busy with another
+/// audio operation, is skipped without hashing or database writes.
 public struct ReconcileMeetingAudio: ApplicationUseCase {
     private let resolver: any MeetingAudioChannelResolving
     private let compressor: any MeetingAudioCompressing
@@ -664,7 +673,9 @@ public struct ReconcileMeetingAudio: ApplicationUseCase {
     public func execute(_ relativeAudioDirectory: String) async throws {
         let relative = relativeAudioDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !relative.isEmpty,
-              let directory = try resolver.resolveDirectory(relativeAudioDirectory: relative)
+              let directory = try resolver.resolveDirectory(relativeAudioDirectory: relative),
+              compressor.needsReconciliation(
+                in: directory, losslessExtensions: MeetingAudioLayout.losslessChannelExtensions)
         else { return }
         _ = try await lock.withLockIfAvailable(relative) {
             guard try await compressionAdmission.canCompressMeetingAudio(
@@ -686,12 +697,12 @@ struct MeetingAudioReconciler {
     let assetStore: (any MeetingCompressedAudioAssetStoring)?
 
     func reconcile(_ directory: URL, relativeAudioDirectory: String) async throws {
-        let recordedDurations = try await assetStore?.compressedAudioDurations(
+        let recordedDigests = try await assetStore?.compressedAudioDigests(
             forRelativeAudioDirectory: relativeAudioDirectory) ?? [:]
         guard let reconciliation = try compressor.reconcileSettledDirectory(
             directory,
             losslessExtensions: MeetingAudioLayout.losslessChannelExtensions,
-            recordedDurations: recordedDurations)
+            recordedDigests: recordedDigests)
         else { return }
         if let assetStore {
             let metadata = Self.compressedMetadata(
@@ -703,7 +714,10 @@ struct MeetingAudioReconciler {
                     forRelativeAudioDirectory: relativeAudioDirectory,
                     at: Date())
             }
-            let presentPaths = Set(metadata.map(\.relativePath))
+            // A file that exists but cannot be read right now keeps its row.
+            let presentPaths = Set(reconciliation.existingCompressedFiles.map {
+                "\(relativeAudioDirectory)/\($0.lastPathComponent)"
+            })
             _ = try await assetStore.tombstoneMissingCompressedAudioAssets(
                 presentRelativePaths: presentPaths,
                 forRelativeAudioDirectory: relativeAudioDirectory,

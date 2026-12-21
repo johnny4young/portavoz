@@ -17,9 +17,15 @@ public enum MeetingAudioLayout {
     public static func channelFile(named channel: String, in directory: URL) -> URL? {
         for ext in channelExtensions {
             let url = directory.appendingPathComponent("\(channel).\(ext)")
-            if FileManager.default.fileExists(atPath: url.path) {
-                return url
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            // An empty m4a is a publication placeholder on volumes without
+            // exclusive rename; the lossless original is still authoritative.
+            if ext == "m4a",
+               let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber,
+               size.int64Value == 0 {
+                continue
             }
+            return url
         }
         return nil
     }

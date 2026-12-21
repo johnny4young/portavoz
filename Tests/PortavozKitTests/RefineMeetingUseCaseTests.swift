@@ -42,7 +42,7 @@ final class RefineMeetingUseCaseTests: XCTestCase {
             .identifyingSpeakers,
         ])
         XCTAssertEqual(state.events, [
-            "resolve-audio", "prepare", "preferences", "transcribe-system",
+            "resolve-audio", "prepare", "resolve-audio", "preferences", "transcribe-system",
             "transcribe-microphone", "diarize", "release",
         ])
         XCTAssertEqual(state.languageHints, ["es", "es"])
@@ -346,28 +346,51 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertEqual(state.releaseCount, 0)
     }
 
-    func testStoredAudioWaitsForTheFolderLockHolder() async throws {
+    func testModelsLoadOutsideTheFolderLockAndStoredAudioWaitsForIt() async throws {
         let fixture = RefineFixture()
-        let noFiles = RefineDependencies(
-            audio: RefineMeetingAudio(system: nil, microphone: nil),
+        let dependencies = RefineDependencies(
+            audio: fixture.audio,
             systemTranscription: fixture.systemTranscription,
             microphoneTranscription: fixture.microphoneTranscription,
-            turns: [])
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 5)])
         let lock = MeetingAudioDirectoryLock()
-        let refine = fixture.useCase(noFiles, lock: lock)
-        let request = fixture.request(noFiles)
+        let refine = fixture.useCase(dependencies, lock: lock)
+        let request = fixture.request(dependencies)
 
         let refining: Task<RefineDraft, any Error> = try await lock.withLock("Audio/refine") {
             let task = Task { try await refine.execute(request) }
             try await Task.sleep(for: .milliseconds(200))
-            let events = await noFiles.state().events
-            XCTAssertEqual(events, [])
+            let events = await dependencies.state().events
+            XCTAssertEqual(events, ["resolve-audio", "prepare"])
             return task
         }
-        await assertThrows(RefineMeetingError.audioUnavailable) { _ = try await refining.value }
+        _ = try await refining.value
 
-        let events = await noFiles.state().events
-        XCTAssertEqual(events, ["resolve-audio"])
+        let events = await dependencies.state().events
+        XCTAssertEqual(Array(events.prefix(4)), ["resolve-audio", "prepare", "resolve-audio", "preferences"])
+    }
+
+    func testCancellingAWaitForTheFolderLockThrows() async throws {
+        let lock = MeetingAudioDirectoryLock()
+        let waiterEnded = WaiterEnded()
+        let waiter = try await lock.withLock("Audio/held") {
+            let waiter = Task {
+                defer { Task { await waiterEnded.mark() } }
+                return try await lock.withLock("Audio/held") { "ran" }
+            }
+            try await Task.sleep(for: .milliseconds(100))
+            waiter.cancel()
+            try await Task.sleep(for: .milliseconds(200))
+            let ended = await waiterEnded.value
+            XCTAssertTrue(ended, "a cancelled wait must end while the lock is still held")
+            return waiter
+        }
+        do {
+            _ = try await waiter.value
+            XCTFail("a cancelled wait must not run the operation")
+        } catch is CancellationError {}
+        let after = try await lock.withLock("Audio/held") { "free" }
+        XCTAssertEqual(after, "free")
     }
 
     func testPersistedRunLoadsExternalAudioAndAppliesTheDraftAtomically() async throws {
@@ -420,7 +443,7 @@ final class RefineMeetingUseCaseTests: XCTestCase {
 
         let state = await dependencies.state()
         XCTAssertEqual(state.events, [
-            "load-meeting", "resolve-audio", "prepare", "preferences",
+            "load-meeting", "resolve-audio", "prepare", "resolve-audio", "preferences",
             "transcribe-system", "diarize", "release", "apply", "load-meeting",
         ])
     }
@@ -1189,6 +1212,11 @@ private enum RefineFailure: Hashable, Sendable {
     case cancelAndFailDiarization
     case apply
     case companionPersistence
+}
+
+private actor WaiterEnded {
+    private(set) var value = false
+    func mark() { value = true }
 }
 
 private struct RefineDependencyError: Error {}

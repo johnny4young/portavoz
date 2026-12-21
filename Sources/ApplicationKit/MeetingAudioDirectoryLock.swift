@@ -8,17 +8,18 @@ public actor MeetingAudioDirectoryLock {
     public static let shared = MeetingAudioDirectoryLock()
 
     private var held: Set<String> = []
-    private var waiters: [String: [CheckedContinuation<Void, Never>]] = [:]
+    private var waiters: [String: [(id: UUID, continuation: CheckedContinuation<Void, any Error>)]] = [:]
 
     public init() {}
 
     /// Runs `operation` once no other holder owns `relativeAudioDirectory`.
+    /// Cancelling the caller while it waits throws `CancellationError`.
     nonisolated public func withLock<T>(
         _ relativeAudioDirectory: String,
         _ operation: () async throws -> T
     ) async throws -> T {
         let key = Self.key(relativeAudioDirectory)
-        await acquire(key)
+        try await acquire(key)
         do {
             let value = try await operation()
             await release(key)
@@ -50,12 +51,36 @@ public actor MeetingAudioDirectoryLock {
         relativeAudioDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func acquire(_ key: String) async {
+    private func acquire(_ key: String) async throws {
         guard held.contains(key) else {
             held.insert(key)
             return
         }
-        await withCheckedContinuation { waiters[key, default: []].append($0) }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await wait(id, key: key)
+        } onCancel: {
+            Task { await self.cancelWaiter(id, key: key) }
+        }
+    }
+
+    private func wait(_ id: UUID, key: String) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            guard !Task.isCancelled else {
+                continuation.resume(throwing: CancellationError())
+                return
+            }
+            waiters[key, default: []].append((id, continuation))
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID, key: String) {
+        guard var queue = waiters[key],
+              let index = queue.firstIndex(where: { $0.id == id })
+        else { return }
+        let waiter = queue.remove(at: index)
+        waiters[key] = queue.isEmpty ? nil : queue
+        waiter.continuation.resume(throwing: CancellationError())
     }
 
     private func tryAcquire(_ key: String) -> Bool {
@@ -67,7 +92,7 @@ public actor MeetingAudioDirectoryLock {
         if var queue = waiters[key], !queue.isEmpty {
             let next = queue.removeFirst()
             waiters[key] = queue.isEmpty ? nil : queue
-            next.resume()
+            next.continuation.resume()
         } else {
             held.remove(key)
         }
