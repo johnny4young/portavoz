@@ -22119,9 +22119,10 @@ the transcript still shows, covers an echo the bleed comparison finds repeats
 it. An echoed sound tag is dropped; any other echo row is dropped only where
 that speech covers at least half of it. A row that sound tags overlap and no
 remote speech overlaps stays with the user. Any other row moves to the system
-channel only when remote speech, or a row already moved, lies less than 1 s
-from it; otherwise it stays with the user. A missed remote sentence more than
-1 s from any remote row, or heard only over sound tags, therefore stays as
+channel only when it overlaps remote speech or fills a gap with remote speech
+on both sides, each step of that chain under 1 s; otherwise it stays with the
+user. A reply right after a remote question, a missed passage at the start or
+end of a remote turn, or speech heard only over sound tags therefore stays as
 "Me". Moved rows keep their timed words and live update mode for word-timed
 attribution (D728).
 

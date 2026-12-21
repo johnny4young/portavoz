@@ -100,7 +100,10 @@ final class SpeakerEchoFilterTests: XCTestCase {
 
     func testExactMeasurementEndCanStillResolveEcho() throws {
         let echo = segment("Please follow up", .microphone, 9, 10)
-        let nearbySystem = [segment("Remote speech", .system, 7, 8.5)]
+        let nearbySystem = [
+            segment("Remote speech", .system, 7, 8.5),
+            segment("More remote speech", .system, 10.5, 11),
+        ]
 
         XCTAssertEqual(
             try XCTUnwrap(shortProfile.echoAttenuationDB(from: 9, to: 10)), 20, accuracy: 1e-6)
@@ -139,7 +142,10 @@ final class SpeakerEchoFilterTests: XCTestCase {
             10)
         let resolution = SpeakerEchoFilter.resolve(
             microphone: [echo],
-            system: [segment("Remote speech", .system, 7, 8.5)],
+            system: [
+                segment("Remote speech", .system, 7, 8.5),
+                segment("More remote speech", .system, 11, 11.5),
+            ],
             profile: windowed)
         XCTAssertTrue(resolution.microphone.isEmpty)
         XCTAssertEqual(resolution.recoveredSystem.map(\.id), [echo.id])
@@ -178,7 +184,7 @@ final class SpeakerEchoFilterTests: XCTestCase {
 
         let resolution = SpeakerEchoFilter.resolve(
             microphone: [echo],
-            system: [segment("Okay.", .system, 1, 2.5)],
+            system: [segment("Okay.", .system, 1, 2.5), segment("Great.", .system, 6.5, 7)],
             profile: profile)
 
         XCTAssertTrue(resolution.microphone.isEmpty)
@@ -241,7 +247,10 @@ final class SpeakerEchoFilterTests: XCTestCase {
     }
 
     func testMissedEchoMovesOnlyInsideTheRecoveryWindow() {
-        let remote = [segment("Let us review the plan", .system, 0, 2)]
+        let remote = [
+            segment("Let us review the plan", .system, 0, 2),
+            segment("Any questions?", .system, 4.8, 6),
+        ]
         let inside = segment("and ship it on Friday", .microphone, 2.9, 3.9)
         let outside = segment("and ship it on Friday", .microphone, 3.1, 4.1)
 
@@ -266,30 +275,74 @@ final class SpeakerEchoFilterTests: XCTestCase {
         XCTAssertTrue(overlapped.recoveredSystem.isEmpty)
 
         let near = SpeakerEchoFilter.resolve(
-            microphone: [echo], system: [segment("Right before", .system, 1.0, 1.9)],
+            microphone: [echo],
+            system: [segment("Right before", .system, 1.0, 1.9), segment("Right after", .system, 3.1, 4)],
             profile: quietOverMusic)
         XCTAssertTrue(near.microphone.isEmpty)
         XCTAssertEqual(near.recoveredSystem.map(\.id), [echo.id])
     }
 
-    func testARemotePassageTheSystemTranscriptMissedMovesWhole() {
+    func testAQuickReplyAfterARemoteQuestionStaysMine() {
+        let question = segment("¿Lo vemos el martes?", .system, 0, 2)
+        let reply = segment("Sí, perfecto", .microphone, 2.3, 3.2)
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [reply], system: [question], profile: quietOverMusic)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), [reply.id])
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testRowsChainedAfterARemoteQuestionStayMine() {
+        let question = segment("What do you think?", .system, 0, 5)
+        let replies = [
+            segment("I would wait a week", .microphone, 5.6, 8),
+            segment("until the numbers are in", .microphone, 8.4, 11),
+            segment("and then decide", .microphone, 11.5, 14),
+            segment("with the whole team", .microphone, 14.2, 16),
+        ]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: replies, system: [question], profile: quietOverMusic)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), replies.map(\.id))
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testAPassageMissedBetweenRemoteSpeechMovesWholeInAnyOrder() {
+        let remote = [
+            segment("Here is the plan", .system, 0, 2),
+            segment("and that is all", .system, 9, 11),
+        ]
+        let passage = [
+            segment("first we migrate the tables", .microphone, 2.5, 5),
+            segment("then we switch traffic", .microphone, 5.5, 8.5),
+        ]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: passage.reversed(), system: remote, profile: quietOverMusic)
+
+        XCTAssertEqual(Set(resolution.recoveredSystem.map(\.id)), Set(passage.map(\.id)))
+        XCTAssertTrue(resolution.microphone.isEmpty)
+    }
+
+    func testAPassageAfterRemoteSpeechAloneStaysMine() {
         let remote = [segment("Okay, next topic", .system, 4, 4.8)]
         let passage = [
             segment("We moved the launch", .microphone, 5.5, 6.5),
             segment("to the second week", .microphone, 7, 8),
             segment("because QA needs time", .microphone, 8.5, 9.5),
         ]
-        // Two seconds of silence ends the passage; what follows is the user's.
         let laterReply = segment("Makes sense", .microphone, 11.5, 12)
 
         let resolution = SpeakerEchoFilter.resolve(
             microphone: passage + [laterReply], system: remote, profile: quietOverMusic)
 
-        XCTAssertEqual(resolution.recoveredSystem.map(\.id), passage.map(\.id))
-        XCTAssertEqual(resolution.microphone.map(\.id), [laterReply.id])
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+        XCTAssertEqual(resolution.microphone.map(\.id), (passage + [laterReply]).map(\.id))
     }
 
-    func testAMissedPassageBeforeTheRemoteSpeechMovesWhole() {
+    func testAPassageBeforeRemoteSpeechAloneStaysMine() {
         let remote = [segment("and that is the plan", .system, 8, 10)]
         let passage = [
             segment("So first we migrate", .microphone, 0, 2),
@@ -300,8 +353,8 @@ final class SpeakerEchoFilterTests: XCTestCase {
         let resolution = SpeakerEchoFilter.resolve(
             microphone: passage, system: remote, profile: quietOverMusic)
 
-        XCTAssertEqual(resolution.recoveredSystem.map(\.id), passage.map(\.id))
-        XCTAssertTrue(resolution.microphone.isEmpty)
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+        XCTAssertEqual(resolution.microphone.map(\.id), passage.map(\.id))
     }
 
     func testRemoteSpeechAroundSoundTagsStillCoversItsEcho() {

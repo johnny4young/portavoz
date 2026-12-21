@@ -10,8 +10,7 @@ public enum SpeakerEchoFilter {
     /// Share of an echo segment the system transcript must already cover for
     /// the echo to be redundant.
     static let coveredFraction = 0.5
-    /// Echo the system transcript missed moves to the remote side only this
-    /// close to remote speech; a later reply over music stays the user's.
+    /// Longest step in a chain of missed echo rows between remote speech.
     static let recoveryWindowSeconds: TimeInterval = 1.0
 
     public struct Resolution: Sendable {
@@ -87,30 +86,35 @@ public enum SpeakerEchoFilter {
         others.contains { $0.startTime < segment.endTime && $0.endTime > segment.startTime }
     }
 
-    /// Echo rows chained to remote speech by gaps under the recovery window,
-    /// on either side, so a missed passage moves whole.
+    /// Echo rows that overlap remote speech, or fill a gap with remote speech
+    /// on both sides where every step is under the recovery window. A chain
+    /// leading away from speech on one side only stays the user's.
     private static func movedIndices(
         _ echoes: [Int],
         of microphone: [TranscriptSegment],
         speech: [TranscriptSegment]
     ) -> Set<Int> {
+        var moved = Set(echoes.filter { overlaps(microphone[$0], speech) })
         let spans = (echoes.map { (microphone[$0].startTime, microphone[$0].endTime, Optional($0)) }
             + speech.map { ($0.startTime, $0.endTime, Int?.none) })
             .sorted { $0.0 < $1.0 }
-        var moved = Set<Int>()
-        var cluster: [Int] = []
-        var hasSpeech = false
+        var sinceSpeech: [Int] = []
+        var followsSpeech = false
         var reach = -TimeInterval.infinity
         for (start, end, index) in spans {
             if start >= reach + recoveryWindowSeconds {
-                if hasSpeech { moved.formUnion(cluster) }
-                cluster = []
-                hasSpeech = false
+                sinceSpeech = []
+                followsSpeech = false
             }
-            if let index { cluster.append(index) } else { hasSpeech = true }
+            if let index {
+                sinceSpeech.append(index)
+            } else {
+                if followsSpeech { moved.formUnion(sinceSpeech) }
+                sinceSpeech = []
+                followsSpeech = true
+            }
             reach = max(reach, end)
         }
-        if hasSpeech { moved.formUnion(cluster) }
         return moved
     }
 

@@ -81,11 +81,11 @@ final class RefineMeetingUseCaseTests: XCTestCase {
 
     func testSpeakerEchoHeardOnlyByTheMicrophoneMovesToTheRemoteSide() async throws {
         let fixture = RefineFixture()
-        // Echo explains the microphone from 6 s on; the remote row ends just before it.
+        // Echo explains the microphone from 6 s on; the remote row overlaps its start.
         let frames = 750
         let remote = fixture.segment(
             text: "Revisamos el presupuesto trimestral y aprobamos el lanzamiento.",
-            language: "es", channel: .system, start: 0, end: 5.5)
+            language: "es", channel: .system, start: 0, end: 6.5)
         let dependencies = RefineDependencies(
             audio: fixture.audio,
             systemTranscription: FileTranscription(

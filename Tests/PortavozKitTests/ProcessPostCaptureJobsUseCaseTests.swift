@@ -163,7 +163,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         let duplicatedEcho = fixture.segment(
             channel: .microphone, text: "We don't have a site ID", language: "en", start: 4)
         let missedRemote = fixture.segment(
-            channel: .microphone, text: "I can create it for staging", language: "en", start: 5.5)
+            channel: .microphone, text: "I can create it for staging", language: "en", start: 4.5)
         let mine = fixture.segment(
             channel: .microphone, text: "Let me know in the chat", language: "en", start: 12)
         // Echo explains every frame before 10 s; after it, the microphone is near end.

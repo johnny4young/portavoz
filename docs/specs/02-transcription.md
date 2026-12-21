@@ -680,11 +680,12 @@ still shows, also covers an echo that `MicBleedFilter` finds repeats it. A row
 that sound tags overlap and no remote speech overlaps stays with the user.
 Otherwise it moves
 to the system channel, with the same identity, timed words and live update
-mode so diarization attributes it to the remote speaker, only when remote
-speech lies less than 1 s from it (`recoveryWindowSeconds`). Rows already
-moved count as remote speech for the rows before and after them, so a passage
-the system transcript missed moves whole while each gap stays under 1 s. A row further
-from remote speech, such as a reply over background music, stays with the
+mode so diarization attributes it to the remote speaker, only when it
+overlaps remote speech or fills a gap with remote speech on both sides, every
+step of that chain under 1 s (`recoveryWindowSeconds`). A passage the system
+transcript missed between two remote rows therefore moves whole. A chain that
+touches remote speech on one side only, such as a reply right after a
+question or a passage at the start or end of a remote turn, stays with the
 user. A row must lie
 entirely within the measured interval, from zero through the end of the last
 analysis window; the exact end is included. Each 512-sample window advances 256
