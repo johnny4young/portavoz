@@ -44,9 +44,12 @@ public struct MeetingNameProposal: Equatable, Sendable {
 /// per event, so policy can tell a single 1:1 from overlapping bookings.
 public struct MeetingNameCandidates: Equatable, Sendable {
     public let events: [[String]]
+    /// Other people invited to those events whose invite carries no usable name.
+    public let unnamedGuestCount: Int
 
-    public init(events: [[String]]) {
+    public init(events: [[String]], unnamedGuestCount: Int = 0) {
         self.events = events
+        self.unnamedGuestCount = unnamedGuestCount
     }
 
     /// Every attendee once across all matched events, first occurrence first.

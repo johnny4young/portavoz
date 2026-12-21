@@ -296,6 +296,28 @@ final class MeetingSyncAggregateTests: XCTestCase {
         XCTAssertEqual(preserved.map(\.state), [.applied, .suggested])
     }
 
+    func testRemoteRefreshKeepsAutomaticMergeProvenanceForSurvivingVoices() async throws {
+        let source = try MeetingStore.inMemory()
+        let seed = try await seedMeeting(in: source)
+        let fragment = Speaker(meetingID: seed.meeting.id, label: "S2")
+        try await source.save([fragment])
+        let destination = try MeetingStore.inMemory()
+        _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))
+        try await destination.database.write { db in
+            try MeetingStore.recordAutoMergedVoice(
+                meetingID: seed.meeting.id, voiceID: fragment.id, intoID: seed.speaker.id,
+                at: Date(timeIntervalSince1970: 1_784_300_000), in: db)
+        }
+
+        var renamed = seed.meeting
+        renamed.title = "Title edited on peer"
+        try await source.save(renamed)
+        _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))
+
+        let targets = try await destination.autoMergedVoiceTargets(for: seed.meeting.id)
+        XCTAssertEqual(targets, [fragment.id: seed.speaker.id])
+    }
+
     func testRemoteRenamePreservesLocalDismissalAndDeferral() async throws {
         for disposition in [CommitmentReviewDisposition.dismissed, .deferred] {
             let source = try MeetingStore.inMemory()

@@ -485,6 +485,66 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertEqual(report.autoMergedCount, 0)
     }
 
+    func testTheCalendarOnlyProvesAOneOnOneWhenNobodyElseCouldHaveJoined() async throws {
+        struct Case {
+            let why: String
+            let remote: [String?]
+            let unnamedGuests: Int
+            let folds: Int
+        }
+        let angle = acos(Float(1 - 0.38))
+        for testCase in [
+            Case(why: "one invitee, two unnamed voices", remote: [nil, nil], unnamedGuests: 0, folds: 1),
+            Case(why: "the named voice is the invitee", remote: ["ana", nil], unnamedGuests: 0, folds: 1),
+            Case(why: "a voice carries someone else's name", remote: ["Bob", nil], unnamedGuests: 0, folds: 0),
+            Case(why: "another guest has no display name", remote: [nil, nil], unnamedGuests: 1, folds: 0),
+        ] {
+            let fixture = try await NamingFixture.make(remote: testCase.remote)
+            let merger = VoiceAutoMergerFake(
+                store: fixture.store,
+                prints: [
+                    "S1": Voiceprint(embedding: [1, 0]),
+                    "S2": Voiceprint(embedding: [cos(angle), sin(angle)]),
+                ])
+
+            let report = await fixture.naming(
+                voiceMerger: merger,
+                calendar: CalendarFake([["Ana"]], unnamedGuestCount: testCase.unnamedGuests)
+            ).execute(fixture.meeting.id)
+
+            XCTAssertEqual(report.autoMergedCount, testCase.folds, testCase.why)
+        }
+    }
+
+    func testAnInterruptedFoldLeavesNothingBehindAndTheNextPassFinishesIt() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil, nil, nil])
+        let merger = VoiceAutoMergerFake(
+            store: fixture.store,
+            prints: ["S1", "S2", "S3"].reduce(into: [:]) { $0[$1] = Voiceprint(embedding: [1, 0]) })
+        let naming = fixture.naming(voiceMerger: merger, events: [["Ana"]])
+        try await fixture.store.database.write { db in
+            try db.execute(sql: """
+                CREATE TRIGGER failSecondFold BEFORE INSERT ON autoMergedVoice
+                WHEN (SELECT COUNT(*) FROM autoMergedVoice) = 1
+                BEGIN SELECT RAISE(ABORT, 'disk full'); END
+                """)
+        }
+
+        let interrupted = await naming.execute(fixture.meeting.id)
+
+        XCTAssertEqual(interrupted.autoMergedCount, 0)
+        let history = try await fixture.store.transcriptCorrectionHistory(for: fixture.meeting.id)
+        XCTAssertEqual(history, [])
+
+        try await fixture.store.database.write { try $0.execute(sql: "DROP TRIGGER failSecondFold") }
+        let resumed = await naming.execute(fixture.meeting.id)
+
+        XCTAssertEqual(resumed.autoMergedCount, 2)
+        XCTAssertEqual(resumed.applied.map(\.name), ["Ana"])
+        let targets = try await fixture.store.autoMergedVoiceTargets(for: fixture.meeting.id)
+        XCTAssertEqual(targets.count, 2)
+    }
+
     func testAMultiPartyMeetingNeverPaysForOneOnOneVoiceprints() async throws {
         let fixture = try await NamingFixture.make(remote: [nil, nil])
         let merger = VoiceAutoMergerFake(store: fixture.store, prints: [:], extractionFails: true)
@@ -549,11 +609,19 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         let s2 = Speaker(meetingID: meeting.id, label: "S2")
         try await store.save([s1, s2])
 
-        try await store.recordAutoMergedVoice(meetingID: meeting.id, voiceID: s1.id, intoID: s1.id)
+        await assertThrowsAsync {
+            try await store.database.write { [meeting] db in
+                try MeetingStore.recordAutoMergedVoice(
+                    meetingID: meeting.id, voiceID: s1.id, intoID: s1.id, at: Self.now, in: db)
+            }
+        }
         let emptyTargets = try await store.autoMergedVoiceTargets(for: meeting.id)
         XCTAssertTrue(emptyTargets.isEmpty)
 
-        try await store.recordAutoMergedVoice(meetingID: meeting.id, voiceID: s2.id, intoID: s1.id)
+        try await store.database.write { [meeting] db in
+            try MeetingStore.recordAutoMergedVoice(
+                meetingID: meeting.id, voiceID: s2.id, intoID: s1.id, at: Self.now, in: db)
+        }
         let targets = try await store.autoMergedVoiceTargets(for: meeting.id)
         XCTAssertEqual(targets, [s2.id: s1.id])
 
@@ -561,7 +629,10 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         let clearedTargets = try await store.autoMergedVoiceTargets(for: meeting.id)
         XCTAssertTrue(clearedTargets.isEmpty)
 
-        try await store.recordAutoMergedVoice(meetingID: meeting.id, voiceID: s2.id, intoID: s1.id)
+        try await store.database.write { [meeting] db in
+            try MeetingStore.recordAutoMergedVoice(
+                meetingID: meeting.id, voiceID: s2.id, intoID: s1.id, at: Self.now, in: db)
+        }
         try await store.database.write { db in
             try db.execute(sql: "DELETE FROM speaker WHERE id = ?", arguments: [s1.id.rawValue.uuidString])
         }
@@ -732,15 +803,17 @@ private actor VoiceMatchesFake: MeetingVoiceMatching {
 
 private actor CalendarFake: MeetingNameCandidateProviding {
     private let events: [[String]]
+    private let unnamedGuestCount: Int
     private(set) var calls = 0
 
-    init(_ events: [[String]]) {
+    init(_ events: [[String]], unnamedGuestCount: Int = 0) {
         self.events = events
+        self.unnamedGuestCount = unnamedGuestCount
     }
 
     func candidates(around date: Date) async -> MeetingNameCandidates {
         calls += 1
-        return MeetingNameCandidates(events: events)
+        return MeetingNameCandidates(events: events, unnamedGuestCount: unnamedGuestCount)
     }
 }
 
@@ -767,6 +840,15 @@ private actor ProposerFake: MeetingSpeakerNameProposing {
 
 private enum NamingFakeError: Error {
     case galleryLocked
+}
+
+private func assertThrowsAsync(
+    _ operation: () async throws -> Void, file: StaticString = #filePath, line: UInt = #line
+) async {
+    do {
+        try await operation()
+        XCTFail("expected an error", file: file, line: line)
+    } catch {}
 }
 
 private struct StoreCorrectionRepo: TranscriptCorrectionRepository {
@@ -798,12 +880,9 @@ private struct VoiceAutoMergerFake: MeetingVoiceAutoMerging {
         try await store.transcriptCorrectionHistory(for: meetingID)
     }
 
-    func mergeVoice(_ voiceID: SpeakerID, into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int {
-        try await MergeMeetingVoices(
-            library: .local(store: store),
-            repository: StoreCorrectionRepo(store: store),
-            sourceDeviceID: UUID()
-        ).execute(.init(meetingID: meetingID, action: .merge(voice: voiceID, into: intoID)))
+    func mergeVoices(_ voiceIDs: [SpeakerID], into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int {
+        try await AutoMergeMeetingVoices(store: store, sourceDeviceID: UUID())
+            .execute(voiceIDs, into: intoID, in: meetingID)
     }
 }
 

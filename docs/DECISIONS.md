@@ -24270,10 +24270,12 @@ merged in either direction.
    step before `applyVoiceMatches` (gated on D706's `autoNameByVoiceEnabled()`),
    using the same calibrated `extractVoiceprints` metric across all pairwise
    distances (`<= 0.40` cosine distance with a single eligible calendar invitee,
+   no other guest known only by address, and no voice already named someone else,
    or `<= 0.35` with `>= 85%` primary remote speech dominance; failing closed
    whenever any voiceprint is missing, any speech duration is non-finite, or any
    speaker-domain correction exists on any revision of the meeting, including a
-   prior `"Separate"` before Refine). Paired AMI `bench-voice-distances` runs
+   prior `"Separate"` before Refine). Every fold and its provenance commit in one
+   transaction. Paired AMI `bench-voice-distances` runs
    confirm `0` false 1:1 collapses (including `TS3003a`, where `S1` holds `89.7%`
    primary share while distinct voices sit at `0.776` and `0.860`, > 2.2× above
    the `0.35` ceiling). Merges write ordinary `MergeMeetingVoices` corrections

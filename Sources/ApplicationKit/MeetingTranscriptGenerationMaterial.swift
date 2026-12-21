@@ -77,11 +77,31 @@ public struct MeetingTranscriptGenerationMaterial: Sendable {
 
 public extension MeetingReviewReadModel {
     func transcriptGenerationMaterial() -> MeetingTranscriptGenerationMaterial {
-        let content = transcriptContent()
-        return MeetingTranscriptGenerationMaterial(
-            segments: content.generationSegments(meetingID: meeting.id),
+        transcriptContent().generationMaterial(for: meeting, correctionRevision: correctionRevision)
+    }
+}
+
+public extension MeetingLibraryDetail {
+    /// The same corrected rows, for work that runs outside Meeting Detail.
+    func transcriptGenerationMaterial() throws -> MeetingTranscriptGenerationMaterial {
+        try ComposeTranscript().execute(
+            baseTranscriptRevision: meeting.transcriptRevision,
+            baseMaterial: isRefinedTranscript ? .refined : .raw,
+            segments: segments,
+            corrections: corrections.filter { $0.baseTranscriptRevision == meeting.transcriptRevision }
+        ).composed.generationMaterial(for: meeting, correctionRevision: correctionRevision)
+    }
+}
+
+private extension MeetingTranscriptContent {
+    func generationMaterial(
+        for meeting: Meeting,
+        correctionRevision: TranscriptCorrectionRevision
+    ) -> MeetingTranscriptGenerationMaterial {
+        MeetingTranscriptGenerationMaterial(
+            segments: generationSegments(meetingID: meeting.id),
             sourceSegmentIDsByGeneratedID: Dictionary(
-                uniqueKeysWithValues: content.rows.map { ($0.id, $0.sourceSegmentIDs) }),
+                uniqueKeysWithValues: rows.map { ($0.id, $0.sourceSegmentIDs) }),
             baseTranscriptRevision: meeting.transcriptRevision,
             correctionRevision: correctionRevision)
     }

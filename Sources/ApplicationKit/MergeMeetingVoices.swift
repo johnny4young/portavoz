@@ -1,5 +1,6 @@
 import Foundation
 import PortavozCore
+import StorageKit
 
 /// A voice whose lines were reassigned to another voice; "Separate" undoes it.
 public struct MergedMeetingVoice: Equatable, Sendable {
@@ -75,11 +76,24 @@ public struct MergeMeetingVoices: ApplicationUseCase {
               !voiceSpeaker.isMe, !otherSpeaker.isMe
         else { throw MergeMeetingVoicesError.invalidVoices }
 
-        let history = try await repository.transcriptCorrectionHistory(for: request.meetingID)
+        let events = try Self.corrections(
+            for: request.action, in: detail,
+            history: try await repository.transcriptCorrectionHistory(for: request.meetingID),
+            sourceDeviceID: sourceDeviceID, at: now())
+        guard !events.isEmpty else { return 0 }
+        return try await repository.appendTranscriptCorrections(events).count
+    }
+
+    static func corrections(
+        for action: MergeMeetingVoicesAction,
+        in detail: MeetingLibraryDetail,
+        history: [TranscriptCorrectionEvent],
+        sourceDeviceID: UUID,
+        at timestamp: Date
+    ) throws -> [TranscriptCorrectionEvent] {
         let revision = detail.meeting.transcriptRevision
         let lanes = try MeetingVoiceMerges.terminalLanes(
-            history: history, meetingID: request.meetingID, revision: revision)
-        let timestamp = now()
+            history: history, meetingID: detail.meeting.id, revision: revision)
         var events: [TranscriptCorrectionEvent] = []
         for segment in detail.segments {
             let terminal = lanes[segment.id] ?? [:]
@@ -87,7 +101,7 @@ public struct MergeMeetingVoices: ApplicationUseCase {
             let speakerEvent = terminal[.speaker]
             let current = MeetingVoiceMerges.speaker(of: segment, terminal: speakerEvent)
             let kind: TranscriptCorrectionKind
-            switch request.action {
+            switch action {
             case .merge(let voice, let into):
                 guard current == voice else { continue }
                 kind = segment.speakerID == into ? .restore : .changeSpeaker(into)
@@ -97,7 +111,7 @@ public struct MergeMeetingVoices: ApplicationUseCase {
             }
             let minimum = speakerEvent.map { $0.createdAt.addingTimeInterval(0.001) } ?? .distantPast
             events.append(TranscriptCorrectionEvent(
-                meetingID: request.meetingID,
+                meetingID: detail.meeting.id,
                 baseTranscriptRevision: revision,
                 targetSegmentIDs: [segment.id],
                 kind: kind,
@@ -105,8 +119,46 @@ public struct MergeMeetingVoices: ApplicationUseCase {
                 createdAt: max(timestamp, minimum),
                 supersedesCorrectionID: speakerEvent?.id))
         }
-        guard !events.isEmpty else { return 0 }
-        return try await repository.appendTranscriptCorrections(events).count
+        return events
+    }
+}
+
+/// Folds the fragments of one voice together and records that the app did it,
+/// all or nothing: a half-folded 1:1 would read as a call with an extra person.
+public struct AutoMergeMeetingVoices: Sendable {
+    private let store: MeetingStore
+    private let sourceDeviceID: UUID
+    private let now: @Sendable () -> Date
+
+    public init(store: MeetingStore, sourceDeviceID: UUID, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.store = store
+        self.sourceDeviceID = sourceDeviceID
+        self.now = now
+    }
+
+    /// Returns how many voices were folded.
+    public func execute(
+        _ voices: [SpeakerID],
+        into target: SpeakerID,
+        in meetingID: MeetingID
+    ) async throws -> Int {
+        guard let detail = try await QueryMeetingLibrary.local(store: store).detail(meetingID) else {
+            throw MergeMeetingVoicesError.meetingNotFound
+        }
+        let remote = Set(detail.speakers.filter { !$0.isMe }.map(\.id))
+        guard !voices.contains(target), remote.isSuperset(of: voices + [target]) else {
+            throw MergeMeetingVoicesError.invalidVoices
+        }
+        let timestamp = now()
+        let folds = try voices.map { voice in
+            (voice, try MergeMeetingVoices.corrections(
+                for: .merge(voice: voice, into: target), in: detail, history: detail.corrections,
+                sourceDeviceID: sourceDeviceID, at: timestamp))
+        }.filter { !$0.1.isEmpty }
+        guard !folds.isEmpty else { return 0 }
+        try await store.appendAutomaticVoiceMerge(
+            folds.flatMap(\.1), voiceIDs: folds.map(\.0), into: target, at: timestamp)
+        return folds.count
     }
 }
 

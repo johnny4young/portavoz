@@ -9,8 +9,8 @@ extension CalendarAttendeeSource {
     public func attendeesByEvent(
         around date: Date,
         window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup
-    ) async -> [[String]] {
-        guard await Self.requestAccess() else { return [] }
+    ) async -> CalendarMatchedAttendees {
+        guard await Self.requestAccess() else { return CalendarMatchedAttendees() }
         let store = EKEventStore()
         // Reach back a full default duration so an event without an end that
         // started earlier still reaches the policy as ongoing; a minute past
@@ -33,32 +33,58 @@ extension CalendarAttendeeSource {
         }
         let matchedEvents = CalendarEventMatchPolicy.matchingValues(
             in: candidates, at: date, window: window)
-        return CalendarAttendeeGroups.distinct(matchedEvents.map { event in
-            CalendarAttendeeGroups.Event(
-                externalID: event.calendarItemExternalIdentifier,
-                start: event.startDate,
-                end: event.endDate ?? event.startDate,
-                names: Self.attendeeNames(of: event))
-        })
+        let guests = matchedEvents.map(Self.guests(of:))
+        return CalendarMatchedAttendees(
+            events: CalendarAttendeeGroups.distinct(zip(matchedEvents, guests).map { event, guests in
+                CalendarAttendeeGroups.Event(
+                    externalID: event.calendarItemExternalIdentifier,
+                    start: event.startDate,
+                    end: event.endDate ?? event.startDate,
+                    names: CalendarAttendeeGroups.names(of: guests))
+            }),
+            unnamedGuestCount: CalendarAttendeeGroups.unnamedGuestCount(guests.flatMap(\.self)))
     }
 
-    private static func attendeeNames(of event: EKEvent) -> [String] {
-        var seen = Set<String>()
-        return (event.attendees ?? []).compactMap { participant in
-            guard !participant.isCurrentUser,
-                  participant.participantType == .person,
-                  let name = participant.name,
-                  !name.contains("@"),  // raw addresses aren't names
-                  seen.insert(name.lowercased()).inserted
-            else { return nil }
-            return name
-        }
+    private static func guests(of event: EKEvent) -> [CalendarAttendeeGroups.Guest] {
+        (event.attendees ?? [])
+            .filter { !$0.isCurrentUser && $0.participantType == .person }
+            .map { .init(address: $0.url.absoluteString, name: $0.name) }
     }
+}
+
+/// Who else was invited to the calendar events matched around a meeting.
+public struct CalendarMatchedAttendees: Sendable {
+    /// Named attendees, one list per distinct event.
+    public var events: [[String]] = []
+    /// Invited people whose entry has no name, only an address.
+    public var unnamedGuestCount = 0
 }
 
 /// Collapses one meeting that shows up as several calendar events (the same
 /// invite in two calendars) so it never looks like overlapping bookings.
 public enum CalendarAttendeeGroups {
+    public struct Guest: Sendable {
+        let address: String
+        /// Nil when the calendar only knows an address: those aren't names.
+        let name: String?
+
+        public init(address: String, name: String?) {
+            self.address = address.lowercased()
+            self.name = name.flatMap { $0.isEmpty || $0.contains("@") ? nil : $0 }
+        }
+    }
+
+    static func names(of guests: [Guest]) -> [String] {
+        var seen = Set<String>()
+        return guests.compactMap(\.name).filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    /// Counts a guest once across calendars, and not at all when any copy names them.
+    public static func unnamedGuestCount(_ guests: [Guest]) -> Int {
+        let named = Set(guests.filter { $0.name != nil }.map(\.address))
+        return Set(guests.map(\.address)).subtracting(named).count
+    }
+
     public struct Event: Sendable {
         public let externalID: String?
         public let start: Date

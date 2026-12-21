@@ -721,6 +721,17 @@ final class CalendarAttendeeGroupsTests: XCTestCase {
         XCTAssertEqual(groups, [["Elena", "Bruno"]])
     }
 
+    func testAGuestKnownOnlyByAddressCountsOnceUnlessAnyCopyNamesThem() {
+        let guests: [CalendarAttendeeGroups.Guest] = [
+            .init(address: "mailto:ana@example.com", name: "Ana"),
+            .init(address: "mailto:bob@example.com", name: nil),
+            .init(address: "mailto:BOB@example.com", name: "bob@example.com"),
+            .init(address: "mailto:carla@example.com", name: nil),
+            .init(address: "mailto:carla@example.com", name: "Carla"),
+        ]
+        XCTAssertEqual(CalendarAttendeeGroups.unnamedGuestCount(guests), 1)
+    }
+
     func testSameSlotAndSamePeopleWithoutAnIDIsOneMeeting() {
         let groups = CalendarAttendeeGroups.distinct([
             .init(externalID: nil, start: start, end: end, names: ["Elena"]),

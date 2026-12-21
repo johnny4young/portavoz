@@ -377,18 +377,16 @@ private func makeApplicationMeetingReviewCore(
         isRefinedTranscript: core.isRefinedTranscript)
 }
 
-extension AppServices {
-    func makeVoiceMerger() -> MergeMeetingVoices {
-        MergeMeetingVoices(
-            library: .local(store: store),
-            repository: AppTranscriptCorrectionRepository(store: store),
-            sourceDeviceID: Self.persistentMeetingSyncDeviceID())
-    }
-}
-
 private extension AppServices {
     func makeTranscriptEditor() -> CorrectMeetingTranscript {
         CorrectMeetingTranscript(
+            repository: AppTranscriptCorrectionRepository(store: store),
+            sourceDeviceID: Self.persistentMeetingSyncDeviceID())
+    }
+
+    func makeVoiceMerger() -> MergeMeetingVoices {
+        MergeMeetingVoices(
+            library: .local(store: store),
             repository: AppTranscriptCorrectionRepository(store: store),
             sourceDeviceID: Self.persistentMeetingSyncDeviceID())
     }

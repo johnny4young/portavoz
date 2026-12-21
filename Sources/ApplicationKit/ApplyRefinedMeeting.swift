@@ -28,11 +28,19 @@ public struct ApplyRefinedMeetingResult: Sendable {
     public let companion: RefinedCompanionOutcome
     /// The cast after any naming pass, for work that reads it right away.
     public let speakers: [Speaker]
+    /// The transcript after that pass, which may have folded voices together.
+    public let material: MeetingTranscriptGenerationMaterial
 
-    public init(transcriptRevision: Int, companion: RefinedCompanionOutcome, speakers: [Speaker]) {
+    public init(
+        transcriptRevision: Int,
+        companion: RefinedCompanionOutcome,
+        speakers: [Speaker],
+        material: MeetingTranscriptGenerationMaterial
+    ) {
         self.transcriptRevision = transcriptRevision
         self.companion = companion
         self.speakers = speakers
+        self.material = material
     }
 }
 
@@ -91,11 +99,28 @@ public struct ApplyRefinedMeeting: ApplicationUseCase {
             generationRun: request.draft.generationRun)
 
         let speakers = await nameUnnamedVoices(request)
-        let outcome = await refreshCompanionIfAvailable(request)
+        let material = await currentMaterial(request)
+        let outcome = await refreshCompanionIfAvailable(request, material: material)
         return ApplyRefinedMeetingResult(
             transcriptRevision: request.draft.sourceTranscriptRevision + 1,
             companion: outcome,
-            speakers: speakers)
+            speakers: speakers,
+            material: material)
+    }
+
+    private func currentMaterial(
+        _ request: ApplyRefinedMeetingRequest
+    ) async -> MeetingTranscriptGenerationMaterial {
+        if let reader, let material = try? await reader.persistedGenerationMaterial(request.meetingID) {
+            return material
+        }
+        let segments = request.draft.segments
+        return MeetingTranscriptGenerationMaterial(
+            segments: segments,
+            sourceSegmentIDsByGeneratedID: Dictionary(
+                uniqueKeysWithValues: segments.map { ($0.id, [$0.id]) }),
+            baseTranscriptRevision: request.draft.sourceTranscriptRevision + 1,
+            correctionRevision: .accepted)
     }
 
     /// Runs even when every voice kept a name, so the pass settles the marker the install left.
@@ -116,14 +141,14 @@ public struct ApplyRefinedMeeting: ApplicationUseCase {
     }
 
     private func refreshCompanionIfAvailable(
-        _ request: ApplyRefinedMeetingRequest
+        _ request: ApplyRefinedMeetingRequest,
+        material: MeetingTranscriptGenerationMaterial
     ) async -> RefinedCompanionOutcome {
         guard await companion.isRefreshAvailable() else { return .skipped }
         await request.progress(.refreshingCompanion)
         let refreshed = await companion.refresh(
-            segments: request.draft.segments,
-            meetingID: request.meetingID,
-            transcriptRevision: request.draft.sourceTranscriptRevision + 1)
+            from: material,
+            meetingID: request.meetingID)
         for run in refreshed.terminalRuns {
             try? await store.saveRefinedCompanionGenerationRun(
                 run,

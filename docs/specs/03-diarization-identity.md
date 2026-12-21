@@ -494,7 +494,8 @@ After that transaction and before the post-meeting action, the workflow awaits
 `NameSpeakersBeforeSummary` checks `VoiceMergeAdvisor.oneOnOneCollapsePlan`
 (gated on `autoNameByVoiceEnabled()`, D706, and skipped whenever any prior
 speaker-domain correction exists on any transcript revision; voiceprints are
-extracted only when a single calendar invitee or one voice's `>= 85%` speech
+extracted only when a single calendar invitee (no unnamed guest, no voice
+already named someone else) or one voice's `>= 85%` speech
 share opens a 1:1 path, so other meetings go straight to Voice Memory) and folds
 high-confidence fragmented 1:1 voices via reversible `MergeMeetingVoices`
 corrections, recording originating-device-local `autoMergedVoice` provenance
@@ -511,7 +512,9 @@ diarization turns without capture-discontinuity splitting. Either a merge or a
 name applied before summary changes the summary's input fingerprint (computed
 over speaker-corrected segments), so the enqueued summary job is cancelled with
 `MeetingStore.summarySpeakersChangedCode` and re-admitted against the unified,
-named cast.
+named cast. After a Refine, `ApplyRefinedMeeting` rereads the corrected
+transcript once that pass ends, so the Apuntador refresh and the regenerated
+summary carry the revision storage checks.
 
 ## Known limits
 

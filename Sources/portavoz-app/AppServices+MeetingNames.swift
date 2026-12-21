@@ -69,7 +69,8 @@ extension AppServices {
             voiceMerger: AppPostCaptureVoiceAutoMerger(
                 extractor: meetingVoiceprintExtractor(for: .postCapture),
                 store: store,
-                merger: makeVoiceMerger()),
+                merger: AutoMergeMeetingVoices(
+                    store: store, sourceDeviceID: Self.persistentMeetingSyncDeviceID())),
             candidates: automaticNameCandidates,
             proposer: temporary ? nil : AppDeferredSpeakerNameProposer(services: self),
             proposals: store,
@@ -146,7 +147,8 @@ private struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
         guard !disabled, promptsForAccess || CalendarAttendeeSource.hasAccess else {
             return MeetingNameCandidates(events: [])
         }
-        return MeetingNameCandidates(events: await CalendarAttendeeSource().attendeesByEvent(around: date))
+        let matched = await CalendarAttendeeSource().attendeesByEvent(around: date)
+        return MeetingNameCandidates(events: matched.events, unnamedGuestCount: matched.unnamedGuestCount)
     }
 }
 
@@ -201,7 +203,7 @@ private struct AppPostCaptureVoiceMatching: MeetingVoiceMatching {
 private struct AppPostCaptureVoiceAutoMerger: MeetingVoiceAutoMerging {
     let extractor: any MeetingVoiceprintExtracting
     let store: MeetingStore
-    let merger: MergeMeetingVoices
+    let merger: AutoMergeMeetingVoices
 
     func extractVoiceprints(
         from detail: MeetingLibraryDetail,
@@ -214,8 +216,8 @@ private struct AppPostCaptureVoiceAutoMerger: MeetingVoiceAutoMerging {
         try await store.transcriptCorrectionHistory(for: meetingID)
     }
 
-    func mergeVoice(_ voiceID: SpeakerID, into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int {
-        try await merger.execute(.init(meetingID: meetingID, action: .merge(voice: voiceID, into: intoID)))
+    func mergeVoices(_ voiceIDs: [SpeakerID], into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int {
+        try await merger.execute(voiceIDs, into: intoID, in: meetingID)
     }
 }
 

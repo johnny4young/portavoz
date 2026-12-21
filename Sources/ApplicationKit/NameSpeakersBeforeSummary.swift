@@ -28,7 +28,8 @@ public protocol MeetingVoiceAutoMerging: Sendable {
         speakerLabels: [String]
     ) async throws -> [String: Voiceprint]
     func transcriptCorrectionHistory(for meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent]
-    func mergeVoice(_ voiceID: SpeakerID, into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int
+    /// Folds every voice or none, and returns how many it folded.
+    func mergeVoices(_ voiceIDs: [SpeakerID], into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int
 }
 
 extension ManageMeetingVoiceMemory: MeetingVoiceMatching {
@@ -264,7 +265,7 @@ private extension NameSpeakersBeforeSummary {
             meetingID: detail.meeting.id, voiceMerger: voiceMerger, report: &report)
         else { return false }
 
-        let calendarExpectsSingleRemote = await hasSingleRemoteCalendarInvitee(detail, pass: pass)
+        let calendarExpectsSingleRemote = await hasSingleRemoteCalendarInvitee(detail, voices: active, pass: pass)
         guard !Task.isCancelled else { return false }
         let labels = active.map(\.label)
         let speech = ManageMeetingVoiceMemory.remoteSpeechSeconds(in: detail)
@@ -323,24 +324,14 @@ private extension NameSpeakersBeforeSummary {
         }
         guard let intoSpeaker = namedTarget ?? byLabel[plan.intoLabel] else { return }
 
-        for secondary in plannedSpeakers where secondary.id != intoSpeaker.id {
-            guard !Task.isCancelled else { return }
-            do {
-                let changed = try await voiceMerger.mergeVoice(
-                    secondary.id, into: intoSpeaker.id, in: meetingID)
-                if changed > 0 {
-                    report.autoMergedCount += 1
-                    try? await proposals.recordAutoMergedVoice(
-                        meetingID: meetingID,
-                        voiceID: secondary.id,
-                        intoID: intoSpeaker.id,
-                        at: now())
-                }
-            } catch is CancellationError {
-                return
-            } catch {
-                report.skips.append(.failed(.voice))
-            }
+        guard !Task.isCancelled else { return }
+        do {
+            report.autoMergedCount = try await voiceMerger.mergeVoices(
+                plannedSpeakers.map(\.id).filter { $0 != intoSpeaker.id }, into: intoSpeaker.id, in: meetingID)
+        } catch is CancellationError {
+            return
+        } catch {
+            report.skips.append(.failed(.voice))
         }
     }
 
@@ -366,6 +357,7 @@ private extension NameSpeakersBeforeSummary {
 
     func hasSingleRemoteCalendarInvitee(
         _ detail: MeetingLibraryDetail,
+        voices: [Speaker],
         pass: Pass
     ) async -> Bool {
         do {
@@ -373,16 +365,22 @@ private extension NameSpeakersBeforeSummary {
             let matched = try await bounded(budget.deterministic) {
                 await candidates.candidates(around: detail.meeting.startedAt)
             }
-            guard !Task.isCancelled, matched.events.count == 1 else { return false }
+            // A guest without a usable name still joined: that is not a 1:1.
+            guard !Task.isCancelled, matched.events.count == 1, matched.unnamedGuestCount == 0
+            else { return false }
             // Exclude only the owner/`isMe` display name here, never already-named
             // remote speakers — otherwise a 3-person meeting with 1 named remote
             // would look like a 1:1 and a real 1:1 with S1 named would lose its boost.
             let ownerTakenNames = detail.speakers.filter(\.isMe).compactMap(\.displayName)
-            return SuggestMeetingSpeakerNames.eligibleOneOnOneInvitee(
+            guard let invitee = SuggestMeetingSpeakerNames.eligibleOneOnOneInvitee(
                 attendeeCandidates: matched.events[0],
                 ownerName: pass.owner,
                 takenNames: ownerTakenNames,
-                excludedEntityNames: pass.excludedEntities) != nil
+                excludedEntityNames: pass.excludedEntities)
+            else { return false }
+            // A voice already named someone else means a second person joined.
+            return Self.distinctNormalizedNames(in: voices)
+                .isSubset(of: [PersonAliasNormalizer.normalize(invitee)].compactMap(\.self))
         } catch {
             return false
         }

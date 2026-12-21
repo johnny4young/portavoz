@@ -32,31 +32,41 @@ extension MeetingStore {
         }
     }
 
-    public func recordAutoMergedVoice(
+    static func recordAutoMergedVoice(
         meetingID: MeetingID,
         voiceID: SpeakerID,
         intoID: SpeakerID,
-        at timestamp: Date = Date()
-    ) async throws {
-        guard voiceID != intoID else { return }
-        let meetingKey = meetingID.rawValue.uuidString
-        let voiceKey = voiceID.rawValue.uuidString
-        let intoKey = intoID.rawValue.uuidString
-        try await database.write { db in
-            let live = try Int.fetchOne(
-                db,
-                sql: "SELECT 1 FROM meeting WHERE id = ? AND deletedAt IS NULL",
-                arguments: [meetingKey]) != nil
-            guard live else { return }
+        at timestamp: Date,
+        in db: Database
+    ) throws {
+        try db.execute(
+            sql: """
+                INSERT INTO autoMergedVoice (meetingID, voiceID, intoID, createdAt)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(meetingID, voiceID) DO UPDATE SET
+                    intoID = excluded.intoID,
+                    createdAt = excluded.createdAt
+                """,
+            arguments: [
+                meetingID.rawValue.uuidString, voiceID.rawValue.uuidString,
+                intoID.rawValue.uuidString, timestamp
+            ])
+    }
+
+    /// Replay replaces the speaker rows this device-local provenance hangs from.
+    static func restoreAutoMergedVoices(
+        _ rows: [Row],
+        speakers: [MeetingSyncTimed<Speaker>],
+        in db: Database
+    ) throws {
+        let live = Set(speakers.map(\.value.id.rawValue.uuidString))
+        for row in rows where live.contains(row["voiceID"]) && live.contains(row["intoID"]) {
             try db.execute(
-                sql: """
-                    INSERT INTO autoMergedVoice (meetingID, voiceID, intoID, createdAt)
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT(meetingID, voiceID) DO UPDATE SET
-                        intoID = excluded.intoID,
-                        createdAt = excluded.createdAt
-                    """,
-                arguments: [meetingKey, voiceKey, intoKey, timestamp])
+                sql: "INSERT INTO autoMergedVoice (meetingID, voiceID, intoID, createdAt) VALUES (?, ?, ?, ?)",
+                arguments: [
+                    row["meetingID"] as DatabaseValue, row["voiceID"] as DatabaseValue,
+                    row["intoID"] as DatabaseValue, row["createdAt"] as DatabaseValue
+                ])
         }
     }
 

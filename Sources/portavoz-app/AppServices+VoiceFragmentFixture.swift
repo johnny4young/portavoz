@@ -44,11 +44,8 @@ extension AppServices {
                 meetingID: meetingID, speakerID: fragment.id, channel: .system,
                 text: "Okay, sure.", startTime: $0, endTime: $0 + 2, isFinal: true)
         })
-        let merged = try? await makeVoiceMerger().execute(
-            .init(meetingID: meetingID, action: .merge(voice: fragment.id, into: primary.id)))
-        if (merged ?? 0) > 0 {
-            try? await store.recordAutoMergedVoice(
-                meetingID: meetingID, voiceID: fragment.id, intoID: primary.id)
-        }
+        _ = try? await AutoMergeMeetingVoices(
+            store: store, sourceDeviceID: Self.persistentMeetingSyncDeviceID()
+        ).execute([fragment.id], into: primary.id, in: meetingID)
     }
 }

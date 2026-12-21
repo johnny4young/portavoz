@@ -615,9 +615,8 @@ public struct RefineMeetingCompanionRefresh: Sendable {
 public protocol RefineMeetingCompanion: Sendable {
     func isRefreshAvailable() async -> Bool
     func refresh(
-        segments: [TranscriptSegment],
-        meetingID: MeetingID,
-        transcriptRevision: Int
+        from material: MeetingTranscriptGenerationMaterial,
+        meetingID: MeetingID
     ) async -> RefineMeetingCompanionRefresh
 }
 
@@ -653,11 +652,20 @@ public struct RefineMeetingUseCases: Sendable {
 
 public protocol PersistedMeetingRefineReading: Sendable {
     func persistedMeetingDetail(_ meetingID: MeetingID) async throws -> MeetingDetail?
+    func persistedGenerationMaterial(
+        _ meetingID: MeetingID
+    ) async throws -> MeetingTranscriptGenerationMaterial?
 }
 
 extension MeetingStore: PersistedMeetingRefineReading {
     public func persistedMeetingDetail(_ meetingID: MeetingID) async throws -> MeetingDetail? {
         try await detail(meetingID)
+    }
+
+    public func persistedGenerationMaterial(
+        _ meetingID: MeetingID
+    ) async throws -> MeetingTranscriptGenerationMaterial? {
+        try await QueryMeetingLibrary.local(store: self).detail(meetingID)?.transcriptGenerationMaterial()
     }
 }
 
