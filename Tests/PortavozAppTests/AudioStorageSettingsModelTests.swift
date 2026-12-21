@@ -114,6 +114,36 @@ struct AudioStorageSettingsModelTests {
         #expect(model.footprint?.compressibleMeetingCount == 1)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func batchRescansWhenAPreBatchScanIsStillRunning() async {
+        let gate = ContinuationGate()
+        let client = StubAudioStorageClient(
+            initialFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 100, compressibleMeetingCount: 1,
+                compressibleRawBytes: 100, estimatedReclaimableBytes: 90,
+                compressibleDirectories: ["Audio/a"]),
+            postBatchFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 10, compressibleMeetingCount: 0,
+                compressibleRawBytes: 0, estimatedReclaimableBytes: 0),
+            batchHandler: { _ in
+                AudioBatchCompressionResult(
+                    compressedCount: 1, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 1, bytesFreed: 90, wasCancelled: false, stoppedForRecording: false)
+            })
+        client.footprintGate = gate
+        let model = AudioStorageSettingsModel(client: client)
+        let paneScan = Task { await model.refresh() }
+        while !client.footprintLoadStarted { await Task.yield() }
+
+        model.startBatchCompression()
+        while !client.completedBatch { await Task.yield() }
+        gate.resume()
+        await model.waitForBatch()
+        await paneScan.value
+
+        #expect(model.footprint == client.postBatchFootprint)
+    }
+
     @Test
     func batchResultReportsFailedMeetings() {
         let failures = L10n.format("%d meeting(s) couldn't be compressed.", 2)
@@ -257,8 +287,10 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     let initialFootprint: RecordingStorageFootprint
     let postBatchFootprint: RecordingStorageFootprint
     let batchHandler: @MainActor (@escaping @MainActor (AudioBatchCompressionProgress) -> Void) async throws -> AudioBatchCompressionResult
-    private var completedBatch = false
+    private(set) var completedBatch = false
+    private(set) var footprintLoadStarted = false
     var footprintFailure: (any Error)?
+    var footprintGate: ContinuationGate?
     private(set) var storageChangedNotifications = 0
 
     init(
@@ -280,7 +312,14 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
         // Like the real scanner, a cancelled caller gets no footprint.
         try Task.checkCancellation()
         if let footprintFailure { throw footprintFailure }
-        return completedBatch ? postBatchFootprint : initialFootprint
+        // The scan reads the library before any slow work, as the real scanner does.
+        let snapshot = completedBatch ? postBatchFootprint : initialFootprint
+        footprintLoadStarted = true
+        if let gate = footprintGate {
+            footprintGate = nil
+            await gate.wait()
+        }
+        return snapshot
     }
 
     func moveStorage(
