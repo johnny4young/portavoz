@@ -1,0 +1,181 @@
+import AppKit
+import ApplicationKit
+import Foundation
+import OSLog
+import PortavozCore
+
+/// Process-scoped background maintenance owner for global day-based audio
+/// retention and automatic age-based AAC compression.
+///
+/// Coalesces triggers (launch, system wake, post-capture completion, capture
+/// end, policy change, and a long periodic interval) into one budgeted sweep at
+/// a time. Completely inert when running against `-use-temp-store`.
+@MainActor
+final class AudioStorageMaintenanceModel {
+    static let defaultPeriodicInterval: Duration = .seconds(6 * 3_600)
+    static let defaultContinuationDelay: Duration = .seconds(30)
+
+    private static let logger = Logger(subsystem: "app.portavoz.mac", category: "audio-storage-maintenance")
+
+    private let isDisabled: Bool
+    private let runSweep: @Sendable () async throws -> AudioStorageMaintenanceResult
+    private let onStorageMutated: @MainActor () -> Void
+    private let periodicInterval: Duration
+    private let continuationDelay: Duration
+    private let observesWake: Bool
+
+    private var started = false
+    private var sweepTask: Task<Void, Never>?
+    private var periodicTask: Task<Void, Never>?
+    private var continuationTask: Task<Void, Never>?
+    private var rerunRequested = false
+    private var wakeObserver: (any NSObjectProtocol)?
+
+    init(
+        isDisabled: Bool,
+        periodicInterval: Duration = AudioStorageMaintenanceModel.defaultPeriodicInterval,
+        continuationDelay: Duration = AudioStorageMaintenanceModel.defaultContinuationDelay,
+        observesWake: Bool = true,
+        runSweep: @escaping @Sendable () async throws -> AudioStorageMaintenanceResult,
+        onStorageMutated: @escaping @MainActor () -> Void = {}
+    ) {
+        self.isDisabled = isDisabled
+        self.periodicInterval = periodicInterval
+        self.continuationDelay = continuationDelay
+        self.observesWake = observesWake
+        self.runSweep = runSweep
+        self.onStorageMutated = onStorageMutated
+    }
+
+    /// Starts wake/periodic triggers and runs an initial coalesced sweep.
+    func start() {
+        guard !isDisabled, !started else { return }
+        started = true
+        if observesWake {
+            wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didWakeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleSweep() }
+            }
+        }
+        startPeriodicLoop()
+        scheduleSweep()
+    }
+
+    /// Cancels timers and removes the wake observer.
+    func stop() {
+        started = false
+        rerunRequested = false
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
+        periodicTask?.cancel()
+        periodicTask = nil
+        continuationTask?.cancel()
+        continuationTask = nil
+        sweepTask?.cancel()
+        sweepTask = nil
+    }
+
+    /// Wakes a coalesced sweep after launch, wake, post-capture drain, or policy change.
+    func scheduleSweep() {
+        guard !isDisabled else { return }
+        continuationTask?.cancel()
+        continuationTask = nil
+        guard sweepTask == nil else {
+            rerunRequested = true
+            return
+        }
+        startSweepTask()
+    }
+
+    /// Resumes after recording capture returns to inactive.
+    func maintenanceMayResume() {
+        guard !isDisabled, started else { return }
+        scheduleSweep()
+    }
+
+    /// Awaits any active sweep (for deterministic unit tests).
+    func waitForSweep() async {
+        await sweepTask?.value
+    }
+
+    private func startSweepTask() {
+        rerunRequested = false
+        let execute = runSweep
+        sweepTask = Task(priority: .utility) { @MainActor [weak self] in
+            guard let self else { return }
+            let result: AudioStorageMaintenanceResult?
+            do {
+                let detached = Task.detached(priority: .utility) {
+                    try await execute()
+                }
+                result = try await withTaskCancellationHandler {
+                    try await detached.value
+                } onCancel: {
+                    detached.cancel()
+                }
+            } catch is CancellationError {
+                result = nil
+            } catch {
+                Self.logger.error(
+                    "Audio storage maintenance sweep failed: \(error.localizedDescription, privacy: .public)")
+                result = nil
+            }
+            self.finishSweep(result: result)
+        }
+    }
+
+    private func finishSweep(result: AudioStorageMaintenanceResult?) {
+        sweepTask = nil
+        if let result, result.didMutateStorage {
+            onStorageMutated()
+        }
+        if rerunRequested {
+            rerunRequested = false
+            startSweepTask()
+            return
+        }
+        if let result,
+           result.hitBudgetLimit,
+           !result.pausedForCapture,
+           !result.pausedForUnavailableRoot,
+           !result.skippedBecauseBusy {
+            scheduleContinuation()
+        }
+    }
+
+    private func scheduleContinuation() {
+        continuationTask?.cancel()
+        let delay = continuationDelay
+        continuationTask = Task { @MainActor [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.continuationTask = nil
+            self.scheduleSweep()
+        }
+    }
+
+    private func startPeriodicLoop() {
+        periodicTask?.cancel()
+        let interval = periodicInterval
+        periodicTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(for: interval)
+                } catch {
+                    return
+                }
+                guard !Task.isCancelled, let self else { return }
+                self.scheduleSweep()
+            }
+        }
+    }
+}

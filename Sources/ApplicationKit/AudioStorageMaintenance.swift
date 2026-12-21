@@ -1,0 +1,376 @@
+import Foundation
+import PortavozCore
+import StorageKit
+
+/// Narrow storage port for global day-based audio retention.
+public protocol AudioRetentionStore: Sendable {
+    func audioRetentionCandidates(olderThan cutoff: Date) async throws -> [AudioRetentionCandidate]
+    func countAudioRetentionCandidates(olderThan cutoff: Date) async throws -> Int
+    func canClearExpiredMeetingAudio(
+        meetingID: MeetingID,
+        relativeAudioDirectory: String,
+        olderThan cutoff: Date
+    ) async throws -> Bool
+    @discardableResult
+    func clearExpiredMeetingAudio(
+        meetingID: MeetingID,
+        relativeAudioDirectory: String,
+        at timestamp: Date
+    ) async throws -> Bool
+}
+
+extension MeetingStore: AudioRetentionStore {}
+
+/// Outer audio removal and custom-root availability port for retention sweeps.
+public protocol AudioRetentionFiles: Sendable {
+    func unavailableCustomRootPath() async -> String?
+    func removeAudioDirectory(_ relativePath: String) async throws
+}
+
+/// Per-sweep bounds so background storage maintenance never monopolizes CPU or I/O.
+public struct AudioStorageMaintenanceBudget: Equatable, Sendable {
+    public let maxMeetingsPerSweep: Int
+    public let maxDurationSeconds: TimeInterval
+
+    public static let `default` = Self(maxMeetingsPerSweep: 5, maxDurationSeconds: 180)
+
+    public init(maxMeetingsPerSweep: Int = 5, maxDurationSeconds: TimeInterval = 180) {
+        self.maxMeetingsPerSweep = max(1, maxMeetingsPerSweep)
+        self.maxDurationSeconds = max(1, maxDurationSeconds)
+    }
+}
+
+public struct RunAudioStorageMaintenanceRequest: Equatable, Sendable {
+    public let autoCompression: AudioAutoCompressionSetting
+    public let retention: AudioRetentionSetting
+    public let now: Date
+    public let budget: AudioStorageMaintenanceBudget
+
+    public init(
+        autoCompression: AudioAutoCompressionSetting,
+        retention: AudioRetentionSetting,
+        now: Date = Date(),
+        budget: AudioStorageMaintenanceBudget = .default
+    ) {
+        self.autoCompression = autoCompression
+        self.retention = retention
+        self.now = now
+        self.budget = budget
+    }
+}
+
+public struct AudioStorageMaintenanceResult: Equatable, Sendable {
+    public let compressedCount: Int
+    public let deletedAudioCount: Int
+    public let bytesFreed: Int64
+    public let skippedCount: Int
+    public let failedCount: Int
+    public let pausedForCapture: Bool
+    public let pausedForUnavailableRoot: Bool
+    public let skippedBecauseBusy: Bool
+    public let hitBudgetLimit: Bool
+
+    public var didMutateStorage: Bool {
+        compressedCount > 0 || deletedAudioCount > 0
+    }
+
+    public init(
+        compressedCount: Int = 0,
+        deletedAudioCount: Int = 0,
+        bytesFreed: Int64 = 0,
+        skippedCount: Int = 0,
+        failedCount: Int = 0,
+        pausedForCapture: Bool = false,
+        pausedForUnavailableRoot: Bool = false,
+        skippedBecauseBusy: Bool = false,
+        hitBudgetLimit: Bool = false
+    ) {
+        self.compressedCount = compressedCount
+        self.deletedAudioCount = deletedAudioCount
+        self.bytesFreed = bytesFreed
+        self.skippedCount = skippedCount
+        self.failedCount = failedCount
+        self.pausedForCapture = pausedForCapture
+        self.pausedForUnavailableRoot = pausedForUnavailableRoot
+        self.skippedBecauseBusy = skippedBecauseBusy
+        self.hitBudgetLimit = hitBudgetLimit
+    }
+}
+
+/// Counts settled meetings whose audio would be removed immediately under
+/// `setting`, using the same local settled-age clock as retention execution.
+public struct CountExpiredAudioCandidates: ApplicationUseCase {
+    private let store: any AudioRetentionStore
+
+    public init(store: any AudioRetentionStore) {
+        self.store = store
+    }
+
+    public func execute(_ request: (setting: AudioRetentionSetting, now: Date)) async throws -> Int {
+        guard let seconds = request.setting.retentionSeconds else { return 0 }
+        let cutoff = request.now.addingTimeInterval(-seconds)
+        return try await store.countAudioRetentionCandidates(olderThan: cutoff)
+    }
+}
+
+/// Budgeted background maintenance sweep for global day-based audio retention
+/// and automatic age-based AAC compression.
+public struct RunAudioStorageMaintenance: ApplicationUseCase {
+    private static let workloadDescriptor = ResourceWorkloadDescriptor(
+        workloadClass: .maintenance,
+        kind: .mediaExport,
+        operation: .execute)
+
+    private let candidates: any AudioCompressionCandidateListing
+    private let scanner: any RecordingStorageFootprintScanning
+    private let retentionStore: any AudioRetentionStore
+    private let retentionFiles: any AudioRetentionFiles
+    private let resolver: any MeetingAudioChannelResolving
+    private let compressor: any MeetingAudioCompressing
+    private let compressionAdmission: any MeetingAudioBatchCompressionChecking
+    private let assetStore: (any MeetingCompressedAudioAssetStoring)?
+    private let directoryLock: MeetingAudioDirectoryLock
+    private let playbackLeases: MeetingAudioPlaybackLeaseRegistry
+    private let storageMutex: RecordingStorageOperationMutex
+    private let maintenanceGate: DurableMaintenanceGate
+    private let telemetry: ResourceWorkloadTelemetry
+    private let clock: @Sendable () -> Date
+
+    public init(
+        candidates: any AudioCompressionCandidateListing,
+        scanner: any RecordingStorageFootprintScanning,
+        retentionStore: any AudioRetentionStore,
+        retentionFiles: any AudioRetentionFiles,
+        resolver: any MeetingAudioChannelResolving,
+        compressor: any MeetingAudioCompressing,
+        compressionAdmission: any MeetingAudioBatchCompressionChecking,
+        assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
+        directoryLock: MeetingAudioDirectoryLock = .shared,
+        playbackLeases: MeetingAudioPlaybackLeaseRegistry,
+        storageMutex: RecordingStorageOperationMutex,
+        maintenanceGate: DurableMaintenanceGate = .unrestricted,
+        telemetry: ResourceWorkloadTelemetry = .disabled,
+        clock: @escaping @Sendable () -> Date = Date.init
+    ) {
+        self.candidates = candidates
+        self.scanner = scanner
+        self.retentionStore = retentionStore
+        self.retentionFiles = retentionFiles
+        self.resolver = resolver
+        self.compressor = compressor
+        self.compressionAdmission = compressionAdmission
+        self.assetStore = assetStore
+        self.directoryLock = directoryLock
+        self.playbackLeases = playbackLeases
+        self.storageMutex = storageMutex
+        self.maintenanceGate = maintenanceGate
+        self.telemetry = telemetry
+        self.clock = clock
+    }
+
+    public func execute(
+        _ request: RunAudioStorageMaintenanceRequest
+    ) async throws -> AudioStorageMaintenanceResult {
+        guard request.autoCompression != .manual || request.retention != .keep else {
+            return AudioStorageMaintenanceResult()
+        }
+        guard maintenanceGate.disposition(for: Self.workloadDescriptor, phase: .admission) == .proceed else {
+            return AudioStorageMaintenanceResult(pausedForCapture: true)
+        }
+        if await retentionFiles.unavailableCustomRootPath() != nil {
+            return AudioStorageMaintenanceResult(pausedForUnavailableRoot: true)
+        }
+        guard storageMutex.tryAcquire(.maintenance) else {
+            return AudioStorageMaintenanceResult(skippedBecauseBusy: true)
+        }
+        defer { storageMutex.release(.maintenance) }
+
+        var state = SweepState(startedAt: clock(), budget: request.budget)
+        try await runRetentionPhase(request: request, state: &state)
+        if !state.shouldStop {
+            try await runAutoCompressionPhase(request: request, state: &state)
+        }
+        return state.result
+    }
+
+    private func runRetentionPhase(
+        request: RunAudioStorageMaintenanceRequest,
+        state: inout SweepState
+    ) async throws {
+        guard let seconds = request.retention.retentionSeconds else { return }
+        if await retentionFiles.unavailableCustomRootPath() != nil {
+            state.pausedForUnavailableRoot = true
+            return
+        }
+        let cutoff = request.now.addingTimeInterval(-seconds)
+        let expired = try await retentionStore.audioRetentionCandidates(olderThan: cutoff)
+        for candidate in expired {
+            if checkStopConditions(state: &state) { break }
+            await expireOne(candidate, cutoff: cutoff, now: request.now, state: &state)
+        }
+    }
+
+    private func expireOne(
+        _ candidate: AudioRetentionCandidate,
+        cutoff: Date,
+        now: Date,
+        state: inout SweepState
+    ) async {
+        let directory = candidate.relativeAudioDirectory
+        if playbackLeases.isLeased(directory) {
+            state.skippedCount += 1
+            return
+        }
+        do {
+            let outcome: ExpirationOutcome? = try await directoryLock.withLockIfAvailable(directory) {
+                guard !playbackLeases.isLeased(directory) else { return .skipped }
+                guard await retentionFiles.unavailableCustomRootPath() == nil else {
+                    return .unavailableRoot
+                }
+                guard try await retentionStore.canClearExpiredMeetingAudio(
+                    meetingID: candidate.meetingID,
+                    relativeAudioDirectory: directory,
+                    olderThan: cutoff)
+                else { return .skipped }
+                try await retentionFiles.removeAudioDirectory(directory)
+                let cleared = try await retentionStore.clearExpiredMeetingAudio(
+                    meetingID: candidate.meetingID,
+                    relativeAudioDirectory: directory,
+                    at: now)
+                return cleared ? .deleted : .skipped
+            }
+            switch outcome ?? .skipped {
+            case .deleted:
+                state.deletedAudioCount += 1
+                state.processedMeetings += 1
+            case .skipped:
+                state.skippedCount += 1
+            case .unavailableRoot:
+                state.pausedForUnavailableRoot = true
+            }
+        } catch is CancellationError {
+            state.cancelled = true
+        } catch {
+            state.failedCount += 1
+        }
+    }
+
+    private func runAutoCompressionPhase(
+        request: RunAudioStorageMaintenanceRequest,
+        state: inout SweepState
+    ) async throws {
+        guard let ageSeconds = request.autoCompression.minimumAgeSeconds else { return }
+        if await retentionFiles.unavailableCustomRootPath() != nil {
+            state.pausedForUnavailableRoot = true
+            return
+        }
+        let cutoff = request.now.addingTimeInterval(-ageSeconds)
+        let eligible = try await candidates.audioCompressionCandidates()
+            .filter { $0.settledAnchorDate <= cutoff }
+        guard !eligible.isEmpty else { return }
+        let scan = try await scanner.scanAudioStorage(candidates: eligible)
+        if scan.unavailableCustomRootPath != nil {
+            state.pausedForUnavailableRoot = true
+            return
+        }
+        let single = CompressMeetingAudio(
+            resolver: resolver,
+            compressor: compressor,
+            compressionAdmission: BatchCompressionAdmission(base: compressionAdmission),
+            assetStore: assetStore,
+            lock: directoryLock,
+            playbackLeases: playbackLeases,
+            storageMutex: nil,
+            telemetry: telemetry)
+
+        for item in scan.compressibleCandidates {
+            if checkStopConditions(state: &state) { break }
+            await compressOne(item.relativeAudioDirectory, using: single, state: &state)
+        }
+    }
+
+    private func compressOne(
+        _ directory: String,
+        using single: CompressMeetingAudio,
+        state: inout SweepState
+    ) async {
+        if playbackLeases.isLeased(directory) {
+            state.skippedCount += 1
+            return
+        }
+        do {
+            let outcome = try await single.execute(CompressMeetingAudioRequest(
+                relativeAudioDirectory: directory,
+                workloadClass: .maintenance))
+            if outcome.bytesFreed > 0 {
+                state.compressedCount += 1
+                state.bytesFreed += outcome.bytesFreed
+                state.processedMeetings += 1
+            } else {
+                state.skippedCount += 1
+            }
+        } catch is CancellationError {
+            state.cancelled = true
+        } catch MeetingAudioCompressionError.inUse, MeetingAudioCompressionError.unavailable {
+            state.skippedCount += 1
+        } catch {
+            state.failedCount += 1
+        }
+    }
+
+    private func checkStopConditions(state: inout SweepState) -> Bool {
+        if Task.isCancelled {
+            state.cancelled = true
+            return true
+        }
+        if state.pausedForUnavailableRoot { return true }
+        if state.processedMeetings >= state.budget.maxMeetingsPerSweep
+            || clock().timeIntervalSince(state.startedAt) >= state.budget.maxDurationSeconds {
+            state.hitBudgetLimit = true
+            return true
+        }
+        if maintenanceGate.disposition(for: Self.workloadDescriptor, phase: .checkpoint) != .proceed {
+            state.pausedForCapture = true
+            return true
+        }
+        return false
+    }
+}
+
+private enum ExpirationOutcome {
+    case deleted
+    case skipped
+    case unavailableRoot
+}
+
+private struct SweepState {
+    let startedAt: Date
+    let budget: AudioStorageMaintenanceBudget
+    var processedMeetings = 0
+    var compressedCount = 0
+    var deletedAudioCount = 0
+    var bytesFreed: Int64 = 0
+    var skippedCount = 0
+    var failedCount = 0
+    var pausedForCapture = false
+    var pausedForUnavailableRoot = false
+    var hitBudgetLimit = false
+    var cancelled = false
+
+    var shouldStop: Bool {
+        cancelled || pausedForCapture || pausedForUnavailableRoot || hitBudgetLimit
+    }
+
+    var result: AudioStorageMaintenanceResult {
+        AudioStorageMaintenanceResult(
+            compressedCount: compressedCount,
+            deletedAudioCount: deletedAudioCount,
+            bytesFreed: bytesFreed,
+            skippedCount: skippedCount,
+            failedCount: failedCount,
+            pausedForCapture: pausedForCapture,
+            pausedForUnavailableRoot: pausedForUnavailableRoot,
+            skippedBecauseBusy: false,
+            hitBudgetLimit: hitBudgetLimit)
+    }
+}

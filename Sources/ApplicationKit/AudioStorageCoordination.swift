@@ -58,6 +58,7 @@ public enum RecordingStorageOperationKind: String, Equatable, Sendable {
     case meetingCompression
     case audioTrim
     case reconciliation
+    case maintenance
 }
 
 /// Refusal while another storage operation holds the mutex.

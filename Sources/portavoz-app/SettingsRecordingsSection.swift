@@ -1,9 +1,11 @@
 import AppKit
 import ApplicationKit
+import PortavozCore
 import SwiftUI
 
-/// Settings › Data & privacy › Recordings: audio footprint, batch AAC
-/// compression, unmounted custom root status, and recordings folder relocation.
+/// Settings › Data & privacy › Recordings: audio footprint, automatic
+/// compression and retention policies, batch AAC compression, unmounted custom
+/// root status, and recordings folder relocation.
 struct SettingsRecordingsSection: View {
     let model: AudioStorageSettingsModel
 
@@ -18,6 +20,13 @@ struct SettingsRecordingsSection: View {
                     .foregroundStyle(.ink3)
                     .accessibilityIdentifier("settings-recordings-compress-status")
             }
+            autoCompressionRow
+            retentionRow
+            if let retentionStatus = model.retentionStatus {
+                Text(retentionStatus)
+                    .font(.caption)
+                    .foregroundStyle(.ink3)
+            }
             locationRow
             locationActionsRow
             Text(
@@ -30,6 +39,25 @@ struct SettingsRecordingsSection: View {
             if let migrationStatus = model.migrationStatus {
                 Text(migrationStatus).font(.caption).foregroundStyle(.ink3)
             }
+        }
+        .confirmationDialog(
+            L10n.text("Delete older audio automatically?"),
+            isPresented: Binding(
+                get: { model.pendingRetentionConfirmation != nil },
+                set: { if !$0 { model.cancelPendingRetentionChange() } }),
+            titleVisibility: .visible,
+            presenting: model.pendingRetentionConfirmation
+        ) { _ in
+            Button("Delete older audio", role: .destructive) {
+                model.confirmPendingRetentionChange()
+            }
+            .accessibilityIdentifier("settings-recordings-retention-confirm")
+            Button("Cancel", role: .cancel) {
+                model.cancelPendingRetentionChange()
+            }
+            .accessibilityIdentifier("settings-recordings-retention-cancel")
+        } message: { request in
+            Text(Self.retentionConfirmationMessage(for: request))
         }
         .task {
             await model.refresh()
@@ -115,6 +143,37 @@ struct SettingsRecordingsSection: View {
         }
     }
 
+    private var autoCompressionRow: some View {
+        Picker("Automatically compress audio", selection: autoCompressionBinding) {
+            ForEach(AudioAutoCompressionSetting.allCases, id: \.self) { option in
+                Text(Self.autoCompressionLabel(for: option)).tag(option)
+            }
+        }
+        .accessibilityIdentifier("settings-recordings-auto-compress")
+    }
+
+    private var retentionRow: some View {
+        Picker("Delete audio automatically", selection: retentionBinding) {
+            ForEach(AudioRetentionSetting.allCases, id: \.self) { option in
+                Text(Self.retentionLabel(for: option)).tag(option)
+            }
+        }
+        .disabled(model.isCountingRetentionImpact)
+        .accessibilityIdentifier("settings-recordings-retention")
+    }
+
+    private var autoCompressionBinding: Binding<AudioAutoCompressionSetting> {
+        Binding(
+            get: { model.autoCompression },
+            set: { model.setAutoCompression($0) })
+    }
+
+    private var retentionBinding: Binding<AudioRetentionSetting> {
+        Binding(
+            get: { model.retention },
+            set: { model.requestRetentionChange(to: $0) })
+    }
+
     private var locationRow: some View {
         LabeledContent("Save recordings in") {
             if let location = model.location {
@@ -162,6 +221,55 @@ struct SettingsRecordingsSection: View {
         panel.message = L10n.text("Choose the folder where Portavoz will store your recordings")
         guard panel.runModal() == .OK, let chosen = panel.url else { return }
         model.moveRecordings(to: chosen)
+    }
+
+    private static func autoCompressionLabel(for option: AudioAutoCompressionSetting) -> String {
+        switch option {
+        case .manual:
+            L10n.text("Manual only")
+        case .after7Days:
+            L10n.text("After 7 days")
+        case .after30Days:
+            L10n.text("After 30 days")
+        }
+    }
+
+    private static func retentionLabel(for option: AudioRetentionSetting) -> String {
+        switch option {
+        case .keep:
+            L10n.text("Keep audio")
+        case .after30Days:
+            L10n.text("After 30 days")
+        case .after90Days:
+            L10n.text("After 90 days")
+        case .after180Days:
+            L10n.text("After 180 days")
+        case .after365Days:
+            L10n.text("After 1 year")
+        }
+    }
+
+    private static func retentionConfirmationMessage(
+        for request: RetentionConfirmationRequest
+    ) -> String {
+        let days = request.target.retentionDays ?? 0
+        if request.affectedMeetingCount == 0 {
+            return L10n.format(
+                // swiftlint:disable:next line_length
+                "Audio files will be deleted after %d days once a meeting finishes processing. Transcripts, summaries, and notes are kept.",
+                days)
+        }
+        if request.affectedMeetingCount == 1 {
+            return L10n.format(
+                // swiftlint:disable:next line_length
+                "Audio for 1 existing meeting is older than %d days and will be deleted. Transcripts, summaries, and notes are kept.",
+                days)
+        }
+        return L10n.format(
+            // swiftlint:disable:next line_length
+            "Audio for %d existing meetings is older than %d days and will be deleted. Transcripts, summaries, and notes are kept.",
+            request.affectedMeetingCount,
+            days)
     }
 
     private static func reclaimableSummary(for footprint: RecordingStorageFootprint) -> String {
