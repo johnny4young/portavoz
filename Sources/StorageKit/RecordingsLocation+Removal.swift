@@ -28,13 +28,22 @@ public enum AudioDirectoryRemovalError: Error, LocalizedError, Equatable, Sendab
 extension RecordingsLocation {
     /// Removes a validated `Audio/...` directory across every active root,
     /// rejecting symlinks at every path component and pruning empty parent
-    /// directories strictly below `Audio/`. Refuses while a configured custom
-    /// root is unavailable, since its audio cannot be reached.
+    /// directories strictly below `Audio/`. While a configured custom root is
+    /// unavailable, succeeds only if a reachable root held the directory;
+    /// otherwise its audio may be on the missing drive, so it refuses.
     public func removeAudioDirectory(_ relativePath: String) throws {
-        if let unavailable = unavailableConfiguredRoot() {
-            throw AudioDirectoryRemovalError.rootUnavailable(unavailable.path)
+        let roots = activeRoots()
+        guard let unavailable = unavailableConfiguredRoot() else {
+            try Self.removeAudioDirectory(relativePath, in: roots)
+            return
         }
-        try Self.removeAudioDirectory(relativePath, in: activeRoots())
+        let segments = try Self.validatedAudioDirectorySegments(relativePath)
+        let foundReachable = roots.contains { root in
+            let path = segments.reduce(root) { $0.appendingPathComponent($1) }.path
+            return (try? FileManager.default.attributesOfItem(atPath: path)) != nil
+        }
+        try Self.removeAudioDirectory(relativePath, in: roots)
+        guard foundReachable else { throw AudioDirectoryRemovalError.rootUnavailable(unavailable.path) }
     }
 
     /// Shared hardened removal helper used by both permanent purge and audio
