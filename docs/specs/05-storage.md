@@ -2176,8 +2176,9 @@ owner lookup. The upgrade accepts existing duplicate paths; the same two-row
 admission query still rejects them. Query-plan regression uses the production
 request and requires indexed search rather than a full Library scan. This is
 access-path evidence, not a measured UI latency claim.
-`MeetingStore.audioCompressionCandidates()` enumerates live, compression-admitted
-meetings through the same `settledAudioOwner` predicate alongside their live
+`MeetingStore.audioCompressionCandidates()` enumerates live `ready` meetings
+through the same `settledAudioOwner` predicate (never `needsAttention`, unlike
+manual compression) alongside their live
 `.capture` `audioAsset` durations/formats so storage footprint estimation never
 needs to decode lossless files on disk (D730). `RecordingsLocation` exposes
 `configuredCustomRoot()`, `unavailableConfiguredRoot()` (detecting an unmounted

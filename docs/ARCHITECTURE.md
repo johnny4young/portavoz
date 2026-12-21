@@ -259,9 +259,11 @@ over `MeetingStore.audioCompressionCandidates()` and the app's
 `AppRecordingStorageFootprintScanner`, which walks both active roots without
 following symlinks. `CompressMeetingLibraryBatch` runs `CompressMeetingAudio`
 for each candidate in sequence and checks cancellation and capture activity
-between meetings. `AppServices` owns one `RecordingStorageOperationMutex`, held
-only by the batch and by `ManageRecordingStorage` folder moves; single-meeting
-compression, trim and reconciliation do not take it. `AppServices` also owns
+between meetings. The batch lists only `ready` meetings; `needsAttention` ones
+need the per-meeting action. `AppServices` owns one
+`RecordingStorageOperationMutex`, passed explicitly (there is no shared default)
+to folder moves, the batch, Meeting Detail compression and tail trim; each
+refuses instead of waiting, and open-time reconciliation skips while it is held. `AppServices` also owns
 one `MeetingAudioPlaybackLeaseRegistry`: Meeting Detail holds a lease while a
 playback session is prepared, the batch skips leased folders, and manual
 compression ignores only its own token. The process-scoped

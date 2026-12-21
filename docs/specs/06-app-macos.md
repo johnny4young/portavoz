@@ -2633,9 +2633,12 @@ Settings never cancels an active batch compression or folder relocation.
 disk*) with duration-based reclaimable savings computed from
 `AudioTranscoder.admittedBitrate`, and warns via
 `settings-recordings-root-unavailable` when the configured custom recordings
-folder is unmounted. `CompressMeetingLibraryBatch` and `ManageRecordingStorage`
-share `RecordingStorageOperationMutex` on `AppServices` so folder relocation and
-batch compression never overlap; batch compression runs sequentially with
+folder is unmounted. One `RecordingStorageOperationMutex` on `AppServices` serializes folder
+relocation, batch compression, Meeting Detail compression and tail trim: a move
+during any of them fails with `ManageRecordingStorageError.storageBusy`, and the
+others refuse with `RecordingStorageOperationError.busy` (*Another recording
+storage operation is already running.*). Open-time reconciliation skips while the
+mutex is held. The batch only lists `ready` meetings and runs sequentially with
 cancellable progress (`settings-recordings-compress-existing` /
 `settings-recordings-compress-cancel`) and stops before the next meeting when
 capture starts; the meeting in progress finishes. The result line counts

@@ -138,7 +138,7 @@ public struct ManageRecordingStorage: ApplicationUseCase {
     public init(
         storage: any RecordingStorageManaging,
         activity: (any RecordingStorageActivity)? = nil,
-        storageMutex: RecordingStorageOperationMutex = .shared
+        storageMutex: RecordingStorageOperationMutex
     ) {
         self.storage = storage
         self.activity = activity

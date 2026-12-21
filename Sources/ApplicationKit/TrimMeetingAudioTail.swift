@@ -71,6 +71,7 @@ public struct TrimMeetingAudioTail: ApplicationUseCase {
     private let store: any MeetingAudioTrimStore
     private let reconciler: MeetingAudioReconciler?
     private let lock: MeetingAudioDirectoryLock
+    private let storageMutex: RecordingStorageOperationMutex?
 
     /// With `compressor`, leftovers of an interrupted compression settle before
     /// the cut and `.compressed` rows follow the trimmed files afterwards.
@@ -80,7 +81,8 @@ public struct TrimMeetingAudioTail: ApplicationUseCase {
         store: any MeetingAudioTrimStore,
         compressor: (any MeetingAudioCompressing)? = nil,
         assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
-        lock: MeetingAudioDirectoryLock = .shared
+        lock: MeetingAudioDirectoryLock = .shared,
+        storageMutex: RecordingStorageOperationMutex? = nil
     ) {
         self.resolver = resolver
         self.trimmer = trimmer
@@ -89,13 +91,24 @@ public struct TrimMeetingAudioTail: ApplicationUseCase {
             MeetingAudioReconciler(compressor: $0, assetStore: assetStore)
         }
         self.lock = lock
+        self.storageMutex = storageMutex
     }
 
     /// Returns the seconds of audio removed.
     public func execute(_ request: TrimMeetingAudioTailRequest) async throws -> TimeInterval {
         guard let cutoff = TrailingSilence.cutoff(segments: request.segments, duration: request.duration)
         else { throw TrimMeetingAudioTailError.nothingToTrim }
-        return try await lock.withLock(request.relativeAudioDirectory) {
+        guard let storageMutex else { return try await trimExclusive(request, cutoff: cutoff) }
+        return try await storageMutex.withExclusiveAccess(.audioTrim) {
+            try await trimExclusive(request, cutoff: cutoff)
+        }
+    }
+
+    private func trimExclusive(
+        _ request: TrimMeetingAudioTailRequest,
+        cutoff: TimeInterval
+    ) async throws -> TimeInterval {
+        try await lock.withLock(request.relativeAudioDirectory) {
             try await trimLocked(request, cutoff: cutoff)
         }
     }

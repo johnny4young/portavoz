@@ -17,8 +17,6 @@ public struct MeetingAudioLeaseToken: Hashable, Sendable {
 /// Synchronous lock-backed release guarantees `invalidatePlayback()` and
 /// `deinit` release leases immediately without fire-and-forget `Task` races.
 public final class MeetingAudioPlaybackLeaseRegistry: @unchecked Sendable {
-    public static let shared = MeetingAudioPlaybackLeaseRegistry()
-
     private let lock = NSLock()
     private var leases: [UUID: String] = [:]
 
@@ -57,15 +55,24 @@ public final class MeetingAudioPlaybackLeaseRegistry: @unchecked Sendable {
 public enum RecordingStorageOperationKind: String, Equatable, Sendable {
     case folderMigration
     case batchCompression
-    case maintenance
-    case orphanCleanup
+    case meetingCompression
+    case audioTrim
+    case reconciliation
 }
 
-/// Process-wide mutual exclusion shared by folder migration, batch compression,
-/// background storage maintenance, and orphan cleanup.
-public final class RecordingStorageOperationMutex: @unchecked Sendable {
-    public static let shared = RecordingStorageOperationMutex()
+/// Refusal while another storage operation holds the mutex.
+public enum RecordingStorageOperationError: Error, Equatable, LocalizedError, Sendable {
+    case busy
 
+    public var errorDescription: String? {
+        "Another recording storage operation is already running."
+    }
+}
+
+/// Mutual exclusion shared by folder migration, batch and single-meeting
+/// compression, tail trim, and open-time reconciliation. The composition root
+/// owns the one instance every operation must receive.
+public final class RecordingStorageOperationMutex: @unchecked Sendable {
     private let lock = NSLock()
     private var activeOperation: RecordingStorageOperationKind?
 
@@ -89,5 +96,15 @@ public final class RecordingStorageOperationMutex: @unchecked Sendable {
                 activeOperation = nil
             }
         }
+    }
+
+    /// Runs `body` while holding the mutex, or throws `busy` without waiting.
+    public func withExclusiveAccess<T: Sendable>(
+        _ kind: RecordingStorageOperationKind,
+        _ body: () async throws -> T
+    ) async throws -> T {
+        guard tryAcquire(kind) else { throw RecordingStorageOperationError.busy }
+        defer { release(kind) }
+        return try await body()
     }
 }

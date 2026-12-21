@@ -29,7 +29,7 @@ final class SettingsResourcesTests: XCTestCase {
         let initial = storageLocation("initial", custom: false)
         let fake = RecordingStorageManagerFake(location: initial)
 
-        let result = try await ManageRecordingStorage(storage: fake).execute(
+        let result = try await ManageRecordingStorage(storage: fake, storageMutex: RecordingStorageOperationMutex()).execute(
             ManageRecordingStorageRequest(action: .inspect))
 
         XCTAssertEqual(result, .location(initial))
@@ -51,7 +51,7 @@ final class SettingsResourcesTests: XCTestCase {
         let updates = ProgressRecorder()
         let destination = URL(fileURLWithPath: "/tmp/updated")
 
-        let result = try await ManageRecordingStorage(storage: fake).execute(
+        let result = try await ManageRecordingStorage(storage: fake, storageMutex: RecordingStorageOperationMutex()).execute(
             ManageRecordingStorageRequest(
                 action: .move(to: destination),
                 progress: { await updates.append($0) }))
@@ -73,7 +73,7 @@ final class SettingsResourcesTests: XCTestCase {
             moveError: SettingsResourceTestError.failed)
 
         do {
-            _ = try await ManageRecordingStorage(storage: fake).execute(
+            _ = try await ManageRecordingStorage(storage: fake, storageMutex: RecordingStorageOperationMutex()).execute(
                 ManageRecordingStorageRequest(
                     action: .move(to: URL(fileURLWithPath: "/tmp/failed"))))
             XCTFail("expected migration failure")
@@ -135,7 +135,8 @@ final class SettingsResourcesTests: XCTestCase {
         do {
             _ = try await ManageRecordingStorage(
                 storage: fake,
-                activity: RecordingStorageActivityFake(isBusy: true)
+                activity: RecordingStorageActivityFake(isBusy: true),
+                storageMutex: RecordingStorageOperationMutex()
             ).execute(ManageRecordingStorageRequest(action: .move(to: nil)))
             XCTFail("a move during capture must be refused")
         } catch {
@@ -156,7 +157,8 @@ final class SettingsResourcesTests: XCTestCase {
 
         let result = try await ManageRecordingStorage(
             storage: fake,
-            activity: RecordingStorageActivityFake(isBusy: false)
+            activity: RecordingStorageActivityFake(isBusy: false),
+            storageMutex: RecordingStorageOperationMutex()
         ).execute(ManageRecordingStorageRequest(action: .move(to: nil)))
 
         XCTAssertEqual(result, .moved(location: moved, recordingCount: 2))
@@ -170,7 +172,8 @@ final class SettingsResourcesTests: XCTestCase {
 
         let result = try await ManageRecordingStorage(
             storage: fake,
-            activity: RecordingStorageActivityFake(isBusy: true)
+            activity: RecordingStorageActivityFake(isBusy: true),
+            storageMutex: RecordingStorageOperationMutex()
         ).execute(ManageRecordingStorageRequest(action: .inspect))
 
         XCTAssertEqual(result, .location(initial))

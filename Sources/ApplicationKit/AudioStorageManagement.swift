@@ -214,7 +214,6 @@ public struct AudioBatchCompressionResult: Equatable, Sendable {
 public enum CompressMeetingLibraryBatchError: Error, Equatable, LocalizedError, Sendable {
     case customRootUnavailable(String)
     case recordingInProgress
-    case storageBusy
 
     public var errorDescription: String? {
         switch self {
@@ -222,8 +221,6 @@ public enum CompressMeetingLibraryBatchError: Error, Equatable, LocalizedError, 
             "Reconnect your custom recordings folder (\(path)) before compressing recordings."
         case .recordingInProgress:
             "Finish the current recording before compressing recordings."
-        case .storageBusy:
-            "Another recording storage operation is already running."
         }
     }
 }
@@ -268,8 +265,8 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
         assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
         activity: (any RecordingStorageActivity)? = nil,
         directoryLock: MeetingAudioDirectoryLock = .shared,
-        playbackLeases: MeetingAudioPlaybackLeaseRegistry = .shared,
-        storageMutex: RecordingStorageOperationMutex = .shared,
+        playbackLeases: MeetingAudioPlaybackLeaseRegistry,
+        storageMutex: RecordingStorageOperationMutex,
         telemetry: ResourceWorkloadTelemetry = .disabled
     ) {
         self.candidates = candidates
@@ -294,16 +291,12 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
         if await activity?.recordingStorageIsBusy() == true {
             throw CompressMeetingLibraryBatchError.recordingInProgress
         }
-        guard storageMutex.tryAcquire(.batchCompression) else {
-            throw CompressMeetingLibraryBatchError.storageBusy
+        return try await storageMutex.withExclusiveAccess(.batchCompression) {
+            let targets = try await resolvedDirectories(for: request)
+            await request.progress?(AudioBatchCompressionProgress(
+                completed: 0, total: targets.count, compressedCount: 0, bytesFreed: 0))
+            return await processTargets(targets, request: request)
         }
-        defer { storageMutex.release(.batchCompression) }
-
-        let targets = try await resolvedDirectories(for: request)
-        await request.progress?(AudioBatchCompressionProgress(
-            completed: 0, total: targets.count, compressedCount: 0, bytesFreed: 0))
-
-        return await processTargets(targets, request: request)
     }
 
     private func resolvedDirectories(
@@ -330,6 +323,8 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
             assetStore: assetStore,
             lock: directoryLock,
             playbackLeases: playbackLeases,
+            // The batch already holds the storage mutex for every meeting.
+            storageMutex: nil,
             telemetry: telemetry)
 
         var state = BatchLoopState(total: targets.count)

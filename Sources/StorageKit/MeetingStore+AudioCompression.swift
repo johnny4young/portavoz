@@ -43,9 +43,9 @@ public struct AudioCompressionCandidate: Equatable, Sendable {
 }
 
 extension MeetingStore {
-    /// Lists every live, compression-admitted meeting directory (using the exact
-    /// same `settledAudioOwner` predicate as single-meeting compression) along
-    /// with stored capture-channel durations for savings estimation.
+    /// Lists every live `ready` meeting directory admitted by `settledAudioOwner`,
+    /// with stored capture-channel durations for savings estimation. Unlike
+    /// manual compression, the batch never admits `needsAttention` meetings.
     public func audioCompressionCandidates() async throws -> [AudioCompressionCandidate] {
         try await database.read { db in
             let rows = try MeetingRecord
@@ -66,7 +66,7 @@ extension MeetingStore {
                       let meeting = try Self.settledAudioOwner(
                         relativeAudioDirectory: directory,
                         expectedMeetingID: nil,
-                        admitsNeedsAttention: true,
+                        admitsNeedsAttention: false,
                         in: db),
                       meeting.id == row.id,
                       let uuid = UUID(uuidString: meeting.id)

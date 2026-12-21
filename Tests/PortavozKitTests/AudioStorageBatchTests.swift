@@ -32,8 +32,12 @@ struct AudioStorageBatchTests {
             title: "Interrupted capture", startedAt: start.addingTimeInterval(40),
             audioDirectory: "Audio/interrupted", lifecycleState: .needsAttention,
             lastProcessingError: "capture.publication.failed")
+        let processingFailure = Meeting(
+            title: "Failed summary", startedAt: start.addingTimeInterval(50),
+            audioDirectory: "Audio/needs-attention", lifecycleState: .needsAttention,
+            lastProcessingError: "summary.generation.failed")
 
-        for meeting in [ready, recording, activeJob, trashed, captureFailure] {
+        for meeting in [ready, recording, activeJob, trashed, captureFailure, processingFailure] {
             try await store.save(meeting)
         }
         try await store.database.write { db in
@@ -210,9 +214,9 @@ struct AudioStorageBatchTests {
         defer { fixture.remove() }
         let mutex = RecordingStorageOperationMutex()
 
-        // While folder migration holds the mutex, batch refuses with `.storageBusy`.
+        // While folder migration holds the mutex, batch refuses with `.busy`.
         #expect(mutex.tryAcquire(.folderMigration))
-        await #expect(throws: CompressMeetingLibraryBatchError.storageBusy) {
+        await #expect(throws: RecordingStorageOperationError.busy) {
             _ = try await fixture.batch(mutex: mutex).execute()
         }
         mutex.release(.folderMigration)
@@ -226,6 +230,76 @@ struct AudioStorageBatchTests {
             _ = try await storageUseCase.execute(ManageRecordingStorageRequest(action: .move(to: nil)))
         }
         mutex.release(.batchCompression)
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [RecordingStorageOperationKind.meetingCompression, .audioTrim])
+    func meetingAudioWorkSharesTheStorageMutexWithFolderMoves(
+        _ kind: RecordingStorageOperationKind
+    ) async throws {
+        let fixture = try await MultiMeetingFixture(count: 1, seconds: 2)
+        defer { fixture.remove() }
+        let mutex = RecordingStorageOperationMutex()
+        let move = ManageRecordingStorage(
+            storage: UnusedStorageManager(root: fixture.root), storageMutex: mutex)
+        let gate = GatedAudioAdmission()
+        let directory = fixture.directories[0]
+        let run: @Sendable () async throws -> Void
+        switch kind {
+        case .audioTrim:
+            let trim = TrimMeetingAudioTail(
+                resolver: BatchRootResolver(root: fixture.root), trimmer: UnusedTrimmer(),
+                store: gate, lock: MeetingAudioDirectoryLock(), storageMutex: mutex)
+            let request = TrimMeetingAudioTailRequest(
+                meetingID: fixture.meetings[0].id, relativeAudioDirectory: directory,
+                transcriptRevision: 1,
+                segments: [TranscriptSegment(
+                    meetingID: fixture.meetings[0].id, channel: .system, text: "Only line",
+                    startTime: 0, endTime: 10, isFinal: true)],
+                duration: 9_000)
+            run = { _ = try await trim.execute(request) }
+        default:
+            let compress = CompressMeetingAudio(
+                resolver: BatchRootResolver(root: fixture.root),
+                compressor: AudioTranscoderMeetingCompressor(), compressionAdmission: gate,
+                lock: MeetingAudioDirectoryLock(), storageMutex: mutex)
+            run = { _ = try await compress.execute(CompressMeetingAudioRequest(relativeAudioDirectory: directory)) }
+        }
+
+        // A move started while the operation runs is refused.
+        let running = Task { try await run() }
+        await gate.waitUntilEntered()
+        await #expect(throws: ManageRecordingStorageError.storageBusy) {
+            _ = try await move.execute(ManageRecordingStorageRequest(action: .move(to: nil)))
+        }
+        gate.open()
+        _ = try? await running.value
+        #expect(mutex.currentOperation == nil)
+
+        // The operation is refused while a move holds the mutex.
+        #expect(mutex.tryAcquire(.folderMigration))
+        await #expect(throws: RecordingStorageOperationError.busy) { try await run() }
+        mutex.release(.folderMigration)
+    }
+
+    @Test
+    func openTimeReconciliationSkipsWhileTheStorageMutexIsHeld() async throws {
+        let mutex = RecordingStorageOperationMutex()
+        let compressor = ReconcileProbeCompressor()
+        let directory = try makeTempDir("reconcile")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let reconcile = ReconcileMeetingAudio(
+            resolver: FixedDirectoryResolver(directory: directory), compressor: compressor,
+            compressionAdmission: GatedAudioAdmission(openAtStart: true), assetStore: nil,
+            lock: MeetingAudioDirectoryLock(), storageMutex: mutex)
+
+        #expect(mutex.tryAcquire(.folderMigration))
+        try await reconcile.execute("Audio/probe")
+        #expect(compressor.repairs.withLock { $0 } == 0, "a held mutex defers repair")
+        mutex.release(.folderMigration)
+
+        try await reconcile.execute("Audio/probe")
+        #expect(compressor.repairs.withLock { $0 } == 1)
+        #expect(mutex.currentOperation == nil)
     }
 
     @Test
@@ -267,6 +341,79 @@ struct AudioStorageBatchTests {
 }
 
 // MARK: - Helpers
+
+/// Admission that parks the first check until `open()`, then denies.
+private final class GatedAudioAdmission: MeetingAudioCompressionChecking, MeetingAudioTrimStore, Sendable {
+    private let entered = AsyncStream<Void>.makeStream()
+    private let released = Mutex<(open: Bool, waiter: CheckedContinuation<Void, Never>?)>((false, nil))
+
+    init(openAtStart: Bool = false) {
+        released.withLock { $0.open = openAtStart }
+    }
+
+    func waitUntilEntered() async {
+        var iterator = entered.stream.makeAsyncIterator()
+        _ = await iterator.next()
+    }
+
+    func open() {
+        let waiter = released.withLock { state -> CheckedContinuation<Void, Never>? in
+            state.open = true
+            defer { state.waiter = nil }
+            return state.waiter
+        }
+        waiter?.resume()
+    }
+
+    private func pass() async -> Bool {
+        entered.continuation.yield(())
+        await withCheckedContinuation { continuation in
+            let resumeNow = released.withLock { state -> Bool in
+                if state.open { return true }
+                state.waiter = continuation
+                return false
+            }
+            if resumeNow { continuation.resume() }
+        }
+        return false
+    }
+
+    func canCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool { await pass() }
+
+    func canTrimMeetingAudio(meetingID: MeetingID, relativeAudioDirectory: String) async throws -> Bool {
+        await pass()
+    }
+
+    func trimMeetingTail(meetingID: MeetingID, expectedTranscriptRevision: Int, cutoff: TimeInterval) async throws {
+        Issue.record("a denied trim must not write the transcript")
+    }
+}
+
+private struct UnusedTrimmer: MeetingAudioTrimming {
+    func stageTrim(_ files: [URL], cutoff: TimeInterval) async throws -> [URL] {
+        Issue.record("a denied trim must not stage copies")
+        return []
+    }
+    func commitTrim(originals: [URL], staged: [URL]) throws {}
+    func discardTrim(_ staged: [URL]) {}
+}
+
+private struct FixedDirectoryResolver: MeetingAudioChannelResolving {
+    let directory: URL
+    func resolve(relativeAudioDirectory: String) throws -> MeetingAudioChannels {
+        MeetingAudioChannels(system: nil, microphone: nil)
+    }
+    func resolveDirectory(relativeAudioDirectory: String) throws -> URL? { directory }
+}
+
+/// Always asks for repair and counts the denied-admission cleanup it triggers.
+private final class ReconcileProbeCompressor: MeetingAudioCompressing, Sendable {
+    let repairs = Mutex(0)
+    func totalBytes(of files: [URL]) -> Int64 { 0 }
+    func compress(_ sources: [URL]) async throws -> [URL] { [] }
+    func needsReconciliation(in directory: URL, losslessExtensions: Set<String>) -> Bool { true }
+    func removeAbandonedStagingFiles(in directory: URL) { repairs.withLock { $0 += 1 } }
+}
 
 private func makeTempDir(_ prefix: String) throws -> URL {
     let dir = FileManager.default.temporaryDirectory

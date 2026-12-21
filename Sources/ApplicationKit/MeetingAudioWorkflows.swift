@@ -472,6 +472,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
     private let assetStore: (any MeetingCompressedAudioAssetStoring)?
     private let lock: MeetingAudioDirectoryLock
     private let playbackLeases: MeetingAudioPlaybackLeaseRegistry?
+    private let storageMutex: RecordingStorageOperationMutex?
     private let telemetry: ResourceWorkloadTelemetry
 
     public init(
@@ -481,6 +482,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
         lock: MeetingAudioDirectoryLock = .shared,
         playbackLeases: MeetingAudioPlaybackLeaseRegistry? = nil,
+        storageMutex: RecordingStorageOperationMutex? = nil,
         telemetry: ResourceWorkloadTelemetry = .disabled
     ) {
         self.resolver = resolver
@@ -489,6 +491,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         self.assetStore = assetStore
         self.lock = lock
         self.playbackLeases = playbackLeases
+        self.storageMutex = storageMutex
         self.telemetry = telemetry
     }
 
@@ -501,7 +504,16 @@ public struct CompressMeetingAudio: ApplicationUseCase {
             ignoring: request.ignoringLeaseToken) == true {
             throw MeetingAudioCompressionError.inUse
         }
-        return try await lock.withLock(request.relativeAudioDirectory) {
+        guard let storageMutex else { return try await compressExclusive(request) }
+        return try await storageMutex.withExclusiveAccess(.meetingCompression) {
+            try await compressExclusive(request)
+        }
+    }
+
+    private func compressExclusive(
+        _ request: CompressMeetingAudioRequest
+    ) async throws -> MeetingAudioCompressionResult {
+        try await lock.withLock(request.relativeAudioDirectory) {
             if playbackLeases?.isLeased(
                 request.relativeAudioDirectory,
                 ignoring: request.ignoringLeaseToken) == true {
@@ -619,19 +631,22 @@ public struct ReconcileMeetingAudio: ApplicationUseCase {
     private let compressionAdmission: any MeetingAudioCompressionChecking
     private let assetStore: (any MeetingCompressedAudioAssetStoring)?
     private let lock: MeetingAudioDirectoryLock
+    private let storageMutex: RecordingStorageOperationMutex?
 
     public init(
         resolver: any MeetingAudioChannelResolving,
         compressor: any MeetingAudioCompressing,
         compressionAdmission: any MeetingAudioCompressionChecking,
         assetStore: (any MeetingCompressedAudioAssetStoring)?,
-        lock: MeetingAudioDirectoryLock = .shared
+        lock: MeetingAudioDirectoryLock = .shared,
+        storageMutex: RecordingStorageOperationMutex? = nil
     ) {
         self.resolver = resolver
         self.compressor = compressor
         self.compressionAdmission = compressionAdmission
         self.assetStore = assetStore
         self.lock = lock
+        self.storageMutex = storageMutex
     }
 
     public func execute(_ relativeAudioDirectory: String) async throws {
@@ -641,6 +656,11 @@ public struct ReconcileMeetingAudio: ApplicationUseCase {
               compressor.needsReconciliation(
                 in: directory, losslessExtensions: MeetingAudioLayout.losslessChannelExtensions)
         else { return }
+        // Like a busy folder lock, a held storage mutex defers repair to a later open.
+        if let storageMutex {
+            guard storageMutex.tryAcquire(.reconciliation) else { return }
+        }
+        defer { storageMutex?.release(.reconciliation) }
         _ = try await lock.withLockIfAvailable(relative) {
             guard try await compressionAdmission.canCompressMeetingAudio(
                 relativeAudioDirectory: relative)
