@@ -289,6 +289,17 @@ paused on unavailable custom roots, disabled under `-use-temp-store`) across
 launch, wake, post-capture completion, capture end, policy change, and a
 6-hour interval, reusing `RecordingsLocation.removeAudioDirectory` (shared with
 `PurgeMeeting`, which keeps the tombstone when removal fails) and the single `audioSettledAnchorDate` clock in `StorageKit`.
+`InspectRecordingStorageFootprint` and `CleanOrphanAudioDirectories` audit
+both active roots against `MeetingStore.referencedAudioDirectories()` (live
+meetings, trashed meetings, import inputs, and audio assets) using top-level
+`Audio/<seg>` prefix matching, excluding `<channel>.partial.caf` capture staging
+and symlinks, enforcing a 24-hour recursive `mtime` grace window, pausing when
+the custom root is unavailable, and re-auditing under
+`RecordingStorageOperationMutex` (`.orphanCleanup`, preempting maintenance)
+before removing confirmed leftover folders. Discarded recording starts,
+unstarted stops, discarded recovery shells, failed import copies, cancelled
+bundle stages, and aborted folder relocations clean up their empty or staged
+audio folders immediately.
 The directory-owner lookup uses a nonunique index while retaining the two-owner
 refusal. Permission reads remain awaited within the review observation consumer;
 they do not write storage or recreate the player.

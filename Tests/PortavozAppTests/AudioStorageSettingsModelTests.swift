@@ -501,6 +501,54 @@ struct AudioStorageSettingsModelTests {
         #expect(runs.withLock { $0 } == 2)
     }
 
+    @Test
+    func orphanCleanupRequiresConfirmationRefreshesFootprintAndNotifiesLedger() async {
+        let client = StubAudioStorageClient(
+            initialFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 50_000_000,
+                compressibleMeetingCount: 0,
+                compressibleRawBytes: 0,
+                estimatedReclaimableBytes: 0,
+                orphanDirectoryCount: 2,
+                orphanBytes: 12_000_000,
+                orphanDirectories: ["Audio/old-1", "Audio/old-2"]),
+            postBatchFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 38_000_000,
+                compressibleMeetingCount: 0,
+                compressibleRawBytes: 0,
+                estimatedReclaimableBytes: 0,
+                orphanDirectoryCount: 0,
+                orphanBytes: 0,
+                orphanDirectories: []),
+            batchHandler: { _ in
+                AudioBatchCompressionResult(
+                    compressedCount: 0, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 0, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false)
+            })
+        client.orphanCleanupResult = CleanOrphanAudioResult(
+            removedCount: 2, bytesFreed: 12_000_000, skippedCount: 0, failedCount: 0)
+        let model = AudioStorageSettingsModel(client: client)
+        await model.refresh()
+        #expect(model.footprint?.orphanDirectoryCount == 2)
+
+        model.requestOrphanCleanup()
+        #expect(model.isShowingOrphanCleanupConfirmation == true)
+        #expect(client.orphanCleanupCalls == 0)
+
+        model.cancelOrphanCleanupConfirmation()
+        #expect(model.isShowingOrphanCleanupConfirmation == false)
+        #expect(client.orphanCleanupCalls == 0)
+
+        model.requestOrphanCleanup()
+        model.confirmOrphanCleanup()
+        await model.waitForOrphanCleanup()
+
+        #expect(client.orphanCleanupCalls == 1)
+        #expect(model.footprint?.orphanDirectoryCount == 0)
+        #expect(model.orphanCleanupStatus?.contains("2") == true)
+        #expect(client.storageChangedNotifications == 1)
+    }
+
     private func writeMonoCAF(to url: URL, seconds: Double) throws {
         let rate = 16_000.0
         let format = try #require(AVAudioFormat(
@@ -533,6 +581,8 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     var savedAutoCompression: AudioAutoCompressionSetting = .manual
     var savedRetention: AudioRetentionSetting = .keep
     var affectedRetentionCount = 0
+    var orphanCleanupResult = CleanOrphanAudioResult()
+    private(set) var orphanCleanupCalls = 0
     private(set) var maintenanceSchedules = 0
 
     init(
@@ -577,6 +627,12 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
         let result = try await batchHandler(progress)
         completedBatch = true
         return result
+    }
+
+    func cleanOrphanAudioDirectories() async throws -> CleanOrphanAudioResult {
+        orphanCleanupCalls += 1
+        completedBatch = true
+        return orphanCleanupResult
     }
 
     func loadAutoCompression() -> AudioAutoCompressionSetting {

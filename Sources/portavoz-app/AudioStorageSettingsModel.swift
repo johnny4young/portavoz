@@ -14,6 +14,7 @@ protocol AudioStorageSettingsClient: Sendable {
     func compressBatch(
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult
+    func cleanOrphanAudioDirectories() async throws -> CleanOrphanAudioResult
     func loadAutoCompression() -> AudioAutoCompressionSetting
     func saveAutoCompression(_ setting: AudioAutoCompressionSetting)
     func loadRetention() -> AudioRetentionSetting
@@ -50,11 +51,15 @@ final class AudioStorageSettingsModel {
     private(set) var pendingRetentionConfirmation: RetentionConfirmationRequest?
     private(set) var isCountingRetentionImpact = false
     private(set) var retentionStatus: String?
+    private(set) var isCleaningOrphans = false
+    private(set) var isShowingOrphanCleanupConfirmation = false
+    private(set) var orphanCleanupStatus: String?
 
     @ObservationIgnored private let client: any AudioStorageSettingsClient
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var batchTask: Task<Void, Never>?
     @ObservationIgnored private var migrationTask: Task<Void, Never>?
+    @ObservationIgnored private var orphanCleanupTask: Task<Void, Never>?
     @ObservationIgnored private var retentionCountTask: Task<Void, Never>?
     @ObservationIgnored private var retentionCountGeneration = 0
 
@@ -64,7 +69,7 @@ final class AudioStorageSettingsModel {
         self.retention = client.loadRetention()
     }
 
-    var isBusy: Bool { isMigrating || isCompressingBatch }
+    var isBusy: Bool { isMigrating || isCompressingBatch || isCleaningOrphans }
 
     /// Runs in its own task, so a cancelled batch still gets a fresh footprint.
     func refresh() async {
@@ -180,6 +185,38 @@ final class AudioStorageSettingsModel {
         batchTask?.cancel()
     }
 
+    func requestOrphanCleanup() {
+        guard !isBusy else { return }
+        guard let footprint,
+              !footprint.isCustomRootUnavailable,
+              footprint.orphanDirectoryCount > 0
+        else { return }
+        orphanCleanupStatus = nil
+        isShowingOrphanCleanupConfirmation = true
+    }
+
+    func cancelOrphanCleanupConfirmation() {
+        isShowingOrphanCleanupConfirmation = false
+    }
+
+    func confirmOrphanCleanup() {
+        isShowingOrphanCleanupConfirmation = false
+        guard !isBusy else { return }
+        if footprint?.isCustomRootUnavailable == true { return }
+        isCleaningOrphans = true
+        orphanCleanupStatus = nil
+
+        orphanCleanupTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performOrphanCleanup()
+        }
+    }
+
+    /// Awaits any in-flight orphan cleanup task (for deterministic tests).
+    func waitForOrphanCleanup() async {
+        await orphanCleanupTask?.value
+    }
+
     func moveRecordings(to destination: URL?) {
         guard !isBusy else { return }
         isMigrating = true
@@ -235,6 +272,45 @@ final class AudioStorageSettingsModel {
         } catch {
             batchStatus = UseCaseErrorMessages.describe(error)
         }
+    }
+
+    private func performOrphanCleanup() async {
+        defer {
+            isCleaningOrphans = false
+            orphanCleanupTask = nil
+        }
+        do {
+            let result = try await client.cleanOrphanAudioDirectories()
+            orphanCleanupStatus = Self.formatOrphanCleanupResult(result)
+            client.notifyStorageChanged()
+            await refreshAfterChange()
+        } catch is CancellationError {
+            await refreshAfterChange()
+        } catch {
+            orphanCleanupStatus = UseCaseErrorMessages.describe(error)
+        }
+    }
+
+    static func formatOrphanCleanupResult(_ result: CleanOrphanAudioResult) -> String {
+        var parts: [String] = []
+        let freed = ByteCountFormatter.string(fromByteCount: result.bytesFreed, countStyle: .file)
+        if result.removedCount == 1 {
+            parts.append(L10n.format("Removed 1 leftover audio folder — %@ freed.", freed))
+        } else if result.removedCount > 1 {
+            parts.append(L10n.format(
+                "Removed %d leftover audio folders — %@ freed.",
+                result.removedCount,
+                freed))
+        }
+        if result.skippedCount > 0 {
+            parts.append(L10n.format("%d folder(s) skipped.", result.skippedCount))
+        }
+        if result.failedCount > 0 {
+            parts.append(L10n.format("%d folder(s) couldn't be removed.", result.failedCount))
+        }
+        return parts.isEmpty
+            ? L10n.text("No leftover audio folders to clean up.")
+            : parts.joined(separator: " ")
     }
 
     private func performMigration(to destination: URL?) async {

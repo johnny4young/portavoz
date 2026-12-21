@@ -59,6 +59,53 @@ struct AppAudioRetentionFiles: AudioRetentionFiles {
     }
 }
 
+/// Filesystem adapter for orphan audio folder auditing and hardened removal.
+struct AppOrphanAudioFiles: OrphanAudioFiles {
+    private let location: RecordingsLocation
+
+    init(location: RecordingsLocation = .shared) {
+        self.location = location
+    }
+
+    func unavailableCustomRootPath() async -> String? {
+        location.unavailableConfiguredRoot()?.path
+    }
+
+    func auditOrphanAudioDirectories(
+        referencedDirectories: Set<String>,
+        now: Date,
+        graceInterval: TimeInterval
+    ) async throws -> OrphanAudioAudit {
+        try Task.checkCancellation()
+        let currentLocation = location
+        let auditTask = Task.detached(priority: .utility) {
+            try Task.checkCancellation()
+            return try currentLocation.auditOrphanAudioDirectories(
+                referencedDirectories: referencedDirectories,
+                now: now,
+                graceInterval: graceInterval)
+        }
+        return try await withTaskCancellationHandler {
+            try await auditTask.value
+        } onCancel: {
+            auditTask.cancel()
+        }
+    }
+
+    func removeAudioDirectory(_ relativePath: String) async throws {
+        try Task.checkCancellation()
+        let currentLocation = location
+        let removeTask = Task.detached(priority: .utility) {
+            try currentLocation.removeAudioDirectory(relativePath)
+        }
+        try await withTaskCancellationHandler {
+            try await removeTask.value
+        } onCancel: {
+            removeTask.cancel()
+        }
+    }
+}
+
 extension AppServices {
     var audioStoragePolicyStore: AppAudioStoragePolicyStore {
         AppAudioStoragePolicyStore(usesTemporaryStore: usesTemporaryMeetingStore)
@@ -67,8 +114,20 @@ extension AppServices {
     func inspectRecordingStorageFootprint() async throws -> RecordingStorageFootprint {
         try await InspectRecordingStorageFootprint(
             candidates: store,
-            scanner: AppRecordingStorageFootprintScanner()
+            scanner: AppRecordingStorageFootprintScanner(),
+            referencedDirectories: store,
+            orphanFiles: AppOrphanAudioFiles()
         ).execute(())
+    }
+
+    func cleanOrphanAudioDirectories() async throws -> CleanOrphanAudioResult {
+        try await CleanOrphanAudioDirectories(
+            referencedDirectories: store,
+            files: AppOrphanAudioFiles(),
+            activity: AppRecordingStorageActivity(recording: recording),
+            playbackLeases: audioPlaybackLeases,
+            storageMutex: recordingStorageMutex
+        ).execute(CleanOrphanAudioRequest())
     }
 
     func countExpiredAudioCandidates(
@@ -289,6 +348,10 @@ struct AppAudioStorageSettingsClient: AudioStorageSettingsClient {
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult {
         try await services.compressMeetingLibraryBatch(progress: progress)
+    }
+
+    func cleanOrphanAudioDirectories() async throws -> CleanOrphanAudioResult {
+        try await services.cleanOrphanAudioDirectories()
     }
 
     func loadAutoCompression() -> AudioAutoCompressionSetting {

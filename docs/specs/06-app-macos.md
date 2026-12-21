@@ -2638,9 +2638,24 @@ Settings never cancels an active batch compression or folder relocation.
 `InspectRecordingStorageFootprint` walks both deduplicated `activeRoots()`
 (skipping symlinks), surfaces `settings-recordings-audio-usage` (*Audio on
 disk*) with duration-based reclaimable savings computed from
-`AudioTranscoder.admittedBitrate`, and warns via
+`AudioTranscoder.admittedBitrate`, audits aged unreferenced `Audio/` folders
+past the 24-hour recursive `mtime` grace window when the custom root is mounted
+(D732), and warns via
 `settings-recordings-root-unavailable` when the configured custom recordings
-folder is unmounted. Two device-local `UserDefaults` pickers —
+folder is unmounted. When aged unreferenced folders are found, Settings renders
+a conditional cleanup action (`settings-recordings-clean-orphans`) requiring
+explicit confirmation (`settings-recordings-clean-orphans-confirm` /
+`settings-recordings-clean-orphans-cancel`) that runs
+`CleanOrphanAudioDirectories` under `RecordingStorageOperationMutex`
+(`.orphanCleanup`, preempting background maintenance), re-auditing references
+inside the mutex (anti-TOCTOU), reserving playback removal locks, and removing
+folders through hardened `RecordingsLocation.removeAudioDirectory`. Failed
+recording starts (`StartRecording`), unstarted stops (`StopRecording`),
+discarded recovery shells (`RecoverInterruptedMeetings`), failed or cancelled
+audio import acquisitions (`LocalAudioImportFiles`), cancelled or rolled-back
+bundle audio stages (`AppImportMeetingBundleFiles`), and aborted folder
+relocations (`RecordingsLocation.performMigration`) clean up their empty or
+staged directories so new orphans do not accumulate. Two device-local `UserDefaults` pickers —
 `settings-recordings-auto-compress` (`AudioAutoCompressionSetting`: `.manual`
 default, `.after7Days`, `.after30Days`) and `settings-recordings-retention`
 (`AudioRetentionSetting`: `.keep` default, `.after30Days`, `.after90Days`,

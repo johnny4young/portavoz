@@ -20,6 +20,13 @@ struct SettingsRecordingsSection: View {
                     .foregroundStyle(.ink3)
                     .accessibilityIdentifier("settings-recordings-compress-status")
             }
+            orphanCleanupRow
+            if let orphanStatus = model.orphanCleanupStatus {
+                Text(orphanStatus)
+                    .font(.caption)
+                    .foregroundStyle(.ink3)
+                    .accessibilityIdentifier("settings-recordings-orphans-status")
+            }
             autoCompressionRow
             retentionRow
             if let retentionStatus = model.retentionStatus {
@@ -138,8 +145,47 @@ struct SettingsRecordingsSection: View {
             Button("Compress existing recordings") {
                 model.startBatchCompression()
             }
-            .disabled(model.isMigrating || footprint.isCustomRootUnavailable)
+            .disabled(model.isBusy || footprint.isCustomRootUnavailable)
             .accessibilityIdentifier("settings-recordings-compress-existing")
+        }
+    }
+
+    @ViewBuilder
+    private var orphanCleanupRow: some View {
+        if model.isCleaningOrphans {
+            HStack(spacing: 10) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Cleaning up leftover audio folders…")
+                    .font(.caption)
+                    .foregroundStyle(PVDesign.ink2)
+            }
+        } else if let footprint = model.footprint,
+                  !footprint.isCustomRootUnavailable,
+                  footprint.orphanDirectoryCount > 0 {
+            Button(Self.cleanOrphansButtonTitle(for: footprint)) {
+                model.requestOrphanCleanup()
+            }
+            .disabled(model.isBusy)
+            .accessibilityIdentifier("settings-recordings-clean-orphans")
+            .confirmationDialog(
+                L10n.text("Clean up leftover audio folders?"),
+                isPresented: Binding(
+                    get: { model.isShowingOrphanCleanupConfirmation },
+                    set: { if !$0 { model.cancelOrphanCleanupConfirmation() } }),
+                titleVisibility: .visible
+            ) {
+                Button("Clean up", role: .destructive) {
+                    model.confirmOrphanCleanup()
+                }
+                .accessibilityIdentifier("settings-recordings-clean-orphans-confirm")
+                Button("Cancel", role: .cancel) {
+                    model.cancelOrphanCleanupConfirmation()
+                }
+                .accessibilityIdentifier("settings-recordings-clean-orphans-cancel")
+            } message: {
+                Text(Self.cleanOrphansConfirmationMessage(for: footprint))
+            }
         }
     }
 
@@ -270,6 +316,34 @@ struct SettingsRecordingsSection: View {
             "Audio for %d existing meetings is older than %d days and will be deleted. Transcripts, summaries, and notes are kept.",
             request.affectedMeetingCount,
             days)
+    }
+
+    private static func cleanOrphansButtonTitle(for footprint: RecordingStorageFootprint) -> String {
+        let size = ByteCountFormatter.string(fromByteCount: footprint.orphanBytes, countStyle: .file)
+        if footprint.orphanDirectoryCount == 1 {
+            return L10n.format("Clean up 1 leftover audio folder (%@)", size)
+        }
+        return L10n.format(
+            "Clean up %d leftover audio folders (%@)",
+            footprint.orphanDirectoryCount,
+            size)
+    }
+
+    private static func cleanOrphansConfirmationMessage(
+        for footprint: RecordingStorageFootprint
+    ) -> String {
+        let size = ByteCountFormatter.string(fromByteCount: footprint.orphanBytes, countStyle: .file)
+        if footprint.orphanDirectoryCount == 1 {
+            return L10n.format(
+                // swiftlint:disable:next line_length
+                "Remove 1 unreferenced audio folder (%@) older than 24 hours? No meetings in your library or Trash will be affected.",
+                size)
+        }
+        return L10n.format(
+            // swiftlint:disable:next line_length
+            "Remove %d unreferenced audio folders (%@) older than 24 hours? No meetings in your library or Trash will be affected.",
+            footprint.orphanDirectoryCount,
+            size)
     }
 
     private static func reclaimableSummary(for footprint: RecordingStorageFootprint) -> String {

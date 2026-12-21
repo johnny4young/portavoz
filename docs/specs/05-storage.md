@@ -2216,6 +2216,19 @@ an unread/unwritten synced field in v1; voice strip rebuilds
 (`buildVoiceStrips`) fall back to `endedAt - startedAt` when live `audioAsset`
 rows are tombstoned after retention.
 
+Orphan audio auditing (D732) uses `MeetingStore.referencedAudioDirectories()` to
+gather every `meeting.audioDirectory` across live and trashed meetings, every
+`audioImportInput` `copyDirectory`/`copiedAudioDirectory` (failing safe to
+`Audio/<meetingID>` on decode failure), and every `audioAsset` parent directory.
+`RecordingsLocation.auditOrphanAudioDirectories(referencedDirectories:now:graceInterval:)`
+pauses immediately when a configured custom root is unavailable, prefix-matches
+top-level `Audio/<seg>` entries against all referenced paths (so nested
+`Audio/<meeting>/Imports/<copy>` folders are never flagged), skips dot-prefixed
+entries, explicitly excludes any directory containing capture staging
+`<channel>.partial.caf`, rejects symbolic links at every level via `lstat`, and
+requires a recursive maximum `mtime` at least 24 hours old across both active
+roots before classifying a directory as a leftover orphan.
+
 Trimming a silent tail (D607) uses the `ready`-only `isMeetingAudioSettled`
 admission through `canTrimMeetingAudio`. `trimMeetingTail` is one write fenced on the
 expected transcript revision (`staleRefineDraft` on a mismatch). The same write
