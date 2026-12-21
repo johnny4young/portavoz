@@ -146,13 +146,15 @@ extension MeetingStore {
         if let expectedMeetingID, meeting.id != expectedMeetingID.rawValue.uuidString {
             return nil
         }
-        let admittedStates = admitsNeedsAttention
-            ? [MeetingLifecycleState.ready.rawValue, MeetingLifecycleState.needsAttention.rawValue]
-            : [MeetingLifecycleState.ready.rawValue]
+        var admittedStates: [String] = [MeetingLifecycleState.ready.rawValue]
+        if admitsNeedsAttention {
+            admittedStates.append(MeetingLifecycleState.needsAttention.rawValue)
+        }
         guard admittedStates.contains(meeting.lifecycleState) else { return nil }
         if meeting.lifecycleState == MeetingLifecycleState.needsAttention.rawValue {
             // An interrupted capture still owns unfinished files that recovery reads.
-            guard !(meeting.lastProcessingError ?? "").hasPrefix("capture.") else { return nil }
+            let processingError: String = meeting.lastProcessingError ?? ""
+            guard !processingError.hasPrefix("capture.") else { return nil }
             let pendingCapture = try AudioAssetRecord
                 .filter(Column("meetingID") == meeting.id)
                 .filter(Column("role") == AudioAssetRole.capture.rawValue)
@@ -246,16 +248,15 @@ extension MeetingStore {
                 throw StorageError.invalidAudioAsset(
                     "compressed path \(asset.relativePath) collides with another asset")
             }
-            let unchanged = existing.sha256 == asset.sha256
+            let sameContent: Bool = existing.sha256 == asset.sha256
                 && existing.byteCount == asset.byteCount
-                && existing.durationSeconds == asset.durationSeconds
+            let sameFormat: Bool = existing.durationSeconds == asset.durationSeconds
                 && existing.sampleRate == asset.sampleRate
                 && existing.channelCount == asset.channelCount
-                && existing.healthStatus == inheritedHealth
+            let sameLineage: Bool = existing.healthStatus == inheritedHealth
                 && existing.sourceAssetID == sourceID
-                && existing.supersededAt == nil
-                && existing.deletedAt == nil
-            guard !unchanged else { return }
+            let isLive: Bool = existing.supersededAt == nil && existing.deletedAt == nil
+            guard !(sameContent && sameFormat && sameLineage && isLive) else { return }
             existing.container = "m4a"
             existing.codec = "aac"
             existing.sampleRate = asset.sampleRate

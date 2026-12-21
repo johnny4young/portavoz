@@ -366,8 +366,9 @@ extension AudioTranscoder {
                 }
                 isValid = true
             } else if let info = inspectedM4A {
-                isValid = sourceDurations.allSatisfy { duration in
-                    duration.map { abs(info.durationSeconds - $0) <= durationTolerance } ?? false
+                isValid = sourceDurations.allSatisfy { (duration: TimeInterval?) -> Bool in
+                    guard let duration else { return false }
+                    return abs(info.durationSeconds - duration) <= durationTolerance
                 }
             } else {
                 isValid = false
