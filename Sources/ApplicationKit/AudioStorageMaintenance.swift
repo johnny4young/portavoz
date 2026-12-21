@@ -135,7 +135,10 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
     private let maintenanceGate: DurableMaintenanceGate
     private let telemetry: ResourceWorkloadTelemetry
     private let clock: @Sendable () -> Date
+    private let currentRetention: (@Sendable () -> AudioRetentionSetting)?
 
+    /// `currentRetention` is re-read before each removal so a policy lengthened
+    /// or switched to Keep mid-sweep deletes nothing it no longer covers.
     public init(
         candidates: any AudioCompressionCandidateListing,
         scanner: any RecordingStorageFootprintScanning,
@@ -150,7 +153,8 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         storageMutex: RecordingStorageOperationMutex,
         maintenanceGate: DurableMaintenanceGate = .unrestricted,
         telemetry: ResourceWorkloadTelemetry = .disabled,
-        clock: @escaping @Sendable () -> Date = Date.init
+        clock: @escaping @Sendable () -> Date = Date.init,
+        currentRetention: (@Sendable () -> AudioRetentionSetting)? = nil
     ) {
         self.candidates = candidates
         self.scanner = scanner
@@ -166,6 +170,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         self.maintenanceGate = maintenanceGate
         self.telemetry = telemetry
         self.clock = clock
+        self.currentRetention = currentRetention
     }
 
     public func execute(
@@ -205,7 +210,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         let cutoff = request.now.addingTimeInterval(-seconds)
         let expired = try await retentionStore.audioRetentionCandidates(olderThan: cutoff)
         for candidate in expired {
-            if checkStopConditions(state: &state) { break }
+            if checkStopConditions(state: &state) || state.retentionWithdrawn { break }
             await expireOne(candidate, cutoff: cutoff, now: request.now, state: &state)
         }
     }
@@ -227,16 +232,23 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
                 guard await retentionFiles.unavailableCustomRootPath() == nil else {
                     return .unavailableRoot
                 }
+                guard let effectiveCutoff = effectiveRetentionCutoff(sweepCutoff: cutoff, now: now) else {
+                    return .withdrawn
+                }
                 guard try await retentionStore.canClearExpiredMeetingAudio(
                     meetingID: candidate.meetingID,
                     relativeAudioDirectory: directory,
-                    olderThan: cutoff)
+                    olderThan: effectiveCutoff)
                 else { return .skipped }
                 try await retentionFiles.removeAudioDirectory(directory)
-                let cleared = try await retentionStore.clearExpiredMeetingAudio(
-                    meetingID: candidate.meetingID,
-                    relativeAudioDirectory: directory,
-                    at: now)
+                // The files are gone: record that even if the sweep is cancelled now.
+                let store = retentionStore
+                let cleared = try await Task {
+                    try await store.clearExpiredMeetingAudio(
+                        meetingID: candidate.meetingID,
+                        relativeAudioDirectory: directory,
+                        at: now)
+                }.value
                 return cleared ? .deleted : .skipped
             }
             switch outcome ?? .skipped {
@@ -247,12 +259,22 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
                 state.skippedCount += 1
             case .unavailableRoot:
                 state.pausedForUnavailableRoot = true
+            case .withdrawn:
+                state.skippedCount += 1
+                state.retentionWithdrawn = true
             }
         } catch is CancellationError {
             state.cancelled = true
         } catch {
             state.failedCount += 1
         }
+    }
+
+    /// The stricter of the sweep's cutoff and the current policy; nil once retention is Keep.
+    private func effectiveRetentionCutoff(sweepCutoff: Date, now: Date) -> Date? {
+        guard let currentRetention else { return sweepCutoff }
+        guard let seconds = currentRetention().retentionSeconds else { return nil }
+        return min(sweepCutoff, now.addingTimeInterval(-seconds))
     }
 
     private func runAutoCompressionPhase(
@@ -341,6 +363,7 @@ private enum ExpirationOutcome {
     case deleted
     case skipped
     case unavailableRoot
+    case withdrawn
 }
 
 private struct SweepState {
@@ -356,6 +379,7 @@ private struct SweepState {
     var pausedForUnavailableRoot = false
     var hitBudgetLimit = false
     var cancelled = false
+    var retentionWithdrawn = false
 
     var shouldStop: Bool {
         cancelled || pausedForCapture || pausedForUnavailableRoot || hitBudgetLimit

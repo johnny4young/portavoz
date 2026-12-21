@@ -81,8 +81,9 @@ final class AudioStorageMaintenanceModel {
     }
 
     /// Wakes a coalesced sweep after launch, wake, post-capture drain, or policy change.
+    /// A no-op before `start()` and after `stop()`.
     func scheduleSweep() {
-        guard !isDisabled else { return }
+        guard !isDisabled, started else { return }
         continuationTask?.cancel()
         continuationTask = nil
         guard sweepTask == nil else {
@@ -139,16 +140,17 @@ final class AudioStorageMaintenanceModel {
             startSweepTask()
             return
         }
+        // A busy mutex or a spent budget retries after the delay instead of
+        // waiting for the next wake, capture end, or periodic tick.
         if let result,
-           result.hitBudgetLimit,
-           !result.pausedForCapture,
-           !result.pausedForUnavailableRoot,
-           !result.skippedBecauseBusy {
+           result.skippedBecauseBusy
+            || (result.hitBudgetLimit && !result.pausedForCapture && !result.pausedForUnavailableRoot) {
             scheduleContinuation()
         }
     }
 
     private func scheduleContinuation() {
+        guard started else { return }
         continuationTask?.cancel()
         let delay = continuationDelay
         continuationTask = Task { @MainActor [weak self] in

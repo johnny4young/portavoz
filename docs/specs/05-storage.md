@@ -2188,7 +2188,9 @@ or deleted custom folder recorded in `recordings-root.txt`), deduplicated
 `removeAudioDirectory(_:in:)` helper shared by permanent purge and audio
 retention that validates relative `Audio/...` segments, rejects symlinks at
 every path component via `lstat`, and prunes empty intermediate parents
-(`Imports/` and `<meeting>/`) strictly below `Audio/`.
+(`Imports/` and `<meeting>/`) strictly below `Audio/`. It attempts every root
+before rethrowing the first refusal, so a rejected path in one root never
+leaves the other root's copy behind.
 
 Global day-based audio retention (D731) uses one local settled-age clock shared
 across retention candidates (`audioRetentionCandidates(olderThan:)`),
@@ -2198,8 +2200,11 @@ age-based compression:
 `audioSettledAnchorDate = max(endedAt ?? startedAt, meeting.createdAt, maxSucceededJobFinishedAt)`.
 Using that anchor protects old imported recordings (`sourceModifiedAt` older
 than the retention window) and sync-replayed rows (`createdAt` rewritten from
-another Mac) from expiring prematurely. `clearExpiredMeetingAudio` re-verifies
-settled ownership (`ready`-only, zero active jobs), sets
+another Mac) from expiring prematurely. `canClearExpiredMeetingAudio`
+re-verifies settled ownership (`ready`-only, zero active jobs) under the
+meeting folder lock before any file is removed. Once the files are gone,
+`clearExpiredMeetingAudio` matches only the meeting and directory, so a trash or
+reprocess that lands in between cannot leave rows pointing at deleted audio. It sets
 `meeting.audioDirectory = NULL` without touching `meeting.retention` or any
 portable sync column (leaving `meetingSyncState.localGeneration` unchanged),
 and tombstones live `audioAsset` rows. Per-meeting `meeting.retention` remains

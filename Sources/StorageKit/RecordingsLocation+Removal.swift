@@ -28,16 +28,22 @@ extension RecordingsLocation {
     }
 
     /// Shared hardened removal helper used by both permanent purge and audio
-    /// retention. Missing directories are an idempotent no-op.
+    /// retention. Missing directories are an idempotent no-op. Every root is
+    /// attempted before the first refusal is rethrown.
     public static func removeAudioDirectory(
         _ relativePath: String,
         in roots: [URL]
     ) throws {
         let segments = try validatedAudioDirectorySegments(relativePath)
-        let deduplicatedRoots = deduplicated(roots)
-        for root in deduplicatedRoots {
-            try removeAudioDirectory(segments: segments, in: root)
+        var firstError: (any Error)?
+        for root in deduplicated(roots) {
+            do {
+                try removeAudioDirectory(segments: segments, in: root)
+            } catch {
+                firstError = firstError ?? error
+            }
         }
+        if let firstError { throw firstError }
     }
 
     static func validatedAudioDirectorySegments(_ relativePath: String) throws -> [String] {

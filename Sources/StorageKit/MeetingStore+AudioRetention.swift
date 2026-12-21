@@ -105,30 +105,27 @@ extension MeetingStore {
     }
 
     /// Clears `meeting.audioDirectory` and tombstones live `audioAsset` rows
-    /// after expired audio files are removed from disk. Does not write
-    /// `meeting.retention` or any portable sync column, so
-    /// `meetingSyncState.localGeneration` remains unchanged.
+    /// after expired audio files are removed from disk. The files are already
+    /// gone, so only the meeting/directory pair is matched: a trash or
+    /// reprocess that landed after `canClearExpiredMeetingAudio` must not keep
+    /// rows pointing at deleted audio. Does not write `meeting.retention` or
+    /// any portable sync column, so `meetingSyncState.localGeneration` remains
+    /// unchanged.
     @discardableResult
     public func clearExpiredMeetingAudio(
         meetingID: MeetingID,
         relativeAudioDirectory: String,
         at timestamp: Date = Date()
     ) async throws -> Bool {
-        try await database.write { db in
-            guard let meeting = try Self.settledAudioOwner(
-                relativeAudioDirectory: relativeAudioDirectory,
-                expectedMeetingID: meetingID,
-                admitsNeedsAttention: false,
-                in: db)
-            else { return false }
-
+        let meetingKey = meetingID.rawValue.uuidString
+        return try await database.write { db in
             try db.execute(
                 sql: "UPDATE meeting SET audioDirectory = NULL WHERE id = ? AND audioDirectory = ?",
-                arguments: [meeting.id, relativeAudioDirectory])
+                arguments: [meetingKey, relativeAudioDirectory])
             guard db.changesCount > 0 else { return false }
 
             let liveAssets = try AudioAssetRecord
-                .filter(Column("meetingID") == meeting.id)
+                .filter(Column("meetingID") == meetingKey)
                 .filter(Column("deletedAt") == nil)
                 .fetchAll(db)
             for var asset in liveAssets {

@@ -6,6 +6,7 @@ import GRDB
 import IntegrationsKit
 import PortavozCore
 @testable import StorageKit
+import Synchronization
 import Testing
 
 struct AudioStorageMaintenanceTests {
@@ -167,6 +168,16 @@ struct AudioStorageMaintenanceTests {
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("Audio/meeting-1/Imports").path))
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("Audio/meeting-1").path))
         #expect(FileManager.default.fileExists(atPath: audioDir.path))
+
+        // A refusal in one root still removes the same directory from the other root.
+        let fallback = base.appendingPathComponent("fallback", isDirectory: true)
+        let fallbackCopy = fallback.appendingPathComponent("Audio/linked-meeting", isDirectory: true)
+        try FileManager.default.createDirectory(at: fallbackCopy, withIntermediateDirectories: true)
+        #expect(throws: AudioDirectoryRemovalError.self) {
+            try RecordingsLocation.removeAudioDirectory("Audio/linked-meeting", in: [root, fallback])
+        }
+        #expect(!FileManager.default.fileExists(atPath: fallbackCopy.path))
+        #expect(FileManager.default.fileExists(atPath: outsideFile.path))
     }
 
     @Test
@@ -442,19 +453,148 @@ struct AudioStorageMaintenanceTests {
             atPath: base.appendingPathComponent("Audio/\(fresh.rawValue.uuidString)/system.caf").path))
     }
 
+    @Test
+    func retentionStopsDeletingOnceThePolicyIsLengthenedOrSetToKeepMidSweep() async throws {
+        for changed in [AudioRetentionSetting.keep, .after365Days] {
+            let store = try MeetingStore.inMemory()
+            let base = try makeScratchRoot()
+            defer { try? FileManager.default.removeItem(at: base) }
+            let now = Date(timeIntervalSince1970: 1_800_000_000)
+            let first = try await seedExpiredMeeting(store: store, base: base, now: now)
+            let second = try await seedExpiredMeeting(store: store, base: base, now: now)
+            let location = RecordingsLocation(
+                defaultRoot: base, markerURL: base.appendingPathComponent("recordings-root.txt"))
+            let policy = Mutex(AudioRetentionSetting.after30Days)
+            let files = TestRetentionFiles(location: location) { _ in
+                policy.withLock { $0 = changed }
+            }
+            let maintenance = makeMaintenance(
+                store: store, root: base, location: location, retentionFiles: files,
+                currentRetention: { policy.withLock { $0 } })
+
+            let result = try await maintenance.execute(RunAudioStorageMaintenanceRequest(
+                autoCompression: .manual, retention: .after30Days, now: now))
+
+            #expect(result.deletedAudioCount == 1)
+            var kept: [String] = []
+            for meeting in [first, second] {
+                if let directory = try await rawAudioDirectory(store: store, id: meeting.id) {
+                    kept.append(directory)
+                }
+            }
+            #expect(kept.count == 1)
+            for directory in kept {
+                #expect(FileManager.default.fileExists(atPath: base.appendingPathComponent(directory).path))
+            }
+        }
+    }
+
+    @Test
+    func retentionClearsRowsForRemovedAudioWhenTheMeetingIsTrashedOrTheSweepCancelled() async throws {
+        for cancelsSweep in [false, true] {
+            let store = try MeetingStore.inMemory()
+            let base = try makeScratchRoot()
+            defer { try? FileManager.default.removeItem(at: base) }
+            let now = Date(timeIntervalSince1970: 1_800_000_000)
+            let meeting = try await seedExpiredMeeting(store: store, base: base, now: now)
+            let location = RecordingsLocation(
+                defaultRoot: base, markerURL: base.appendingPathComponent("recordings-root.txt"))
+            let files = TestRetentionFiles(location: location) { _ in
+                if cancelsSweep {
+                    withUnsafeCurrentTask { $0?.cancel() }
+                } else {
+                    try await store.delete(meeting.id)
+                }
+            }
+            let maintenance = makeMaintenance(
+                store: store, root: base, location: location, retentionFiles: files)
+
+            let sweep = Task {
+                try await maintenance.execute(RunAudioStorageMaintenanceRequest(
+                    autoCompression: .manual, retention: .after30Days, now: now))
+            }
+            _ = try await sweep.value
+
+            #expect(!FileManager.default.fileExists(atPath: base.appendingPathComponent(meeting.directory).path))
+            #expect(try await rawAudioDirectory(store: store, id: meeting.id) == nil)
+            let liveAssets: Int = try await store.database.read { db in
+                try Int.fetchOne(
+                    db,
+                    sql: "SELECT COUNT(*) FROM audioAsset WHERE meetingID = ? AND deletedAt IS NULL",
+                    arguments: [meeting.id.rawValue.uuidString]) ?? -1
+            }
+            #expect(liveAssets == 0)
+        }
+    }
+
+    private func makeScratchRoot() throws -> URL {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pv-retention-race-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base
+    }
+
+    private func seedExpiredMeeting(
+        store: MeetingStore,
+        base: URL,
+        now: Date
+    ) async throws -> (id: MeetingID, directory: String) {
+        let oldDate = now.addingTimeInterval(-60 * 86_400)
+        let id = MeetingID()
+        let directory = "Audio/\(id.rawValue.uuidString)"
+        let absDir = base.appendingPathComponent(directory, isDirectory: true)
+        try FileManager.default.createDirectory(at: absDir, withIntermediateDirectories: true)
+        try writeMonoCAF(to: absDir.appendingPathComponent("system.caf"), seconds: 1)
+        try await store.save(Meeting(
+            id: id, title: "Old Call", startedAt: oldDate, endedAt: oldDate.addingTimeInterval(60),
+            audioDirectory: directory, lifecycleState: .ready, transcriptRevision: 1))
+        try await store.database.write { db in
+            try db.execute(
+                sql: "UPDATE meeting SET createdAt = ? WHERE id = ?",
+                arguments: [oldDate, id.rawValue.uuidString])
+            try db.execute(
+                sql: """
+                    INSERT INTO audioAsset (
+                        id, meetingID, channel, role, relativePath, container, codec,
+                        sampleRate, channelCount, durationSeconds, byteCount, sha256,
+                        healthStatus, createdAt, updatedAt
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                arguments: [
+                    UUID().uuidString, id.rawValue.uuidString,
+                    AudioChannel.system.rawValue, AudioAssetRole.capture.rawValue,
+                    "\(directory)/system.caf", "caf", "pcm",
+                    16_000.0, 1, 60.0, 32_000, String(repeating: "b", count: 64),
+                    AudioAssetHealthStatus.healthy.rawValue, oldDate, oldDate
+                ])
+        }
+        return (id, directory)
+    }
+
+    private func rawAudioDirectory(store: MeetingStore, id: MeetingID) async throws -> String? {
+        try await store.database.read { db in
+            try String.fetchOne(
+                db,
+                sql: "SELECT audioDirectory FROM meeting WHERE id = ?",
+                arguments: [id.rawValue.uuidString])
+        }
+    }
+
     private func makeMaintenance(
         store: MeetingStore,
         root: URL,
         location: RecordingsLocation,
+        retentionFiles: TestRetentionFiles? = nil,
         leases: MeetingAudioPlaybackLeaseRegistry = MeetingAudioPlaybackLeaseRegistry(),
         mutex: RecordingStorageOperationMutex = RecordingStorageOperationMutex(),
-        gate: DurableMaintenanceGate = .unrestricted
+        gate: DurableMaintenanceGate = .unrestricted,
+        currentRetention: (@Sendable () -> AudioRetentionSetting)? = nil
     ) -> RunAudioStorageMaintenance {
         RunAudioStorageMaintenance(
             candidates: store,
             scanner: TestFootprintScanner(location: location),
             retentionStore: store,
-            retentionFiles: TestRetentionFiles(location: location),
+            retentionFiles: retentionFiles ?? TestRetentionFiles(location: location),
             resolver: TestChannelResolver(root: root),
             compressor: AudioTranscoderMeetingCompressor(),
             compressionAdmission: store,
@@ -462,7 +602,8 @@ struct AudioStorageMaintenanceTests {
             directoryLock: MeetingAudioDirectoryLock(),
             playbackLeases: leases,
             storageMutex: mutex,
-            maintenanceGate: gate)
+            maintenanceGate: gate,
+            currentRetention: currentRetention)
     }
 
     private func writeMonoCAF(to url: URL, seconds: Double) throws {
@@ -486,6 +627,13 @@ struct AudioStorageMaintenanceTests {
 
 private struct TestRetentionFiles: AudioRetentionFiles {
     let location: RecordingsLocation
+    /// Runs after each removal, inside the sweep's folder lock.
+    var afterRemoval: (@Sendable (String) async throws -> Void)?
+
+    init(location: RecordingsLocation, afterRemoval: (@Sendable (String) async throws -> Void)? = nil) {
+        self.location = location
+        self.afterRemoval = afterRemoval
+    }
 
     func unavailableCustomRootPath() async -> String? {
         location.unavailableConfiguredRoot()?.path
@@ -493,6 +641,7 @@ private struct TestRetentionFiles: AudioRetentionFiles {
 
     func removeAudioDirectory(_ relativePath: String) async throws {
         try location.removeAudioDirectory(relativePath)
+        try await afterRemoval?(relativePath)
     }
 }
 
