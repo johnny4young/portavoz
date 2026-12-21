@@ -2149,7 +2149,9 @@ database snapshot, D729). The request must name one live canonical meeting
 directory with zero `pending` or `running` processing jobs. Trim requires
 lifecycle `ready` because it rewrites the transcript; compression also admits
 `needsAttention` (for example after an optional summary failed), as it did
-before settled admission. Import directories
+before settled admission, unless the meeting's `lastProcessingError` starts
+with `capture.` or a live capture asset is still `pending`: an interrupted
+capture's files belong to recovery. Import directories
 additionally require matching, validated input and job identities, a published
 copy and successful job completion; pending, running, failed, cancelled,
 tombstoned or inconsistent imports remain protected. Missing authority inside
@@ -2165,9 +2167,10 @@ upserts derived `AudioAssetRole.compressed` (`role = "compressed"`,
 `container = "m4a"`, `codec = "aac"`, linked via `sourceAssetID`) without
 marking capture rows `supersededAt` and without bumping `meetingSyncState`;
 `tombstoneMissingCompressedAudioAssets` reconciles any `.compressed` row whose
-`.m4a` disappeared on disk, and `compressedAudioDurations` gives reconciliation
-each live row's recorded duration. Refine trusts `.compressed` row SHA-256
-digests when byte counts match.
+`.m4a` no longer exists on disk (an existing but unreadable file keeps its
+row), and `compressedAudioDigests` gives reconciliation each live row's
+SHA-256. Recording metadata identical to a live row writes nothing. Refine
+trusts `.compressed` row SHA-256 digests when byte counts match.
 Schema v53 adds the nonunique `meeting_on_audioDirectory` index to this exact
 owner lookup. The upgrade accepts existing duplicate paths; the same two-row
 admission query still rejects them. Query-plan regression uses the production

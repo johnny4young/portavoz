@@ -213,31 +213,41 @@ public struct RefineMeeting: ApplicationUseCase {
 
     public func execute(_ request: RefineMeetingRequest) async throws -> RefineDraft {
         if let audioOverride = request.audioOverride {
-            return try await refine(request, audio: audioOverride)
+            guard audioOverride.hasStoredChannel else { throw RefineMeetingError.audioUnavailable }
+            return try await withPreparedModels(request) {
+                try await buildDraft(request: request, audio: audioOverride)
+            }
         }
         guard let relativeDirectory = request.detail.meeting.audioDirectory else {
             throw RefineMeetingError.audioNotRetained
         }
-        // Stored channels stay in place until the draft has read them.
-        return try await lock.withLock(relativeDirectory) {
-            let audio = try await audioFiles.resolveRefineAudio(
-                relativeDirectory,
-                meetingID: request.detail.meeting.id)
-            return try await refine(request, audio: audio)
+        let meetingID = request.detail.meeting.id
+        guard try await audioFiles.resolveRefineAudio(relativeDirectory, meetingID: meetingID)
+            .hasStoredChannel
+        else { throw RefineMeetingError.audioUnavailable }
+        return try await withPreparedModels(request) {
+            // Models load outside the folder lock; channels stay put until read.
+            try await lock.withLock(relativeDirectory) {
+                let audio = try await audioFiles.resolveRefineAudio(
+                    relativeDirectory, meetingID: meetingID)
+                guard audio.hasStoredChannel else { throw RefineMeetingError.audioUnavailable }
+                return try await buildDraft(request: request, audio: audio)
+            }
         }
     }
 
-    private func refine(
+    private func withPreparedModels(
         _ request: RefineMeetingRequest,
-        audio: RefineMeetingAudio
+        _ draft: () async throws -> RefineDraft
     ) async throws -> RefineDraft {
-        guard audio.hasStoredChannel else { throw RefineMeetingError.audioUnavailable }
-
         await request.progress(.preparingModels)
         do {
-            let draft = try await buildDraft(request: request, audio: audio)
+            try Task.checkCancellation()
+            try await processor.prepare(progress: request.progress)
+            try Task.checkCancellation()
+            let result = try await draft()
             await processor.scheduleIdleRelease()
-            return draft
+            return result
         } catch {
             await processor.scheduleIdleRelease()
             throw error
@@ -248,10 +258,6 @@ public struct RefineMeeting: ApplicationUseCase {
         request: RefineMeetingRequest,
         audio: RefineMeetingAudio
     ) async throws -> RefineDraft {
-        try Task.checkCancellation()
-        try await processor.prepare(progress: request.progress)
-        try Task.checkCancellation()
-
         let preferences = await preferences.refineMeetingPreferences()
         let detail = request.detail
         let policy = request.languagePolicy ?? preferences.transcriptLanguage

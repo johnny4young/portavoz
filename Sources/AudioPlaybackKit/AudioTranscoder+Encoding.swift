@@ -16,7 +16,7 @@ extension AudioTranscoder {
         guard channelCount > 0 else {
             throw TranscodeError.exportFailed("source has no audio channels")
         }
-        // Speech needs no surround: the PCM reader downmixes wider sources to stereo.
+        // Speech needs no surround: wider sources are downmixed to stereo first.
         let outputChannels = min(channelCount, 2)
         let targetBitrate = outputChannels == 1 ? monoTargetBitrate : stereoTargetBitrate
 
@@ -61,7 +61,65 @@ extension AudioTranscoder {
     }
 
     static func encodeAAC(source: URL, output: URL) async throws {
-        let profile = try admittedSourceProfile(for: source)
+        let (profile, sourceChannels) = try admittedSourceProfile(for: source)
+        guard sourceChannels > 2 else {
+            return try await encodeAAC(pcmSource: source, output: output, profile: profile)
+        }
+        // Core Audio drops untagged channels past the second, so mix them explicitly.
+        let stereo = output.deletingLastPathComponent().appendingPathComponent(
+            ".\(UUID().uuidString.lowercased()).downmix.partial.caf")
+        defer { try? FileManager.default.removeItem(at: stereo) }
+        try downmixToStereo(source, to: stereo)
+        try await encodeAAC(pcmSource: stereo, output: output, profile: profile)
+    }
+
+    /// Even channels feed the left side and odd channels the right, each side
+    /// averaged, so every source channel stays audible.
+    static func downmixToStereo(_ source: URL, to destination: URL) throws {
+        let input = try AVAudioFile(forReading: source)
+        let channels = Int(input.processingFormat.channelCount)
+        let sampleRate = input.processingFormat.sampleRate
+        guard let stereoFormat = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 2, interleaved: false)
+        else { throw TranscodeError.exportFailed("could not describe stereo downmix") }
+        let output = try AVAudioFile(
+            forWriting: destination,
+            settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: sampleRate,
+                AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 32,
+                AVLinearPCMIsFloatKey: true,
+                AVLinearPCMIsBigEndianKey: false
+            ],
+            commonFormat: .pcmFormatFloat32,
+            interleaved: false)
+        let chunk: AVAudioFrameCount = 65_536
+        guard let inBuffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: chunk),
+              let outBuffer = AVAudioPCMBuffer(pcmFormat: stereoFormat, frameCapacity: chunk)
+        else { throw TranscodeError.exportFailed("could not allocate downmix buffers") }
+        let sides = (0..<2).map { Array(stride(from: $0, to: channels, by: 2)) }
+        while input.framePosition < input.length {
+            try Task.checkCancellation()
+            try input.read(into: inBuffer, frameCount: chunk)
+            let frames = Int(inBuffer.frameLength)
+            guard frames > 0, let mixed = outBuffer.floatChannelData,
+                  let sourceData = inBuffer.floatChannelData
+            else { break }
+            for (side, members) in sides.enumerated() {
+                let gain = 1 / Float(members.count)
+                for frame in 0..<frames {
+                    var sum: Float = 0
+                    for channel in members { sum += sourceData[channel][frame] }
+                    mixed[side][frame] = sum * gain
+                }
+            }
+            outBuffer.frameLength = AVAudioFrameCount(frames)
+            try output.write(from: outBuffer)
+        }
+    }
+
+    private static func encodeAAC(pcmSource source: URL, output: URL, profile: AACProfile) async throws {
         let asset = AVURLAsset(url: source)
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         guard let track = tracks.first else {
@@ -106,7 +164,7 @@ extension AudioTranscoder {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: output.path)
     }
 
-    private static func admittedSourceProfile(for source: URL) throws -> AACProfile {
+    private static func admittedSourceProfile(for source: URL) throws -> (AACProfile, Int) {
         guard FileManager.default.fileExists(atPath: source.path) else {
             throw TranscodeError.exportFailed("source audio is missing")
         }
@@ -117,9 +175,11 @@ extension AudioTranscoder {
             throw TranscodeError.exportFailed(
                 "source audio is unreadable: \(error.localizedDescription)")
         }
-        return try admittedAACProfile(
+        let channels = Int(sourceFile.fileFormat.channelCount)
+        let profile = try admittedAACProfile(
             sourceSampleRate: sourceFile.fileFormat.sampleRate,
-            channelCount: Int(sourceFile.fileFormat.channelCount))
+            channelCount: channels)
+        return (profile, channels)
     }
 
     private static func makePCMReader(

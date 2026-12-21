@@ -73,17 +73,21 @@ public enum AudioTranscoder {
         public let rolledBackOutputs: [URL]
         /// Abandoned `.<channel>.<uuid>.partial.m4a` staging files removed.
         public let removedStagingFiles: [URL]
+        /// Canonical `.m4a` files still on disk, readable or not.
+        public let existingCompressedFiles: [URL]
 
         public init(
             validCompressedChannels: [ChannelFileInfo] = [],
             rollForwardSourcesToRemove: [URL] = [],
             rolledBackOutputs: [URL] = [],
-            removedStagingFiles: [URL] = []
+            removedStagingFiles: [URL] = [],
+            existingCompressedFiles: [URL] = []
         ) {
             self.validCompressedChannels = validCompressedChannels
             self.rollForwardSourcesToRemove = rollForwardSourcesToRemove
             self.rolledBackOutputs = rolledBackOutputs
             self.removedStagingFiles = removedStagingFiles
+            self.existingCompressedFiles = existingCompressedFiles
         }
     }
 
@@ -101,10 +105,11 @@ public enum AudioTranscoder {
         }
     }
 
-    /// Distinguishes compression staging (`<hidden>.<uuid>.partial.m4a`) from
-    /// capture staging (`<channel>.partial.caf`).
+    /// Distinguishes compression staging (`<hidden>.<uuid>.partial.m4a` and
+    /// `.<uuid>.downmix.partial.caf`) from capture staging (`<channel>.partial.caf`).
     public static func isCompressionStagingFilename(_ filename: String) -> Bool {
-        filename.hasPrefix(".") && filename.hasSuffix(".partial.m4a")
+        filename.hasPrefix(".")
+            && (filename.hasSuffix(".partial.m4a") || filename.hasSuffix(".downmix.partial.caf"))
     }
 
     /// Removes abandoned `.<channel>.<uuid>.partial.m4a` staging files that
@@ -141,12 +146,13 @@ public enum AudioTranscoder {
     /// Reconciles interrupted compression files inside a **settled** meeting
     /// directory. Callers must verify settled admission before invoking this;
     /// outside settled state, call `removeAbandonedStagingFiles(in:)` only.
-    /// With a `recordedDurations` entry (live `.compressed` row), a readable
-    /// `.m4a` is kept unless it is longer than its record.
+    /// With a `recordedDigests` entry (live `.compressed` row), a lossless
+    /// sibling is removed only when the `.m4a` still matches that digest; a
+    /// readable mismatch keeps both files.
     public static func reconcileSettledDirectory(
         _ directory: URL,
         losslessExtensions: Set<String>,
-        recordedDurations: [String: TimeInterval] = [:],
+        recordedDigests: [String: String] = [:],
         minimumStagingAge: TimeInterval = defaultStaleStagingAge,
         now: Date = Date()
     ) throws -> DirectoryReconciliation {
@@ -156,7 +162,9 @@ public enum AudioTranscoder {
         guard let entries = try? manager.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [])
         else {
-            return DirectoryReconciliation(removedStagingFiles: removedStaging)
+            return DirectoryReconciliation(
+                removedStagingFiles: removedStaging,
+                existingCompressedFiles: existingCompressedFiles(in: directory))
         }
 
         let regularFiles = entries.filter {
@@ -174,17 +182,19 @@ public enum AudioTranscoder {
                 in: directory,
                 regularFiles: regularFiles,
                 losslessExtensions: normalizedLossless,
-                recordedDuration: recordedDurations[channel])
+                recordedDigest: recordedDigests[channel])
             if let info = outcome.validCompressed { validCompressed.append(info) }
             rollForwardSources.append(contentsOf: outcome.rollForwardSources)
             if let rolledBack = outcome.rolledBackOutput { rolledBackOutputs.append(rolledBack) }
         }
 
+        let existingCompressed = existingCompressedFiles(in: directory)
         return DirectoryReconciliation(
             validCompressedChannels: validCompressed,
             rollForwardSourcesToRemove: rollForwardSources,
             rolledBackOutputs: rolledBackOutputs,
-            removedStagingFiles: removedStaging)
+            removedStagingFiles: removedStaging,
+            existingCompressedFiles: existingCompressed)
     }
 
     /// Transcodes every raw channel as one failure-safe batch. Originals remain
@@ -251,6 +261,32 @@ public enum AudioTranscoder {
         }
     }
 
+    private static func existingCompressedFiles(in directory: URL) -> [URL] {
+        canonicalChannelNames
+            .map { directory.appendingPathComponent("\($0).m4a") }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// True when a compression staging file exists or a channel has both an
+    /// `.m4a` and a lossless sibling, the only states reconciliation changes
+    /// without a database gap.
+    public static func needsReconciliation(
+        in directory: URL,
+        losslessExtensions: Set<String>
+    ) -> Bool {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
+        else { return false }
+        if names.contains(where: isCompressionStagingFilename) { return true }
+        let normalized = Set(losslessExtensions.map { $0.lowercased() })
+        return canonicalChannelNames.contains { channel in
+            names.contains("\(channel).m4a") && names.contains { name in
+                let url = URL(fileURLWithPath: name)
+                return url.deletingPathExtension().lastPathComponent == channel
+                    && normalized.contains(url.pathExtension.lowercased())
+            }
+        }
+    }
+
     /// Lists canonical channel files (`system` / `microphone`) whose extension
     /// matches `losslessExtensions` inside `directory`.
     public static func losslessChannelFiles(
@@ -308,7 +344,7 @@ extension AudioTranscoder {
         in directory: URL,
         regularFiles: [URL],
         losslessExtensions: Set<String>,
-        recordedDuration: TimeInterval?
+        recordedDigest: String?
     ) throws -> ChannelReconciliationOutcome {
         let manager = FileManager.default
         let m4aURL = directory.appendingPathComponent("\(channel).m4a")
@@ -322,10 +358,13 @@ extension AudioTranscoder {
             let inspectedM4A = try inspectAudioIfReadable(at: m4aURL)
             let sourceDurations = losslessMatches.map { AudioFileDuration.seconds(of: $0) }
             let isValid: Bool
-            if let info = inspectedM4A, let recorded = recordedDuration {
-                // Trim shortens a published file without rewriting its row, so
-                // only a file longer than its own record contradicts it.
-                isValid = info.durationSeconds <= recorded + durationTolerance
+            if let info = inspectedM4A, let recordedDigest {
+                guard info.sha256 == recordedDigest else {
+                    // Truncated or changed outside this app: keep both copies.
+                    return ChannelReconciliationOutcome(
+                        validCompressed: nil, rollForwardSources: [], rolledBackOutput: nil)
+                }
+                isValid = true
             } else if let info = inspectedM4A {
                 isValid = sourceDurations.allSatisfy { duration in
                     duration.map { abs(info.durationSeconds - $0) <= durationTolerance } ?? false

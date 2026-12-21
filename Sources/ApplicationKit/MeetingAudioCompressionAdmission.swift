@@ -18,9 +18,9 @@ public protocol MeetingCompressedAudioAssetStoring: Sendable {
         at timestamp: Date
     ) async throws
 
-    func compressedAudioDurations(
+    func compressedAudioDigests(
         forRelativeAudioDirectory relativeAudioDirectory: String
-    ) async throws -> [String: TimeInterval]
+    ) async throws -> [String: String]
 
     @discardableResult
     func tombstoneMissingCompressedAudioAssets(

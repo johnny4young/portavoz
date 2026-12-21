@@ -69,17 +69,25 @@ public struct TrimMeetingAudioTail: ApplicationUseCase {
     private let resolver: any MeetingAudioChannelResolving
     private let trimmer: any MeetingAudioTrimming
     private let store: any MeetingAudioTrimStore
+    private let reconciler: MeetingAudioReconciler?
     private let lock: MeetingAudioDirectoryLock
 
+    /// With `compressor`, leftovers of an interrupted compression settle before
+    /// the cut and `.compressed` rows follow the trimmed files afterwards.
     public init(
         resolver: any MeetingAudioChannelResolving,
         trimmer: any MeetingAudioTrimming,
         store: any MeetingAudioTrimStore,
+        compressor: (any MeetingAudioCompressing)? = nil,
+        assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
         lock: MeetingAudioDirectoryLock = .shared
     ) {
         self.resolver = resolver
         self.trimmer = trimmer
         self.store = store
+        self.reconciler = compressor.map {
+            MeetingAudioReconciler(compressor: $0, assetStore: assetStore)
+        }
         self.lock = lock
     }
 
@@ -96,12 +104,19 @@ public struct TrimMeetingAudioTail: ApplicationUseCase {
         _ request: TrimMeetingAudioTailRequest,
         cutoff: TimeInterval
     ) async throws -> TimeInterval {
-        let files = try resolver.resolve(relativeAudioDirectory: request.relativeAudioDirectory).files
+        let relative = request.relativeAudioDirectory
+        var files = try resolver.resolve(relativeAudioDirectory: relative).files
         guard !files.isEmpty,
             try await store.canTrimMeetingAudio(
                 meetingID: request.meetingID,
-                relativeAudioDirectory: request.relativeAudioDirectory)
+                relativeAudioDirectory: relative)
         else { throw TrimMeetingAudioTailError.unavailable }
+        let directory = try resolver.resolveDirectory(relativeAudioDirectory: relative)
+        if let reconciler, let directory {
+            try await reconciler.reconcile(directory, relativeAudioDirectory: relative)
+            files = try resolver.resolve(relativeAudioDirectory: relative).files
+            guard !files.isEmpty else { throw TrimMeetingAudioTailError.unavailable }
+        }
 
         let staged = try await trimmer.stageTrim(files, cutoff: cutoff)
         do {
@@ -119,6 +134,10 @@ public struct TrimMeetingAudioTail: ApplicationUseCase {
             throw error
         }
         try trimmer.commitTrim(originals: files, staged: staged)
+        if let reconciler, let directory {
+            // The cut is committed; a stale row heals on the next reconciliation.
+            try? await reconciler.reconcile(directory, relativeAudioDirectory: relative)
+        }
         return request.duration - cutoff
     }
 }

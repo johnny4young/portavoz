@@ -79,11 +79,11 @@ extension MeetingStore {
         }
     }
 
-    /// Durations recorded at publication for live `.compressed` rows, keyed by
-    /// channel name (`system`, `microphone`).
-    public func compressedAudioDurations(
+    /// SHA-256 digests of live `.compressed` rows, keyed by channel name
+    /// (`system`, `microphone`).
+    public func compressedAudioDigests(
         forRelativeAudioDirectory relativeAudioDirectory: String
-    ) async throws -> [String: TimeInterval] {
+    ) async throws -> [String: String] {
         guard Self.isValidAudioDirectoryPath(relativeAudioDirectory) else { return [:] }
         return try await database.read { db in
             guard let meeting = try Self.singleLiveAudioDirectoryOwner(
@@ -95,11 +95,11 @@ extension MeetingStore {
                 .filter(Column("deletedAt") == nil)
                 .filter(Column("supersededAt") == nil)
                 .fetchAll(db)
-            var durations: [String: TimeInterval] = [:]
+            var digests: [String: String] = [:]
             for row in rows {
-                if let duration = row.durationSeconds { durations[row.channel] = duration }
+                if let digest = row.sha256 { digests[row.channel] = digest }
             }
-            return durations
+            return digests
         }
     }
 
@@ -150,6 +150,18 @@ extension MeetingStore {
             ? [MeetingLifecycleState.ready.rawValue, MeetingLifecycleState.needsAttention.rawValue]
             : [MeetingLifecycleState.ready.rawValue]
         guard admittedStates.contains(meeting.lifecycleState) else { return nil }
+        if meeting.lifecycleState == MeetingLifecycleState.needsAttention.rawValue {
+            // An interrupted capture still owns unfinished files that recovery reads.
+            guard !(meeting.lastProcessingError ?? "").hasPrefix("capture.") else { return nil }
+            let pendingCapture = try AudioAssetRecord
+                .filter(Column("meetingID") == meeting.id)
+                .filter(Column("role") == AudioAssetRole.capture.rawValue)
+                .filter(Column("healthStatus") == AudioAssetHealthStatus.pending.rawValue)
+                .filter(Column("deletedAt") == nil)
+                .filter(Column("supersededAt") == nil)
+                .fetchCount(db)
+            guard pendingCapture == 0 else { return nil }
+        }
 
         let activeJobs = try ProcessingJobRecord
             .filter(Column("meetingID") == meeting.id)
@@ -234,6 +246,16 @@ extension MeetingStore {
                 throw StorageError.invalidAudioAsset(
                     "compressed path \(asset.relativePath) collides with another asset")
             }
+            let unchanged = existing.sha256 == asset.sha256
+                && existing.byteCount == asset.byteCount
+                && existing.durationSeconds == asset.durationSeconds
+                && existing.sampleRate == asset.sampleRate
+                && existing.channelCount == asset.channelCount
+                && existing.healthStatus == inheritedHealth
+                && existing.sourceAssetID == sourceID
+                && existing.supersededAt == nil
+                && existing.deletedAt == nil
+            guard !unchanged else { return }
             existing.container = "m4a"
             existing.codec = "aac"
             existing.sampleRate = asset.sampleRate

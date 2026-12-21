@@ -56,7 +56,9 @@ extension AppServices {
         return try await TrimMeetingAudioTail(
             resolver: AppMeetingAudioChannelResolver(),
             trimmer: AudioFileTailTrimmer(),
-            store: store).execute(request)
+            store: store,
+            compressor: AudioTranscoderMeetingCompressor(),
+            assetStore: store).execute(request)
     }
 
     func exportMeetingDetailAudioClip(

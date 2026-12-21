@@ -88,6 +88,19 @@ struct AudioCompressionRecoveryTests {
         #expect(FileManager.default.fileExists(atPath: source.path) == false)
     }
 
+    @Test(arguments: [0, 1, 2])
+    func everyChannelOfAWiderSourceReachesTheStereoOutput(audibleChannel: Int) async throws {
+        let dir = try makeTempDirectory("downmix-energy-\(audibleChannel)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let source = dir.appendingPathComponent("system.wav")
+        try writePCM(
+            to: source, sampleRate: 48_000, channels: 3, seconds: 2,
+            audibleChannels: [audibleChannel])
+
+        let outputs = try await AudioTranscoder.toAAC(sources: [source], deleteSources: true)
+        #expect(try outputRMS(of: try #require(outputs.first)) > 0.02)
+    }
+
     // MARK: - Unified settled admission (shared with trim)
 
     @Test(arguments: [
@@ -120,6 +133,26 @@ struct AudioCompressionRecoveryTests {
         #expect(try await store.canCompressMeetingAudio(relativeAudioDirectory: "Audio/attention"))
         #expect(try await store.canTrimMeetingAudio(
             meetingID: meeting.id, relativeAudioDirectory: "Audio/attention") == false)
+    }
+
+    @Test(arguments: [true, false])
+    func needsAttentionAfterAnInterruptedCaptureRefusesCompression(byErrorCode: Bool) async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(
+            title: "Interrupted", startedAt: Date(), audioDirectory: "Audio/interrupted",
+            lifecycleState: .needsAttention,
+            lastProcessingError: byErrorCode ? "capture.publication.failed" : nil)
+        try await store.save(meeting)
+        if !byErrorCode {
+            try await store.database.write { db in
+                try AudioAssetRecord(AudioAsset(
+                    meetingID: meeting.id, channel: .system, role: .capture,
+                    relativePath: "Audio/interrupted/system.caf", container: "caf",
+                    healthStatus: .pending)).insert(db)
+            }
+        }
+
+        #expect(try await store.canCompressMeetingAudio(relativeAudioDirectory: "Audio/interrupted") == false)
     }
 
     @Test(arguments: [false, true])
@@ -307,26 +340,116 @@ struct AudioCompressionRecoveryTests {
     }
 
     @Test
-    func reconciliationKeepsATrimmedCompressedFileOverItsLongerOriginal() async throws {
+    func reconciliationKeepsBothFilesWhenTheCompressedOneNoLongerMatchesItsRow() async throws {
         let fixture = try await CompressionStoreFixture(seconds: 4)
         defer { fixture.remove() }
         _ = try await fixture.useCase().execute(
             CompressMeetingAudioRequest(relativeAudioDirectory: fixture.relativeDirectory))
         let systemM4A = fixture.directory.appendingPathComponent("system.m4a")
 
-        // A trimmed m4a beside an untrimmed leftover original of the same channel.
+        // A shorter readable m4a (truncated, or cut without its row) beside a full original.
         let shortWAV = fixture.root.appendingPathComponent("short.wav")
         try writePCM(to: shortWAV, sampleRate: 48_000, channels: 1, seconds: 2)
-        let trimmed = try #require(try await AudioTranscoder.toAAC(sources: [shortWAV]).first)
+        let shorter = try #require(try await AudioTranscoder.toAAC(sources: [shortWAV]).first)
         try FileManager.default.removeItem(at: systemM4A)
-        try FileManager.default.moveItem(at: trimmed, to: systemM4A)
+        try FileManager.default.moveItem(at: shorter, to: systemM4A)
         try writePCM(to: fixture.systemCAF, sampleRate: 48_000, channels: 1, seconds: 4)
 
         try await fixture.reconciler().execute(fixture.relativeDirectory)
 
         let kept = try AudioTranscoder.inspectAudio(at: systemM4A)
         #expect(abs(kept.durationSeconds - 2.0) <= 0.5)
-        #expect(FileManager.default.fileExists(atPath: fixture.systemCAF.path) == false)
+        #expect(FileManager.default.fileExists(atPath: fixture.systemCAF.path))
+    }
+
+    @Test
+    func trimRecordsTheCutCompressedFileSoItsRowStillMatches() async throws {
+        let fixture = try await CompressionStoreFixture(seconds: 4)
+        defer { fixture.remove() }
+        _ = try await fixture.useCase().execute(
+            CompressMeetingAudioRequest(relativeAudioDirectory: fixture.relativeDirectory))
+        let segments = try #require(try await fixture.store.detail(fixture.meeting.id)).segments
+
+        _ = try await TrimMeetingAudioTail(
+            resolver: RootChannelResolver(root: fixture.root),
+            trimmer: ShorterCopyTrimmer(scratch: fixture.root),
+            store: fixture.store,
+            compressor: AudioTranscoderMeetingCompressor(),
+            assetStore: fixture.store,
+            lock: MeetingAudioDirectoryLock()
+        ).execute(TrimMeetingAudioTailRequest(
+            meetingID: fixture.meeting.id, relativeAudioDirectory: fixture.relativeDirectory,
+            transcriptRevision: 1, segments: segments, duration: 400))
+
+        let systemM4A = fixture.directory.appendingPathComponent("system.m4a")
+        let onDisk = try AudioTranscoder.inspectAudio(at: systemM4A)
+        let row = try #require(try await fixture.store.audioAssets(for: fixture.meeting.id)
+            .first { $0.role == .compressed && $0.channel == .system && $0.deletedAt == nil })
+        #expect(row.sha256 == onDisk.sha256)
+        #expect(row.byteCount == onDisk.byteCount)
+    }
+
+    @Test
+    func anExistingButUnreadableCompressedFileKeepsItsRow() async throws {
+        let fixture = try await CompressionStoreFixture(seconds: 3)
+        defer { fixture.remove() }
+        _ = try await fixture.useCase().execute(
+            CompressMeetingAudioRequest(relativeAudioDirectory: fixture.relativeDirectory))
+        try Data("evicted".utf8).write(to: fixture.directory.appendingPathComponent("system.m4a"))
+
+        _ = try await fixture.useCase().execute(
+            CompressMeetingAudioRequest(relativeAudioDirectory: fixture.relativeDirectory))
+
+        let live = try await fixture.store.audioAssets(for: fixture.meeting.id)
+            .filter { $0.role == .compressed && $0.deletedAt == nil }
+        #expect(Set(live.map(\.channel)) == [.system, .microphone])
+    }
+
+    @Test
+    func openingSettledAudioWritesNothingWhenThereIsNothingToHeal() async throws {
+        let fixture = try await CompressionStoreFixture(seconds: 3)
+        defer { fixture.remove() }
+        _ = try await fixture.useCase().execute(
+            CompressMeetingAudioRequest(relativeAudioDirectory: fixture.relativeDirectory))
+        let before = try await fixture.store.audioAssets(for: fixture.meeting.id).map(\.updatedAt)
+
+        try await Task.sleep(for: .milliseconds(20))
+        try await fixture.reconciler().execute(fixture.relativeDirectory)
+
+        #expect(try await fixture.store.audioAssets(for: fixture.meeting.id).map(\.updatedAt) == before)
+    }
+
+    @Test
+    func recordingUnchangedCompressedMetadataLeavesTheRowUntouched() async throws {
+        let fixture = try await CompressionStoreFixture(seconds: 3)
+        defer { fixture.remove() }
+        _ = try await fixture.useCase().execute(
+            CompressMeetingAudioRequest(relativeAudioDirectory: fixture.relativeDirectory))
+        let row = try #require(try await fixture.store.audioAssets(for: fixture.meeting.id)
+            .first { $0.role == .compressed && $0.channel == .system })
+
+        try await fixture.store.recordCompressedAudioAssets(
+            [CompressedAudioAssetMetadata(
+                channel: .system, relativePath: row.relativePath,
+                sampleRate: try #require(row.sampleRate), channelCount: try #require(row.channelCount),
+                durationSeconds: try #require(row.durationSeconds), byteCount: try #require(row.byteCount),
+                sha256: try #require(row.sha256))],
+            forRelativeAudioDirectory: fixture.relativeDirectory,
+            at: row.updatedAt.addingTimeInterval(60))
+
+        let after = try #require(try await fixture.store.audioAssets(for: fixture.meeting.id)
+            .first { $0.id == row.id })
+        #expect(after.updatedAt == row.updatedAt)
+    }
+
+    @Test
+    func anEmptyPublicationPlaceholderDoesNotHideTheLosslessChannel() throws {
+        let dir = try makeTempDirectory("placeholder")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data().write(to: dir.appendingPathComponent("system.m4a"))
+        try writePCM(to: dir.appendingPathComponent("system.caf"), sampleRate: 16_000, channels: 1, seconds: 1)
+
+        #expect(MeetingAudioLayout.channelFile(named: "system", in: dir)?.lastPathComponent == "system.caf")
     }
 
     @Test
@@ -583,6 +706,19 @@ struct AudioCompressionRecoveryTests {
 
 // MARK: - Helpers
 
+private func outputRMS(of url: URL) throws -> Float {
+    let file = try AVAudioFile(forReading: url)
+    let buffer = try #require(AVAudioPCMBuffer(
+        pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+    try file.read(into: buffer)
+    let data = try #require(buffer.floatChannelData)
+    var sum: Float = 0
+    for channel in 0..<Int(buffer.format.channelCount) {
+        for frame in 0..<Int(buffer.frameLength) { sum += data[channel][frame] * data[channel][frame] }
+    }
+    return (sum / Float(Int(buffer.frameLength) * Int(buffer.format.channelCount))).squareRoot()
+}
+
 private func makeTempDirectory(_ prefix: String) throws -> URL {
     let dir = FileManager.default.temporaryDirectory
         .appendingPathComponent("pv-\(prefix)-\(UUID().uuidString)", isDirectory: true)
@@ -590,7 +726,9 @@ private func makeTempDirectory(_ prefix: String) throws -> URL {
     return dir
 }
 
-private func writePCM(to url: URL, sampleRate: Double, channels: UInt32, seconds: Double) throws {
+private func writePCM(
+    to url: URL, sampleRate: Double, channels: UInt32, seconds: Double, audibleChannels: Set<Int>? = nil
+) throws {
     let format: AVAudioFormat
     if channels > 2 {
         let layout = try #require(
@@ -611,7 +749,7 @@ private func writePCM(to url: URL, sampleRate: Double, channels: UInt32, seconds
     let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
     buffer.frameLength = frames
     if let data = buffer.floatChannelData {
-        for ch in 0..<Int(channels) {
+        for ch in 0..<Int(channels) where audibleChannels?.contains(ch) ?? true {
             let freq = 220.0 + Double(ch) * 110.0
             for idx in 0..<Int(frames) {
                 data[ch][idx] = Float(sin(2 * Double.pi * freq * Double(idx) / sampleRate) * 0.15)
@@ -783,6 +921,35 @@ private struct LockProbeResolver: MeetingAudioChannelResolving {
     func resolve(relativeAudioDirectory: String) throws -> MeetingAudioChannels {
         events.append("resolve")
         return MeetingAudioChannels(system: nil, microphone: nil)
+    }
+}
+
+/// Replaces every channel with a 2 s copy, as a tail cut would.
+private struct ShorterCopyTrimmer: MeetingAudioTrimming {
+    let scratch: URL
+
+    func stageTrim(_ files: [URL], cutoff: TimeInterval) async throws -> [URL] {
+        var staged: [URL] = []
+        for file in files {
+            let wav = scratch.appendingPathComponent("cut-\(UUID().uuidString).wav")
+            try writePCM(to: wav, sampleRate: 48_000, channels: 1, seconds: 2)
+            let copy = try #require(try await AudioTranscoder.toAAC(sources: [wav]).first)
+            let target = file.appendingPathExtension("staged")
+            try FileManager.default.moveItem(at: copy, to: target)
+            staged.append(target)
+        }
+        return staged
+    }
+
+    func commitTrim(originals: [URL], staged: [URL]) throws {
+        for (original, copy) in zip(originals, staged) {
+            try FileManager.default.removeItem(at: original)
+            try FileManager.default.moveItem(at: copy, to: original)
+        }
+    }
+
+    func discardTrim(_ staged: [URL]) {
+        for file in staged { try? FileManager.default.removeItem(at: file) }
     }
 }
 

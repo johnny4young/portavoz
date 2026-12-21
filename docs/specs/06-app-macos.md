@@ -4244,7 +4244,8 @@ injected port, constructs one `MeetingPlaybackSession`, derives the bounded
 waveform off the main actor, and configures silence and microphone-turn ranges.
 Before it runs, the app adapter calls `ReconcileMeetingAudio` off the main
 actor, best effort, so leftovers of an interrupted compression roll forward
-without the Compress button. The app adapter owns the configured recording root
+without the Compress button; a folder with nothing to heal costs one directory
+listing. The app adapter owns the configured recording root
 and canonical channel-file lookup. `AudioPlaybackKit` retains AVFoundation playback, Accelerate waveform
 analysis, AAC encoding, and mixed-range export. SwiftUI owns the transport
 controls, waveform drawing, and native save panel only. Compression operates
