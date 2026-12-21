@@ -1,5 +1,6 @@
 import AVFoundation
 import PortavozCore
+import TranscriptionKit
 import XCTest
 
 @testable import AudioCaptureKit
@@ -87,45 +88,41 @@ final class MicrophoneEchoAnalysisTests: XCTestCase {
         XCTAssertNil(try MicrophoneEchoAnalysis.profile(microphone: urls[0], system: urls[1]))
     }
 
-    /// Calibrates `BandEchoModel` attenuation across pure speaker echo,
-    /// cross-lingual echo, and short near-end speech over continuous music at
-    /// descending near-end gains so `SpeakerEchoFilter`'s short-segment
-    /// borderline threshold rests on measured dB values.
-    func testCalibrationAttenuationBandsForEchoAndShortNearEndOverMusic() throws {
+    /// A quiet reply over loud music measures as echo; without remote speech
+    /// near it, it must stay the user's.
+    func testQuietReplyOverMusicWithoutRemoteSpeechStaysOnTheMicrophone() throws {
         let continuousMusic = Self.music(seed: 7)
         let delay = Self.sampleRate * 80 / 1_000
         let reflection = Self.sampleRate * 20 / 1_000
-        // 1.0 s short user reply at 21.0–22.0 s over continuous background music.
         let shortReply = Self.speech(seed: 11, active: { $0 >= 21.0 && $0 < 22.0 })
         let echoOnly = continuousMusic.indices.map { index -> Float in
             let direct = index >= delay ? continuousMusic[index - delay] : 0
             let late = index >= delay + reflection ? continuousMusic[index - delay - reflection] : 0
             return 0.2 * tanh(3 * direct) + 0.05 * late
         }
+        let meetingID = MeetingID()
+        let reply = TranscriptSegment(
+            meetingID: meetingID, channel: .microphone, text: "Yes, sounds good",
+            startTime: 21, endTime: 22, isFinal: true)
+        let distantRemote = TranscriptSegment(
+            meetingID: meetingID, channel: .system, text: "Welcome, everyone",
+            startTime: 1, endTime: 3, isFinal: true)
 
-        let echoUrls = try write(microphone: echoOnly, system: continuousMusic)
-        defer { echoUrls.forEach { try? FileManager.default.removeItem(at: $0) } }
-        let echoProfile = try XCTUnwrap(
-            MicrophoneEchoAnalysis.profile(microphone: echoUrls[0], system: echoUrls[1]))
-        let pureEchoLong = try XCTUnwrap(echoProfile.echoAttenuationDB(from: 6, to: 12))
-        let pureEchoShort = try XCTUnwrap(echoProfile.echoAttenuationDB(from: 21, to: 22))
-
-        var measuredByGain: [Float: Double] = [:]
-        for gain in [Float(0.25), 0.4, 0.6, 0.8, 1.0, 1.5] {
+        for gain in [Float(0.25), 0.4, 0.8] {
             let mixed = echoOnly.indices.map { echoOnly[$0] + gain * shortReply[$0] }
             let urls = try write(microphone: mixed, system: continuousMusic)
             defer { urls.forEach { try? FileManager.default.removeItem(at: $0) } }
             let profile = try XCTUnwrap(
                 MicrophoneEchoAnalysis.profile(microphone: urls[0], system: urls[1]))
-            measuredByGain[gain] = try XCTUnwrap(profile.echoAttenuationDB(from: 21, to: 22))
-        }
+            XCTAssertGreaterThanOrEqual(
+                try XCTUnwrap(profile.echoAttenuationDB(from: 21, to: 22)), 10, "gain \(gain)")
 
-        XCTAssertGreaterThanOrEqual(pureEchoLong, 16)
-        XCTAssertGreaterThanOrEqual(pureEchoShort, 16)
-        let borderlineReply = try XCTUnwrap(measuredByGain[0.8])
-        XCTAssertGreaterThanOrEqual(borderlineReply, 10)
-        XCTAssertLessThan(borderlineReply, 16)
-        XCTAssertLessThan(try XCTUnwrap(measuredByGain[1.5]), 10)
+            let resolution = SpeakerEchoFilter.resolve(
+                microphone: [reply], system: [distantRemote], profile: profile)
+
+            XCTAssertEqual(resolution.microphone.map(\.id), [reply.id], "gain \(gain)")
+            XCTAssertTrue(resolution.recoveredSystem.isEmpty, "gain \(gain)")
+        }
     }
 
     /// Continuous broadband music-like bed (no speech pauses) to exercise

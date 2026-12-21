@@ -2,10 +2,10 @@ import Foundation
 
 /// Each voice's turns: runs of its rows, optionally bridging across a brief
 /// enclosed or tight user backchannel without splitting an ongoing remote turn.
-enum VoiceTurnRuns {
-    /// Maximum duration of a user mic backchannel that does not split an active
-    /// remote speaker's turn run.
-    static let maxBackchannelDuration: TimeInterval = 1.5
+public enum VoiceTurnRuns {
+    /// Longest user backchannel that does not split a remote turn; live
+    /// captions share it.
+    public static let maxBackchannelDuration: TimeInterval = 1.5
     /// Maximum silence gap on either side of a bridging backchannel.
     static let maxBridgeGap: TimeInterval = 0.6
 

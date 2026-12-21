@@ -5,13 +5,8 @@ import PortavozCore
 /// measured audio, not words, so it holds when the two channels were
 /// transcribed in different languages or with different errors.
 public enum SpeakerEchoFilter {
-    /// At least 90% of a normal/long segment's microphone energy is predicted echo.
+    /// At least 90% of the segment's microphone energy is predicted echo.
     static let echoAttenuationDB = 10.0
-    /// Short segments need stronger acoustic coupling (~97.5% predicted echo) to
-    /// drop or reassign without lexical corroboration (calibrated on BandEchoModel).
-    static let shortSegmentStrongEchoAttenuationDB = 16.0
-    static let shortSegmentMaxWords = 4
-    static let shortSegmentMaxDuration: TimeInterval = 1.5
     /// Share of an echo segment the system transcript must already cover for
     /// the echo to be redundant.
     static let coveredFraction = 0.5
@@ -32,64 +27,46 @@ public enum SpeakerEchoFilter {
         guard let profile else {
             return Resolution(microphone: microphone, recoveredSystem: [])
         }
-        let hasSystemTranscript = !system.isEmpty
         let finiteSystem = system.filter { $0.startTime.isFinite && $0.endTime.isFinite }
         var kept: [TranscriptSegment] = []
         var recovered: [TranscriptSegment] = []
         for segment in microphone {
             guard let attenuation = profile.echoAttenuationDB(
                     from: segment.startTime, to: segment.endTime),
-                attenuation >= echoAttenuationDB
+                attenuation >= echoAttenuationDB,
+                // Echo needs remote speech near it in time; music alone keeps the row.
+                hasNearbySpeech(segment, in: finiteSystem)
             else {
                 kept.append(segment)
                 continue
             }
-            let isCovered = coverage(of: segment, by: finiteSystem) >= coveredFraction
-            if isShortSegment(segment), attenuation < shortSegmentStrongEchoAttenuationDB {
-                if isCovered {
-                    let nearby = finiteSystem.filter {
-                        $0.startTime < segment.endTime + MicBleedFilter.overlapSlackSeconds
-                            && $0.endTime > segment.startTime - MicBleedFilter.overlapSlackSeconds
-                    }
-                    if MicBleedFilter.isBorderlineEchoCorroborated(segment, system: nearby) {
-                        continue
-                    }
-                }
-                kept.append(segment)
-                continue
+            if coverage(of: segment, by: finiteSystem) < coveredFraction {
+                recovered.append(TranscriptSegment(
+                    id: segment.id,
+                    meetingID: segment.meetingID,
+                    channel: .system,
+                    text: segment.text,
+                    rawText: segment.rawText,
+                    language: segment.language,
+                    startTime: segment.startTime,
+                    endTime: segment.endTime,
+                    confidence: segment.confidence,
+                    isFinal: segment.isFinal,
+                    liveUpdateMode: segment.liveUpdateMode,
+                    words: segment.words))
             }
-            if isCovered {
-                continue
-            }
-            // When the entire system transcript is empty (e.g. background music
-            // with no remote speech), never steal mic speech onto `.system`.
-            guard hasSystemTranscript else {
-                kept.append(segment)
-                continue
-            }
-            recovered.append(TranscriptSegment(
-                id: segment.id,
-                meetingID: segment.meetingID,
-                channel: .system,
-                text: segment.text,
-                rawText: segment.rawText,
-                language: segment.language,
-                startTime: segment.startTime,
-                endTime: segment.endTime,
-                confidence: segment.confidence,
-                isFinal: segment.isFinal,
-                liveUpdateMode: segment.liveUpdateMode,
-                words: segment.words))
         }
         return Resolution(microphone: kept, recoveredSystem: recovered)
     }
 
-    private static func isShortSegment(_ segment: TranscriptSegment) -> Bool {
-        let duration = segment.endTime - segment.startTime
-        if !duration.isFinite || duration <= shortSegmentMaxDuration {
-            return true
+    private static func hasNearbySpeech(
+        _ segment: TranscriptSegment,
+        in system: [TranscriptSegment]
+    ) -> Bool {
+        system.contains {
+            $0.startTime < segment.endTime + MicBleedFilter.overlapSlackSeconds
+                && $0.endTime > segment.startTime - MicBleedFilter.overlapSlackSeconds
         }
-        return MicBleedFilter.words(segment.text).count <= shortSegmentMaxWords
     }
 
     private static func coverage(

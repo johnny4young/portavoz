@@ -35,14 +35,6 @@ public enum MicBleedFilter {
         return microphone.filter { !isBleed($0, system: system) }
     }
 
-    /// Shared corroboration check for borderline acoustic echo segments.
-    static func isBorderlineEchoCorroborated(
-        _ mic: TranscriptSegment,
-        system: [TranscriptSegment]
-    ) -> Bool {
-        isBleed(mic, system: system)
-    }
-
     static func isBleed(_ mic: TranscriptSegment, system: [TranscriptSegment]) -> Bool {
         guard mic.startTime.isFinite, mic.endTime.isFinite else { return false }
         let micWords = words(mic.text)
@@ -255,7 +247,7 @@ public enum MicBleedFilter {
     /// Tokenizes text into normalized lowercase/diacritic-folded words while
     /// keeping intra-word apostrophes ("we'll", "can't") intact so contractions
     /// stay one token without colliding with unrelated words ("well", "cant").
-    static func words(_ text: String) -> [String] {
+    private static func words(_ text: String) -> [String] {
         let folded = text.folding(
             options: [.caseInsensitive, .diacriticInsensitive],
             locale: Locale(identifier: "en_US_POSIX"))

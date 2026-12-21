@@ -485,9 +485,7 @@ public struct RefineMeeting: ApplicationUseCase {
             channel: .microphone)
         splitMetrics.accumulate(splitMic)
         recordDiscontinuitySplit(channel: .microphone, result: splitMic)
-        let voiced = await processor.normalizeSegments(splitMic.segments).filter {
-            !TranscriptNoiseFilter.isLikelyMicTransient($0)
-        }
+        let voiced = await processor.normalizeSegments(splitMic.segments)
         var profile: MicrophoneEchoProfile?
         if let system = systemAudio, !system.isSilent {
             profile = await processor.microphoneEchoProfile(

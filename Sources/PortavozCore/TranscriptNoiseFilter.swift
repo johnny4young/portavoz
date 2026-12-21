@@ -15,35 +15,8 @@ public enum TranscriptNoiseFilter {
     /// Short replies survive below `confidenceFloor` but not below this, where
     /// replies hallucinated on silence score.
     public static let shortReplyFloor = 0.15
-    /// Ultra-short mic bursts (keystrokes, coughs) below this duration need
-    /// higher ASR confidence to survive.
-    public static let transientMaxDuration: TimeInterval = 0.40
-    public static let transientConfidenceFloor = 0.55
-    public static let transientShortReplyFloor = 0.35
 
     private static let vowels = Set("aeiouy")
-
-    /// Language-agnostic guard for ultra-short non-speech mic transients.
-    /// Fails safe (returns `false`) when confidence is absent or duration is zero.
-    public static func isLikelyMicTransient(_ segment: TranscriptSegment) -> Bool {
-        guard segment.channel == .microphone,
-              let confidence = segment.confidence,
-              confidence.isFinite
-        else { return false }
-        let duration = segment.endTime - segment.startTime
-        guard duration.isFinite, duration > 0, duration < transientMaxDuration else {
-            return false
-        }
-        let words = segment.text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(whereSeparator: \Character.isWhitespace)
-        guard words.count <= 2 else { return false }
-        if words.isEmpty { return true }
-        if isShortReply(words) {
-            return confidence < transientShortReplyFloor
-        }
-        return confidence < transientConfidenceFloor
-    }
 
     public static func isLikelyNoise(
         text: String, confidence: Double?, allowsTokenFragments: Bool = false

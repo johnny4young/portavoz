@@ -198,6 +198,23 @@ final class LiveCaptionParagraphProjectorTests: XCTestCase {
         XCTAssertEqual(result.translations[backchannel.id], "Ajá.")
     }
 
+    func testBridgedRemoteSentenceStaysActiveSoTheViewKeepsFollowingIt() {
+        let first = row("We should move the launch to", channel: .system, start: 0, end: 2.0)
+        let backchannel = row("Mm-hmm.", channel: .microphone, start: 2.1, end: 2.8)
+        let second = row("next Thursday after QA.", channel: .system, start: 2.9, end: 4.5)
+        let labels = [first.id: "S1", second.id: "S1"]
+
+        let beforeBridge = LiveCaptionParagraphProjector.project(
+            captions: [first, backchannel], liveSpeakerLabels: labels, translations: [:])
+        XCTAssertEqual(beforeBridge.activeID, backchannel.id)
+
+        let bridged = LiveCaptionParagraphProjector.project(
+            captions: [first, backchannel, second], liveSpeakerLabels: labels, translations: [:])
+        XCTAssertEqual(bridged.segments.last?.id, backchannel.id)
+        XCTAssertEqual(bridged.activeID, first.id)
+        XCTAssertEqual(bridged.activeEndTime, 4.5)
+    }
+
     func testUnlabelledThemRowsNeverBridgeAcrossBackchannel() {
         let first = row("We should move the launch to", channel: .system, start: 0, end: 2.0)
         let backchannel = row("Sí.", channel: .microphone, start: 2.1, end: 2.6)

@@ -104,6 +104,35 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertFalse(draft.speakers.contains { $0.isMe })
     }
 
+    func testQuickQuietMicrophoneWordsSurviveAboveTheNoiseFloors() async throws {
+        let fixture = RefineFixture()
+        let base = fixture.microphoneTranscription
+        let quick = [
+            fixture.segment(
+                text: "Sí.", language: "es", channel: .microphone,
+                start: 10, end: 10.25, confidence: 0.25),
+            fixture.segment(
+                text: "Martes", language: "es", channel: .microphone,
+                start: 11, end: 11.3, confidence: 0.5),
+        ]
+        let dependencies = RefineDependencies(
+            audio: fixture.audio,
+            systemTranscription: fixture.systemTranscription,
+            microphoneTranscription: FileTranscription(
+                text: base.text,
+                segments: base.segments + quick,
+                audioDuration: base.audioDuration,
+                processingTime: base.processingTime),
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 5)])
+
+        let draft = try await fixture.useCase(dependencies)(
+            fixture.request(dependencies))
+
+        let microphone = draft.segments.filter { $0.channel == .microphone }.map(\.text)
+        XCTAssertTrue(microphone.contains("Sí."), "\(microphone)")
+        XCTAssertTrue(microphone.contains("Martes"), "\(microphone)")
+    }
+
     func testRefineForecastsTheConfirmedNameApplyWillCarry() async throws {
         let fixture = RefineFixture()
         let personID = PersonID()

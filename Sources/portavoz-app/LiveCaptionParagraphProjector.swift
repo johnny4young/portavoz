@@ -15,14 +15,18 @@ enum LiveCaptionParagraphProjector {
     /// history retained by RecordingController for Stop and recovery.
     static let maximumSourceRows = 150
 
-    /// Maximum duration for a short user mic backchannel that should not
-    /// fracture an ongoing, diarizer-labelled remote speaker's paragraph.
-    static let maxBackchannelDuration: TimeInterval = 1.5
     static let maxBackchannelWords = 2
 
     struct Projection {
         let segments: [TranscriptSegment]
         let translations: [UUID: String]
+        /// The row the latest caption grew; not always the last row once a
+        /// remote sentence bridges a backchannel.
+        let activeID: UUID?
+
+        var activeEndTime: TimeInterval {
+            segments.last { $0.id == activeID }?.endTime ?? 0
+        }
     }
 
     private struct ProjectedRow {
@@ -41,6 +45,7 @@ enum LiveCaptionParagraphProjector {
         maxCharacters: Int = 420
     ) -> Projection {
         var rows: [ProjectedRow] = []
+        var activeIndex: Int?
 
         let visibleRows = Array(captions.suffix(Self.maximumSourceRows))
             + volatilePreviews.sorted { $0.channel.rawValue < $1.channel.rawValue }
@@ -66,6 +71,7 @@ enum LiveCaptionParagraphProjector {
                     confidence: previous.confidence,
                     isFinal: caption.isFinal)
                 rows[index].sourceIDs.append(caption.id)
+                activeIndex = index
                 // Mark the intervening backchannel as closed once later remote
                 // speech bridges across it so future mic turns start a new row.
                 if index < rows.count - 1 {
@@ -73,6 +79,7 @@ enum LiveCaptionParagraphProjector {
                 }
             } else {
                 rows.append(ProjectedRow(segment: caption, sourceIDs: [caption.id], voiceKey: voiceKey))
+                activeIndex = rows.count - 1
             }
         }
 
@@ -83,7 +90,10 @@ enum LiveCaptionParagraphProjector {
                 projectedTranslations[row.segment.id] = pieces.joined(separator: " ")
             }
         }
-        return Projection(segments: rows.map(\.segment), translations: projectedTranslations)
+        return Projection(
+            segments: rows.map(\.segment),
+            translations: projectedTranslations,
+            activeID: activeIndex.map { rows[$0].segment.id })
     }
 
     private static func mergeTargetIndex(
@@ -141,7 +151,7 @@ enum LiveCaptionParagraphProjector {
     static func isShortBackchannel(_ segment: TranscriptSegment) -> Bool {
         guard segment.channel == .microphone else { return false }
         let duration = segment.endTime - segment.startTime
-        guard duration.isFinite, duration >= 0, duration <= maxBackchannelDuration else {
+        guard duration.isFinite, duration >= 0, duration <= VoiceTurnRuns.maxBackchannelDuration else {
             return false
         }
         let lexicalWords = segment.text
