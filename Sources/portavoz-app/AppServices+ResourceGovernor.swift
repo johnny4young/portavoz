@@ -128,6 +128,7 @@ extension AppServices {
             return
         }
         Task { await standingPreMeetingBriefs.suspendForCapture() }
+        audioStorageMaintenance.suspendForCapture()
         let pressure = resourcePressureMonitor?.current ?? .nominal
         Task { @MainActor [weak self] in
             await self?.reconcileModelPressure(pressure)

@@ -185,10 +185,10 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         if await retentionFiles.unavailableCustomRootPath() != nil {
             return AudioStorageMaintenanceResult(pausedForUnavailableRoot: true)
         }
-        guard storageMutex.tryAcquire(.maintenance) else {
+        // The mutex is taken per meeting so user storage actions get a turn between meetings.
+        guard storageMutex.currentOperation == nil else {
             return AudioStorageMaintenanceResult(skippedBecauseBusy: true)
         }
-        defer { storageMutex.release(.maintenance) }
 
         var state = SweepState(startedAt: clock(), budget: request.budget)
         try await runRetentionPhase(request: request, state: &state)
@@ -227,29 +227,8 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
             return
         }
         do {
-            let outcome: ExpirationOutcome? = try await directoryLock.withLockIfAvailable(directory) {
-                guard !playbackLeases.isLeased(directory) else { return .skipped }
-                guard await retentionFiles.unavailableCustomRootPath() == nil else {
-                    return .unavailableRoot
-                }
-                guard let effectiveCutoff = effectiveRetentionCutoff(sweepCutoff: cutoff, now: now) else {
-                    return .withdrawn
-                }
-                guard try await retentionStore.canClearExpiredMeetingAudio(
-                    meetingID: candidate.meetingID,
-                    relativeAudioDirectory: directory,
-                    olderThan: effectiveCutoff)
-                else { return .skipped }
-                try await retentionFiles.removeAudioDirectory(directory)
-                // The files are gone: record that even if the sweep is cancelled now.
-                let store = retentionStore
-                let cleared = try await Task {
-                    try await store.clearExpiredMeetingAudio(
-                        meetingID: candidate.meetingID,
-                        relativeAudioDirectory: directory,
-                        at: now)
-                }.value
-                return cleared ? .deleted : .skipped
+            let outcome = try await directoryLock.withLockIfAvailable(directory) {
+                try await expireLocked(candidate, cutoff: cutoff, now: now)
             }
             switch outcome ?? .skipped {
             case .deleted:
@@ -262,12 +241,49 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
             case .withdrawn:
                 state.skippedCount += 1
                 state.retentionWithdrawn = true
+            case .busy:
+                state.skippedBecauseBusy = true
             }
         } catch is CancellationError {
             state.cancelled = true
         } catch {
             state.failedCount += 1
         }
+    }
+
+    /// Runs under the meeting's folder lock.
+    private func expireLocked(
+        _ candidate: AudioRetentionCandidate,
+        cutoff: Date,
+        now: Date
+    ) async throws -> ExpirationOutcome {
+        let directory = candidate.relativeAudioDirectory
+        guard storageMutex.tryAcquire(.maintenance) else { return .busy }
+        defer { storageMutex.release(.maintenance) }
+        // No playback lease may open on files this removal is deleting.
+        guard playbackLeases.reserveForRemoval(directory) else { return .skipped }
+        defer { playbackLeases.endRemoval(directory) }
+        guard await retentionFiles.unavailableCustomRootPath() == nil else {
+            return .unavailableRoot
+        }
+        guard let effectiveCutoff = effectiveRetentionCutoff(sweepCutoff: cutoff, now: now) else {
+            return .withdrawn
+        }
+        guard try await retentionStore.canClearExpiredMeetingAudio(
+            meetingID: candidate.meetingID,
+            relativeAudioDirectory: directory,
+            olderThan: effectiveCutoff)
+        else { return .skipped }
+        try await retentionFiles.removeAudioDirectory(directory)
+        // The files are gone: record that even if the sweep is cancelled now.
+        let store = retentionStore
+        let cleared = try await Task {
+            try await store.clearExpiredMeetingAudio(
+                meetingID: candidate.meetingID,
+                relativeAudioDirectory: directory,
+                at: now)
+        }.value
+        return cleared ? .deleted : .skipped
     }
 
     /// The stricter of the sweep's cutoff and the current policy; nil once retention is Keep.
@@ -302,7 +318,8 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
             assetStore: assetStore,
             lock: directoryLock,
             playbackLeases: playbackLeases,
-            storageMutex: nil,
+            storageMutex: storageMutex,
+            storageOperation: .maintenance,
             telemetry: telemetry)
 
         for item in scan.compressibleCandidates {
@@ -335,6 +352,8 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
             state.cancelled = true
         } catch MeetingAudioCompressionError.inUse, MeetingAudioCompressionError.unavailable {
             state.skippedCount += 1
+        } catch RecordingStorageOperationError.busy {
+            state.skippedBecauseBusy = true
         } catch {
             state.failedCount += 1
         }
@@ -345,7 +364,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
             state.cancelled = true
             return true
         }
-        if state.pausedForUnavailableRoot { return true }
+        if state.pausedForUnavailableRoot || state.skippedBecauseBusy { return true }
         if state.processedMeetings >= state.budget.maxMeetingsPerSweep
             || clock().timeIntervalSince(state.startedAt) >= state.budget.maxDurationSeconds {
             state.hitBudgetLimit = true
@@ -364,6 +383,7 @@ private enum ExpirationOutcome {
     case skipped
     case unavailableRoot
     case withdrawn
+    case busy
 }
 
 private struct SweepState {
@@ -380,9 +400,10 @@ private struct SweepState {
     var hitBudgetLimit = false
     var cancelled = false
     var retentionWithdrawn = false
+    var skippedBecauseBusy = false
 
     var shouldStop: Bool {
-        cancelled || pausedForCapture || pausedForUnavailableRoot || hitBudgetLimit
+        cancelled || pausedForCapture || pausedForUnavailableRoot || hitBudgetLimit || skippedBecauseBusy
     }
 
     var result: AudioStorageMaintenanceResult {
@@ -394,7 +415,7 @@ private struct SweepState {
             failedCount: failedCount,
             pausedForCapture: pausedForCapture,
             pausedForUnavailableRoot: pausedForUnavailableRoot,
-            skippedBecauseBusy: false,
+            skippedBecauseBusy: skippedBecauseBusy,
             hitBudgetLimit: hitBudgetLimit)
     }
 }

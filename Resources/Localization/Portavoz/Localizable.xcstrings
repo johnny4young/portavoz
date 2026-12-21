@@ -17788,6 +17788,16 @@
         }
       }
     },
+    "Some audio files could not be removed, so the meeting stayed in Recently deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron borrar algunos archivos de audio, así que la reunión sigue en Eliminadas recientemente."
+          }
+        }
+      }
+    },
     "Some blockers with outdated sources were left out.": {
       "localizations": {
         "es": {
@@ -19626,16 +19636,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "La reunión ya no existe."
-          }
-        }
-      }
-    },
-    "The meeting was deleted, but some audio files could not be removed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La reunión se eliminó, pero no se pudieron borrar algunos archivos de audio."
           }
         }
       }

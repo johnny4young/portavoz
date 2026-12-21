@@ -25,7 +25,7 @@ final class MeetingPurgeUseCaseTests: XCTestCase {
         XCTAssertEqual(operations, [.audio, .storage])
     }
 
-    func testPurgeContinuesPastAudioFailureAndPropagatesStorageFailure() async throws {
+    func testPurgeKeepsTheRowWhenAudioRemovalFailsAndPropagatesStorageFailure() async throws {
         let audioFailureID = MeetingID()
         let audioFailureStore = MeetingPurgeStoreSpy(candidates: [
             .init(meetingID: audioFailureID, audioDirectory: "Audio/unreadable", deletedAt: Date())
@@ -39,7 +39,7 @@ final class MeetingPurgeUseCaseTests: XCTestCase {
 
         let audioFailurePurges = await audioFailureStore.recordedPurges()
         XCTAssertFalse(result.audioRemovalSucceeded)
-        XCTAssertEqual(audioFailurePurges, [audioFailureID])
+        XCTAssertEqual(audioFailurePurges, [], "audio that could not be removed keeps its tombstone")
 
         let storageFailureID = MeetingID()
         let failingStore = MeetingPurgeStoreSpy(candidates: [

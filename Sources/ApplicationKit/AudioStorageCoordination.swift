@@ -11,23 +11,49 @@ public struct MeetingAudioLeaseToken: Hashable, Sendable {
     }
 }
 
+/// Refusal to open playback on a directory whose audio is being removed.
+public enum MeetingAudioPlaybackLeaseError: Error, Equatable, Sendable {
+    case removalInProgress
+}
+
 /// Process-wide registry of meeting audio directories currently held open by
 /// prepared Meeting Detail playback sessions.
 ///
 /// Synchronous lock-backed release guarantees `invalidatePlayback()` and
 /// `deinit` release leases immediately without fire-and-forget `Task` races.
+/// A removal reservation and a lease on the same directory exclude each other.
 public final class MeetingAudioPlaybackLeaseRegistry: @unchecked Sendable {
     private let lock = NSLock()
     private var leases: [UUID: String] = [:]
+    private var removals: Set<String> = []
 
     public init() {}
 
+    /// Nil while the directory is reserved for removal.
     @discardableResult
-    public func acquire(relativeAudioDirectory: String) -> MeetingAudioLeaseToken {
+    public func acquire(relativeAudioDirectory: String) -> MeetingAudioLeaseToken? {
         let token = MeetingAudioLeaseToken()
         let key = Self.normalize(relativeAudioDirectory)
-        lock.withLock { leases[token.id] = key }
-        return token
+        return lock.withLock {
+            guard !removals.contains(key) else { return nil }
+            leases[token.id] = key
+            return token
+        }
+    }
+
+    /// Reserves an unleased directory so no lease opens until `endRemoval`.
+    public func reserveForRemoval(_ relativeAudioDirectory: String) -> Bool {
+        let key = Self.normalize(relativeAudioDirectory)
+        return lock.withLock {
+            guard !removals.contains(key), !leases.values.contains(key) else { return false }
+            removals.insert(key)
+            return true
+        }
+    }
+
+    public func endRemoval(_ relativeAudioDirectory: String) {
+        let key = Self.normalize(relativeAudioDirectory)
+        _ = lock.withLock { removals.remove(key) }
     }
 
     public func release(_ token: MeetingAudioLeaseToken) {

@@ -145,7 +145,7 @@ struct AudioStorageBatchTests {
 
         let leases = MeetingAudioPlaybackLeaseRegistry()
         let leasedDir = fixture.directories[1]
-        let leaseToken = leases.acquire(relativeAudioDirectory: leasedDir)
+        let leaseToken = try #require(leases.acquire(relativeAudioDirectory: leasedDir))
         defer { leases.release(leaseToken) }
 
         let progressRecorder = ProgressRecorder()
@@ -182,7 +182,7 @@ struct AudioStorageBatchTests {
         defer { fixture.remove() }
         let directory = fixture.directories[0]
         let leases = MeetingAudioPlaybackLeaseRegistry()
-        let ownToken = leases.acquire(relativeAudioDirectory: directory)
+        let ownToken = try #require(leases.acquire(relativeAudioDirectory: directory))
         defer { leases.release(ownToken) }
 
         let single = CompressMeetingAudio(

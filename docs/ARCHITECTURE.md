@@ -272,7 +272,8 @@ that wait is refused as busy. The batch re-checks each meeting with
 the same `ready`-only rule it used to list it. `AppServices` also owns
 one `MeetingAudioPlaybackLeaseRegistry`: Meeting Detail holds a lease while a
 playback session is prepared, the batch and maintenance sweeps skip leased
-folders, and manual compression ignores only its own token. The process-scoped
+folders, manual compression ignores only its own token, and a retention removal
+holds a reservation that refuses new leases until it finishes. The process-scoped
 `AudioStorageSettingsModel` on `AppServices` keeps a batch or move running
 after Settings closes and manages device-local `AudioAutoCompressionSetting`
 (`.manual`, `.after7Days`, `.after30Days`) and `AudioRetentionSetting` (`.keep`,
@@ -280,11 +281,12 @@ after Settings closes and manages device-local `AudioAutoCompressionSetting`
 directional confirmation (`CountExpiredAudioCandidates`). Process-scoped
 `AudioStorageMaintenanceModel` coalesces budgeted `RunAudioStorageMaintenance`
 sweeps (retention before auto-compression, gated by
-`AppResourceGovernorMaintenanceGate` and `RecordingStorageOperationMutex`,
+`AppResourceGovernorMaintenanceGate`, taking `RecordingStorageOperationMutex`
+per meeting and releasing it between meetings, cancelled when capture starts,
 paused on unavailable custom roots, disabled under `-use-temp-store`) across
 launch, wake, post-capture completion, capture end, policy change, and a
 6-hour interval, reusing `RecordingsLocation.removeAudioDirectory` (shared with
-`PurgeMeeting`) and the single `audioSettledAnchorDate` clock in `StorageKit`.
+`PurgeMeeting`, which keeps the tombstone when removal fails) and the single `audioSettledAnchorDate` clock in `StorageKit`.
 The directory-owner lookup uses a nonunique index while retaining the two-owner
 refusal. Permission reads remain awaited within the review observation consumer;
 they do not write storage or recreate the player.
