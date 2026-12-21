@@ -43,7 +43,7 @@ enum UseCaseErrorMessages {
                 path)
         case CompressMeetingLibraryBatchError.recordingInProgress:
             L10n.text("Finish the current recording before compressing recordings.")
-        case CompressMeetingLibraryBatchError.storageBusy:
+        case RecordingStorageOperationError.busy:
             L10n.text("Another recording storage operation is already running.")
         case ManageRecordingStorageError.storageBusy:
             L10n.text(

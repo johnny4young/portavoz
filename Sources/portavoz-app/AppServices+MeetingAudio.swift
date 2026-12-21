@@ -17,7 +17,8 @@ extension AppServices {
             resolver: AppMeetingAudioChannelResolver(),
             compressor: AudioTranscoderMeetingCompressor(),
             compressionAdmission: store,
-            assetStore: store).execute(request.relativeAudioDirectory)
+            assetStore: store,
+            storageMutex: recordingStorageMutex).execute(request.relativeAudioDirectory)
         try Task.checkCancellation()
         return try await PrepareMeetingPlayback(
             resolver: AppMeetingAudioChannelResolver(),
@@ -50,6 +51,7 @@ extension AppServices {
             compressionAdmission: store,
             assetStore: store,
             playbackLeases: audioPlaybackLeases,
+            storageMutex: recordingStorageMutex,
             telemetry: workloadTelemetry).execute(request)
     }
 
@@ -67,7 +69,8 @@ extension AppServices {
             trimmer: AudioFileTailTrimmer(),
             store: store,
             compressor: AudioTranscoderMeetingCompressor(),
-            assetStore: store).execute(request)
+            assetStore: store,
+            storageMutex: recordingStorageMutex).execute(request)
     }
 
     func exportMeetingDetailAudioClip(

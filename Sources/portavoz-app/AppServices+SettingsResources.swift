@@ -12,7 +12,8 @@ extension AppServices {
 
     func recordingStorageLocation() async -> RecordingStorageLocation {
         let result = try? await ManageRecordingStorage(
-            storage: AppRecordingStorageManager()
+            storage: AppRecordingStorageManager(),
+            storageMutex: recordingStorageMutex
         ).execute(ManageRecordingStorageRequest(action: .inspect))
         guard case .location(let location) = result else {
             let fallback = RecordingsLocation.shared
