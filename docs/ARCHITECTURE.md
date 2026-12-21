@@ -263,7 +263,10 @@ between meetings. The batch lists only `ready` meetings; `needsAttention` ones
 need the per-meeting action. `AppServices` owns one
 `RecordingStorageOperationMutex`, passed explicitly (there is no shared default)
 to folder moves, the batch, Meeting Detail compression and tail trim; each
-refuses instead of waiting, and open-time reconciliation skips while it is held. `AppServices` also owns
+refuses instead of waiting, and open-time reconciliation skips while it is held.
+Compression and trim try the mutex only after taking the folder lock, so a wait
+behind Refine never blocks a move or batch. The batch re-checks each meeting with
+the same `ready`-only rule it used to list it. `AppServices` also owns
 one `MeetingAudioPlaybackLeaseRegistry`: Meeting Detail holds a lease while a
 playback session is prepared, the batch skips leased folders, and manual
 compression ignores only its own token. The process-scoped

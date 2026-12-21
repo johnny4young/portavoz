@@ -248,7 +248,7 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
     private let scanner: any RecordingStorageFootprintScanning
     private let resolver: any MeetingAudioChannelResolving
     private let compressor: any MeetingAudioCompressing
-    private let compressionAdmission: any MeetingAudioCompressionChecking
+    private let compressionAdmission: any MeetingAudioBatchCompressionChecking
     private let assetStore: (any MeetingCompressedAudioAssetStoring)?
     private let activity: (any RecordingStorageActivity)?
     private let directoryLock: MeetingAudioDirectoryLock
@@ -261,7 +261,7 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
         scanner: any RecordingStorageFootprintScanning,
         resolver: any MeetingAudioChannelResolving,
         compressor: any MeetingAudioCompressing,
-        compressionAdmission: any MeetingAudioCompressionChecking,
+        compressionAdmission: any MeetingAudioBatchCompressionChecking,
         assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
         activity: (any RecordingStorageActivity)? = nil,
         directoryLock: MeetingAudioDirectoryLock = .shared,
@@ -319,7 +319,7 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
         let single = CompressMeetingAudio(
             resolver: resolver,
             compressor: compressor,
-            compressionAdmission: compressionAdmission,
+            compressionAdmission: BatchCompressionAdmission(base: compressionAdmission),
             assetStore: assetStore,
             lock: directoryLock,
             playbackLeases: playbackLeases,
@@ -378,6 +378,16 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
             state.failedCount += 1
         }
         state.completed += 1
+    }
+}
+
+/// Re-checks each meeting with the batch rule, so one that needs attention
+/// after listing is skipped instead of compressed.
+private struct BatchCompressionAdmission: MeetingAudioCompressionChecking {
+    let base: any MeetingAudioBatchCompressionChecking
+
+    func canCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool {
+        try await base.canBatchCompressMeetingAudio(relativeAudioDirectory: relativeAudioDirectory)
     }
 }
 

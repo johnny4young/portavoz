@@ -1,11 +1,11 @@
 import AVFoundation
-import ApplicationKit
 import Foundation
 import GRDB
 import PortavozCore
 import Synchronization
 import Testing
 
+@testable import ApplicationKit
 @testable import AudioPlaybackKit
 @testable import StorageKit
 
@@ -242,28 +242,7 @@ struct AudioStorageBatchTests {
         let move = ManageRecordingStorage(
             storage: UnusedStorageManager(root: fixture.root), storageMutex: mutex)
         let gate = GatedAudioAdmission()
-        let directory = fixture.directories[0]
-        let run: @Sendable () async throws -> Void
-        switch kind {
-        case .audioTrim:
-            let trim = TrimMeetingAudioTail(
-                resolver: BatchRootResolver(root: fixture.root), trimmer: UnusedTrimmer(),
-                store: gate, lock: MeetingAudioDirectoryLock(), storageMutex: mutex)
-            let request = TrimMeetingAudioTailRequest(
-                meetingID: fixture.meetings[0].id, relativeAudioDirectory: directory,
-                transcriptRevision: 1,
-                segments: [TranscriptSegment(
-                    meetingID: fixture.meetings[0].id, channel: .system, text: "Only line",
-                    startTime: 0, endTime: 10, isFinal: true)],
-                duration: 9_000)
-            run = { _ = try await trim.execute(request) }
-        default:
-            let compress = CompressMeetingAudio(
-                resolver: BatchRootResolver(root: fixture.root),
-                compressor: AudioTranscoderMeetingCompressor(), compressionAdmission: gate,
-                lock: MeetingAudioDirectoryLock(), storageMutex: mutex)
-            run = { _ = try await compress.execute(CompressMeetingAudioRequest(relativeAudioDirectory: directory)) }
-        }
+        let run = fixture.operation(kind, admission: gate, lock: MeetingAudioDirectoryLock(), mutex: mutex)
 
         // A move started while the operation runs is refused.
         let running = Task { try await run() }
@@ -279,6 +258,59 @@ struct AudioStorageBatchTests {
         #expect(mutex.tryAcquire(.folderMigration))
         await #expect(throws: RecordingStorageOperationError.busy) { try await run() }
         mutex.release(.folderMigration)
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [RecordingStorageOperationKind.meetingCompression, .audioTrim])
+    func waitingForTheFolderLockDoesNotHoldTheStorageMutex(
+        _ kind: RecordingStorageOperationKind
+    ) async throws {
+        let fixture = try await MultiMeetingFixture(count: 1, seconds: 2)
+        defer { fixture.remove() }
+        let mutex = RecordingStorageOperationMutex()
+        let folderLock = MeetingAudioDirectoryLock()
+        let directory = fixture.directories[0]
+        let holder = GatedAudioAdmission()
+        // Stands in for Refine, which holds the folder lock for a whole ASR pass.
+        let refine = Task {
+            try await folderLock.withLock(directory) {
+                _ = try await holder.canCompressMeetingAudio(relativeAudioDirectory: directory)
+            }
+        }
+        await holder.waitUntilEntered()
+
+        let run = fixture.operation(
+            kind, admission: GatedAudioAdmission(openAtStart: true), lock: folderLock, mutex: mutex)
+        let waiting = Task { try await run() }
+        while await folderLock.waiterCount(directory) == 0 { await Task.yield() }
+        #expect(mutex.currentOperation == nil, "a folder-lock wait must leave moves and batches free")
+
+        holder.open()
+        try await refine.value
+        _ = try? await waiting.value
+        #expect(mutex.currentOperation == nil)
+    }
+
+    @Test
+    func batchSkipsAMeetingThatNeedsAttentionAfterListing() async throws {
+        let fixture = try await MultiMeetingFixture(count: 1, seconds: 2)
+        defer { fixture.remove() }
+        var flipped = fixture.meetings[0]
+        flipped.lifecycleState = .needsAttention
+        flipped.lastProcessingError = "summary.generation.failed"
+        let store = fixture.store
+        let needsAttention = flipped
+
+        let result = try await fixture.batch().execute(CompressMeetingLibraryBatchRequest(
+            progress: { update in
+                // Reprocessing fails after the list is built.
+                if update.completed == 0 { try? await store.save(needsAttention) }
+            }))
+
+        #expect(result.totalCandidates == 1)
+        #expect(result.compressedCount == 0)
+        #expect(result.skippedCount == 1)
+        #expect(MeetingAudioLayout.channelFile(
+            named: "system", in: fixture.url(for: fixture.directories[0]))?.pathExtension == "caf")
     }
 
     @Test
@@ -570,6 +602,33 @@ private struct MultiMeetingFixture {
 
     func remove() {
         try? FileManager.default.removeItem(at: root)
+    }
+
+    /// The first meeting's Meeting Detail compression or tail trim, denied at admission.
+    func operation(
+        _ kind: RecordingStorageOperationKind,
+        admission: GatedAudioAdmission,
+        lock: MeetingAudioDirectoryLock,
+        mutex: RecordingStorageOperationMutex
+    ) -> @Sendable () async throws -> Void {
+        let directory = directories[0]
+        let meetingID = meetings[0].id
+        if kind == .audioTrim {
+            let trim = TrimMeetingAudioTail(
+                resolver: BatchRootResolver(root: root), trimmer: UnusedTrimmer(),
+                store: admission, lock: lock, storageMutex: mutex)
+            let request = TrimMeetingAudioTailRequest(
+                meetingID: meetingID, relativeAudioDirectory: directory, transcriptRevision: 1,
+                segments: [TranscriptSegment(
+                    meetingID: meetingID, channel: .system, text: "Only line",
+                    startTime: 0, endTime: 10, isFinal: true)],
+                duration: 9_000)
+            return { _ = try await trim.execute(request) }
+        }
+        let compress = CompressMeetingAudio(
+            resolver: BatchRootResolver(root: root), compressor: AudioTranscoderMeetingCompressor(),
+            compressionAdmission: admission, lock: lock, storageMutex: mutex)
+        return { _ = try await compress.execute(CompressMeetingAudioRequest(relativeAudioDirectory: directory)) }
     }
 
     private static func writeMonoCAF(to url: URL, seconds: Double) throws {

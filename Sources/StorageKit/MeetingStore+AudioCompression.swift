@@ -138,6 +138,17 @@ extension MeetingStore {
         }
     }
 
+    /// The batch's per-meeting re-check: like its candidate list, `ready` only.
+    public func canBatchCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool {
+        try await database.read { db in
+            try Self.settledAudioOwner(
+                relativeAudioDirectory: relativeAudioDirectory,
+                expectedMeetingID: nil,
+                admitsNeedsAttention: false,
+                in: db) != nil
+        }
+    }
+
     /// Inserts or updates derived `.compressed` `audioAsset` rows for a live
     /// meeting without altering capture rows (`supersededAt` remains nil) or
     /// bumping `meetingSyncState`.

@@ -98,18 +98,12 @@ public struct TrimMeetingAudioTail: ApplicationUseCase {
     public func execute(_ request: TrimMeetingAudioTailRequest) async throws -> TimeInterval {
         guard let cutoff = TrailingSilence.cutoff(segments: request.segments, duration: request.duration)
         else { throw TrimMeetingAudioTailError.nothingToTrim }
-        guard let storageMutex else { return try await trimExclusive(request, cutoff: cutoff) }
-        return try await storageMutex.withExclusiveAccess(.audioTrim) {
-            try await trimExclusive(request, cutoff: cutoff)
-        }
-    }
-
-    private func trimExclusive(
-        _ request: TrimMeetingAudioTailRequest,
-        cutoff: TimeInterval
-    ) async throws -> TimeInterval {
-        try await lock.withLock(request.relativeAudioDirectory) {
-            try await trimLocked(request, cutoff: cutoff)
+        return try await lock.withLock(request.relativeAudioDirectory) {
+            // Folder lock first: waiting behind Refine must not hold the storage mutex.
+            guard let storageMutex else { return try await trimLocked(request, cutoff: cutoff) }
+            return try await storageMutex.withExclusiveAccess(.audioTrim) {
+                try await trimLocked(request, cutoff: cutoff)
+            }
         }
     }
 
