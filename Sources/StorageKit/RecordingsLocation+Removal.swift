@@ -1,0 +1,119 @@
+import Darwin
+import Foundation
+
+/// Typed errors thrown when refusing to remove an invalid or symlinked audio path.
+public enum AudioDirectoryRemovalError: Error, LocalizedError, Equatable, Sendable {
+    case invalidRelativePath(String)
+    case symlinkRejected(String)
+    case notADirectory(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidRelativePath(let path):
+            "Invalid audio directory path: \(path)"
+        case .symlinkRejected(let path):
+            "Refused to follow symbolic link inside audio storage: \(path)"
+        case .notADirectory(let path):
+            "Audio storage target is not a directory: \(path)"
+        }
+    }
+}
+
+extension RecordingsLocation {
+    /// Removes a validated `Audio/...` directory across every active root,
+    /// rejecting symlinks at every path component and pruning empty parent
+    /// directories strictly below `Audio/`.
+    public func removeAudioDirectory(_ relativePath: String) throws {
+        try Self.removeAudioDirectory(relativePath, in: activeRoots())
+    }
+
+    /// Shared hardened removal helper used by both permanent purge and audio
+    /// retention. Missing directories are an idempotent no-op.
+    public static func removeAudioDirectory(
+        _ relativePath: String,
+        in roots: [URL]
+    ) throws {
+        let segments = try validatedAudioDirectorySegments(relativePath)
+        let deduplicatedRoots = deduplicated(roots)
+        for root in deduplicatedRoots {
+            try removeAudioDirectory(segments: segments, in: root)
+        }
+    }
+
+    static func validatedAudioDirectorySegments(_ relativePath: String) throws -> [String] {
+        guard !relativePath.isEmpty,
+              !relativePath.hasPrefix("/"),
+              !relativePath.hasSuffix("/"),
+              !relativePath.contains("\\"),
+              !relativePath.contains("\0")
+        else {
+            throw AudioDirectoryRemovalError.invalidRelativePath(relativePath)
+        }
+        let segments = relativePath.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard segments.count >= 2,
+              segments[0] == "Audio",
+              segments.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
+        else {
+            throw AudioDirectoryRemovalError.invalidRelativePath(relativePath)
+        }
+        return segments
+    }
+
+    private static func deduplicated(_ roots: [URL]) -> [URL] {
+        var seen: Set<String> = []
+        var result: [URL] = []
+        for root in roots {
+            let key = root.standardizedFileURL.path
+            if seen.insert(key).inserted {
+                result.append(root)
+            }
+        }
+        return result
+    }
+
+    private static func removeAudioDirectory(segments: [String], in root: URL) throws {
+        var cursor = root
+        for segment in segments {
+            cursor = cursor.appendingPathComponent(segment, isDirectory: true)
+            let status = linkStatus(atPath: cursor.path)
+            switch status {
+            case .missing:
+                return
+            case .symlink:
+                throw AudioDirectoryRemovalError.symlinkRejected(cursor.path)
+            case .directory:
+                continue
+            case .other:
+                throw AudioDirectoryRemovalError.notADirectory(cursor.path)
+            }
+        }
+
+        try FileManager.default.removeItem(at: cursor)
+
+        // Prune empty intermediate parents (e.g. Imports/ and <meeting>/)
+        // strictly below `Audio/`. `rmdir` never removes a non-empty directory.
+        let pruneDepth = max(0, segments.count - 2)
+        var parent = cursor.deletingLastPathComponent()
+        for _ in 0..<pruneDepth {
+            guard linkStatus(atPath: parent.path) == .directory else { break }
+            guard rmdir(parent.path) == 0 else { break }
+            parent = parent.deletingLastPathComponent()
+        }
+    }
+
+    private enum LinkStatus: Equatable {
+        case missing
+        case directory
+        case symlink
+        case other
+    }
+
+    private static func linkStatus(atPath path: String) -> LinkStatus {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return .missing }
+        let mode = info.st_mode & S_IFMT
+        if mode == S_IFLNK { return .symlink }
+        if mode == S_IFDIR { return .directory }
+        return .other
+    }
+}

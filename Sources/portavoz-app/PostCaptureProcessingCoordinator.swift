@@ -61,6 +61,7 @@ final class PostCaptureProcessingSupervisor {
             Task { @MainActor [weak services] in
                 guard let services else { return }
                 await services.markdownVaultAutoSync.syncRecentCompletedMeetings()
+                services.audioStorageMaintenance.scheduleSweep()
             }
         }
         let claimFailed = result.issues.contains { $0.stage == .claim }

@@ -209,6 +209,7 @@ final class AppLaunchModel {
         services.startFloatingRecordPrompts()
         services.requestSearchReconciliation()
         services.legacyDictation.open()
+        services.audioStorageMaintenance.start()
         LegacyDictationOwnershipRelease.startIfNeeded(usesTemporaryStore: services.usesTemporaryMeetingStore)
         Task { @MainActor in
             await services.commitmentReminders.send(.start)

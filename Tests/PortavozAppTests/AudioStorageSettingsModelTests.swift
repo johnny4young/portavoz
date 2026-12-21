@@ -263,6 +263,124 @@ struct AudioStorageSettingsModelTests {
         #expect(missingScan.unavailableCustomRootPath == missingRoot.path)
     }
 
+    @Test
+    func retentionConfirmationOnlyPromptsWhenEnablingOrShortening() async {
+        let client = StubAudioStorageClient(
+            initialFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 100, compressibleMeetingCount: 0,
+                compressibleRawBytes: 0, estimatedReclaimableBytes: 0),
+            postBatchFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 100, compressibleMeetingCount: 0,
+                compressibleRawBytes: 0, estimatedReclaimableBytes: 0),
+            batchHandler: { _ in
+                AudioBatchCompressionResult(
+                    compressedCount: 0, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 0, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false)
+            })
+        client.affectedRetentionCount = 4
+        let model = AudioStorageSettingsModel(client: client)
+
+        // Enabling retention (.keep → .after30Days) prompts with exact count.
+        model.requestRetentionChange(to: .after30Days)
+        await model.waitForRetentionCount()
+        #expect(model.retention == .keep)
+        #expect(model.pendingRetentionConfirmation == RetentionConfirmationRequest(
+            target: .after30Days, affectedMeetingCount: 4))
+
+        // Cancelling keeps the old setting and schedules no maintenance.
+        model.cancelPendingRetentionChange()
+        #expect(model.pendingRetentionConfirmation == nil)
+        #expect(model.retention == .keep)
+        #expect(client.maintenanceSchedules == 0)
+
+        // Confirming persists and kicks maintenance.
+        model.requestRetentionChange(to: .after30Days)
+        await model.waitForRetentionCount()
+        model.confirmPendingRetentionChange()
+        #expect(model.retention == .after30Days)
+        #expect(client.savedRetention == .after30Days)
+        #expect(client.maintenanceSchedules == 1)
+
+        // Lengthening (.after30Days → .after90Days) applies immediately without confirmation.
+        model.requestRetentionChange(to: .after90Days)
+        #expect(model.pendingRetentionConfirmation == nil)
+        #expect(model.retention == .after90Days)
+        #expect(client.savedRetention == .after90Days)
+        #expect(client.maintenanceSchedules == 2)
+
+        // Shortening (.after90Days → .after30Days) prompts again.
+        client.affectedRetentionCount = 2
+        model.requestRetentionChange(to: .after30Days)
+        await model.waitForRetentionCount()
+        #expect(model.pendingRetentionConfirmation == RetentionConfirmationRequest(
+            target: .after30Days, affectedMeetingCount: 2))
+        model.cancelPendingRetentionChange()
+
+        // Returning to .keep applies immediately without confirmation or sweep.
+        model.requestRetentionChange(to: .keep)
+        #expect(model.pendingRetentionConfirmation == nil)
+        #expect(model.retention == .keep)
+        #expect(client.savedRetention == .keep)
+        #expect(client.maintenanceSchedules == 2)
+
+        // Auto-compression updates immediately and schedules maintenance when non-manual.
+        model.setAutoCompression(.after7Days)
+        #expect(model.autoCompression == .after7Days)
+        #expect(client.savedAutoCompression == .after7Days)
+        #expect(client.maintenanceSchedules == 3)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func maintenanceModelCoalescesTriggersAndStaysInertForTemporaryStore() async {
+        let disabledRuns = Mutex(0)
+        let disabled = AudioStorageMaintenanceModel(
+            isDisabled: true,
+            observesWake: false,
+            runSweep: {
+                disabledRuns.withLock { $0 += 1 }
+                return AudioStorageMaintenanceResult()
+            })
+        disabled.start()
+        disabled.scheduleSweep()
+        disabled.maintenanceMayResume()
+        await disabled.waitForSweep()
+        #expect(disabledRuns.withLock { $0 } == 0)
+
+        let gate = ContinuationGate()
+        let runs = Mutex(0)
+        var mutatedCount = 0
+        let active = AudioStorageMaintenanceModel(
+            isDisabled: false,
+            periodicInterval: .seconds(3600),
+            continuationDelay: .seconds(3600),
+            observesWake: false,
+            runSweep: {
+                let count = runs.withLock { value -> Int in
+                    value += 1
+                    return value
+                }
+                if count == 1 { await gate.wait() }
+                return AudioStorageMaintenanceResult(deletedAudioCount: 1)
+            },
+            onStorageMutated: { mutatedCount += 1 })
+        defer { active.stop() }
+
+        active.scheduleSweep()
+        while runs.withLock({ $0 }) == 0 { await Task.yield() }
+        // Multiple bursts while one sweep is running coalesce into a single rerun.
+        active.scheduleSweep()
+        active.scheduleSweep()
+        active.scheduleSweep()
+        gate.resume()
+        await active.waitForSweep()
+        // Wait for the single coalesced rerun to finish as well.
+        while runs.withLock({ $0 }) < 2 { await Task.yield() }
+        await active.waitForSweep()
+
+        #expect(runs.withLock { $0 } == 2)
+        #expect(mutatedCount == 2)
+    }
+
     private func writeMonoCAF(to url: URL, seconds: Double) throws {
         let rate = 16_000.0
         let format = try #require(AVAudioFormat(
@@ -292,6 +410,10 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     var footprintFailure: (any Error)?
     var footprintGate: ContinuationGate?
     private(set) var storageChangedNotifications = 0
+    var savedAutoCompression: AudioAutoCompressionSetting = .manual
+    var savedRetention: AudioRetentionSetting = .keep
+    var affectedRetentionCount = 0
+    private(set) var maintenanceSchedules = 0
 
     init(
         initialFootprint: RecordingStorageFootprint,
@@ -335,6 +457,30 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
         let result = try await batchHandler(progress)
         completedBatch = true
         return result
+    }
+
+    func loadAutoCompression() -> AudioAutoCompressionSetting {
+        savedAutoCompression
+    }
+
+    func saveAutoCompression(_ setting: AudioAutoCompressionSetting) {
+        savedAutoCompression = setting
+    }
+
+    func loadRetention() -> AudioRetentionSetting {
+        savedRetention
+    }
+
+    func saveRetention(_ setting: AudioRetentionSetting) {
+        savedRetention = setting
+    }
+
+    func countExpiredAudioCandidates(for setting: AudioRetentionSetting) async throws -> Int {
+        affectedRetentionCount
+    }
+
+    func scheduleMaintenanceSweep() {
+        maintenanceSchedules += 1
     }
 
     func notifyStorageChanged() {

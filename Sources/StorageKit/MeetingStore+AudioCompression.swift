@@ -27,17 +27,20 @@ public struct AudioCompressionCandidate: Equatable, Sendable {
     public let meetingID: MeetingID
     public let relativeAudioDirectory: String
     public let startedAt: Date
+    public let settledAnchorDate: Date
     public let channelAssets: [AudioCompressionCandidateChannel]
 
     public init(
         meetingID: MeetingID,
         relativeAudioDirectory: String,
         startedAt: Date,
+        settledAnchorDate: Date? = nil,
         channelAssets: [AudioCompressionCandidateChannel] = []
     ) {
         self.meetingID = meetingID
         self.relativeAudioDirectory = relativeAudioDirectory
         self.startedAt = startedAt
+        self.settledAnchorDate = settledAnchorDate ?? startedAt
         self.channelAssets = channelAssets
     }
 }
@@ -59,6 +62,7 @@ extension MeetingStore {
                 let key: String
                 let directory: String
                 let startedAt: Date
+                let settledAnchorDate: Date
             }
             var admitted: [AdmittedMeeting] = []
             for row in rows {
@@ -71,11 +75,13 @@ extension MeetingStore {
                       meeting.id == row.id,
                       let uuid = UUID(uuidString: meeting.id)
                 else { continue }
+                let anchor = try Self.audioSettledAnchorDate(for: meeting, in: db)
                 admitted.append(AdmittedMeeting(
                     meetingID: MeetingID(rawValue: uuid),
                     key: meeting.id,
                     directory: directory,
-                    startedAt: meeting.startedAt))
+                    startedAt: meeting.startedAt,
+                    settledAnchorDate: anchor))
             }
             guard !admitted.isEmpty else { return [] }
 
@@ -102,6 +108,7 @@ extension MeetingStore {
                     meetingID: item.meetingID,
                     relativeAudioDirectory: item.directory,
                     startedAt: item.startedAt,
+                    settledAnchorDate: item.settledAnchorDate,
                     channelAssets: channels)
             }
         }

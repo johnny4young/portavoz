@@ -2633,14 +2633,35 @@ Settings never cancels an active batch compression or folder relocation.
 disk*) with duration-based reclaimable savings computed from
 `AudioTranscoder.admittedBitrate`, and warns via
 `settings-recordings-root-unavailable` when the configured custom recordings
-folder is unmounted. One `RecordingStorageOperationMutex` on `AppServices` serializes folder
-relocation, batch compression, Meeting Detail compression and tail trim: a move
-during any of them fails with `ManageRecordingStorageError.storageBusy`, and the
+folder is unmounted. Two device-local `UserDefaults` pickers —
+`settings-recordings-auto-compress` (`AudioAutoCompressionSetting`: `.manual`
+default, `.after7Days`, `.after30Days`) and `settings-recordings-retention`
+(`AudioRetentionSetting`: `.keep` default, `.after30Days`, `.after90Days`,
+`.after180Days`, `.after365Days`) — stay excluded from `PortableSettingsKey`
+and decode unknown stored strings to their safe defaults (`.manual` / `.keep`,
+D731). Enabling or shortening retention queries `CountExpiredAudioCandidates`
+over the shared settled-age clock and requires explicit confirmation
+(`settings-recordings-retention-confirm` / `settings-recordings-retention-cancel`),
+whereas lengthening or switching back to *Keep audio* applies immediately
+without a dialog. Process-scoped `AudioStorageMaintenanceModel` on
+`AppServices` runs coalesced, budgeted `RunAudioStorageMaintenance` sweeps
+(at most 5 meetings or 3 minutes per sweep, retention before auto-compression)
+gated by `AppResourceGovernorMaintenanceGate` (`.maintenance + .mediaExport`,
+pausing on active capture) and `RecordingStorageOperationMutex`, triggered on
+launch, `NSWorkspace.didWakeNotification`, post-capture drain completion,
+capture end, policy changes, and a 6-hour periodic interval. Maintenance stays
+disabled under `-use-temp-store` and pauses cleanly with zero disk or database
+changes whenever a configured custom recordings folder is unavailable.
+One `RecordingStorageOperationMutex` on `AppServices` serializes folder
+relocation, batch compression, Meeting Detail compression, tail trim, and
+background audio maintenance: a move
+during any of them fails with `ManageRecordingStorageError.storageBusy`, the
+maintenance sweep skips cleanly as busy, and the
 others refuse with `RecordingStorageOperationError.busy` (*Another recording
 storage operation is already running.*). Meeting Detail compression and trim try
 the mutex only after taking the meeting's folder lock, so their wait behind
-Refine never holds it. The batch holds the mutex for its whole run, including
-while it waits on a meeting's folder lock (for example behind Refine), so a move
+Refine never holds it. The batch and maintenance sweeps hold the mutex for their
+whole run, including while waiting on a meeting's folder lock, so a move
 or a Meeting Detail compression during that wait is refused as busy.
 Open-time reconciliation skips while the mutex is held. Each meeting's re-check
 during the batch is `ready`-only, so a meeting that needs attention after listing

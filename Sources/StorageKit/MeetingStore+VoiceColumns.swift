@@ -235,10 +235,12 @@ extension MeetingStore {
                 }
             }
             var audio: Double = row["audio"] ?? 0
-            // A tail trim shortens the meeting but leaves the asset's recorded duration.
+            // A tail trim shortens the meeting while leaving the asset duration;
+            // after audio retention tombstones every asset, fall back to the meeting span.
             if let started: Date = row["startedAt"], let ended: Date = row["endedAt"],
                 ended > started {
-                audio = min(audio, ended.timeIntervalSince(started))
+                let span = ended.timeIntervalSince(started)
+                audio = audio > 0 ? min(audio, span) : span
             }
             let strip = VoiceColumns.strip(turns, duration: audio, count: VoiceColumns.storedCount)
             // Turns are filtered to live speakers, so every voice resolves and indexes stay aligned.

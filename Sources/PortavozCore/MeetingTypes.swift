@@ -110,6 +110,7 @@ public struct Meeting: Codable, Sendable, Identifiable {
 
 /// What happens to raw audio files after a meeting — a first-class privacy
 /// and disk-space control, configurable per meeting or globally.
+/// Global retention in v1 uses `AudioRetentionSetting` and does not read or write this synced field.
 public enum AudioRetentionPolicy: Codable, Sendable, Equatable {
     /// Keep the recording indefinitely.
     case keep

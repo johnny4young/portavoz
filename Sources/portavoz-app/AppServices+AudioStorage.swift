@@ -5,12 +5,77 @@ import Foundation
 import PortavozCore
 import StorageKit
 
+/// Device-local preference store for automatic audio compression and retention.
+/// Reads volatile `PORTAVOZ_UI_TEST_DEFAULTS` overrides and avoids writing to
+/// `UserDefaults.standard` when running against `-use-temp-store`.
+struct AppAudioStoragePolicyStore: Sendable {
+    private let usesTemporaryStore: Bool
+
+    init(usesTemporaryStore: Bool) {
+        self.usesTemporaryStore = usesTemporaryStore
+    }
+
+    func autoCompression(defaults: UserDefaults = .standard) -> AudioAutoCompressionSetting {
+        AudioAutoCompressionSetting.decode(
+            rawValue: defaults.string(forKey: AudioAutoCompressionSetting.defaultsKey))
+    }
+
+    func setAutoCompression(
+        _ setting: AudioAutoCompressionSetting,
+        defaults: UserDefaults = .standard
+    ) {
+        guard !usesTemporaryStore else { return }
+        defaults.set(setting.rawValue, forKey: AudioAutoCompressionSetting.defaultsKey)
+    }
+
+    func retention(defaults: UserDefaults = .standard) -> AudioRetentionSetting {
+        AudioRetentionSetting.decode(
+            rawValue: defaults.string(forKey: AudioRetentionSetting.defaultsKey))
+    }
+
+    func setRetention(
+        _ setting: AudioRetentionSetting,
+        defaults: UserDefaults = .standard
+    ) {
+        guard !usesTemporaryStore else { return }
+        defaults.set(setting.rawValue, forKey: AudioRetentionSetting.defaultsKey)
+    }
+}
+
+/// Filesystem adapter for day-based audio retention across active roots.
+struct AppAudioRetentionFiles: AudioRetentionFiles {
+    private let location: RecordingsLocation
+
+    init(location: RecordingsLocation = .shared) {
+        self.location = location
+    }
+
+    func unavailableCustomRootPath() async -> String? {
+        location.unavailableConfiguredRoot()?.path
+    }
+
+    func removeAudioDirectory(_ relativePath: String) async throws {
+        try location.removeAudioDirectory(relativePath)
+    }
+}
+
 extension AppServices {
+    var audioStoragePolicyStore: AppAudioStoragePolicyStore {
+        AppAudioStoragePolicyStore(usesTemporaryStore: usesTemporaryMeetingStore)
+    }
+
     func inspectRecordingStorageFootprint() async throws -> RecordingStorageFootprint {
         try await InspectRecordingStorageFootprint(
             candidates: store,
             scanner: AppRecordingStorageFootprintScanner()
         ).execute(())
+    }
+
+    func countExpiredAudioCandidates(
+        for setting: AudioRetentionSetting,
+        now: Date = Date()
+    ) async throws -> Int {
+        try await CountExpiredAudioCandidates(store: store).execute((setting, now))
     }
 
     func compressMeetingLibraryBatch(
@@ -32,6 +97,76 @@ extension AppServices {
             progress: { update in
                 await MainActor.run { progress(update) }
             }))
+    }
+
+    func runAudioStorageMaintenance(
+        now: Date = Date(),
+        budget: AudioStorageMaintenanceBudget = .default
+    ) async throws -> AudioStorageMaintenanceResult {
+        let policyStore = audioStoragePolicyStore
+        let autoCompression = policyStore.autoCompression()
+        let retention = policyStore.retention()
+        let maintenanceGate = AppResourceGovernorMaintenanceGate.make(
+            captureState: resourceCaptureState)
+        return try await RunAudioStorageMaintenance(
+            candidates: store,
+            scanner: AppRecordingStorageFootprintScanner(),
+            retentionStore: store,
+            retentionFiles: AppAudioRetentionFiles(),
+            resolver: AppMeetingAudioChannelResolver(),
+            compressor: AudioTranscoderMeetingCompressor(),
+            compressionAdmission: store,
+            assetStore: store,
+            playbackLeases: audioPlaybackLeases,
+            storageMutex: recordingStorageMutex,
+            maintenanceGate: maintenanceGate,
+            telemetry: workloadTelemetry
+        ).execute(RunAudioStorageMaintenanceRequest(
+            autoCompression: autoCompression,
+            retention: retention,
+            now: now,
+            budget: budget))
+    }
+
+    func makeAudioStorageMaintenanceModel() -> AudioStorageMaintenanceModel {
+        let store = self.store
+        let playbackLeases = self.audioPlaybackLeases
+        let storageMutex = self.recordingStorageMutex
+        let captureState = self.resourceCaptureState
+        let telemetry = self.workloadTelemetry
+        let policyStore = self.audioStoragePolicyStore
+        let isDisabled = self.usesTemporaryMeetingStore
+        return AudioStorageMaintenanceModel(
+            isDisabled: isDisabled,
+            runSweep: {
+                let autoCompression = policyStore.autoCompression()
+                let retention = policyStore.retention()
+                let gate = AppResourceGovernorMaintenanceGate.make(captureState: captureState)
+                return try await RunAudioStorageMaintenance(
+                    candidates: store,
+                    scanner: AppRecordingStorageFootprintScanner(),
+                    retentionStore: store,
+                    retentionFiles: AppAudioRetentionFiles(),
+                    resolver: AppMeetingAudioChannelResolver(),
+                    compressor: AudioTranscoderMeetingCompressor(),
+                    compressionAdmission: store,
+                    assetStore: store,
+                    playbackLeases: playbackLeases,
+                    storageMutex: storageMutex,
+                    maintenanceGate: gate,
+                    telemetry: telemetry
+                ).execute(RunAudioStorageMaintenanceRequest(
+                    autoCompression: autoCompression,
+                    retention: retention))
+            },
+            onStorageMutated: { [weak self] in
+                guard let self else { return }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    await self.audioStorage.refreshAfterChange()
+                    await self.localDataLedger.load()
+                }
+            })
     }
 }
 
@@ -175,6 +310,30 @@ struct AppAudioStorageSettingsClient: AudioStorageSettingsClient {
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult {
         try await services.compressMeetingLibraryBatch(progress: progress)
+    }
+
+    func loadAutoCompression() -> AudioAutoCompressionSetting {
+        services.audioStoragePolicyStore.autoCompression()
+    }
+
+    func saveAutoCompression(_ setting: AudioAutoCompressionSetting) {
+        services.audioStoragePolicyStore.setAutoCompression(setting)
+    }
+
+    func loadRetention() -> AudioRetentionSetting {
+        services.audioStoragePolicyStore.retention()
+    }
+
+    func saveRetention(_ setting: AudioRetentionSetting) {
+        services.audioStoragePolicyStore.setRetention(setting)
+    }
+
+    func countExpiredAudioCandidates(for setting: AudioRetentionSetting) async throws -> Int {
+        try await services.countExpiredAudioCandidates(for: setting)
+    }
+
+    func scheduleMaintenanceSweep() {
+        services.audioStorageMaintenance.scheduleSweep()
     }
 
     func notifyStorageChanged() {

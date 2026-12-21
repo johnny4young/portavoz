@@ -124,6 +124,7 @@ extension AppServices {
             meetingSync.maintenanceMayResume()
             libraryMarkdownBackup.maintenanceMayResume()
             legacyDictation.purgeExpiredInBackground()
+            audioStorageMaintenance.maintenanceMayResume()
             return
         }
         Task { await standingPreMeetingBriefs.suspendForCapture() }

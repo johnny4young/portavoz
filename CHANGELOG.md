@@ -134,6 +134,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 21, 2026
+
+- **🗓️ Automatic audio compression & day-based retention** — Settings › Data & privacy › Recordings now lets you automatically compress older meetings after 7 or 30 days and optionally delete old audio after 30, 90, 180, or 365 days while keeping every transcript, summary, voice strip, note, and search result intact (always asking for confirmation with the exact meeting count before enabling or shortening deletion).
+
 ## December 20, 2026
 
 - **💾 See your audio footprint & compress past meetings in one click** — Settings › Data & privacy › Recordings now shows how much room meeting audio takes on disk, estimates how much you can reclaim from uncompressed recordings, warns if a custom recordings folder is unplugged, and lets you compress existing meetings in a cancellable batch that keeps running even if you close Settings.

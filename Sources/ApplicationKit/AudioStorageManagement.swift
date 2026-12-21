@@ -383,7 +383,7 @@ public struct CompressMeetingLibraryBatch: ApplicationUseCase {
 
 /// Re-checks each meeting with the batch rule, so one that needs attention
 /// after listing is skipped instead of compressed.
-private struct BatchCompressionAdmission: MeetingAudioCompressionChecking {
+struct BatchCompressionAdmission: MeetingAudioCompressionChecking {
     let base: any MeetingAudioBatchCompressionChecking
 
     func canCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool {
