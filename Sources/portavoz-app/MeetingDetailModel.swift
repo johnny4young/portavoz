@@ -602,7 +602,13 @@ extension MeetingDetailModel {
         else { return }
         guard state.playback == nil, playbackDirectoryAttempt != relative else { return }
         playbackDirectoryAttempt = relative
-        let lease = client.acquireMeetingAudioPlaybackLease(relativeAudioDirectory: relative)
+        let lease: OwnedMeetingAudioLease?
+        do {
+            lease = try client.acquireMeetingAudioPlaybackLease(relativeAudioDirectory: relative)
+        } catch {
+            // Retention is deleting this audio: keep the text-only detail.
+            return
+        }
         playbackLease.replace(lease)
 
         do {

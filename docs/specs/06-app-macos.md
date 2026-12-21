@@ -2623,7 +2623,10 @@ of a prepared playback session and releases it synchronously on
 releases only the lease it acquired. Manual compression from
 that detail passes its own lease token (`ignoringLeaseToken`) so it never
 rejects itself, while batch compression skips any meeting held open by a
-playback session (D730).
+playback session (D730). A retention removal reserves the directory in the same
+registry: the reservation is refused while a lease is open, and a lease
+requested during the removal is refused, so the detail keeps its text-only
+layout instead of opening files being deleted (D731).
 
 Settings › Data & privacy › Recordings (`SettingsRecordingsSection`) observes a
 process-scoped `AudioStorageSettingsModel` owned by `AppServices`, so closing
@@ -2665,9 +2668,14 @@ maintenance sweep skips cleanly as busy, and the
 others refuse with `RecordingStorageOperationError.busy` (*Another recording
 storage operation is already running.*). Meeting Detail compression and trim try
 the mutex only after taking the meeting's folder lock, so their wait behind
-Refine never holds it. The batch and maintenance sweeps hold the mutex for their
-whole run, including while waiting on a meeting's folder lock, so a move
-or a Meeting Detail compression during that wait is refused as busy.
+Refine never holds it. The batch holds the mutex for its whole run, including
+while waiting on a meeting's folder lock, so a move or a Meeting Detail
+compression during that wait is refused as busy. The maintenance sweep instead
+takes it per meeting, after that meeting's folder lock, and releases it between
+meetings, so a trim, move, or compression started mid-sweep gets its turn and
+the sweep stops as busy and retries later. Capture start cancels a running
+sweep; an AAC encode in progress stops before publication and keeps its
+lossless originals.
 Open-time reconciliation skips while the mutex is held. Each meeting's re-check
 during the batch is `ready`-only, so a meeting that needs attention after listing
 is skipped. The batch only lists `ready` meetings and runs sequentially with
@@ -2751,8 +2759,10 @@ location just like recording reservation, making even unpublished staging
 visible to the existing purge flow. Purge and restore share native exclusion;
 purge reads the current tombstone and automatic expiry rechecks the cutoff.
 The lock and deletion adapter use the same sampled root. Failed lock acquisition
-leaves the row intact; admitted filesystem-removal failures retain the existing
-best-effort policy. Library mutation errors render outside the selectable List and remain until
+leaves the row intact. An admitted filesystem-removal failure, such as a
+symlinked `Audio/` folder, also keeps the tombstone: the meeting stays in
+Recently deleted and the Library shows *Some audio files could not be removed,
+so the meeting stayed in Recently deleted.* Library mutation errors render outside the selectable List and remain until
 dismissed or another mutation starts.
 
 The picker admits multiple audio files; drop admits every matching audio URL,

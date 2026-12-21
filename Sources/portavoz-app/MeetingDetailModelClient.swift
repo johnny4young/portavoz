@@ -142,9 +142,10 @@ protocol MeetingDetailModelClient: AnyObject {
     func meetingDetailPlaybackPosition(_ meetingID: MeetingID) async throws -> MeetingPlaybackPosition?
     func saveMeetingDetailPlaybackPosition(_ position: MeetingPlaybackPosition) async throws
     func canCompressMeetingDetailAudio(relativeAudioDirectory: String) async throws -> Bool
+    /// Throws `MeetingAudioPlaybackLeaseError.removalInProgress` while the audio is being removed.
     func acquireMeetingAudioPlaybackLease(
         relativeAudioDirectory: String
-    ) -> OwnedMeetingAudioLease?
+    ) throws -> OwnedMeetingAudioLease?
     func compressMeetingDetailAudio(
         _ request: CompressMeetingAudioRequest
     ) async throws -> MeetingAudioCompressionResult
@@ -198,4 +199,14 @@ extension MeetingDetailModelClient {
 struct OwnedMeetingAudioLease: Sendable {
     let token: MeetingAudioLeaseToken
     let release: @Sendable () -> Void
+
+    static func acquire(
+        from registry: MeetingAudioPlaybackLeaseRegistry,
+        relativeAudioDirectory: String
+    ) throws -> OwnedMeetingAudioLease {
+        guard let token = registry.acquire(relativeAudioDirectory: relativeAudioDirectory) else {
+            throw MeetingAudioPlaybackLeaseError.removalInProgress
+        }
+        return OwnedMeetingAudioLease(token: token, release: { registry.release(token) })
+    }
 }

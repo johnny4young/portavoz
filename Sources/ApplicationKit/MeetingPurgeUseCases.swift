@@ -55,15 +55,16 @@ public struct PurgeMeetingRequest: Equatable, Sendable {
 }
 
 public struct PurgeMeetingResult: Equatable, Sendable {
-    /// True when there was no referenced directory or removal completed.
+    /// True when there was no referenced directory or removal completed. False
+    /// means the tombstone was kept so the meeting stays in Recently deleted.
     public let audioRemovalSucceeded: Bool
 }
 
-/// Permanently removes audio best-effort, then purges the tombstoned aggregate.
+/// Permanently removes audio, then purges the tombstoned aggregate.
 ///
-/// Once acquisition exclusion is held, audio-removal failure must not prevent
-/// database purge: that is the released privacy behavior. A busy acquisition
-/// or storage failure propagates; neither is reported as successful removal.
+/// When audio removal fails the row is kept, so no audio outlives the meeting
+/// that owns it and the purge can be retried. A busy acquisition or storage
+/// failure propagates; neither is reported as successful removal.
 public struct PurgeMeeting: ApplicationUseCase {
     private let store: any MeetingPurgeStore
     private let audioFiles: any MeetingAudioFiles
@@ -88,16 +89,15 @@ public struct PurgeMeeting: ApplicationUseCase {
               request.deletedBefore.map({ candidate.deletedAt < $0 }) ?? true else {
             return PurgeMeetingResult(audioRemovalSucceeded: true)
         }
-        var audioRemovalSucceeded = true
         if let relativePath = candidate.audioDirectory {
             do {
                 try await audioFiles.removeAudioDirectory(relativePath)
             } catch {
-                audioRemovalSucceeded = false
+                return PurgeMeetingResult(audioRemovalSucceeded: false)
             }
         }
         try await store.purge(request.meetingID)
-        return PurgeMeetingResult(audioRemovalSucceeded: audioRemovalSucceeded)
+        return PurgeMeetingResult(audioRemovalSucceeded: true)
     }
 }
 

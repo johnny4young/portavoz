@@ -1769,10 +1769,9 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
         return preparedPlaybackResult
     }
 
-    func acquireMeetingAudioPlaybackLease(relativeAudioDirectory: String) -> OwnedMeetingAudioLease? {
+    func acquireMeetingAudioPlaybackLease(relativeAudioDirectory: String) throws -> OwnedMeetingAudioLease? {
         guard let registry = playbackLeases else { return nil }
-        let token = registry.acquire(relativeAudioDirectory: relativeAudioDirectory)
-        return OwnedMeetingAudioLease(token: token, release: { registry.release(token) })
+        return try OwnedMeetingAudioLease.acquire(from: registry, relativeAudioDirectory: relativeAudioDirectory)
     }
 
     func meetingDetailPlaybackPosition(_ meetingID: MeetingID) -> MeetingPlaybackPosition? {
@@ -1844,6 +1843,28 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
 
 @MainActor
 struct MeetingDetailCompressionPermissionTests {
+    @Test(.timeLimit(.minutes(1)))
+    func playbackDoesNotOpenOnAudioBeingRemoved() async throws {
+        let fixture = MeetingDetailModelFixture()
+        var meeting = fixture.meeting
+        meeting.audioDirectory = "Audio/expiring"
+        let client = MeetingDetailModelClientFake(updates: [
+            .core(MeetingReviewCore(meeting: meeting, speakers: [], segments: []))
+        ])
+        let leases = MeetingAudioPlaybackLeaseRegistry()
+        client.playbackLeases = leases
+        #expect(leases.reserveForRemoval("Audio/expiring"))
+        defer { leases.endRemoval("Audio/expiring") }
+        let model = MeetingDetailModel(meetingID: meeting.id, client: client)
+        await model.observe()
+
+        await model.send(.loadPlayback)
+
+        #expect(!client.calls.contains(.preparePlayback("Audio/expiring")))
+        #expect(model.state.playback == nil)
+        #expect(!leases.isLeased("Audio/expiring"))
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func supersededPlaybackLoadKeepsTheNewerLease() async throws {
         let fixture = MeetingDetailModelFixture()

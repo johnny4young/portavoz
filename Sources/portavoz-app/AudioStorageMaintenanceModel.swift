@@ -93,6 +93,15 @@ final class AudioStorageMaintenanceModel {
         startSweepTask()
     }
 
+    /// Cancels the running sweep when capture starts, so an in-flight AAC
+    /// encode stops before publishing and its lossless originals stay.
+    func suspendForCapture() {
+        rerunRequested = false
+        continuationTask?.cancel()
+        continuationTask = nil
+        sweepTask?.cancel()
+    }
+
     /// Resumes after recording capture returns to inactive.
     func maintenanceMayResume() {
         guard !isDisabled, started else { return }
