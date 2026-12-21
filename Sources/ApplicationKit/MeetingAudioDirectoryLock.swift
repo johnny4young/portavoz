@@ -47,6 +47,10 @@ public actor MeetingAudioDirectoryLock {
         }
     }
 
+    func waiterCount(_ relativeAudioDirectory: String) -> Int {
+        waiters[Self.key(relativeAudioDirectory)]?.count ?? 0
+    }
+
     private static func key(_ relativeAudioDirectory: String) -> String {
         relativeAudioDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
     }

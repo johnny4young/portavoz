@@ -2637,8 +2637,11 @@ folder is unmounted. One `RecordingStorageOperationMutex` on `AppServices` seria
 relocation, batch compression, Meeting Detail compression and tail trim: a move
 during any of them fails with `ManageRecordingStorageError.storageBusy`, and the
 others refuse with `RecordingStorageOperationError.busy` (*Another recording
-storage operation is already running.*). Open-time reconciliation skips while the
-mutex is held. The batch only lists `ready` meetings and runs sequentially with
+storage operation is already running.*). Compression and trim try the mutex only
+after taking the meeting's folder lock, so waiting behind Refine never holds it.
+Open-time reconciliation skips while the mutex is held. Each meeting's re-check
+during the batch is `ready`-only, so a meeting that needs attention after listing
+is skipped. The batch only lists `ready` meetings and runs sequentially with
 cancellable progress (`settings-recordings-compress-existing` /
 `settings-recordings-compress-cancel`) and stops before the next meeting when
 capture starts; the meeting in progress finishes. The result line counts

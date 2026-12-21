@@ -10,6 +10,13 @@ public protocol MeetingAudioCompressionChecking: Sendable {
 
 extension MeetingStore: MeetingAudioCompressionChecking {}
 
+/// Admission for batch compression, which never admits `needsAttention` meetings.
+public protocol MeetingAudioBatchCompressionChecking: Sendable {
+    func canBatchCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool
+}
+
+extension MeetingStore: MeetingAudioBatchCompressionChecking {}
+
 /// Persistence boundary for derived `.compressed` `audioAsset` rows and DB/FS
 /// reconciliation without altering `.capture` lineage or sync state.
 public protocol MeetingCompressedAudioAssetStoring: Sendable {

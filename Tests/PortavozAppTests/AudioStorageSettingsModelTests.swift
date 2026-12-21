@@ -84,6 +84,36 @@ struct AudioStorageSettingsModelTests {
         #expect(model.isCompressingBatch == false)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func cancelledBatchStillRefreshesTheFootprint() async {
+        let gate = ContinuationGate()
+        let client = StubAudioStorageClient(
+            initialFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 100, compressibleMeetingCount: 2,
+                compressibleRawBytes: 100, estimatedReclaimableBytes: 90,
+                compressibleDirectories: ["Audio/a", "Audio/b"]),
+            postBatchFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 60, compressibleMeetingCount: 1,
+                compressibleRawBytes: 50, estimatedReclaimableBytes: 45,
+                compressibleDirectories: ["Audio/b"]),
+            batchHandler: { _ in
+                await gate.wait()
+                return AudioBatchCompressionResult(
+                    compressedCount: 1, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 2, bytesFreed: 40, wasCancelled: true, stoppedForRecording: false)
+            })
+        let model = AudioStorageSettingsModel(client: client)
+        await model.refresh()
+
+        model.startBatchCompression()
+        model.cancelBatchCompression()
+        gate.resume()
+        await model.waitForBatch()
+
+        #expect(!model.footprintFailed)
+        #expect(model.footprint?.compressibleMeetingCount == 1)
+    }
+
     @Test
     func batchResultReportsFailedMeetings() {
         let failures = L10n.format("%d meeting(s) couldn't be compressed.", 2)
@@ -247,6 +277,8 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     }
 
     func loadFootprint() async throws -> RecordingStorageFootprint {
+        // Like the real scanner, a cancelled caller gets no footprint.
+        try Task.checkCancellation()
         if let footprintFailure { throw footprintFailure }
         return completedBatch ? postBatchFootprint : initialFootprint
     }

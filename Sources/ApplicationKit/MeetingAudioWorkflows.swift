@@ -504,22 +504,17 @@ public struct CompressMeetingAudio: ApplicationUseCase {
             ignoring: request.ignoringLeaseToken) == true {
             throw MeetingAudioCompressionError.inUse
         }
-        guard let storageMutex else { return try await compressExclusive(request) }
-        return try await storageMutex.withExclusiveAccess(.meetingCompression) {
-            try await compressExclusive(request)
-        }
-    }
-
-    private func compressExclusive(
-        _ request: CompressMeetingAudioRequest
-    ) async throws -> MeetingAudioCompressionResult {
-        try await lock.withLock(request.relativeAudioDirectory) {
+        return try await lock.withLock(request.relativeAudioDirectory) {
             if playbackLeases?.isLeased(
                 request.relativeAudioDirectory,
                 ignoring: request.ignoringLeaseToken) == true {
                 throw MeetingAudioCompressionError.inUse
             }
-            return try await compressLocked(request)
+            // Folder lock first: waiting behind Refine must not hold the storage mutex.
+            guard let storageMutex else { return try await compressLocked(request) }
+            return try await storageMutex.withExclusiveAccess(.meetingCompression) {
+                try await compressLocked(request)
+            }
         }
     }
 

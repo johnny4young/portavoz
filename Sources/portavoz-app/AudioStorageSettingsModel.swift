@@ -43,6 +43,7 @@ final class AudioStorageSettingsModel {
 
     var isBusy: Bool { isMigrating || isCompressingBatch }
 
+    /// Runs in its own task, so a cancelled batch still gets a fresh footprint.
     func refresh() async {
         if let refreshTask {
             await refreshTask.value
@@ -123,10 +124,10 @@ final class AudioStorageSettingsModel {
             }
             batchStatus = Self.formatBatchResult(result)
             client.notifyStorageChanged()
-            await performRefresh()
+            await refresh()
         } catch is CancellationError {
             batchStatus = L10n.text("Compression cancelled.")
-            await performRefresh()
+            await refresh()
         } catch {
             batchStatus = UseCaseErrorMessages.describe(error)
         }
@@ -149,7 +150,7 @@ final class AudioStorageSettingsModel {
                 ? L10n.format("Done: moved %d recording(s).", update.recordingCount)
                 : L10n.text("Done: folder updated.")
             client.notifyStorageChanged()
-            await performRefresh()
+            await refresh()
         } catch ManageRecordingStorageError.recordingsStranded(let count, let path) {
             migrationStatus = L10n.format(
                 // swiftlint:disable:next line_length
