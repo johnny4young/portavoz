@@ -5,7 +5,8 @@ import PortavozCore
 extension MeetingStore {
     /// Single source of truth for settled meeting audio: one live owner,
     /// `ready` lifecycle, completed import authority when applicable, and zero
-    /// `pending` or `running` processing jobs.
+    /// `pending` or `running` processing jobs. Trim rewrites the transcript, so
+    /// it keeps requiring `ready`.
     public func isMeetingAudioSettled(
         meetingID: MeetingID,
         relativeAudioDirectory: String
@@ -14,17 +15,21 @@ extension MeetingStore {
             try Self.settledAudioOwner(
                 relativeAudioDirectory: relativeAudioDirectory,
                 expectedMeetingID: meetingID,
+                admitsNeedsAttention: false,
                 in: db) != nil
         }
     }
 
     /// Destructive replacement requires one live, settled recording owner.
     /// An import's immutable copy remains Retry authority until job success.
+    /// A `needsAttention` meeting with no job in flight may compress, as it
+    /// could before settled admission existed.
     public func canCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool {
         try await database.read { db in
             try Self.settledAudioOwner(
                 relativeAudioDirectory: relativeAudioDirectory,
                 expectedMeetingID: nil,
+                admitsNeedsAttention: true,
                 in: db) != nil
         }
     }
@@ -74,6 +79,30 @@ extension MeetingStore {
         }
     }
 
+    /// Durations recorded at publication for live `.compressed` rows, keyed by
+    /// channel name (`system`, `microphone`).
+    public func compressedAudioDurations(
+        forRelativeAudioDirectory relativeAudioDirectory: String
+    ) async throws -> [String: TimeInterval] {
+        guard Self.isValidAudioDirectoryPath(relativeAudioDirectory) else { return [:] }
+        return try await database.read { db in
+            guard let meeting = try Self.singleLiveAudioDirectoryOwner(
+                relativeAudioDirectory, in: db)
+            else { return [:] }
+            let rows = try AudioAssetRecord
+                .filter(Column("meetingID") == meeting.id)
+                .filter(Column("role") == AudioAssetRole.compressed.rawValue)
+                .filter(Column("deletedAt") == nil)
+                .filter(Column("supersededAt") == nil)
+                .fetchAll(db)
+            var durations: [String: TimeInterval] = [:]
+            for row in rows {
+                if let duration = row.durationSeconds { durations[row.channel] = duration }
+            }
+            return durations
+        }
+    }
+
     /// Soft-tombstones live `.compressed` `audioAsset` rows whose `.m4a` files
     /// are no longer present on disk, leaving `.capture` rows and sync untouched.
     @discardableResult
@@ -107,6 +136,7 @@ extension MeetingStore {
     static func settledAudioOwner(
         relativeAudioDirectory: String,
         expectedMeetingID: MeetingID?,
+        admitsNeedsAttention: Bool,
         in db: Database
     ) throws -> MeetingRecord? {
         guard isValidAudioDirectoryPath(relativeAudioDirectory) else { return nil }
@@ -116,7 +146,10 @@ extension MeetingStore {
         if let expectedMeetingID, meeting.id != expectedMeetingID.rawValue.uuidString {
             return nil
         }
-        guard meeting.lifecycleState == MeetingLifecycleState.ready.rawValue else { return nil }
+        let admittedStates = admitsNeedsAttention
+            ? [MeetingLifecycleState.ready.rawValue, MeetingLifecycleState.needsAttention.rawValue]
+            : [MeetingLifecycleState.ready.rawValue]
+        guard admittedStates.contains(meeting.lifecycleState) else { return nil }
 
         let activeJobs = try ProcessingJobRecord
             .filter(Column("meetingID") == meeting.id)

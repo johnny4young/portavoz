@@ -4242,13 +4242,15 @@ compression state, session invalidation, and clip-export effects.
 `ApplicationKit.PrepareMeetingPlayback` resolves current channels through an
 injected port, constructs one `MeetingPlaybackSession`, derives the bounded
 waveform off the main actor, and configures silence and microphone-turn ranges.
-The app adapter owns the configured recording root and canonical channel-file
-lookup. `AudioPlaybackKit` retains AVFoundation playback, Accelerate waveform
+Before it runs, the app adapter calls `ReconcileMeetingAudio` off the main
+actor, best effort, so leftovers of an interrupted compression roll forward
+without the Compress button. The app adapter owns the configured recording root
+and canonical channel-file lookup. `AudioPlaybackKit` retains AVFoundation playback, Accelerate waveform
 analysis, AAC encoding, and mixed-range export. SwiftUI owns the transport
 controls, waveform drawing, and native save panel only. Compression operates
 on every lossless channel as one failure-safe batch: existing canonical outputs are
-never replaced, generated outputs are removed on failure or cancellation, and
-no original is removed until all outputs verify. Already-compressed imports
+never replaced, staged outputs are removed on failure or cancellation before
+publication, and no original is removed until all outputs are published. Already-compressed imports
 stay byte-identical and are not offered compression. The shared compression-admission
 port keeps durable import copies protected until successful import completion,
 including failed/cancelled Retry sources and trash/restore. Its Store read fails

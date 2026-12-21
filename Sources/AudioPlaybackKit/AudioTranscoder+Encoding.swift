@@ -13,26 +13,23 @@ extension AudioTranscoder {
         guard sourceSampleRate.isFinite, sourceSampleRate > 0 else {
             throw TranscodeError.exportFailed("source sample rate is invalid")
         }
-        let targetBitrate: Int
-        switch channelCount {
-        case 1:
-            targetBitrate = monoTargetBitrate
-        case 2:
-            targetBitrate = stereoTargetBitrate
-        default:
-            throw TranscodeError.unsupportedChannelCount(channelCount)
+        guard channelCount > 0 else {
+            throw TranscodeError.exportFailed("source has no audio channels")
         }
+        // Speech needs no surround: the PCM reader downmixes wider sources to stereo.
+        let outputChannels = min(channelCount, 2)
+        let targetBitrate = outputChannels == 1 ? monoTargetBitrate : stereoTargetBitrate
 
         let outputRate = admittedSampleRate(for: sourceSampleRate)
         guard let bitrate = admittedBitrate(
             sampleRate: outputRate,
-            channelCount: channelCount,
+            channelCount: outputChannels,
             targetBitrate: targetBitrate)
         else {
             throw TranscodeError.exportFailed(
-                "no supported AAC bitrate for \(Int(outputRate)) Hz, \(channelCount) ch")
+                "no supported AAC bitrate for \(Int(outputRate)) Hz, \(outputChannels) ch")
         }
-        return AACProfile(sampleRate: outputRate, channelCount: channelCount, bitrate: bitrate)
+        return AACProfile(sampleRate: outputRate, channelCount: outputChannels, bitrate: bitrate)
     }
 
     /// Returns the highest Core Audio–supported AAC-LC encode bitrate at or

@@ -243,6 +243,13 @@ replacement. Missing or inconsistent import authority fails closed. Playback
 stays available when compression is denied. Meeting Detail refreshes this
 permission from core/job observations while retaining its current player and
 waveform; the compression workflow rechecks authority before invoking the codec.
+Compression admits `ready` and `needsAttention` meetings with no pending or
+running job; tail trim stays `ready`-only. Before preparing playback, the app
+runs `ReconcileMeetingAudio` off the main actor so an interrupted compression
+rolls forward without the Compress button. Compression, that reconciliation,
+tail trim and Refine's stored-audio read hold the in-process
+`MeetingAudioDirectoryLock` for the meeting folder; the open-time pass skips a
+busy folder instead of waiting.
 The directory-owner lookup uses a nonunique index while retaining the two-owner
 refusal. Permission reads remain awaited within the review observation consumer;
 they do not write storage or recreate the player.
@@ -268,10 +275,11 @@ client request and routes preview failure through its explicit error mutation.
 This keeps the root model within its existing source-size limit without
 broadening state setters or changing skill confirmation ownership.
 
-Both clip-export paths and compression call AVFoundation's async
+Both clip-export paths call AVFoundation's async
 `AVAssetExportSession.export(to:as:)` directly and propagate its native errors.
-Composition, requested ranges, clear mixing, output replacement, rollback,
-verification and source deletion stay with those callers.
+Compression encodes speech-tuned AAC-LC through `AVAssetReader` and
+`AVAssetWriter`. Composition, requested ranges, clear mixing, output
+replacement, rollback, verification and source deletion stay with the callers.
 
 ### Parakeet job preparation
 
@@ -1229,9 +1237,11 @@ later attack ramp starts, decided with the same arithmetic the schedule emits;
 closer turns merge. The boundary revalidates ordering and returns no mix rather
 than handing AVFoundation an overlapping ramp, which it answers with an
 Objective-C exception that Swift cannot catch.
-Multi-channel compression refuses to replace an existing output,
-retains every original until all outputs verify, removes generated outputs on
-failure or cancellation, and only then removes the raw channels.
+Multi-channel compression stages every channel to a hidden file, refuses to
+replace an existing output, publishes with an exclusive rename only after all
+staged outputs verify, records derived `.compressed` rows, and only then
+removes the raw channels; failure or cancellation before publication removes
+the staged files.
 
 The menu-bar scene receives bounded recent-meeting and open-commitment updates
 through an app adapter. The recent query skips the meeting being recorded

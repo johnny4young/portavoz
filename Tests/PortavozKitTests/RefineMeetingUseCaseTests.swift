@@ -346,6 +346,30 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertEqual(state.releaseCount, 0)
     }
 
+    func testStoredAudioWaitsForTheFolderLockHolder() async throws {
+        let fixture = RefineFixture()
+        let noFiles = RefineDependencies(
+            audio: RefineMeetingAudio(system: nil, microphone: nil),
+            systemTranscription: fixture.systemTranscription,
+            microphoneTranscription: fixture.microphoneTranscription,
+            turns: [])
+        let lock = MeetingAudioDirectoryLock()
+        let refine = fixture.useCase(noFiles, lock: lock)
+        let request = fixture.request(noFiles)
+
+        let refining: Task<RefineDraft, any Error> = try await lock.withLock("Audio/refine") {
+            let task = Task { try await refine.execute(request) }
+            try await Task.sleep(for: .milliseconds(200))
+            let events = await noFiles.state().events
+            XCTAssertEqual(events, [])
+            return task
+        }
+        await assertThrows(RefineMeetingError.audioUnavailable) { _ = try await refining.value }
+
+        let events = await noFiles.state().events
+        XCTAssertEqual(events, ["resolve-audio"])
+    }
+
     func testPersistedRunLoadsExternalAudioAndAppliesTheDraftAtomically() async throws {
         let fixture = RefineFixture()
         let dependencies = RefineDependencies(
@@ -1031,14 +1055,18 @@ private struct RefineFixture: Sendable {
         }
     }
 
-    func useCase(_ dependencies: RefineDependencies) -> RefineMeeting {
+    func useCase(
+        _ dependencies: RefineDependencies,
+        lock: MeetingAudioDirectoryLock = MeetingAudioDirectoryLock()
+    ) -> RefineMeeting {
         RefineMeeting(
             audioFiles: dependencies,
             preferences: dependencies,
             processor: dependencies,
             store: dependencies,
             makeGenerationRunID: { generationRunID },
-            now: { startedAt.addingTimeInterval(20) })
+            now: { startedAt.addingTimeInterval(20) },
+            lock: lock)
     }
 
     func draft() -> RefineDraft {

@@ -187,6 +187,7 @@ public struct RefineMeeting: ApplicationUseCase {
     private let diagnostics: any TranscriptProcessingDiagnostics
     private let makeGenerationRunID: @Sendable () -> GenerationRunID
     private let now: @Sendable () -> Date
+    private let lock: MeetingAudioDirectoryLock
 
     public init(
         audioFiles: any RefineMeetingAudioFiles,
@@ -197,7 +198,8 @@ public struct RefineMeeting: ApplicationUseCase {
         makeGenerationRunID: @escaping @Sendable () -> GenerationRunID = {
             GenerationRunID()
         },
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        lock: MeetingAudioDirectoryLock = .shared
     ) {
         self.audioFiles = audioFiles
         self.preferences = preferences
@@ -206,20 +208,29 @@ public struct RefineMeeting: ApplicationUseCase {
         self.diagnostics = diagnostics
         self.makeGenerationRunID = makeGenerationRunID
         self.now = now
+        self.lock = lock
     }
 
     public func execute(_ request: RefineMeetingRequest) async throws -> RefineDraft {
-        let audio: RefineMeetingAudio
         if let audioOverride = request.audioOverride {
-            audio = audioOverride
-        } else {
-            guard let relativeDirectory = request.detail.meeting.audioDirectory else {
-                throw RefineMeetingError.audioNotRetained
-            }
-            audio = try await audioFiles.resolveRefineAudio(
+            return try await refine(request, audio: audioOverride)
+        }
+        guard let relativeDirectory = request.detail.meeting.audioDirectory else {
+            throw RefineMeetingError.audioNotRetained
+        }
+        // Stored channels stay in place until the draft has read them.
+        return try await lock.withLock(relativeDirectory) {
+            let audio = try await audioFiles.resolveRefineAudio(
                 relativeDirectory,
                 meetingID: request.detail.meeting.id)
+            return try await refine(request, audio: audio)
         }
+    }
+
+    private func refine(
+        _ request: RefineMeetingRequest,
+        audio: RefineMeetingAudio
+    ) async throws -> RefineDraft {
         guard audio.hasStoredChannel else { throw RefineMeetingError.audioUnavailable }
 
         await request.progress(.preparingModels)

@@ -70,20 +70,22 @@ struct AudioCompressionRecoveryTests {
     }
 
     @Test(arguments: [16_000.0, 48_000.0])
-    func threeChannelAudioIsRejectedCleanlyWithoutTouchingSource(sampleRate: Double) async throws {
+    func threeChannelAudioDownmixesToStereo(sampleRate: Double) async throws {
         let dir = try makeTempDirectory("matrix-3ch-\(Int(sampleRate))")
         defer { try? FileManager.default.removeItem(at: dir) }
         let source = dir.appendingPathComponent("system.wav")
         try writePCM(to: source, sampleRate: sampleRate, channels: 3, seconds: 2)
-        let original = try Data(contentsOf: source)
 
-        await #expect(throws: AudioTranscoder.TranscodeError.unsupportedChannelCount(3)) {
-            _ = try await AudioTranscoder.toAAC(sources: [source], deleteSources: true)
-        }
+        let profile = try AudioTranscoder.admittedAACProfile(
+            sourceSampleRate: sampleRate, channelCount: 3)
+        #expect(profile.channelCount == 2)
+        #expect(profile.bitrate <= AudioTranscoder.stereoTargetBitrate)
 
-        #expect(try Data(contentsOf: source) == original)
-        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-        #expect(files.map(\.lastPathComponent) == ["system.wav"])
+        let outputs = try await AudioTranscoder.toAAC(sources: [source], deleteSources: true)
+        let info = try AudioTranscoder.inspectAudio(at: try #require(outputs.first))
+        #expect(info.channelCount == 2)
+        #expect(abs(info.durationSeconds - 2.0) <= 0.5)
+        #expect(FileManager.default.fileExists(atPath: source.path) == false)
     }
 
     // MARK: - Unified settled admission (shared with trim)
@@ -91,8 +93,7 @@ struct AudioCompressionRecoveryTests {
     @Test(arguments: [
         MeetingLifecycleState.recording,
         .captured,
-        .processing,
-        .needsAttention
+        .processing
     ])
     func unsettledLifecycleStatesDenyCompressionAndTrimEqually(state: MeetingLifecycleState) async throws {
         let store = try MeetingStore.inMemory()
@@ -106,6 +107,19 @@ struct AudioCompressionRecoveryTests {
         #expect(try await store.canCompressMeetingAudio(relativeAudioDirectory: "Audio/unsettled") == false)
         #expect(try await store.canTrimMeetingAudio(
             meetingID: meeting.id, relativeAudioDirectory: "Audio/unsettled") == false)
+    }
+
+    @Test
+    func needsAttentionWithoutActiveJobsAdmitsCompressionButNotTrim() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(
+            title: "Failed summary", startedAt: Date(), audioDirectory: "Audio/attention",
+            lifecycleState: .needsAttention)
+        try await store.save(meeting)
+
+        #expect(try await store.canCompressMeetingAudio(relativeAudioDirectory: "Audio/attention"))
+        #expect(try await store.canTrimMeetingAudio(
+            meetingID: meeting.id, relativeAudioDirectory: "Audio/attention") == false)
     }
 
     @Test(arguments: [false, true])
@@ -257,6 +271,116 @@ struct AudioCompressionRecoveryTests {
         #expect(FileManager.default.fileExists(atPath: fixture.systemCAF.path))
         #expect(FileManager.default.fileExists(
             atPath: fixture.directory.appendingPathComponent("system.m4a").path))
+    }
+
+    @Test
+    func openingAudioRollsForwardPublishedChannelsWithoutTheCompressButton() async throws {
+        let fixture = try await CompressionStoreFixture(seconds: 3)
+        defer { fixture.remove() }
+        _ = try await AudioTranscoder.toAAC(
+            sources: [fixture.systemCAF, fixture.microphoneCAF], deleteSources: false)
+        #expect(try await CheckMeetingAudioCompression(
+            resolver: RootChannelResolver(root: fixture.root), admission: fixture.store
+        ).execute(fixture.relativeDirectory) == false)
+
+        try await fixture.reconciler().execute(fixture.relativeDirectory)
+
+        #expect(FileManager.default.fileExists(atPath: fixture.systemCAF.path) == false)
+        #expect(FileManager.default.fileExists(atPath: fixture.microphoneCAF.path) == false)
+        let compressed = try await fixture.store.audioAssets(for: fixture.meeting.id)
+            .filter { $0.role == .compressed && $0.deletedAt == nil }
+        #expect(Set(compressed.map(\.channel)) == [.system, .microphone])
+    }
+
+    @Test
+    func openingAudioSkipsAFolderAnotherOperationHolds() async throws {
+        let fixture = try await CompressionStoreFixture(seconds: 3)
+        defer { fixture.remove() }
+        _ = try await AudioTranscoder.toAAC(sources: [fixture.systemCAF], deleteSources: false)
+        let lock = MeetingAudioDirectoryLock()
+
+        try await lock.withLock(fixture.relativeDirectory) {
+            try await fixture.reconciler(lock: lock).execute(fixture.relativeDirectory)
+        }
+
+        #expect(FileManager.default.fileExists(atPath: fixture.systemCAF.path))
+    }
+
+    @Test
+    func reconciliationKeepsATrimmedCompressedFileOverItsLongerOriginal() async throws {
+        let fixture = try await CompressionStoreFixture(seconds: 4)
+        defer { fixture.remove() }
+        _ = try await fixture.useCase().execute(
+            CompressMeetingAudioRequest(relativeAudioDirectory: fixture.relativeDirectory))
+        let systemM4A = fixture.directory.appendingPathComponent("system.m4a")
+
+        // A trimmed m4a beside an untrimmed leftover original of the same channel.
+        let shortWAV = fixture.root.appendingPathComponent("short.wav")
+        try writePCM(to: shortWAV, sampleRate: 48_000, channels: 1, seconds: 2)
+        let trimmed = try #require(try await AudioTranscoder.toAAC(sources: [shortWAV]).first)
+        try FileManager.default.removeItem(at: systemM4A)
+        try FileManager.default.moveItem(at: trimmed, to: systemM4A)
+        try writePCM(to: fixture.systemCAF, sampleRate: 48_000, channels: 1, seconds: 4)
+
+        try await fixture.reconciler().execute(fixture.relativeDirectory)
+
+        let kept = try AudioTranscoder.inspectAudio(at: systemM4A)
+        #expect(abs(kept.durationSeconds - 2.0) <= 0.5)
+        #expect(FileManager.default.fileExists(atPath: fixture.systemCAF.path) == false)
+    }
+
+    @Test
+    func compressionWaitsForTheFolderLockHolder() async throws {
+        let fixture = try await CompressionStoreFixture(seconds: 2)
+        defer { fixture.remove() }
+        let lock = MeetingAudioDirectoryLock()
+        let events = EventLog()
+        let compressor = EventRecordingCompressor(events: events)
+
+        let compression: Task<MeetingAudioCompressionResult, any Error> = try await lock.withLock(
+            fixture.relativeDirectory
+        ) {
+            let task = Task {
+                try await fixture.useCase(compressor: compressor, lock: lock).execute(
+                    CompressMeetingAudioRequest(relativeAudioDirectory: fixture.relativeDirectory))
+            }
+            try await Task.sleep(for: .milliseconds(200))
+            events.append("holder-released")
+            return task
+        }
+        _ = try await compression.value
+
+        #expect(events.all.first == "holder-released")
+        #expect(events.all.contains("compress"))
+    }
+
+    @Test
+    func trimWaitsForTheFolderLockHolder() async throws {
+        let lock = MeetingAudioDirectoryLock()
+        let events = EventLog()
+        let directory = "Audio/locked-trim"
+        let trim = TrimMeetingAudioTail(
+            resolver: LockProbeResolver(events: events),
+            trimmer: AudioFileTailTrimmer(),
+            store: try MeetingStore.inMemory(),
+            lock: lock)
+        let request = TrimMeetingAudioTailRequest(
+            meetingID: MeetingID(), relativeAudioDirectory: directory, transcriptRevision: 1,
+            segments: [
+                TranscriptSegment(
+                    meetingID: MeetingID(), channel: .system,
+                    text: "Short", startTime: 0, endTime: 1, isFinal: true)
+            ], duration: 600)
+
+        let trimming: Task<TimeInterval, any Error> = try await lock.withLock(directory) {
+            let task = Task { try await trim.execute(request) }
+            try await Task.sleep(for: .milliseconds(200))
+            events.append("holder-released")
+            return task
+        }
+        _ = try? await trimming.value
+
+        #expect(events.all == ["holder-released", "resolve"])
     }
 
     @Test
@@ -590,6 +714,7 @@ private struct CompressionStoreFixture {
 
     func useCase(
         compressor: any MeetingAudioCompressing = AudioTranscoderMeetingCompressor(),
+        lock: MeetingAudioDirectoryLock = MeetingAudioDirectoryLock(),
         telemetry: ResourceWorkloadTelemetry = .disabled
     ) -> CompressMeetingAudio {
         CompressMeetingAudio(
@@ -597,7 +722,17 @@ private struct CompressionStoreFixture {
             compressor: compressor,
             compressionAdmission: store,
             assetStore: store,
+            lock: lock,
             telemetry: telemetry)
+    }
+
+    func reconciler(lock: MeetingAudioDirectoryLock = MeetingAudioDirectoryLock()) -> ReconcileMeetingAudio {
+        ReconcileMeetingAudio(
+            resolver: RootChannelResolver(root: root),
+            compressor: AudioTranscoderMeetingCompressor(),
+            compressionAdmission: store,
+            assetStore: store,
+            lock: lock)
     }
 
     func syncLocalGeneration() async throws -> Int64? {
@@ -622,6 +757,32 @@ private struct RootChannelResolver: MeetingAudioChannelResolving {
 
     func resolveDirectory(relativeAudioDirectory: String) throws -> URL? {
         root.appendingPathComponent(relativeAudioDirectory, isDirectory: true)
+    }
+}
+
+private final class EventLog: Sendable {
+    private let events = Mutex<[String]>([])
+
+    var all: [String] { events.withLock { $0 } }
+    func append(_ event: String) { events.withLock { $0.append(event) } }
+}
+
+private struct EventRecordingCompressor: MeetingAudioCompressing {
+    let events: EventLog
+
+    func totalBytes(of files: [URL]) -> Int64 { AudioTranscoder.totalBytes(of: files) }
+    func compress(_ sources: [URL]) async throws -> [URL] {
+        events.append("compress")
+        return try await AudioTranscoder.toAAC(sources: sources)
+    }
+}
+
+private struct LockProbeResolver: MeetingAudioChannelResolving {
+    let events: EventLog
+
+    func resolve(relativeAudioDirectory: String) throws -> MeetingAudioChannels {
+        events.append("resolve")
+        return MeetingAudioChannels(system: nil, microphone: nil)
     }
 }
 
