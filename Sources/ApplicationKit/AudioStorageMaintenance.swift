@@ -21,10 +21,43 @@ public protocol AudioRetentionStore: Sendable {
 
 extension MeetingStore: AudioRetentionStore {}
 
+/// Age-aware admission for automatic compression.
+public protocol MeetingAudioAutoCompressionChecking: Sendable {
+    func canAutoCompressMeetingAudio(relativeAudioDirectory: String, olderThan cutoff: Date) async throws -> Bool
+}
+
+extension MeetingStore: MeetingAudioAutoCompressionChecking {}
+
+private struct AgedCompressionAdmission: MeetingAudioCompressionChecking {
+    let base: any MeetingAudioAutoCompressionChecking
+    let cutoff: Date
+
+    func canCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool {
+        try await base.canAutoCompressMeetingAudio(relativeAudioDirectory: relativeAudioDirectory, olderThan: cutoff)
+    }
+}
+
 /// Outer audio removal and custom-root availability port for retention sweeps.
 public protocol AudioRetentionFiles: Sendable {
     func unavailableCustomRootPath() async -> String?
     func removeAudioDirectory(_ relativePath: String) async throws
+}
+
+/// Folders whose maintenance failed in this process. Later sweeps skip them
+/// until relaunch, so a broken meeting cannot be retried every 30 seconds.
+public final class AudioMaintenanceFailureMemory: @unchecked Sendable {
+    private let lock = NSLock()
+    private var failed: Set<String> = []
+
+    public init() {}
+
+    public func contains(_ relativeAudioDirectory: String) -> Bool {
+        lock.withLock { failed.contains(relativeAudioDirectory) }
+    }
+
+    func record(_ relativeAudioDirectory: String) {
+        _ = lock.withLock { failed.insert(relativeAudioDirectory) }
+    }
 }
 
 /// Per-sweep bounds so background storage maintenance never monopolizes CPU or I/O.
@@ -127,7 +160,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
     private let retentionFiles: any AudioRetentionFiles
     private let resolver: any MeetingAudioChannelResolving
     private let compressor: any MeetingAudioCompressing
-    private let compressionAdmission: any MeetingAudioBatchCompressionChecking
+    private let compressionAdmission: any MeetingAudioAutoCompressionChecking
     private let assetStore: (any MeetingCompressedAudioAssetStoring)?
     private let directoryLock: MeetingAudioDirectoryLock
     private let playbackLeases: MeetingAudioPlaybackLeaseRegistry
@@ -136,6 +169,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
     private let telemetry: ResourceWorkloadTelemetry
     private let clock: @Sendable () -> Date
     private let currentRetention: (@Sendable () -> AudioRetentionSetting)?
+    private let failures: AudioMaintenanceFailureMemory
 
     /// `currentRetention` is re-read before each removal so a policy lengthened
     /// or switched to Keep mid-sweep deletes nothing it no longer covers.
@@ -146,7 +180,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         retentionFiles: any AudioRetentionFiles,
         resolver: any MeetingAudioChannelResolving,
         compressor: any MeetingAudioCompressing,
-        compressionAdmission: any MeetingAudioBatchCompressionChecking,
+        compressionAdmission: any MeetingAudioAutoCompressionChecking,
         assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
         directoryLock: MeetingAudioDirectoryLock = .shared,
         playbackLeases: MeetingAudioPlaybackLeaseRegistry,
@@ -154,7 +188,8 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         maintenanceGate: DurableMaintenanceGate = .unrestricted,
         telemetry: ResourceWorkloadTelemetry = .disabled,
         clock: @escaping @Sendable () -> Date = Date.init,
-        currentRetention: (@Sendable () -> AudioRetentionSetting)? = nil
+        currentRetention: (@Sendable () -> AudioRetentionSetting)? = nil,
+        failures: AudioMaintenanceFailureMemory = AudioMaintenanceFailureMemory()
     ) {
         self.candidates = candidates
         self.scanner = scanner
@@ -171,6 +206,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         self.telemetry = telemetry
         self.clock = clock
         self.currentRetention = currentRetention
+        self.failures = failures
     }
 
     public func execute(
@@ -222,7 +258,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         state: inout SweepState
     ) async {
         let directory = candidate.relativeAudioDirectory
-        if playbackLeases.isLeased(directory) {
+        if failures.contains(directory) || playbackLeases.isLeased(directory) {
             state.skippedCount += 1
             return
         }
@@ -247,8 +283,15 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         } catch is CancellationError {
             state.cancelled = true
         } catch {
-            state.failedCount += 1
+            recordFailure(directory, state: &state)
         }
+    }
+
+    /// A failed attempt spends budget; the failure memory keeps it from starving later sweeps.
+    private func recordFailure(_ directory: String, state: inout SweepState) {
+        failures.record(directory)
+        state.failedCount += 1
+        state.processedMeetings += 1
     }
 
     /// Runs under the meeting's folder lock.
@@ -314,7 +357,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         let single = CompressMeetingAudio(
             resolver: resolver,
             compressor: compressor,
-            compressionAdmission: BatchCompressionAdmission(base: compressionAdmission),
+            compressionAdmission: AgedCompressionAdmission(base: compressionAdmission, cutoff: cutoff),
             assetStore: assetStore,
             lock: directoryLock,
             playbackLeases: playbackLeases,
@@ -333,7 +376,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         using single: CompressMeetingAudio,
         state: inout SweepState
     ) async {
-        if playbackLeases.isLeased(directory) {
+        if failures.contains(directory) || playbackLeases.isLeased(directory) {
             state.skippedCount += 1
             return
         }
@@ -355,7 +398,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         } catch RecordingStorageOperationError.busy {
             state.skippedBecauseBusy = true
         } catch {
-            state.failedCount += 1
+            recordFailure(directory, state: &state)
         }
     }
 

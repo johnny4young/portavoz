@@ -653,6 +653,64 @@ struct AudioStorageMaintenanceTests {
         leases.release(held)
     }
 
+    @Test
+    func autoCompressionRechecksTheSettledAgeUnderTheFolderLock() async throws {
+        let store = try MeetingStore.inMemory()
+        let base = try makeScratchRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let meeting = try await seedExpiredMeeting(store: store, base: base, now: now)
+        // Listed as old, then re-settled (as a finished Refine would) before the folder lock.
+        let stale = StaleAnchorCandidates(store: store)
+        try await store.database.write { db in
+            try db.execute(
+                sql: "UPDATE meeting SET createdAt = ? WHERE id = ?",
+                arguments: [now, meeting.id.rawValue.uuidString])
+        }
+        let location = RecordingsLocation(
+            defaultRoot: base, markerURL: base.appendingPathComponent("recordings-root.txt"))
+        let maintenance = makeMaintenance(store: store, root: base, location: location, candidates: stale)
+
+        let result = try await maintenance.execute(RunAudioStorageMaintenanceRequest(
+            autoCompression: .after7Days, retention: .keep, now: now))
+
+        let directory = base.appendingPathComponent(meeting.directory, isDirectory: true)
+        #expect(result.compressedCount == 0)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["system.caf"])
+    }
+
+    @Test
+    func failedMeetingsSpendBudgetAndAreSkippedUntilRelaunch() async throws {
+        let store = try MeetingStore.inMemory()
+        let base = try makeScratchRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        _ = try await seedExpiredMeeting(store: store, base: base, now: now)
+        _ = try await seedExpiredMeeting(store: store, base: base, now: now)
+        let ordered = try await store.audioRetentionCandidates(olderThan: now)
+        let broken = try #require(ordered.first?.relativeAudioDirectory)
+        let location = RecordingsLocation(
+            defaultRoot: base, markerURL: base.appendingPathComponent("recordings-root.txt"))
+        let files = FailingRetentionFiles(location: location, failing: broken)
+        let failures = AudioMaintenanceFailureMemory()
+        let maintenance = makeMaintenance(
+            store: store, root: base, location: location, retentionFiles: files, failures: failures)
+        let request = RunAudioStorageMaintenanceRequest(
+            autoCompression: .manual, retention: .after30Days, now: now,
+            budget: AudioStorageMaintenanceBudget(maxMeetingsPerSweep: 1, maxDurationSeconds: 60))
+
+        let first = try await maintenance.execute(request)
+        let second = try await maintenance.execute(request)
+
+        #expect(first.failedCount == 1)
+        #expect(first.deletedAudioCount == 0)
+        #expect(first.hitBudgetLimit)
+        #expect(second.failedCount == 0)
+        #expect(second.deletedAudioCount == 1)
+        #expect(files.attempts(at: broken) == 1)
+        #expect(failures.contains(broken))
+    }
+
     private func makeScratchRoot() throws -> URL {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("pv-retention-race-\(UUID().uuidString)", isDirectory: true)
@@ -710,15 +768,17 @@ struct AudioStorageMaintenanceTests {
         store: MeetingStore,
         root: URL,
         location: RecordingsLocation,
-        retentionFiles: TestRetentionFiles? = nil,
+        retentionFiles: (any AudioRetentionFiles)? = nil,
         leases: MeetingAudioPlaybackLeaseRegistry = MeetingAudioPlaybackLeaseRegistry(),
         mutex: RecordingStorageOperationMutex = RecordingStorageOperationMutex(),
         gate: DurableMaintenanceGate = .unrestricted,
         compressor: any MeetingAudioCompressing = AudioTranscoderMeetingCompressor(),
+        candidates: (any AudioCompressionCandidateListing)? = nil,
+        failures: AudioMaintenanceFailureMemory = AudioMaintenanceFailureMemory(),
         currentRetention: (@Sendable () -> AudioRetentionSetting)? = nil
     ) -> RunAudioStorageMaintenance {
         RunAudioStorageMaintenance(
-            candidates: store,
+            candidates: candidates ?? store,
             scanner: TestFootprintScanner(location: location),
             retentionStore: store,
             retentionFiles: retentionFiles ?? TestRetentionFiles(location: location),
@@ -730,7 +790,8 @@ struct AudioStorageMaintenanceTests {
             playbackLeases: leases,
             storageMutex: mutex,
             maintenanceGate: gate,
-            currentRetention: currentRetention)
+            currentRetention: currentRetention,
+            failures: failures)
     }
 
     private func writeMonoCAF(to url: URL, seconds: Double) throws {
@@ -769,6 +830,49 @@ private struct TestRetentionFiles: AudioRetentionFiles {
     func removeAudioDirectory(_ relativePath: String) async throws {
         try location.removeAudioDirectory(relativePath)
         try await afterRemoval?(relativePath)
+    }
+}
+
+/// Lists the store's candidates with an anchor far in the past.
+private struct StaleAnchorCandidates: AudioCompressionCandidateListing {
+    let store: MeetingStore
+
+    func audioCompressionCandidates() async throws -> [AudioCompressionCandidate] {
+        try await store.audioCompressionCandidates().map {
+            AudioCompressionCandidate(
+                meetingID: $0.meetingID,
+                relativeAudioDirectory: $0.relativeAudioDirectory,
+                startedAt: $0.startedAt,
+                settledAnchorDate: .distantPast,
+                channelAssets: $0.channelAssets)
+        }
+    }
+}
+
+private final class FailingRetentionFiles: AudioRetentionFiles {
+    struct Refused: Error {}
+
+    let location: RecordingsLocation
+    let failing: String
+    private let attemptsByDirectory = Mutex<[String: Int]>([:])
+
+    init(location: RecordingsLocation, failing: String) {
+        self.location = location
+        self.failing = failing
+    }
+
+    func attempts(at directory: String) -> Int {
+        attemptsByDirectory.withLock { $0[directory, default: 0] }
+    }
+
+    func unavailableCustomRootPath() async -> String? {
+        location.unavailableConfiguredRoot()?.path
+    }
+
+    func removeAudioDirectory(_ relativePath: String) async throws {
+        attemptsByDirectory.withLock { $0[relativePath, default: 0] += 1 }
+        if relativePath == failing { throw Refused() }
+        try location.removeAudioDirectory(relativePath)
     }
 }
 

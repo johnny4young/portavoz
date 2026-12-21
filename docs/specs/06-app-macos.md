@@ -2628,7 +2628,9 @@ rejects itself, while batch compression skips any meeting held open by a
 playback session (D730). A retention removal reserves the directory in the same
 registry: the reservation is refused while a lease is open, and a lease
 requested during the removal is refused, so the detail keeps its text-only
-layout instead of opening files being deleted (D731).
+layout instead of opening files being deleted and retries on its next load
+(D731). Bundle export holds the same kind of lease while it reads and writes
+channel files; audio already being removed exports as omitted.
 
 Settings › Data & privacy › Recordings (`SettingsRecordingsSection`) observes a
 process-scoped `AudioStorageSettingsModel` owned by `AppServices`, so closing
@@ -2659,7 +2661,11 @@ capture end, policy changes, and a 6-hour periodic interval; triggers before
 spends its budget retries after 30 seconds. Each retention removal re-reads the
 current policy under the folder lock, so lengthening the window or switching
 to *Keep audio* mid-sweep deletes nothing the new policy keeps, and the
-database clear after a removal is not cancelled with the sweep. Maintenance stays
+database clear after a removal is not cancelled with the sweep. Automatic
+compression re-checks the settled-age cutoff under the folder lock, so audio a
+Refine just re-settled stays lossless. A folder whose removal or compression
+fails counts toward the sweep's meeting budget and is skipped by later sweeps
+until relaunch. Maintenance stays
 disabled under `-use-temp-store` and pauses cleanly with zero disk or database
 changes whenever a configured custom recordings folder is unavailable.
 One `RecordingStorageOperationMutex` on `AppServices` serializes folder
