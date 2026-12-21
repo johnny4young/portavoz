@@ -21,7 +21,7 @@ extension AppServices {
     }
     var meetingPurge: MeetingPurgeUseCases {
         let root = Self.audioRoot
-        return .init(store: store, audioFiles: AppMeetingAudioFiles(root: root),
+        return .init(store: store, audioFiles: AppMeetingAudioFiles(),
                      acquisition: LocalAudioImportFiles(root: root))
     }
     /// One resolver literal shared by every generation use case, so a new
@@ -298,15 +298,14 @@ func withLiveSummaryRefinementTimeout<Value: Sendable>(
     }
 }
 
-/// Production filesystem adapter for permanent meeting-audio removal.
+/// Production filesystem adapter for permanent meeting-audio removal. It
+/// covers the current and default roots, and refuses while a configured
+/// custom root is unavailable so the tombstone stays in Recently deleted.
 private struct AppMeetingAudioFiles: MeetingAudioFiles {
-    let root: URL
-    /// `RecordingsLocation.resolve` still reads from the default root after an
-    /// interrupted move or a stale custom-location marker; purge must reach it.
-    var fallbackRoot: URL = RecordingsLocation.shared.defaultRoot
+    var location: RecordingsLocation = .shared
 
     func removeAudioDirectory(_ relativePath: String) throws {
-        try RecordingsLocation.removeAudioDirectory(relativePath, in: [root, fallbackRoot])
+        try location.removeAudioDirectory(relativePath)
     }
 }
 

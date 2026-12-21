@@ -2660,7 +2660,8 @@ spends its budget retries after 30 seconds. Each retention removal re-reads the
 current policy under the folder lock, so lengthening the window or switching
 to *Keep audio* mid-sweep deletes nothing the new policy keeps, and the
 database clear after a removal is not cancelled with the sweep. Automatic
-compression re-checks the settled-age cutoff under the folder lock, so audio a
+compression re-reads its policy before each meeting the same way (*Manual*
+stops the phase; the longer age wins) and re-checks the settled-age cutoff under the folder lock, so audio a
 Refine just re-settled stays lossless. A folder whose removal or compression
 fails counts toward the sweep's meeting budget and is skipped by later sweeps
 until relaunch. Maintenance stays
@@ -2678,8 +2679,10 @@ Refine never holds it. The batch holds the mutex for its whole run, including
 while waiting on a meeting's folder lock, so a move or a Meeting Detail
 compression during that wait is refused as busy. The maintenance sweep instead
 takes it per meeting, after that meeting's folder lock, and releases it between
-meetings, so a trim, move, or compression started mid-sweep gets its turn and
-the sweep stops as busy and retries later. Capture start cancels a running
+meetings. A move, batch, Meeting Detail compression, or trim that finds the
+sweep holding it asks the sweep to yield (the same cancellation as capture
+start) and retries for up to 2 seconds before reporting busy; the sweep resumes
+30 seconds later. Capture start cancels a running
 sweep; an AAC encode in progress stops before publication and keeps its
 lossless originals.
 Open-time reconciliation skips while the mutex is held. Each meeting's re-check
@@ -2766,7 +2769,8 @@ visible to the existing purge flow. Purge and restore share native exclusion;
 purge reads the current tombstone and automatic expiry rechecks the cutoff.
 The lock and deletion adapter use the same sampled root. Failed lock acquisition
 leaves the row intact. An admitted filesystem-removal failure, such as a
-symlinked `Audio/` folder, also keeps the tombstone: the meeting stays in
+symlinked `Audio/` folder, an `Audio/` path that cannot be inspected, or an
+unplugged custom recordings folder, also keeps the tombstone: the meeting stays in
 Recently deleted and the Library shows *Some audio files could not be removed,
 so the meeting stayed in Recently deleted.* Library mutation errors render outside the selectable List and remain until
 dismissed or another mutation starts.

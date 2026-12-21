@@ -283,7 +283,8 @@ directional confirmation (`CountExpiredAudioCandidates`). Process-scoped
 `AudioStorageMaintenanceModel` coalesces budgeted `RunAudioStorageMaintenance`
 sweeps (retention before auto-compression, gated by
 `AppResourceGovernorMaintenanceGate`, taking `RecordingStorageOperationMutex`
-per meeting and releasing it between meetings, cancelled when capture starts,
+per meeting and releasing it between meetings, yielding when a user storage
+action needs it, cancelled when capture starts,
 paused on unavailable custom roots, disabled under `-use-temp-store`) across
 launch, wake, post-capture completion, capture end, policy change, and a
 6-hour interval, reusing `RecordingsLocation.removeAudioDirectory` (shared with

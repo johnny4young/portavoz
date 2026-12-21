@@ -605,7 +605,10 @@ struct AudioStorageMaintenanceTests {
         let staged = AsyncStream<Void>.makeStream()
         let maintenance = makeMaintenance(
             store: store, root: base, location: location,
-            compressor: HeldBeforePublishCompressor(staged: staged.continuation))
+            compressor: HookedTranscoderCompressor(beforePublish: {
+                staged.continuation.yield(())
+                try await Task.sleep(for: .seconds(60))
+            }))
 
         let sweep = Task {
             try await maintenance.execute(RunAudioStorageMaintenanceRequest(
@@ -711,6 +714,72 @@ struct AudioStorageMaintenanceTests {
         #expect(failures.contains(broken))
     }
 
+    @Test
+    func autoCompressionStopsOnceThePolicyIsSetToManualOrLengthenedMidSweep() async throws {
+        for changed in [AudioAutoCompressionSetting.manual, .after30Days] {
+            let store = try MeetingStore.inMemory()
+            let base = try makeScratchRoot()
+            defer { try? FileManager.default.removeItem(at: base) }
+            let now = Date(timeIntervalSince1970: 1_800_000_000)
+            let first = try await seedExpiredMeeting(store: store, base: base, now: now, ageDays: 10)
+            let second = try await seedExpiredMeeting(store: store, base: base, now: now, ageDays: 10)
+            let location = RecordingsLocation(
+                defaultRoot: base, markerURL: base.appendingPathComponent("recordings-root.txt"))
+            let policy = Mutex(AudioAutoCompressionSetting.after7Days)
+            let maintenance = makeMaintenance(
+                store: store, root: base, location: location,
+                compressor: HookedTranscoderCompressor(afterCompress: { policy.withLock { $0 = changed } }),
+                currentAutoCompression: { policy.withLock { $0 } })
+
+            let result = try await maintenance.execute(RunAudioStorageMaintenanceRequest(
+                autoCompression: .after7Days, retention: .keep, now: now))
+
+            #expect(result.compressedCount == 1, "\(changed)")
+            var lossless = 0
+            for meeting in [first, second] {
+                let directory = base.appendingPathComponent(meeting.directory, isDirectory: true)
+                if try FileManager.default.contentsOfDirectory(atPath: directory.path).contains("system.caf") {
+                    lossless += 1
+                }
+            }
+            #expect(lossless == 1, "\(changed)")
+        }
+    }
+
+    @Test
+    func removalFailsOnAnInaccessiblePathOrAnUnavailableCustomRoot() async throws {
+        let base = try makeScratchRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let audio = base.appendingPathComponent("root/Audio", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: audio.appendingPathComponent("meeting"), withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: audio.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: audio.path) }
+        #expect(throws: AudioDirectoryRemovalError.self) {
+            try RecordingsLocation.removeAudioDirectory("Audio/meeting", in: [base.appendingPathComponent("root")])
+        }
+
+        let store = try MeetingStore.inMemory()
+        let id = MeetingID()
+        let directory = "Audio/\(id.rawValue.uuidString)"
+        let defaultCopy = base.appendingPathComponent(directory, isDirectory: true)
+        try FileManager.default.createDirectory(at: defaultCopy, withIntermediateDirectories: true)
+        try await store.save(Meeting(
+            id: id, title: "Unplugged", startedAt: Date(), endedAt: Date(),
+            audioDirectory: directory, lifecycleState: .ready, transcriptRevision: 1))
+        try await store.delete(id)
+        let location = RecordingsLocation(
+            defaultRoot: base, markerURL: base.appendingPathComponent("recordings-root.txt"))
+        try location.setRoot(base.appendingPathComponent("unplugged-volume", isDirectory: true))
+
+        let result = try await PurgeMeeting(store: store, audioFiles: TestLocationPurgeFiles(location: location))
+            .execute(PurgeMeetingRequest(meetingID: id))
+
+        #expect(!result.audioRemovalSucceeded)
+        #expect(try await store.meetingPurgeCandidate(id) != nil)
+        #expect(FileManager.default.fileExists(atPath: defaultCopy.path))
+    }
+
     private func makeScratchRoot() throws -> URL {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("pv-retention-race-\(UUID().uuidString)", isDirectory: true)
@@ -721,9 +790,10 @@ struct AudioStorageMaintenanceTests {
     private func seedExpiredMeeting(
         store: MeetingStore,
         base: URL,
-        now: Date
+        now: Date,
+        ageDays: Double = 60
     ) async throws -> (id: MeetingID, directory: String) {
-        let oldDate = now.addingTimeInterval(-60 * 86_400)
+        let oldDate = now.addingTimeInterval(-ageDays * 86_400)
         let id = MeetingID()
         let directory = "Audio/\(id.rawValue.uuidString)"
         let absDir = base.appendingPathComponent(directory, isDirectory: true)
@@ -775,7 +845,8 @@ struct AudioStorageMaintenanceTests {
         compressor: any MeetingAudioCompressing = AudioTranscoderMeetingCompressor(),
         candidates: (any AudioCompressionCandidateListing)? = nil,
         failures: AudioMaintenanceFailureMemory = AudioMaintenanceFailureMemory(),
-        currentRetention: (@Sendable () -> AudioRetentionSetting)? = nil
+        currentRetention: (@Sendable () -> AudioRetentionSetting)? = nil,
+        currentAutoCompression: (@Sendable () -> AudioAutoCompressionSetting)? = nil
     ) -> RunAudioStorageMaintenance {
         RunAudioStorageMaintenance(
             candidates: candidates ?? store,
@@ -791,6 +862,7 @@ struct AudioStorageMaintenanceTests {
             storageMutex: mutex,
             maintenanceGate: gate,
             currentRetention: currentRetention,
+            currentAutoCompression: currentAutoCompression,
             failures: failures)
     }
 
@@ -876,6 +948,15 @@ private final class FailingRetentionFiles: AudioRetentionFiles {
     }
 }
 
+/// Mirrors the app's purge adapter, which removes through the shared location.
+private struct TestLocationPurgeFiles: MeetingAudioFiles {
+    let location: RecordingsLocation
+
+    func removeAudioDirectory(_ relativePath: String) async throws {
+        try location.removeAudioDirectory(relativePath)
+    }
+}
+
 private struct TestPurgeFiles: MeetingAudioFiles {
     let root: URL
 
@@ -885,12 +966,18 @@ private struct TestPurgeFiles: MeetingAudioFiles {
 }
 
 /// The real transcoder, held after staging until the sweep is cancelled.
-private struct HeldBeforePublishCompressor: MeetingAudioCompressing {
-    let staged: AsyncStream<Void>.Continuation
+/// The real transcoder with test hooks before publication and after each compression.
+private struct HookedTranscoderCompressor: MeetingAudioCompressing {
+    var beforePublish: (@Sendable () async throws -> Void)?
+    var afterCompress: (@Sendable () -> Void)?
     private let base = AudioTranscoderMeetingCompressor()
 
-    init(staged: AsyncStream<Void>.Continuation) {
-        self.staged = staged
+    init(
+        beforePublish: (@Sendable () async throws -> Void)? = nil,
+        afterCompress: (@Sendable () -> Void)? = nil
+    ) {
+        self.beforePublish = beforePublish
+        self.afterCompress = afterCompress
     }
 
     func totalBytes(of files: [URL]) -> Int64 { base.totalBytes(of: files) }
@@ -901,14 +988,16 @@ private struct HeldBeforePublishCompressor: MeetingAudioCompressing {
         beforePublish: AudioTranscoder.BeforePublishHook?,
         onPublished: AudioTranscoder.PublishedChannelsHook?
     ) async throws -> [URL] {
-        try await base.compress(
+        let testHook = self.beforePublish
+        let published = try await base.compress(
             sources,
             beforePublish: {
-                staged.yield(())
-                try await Task.sleep(for: .seconds(60))
+                try await testHook?()
                 try await beforePublish?()
             },
             onPublished: onPublished)
+        afterCompress?()
+        return published
     }
 
     func removeAbandonedStagingFiles(in directory: URL) { base.removeAbandonedStagingFiles(in: directory) }

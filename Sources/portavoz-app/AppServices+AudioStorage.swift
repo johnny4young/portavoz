@@ -108,7 +108,7 @@ extension AppServices {
         let policyStore = self.audioStoragePolicyStore
         let isDisabled = self.usesTemporaryMeetingStore
         let failures = AudioMaintenanceFailureMemory()
-        return AudioStorageMaintenanceModel(
+        let model = AudioStorageMaintenanceModel(
             isDisabled: isDisabled,
             runSweep: {
                 let autoCompression = policyStore.autoCompression()
@@ -128,6 +128,7 @@ extension AppServices {
                     maintenanceGate: gate,
                     telemetry: telemetry,
                     currentRetention: { policyStore.retention() },
+                    currentAutoCompression: { policyStore.autoCompression() },
                     failures: failures
                 ).execute(RunAudioStorageMaintenanceRequest(
                     autoCompression: autoCompression,
@@ -141,6 +142,10 @@ extension AppServices {
                     await self.localDataLedger.load()
                 }
             })
+        storageMutex.setMaintenancePreemption { [weak model] in
+            Task { @MainActor in model?.yieldToUserStorageAction() }
+        }
+        return model
     }
 }
 

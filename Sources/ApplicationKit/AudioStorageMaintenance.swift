@@ -30,10 +30,13 @@ extension MeetingStore: MeetingAudioAutoCompressionChecking {}
 
 private struct AgedCompressionAdmission: MeetingAudioCompressionChecking {
     let base: any MeetingAudioAutoCompressionChecking
-    let cutoff: Date
+    /// Nil once automatic compression is Manual.
+    let cutoff: @Sendable () -> Date?
 
     func canCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool {
-        try await base.canAutoCompressMeetingAudio(relativeAudioDirectory: relativeAudioDirectory, olderThan: cutoff)
+        guard let cutoff = cutoff() else { return false }
+        return try await base.canAutoCompressMeetingAudio(
+            relativeAudioDirectory: relativeAudioDirectory, olderThan: cutoff)
     }
 }
 
@@ -169,10 +172,11 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
     private let telemetry: ResourceWorkloadTelemetry
     private let clock: @Sendable () -> Date
     private let currentRetention: (@Sendable () -> AudioRetentionSetting)?
+    private let currentAutoCompression: (@Sendable () -> AudioAutoCompressionSetting)?
     private let failures: AudioMaintenanceFailureMemory
 
-    /// `currentRetention` is re-read before each removal so a policy lengthened
-    /// or switched to Keep mid-sweep deletes nothing it no longer covers.
+    /// `currentRetention` and `currentAutoCompression` are re-read before each
+    /// meeting so a policy lengthened or switched off mid-sweep is honored.
     public init(
         candidates: any AudioCompressionCandidateListing,
         scanner: any RecordingStorageFootprintScanning,
@@ -189,6 +193,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         telemetry: ResourceWorkloadTelemetry = .disabled,
         clock: @escaping @Sendable () -> Date = Date.init,
         currentRetention: (@Sendable () -> AudioRetentionSetting)? = nil,
+        currentAutoCompression: (@Sendable () -> AudioAutoCompressionSetting)? = nil,
         failures: AudioMaintenanceFailureMemory = AudioMaintenanceFailureMemory()
     ) {
         self.candidates = candidates
@@ -206,6 +211,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         self.telemetry = telemetry
         self.clock = clock
         self.currentRetention = currentRetention
+        self.currentAutoCompression = currentAutoCompression
         self.failures = failures
     }
 
@@ -357,7 +363,9 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
         let single = CompressMeetingAudio(
             resolver: resolver,
             compressor: compressor,
-            compressionAdmission: AgedCompressionAdmission(base: compressionAdmission, cutoff: cutoff),
+            compressionAdmission: AgedCompressionAdmission(base: compressionAdmission) { [self] in
+                effectiveCompressionCutoff(sweepCutoff: cutoff, now: request.now)
+            },
             assetStore: assetStore,
             lock: directoryLock,
             playbackLeases: playbackLeases,
@@ -367,8 +375,16 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
 
         for item in scan.compressibleCandidates {
             if checkStopConditions(state: &state) { break }
+            guard effectiveCompressionCutoff(sweepCutoff: cutoff, now: request.now) != nil else { break }
             await compressOne(item.relativeAudioDirectory, using: single, state: &state)
         }
+    }
+
+    /// The stricter of the sweep's age cutoff and the current policy; nil once it is Manual.
+    private func effectiveCompressionCutoff(sweepCutoff: Date, now: Date) -> Date? {
+        guard let currentAutoCompression else { return sweepCutoff }
+        guard let seconds = currentAutoCompression().minimumAgeSeconds else { return nil }
+        return min(sweepCutoff, now.addingTimeInterval(-seconds))
     }
 
     private func compressOne(
