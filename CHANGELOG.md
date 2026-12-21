@@ -134,6 +134,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 21, 2026
+
+- **🗣️ Cleaner 1:1 calls without mid-sentence speaker flips** — brief mid-sentence diarization glitches (`<= 1 s`) are smoothed automatically, and fragmented 1:1 calls collapse cleanly into one remote speaker before naming and summarizing (with a one-tap **Merged automatically · Separate** undo in Meeting Detail).
+
 ## December 20, 2026
 
 - **🎙️ Cleaner calls with speakers & short replies** — a reply you give over background music stays yours instead of moving to the other side unless the other person was speaking right then, short replies that share a few common words with the call are no longer dropped as echo, and quick "mm-hmm" or "sí" backchannels no longer break up a remote speaker's sentence or turn count.

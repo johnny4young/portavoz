@@ -133,8 +133,19 @@ extension AppServices: MeetingDetailModelClient {
         try await makeTranscriptRestructurer().execute(request)
     }
 
+    func meetingDetailAutoMergedVoiceTargets(_ meetingID: MeetingID) async throws -> [SpeakerID: SpeakerID] {
+        try await store.autoMergedVoiceTargets(for: meetingID)
+    }
+
     func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int {
-        try await makeVoiceMerger().execute(request)
+        let changed = try await makeVoiceMerger().execute(request)
+        if changed > 0 {
+            switch request.action {
+            case .separate(let voice, _), .merge(let voice, _):
+                try? await store.clearAutoMergedVoice(meetingID: request.meetingID, voiceID: voice)
+            }
+        }
+        return changed
     }
 
     func findMeetingDetailPeople(matchingAlias alias: String) async throws -> [Person] {
@@ -366,16 +377,18 @@ private func makeApplicationMeetingReviewCore(
         isRefinedTranscript: core.isRefinedTranscript)
 }
 
-private extension AppServices {
-    func makeTranscriptEditor() -> CorrectMeetingTranscript {
-        CorrectMeetingTranscript(
-            repository: AppTranscriptCorrectionRepository(store: store),
-            sourceDeviceID: Self.persistentMeetingSyncDeviceID())
-    }
-
+extension AppServices {
     func makeVoiceMerger() -> MergeMeetingVoices {
         MergeMeetingVoices(
             library: .local(store: store),
+            repository: AppTranscriptCorrectionRepository(store: store),
+            sourceDeviceID: Self.persistentMeetingSyncDeviceID())
+    }
+}
+
+private extension AppServices {
+    func makeTranscriptEditor() -> CorrectMeetingTranscript {
+        CorrectMeetingTranscript(
             repository: AppTranscriptCorrectionRepository(store: store),
             sourceDeviceID: Self.persistentMeetingSyncDeviceID())
     }

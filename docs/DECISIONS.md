@@ -24253,6 +24253,38 @@ the cast, health, search and summaries follow the existing correction lineage
 time. Lines under a structural correction keep their speaker. "Me" is never
 merged in either direction.
 
+**Amendment (deterministic micro-island smoothing & reversible 1:1 auto-merge):**
+1. Batch diarization across post-capture, Refine, Import, and `AnalyzeAudioFile`
+   runs a pure zero-embedding `SpeakerTurnConsolidator.consolidate` pass after
+   `TranscriptDiscontinuitySplitter.split` (bumping `DiarizationOperationFingerprint`
+   to `diarization-v2`): isolated remote turns `<= 1.0 s` bracketed by the same
+   remote voice within `<= 0.4 s` gaps and `<= 0.05 s` boundary overlap (never
+   `"Me"`, never crossing a `captureReport` discontinuity) are absorbed into the
+   surrounding voice and only turns touching an absorbed island coalesce across
+   `<= 0.1 s` gaps. `portavoz-cli der` exposes the same pass opt-in via
+   `--consolidate` directly over raw diarization turns (without a `captureReport`).
+   Paired AMI Mix-Headset runs confirm `0` DER regression (`ES2004a` `23.3%`,
+   `IS1009a` `20.3%`, `TS3003a` `18.9%`, `islandsMerged = 0`).
+2. Ambiguous multi-speaker merges remain tap-confirmed chips. For fragmented 1:1
+   calls only, `NameSpeakersBeforeSummary` runs a narrow reversible collapse
+   step before `applyVoiceMatches` (gated on D706's `autoNameByVoiceEnabled()`),
+   using the same calibrated `extractVoiceprints` metric across all pairwise
+   distances (`<= 0.40` cosine distance with a single eligible calendar invitee,
+   or `<= 0.35` with `>= 85%` primary remote speech dominance; failing closed
+   whenever any voiceprint is missing, any speech duration is non-finite, or any
+   speaker-domain correction exists on any revision of the meeting, including a
+   prior `"Separate"` before Refine). Paired AMI `bench-voice-distances` runs
+   confirm `0` false 1:1 collapses (including `TS3003a`, where `S1` holds `89.7%`
+   primary share while distinct voices sit at `0.776` and `0.860`, > 2.2× above
+   the `0.35` ceiling). Merges write ordinary `MergeMeetingVoices` corrections
+   (synced across devices and always reversible via the speaker menu's
+   `"Separate"`), record originating-device-local `autoMergedVoice` provenance
+   (`v75`) so Meeting Detail displays `"Merged automatically · Separate"` on the
+   device that performed the merge, apply composed speaker merges in
+   `ProcessPostCaptureJobs.processSummary`, and classify both merge-only and
+   merge-then-rename passes as `.initialSpeakersNamed` without consuming generic
+   summary supersession.
+
 ## D692 — Retire the temporary FluidAudio fork and pin upstream `0.18.5`
 
 Both changes the temporary fork carried over upstream `main` in D642 have now

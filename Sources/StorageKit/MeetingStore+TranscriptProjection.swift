@@ -58,19 +58,50 @@ extension MeetingStore {
         )
         """
 
-    static func transcriptCorrectionRevision(
+    struct CorrectionProjectionSnapshot: Equatable {
+        let revision: TranscriptCorrectionRevision
+        let textOrStructureRevision: TranscriptCorrectionRevision
+    }
+
+    static func correctionProjectionSnapshot(
         meetingID: MeetingID,
         in database: Database
-    ) throws -> TranscriptCorrectionRevision {
+    ) throws -> CorrectionProjectionSnapshot {
         guard let record = try MeetingRecord.fetchOne(
             database,
             key: meetingID.rawValue.uuidString)
         else { throw StorageError.meetingNotFound(meetingID) }
         let meeting = try record.meeting
-        return try currentCorrectionRevision(
+        return try currentCorrectionProjectionSnapshot(
             meetingID: meetingID,
             transcriptRevision: meeting.transcriptRevision,
             in: database)
+    }
+
+    static func currentCorrectionProjectionSnapshot(
+        meetingID: MeetingID,
+        transcriptRevision: Int,
+        in database: Database
+    ) throws -> CorrectionProjectionSnapshot {
+        let history = try fetchTranscriptCorrectionHistory(
+            meetingID: meetingID,
+            in: database)
+        return try CorrectionProjectionSnapshot(
+            revision: TranscriptCorrectionRevision.current(
+                meetingID: meetingID,
+                baseTranscriptRevision: transcriptRevision,
+                history: history),
+            textOrStructureRevision: TranscriptCorrectionRevision.currentTextOrStructure(
+                meetingID: meetingID,
+                baseTranscriptRevision: transcriptRevision,
+                history: history))
+    }
+
+    static func transcriptCorrectionRevision(
+        meetingID: MeetingID,
+        in database: Database
+    ) throws -> TranscriptCorrectionRevision {
+        try correctionProjectionSnapshot(meetingID: meetingID, in: database).revision
     }
 
     static func currentCorrectionRevision(
@@ -78,21 +109,20 @@ extension MeetingStore {
         transcriptRevision: Int,
         in database: Database
     ) throws -> TranscriptCorrectionRevision {
-        try TranscriptCorrectionRevision.current(
+        try currentCorrectionProjectionSnapshot(
             meetingID: meetingID,
-            baseTranscriptRevision: transcriptRevision,
-            history: fetchTranscriptCorrectionHistory(
-                meetingID: meetingID,
-                in: database))
+            transcriptRevision: transcriptRevision,
+            in: database).revision
     }
 
     /// One correction transaction invalidates only accepted-only derivations.
-    /// The immutable correction tables remain the authority; source generation
-    /// advances so a restored row can be indexed later without polling.
+    /// Speaker-only `.changeSpeaker` merges do not cancel pending/running
+    /// summary jobs here: `ProcessPostCaptureJobs` reads composed speaker
+    /// assignments and re-admits summaries through `summarySpeakersChanged`.
     static func invalidateAcceptedOnlyDerivedWork(
         meetingID: MeetingID,
-        previous: TranscriptCorrectionRevision,
-        current: TranscriptCorrectionRevision,
+        previous: CorrectionProjectionSnapshot,
+        current: CorrectionProjectionSnapshot,
         at timestamp: Date,
         in database: Database
     ) throws {
@@ -115,27 +145,30 @@ extension MeetingStore {
             meetingTimestamp,
             jobTimestamp,
             semanticSourceTimestamp)
-        try database.execute(
-            sql: """
-                UPDATE processingJob
-                SET state = 'cancelled',
-                    notBefore = NULL,
-                    leaseOwner = NULL,
-                    leaseExpiresAt = NULL,
-                    errorCode = 'processing.input.superseded',
-                    errorMessage = 'Transcript corrections changed the derived input.',
-                    finishedAt = ?,
-                    updatedAt = ?
-                WHERE meetingID = ?
-                  AND kind IN ('summary', 'index')
-                  AND state IN ('pending', 'running')
-                """,
-            arguments: [
-                maintenanceTimestamp,
-                maintenanceTimestamp,
-                key
-            ])
-        let cancelledJobs = database.changesCount
+        var cancelledJobs = 0
+        if previous.textOrStructureRevision != current.textOrStructureRevision {
+            try database.execute(
+                sql: """
+                    UPDATE processingJob
+                    SET state = 'cancelled',
+                        notBefore = NULL,
+                        leaseOwner = NULL,
+                        leaseExpiresAt = NULL,
+                        errorCode = 'processing.input.superseded',
+                        errorMessage = 'Transcript corrections changed the derived input.',
+                        finishedAt = ?,
+                        updatedAt = ?
+                    WHERE meetingID = ?
+                      AND kind IN ('summary', 'index')
+                      AND state IN ('pending', 'running')
+                    """,
+                arguments: [
+                    maintenanceTimestamp,
+                    maintenanceTimestamp,
+                    key
+                ])
+            cancelledJobs = database.changesCount
+        }
         try database.execute(
             sql: """
                 UPDATE derivedMaintenanceSource

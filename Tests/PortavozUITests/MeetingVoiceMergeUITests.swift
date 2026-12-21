@@ -40,4 +40,32 @@ final class MeetingVoiceMergeUITests: PortavozUITestCase {
         XCTAssertTrue(fragment.waitForExistenceFast(timeout: 10), "separating restores the original voice")
         XCTAssertFalse(merge.exists, "a merge the person already acted on is not offered again this visit")
     }
+
+    @MainActor
+    func testAnAutoMergedVoiceShowsSeparateChipAndRestoresIt() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchArguments += ["-seed-auto-merged-voice"]
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        let meeting = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'library-meeting-'"))
+            .firstMatch
+        XCTAssertTrue(app.prepareForInteraction())
+        XCTAssertTrue(meeting.waitForStableFrame(timeout: 10))
+        meeting.click()
+
+        let chip = app.control(withIdentifier: "detail-voice-auto-merge-separate-S1")
+        XCTAssertTrue(chip.waitForExistenceFast(timeout: 20), "an auto-merged voice surfaces one-click Separate")
+        attachScreenshot(of: app, named: "pr-auto-merged-voice-chip")
+        chip.click()
+
+        XCTAssertTrue(chip.waitForDisappearance(timeout: 10), "separating clears the auto-merged provenance chip")
+        let fragment = app.control(withIdentifier: "cast-speaker-S2")
+        let others = app.control(withIdentifier: "cast-others")
+        if !fragment.waitForExistenceFast(timeout: 10), others.exists {
+            others.click()
+        }
+        XCTAssertTrue(fragment.waitForExistenceFast(timeout: 10), "separating restores the folded voice")
+    }
 }

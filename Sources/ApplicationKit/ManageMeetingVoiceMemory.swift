@@ -155,8 +155,12 @@ private extension ManageMeetingVoiceMemory {
         guard let detail = try await library.detail(meetingID) else {
             throw ManageMeetingVoiceMemoryError.meetingNotFound
         }
+        let merged = Set(MeetingVoiceMerges.merged(
+            segments: detail.segments, corrections: detail.corrections,
+            meetingID: meetingID, revision: detail.meeting.transcriptRevision,
+            speakers: detail.speakers).map(\.voiceID))
         let targets = detail.speakers.filter {
-            !$0.isMe && $0.displayName == nil
+            !$0.isMe && $0.displayName == nil && !merged.contains($0.id)
         }
         guard !targets.isEmpty,
               let voices = try? await memory.rememberedVoices(),
@@ -245,17 +249,6 @@ private extension ManageMeetingVoiceMemory {
         return trimmed
     }
 
-    /// Same rows the voiceprint is extracted from: remote channel only.
-    static func remoteSpeechSeconds(in detail: MeetingLibraryDetail) -> [String: Double] {
-        let labels = Dictionary(uniqueKeysWithValues: detail.speakers.map { ($0.id, $0.label) })
-        var seconds: [String: Double] = [:]
-        for segment in detail.segments where segment.channel == .system && segment.endTime > segment.startTime {
-            guard let id = segment.speakerID, let label = labels[id] else { continue }
-            seconds[label, default: 0] += segment.endTime - segment.startTime
-        }
-        return seconds
-    }
-
     func remember(
         meetingID: MeetingID,
         speakerID: SpeakerID,
@@ -282,5 +275,18 @@ private extension ManageMeetingVoiceMemory {
             consentNote: consent.note,
             expiresAt: consent.expiresAt))
         return .remembered
+    }
+}
+
+extension ManageMeetingVoiceMemory {
+    /// Same rows the voiceprint is extracted from: remote channel only.
+    static func remoteSpeechSeconds(in detail: MeetingLibraryDetail) -> [String: Double] {
+        let labels = Dictionary(uniqueKeysWithValues: detail.speakers.map { ($0.id, $0.label) })
+        var seconds: [String: Double] = [:]
+        for segment in detail.segments where segment.channel == .system && segment.endTime > segment.startTime {
+            guard let id = segment.speakerID, let label = labels[id] else { continue }
+            seconds[label, default: 0] += segment.endTime - segment.startTime
+        }
+        return seconds
     }
 }

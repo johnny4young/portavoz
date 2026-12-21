@@ -147,6 +147,44 @@ public enum MeetingVoiceMerges {
         return result
     }
 
+    /// Applies active speaker-lane corrections for `revision` onto `segments`
+    /// without mutating text or timings, so post-capture summarization sees
+    /// merged speakers consistently with the composed transcript.
+    public static func applySpeakerCorrections(
+        to segments: [TranscriptSegment],
+        corrections: [TranscriptCorrectionEvent],
+        meetingID: MeetingID,
+        revision: Int
+    ) throws -> [TranscriptSegment] {
+        try TranscriptCorrectionPolicy.applyingSpeakerCorrections(
+            to: segments,
+            corrections: corrections,
+            meetingID: meetingID,
+            baseTranscriptRevision: revision)
+    }
+
+    /// True if any non-deleted speaker-domain correction (including a prior
+    /// "Separate" restore) exists on any transcript revision of the meeting.
+    /// Fails closed (returns `true`) if correction history fails validation.
+    public static func hasAnySpeakerCorrection(
+        in history: [TranscriptCorrectionEvent],
+        meetingID: MeetingID
+    ) -> Bool {
+        guard !history.isEmpty else { return false }
+        do {
+            try TranscriptCorrectionPolicy.validateHistory(history, meetingID: meetingID)
+            let index = TranscriptCorrectionDomainIndex(history: history)
+            for event in history where event.deletedAt == nil {
+                if try index.domain(of: event) == .speaker {
+                    return true
+                }
+            }
+            return false
+        } catch {
+            return true
+        }
+    }
+
     static func speaker(of segment: TranscriptSegment, terminal: TranscriptCorrectionEvent?) -> SpeakerID? {
         if case .changeSpeaker(let speaker) = terminal?.kind { return speaker }
         return segment.speakerID

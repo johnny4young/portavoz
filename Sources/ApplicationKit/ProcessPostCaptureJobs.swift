@@ -407,8 +407,10 @@ private extension ProcessPostCaptureJobs {
         } else {
             [SpeakerTurn]()
         }
-        let turns = TranscriptDiscontinuitySplitter.split(
+        let splitTurns = TranscriptDiscontinuitySplitter.split(
             rawTurns, captureReport: detail.meeting.captureReport)
+        let turns = SpeakerTurnConsolidator.consolidate(
+            splitTurns, captureReport: detail.meeting.captureReport).turns
         let attribution = SpeakerAttributor.attribute(
             segments: detail.segments, turns: turns, meetingID: job.meetingID)
         diagnostics.recordSpeakerAttribution(
@@ -465,11 +467,10 @@ private extension ProcessPostCaptureJobs {
         guard let selection = await summaries.postCaptureSummaryProvider() else {
             throw PostCaptureProcessingError.summaryProviderUnavailable
         }
+        let (segments, correctionRevision) = try await composedSegmentsAndRevision(for: detail)
         let request = try await summaryRequest(
-            meeting: detail.meeting,
-            segments: detail.segments,
-            speakers: detail.speakers,
-            spokenLanguage: detail.meeting.language)
+            meeting: detail.meeting, segments: segments,
+            speakers: detail.speakers, spokenLanguage: detail.meeting.language)
         let fingerprint = SummaryOperationFingerprint.compute(
             request: request,
             providerID: selection.providerID,
@@ -485,7 +486,7 @@ private extension ProcessPostCaptureJobs {
             request: request,
             selection: selection,
             sourceTranscriptRevision: detail.meeting.transcriptRevision,
-            sourceCorrectionRevision: .accepted,
+            sourceCorrectionRevision: correctionRevision,
             startedAt: now())
         var draft: SummaryDraft?
         do {
@@ -503,7 +504,7 @@ private extension ProcessPostCaptureJobs {
                         draft: generated,
                         at: now()),
                     speakerNames: SummaryArtifact.speakerNames(
-                        of: detail.speakers, in: detail.segments)),
+                        of: detail.speakers, in: segments)),
                 at: now())
         } catch {
             let failure = await renamedSpeakersFailure(error, job: job) ?? error

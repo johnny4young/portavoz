@@ -664,7 +664,24 @@ extension MeetingStore {
         guard let core = try Self.fetchMeetingReviewCore(artifact.draft.meetingID, in: db) else {
             throw StorageError.meetingNotFound(artifact.draft.meetingID)
         }
-        guard SummaryArtifact.speakerNames(of: core.speakers, in: core.segments) == expected else {
+        let composedSegments = try TranscriptCorrectionPolicy.applyingSpeakerCorrections(
+            to: core.segments,
+            corrections: core.corrections,
+            meetingID: core.meeting.id,
+            baseTranscriptRevision: core.meeting.transcriptRevision)
+        guard SummaryArtifact.speakerNames(of: core.speakers, in: composedSegments) == expected else {
+            throw StorageError.summarySpeakersChanged(try job.job.id)
+        }
+        switch artifact.generationRun.transcriptCorrectionSource {
+        case .legacyAccepted:
+            guard core.correctionRevision.isAccepted else {
+                throw StorageError.summarySpeakersChanged(try job.job.id)
+            }
+        case .revision(let expectedRevision):
+            guard expectedRevision == core.correctionRevision else {
+                throw StorageError.summarySpeakersChanged(try job.job.id)
+            }
+        case .invalid:
             throw StorageError.summarySpeakersChanged(try job.job.id)
         }
     }

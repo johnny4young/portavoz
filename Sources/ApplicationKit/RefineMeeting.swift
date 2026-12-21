@@ -276,9 +276,11 @@ public struct RefineMeeting: ApplicationUseCase {
                 hints: hints,
                 captureReport: detail.meeting.captureReport,
                 progress: request.progress)
-            let turns = TranscriptDiscontinuitySplitter.split(
+            let splitTurns = TranscriptDiscontinuitySplitter.split(
                 try await speakerTurns(audio: audio, progress: request.progress),
                 captureReport: detail.meeting.captureReport)
+            let turns = SpeakerTurnConsolidator.consolidate(
+                splitTurns, captureReport: detail.meeting.captureReport).turns
             let attribution = SpeakerAttributor.attribute(
                 segments: transcribed.segments,
                 turns: turns,

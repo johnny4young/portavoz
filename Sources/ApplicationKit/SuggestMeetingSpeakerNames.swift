@@ -132,14 +132,21 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         guard let detail = try await library.detail(request.meetingID) else {
             throw SuggestMeetingSpeakerNamesError.meetingNotFound
         }
-        let unnamedLabels = Set(detail.speakers.lazy.filter {
+        let mergedIDs = Set(MeetingVoiceMerges.merged(
+            segments: detail.segments,
+            corrections: detail.corrections,
+            meetingID: detail.meeting.id,
+            revision: detail.meeting.transcriptRevision,
+            speakers: detail.speakers).map(\.voiceID))
+        let activeSpeakers = detail.speakers.filter { !mergedIDs.contains($0.id) }
+        let unnamedLabels = Set(activeSpeakers.lazy.filter {
             !$0.isMe && $0.displayName == nil
         }.map(\.label))
         guard !unnamedLabels.isEmpty else { return [] }
 
         let matched = await candidates.candidates(around: detail.meeting.startedAt)
         let attendeeCandidates = matched.names
-        let takenNames = detail.speakers.compactMap(\.displayName)
+        let takenNames = activeSpeakers.compactMap(\.displayName)
         // Overlapping bookings can't say which invitee joined, so only a
         // single matched event may skip the model.
         if matched.events.count == 1,
@@ -152,9 +159,14 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             return [oneOnOne]
         }
         guard request.allowsModel else { return [] }
+        let composedSegments = try MeetingVoiceMerges.applySpeakerCorrections(
+            to: detail.segments,
+            corrections: detail.corrections,
+            meetingID: detail.meeting.id,
+            revision: detail.meeting.transcriptRevision)
         let proposals = try await proposer.proposeNames(
-            segments: detail.segments,
-            speakers: detail.speakers,
+            segments: composedSegments,
+            speakers: activeSpeakers,
             attendeeCandidates: attendeeCandidates)
         return Self.verified(
             proposals,
@@ -166,20 +178,14 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             excludedEntityNames: request.excludedEntityNames)
     }
 
-    /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is
-    /// unnamed and the one matched calendar event names exactly one eligible
-    /// non-owner, non-taken attendee, return it as a reviewable suggestion
-    /// without invoking any LLM.
-    public static func deterministicOneOnOneSuggestion(
-        unnamedLabels: Set<String>,
+    /// Returns the sole eligible non-owner, non-taken invitee of a single
+    /// calendar event, or `nil` when zero or multiple invitees qualify.
+    public static func eligibleOneOnOneInvitee(
         attendeeCandidates: [String],
         ownerName: String? = nil,
         takenNames: [String] = [],
         excludedEntityNames: Set<String> = []
-    ) -> MeetingNameSuggestion? {
-        guard unnamedLabels.count == 1, let onlyLabel = unnamedLabels.first else {
-            return nil
-        }
+    ) -> String? {
         let taken = Set(takenNames.compactMap {
             PersonAliasNormalizer.displayName($0).map(nameKey)
         })
@@ -195,8 +201,28 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             else { continue }
             eligible.append(name)
         }
-        guard eligible.count == 1 else { return nil }
-        let onlyAttendee = eligible[0]
+        return eligible.count == 1 ? eligible[0] : nil
+    }
+
+    /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is
+    /// unnamed and the one matched calendar event names exactly one eligible
+    /// non-owner, non-taken attendee, return it as a reviewable suggestion
+    /// without invoking any LLM.
+    public static func deterministicOneOnOneSuggestion(
+        unnamedLabels: Set<String>,
+        attendeeCandidates: [String],
+        ownerName: String? = nil,
+        takenNames: [String] = [],
+        excludedEntityNames: Set<String> = []
+    ) -> MeetingNameSuggestion? {
+        guard unnamedLabels.count == 1,
+              let onlyLabel = unnamedLabels.first,
+              let onlyAttendee = eligibleOneOnOneInvitee(
+                attendeeCandidates: attendeeCandidates,
+                ownerName: ownerName,
+                takenNames: takenNames,
+                excludedEntityNames: excludedEntityNames)
+        else { return nil }
         return MeetingNameSuggestion(
             label: onlyLabel,
             name: onlyAttendee,

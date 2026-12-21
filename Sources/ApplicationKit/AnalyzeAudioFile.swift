@@ -208,10 +208,11 @@ public struct DiarizeAudioFile: ApplicationUseCase {
             progress: request.progress)
         await request.progress(.diarizing(fileName: request.fileURL.lastPathComponent))
         let started = now()
-        let turns = try await processor.diarize(
+        let rawTurns = try await processor.diarize(
             fileURL: request.fileURL,
             clusteringThreshold: request.clusteringThreshold,
             progress: request.progress)
+        let turns = SpeakerTurnConsolidator.consolidate(rawTurns).turns
         let elapsed = now().timeIntervalSince(started)
         guard request.attributeTranscript else {
             return DiarizeAudioFileResult(
@@ -359,9 +360,10 @@ public struct SummarizeAudioFile: ApplicationUseCase {
             hints: TranscriptionHints(language: request.spokenLanguage, meetingID: meetingID),
             progress: request.progress)
         await request.progress(.diarizing(fileName: nil))
-        let turns = try await processor.diarize(
+        let rawTurns = try await processor.diarize(
             fileURL: request.fileURL,
             progress: request.progress)
+        let turns = SpeakerTurnConsolidator.consolidate(rawTurns).turns
         let attribution = SpeakerAttributor.attribute(
             segments: transcription.segments,
             turns: turns,

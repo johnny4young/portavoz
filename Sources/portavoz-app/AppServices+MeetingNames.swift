@@ -1,9 +1,11 @@
 import ApplicationKit
+import DiarizationKit
 import Foundation
 import IntegrationsKit
 import IntelligenceKit
 import ModelStoreKit
 import PortavozCore
+import StorageKit
 
 extension AppServices {
     func meetingDetailNameSuggestions(
@@ -64,6 +66,10 @@ extension AppServices {
         return NameSpeakersBeforeSummary(
             library: .local(store: store),
             voices: AppPostCaptureVoiceMatching(memory: meetingVoiceMemory(for: .postCapture)),
+            voiceMerger: AppPostCaptureVoiceAutoMerger(
+                extractor: meetingVoiceprintExtractor(for: .postCapture),
+                store: store,
+                merger: makeVoiceMerger()),
             candidates: automaticNameCandidates,
             proposer: temporary ? nil : AppDeferredSpeakerNameProposer(services: self),
             proposals: store,
@@ -189,6 +195,27 @@ private struct AppPostCaptureVoiceMatching: MeetingVoiceMatching {
         let matches = try await memory.voiceMatches(for: meetingID)
         VoiceSuggestionLog.autoAssigned(matches.filter(\.isAutoAssignable))
         return matches
+    }
+}
+
+private struct AppPostCaptureVoiceAutoMerger: MeetingVoiceAutoMerging {
+    let extractor: any MeetingVoiceprintExtracting
+    let store: MeetingStore
+    let merger: MergeMeetingVoices
+
+    func extractVoiceprints(
+        from detail: MeetingLibraryDetail,
+        speakerLabels: [String]
+    ) async throws -> [String: Voiceprint] {
+        try await extractor.extractVoiceprints(from: detail, speakerLabels: speakerLabels)
+    }
+
+    func transcriptCorrectionHistory(for meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent] {
+        try await store.transcriptCorrectionHistory(for: meetingID)
+    }
+
+    func mergeVoice(_ voiceID: SpeakerID, into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int {
+        try await merger.execute(.init(meetingID: meetingID, action: .merge(voice: voiceID, into: intoID)))
     }
 }
 

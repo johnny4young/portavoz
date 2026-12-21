@@ -258,9 +258,10 @@ public struct ImportMeeting: ApplicationUseCase {
             turns = []
         }
         try Task.checkCancellation()
+        let consolidatedTurns = SpeakerTurnConsolidator.consolidate(turns).turns
         let attribution = SpeakerAttributor.attribute(
             segments: transcription.segments.sorted { $0.startTime < $1.startTime },
-            turns: turns,
+            turns: consolidatedTurns,
             meetingID: meetingID)
         diagnostics.recordSpeakerAttribution(
             workflow: .importMeeting,

@@ -490,10 +490,26 @@ pyannote loading, and inference. For normal capture,
 `StopRecording` admits it atomically with captured content, using the same
 recording-scoped voiceprint future that seeded live diarization (D48/D49/D104).
 After that transaction and before the post-meeting action, the workflow awaits
-`PostCaptureSpeakerNaming` (D694, above). A name it applies changes the
-summary's input fingerprint, so the enqueued summary job is cancelled with
-`MeetingStore.summarySpeakersChangedCode` and re-admitted against the named cast; the summary request
-therefore carries the names.
+`PostCaptureSpeakerNaming` (D694, above). Before `applyVoiceMatches`,
+`NameSpeakersBeforeSummary` checks `VoiceMergeAdvisor.oneOnOneCollapsePlan`
+(gated on `autoNameByVoiceEnabled()`, D706, and skipped whenever any prior
+speaker-domain correction exists on any transcript revision) and folds
+high-confidence fragmented 1:1 voices via reversible `MergeMeetingVoices`
+corrections, recording originating-device-local `autoMergedVoice` provenance
+(`v75`) so Meeting Detail surfaces `"Merged automatically · Separate"` on that
+device (on peer devices that receive the synced `.changeSpeaker` correction, the
+merge stays reversible via the speaker menu's `"Separate"` action). Batch
+diarization (`ProcessPostCaptureJobs`, `RefineMeeting`, `ImportMeeting`, and
+`AnalyzeAudioFile`) also runs `SpeakerTurnConsolidator` (absorbing `<= 1.0 s`
+remote glitches bracketed by the same speaker within `<= 0.4 s` gaps and
+`<= 0.05 s` overlap without crossing capture discontinuities, bumping
+`DiarizationOperationFingerprint` to `diarization-v2`); `portavoz-cli der`
+exposes the same consolidation pass opt-in via `--consolidate` directly over raw
+diarization turns without capture-discontinuity splitting. Either a merge or a
+name applied before summary changes the summary's input fingerprint (computed
+over speaker-corrected segments), so the enqueued summary job is cancelled with
+`MeetingStore.summarySpeakersChangedCode` and re-admitted against the unified,
+named cast.
 
 ## Known limits
 

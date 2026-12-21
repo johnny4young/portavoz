@@ -10712,6 +10712,16 @@
         }
       }
     },
+    "Merged automatically · Separate": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fusionada automáticamente · Separar"
+          }
+        }
+      }
+    },
     "Merge lines": {
       "localizations": {
         "es": {
@@ -16097,6 +16107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Restaurar"
+          }
+        }
+      }
+    },
+    "Restore the separated voice": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurar la voz separada"
           }
         }
       }

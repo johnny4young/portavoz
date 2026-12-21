@@ -178,4 +178,8 @@ extension MeetingStore: PostCaptureProcessingStore {
     public func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws {
         try await clearSpeakerNamingPending(for: meetingID)
     }
+
+    public func postCaptureTranscriptCorrections(_ meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent] {
+        try await transcriptCorrectionHistory(for: meetingID)
+    }
 }

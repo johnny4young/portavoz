@@ -4,7 +4,7 @@ import PortavozCore
 /// Exact input identity for the post-capture attribution operation. Pending or
 /// incomplete system-audio evidence cannot produce a runnable fingerprint.
 public enum DiarizationOperationFingerprint {
-    private static let version = "diarization-v1"
+    private static let version = "diarization-v2"
 
     /// Initial durable work created after the captured snapshot commits.
     /// Keeping the execution policy beside the exact fingerprint prevents

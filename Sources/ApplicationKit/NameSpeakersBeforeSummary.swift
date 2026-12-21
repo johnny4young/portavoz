@@ -1,3 +1,4 @@
+import DiarizationKit
 import Foundation
 import PortavozCore
 
@@ -17,6 +18,17 @@ public protocol PostCaptureSpeakerNaming: Sendable {
 /// Remembered-voice matches for a meeting's unnamed speakers.
 public protocol MeetingVoiceMatching: Sendable {
     func voiceMatches(for meetingID: MeetingID) async throws -> [MeetingVoiceSuggestion]
+}
+
+/// Ephemeral voiceprint comparison + reversible merge writer for post-capture
+/// 1:1 consolidation before automatic speaker naming.
+public protocol MeetingVoiceAutoMerging: Sendable {
+    func extractVoiceprints(
+        from detail: MeetingLibraryDetail,
+        speakerLabels: [String]
+    ) async throws -> [String: Voiceprint]
+    func transcriptCorrectionHistory(for meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent]
+    func mergeVoice(_ voiceID: SpeakerID, into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int
 }
 
 extension ManageMeetingVoiceMemory: MeetingVoiceMatching {
@@ -44,6 +56,7 @@ public struct AutomaticSpeakerNamingReport: Equatable, Sendable {
     }
 
     public internal(set) var applied: [SpeakerNameProposal] = []
+    public internal(set) var autoMergedCount = 0
     public internal(set) var suggestedCount = 0
     public internal(set) var skips: [Skip] = []
     public internal(set) var hadNothingToName = false
@@ -94,6 +107,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
 
     private let library: QueryMeetingLibrary
     private let voices: (any MeetingVoiceMatching)?
+    private let voiceMerger: (any MeetingVoiceAutoMerging)?
     private let candidates: any MeetingNameCandidateProviding
     private let proposer: (any MeetingSpeakerNameProposing)?
     private let proposals: any SpeakerNameProposalStore
@@ -109,6 +123,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     public init(
         library: QueryMeetingLibrary,
         voices: (any MeetingVoiceMatching)?,
+        voiceMerger: (any MeetingVoiceAutoMerging)? = nil,
         candidates: any MeetingNameCandidateProviding,
         proposer: (any MeetingSpeakerNameProposing)?,
         proposals: any SpeakerNameProposalStore,
@@ -121,7 +136,8 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         onReport: @escaping @Sendable (AutomaticSpeakerNamingReport) -> Void = { _ in }
     ) {
         self.init(
-            library: library, voices: voices, candidates: candidates, proposer: proposer,
+            library: library, voices: voices, voiceMerger: voiceMerger,
+            candidates: candidates, proposer: proposer,
             proposals: proposals, ownerName: ownerName, budget: budget,
             clock: .continuous, now: now, isDeferred: isDeferred,
             autoNameByVoiceEnabled: autoNameByVoiceEnabled,
@@ -132,6 +148,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     init(
         library: QueryMeetingLibrary,
         voices: (any MeetingVoiceMatching)?,
+        voiceMerger: (any MeetingVoiceAutoMerging)? = nil,
         candidates: any MeetingNameCandidateProviding,
         proposer: (any MeetingSpeakerNameProposing)?,
         proposals: any SpeakerNameProposalStore,
@@ -146,6 +163,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     ) {
         self.library = library
         self.voices = voices
+        self.voiceMerger = voiceMerger
         self.candidates = candidates
         self.proposer = proposer
         self.proposals = proposals
@@ -186,7 +204,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         var report = AutomaticSpeakerNamingReport()
         let owed = try? await proposals.pendingSpeakerNamingRevision(for: meetingID)
         guard let initial = await currentDetail(meetingID, report: &report) else { return report }
-        guard !Self.unnamedRemote(initial.speakers).isEmpty else {
+        guard !Self.unnamedRemote(in: initial).isEmpty else {
             report.hadNothingToName = true
             await finish(meetingID, owed: owed, report: &report)
             return report
@@ -196,7 +214,21 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
             declined: (try? await proposals.declinedSpeakerNames(for: meetingID)) ?? [],
             excludedEntities: await excludedEntityNames())
 
-        await applyVoiceMatches(initial, pass: pass, report: &report)
+        // Run reversible 1:1 collapse before Voice Memory so auto-naming S1
+        // cannot put the sole calendar invitee into `takenNames` before S2 folds.
+        let skipVoiceMatches = await autoMergeOneOnOneIfSupported(initial, pass: pass, report: &report)
+        guard !Task.isCancelled else { return report }
+        let afterMerge: MeetingLibraryDetail
+        if report.autoMergedCount > 0 {
+            guard let reloaded = await currentDetail(meetingID, report: &report) else { return report }
+            afterMerge = reloaded
+        } else {
+            afterMerge = initial
+        }
+
+        if !skipVoiceMatches {
+            await applyVoiceMatches(afterMerge, pass: pass, report: &report)
+        }
         guard !Task.isCancelled, let afterVoice = await currentDetail(meetingID, report: &report) else {
             return report
         }
@@ -218,13 +250,148 @@ private extension NameSpeakersBeforeSummary {
         let excludedEntities: Set<String>
     }
 
+    /// Returns `true` when the voice subsystem already failed, timed out, or was
+    /// deferred during 1:1 consolidation so `applyVoiceMatches` skips a redundant pass.
+    func autoMergeOneOnOneIfSupported(
+        _ detail: MeetingLibraryDetail,
+        pass: Pass,
+        report: inout AutomaticSpeakerNamingReport
+    ) async -> Bool {
+        guard let voiceMerger, autoNameByVoiceEnabled() else { return false }
+        let active = Self.activeRemote(in: detail)
+        guard active.count >= 2, Self.distinctNormalizedNames(in: active).count < 2 else { return false }
+        guard await canAutoMergeWithoutPriorSpeakerCorrections(
+            meetingID: detail.meeting.id, voiceMerger: voiceMerger, report: &report)
+        else { return false }
+
+        let calendarExpectsSingleRemote = await hasSingleRemoteCalendarInvitee(detail, pass: pass)
+        guard !Task.isCancelled else { return false }
+        let labels = active.map(\.label)
+        let prints: [String: Voiceprint]
+        do {
+            prints = try await bounded(budget.voice(unnamedVoices: labels.count)) {
+                try await voiceMerger.extractVoiceprints(from: detail, speakerLabels: labels)
+            }
+        } catch {
+            report.skips.append(await skip(error, stage: .voice))
+            return true
+        }
+        guard !Task.isCancelled else { return false }
+
+        let speech = ManageMeetingVoiceMemory.remoteSpeechSeconds(in: detail)
+        guard let plan = VoiceMergeAdvisor.oneOnOneCollapsePlan(
+            labels: labels,
+            voiceprints: prints.mapValues(\.embedding),
+            speechSeconds: speech,
+            calendarExpectsSingleRemote: calendarExpectsSingleRemote)
+        else { return false }
+
+        await applyOneOnOneCollapsePlan(
+            plan, meetingID: detail.meeting.id, voiceMerger: voiceMerger, report: &report)
+        return false
+    }
+
+    func applyOneOnOneCollapsePlan(
+        _ plan: VoiceMergeAdvisor.OneOnOneCollapsePlan,
+        meetingID: MeetingID,
+        voiceMerger: any MeetingVoiceAutoMerging,
+        report: inout AutomaticSpeakerNamingReport
+    ) async {
+        // Reload immediately before writing to close the TOCTOU window while
+        // neural voiceprint extraction ran (user renames or manual speaker edits).
+        guard let fresh = await currentDetail(meetingID, report: &report) else { return }
+        let freshActive = Self.activeRemote(in: fresh)
+        guard freshActive.count >= 2, Self.distinctNormalizedNames(in: freshActive).count < 2 else {
+            return
+        }
+        guard await canAutoMergeWithoutPriorSpeakerCorrections(
+            meetingID: meetingID, voiceMerger: voiceMerger, report: &report)
+        else { return }
+
+        // Preserve any existing single normalized remote displayName as the target
+        // so an already-named speaker with shorter talk time is never erased.
+        let plannedLabels = [plan.intoLabel] + plan.mergeLabels
+        let byLabel = Dictionary(freshActive.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
+        let plannedSpeakers = plannedLabels.compactMap { byLabel[$0] }
+        guard plannedSpeakers.count == plannedLabels.count else { return }
+        let namedTarget = plannedSpeakers.first {
+            $0.displayName.flatMap(PersonAliasNormalizer.normalize) != nil
+        }
+        guard let intoSpeaker = namedTarget ?? byLabel[plan.intoLabel] else { return }
+
+        for secondary in plannedSpeakers where secondary.id != intoSpeaker.id {
+            guard !Task.isCancelled else { return }
+            do {
+                let changed = try await voiceMerger.mergeVoice(
+                    secondary.id, into: intoSpeaker.id, in: meetingID)
+                if changed > 0 {
+                    report.autoMergedCount += 1
+                    try? await proposals.recordAutoMergedVoice(
+                        meetingID: meetingID,
+                        voiceID: secondary.id,
+                        intoID: intoSpeaker.id,
+                        at: now())
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                report.skips.append(.failed(.voice))
+            }
+        }
+    }
+
+    func canAutoMergeWithoutPriorSpeakerCorrections(
+        meetingID: MeetingID,
+        voiceMerger: any MeetingVoiceAutoMerging,
+        report: inout AutomaticSpeakerNamingReport
+    ) async -> Bool {
+        do {
+            let fullHistory = try await voiceMerger.transcriptCorrectionHistory(for: meetingID)
+            return !MeetingVoiceMerges.hasAnySpeakerCorrection(in: fullHistory, meetingID: meetingID)
+        } catch is CancellationError {
+            return false
+        } catch {
+            report.skips.append(.failed(.voice))
+            return false
+        }
+    }
+
+    static func distinctNormalizedNames(in speakers: [Speaker]) -> Set<String> {
+        Set(speakers.compactMap { $0.displayName.flatMap(PersonAliasNormalizer.normalize) })
+    }
+
+    func hasSingleRemoteCalendarInvitee(
+        _ detail: MeetingLibraryDetail,
+        pass: Pass
+    ) async -> Bool {
+        do {
+            let candidates = candidates
+            let matched = try await bounded(budget.deterministic) {
+                await candidates.candidates(around: detail.meeting.startedAt)
+            }
+            guard !Task.isCancelled, matched.events.count == 1 else { return false }
+            // Exclude only the owner/`isMe` display name here, never already-named
+            // remote speakers — otherwise a 3-person meeting with 1 named remote
+            // would look like a 1:1 and a real 1:1 with S1 named would lose its boost.
+            let ownerTakenNames = detail.speakers.filter(\.isMe).compactMap(\.displayName)
+            return SuggestMeetingSpeakerNames.eligibleOneOnOneInvitee(
+                attendeeCandidates: matched.events[0],
+                ownerName: pass.owner,
+                takenNames: ownerTakenNames,
+                excludedEntityNames: pass.excludedEntities) != nil
+        } catch {
+            return false
+        }
+    }
+
     func applyVoiceMatches(
         _ detail: MeetingLibraryDetail,
         pass: Pass,
         report: inout AutomaticSpeakerNamingReport
     ) async {
         guard let voices, autoNameByVoiceEnabled() else { return }
-        let unnamed = Self.unnamedRemote(detail.speakers)
+        let unnamed = Self.unnamedRemote(in: detail)
+        guard !unnamed.isEmpty else { return }
         let matches: [MeetingVoiceSuggestion]
         do {
             matches = try await bounded(budget.voice(unnamedVoices: unnamed.count)) {
@@ -246,7 +413,7 @@ private extension NameSpeakersBeforeSummary {
         pass: Pass,
         report: inout AutomaticSpeakerNamingReport
     ) async {
-        let unnamed = Self.unnamedRemote(detail.speakers)
+        let unnamed = Self.unnamedRemote(in: detail)
         guard unnamed.count == 1, let speaker = unnamed.first else { return }
         let matched: MeetingNameCandidates
         do {
@@ -258,12 +425,14 @@ private extension NameSpeakersBeforeSummary {
             report.skips.append(await skip(error, stage: .calendar))
             return
         }
+        let takenNames = (detail.speakers.filter(\.isMe) + Self.activeRemote(in: detail))
+            .compactMap(\.displayName)
         guard matched.events.count == 1,
               let suggestion = SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion(
                 unnamedLabels: [speaker.label],
                 attendeeCandidates: matched.events[0],
                 ownerName: pass.owner,
-                takenNames: detail.speakers.compactMap(\.displayName),
+                takenNames: takenNames,
                 excludedEntityNames: pass.excludedEntities)
         else { return }
         if await voiceContradicts(suggestion.name, for: speaker, report: &report) {
@@ -302,7 +471,7 @@ private extension NameSpeakersBeforeSummary {
         report: inout AutomaticSpeakerNamingReport
     ) async {
         guard let detail = await currentDetail(meetingID, report: &report) else { return }
-        let unnamed = Self.unnamedRemote(detail.speakers)
+        let unnamed = Self.unnamedRemote(in: detail)
         guard !unnamed.isEmpty, let proposer else {
             // Nothing left to name: stale suggestions must not outlive the cast.
             if unnamed.isEmpty { await replaceSuggestions([], meetingID: meetingID, report: &report) }
@@ -430,8 +599,20 @@ private extension NameSpeakersBeforeSummary {
         return await isDeferred(stage) ? .deferred(stage) : .timedOut(stage)
     }
 
-    static func unnamedRemote(_ speakers: [Speaker]) -> [Speaker] {
-        speakers.filter { !$0.isMe && $0.displayName.flatMap(PersonAliasNormalizer.displayName) == nil }
+    static func activeRemote(in detail: MeetingLibraryDetail) -> [Speaker] {
+        let merged = Set(MeetingVoiceMerges.merged(
+            segments: detail.segments,
+            corrections: detail.corrections,
+            meetingID: detail.meeting.id,
+            revision: detail.meeting.transcriptRevision,
+            speakers: detail.speakers).map(\.voiceID))
+        return detail.speakers.filter { !$0.isMe && !merged.contains($0.id) }
+    }
+
+    static func unnamedRemote(in detail: MeetingLibraryDetail) -> [Speaker] {
+        activeRemote(in: detail).filter {
+            $0.displayName.flatMap(PersonAliasNormalizer.displayName) == nil
+        }
     }
 }
 

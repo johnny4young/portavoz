@@ -44,6 +44,34 @@ public struct TranscriptCorrectionRevision: RawRepresentable, Hashable, Sendable
         return revision
     }
 
+    /// Same digest restricted to text and structural edits (excluding speaker-only
+    /// `.changeSpeaker` overrides).
+    public static func currentTextOrStructure(
+        meetingID: MeetingID,
+        baseTranscriptRevision: Int,
+        history: [TranscriptCorrectionEvent]
+    ) throws -> TranscriptCorrectionRevision {
+        let effective = try TranscriptCorrectionPolicy.effectiveCorrections(
+            in: history,
+            meetingID: meetingID,
+            baseTranscriptRevision: baseTranscriptRevision
+        ).filter { event in
+            if case .changeSpeaker = event.kind { return false }
+            return true
+        }
+        guard !effective.isEmpty else { return .accepted }
+        let value = OperationFingerprint.make(
+            version: "transcript-correction-revision-v1",
+            components: [
+                meetingID.rawValue.uuidString,
+                String(baseTranscriptRevision)
+            ] + effective.map { $0.id.uuidString }.sorted())
+        guard let revision = TranscriptCorrectionRevision(rawValue: value) else {
+            throw TranscriptCorrectionValidationError.invalidMetadata(effective[0].id)
+        }
+        return revision
+    }
+
     public var isAccepted: Bool { self == .accepted }
 }
 

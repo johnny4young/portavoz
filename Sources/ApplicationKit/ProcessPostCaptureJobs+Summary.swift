@@ -37,13 +37,40 @@ extension ProcessPostCaptureJobs {
         }
     }
 
+    func composedSegmentsAndRevision(
+        for detail: MeetingDetail
+    ) async throws -> (segments: [TranscriptSegment], correctionRevision: TranscriptCorrectionRevision) {
+        let corrections = try await store.postCaptureTranscriptCorrections(detail.meeting.id)
+        let textOrStructure = try TranscriptCorrectionRevision.currentTextOrStructure(
+            meetingID: detail.meeting.id,
+            baseTranscriptRevision: detail.meeting.transcriptRevision,
+            history: corrections)
+        // Post-capture summaries adopt speaker-lane merges only; text or structural
+        // edits must supersede accepted-only summary jobs rather than stamping a
+        // text-edited revision over unmodified segment text.
+        guard textOrStructure.isAccepted else {
+            throw PostCaptureProcessingError.inputSuperseded(replacement: nil)
+        }
+        let segments = try MeetingVoiceMerges.applySpeakerCorrections(
+            to: detail.segments,
+            corrections: corrections,
+            meetingID: detail.meeting.id,
+            revision: detail.meeting.transcriptRevision)
+        let revision = try TranscriptCorrectionRevision.current(
+            meetingID: detail.meeting.id,
+            baseTranscriptRevision: detail.meeting.transcriptRevision,
+            history: corrections)
+        return (segments, revision)
+    }
+
     func currentSummaryRequest(for meetingID: MeetingID) async throws -> ProcessingJobRequest? {
         guard let detail = try await store.postCaptureDetail(meetingID), !detail.segments.isEmpty,
               let selection = await summaries.postCaptureSummaryProvider()
         else { return nil }
+        let (segments, _) = try await composedSegmentsAndRevision(for: detail)
         let request = try await summaryRequest(
             meeting: detail.meeting,
-            segments: detail.segments,
+            segments: segments,
             speakers: detail.speakers,
             spokenLanguage: detail.meeting.language)
         return Self.summaryJobRequest(fingerprint: SummaryOperationFingerprint.compute(

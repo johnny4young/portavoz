@@ -89,8 +89,19 @@ extension MeetingDetailCoordinator {
         }
     }
 
+    func separateAutoMergedVoices(_ voices: [SpeakerID], from target: SpeakerID) {
+        Task { @MainActor in
+            if case .operationFailed(let message) = await model.separateAutoMergedVoices(voices, from: target) {
+                flow.alert = .failure(message)
+            }
+        }
+    }
+
     var voiceMergeActions: MeetingVoiceMergeActions {
-        MeetingVoiceMergeActions(merge: mergeVoices, dismiss: { self.model.dismissVoiceMerge(speakerLabel: $0) })
+        MeetingVoiceMergeActions(
+            merge: mergeVoices,
+            separateAutoMerged: separateAutoMergedVoices,
+            dismiss: { self.model.dismissVoiceMerge(speakerLabel: $0) })
     }
 
     func undoAutomaticName(_ name: SpeakerNameProposal) {

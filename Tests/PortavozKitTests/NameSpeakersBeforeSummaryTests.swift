@@ -1,5 +1,8 @@
+import DiarizationKit
 import Foundation
+import IntelligenceKit
 import PortavozCore
+import TranscriptionKit
 import XCTest
 
 @testable import ApplicationKit
@@ -285,6 +288,332 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         let stored = try await fixture.store.speakerNameProposals(for: fixture.meeting.id)
         XCTAssertEqual(stored.map(\.state), [.applied])
     }
+
+    func testFragmentedOneOnOneAutoMergesUnlocksCalendarNamingAndSeparatesCleanly() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil, nil])
+        let angle = acos(Float(1 - 0.32))
+        let merger = VoiceAutoMergerFake(
+            store: fixture.store,
+            prints: [
+                "S1": Voiceprint(embedding: [1, 0]),
+                "S2": Voiceprint(embedding: [cos(angle), sin(angle)]),
+            ])
+
+        let report = await fixture.naming(
+            voiceMerger: merger,
+            events: [["Ana Gómez"]]
+        ).execute(fixture.meeting.id)
+
+        XCTAssertEqual(report.autoMergedCount, 1)
+        XCTAssertEqual(report.applied.map(\.name), ["Ana Gómez"])
+        let s1 = try await fixture.speaker("S1")
+        let s2 = try await fixture.speaker("S2")
+        XCTAssertEqual(s1.displayName, "Ana Gómez")
+        XCTAssertNil(s2.displayName)
+        let autoMerged = try await fixture.store.autoMergedVoiceIDs(for: fixture.meeting.id)
+        XCTAssertEqual(autoMerged, [s2.id])
+
+        // Separating restores S2's lines cleanly.
+        let separated = try await MergeMeetingVoices(
+            library: .local(store: fixture.store),
+            repository: StoreCorrectionRepo(store: fixture.store),
+            sourceDeviceID: UUID()
+        ).execute(.init(meetingID: fixture.meeting.id, action: .separate(voice: s2.id, from: s1.id)))
+        XCTAssertEqual(separated, 1)
+        let fetchedDetail = try await QueryMeetingLibrary.local(store: fixture.store).detail(fixture.meeting.id)
+        let detail = try XCTUnwrap(fetchedDetail)
+        XCTAssertTrue(MeetingVoiceMerges.merged(
+            segments: detail.segments,
+            corrections: detail.corrections,
+            meetingID: fixture.meeting.id,
+            revision: detail.meeting.transcriptRevision,
+            speakers: detail.speakers).isEmpty)
+    }
+
+    func testAutoMergeRunsBeforeVoiceMemorySoS2FoldsBeforeS1IsNamed() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil, nil])
+        let angle = acos(Float(1 - 0.38))
+        let merger = VoiceAutoMergerFake(
+            store: fixture.store,
+            prints: [
+                "S1": Voiceprint(embedding: [1, 0]),
+                "S2": Voiceprint(embedding: [cos(angle), sin(angle)]),
+            ])
+        let voices = VoiceMatchesFake([
+            MeetingVoiceSuggestion(speakerLabel: "S1", name: "Alice", distance: 0.20, speechSeconds: 20)
+        ])
+
+        let report = await fixture.naming(
+            voices: voices,
+            voiceMerger: merger,
+            events: [["Alice"]]
+        ).execute(fixture.meeting.id)
+
+        XCTAssertEqual(report.autoMergedCount, 1)
+        XCTAssertEqual(report.applied.map(\.name), ["Alice"])
+        XCTAssertEqual(report.applied.map(\.source), [.voice])
+        let s1 = try await fixture.speaker("S1")
+        XCTAssertEqual(s1.displayName, "Alice")
+    }
+
+    func testAutoMergeRespectsD706OptInGate() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil, nil])
+        let angle = acos(Float(1 - 0.25))
+        let merger = VoiceAutoMergerFake(
+            store: fixture.store,
+            prints: [
+                "S1": Voiceprint(embedding: [1, 0]),
+                "S2": Voiceprint(embedding: [cos(angle), sin(angle)]),
+            ])
+
+        let report = await fixture.naming(
+            voiceMerger: merger,
+            events: [["Ana Gómez"]],
+            autoNameByVoiceEnabled: false
+        ).execute(fixture.meeting.id)
+
+        XCTAssertEqual(report.autoMergedCount, 0)
+        XCTAssertTrue(report.applied.isEmpty)
+    }
+
+    func testPriorSeparateCorrectionAcrossRevisionsBlocksReMergeAfterRefine() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil, nil])
+        let s1 = try await fixture.speaker("S1")
+        let s2 = try await fixture.speaker("S2")
+        let repo = StoreCorrectionRepo(store: fixture.store)
+        let voiceMerger = MergeMeetingVoices(
+            library: .local(store: fixture.store),
+            repository: repo,
+            sourceDeviceID: UUID())
+        _ = try await voiceMerger.execute(.init(meetingID: fixture.meeting.id, action: .merge(voice: s2.id, into: s1.id)))
+        _ = try await voiceMerger.execute(.init(meetingID: fixture.meeting.id, action: .separate(voice: s2.id, from: s1.id)))
+
+        var bumped = fixture.meeting
+        bumped.transcriptRevision += 1
+        try await fixture.store.save(bumped)
+
+        let angle = acos(Float(1 - 0.20))
+        let autoMerger = VoiceAutoMergerFake(
+            store: fixture.store,
+            prints: [
+                "S1": Voiceprint(embedding: [1, 0]),
+                "S2": Voiceprint(embedding: [cos(angle), sin(angle)]),
+            ])
+        let report = await fixture.naming(
+            voiceMerger: autoMerger,
+            events: [["Ana Gómez"]]
+        ).execute(fixture.meeting.id)
+
+        XCTAssertEqual(report.autoMergedCount, 0)
+        XCTAssertTrue(report.applied.isEmpty)
+    }
+
+    func testAcousticDominancePathBMergesWithoutCalendarAndSummaryRequeuesAsInitialSpeakersNamed() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000), lifecycleState: .ready)
+        try await store.save(meeting)
+        let s1 = Speaker(meetingID: meeting.id, label: "S1")
+        let s2 = Speaker(meetingID: meeting.id, label: "S2")
+        try await store.save([s1, s2])
+        let seg1 = TranscriptSegment(
+            meetingID: meeting.id, speakerID: s1.id, channel: .system,
+            text: "Main long turn.", startTime: 0, endTime: 90, isFinal: true)
+        let seg2 = TranscriptSegment(
+            meetingID: meeting.id, speakerID: s2.id, channel: .system,
+            text: "Short tail.", startTime: 91, endTime: 100, isFinal: true)
+        try await store.save([seg1, seg2])
+
+        let summaryProvider = SummarySpyProvider()
+        let summaryConfig = StaticSummaryConfig(provider: summaryProvider)
+        let worker = ProcessPostCaptureJobs(
+            store: store,
+            audio: InertPostCaptureAudio(),
+            summaries: summaryConfig,
+            actions: InertCompletionActions())
+        let fetchedInitial = try await worker.currentSummaryRequest(for: meeting.id)
+        let initialRequest = try XCTUnwrap(fetchedInitial)
+        _ = try await store.enqueueProcessingJobs(for: meeting.id, requests: [initialRequest])
+
+        // Path B merge-only pass (no calendar, no displayName change).
+        let angle = acos(Float(1 - 0.30))
+        let merger = VoiceAutoMergerFake(
+            store: store,
+            prints: [
+                "S1": Voiceprint(embedding: [1, 0]),
+                "S2": Voiceprint(embedding: [cos(angle), sin(angle)]),
+            ])
+        let report = await NameSpeakersBeforeSummary(
+            library: .local(store: store),
+            voices: nil,
+            voiceMerger: merger,
+            candidates: CalendarFake([]),
+            proposer: nil,
+            proposals: store,
+            ownerName: { nil }
+        ).execute(meeting.id)
+        XCTAssertEqual(report.autoMergedCount, 1)
+
+        // Running the post-capture worker cancels the stale pre-merge summary with
+        // summarySpeakersChangedCode (.initialSpeakersNamed) and generates the summary
+        // against the merged cast without consuming the generic supersession slot.
+        _ = await worker.execute(.init(owner: "test-worker"))
+        let jobs = try await store.postCaptureSummaryJobs(meeting.id)
+        XCTAssertEqual(jobs.count, 2)
+        XCTAssertEqual(jobs.first(where: { $0.state == .cancelled })?.errorCode, MeetingStore.summarySpeakersChangedCode)
+        XCTAssertEqual(jobs.first(where: { $0.state == .succeeded })?.state, .succeeded)
+        let summarizedSegments = await summaryProvider.lastSegments
+        XCTAssertEqual(summarizedSegments.map(\.speakerID), [s1.id, s1.id])
+    }
+
+    func testMultiPartyCalendarWithOneNamedRemoteDoesNotTriggerOneOnOneCollapse() async throws {
+        // 3-person calendar (Owner + Alice + Bob) with S1 already named "Alice" and S2 unnamed.
+        // Distance 0.38 passes Path A (<= 0.40) ONLY if misclassified as 1:1, and fails Path B (<= 0.35).
+        let fixture = try await NamingFixture.make(remote: ["Alice", nil])
+        let angle = acos(Float(1 - 0.38))
+        let merger = VoiceAutoMergerFake(
+            store: fixture.store,
+            prints: [
+                "S1": Voiceprint(embedding: [1, 0]),
+                "S2": Voiceprint(embedding: [cos(angle), sin(angle)]),
+            ])
+
+        let report = await fixture.naming(
+            voiceMerger: merger,
+            events: [["Alice", "Bob"]]
+        ).execute(fixture.meeting.id)
+
+        XCTAssertEqual(report.autoMergedCount, 0)
+    }
+
+    func testAutoMergePreservesExistingDisplayNameEvenWhenNamedSpeakerHasLessSpeech() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000), lifecycleState: .ready)
+        try await store.save(meeting)
+        let s1 = Speaker(meetingID: meeting.id, label: "S1", displayName: "Alice")
+        let s2 = Speaker(meetingID: meeting.id, label: "S2")
+        try await store.save([s1, s2])
+        try await store.save([
+            TranscriptSegment(
+                meetingID: meeting.id, speakerID: s1.id, channel: .system,
+                text: "Short.", startTime: 0, endTime: 10, isFinal: true),
+            TranscriptSegment(
+                meetingID: meeting.id, speakerID: s2.id, channel: .system,
+                text: "Much longer turn.", startTime: 11, endTime: 80, isFinal: true),
+        ])
+
+        let angle = acos(Float(1 - 0.38))
+        let merger = VoiceAutoMergerFake(
+            store: store,
+            prints: [
+                "S1": Voiceprint(embedding: [1, 0]),
+                "S2": Voiceprint(embedding: [cos(angle), sin(angle)]),
+            ])
+        let report = await NameSpeakersBeforeSummary(
+            library: .local(store: store),
+            voices: nil,
+            voiceMerger: merger,
+            candidates: CalendarFake([["Alice"]]),
+            proposer: nil,
+            proposals: store,
+            ownerName: { nil }
+        ).execute(meeting.id)
+
+        XCTAssertEqual(report.autoMergedCount, 1)
+        let targets = try await store.autoMergedVoiceTargets(for: meeting.id)
+        XCTAssertEqual(targets, [s2.id: s1.id])
+        let fetched = try await QueryMeetingLibrary.local(store: store).detail(meeting.id)
+        let detail = try XCTUnwrap(fetched)
+        XCTAssertEqual(detail.speakers.first(where: { $0.id == s1.id })?.displayName, "Alice")
+    }
+
+    func testAutoMergedVoiceStorageRejectsSelfMergeAndCascadesOnSpeakerDelete() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000), lifecycleState: .ready)
+        try await store.save(meeting)
+        let s1 = Speaker(meetingID: meeting.id, label: "S1")
+        let s2 = Speaker(meetingID: meeting.id, label: "S2")
+        try await store.save([s1, s2])
+
+        try await store.recordAutoMergedVoice(meetingID: meeting.id, voiceID: s1.id, intoID: s1.id)
+        let emptyTargets = try await store.autoMergedVoiceTargets(for: meeting.id)
+        XCTAssertTrue(emptyTargets.isEmpty)
+
+        try await store.recordAutoMergedVoice(meetingID: meeting.id, voiceID: s2.id, intoID: s1.id)
+        let targets = try await store.autoMergedVoiceTargets(for: meeting.id)
+        XCTAssertEqual(targets, [s2.id: s1.id])
+
+        try await store.clearAutoMergedVoice(meetingID: meeting.id, voiceID: s2.id)
+        let clearedTargets = try await store.autoMergedVoiceTargets(for: meeting.id)
+        XCTAssertTrue(clearedTargets.isEmpty)
+    }
+
+    func testSummaryPublicationFenceRejectsAcceptedSummaryWhenSpeakerEditLandsMidFlight() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000), lifecycleState: .ready)
+        try await store.save(meeting)
+        let s1 = Speaker(meetingID: meeting.id, label: "S1")
+        let s2 = Speaker(meetingID: meeting.id, label: "S2")
+        try await store.save([s1, s2])
+        let seg1 = TranscriptSegment(
+            meetingID: meeting.id, speakerID: s1.id, channel: .system,
+            text: "First line.", startTime: 0, endTime: 10, isFinal: true)
+        let seg2 = TranscriptSegment(
+            meetingID: meeting.id, speakerID: s2.id, channel: .system,
+            text: "Second line.", startTime: 11, endTime: 20, isFinal: true)
+        let seg3 = TranscriptSegment(
+            meetingID: meeting.id, speakerID: s2.id, channel: .system,
+            text: "Third line.", startTime: 21, endTime: 30, isFinal: true)
+        try await store.save([seg1, seg2, seg3])
+
+        let summaryRequest = ProcessingJobRequest(kind: .summary, inputFingerprint: "summary:accepted-fp")
+        _ = try await store.enqueueProcessingJobs(for: meeting.id, requests: [summaryRequest])
+        let claimed = try await store.claimNextProcessingJob(kinds: [.summary], owner: "worker", leaseDuration: 60)
+        let job = try XCTUnwrap(claimed)
+
+        // Reassign ONLY seg2 from S2 to S1 mid-flight: both S1 and S2 still speak,
+        // so speakerNames set {S1, S2} is unchanged, yet correctionRevision advanced.
+        _ = try await store.appendTranscriptCorrection(TranscriptCorrectionEvent(
+            meetingID: meeting.id,
+            baseTranscriptRevision: meeting.transcriptRevision,
+            targetSegmentIDs: [seg2.id],
+            kind: .changeSpeaker(s1.id),
+            sourceDeviceID: UUID(),
+            createdAt: Self.now))
+
+        let run = GenerationRun(
+            id: GenerationRunID(),
+            meetingID: meeting.id,
+            kind: .summary,
+            providerID: "spy",
+            modelID: "spy-1",
+            modelRevision: nil,
+            inputFingerprint: "summary:accepted-fp",
+            configJSON: #"{"sourceCorrectionRevision":"accepted","sourceTranscriptRevision":0}"#,
+            outputLanguage: "en",
+            startedAt: Self.now,
+            finishedAt: Self.now.addingTimeInterval(0.5),
+            outcome: .succeeded,
+            metricsJSON: "{}")
+        let artifact = SummaryArtifact(
+            inputFingerprint: "summary:accepted-fp",
+            sourceTranscriptRevision: meeting.transcriptRevision,
+            draft: SummaryDraft(
+                meetingID: meeting.id,
+                recipeID: Recipe.general.id,
+                language: "en",
+                markdown: "# Summary",
+                actionItems: [],
+                fingerprint: "cache-fp"),
+            generationRun: run,
+            speakerNames: SummaryArtifact.speakerNames(of: [s1, s2], in: [seg1, seg2, seg3]))
+
+        do {
+            _ = try await store.completeSummaryJob(job.id, owner: "worker", artifact: artifact)
+            XCTFail("expected summarySpeakersChanged fence when .changeSpeaker landed mid-flight")
+        } catch StorageError.summarySpeakersChanged(let failedID) {
+            XCTAssertEqual(failedID, job.id)
+        }
+    }
 }
 
 private struct NamingFixture {
@@ -311,17 +640,20 @@ private struct NamingFixture {
 
     func naming(
         voices: VoiceMatchesFake? = nil,
+        voiceMerger: VoiceAutoMergerFake? = nil,
         events: [[String]] = [],
         calendar: CalendarFake? = nil,
         proposer: ProposerFake? = nil,
         owner: String? = nil,
         budget: NameSpeakersBeforeSummary.Budget = .standard,
         clock: AskManualClock = AskManualClock(),
-        isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false }
+        isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false },
+        autoNameByVoiceEnabled: Bool = true
     ) -> NameSpeakersBeforeSummary {
         NameSpeakersBeforeSummary(
             library: .local(store: store),
             voices: voices,
+            voiceMerger: voiceMerger,
             candidates: calendar ?? CalendarFake(events),
             proposer: proposer,
             proposals: store,
@@ -330,6 +662,7 @@ private struct NamingFixture {
             clock: clock.clock,
             now: { Date(timeIntervalSince1970: 1_784_337_600) },
             isDeferred: isDeferred,
+            autoNameByVoiceEnabled: { autoNameByVoiceEnabled },
             onReport: { _ in })
     }
 
@@ -412,4 +745,91 @@ private actor ProposerFake: MeetingSpeakerNameProposing {
 
 private enum NamingFakeError: Error {
     case galleryLocked
+}
+
+private struct StoreCorrectionRepo: TranscriptCorrectionRepository {
+    let store: MeetingStore
+
+    func transcriptCorrectionHistory(for meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent] {
+        try await store.transcriptCorrectionHistory(for: meetingID)
+    }
+
+    func appendTranscriptCorrections(_ events: [TranscriptCorrectionEvent]) async throws -> [TranscriptCorrectionEvent] {
+        try await store.appendTranscriptCorrections(events)
+    }
+}
+
+private struct VoiceAutoMergerFake: MeetingVoiceAutoMerging {
+    let store: MeetingStore
+    let prints: [String: Voiceprint]
+
+    func extractVoiceprints(
+        from detail: MeetingLibraryDetail,
+        speakerLabels: [String]
+    ) async throws -> [String: Voiceprint] {
+        prints.filter { speakerLabels.contains($0.key) }
+    }
+
+    func transcriptCorrectionHistory(for meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent] {
+        try await store.transcriptCorrectionHistory(for: meetingID)
+    }
+
+    func mergeVoice(_ voiceID: SpeakerID, into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int {
+        try await MergeMeetingVoices(
+            library: .local(store: store),
+            repository: StoreCorrectionRepo(store: store),
+            sourceDeviceID: UUID()
+        ).execute(.init(meetingID: meetingID, action: .merge(voice: voiceID, into: intoID)))
+    }
+}
+
+private actor SummarySpyProvider: SummaryProvider {
+    let name = "spy"
+    var isAvailable: Bool { true }
+    private(set) var lastSegments: [TranscriptSegment] = []
+
+    func summarize(_ request: SummaryRequest) async throws -> SummaryDraft {
+        lastSegments = request.segments
+        return SummaryDraft(
+            meetingID: request.meetingID,
+            recipeID: request.recipe.id,
+            language: request.targetLanguage,
+            markdown: "Summary body",
+            actionItems: [],
+            fingerprint: SummaryFingerprint.compute(request: request, providerID: name))
+    }
+}
+
+private struct StaticSummaryConfig: PostCaptureSummaryConfiguration {
+    let provider: SummarySpyProvider
+
+    func postCaptureSummaryProvider() async -> PostCaptureSummaryProviderSelection? {
+        PostCaptureSummaryProviderSelection(
+            provider: provider,
+            providerID: "spy",
+            modelID: "spy-1",
+            modelRevision: nil)
+    }
+
+    func postCaptureSummaryPreferences(spokenLanguage: String?) async -> PostCaptureSummaryPreferences {
+        PostCaptureSummaryPreferences(outputLanguage: "en", vocabulary: [])
+    }
+}
+
+private struct InertPostCaptureAudio: PostCaptureAudioProcessing {
+    func transcribePostCaptureAudio(
+        _ asset: AudioAsset, channel: AudioChannel, hints: TranscriptionHints
+    ) async throws -> FileTranscription {
+        FileTranscription(text: "", segments: [], audioDuration: 0, processingTime: 0)
+    }
+
+    func currentPostCaptureVoiceprint() async -> Voiceprint? { nil }
+
+    func diarizePostCaptureAudio(_ asset: AudioAsset, voiceprint: Voiceprint?) async throws -> [SpeakerTurn] { [] }
+
+    func schedulePostCaptureIdleRelease() async {}
+}
+
+private struct InertCompletionActions: PostCaptureCompletionActions {
+    func runPostMeetingAction(for meetingID: MeetingID) async {}
 }

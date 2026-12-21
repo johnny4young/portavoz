@@ -1209,7 +1209,7 @@
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
       "category": "presentation",
       "source": "flow.alert = .failure(message)",
-      "occurrences": 7
+      "occurrences": 8
     },
     {
       "path": "Sources/portavoz-app/MeetingDetailCoordinator+Identity.swift",
@@ -2835,7 +2835,7 @@
       "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
       "category": "control",
       "source": "Button {",
-      "occurrences": 1
+      "occurrences": 2
     },
     {
       "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
@@ -2913,6 +2913,12 @@
       "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-meeting-health\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingVoicesTable.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-voice-auto-merge-separate-\\(speaker.label)\")",
       "occurrences": 1
     },
     {
