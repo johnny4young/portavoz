@@ -43,6 +43,18 @@ if [[ -n "$conflict_markers" ]]; then
   failures=1
 fi
 
+if [[ -f docs/DECISIONS.md ]]; then
+  duplicate_decisions="$(
+    grep -Eo '^## D[0-9]+' docs/DECISIONS.md \
+      | sort | uniq -d || true
+  )"
+  if [[ -n "$duplicate_decisions" ]]; then
+    echo "Duplicate decision headings in docs/DECISIONS.md:" >&2
+    echo "$duplicate_decisions" >&2
+    failures=1
+  fi
+fi
+
 # Ticket keys and local execution-band identifiers belong in private planning,
 # not tracked repository files. Durable public architecture references such as
 # D116 and Band 6 are intentionally not ticket keys and remain valid project

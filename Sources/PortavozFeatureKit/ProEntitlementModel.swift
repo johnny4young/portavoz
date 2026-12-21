@@ -21,12 +21,14 @@ public final class UserDefaultsProTasteStore: ProTasteStoring, @unchecked Sendab
         }
     }
 
-    public func recordMeetingID(_ meetingID: MeetingID) {
+    @discardableResult
+    public func recordMeetingID(_ meetingID: MeetingID) -> Bool {
         lock.withLock {
             var ids = loadUnlocked()
-            guard !ids.contains(meetingID) else { return }
+            guard !ids.contains(meetingID) else { return true }
             ids.append(meetingID)
             defaults.set(ids.map { $0.rawValue.uuidString }, forKey: Self.storageKey)
+            return true
         }
     }
 
@@ -667,7 +669,7 @@ extension ProEntitlementModel {
             clock = now
         }
         // Only a licensed build decides, so a source build never records an answer for a later release.
-        // iOS never evaluates D712's pre-licensing macOS early-user grant (D728).
+        // iOS never evaluates D712's pre-licensing macOS early-user grant (D733).
         #if os(iOS)
         let isEarlyUser = false
         let persistentTasteStore: any ProTasteStoring = KeychainProTasteStore(secrets: secrets)

@@ -129,18 +129,21 @@ final class IOSPhase0FoundationTests: XCTestCase {
         let second = MeetingID()
         secrets.stored[.proTasteMeetings] = first.rawValue.uuidString
 
-        // Locked read before first load must never overwrite existing stored slots.
+        // Locked read before first load fails closed (.unavailable) and never overwrites stored slots.
         let lockedStore = KeychainProTasteStore(secrets: secrets)
         secrets.shouldFailRead = true
+        XCTAssertEqual(lockedStore.readUsedMeetingIDs(), .unavailable)
         lockedStore.recordMeetingID(second)
         XCTAssertEqual(secrets.writeCount, 0)
         XCTAssertEqual(secrets.stored[.proTasteMeetings], first.rawValue.uuidString)
 
         // Once unlocked and loaded, repeated reads hit memory and survive subsequent lock.
         secrets.shouldFailRead = false
+        XCTAssertEqual(lockedStore.readUsedMeetingIDs(), .loaded([first]))
         XCTAssertEqual(lockedStore.usedMeetingIDs(), [first])
         let readsAfterWarm = secrets.readCount
         secrets.shouldFailRead = true
+        XCTAssertEqual(lockedStore.readUsedMeetingIDs(), .loaded([first]))
         XCTAssertEqual(lockedStore.usedMeetingIDs(), [first])
         XCTAssertEqual(secrets.readCount, readsAfterWarm)
 
@@ -151,6 +154,62 @@ final class IOSPhase0FoundationTests: XCTestCase {
         secrets.shouldFailDelete = true
         lockedStore.clear()
         XCTAssertEqual(lockedStore.usedMeetingIDs(), [first])
+    }
+
+    func testProEntitlementServiceFailsClosedOnLockedKeychainTasteAndPreservesActivePro() async throws {
+        struct StubAuthority: LicenseAuthority {
+            func activate(key: String, instanceLabel: String) async throws -> LicenseActivationRecord {
+                throw LicenseAuthorityError.networkUnavailable
+            }
+
+            func validate(record: LicenseActivationRecord) async -> LicenseValidationOutcome {
+                .valid(record)
+            }
+
+            func deactivate(record: LicenseActivationRecord) async -> LicenseDeactivationOutcome {
+                .deactivated
+            }
+        }
+
+        let secrets = FailingSecretStore()
+        secrets.shouldFailRead = true
+        let taste = KeychainProTasteStore(secrets: secrets)
+        let service = ProEntitlementService(
+            authority: StubAuthority(),
+            activationStore: LicenseActivationStore(secrets: secrets),
+            tasteStore: taste,
+            requiresLicense: true)
+
+        // Before first unlock, locked Keychain taste fails closed instead of granting 5 slots.
+        XCTAssertEqual(service.accessDecision(for: .crossMacSync), .requiresUpgrade(.crossMacSync))
+        XCTAssertEqual(service.consumeAccessIfNeeded(for: .crossMacSync), .requiresUpgrade(.crossMacSync))
+
+        // After unlock + Free reload, a subsequent Keychain write failure fails closed instead of leaking slots.
+        secrets.shouldFailRead = false
+        try await service.reload()
+        secrets.shouldFailWrite = true
+        let newMeeting = MeetingID()
+        XCTAssertEqual(
+            service.consumeAccessIfNeeded(for: .crossMacSync, meetingID: newMeeting),
+            .requiresUpgrade(.crossMacSync))
+        XCTAssertEqual(taste.usedMeetingIDs(), [])
+        secrets.shouldFailWrite = false
+
+        // After unlock + reload with an active license, Pro stays granted even if Keychain later locks.
+        let now = Date()
+        let active = LicenseActivationRecord(
+            licenseKey: "PORTAVOZ-TEST-KEY",
+            activationID: "act-1",
+            instanceLabel: "Portavoz iPhone · 0001",
+            benefitID: "ben-1",
+            organizationID: "org-1",
+            activatedAt: now,
+            lastValidatedAt: now)
+        try LicenseActivationStore(secrets: secrets).save(active)
+        try await service.reload()
+        secrets.shouldFailRead = true
+        XCTAssertEqual(service.accessDecision(for: .crossMacSync), .allowedPro)
+        XCTAssertEqual(service.consumeAccessIfNeeded(for: .crossMacSync), .allowedPro)
     }
 
     func testDemoLibrarySeederPreservesDeterministicIDsAndCustomCitedText() {

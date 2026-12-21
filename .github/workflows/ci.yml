@@ -96,7 +96,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/swift_test_scope.mjs --base "$BASE_SHA" --head "$HEAD_SHA" >> "$GITHUB_OUTPUT"
 
-      # Package/shared-Kit/iOS changes must prove iOS portability on the PR itself (D727).
+      # Package/shared-Kit/iOS changes must prove iOS portability on the PR itself (D732).
       - name: Select the iOS lane
         id: ios
         if: github.event_name == 'pull_request'
@@ -261,7 +261,7 @@ jobs:
   ios-portability:
     needs: [repository-hygiene, scope, build-and-test]
     # Runs on manual workflow_dispatch and on pull requests touching Package.swift,
-    # shared iOS-portable Kits, or iOS sources/gates (D727).
+    # shared iOS-portable Kits, or iOS sources/gates (D732).
     if: >-
       !cancelled() &&
       (github.event_name == 'workflow_dispatch' ||

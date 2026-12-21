@@ -123,3 +123,11 @@ test('a ratchet failure fails hygiene without skipping later checks', () => {
   assert.match(result.stderr, /ratchet-ran[\s\S]*immutable full-length commit SHAs/);
   assert.doesNotMatch(result.stdout, /Repository hygiene passed/);
 });
+test('repository hygiene rejects duplicate decision headings in docs/DECISIONS.md', () => {
+  const result = fixture(dir => {
+    mkdirSync(join(dir, 'docs'), {recursive: true});
+    writeFileSync(join(dir, 'docs/DECISIONS.md'), '## D732 — First\n\n## D732 — Duplicate\n');
+  });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /Duplicate decision headings in docs\/DECISIONS\.md[\s\S]*## D732/);
+});

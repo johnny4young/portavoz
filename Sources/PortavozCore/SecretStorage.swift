@@ -1,3 +1,11 @@
+/// Keychain accessibility policy per secret class (D21, D733, D734).
+public enum SecretAccessibility: Equatable, Sendable {
+    /// Readable only while the device is unlocked (voiceprint/voice-gallery keys, BYOK/integration tokens).
+    case whenUnlockedThisDeviceOnly
+    /// Readable in background/locked sessions after first unlock (Polar activation and iOS Pro taste slots).
+    case afterFirstUnlockThisDeviceOnly
+}
+
 /// Stable identity for a device-local secret. Identifiers are domain values;
 /// concrete persistence belongs to an outer platform/security adapter.
 public struct SecretIdentifier: Hashable, RawRepresentable, Sendable {
@@ -5,6 +13,15 @@ public struct SecretIdentifier: Hashable, RawRepresentable, Sendable {
 
     public init(rawValue: String) {
         self.rawValue = rawValue
+    }
+
+    public var accessibility: SecretAccessibility {
+        switch self {
+        case .proLicenseActivation, .proTasteMeetings:
+            .afterFirstUnlockThisDeviceOnly
+        default:
+            .whenUnlockedThisDeviceOnly
+        }
     }
 }
 

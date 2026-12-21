@@ -2,6 +2,7 @@ import AVFoundation
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozFeatureKit
 import Synchronization
 import Testing
 

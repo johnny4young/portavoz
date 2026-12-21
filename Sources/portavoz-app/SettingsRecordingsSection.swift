@@ -1,5 +1,7 @@
 import AppKit
 import ApplicationKit
+import PortavozDesignKit
+import PortavozFeatureKit
 import SwiftUI
 
 /// Settings › Data & privacy › Recordings: audio footprint, batch AAC

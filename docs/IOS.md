@@ -19,7 +19,7 @@ D11 conclusion (unchanged): the iPhone is an **in-person recorder + companion**.
 ## What compiles today and what still requires a real app (M14a)
 
 `Package.swift` declares `.iOS(.v26)` (raised from `.iOS(.v17)` alongside the
-macOS 26 SDK ratchet), and D438 + D727 make that declaration a real compiler
+macOS 26 SDK ratchet), and D438 + D732 make that declaration a real compiler
 contract rather than documentation. `scripts/check-ios-portability.sh` resolves
 the installed iPhone Simulator SDK and sequentially cross-builds the following
 targets for `arm64-apple-ios26.0-simulator` in one scratch graph:
@@ -34,11 +34,11 @@ targets for `arm64-apple-ios26.0-simulator` in one scratch graph:
   `RecordingSession` cross-build cleanly while awaiting the Phase 2
   `AVAudioSession` controller.
 - **StorageKit**: verified. Its default SQLite URL uses the platform Application
-  Support container rather than a macOS home-directory fallback (D729 keeps
+  Support container rather than a macOS home-directory fallback (D734 keeps
   SQLite and `.caf` audio in the private container, never in the App Group).
 - **ApplicationKit**: verified with its full dependency graph, including
   ModelStoreKit, TranscriptionKit, DiarizationKit, IntelligenceKit (with
-  `EmbeddedMLX` scoped to macOS under D727), AudioPlaybackKit, and StorageKit.
+  `EmbeddedMLX` scoped to macOS under D732), AudioPlaybackKit, and StorageKit.
   Foundation Models providers and generated response types declare both macOS 26
   and iOS 26 availability; module presence alone is not treated as a
   deployment-version guard.
@@ -46,7 +46,7 @@ targets for `arm64-apple-ios26.0-simulator` in one scratch graph:
   CKSyncEngine types. The current `SecTask` signed-entitlement probe is
   deliberately macOS-only; iOS returns capability unavailable until a real
   signed iOS app adapter exists. A compiler pass is not CloudKit runtime proof.
-- **PortavozDesignKit & PortavozFeatureKit**: verified (D727). Shared visual
+- **PortavozDesignKit & PortavozFeatureKit**: verified (D732). Shared visual
   tokens/typography (`PVDesign`/`PVFont`/`PortavozMark`) and portable
   presentation models (`LibraryModel`, `MeetingDetailModel`, `AskModel`,
   `CommitmentRadarModel`, `ProEntitlementModel`/`ProAccessGate`,
@@ -151,7 +151,7 @@ a field gate, not a unit-test claim.
   opt-in; one process model owns content-free wakes; six truthful phases and
   explicit enable/manual sync/retry/seed/pause/remove actions are bilingual
   (D97).
-- **Shared readiness complete (D438/D727):** the eight shared targets
+- **Shared readiness complete (D438/D732):** the eight shared targets
   cross-build for iOS 26 (`arm64-apple-ios26.0-simulator`); `EmbeddedMLX` is
   platform-gated to macOS; `PortavozDesignKit` and `PortavozFeatureKit` share
   presentation state and tokens; compatible commitment histories have a

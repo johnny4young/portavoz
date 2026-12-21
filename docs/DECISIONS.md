@@ -16982,7 +16982,7 @@ those remain separate release authorities.
 > **Floor note (updated Dec 2026):** `Package.swift` raised the iOS floor from
 > `.iOS(.v17)` to `.iOS(.v26)` (and `scripts/check-ios-portability.sh` now builds
 > against `arm64-apple-ios26.0-simulator`). The phased mobile sequence below
-> remains binding alongside D727–D729.
+> remains binding alongside D732–D734.
 
 **Context:** `Package.swift` declared iOS 17, while the iOS plan described
 several Kits as portable without a destination build. A real iPhone Simulator

@@ -164,11 +164,11 @@ let package = Package(
             dependencies: ["PortavozCore", "IntelligenceKit", "StorageKit"]),
 
         // Shared cross-platform design tokens, editorial typography, motion,
-        // and surface modifiers consumed by macOS and iOS/iPadOS shells (D727).
+        // and surface modifiers consumed by macOS and iOS/iPadOS shells (D732).
         .target(name: "PortavozDesignKit", dependencies: []),
 
         // Shared cross-platform presentation models, localization bridge, Pro
-        // entitlement gate, and deterministic demo seeder (D727).
+        // entitlement gate, and deterministic demo seeder (D732).
         .target(
             name: "PortavozFeatureKit",
             dependencies: [

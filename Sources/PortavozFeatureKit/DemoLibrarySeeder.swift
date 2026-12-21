@@ -4,7 +4,7 @@ import PortavozCore
 import StorageKit
 
 /// Deterministic bilingual seed shared by macOS and iOS UI automation (`-seed-demo`)
-/// and interactive tutorial flows (D727). Keeps audio synthesis, transcript, context,
+/// and interactive tutorial flows (D732). Keeps audio synthesis, transcript, context,
 /// companion cards, and core summary fixtures in one portable source of truth.
 public enum DemoLibrarySeeder {
     public static let citedSegmentID = UUID(uuidString: "B5B00000-0000-4000-8000-000000000002")!

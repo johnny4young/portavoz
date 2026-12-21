@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Verify that Xcode's default-trait iOS Simulator build compiles IntelligenceKit
-// without pulling MLX or swift-transformers into the iOS dependency graph (D727).
+// without pulling MLX or swift-transformers into the iOS dependency graph (D732).
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
