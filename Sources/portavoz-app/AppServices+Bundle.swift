@@ -61,7 +61,8 @@ extension AppServices {
         ExportMeetingBundle(
             store: store,
             files: AppExportMeetingBundleFiles(location: .shared),
-            documents: AppExportMeetingBundleDocuments())
+            documents: AppExportMeetingBundleDocuments(),
+            playbackLeases: audioPlaybackLeases)
     }
 }
 

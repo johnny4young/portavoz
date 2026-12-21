@@ -1854,7 +1854,6 @@ struct MeetingDetailCompressionPermissionTests {
         let leases = MeetingAudioPlaybackLeaseRegistry()
         client.playbackLeases = leases
         #expect(leases.reserveForRemoval("Audio/expiring"))
-        defer { leases.endRemoval("Audio/expiring") }
         let model = MeetingDetailModel(meetingID: meeting.id, client: client)
         await model.observe()
 
@@ -1863,6 +1862,11 @@ struct MeetingDetailCompressionPermissionTests {
         #expect(!client.calls.contains(.preparePlayback("Audio/expiring")))
         #expect(model.state.playback == nil)
         #expect(!leases.isLeased("Audio/expiring"))
+
+        // A removal that ended without deleting must not block the next load.
+        leases.endRemoval("Audio/expiring")
+        await model.send(.loadPlayback)
+        #expect(client.calls.contains(.preparePlayback("Audio/expiring")))
     }
 
     @Test(.timeLimit(.minutes(1)))

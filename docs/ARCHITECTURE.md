@@ -272,8 +272,9 @@ that wait is refused as busy. The batch re-checks each meeting with
 the same `ready`-only rule it used to list it. `AppServices` also owns
 one `MeetingAudioPlaybackLeaseRegistry`: Meeting Detail holds a lease while a
 playback session is prepared, the batch and maintenance sweeps skip leased
-folders, manual compression ignores only its own token, and a retention removal
-holds a reservation that refuses new leases until it finishes. The process-scoped
+folders, manual compression ignores only its own token, bundle export holds a
+lease while it reads audio, and a retention removal holds a reservation that
+refuses new leases until it finishes. The process-scoped
 `AudioStorageSettingsModel` on `AppServices` keeps a batch or move running
 after Settings closes and manages device-local `AudioAutoCompressionSetting`
 (`.manual`, `.after7Days`, `.after30Days`) and `AudioRetentionSetting` (`.keep`,

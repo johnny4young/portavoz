@@ -606,7 +606,8 @@ extension MeetingDetailModel {
         do {
             lease = try client.acquireMeetingAudioPlaybackLease(relativeAudioDirectory: relative)
         } catch {
-            // Retention is deleting this audio: keep the text-only detail.
+            // Retention is deleting this audio: keep the text-only detail, and let a later load retry.
+            playbackDirectoryAttempt = nil
             return
         }
         playbackLease.replace(lease)

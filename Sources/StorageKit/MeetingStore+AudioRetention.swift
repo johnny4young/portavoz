@@ -104,6 +104,23 @@ extension MeetingStore {
         }
     }
 
+    /// Batch admission plus the settled-age cutoff, re-checked under the folder
+    /// lock so audio that a Refine just re-settled stays lossless.
+    public func canAutoCompressMeetingAudio(
+        relativeAudioDirectory: String,
+        olderThan cutoff: Date
+    ) async throws -> Bool {
+        try await database.read { db in
+            guard let meeting = try Self.settledAudioOwner(
+                relativeAudioDirectory: relativeAudioDirectory,
+                expectedMeetingID: nil,
+                admitsNeedsAttention: false,
+                in: db)
+            else { return false }
+            return try Self.audioSettledAnchorDate(for: meeting, in: db) <= cutoff
+        }
+    }
+
     /// Clears `meeting.audioDirectory` and tombstones live `audioAsset` rows
     /// after expired audio files are removed from disk. The files are already
     /// gone, so only the meeting/directory pair is matched: a trash or

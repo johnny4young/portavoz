@@ -3,6 +3,7 @@ import Foundation
 @testable import IntegrationsKit
 import PortavozCore
 import StorageKit
+import Synchronization
 import XCTest
 
 final class MeetingBundleArchiveAndWebVTTTests: XCTestCase {
@@ -231,6 +232,33 @@ final class MeetingBundleArchiveAndWebVTTTests: XCTestCase {
         XCTAssertFalse(textOnly.omittedAudio)
     }
 
+    func testExportHoldsAPlaybackLeaseWhileReadingAndWritingAudio() async throws {
+        let store = try MeetingStore.inMemory()
+        var meeting = Meeting(title: "Leased Export", startedAt: Date(timeIntervalSince1970: 1_780_000_000))
+        let directory = "Audio/\(meeting.id.rawValue.uuidString)"
+        meeting.audioDirectory = directory
+        try await store.save(meeting)
+        let leases = MeetingAudioPlaybackLeaseRegistry()
+        let probe = RemovalProbe(leases: leases, directory: directory)
+        let useCase = ExportMeetingBundle(
+            store: store, files: probe, documents: probe, playbackLeases: leases)
+
+        _ = try await useCase.exportArchive(
+            ExportMeetingBundleRequest(meetingID: meeting.id, includeAudio: true),
+            to: self.directory.appendingPathComponent("out.portavoz"))
+        _ = try await useCase.execute(ExportMeetingBundleRequest(meetingID: meeting.id, includeAudio: true))
+
+        XCTAssertEqual(probe.removalAdmitted, [false, false, false], "scan, archive write and read hold the lease")
+        XCTAssertTrue(leases.reserveForRemoval(directory), "the lease is released after export")
+
+        let duringRemoval = try await useCase.exportArchive(
+            ExportMeetingBundleRequest(meetingID: meeting.id, includeAudio: true),
+            to: self.directory.appendingPathComponent("removing.portavoz"))
+        leases.endRemoval(directory)
+        XCTAssertTrue(duringRemoval.omittedAudio)
+        XCTAssertEqual(probe.removalAdmitted.count, 4, "only the text archive is written while audio is removed")
+    }
+
     func testExportArchiveReportsUnreadableChannelWithoutSilentlyDroppingIt() async throws {
         let store = try MeetingStore.inMemory()
         var meeting = Meeting(title: "Export Check", startedAt: Date(timeIntervalSince1970: 1_780_000_000))
@@ -258,6 +286,46 @@ private struct UnreadableChannelExportFilesStub: ExportMeetingBundleFiles {
 
     func scanBundleAudio(from relativeDirectory: String) async -> ExportMeetingBundleAudioScan {
         ExportMeetingBundleAudioScan(readableFiles: [], unreadableChannels: [.system])
+    }
+}
+
+/// Records whether retention could reserve the folder at each audio touch point.
+private final class RemovalProbe: ExportMeetingBundleFiles, ExportMeetingBundleDocuments {
+    let leases: MeetingAudioPlaybackLeaseRegistry
+    let directory: String
+    private let admitted = Mutex<[Bool]>([])
+
+    init(leases: MeetingAudioPlaybackLeaseRegistry, directory: String) {
+        self.leases = leases
+        self.directory = directory
+    }
+
+    var removalAdmitted: [Bool] { admitted.withLock { $0 } }
+
+    private func probe() {
+        let reserved = leases.reserveForRemoval(directory)
+        if reserved { leases.endRemoval(directory) }
+        admitted.withLock { $0.append(reserved) }
+    }
+
+    func readBundleAudio(from relativeDirectory: String) async -> [ExportMeetingBundleAttachment] {
+        probe()
+        return []
+    }
+
+    func scanBundleAudio(from relativeDirectory: String) async -> ExportMeetingBundleAudioScan {
+        probe()
+        return ExportMeetingBundleAudioScan()
+    }
+
+    func encodeMeetingBundle(_ document: ExportMeetingBundleDocument) async throws -> Data { Data() }
+
+    func writeMeetingBundleArchive(
+        content: ExportMeetingBundleContent,
+        audioFiles: [ExportMeetingBundleFileAttachment],
+        to destinationURL: URL
+    ) async throws {
+        probe()
     }
 }
 
