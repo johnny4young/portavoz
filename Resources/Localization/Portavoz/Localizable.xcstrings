@@ -429,6 +429,26 @@
         }
       }
     },
+    "%d meeting(s) couldn't be compressed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron comprimir %d reunión(es)."
+          }
+        }
+      }
+    },
+    "%d meeting(s) skipped.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitieron %d reunión(es)."
+          }
+        }
+      }
+    },
     "%d meetings": {
       "localizations": {
         "es": {
@@ -763,6 +783,16 @@
         }
       }
     },
+    "%d uncompressed meetings (~%@ reclaimable)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d reuniones sin comprimir (~%@ recuperables)"
+          }
+        }
+      }
+    },
     "%d voices": {
       "localizations": {
         "es": {
@@ -986,6 +1016,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 sugerencia por revisar en Radar"
+          }
+        }
+      }
+    },
+    "1 uncompressed meeting (~%@ reclaimable)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 reunión sin comprimir (~%@ recuperables)"
           }
         }
       }
@@ -1746,6 +1786,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otra operación de audio está terminando. Reintenta en un momento."
+          }
+        }
+      }
+    },
+    "Another recording storage operation is already running.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya hay otra operación de almacenamiento de grabaciones en curso."
           }
         }
       }
@@ -2520,6 +2570,16 @@
         }
       }
     },
+    "Audio on disk": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio en disco"
+          }
+        }
+      }
+    },
     "Audio work is still finishing. Try again shortly.": {
       "localizations": {
         "es": {
@@ -2975,6 +3035,16 @@
         }
       }
     },
+    "Calculating audio size": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculando el tamaño del audio"
+          }
+        }
+      }
+    },
     "Calendar (optional)": {
       "localizations": {
         "es": {
@@ -3111,6 +3181,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cancelado antes de la preparación"
+          }
+        }
+      }
+    },
+    "Cancelled — compressed %d of %d meetings (%@ freed).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelado — se comprimieron %d de %d reuniones (%@ liberados)."
           }
         }
       }
@@ -4161,12 +4241,62 @@
         }
       }
     },
+    "Compress existing recordings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprimir grabaciones existentes"
+          }
+        }
+      }
+    },
+    "Compressed %d meetings — %@ freed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprimieron %d reuniones — %@ liberados."
+          }
+        }
+      }
+    },
+    "Compressed 1 meeting — %@ freed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se comprimió 1 reunión — %@ liberados."
+          }
+        }
+      }
+    },
+    "Compressing %d of %d…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprimiendo %d de %d…"
+          }
+        }
+      }
+    },
     "Compressing…": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Comprimiendo…"
+          }
+        }
+      }
+    },
+    "Compression cancelled.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compresión cancelada."
           }
         }
       }
@@ -5429,6 +5559,16 @@
         }
       }
     },
+    "Couldn't measure audio on disk.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo medir el audio en disco."
+          }
+        }
+      }
+    },
     "Couldn’t check issue status. Try again.": {
       "localizations": {
         "es": {
@@ -5879,6 +6019,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Valor actual"
+          }
+        }
+      }
+    },
+    "Custom recordings folder is unavailable (%@). Reconnect it before compressing or moving recordings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carpeta personalizada de grabaciones no está disponible (%@). Conéctala de nuevo antes de comprimir o mover grabaciones."
           }
         }
       }
@@ -7790,6 +7940,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finaliza la grabación antes de aplicar los ajustes. La revisión sigue abierta."
+          }
+        }
+      }
+    },
+    "Finish the current recording before compressing recordings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termina la grabación actual antes de comprimir grabaciones."
+          }
+        }
+      }
+    },
+    "Finish the current recording before moving the recordings folder.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termina la grabación actual antes de mover la carpeta de grabaciones."
           }
         }
       }
@@ -11877,6 +12047,16 @@
         }
       }
     },
+    "No uncompressed recordings left to compress.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No quedan grabaciones sin comprimir."
+          }
+        }
+      }
+    },
     "No verified name suggestions were found — you can rename the pills manually.": {
       "localizations": {
         "es": {
@@ -13181,6 +13361,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Las acciones pausadas dejan de sugerirse y vuelven a bloquearse justo antes de ejecutarse. Tus preferencias individuales se mantienen guardadas."
+          }
+        }
+      }
+    },
+    "Paused for recording — compressed %d of %d meetings (%@ freed).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa por grabación — se comprimieron %d de %d reuniones (%@ liberados)."
           }
         }
       }
@@ -14883,6 +15073,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Memoria recomendada: %d GB o más."
+          }
+        }
+      }
+    },
+    "Reconnect your custom recordings folder (%@) before compressing recordings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta de nuevo tu carpeta personalizada de grabaciones (%@) antes de comprimir."
           }
         }
       }
@@ -20211,6 +20411,16 @@
         }
       }
     },
+    "This meeting's audio is currently open in another player.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio de esta reunión está abierto en otro reproductor."
+          }
+        }
+      }
+    },
     "This meeting's text was encrypted on your Mac before it was stored in your private iCloud database.": {
       "localizations": {
         "es": {
@@ -21413,6 +21623,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Espera a que termine el procesamiento antes de quitar el silencio."
+          }
+        }
+      }
+    },
+    "Wait for the current recording storage operation to finish before moving the recordings folder.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espera a que termine la operación actual de almacenamiento antes de mover la carpeta de grabaciones."
           }
         }
       }

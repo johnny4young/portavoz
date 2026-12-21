@@ -12,7 +12,8 @@ extension AppServices {
 
     func recordingStorageLocation() async -> RecordingStorageLocation {
         let result = try? await ManageRecordingStorage(
-            storage: AppRecordingStorageManager()
+            storage: AppRecordingStorageManager(),
+            storageMutex: recordingStorageMutex
         ).execute(ManageRecordingStorageRequest(action: .inspect))
         guard case .location(let location) = result else {
             let fallback = RecordingsLocation.shared
@@ -43,7 +44,8 @@ extension AppServices {
                 reservedDirectoryNames: { [recording] in
                     await MainActor.run { recording.reservedAudioDirectoryNames }
                 }),
-            activity: AppRecordingStorageActivity(recording: recording)
+            activity: AppRecordingStorageActivity(recording: recording),
+            storageMutex: recordingStorageMutex
         ).execute(ManageRecordingStorageRequest(
             action: .move(to: destination),
             progress: { update in
@@ -148,7 +150,7 @@ private struct AppAudioInputListing: AudioInputListing {
 }
 
 @MainActor
-private struct AppRecordingStorageActivity: RecordingStorageActivity {
+struct AppRecordingStorageActivity: RecordingStorageActivity {
     let recording: RecordingController
 
     /// `processing` counts as busy: post-capture workers still read the

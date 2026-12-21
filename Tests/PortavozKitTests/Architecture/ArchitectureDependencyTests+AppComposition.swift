@@ -602,6 +602,10 @@ extension ArchitectureDependencyTests {
             of: "Sources/portavoz-app/AppServices+SettingsResources.swift")
         let settings = try Self.contents(
             of: "Sources/portavoz-app/SettingsView.swift")
+        let recordingsSection = try Self.contents(
+            of: "Sources/portavoz-app/SettingsRecordingsSection.swift")
+        let audioStorageAdapter = try Self.contents(
+            of: "Sources/portavoz-app/AppServices+AudioStorage.swift")
         let voiceSettings = try Self.contents(
             of: "Sources/portavoz-app/SettingsVoiceSection.swift")
         let audio = try Self.contents(
@@ -633,10 +637,14 @@ extension ArchitectureDependencyTests {
             XCTAssertTrue(adapter.contains(concrete), concrete)
         }
         XCTAssertTrue(adapter.contains("AsyncStream<RecordingStorageProgress>"))
-        XCTAssertTrue(settings.contains("services.updateRecordingStorage"))
+        XCTAssertTrue(settings.contains("SettingsRecordingsSection(model: services.audioStorage)"))
+        XCTAssertTrue(audioStorageAdapter.contains("services.updateRecordingStorage"))
         XCTAssertFalse(settings.contains("RecordingsLocation"))
         XCTAssertFalse(settings.contains("Task.detached"))
         XCTAssertFalse(settings.contains("import StorageKit"))
+        XCTAssertFalse(recordingsSection.contains("RecordingsLocation"))
+        XCTAssertFalse(recordingsSection.contains("Task.detached"))
+        XCTAssertFalse(recordingsSection.contains("import StorageKit"))
         XCTAssertTrue(audio.contains("services.audioInputOptions()"))
         XCTAssertFalse(audio.contains("AudioDeviceCatalog"))
         XCTAssertFalse(audio.contains("import AudioCaptureKit"))

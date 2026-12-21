@@ -31,9 +31,14 @@ final class MeetingDetailAudioCompressionState {
         !state.isCompressingAudio && !state.isTrimmingAudio && state.playback?.canCompressAudio == true
     }
 
-    static func compressionRequest(for state: MeetingDetailModel.State) -> CompressMeetingAudioRequest? {
+    static func compressionRequest(
+        for state: MeetingDetailModel.State,
+        ignoringLeaseToken: MeetingAudioLeaseToken? = nil
+    ) -> CompressMeetingAudioRequest? {
         guard canCompress(state), let relative = state.readModel?.meeting.audioDirectory else { return nil }
-        return CompressMeetingAudioRequest(relativeAudioDirectory: relative)
+        return CompressMeetingAudioRequest(
+            relativeAudioDirectory: relative,
+            ignoringLeaseToken: ignoringLeaseToken)
     }
 
     static func isCurrent(

@@ -1,3 +1,4 @@
+import AudioPlaybackKit
 import Foundation
 import PortavozCore
 import StorageKit
@@ -8,6 +9,13 @@ public protocol MeetingAudioCompressionChecking: Sendable {
 }
 
 extension MeetingStore: MeetingAudioCompressionChecking {}
+
+/// Admission for batch compression, which never admits `needsAttention` meetings.
+public protocol MeetingAudioBatchCompressionChecking: Sendable {
+    func canBatchCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool
+}
+
+extension MeetingStore: MeetingAudioBatchCompressionChecking {}
 
 /// Persistence boundary for derived `.compressed` `audioAsset` rows and DB/FS
 /// reconciliation without altering `.capture` lineage or sync state.
@@ -52,8 +60,71 @@ public struct CheckMeetingAudioCompression: ApplicationUseCase {
 
 public enum MeetingAudioCompressionError: Error, Equatable, LocalizedError, Sendable {
     case unavailable
+    case inUse
 
     public var errorDescription: String? {
-        "Complete the audio import before compressing it."
+        switch self {
+        case .unavailable:
+            "Complete the audio import before compressing it."
+        case .inUse:
+            "This meeting's audio is currently open in another player."
+        }
+    }
+}
+
+/// Production compressor backed by `AudioTranscoder`.
+public struct AudioTranscoderMeetingCompressor: MeetingAudioCompressing {
+    public init() {}
+
+    public func totalBytes(of files: [URL]) -> Int64 {
+        AudioTranscoder.totalBytes(of: files)
+    }
+
+    public func compress(_ sources: [URL]) async throws -> [URL] {
+        try await AudioTranscoder.toAAC(sources: sources, deleteSources: true)
+    }
+
+    public func compress(
+        _ sources: [URL],
+        beforePublish: AudioTranscoder.BeforePublishHook?,
+        onPublished: AudioTranscoder.PublishedChannelsHook?
+    ) async throws -> [URL] {
+        try await AudioTranscoder.toAAC(
+            sources: sources,
+            deleteSources: true,
+            beforePublish: beforePublish,
+            onPublished: onPublished)
+    }
+
+    public func removeAbandonedStagingFiles(in directory: URL) {
+        AudioTranscoder.removeAbandonedStagingFiles(in: directory)
+    }
+
+    public func needsReconciliation(in directory: URL, losslessExtensions: Set<String>) -> Bool {
+        AudioTranscoder.needsReconciliation(in: directory, losslessExtensions: losslessExtensions)
+    }
+
+    public func reconcileSettledDirectory(
+        _ directory: URL,
+        losslessExtensions: Set<String>,
+        recordedDigests: [String: String]
+    ) throws -> AudioTranscoder.DirectoryReconciliation? {
+        try AudioTranscoder.reconcileSettledDirectory(
+            directory,
+            losslessExtensions: losslessExtensions,
+            recordedDigests: recordedDigests)
+    }
+
+    public func losslessChannelFiles(
+        in directory: URL,
+        losslessExtensions: Set<String>
+    ) -> [URL] {
+        AudioTranscoder.losslessChannelFiles(
+            in: directory,
+            losslessExtensions: losslessExtensions)
+    }
+
+    public func removeFiles(_ urls: [URL]) {
+        AudioTranscoder.removeFiles(urls)
     }
 }

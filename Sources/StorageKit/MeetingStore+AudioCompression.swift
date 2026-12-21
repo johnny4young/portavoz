@@ -2,7 +2,111 @@ import Foundation
 import GRDB
 import PortavozCore
 
+/// Stored capture-channel metadata used to estimate AAC savings without decoding files.
+public struct AudioCompressionCandidateChannel: Equatable, Sendable {
+    public let channel: AudioChannel
+    public let durationSeconds: TimeInterval?
+    public let sampleRate: Double?
+    public let channelCount: Int?
+
+    public init(
+        channel: AudioChannel,
+        durationSeconds: TimeInterval?,
+        sampleRate: Double?,
+        channelCount: Int?
+    ) {
+        self.channel = channel
+        self.durationSeconds = durationSeconds
+        self.sampleRate = sampleRate
+        self.channelCount = channelCount
+    }
+}
+
+/// Settled meeting eligible for audio compression inspection or batch processing.
+public struct AudioCompressionCandidate: Equatable, Sendable {
+    public let meetingID: MeetingID
+    public let relativeAudioDirectory: String
+    public let startedAt: Date
+    public let channelAssets: [AudioCompressionCandidateChannel]
+
+    public init(
+        meetingID: MeetingID,
+        relativeAudioDirectory: String,
+        startedAt: Date,
+        channelAssets: [AudioCompressionCandidateChannel] = []
+    ) {
+        self.meetingID = meetingID
+        self.relativeAudioDirectory = relativeAudioDirectory
+        self.startedAt = startedAt
+        self.channelAssets = channelAssets
+    }
+}
+
 extension MeetingStore {
+    /// Lists every live `ready` meeting directory admitted by `settledAudioOwner`,
+    /// with stored capture-channel durations for savings estimation. Unlike
+    /// manual compression, the batch never admits `needsAttention` meetings.
+    public func audioCompressionCandidates() async throws -> [AudioCompressionCandidate] {
+        try await database.read { db in
+            let rows = try MeetingRecord
+                .filter(Column("deletedAt") == nil)
+                .filter(Column("audioDirectory") != nil)
+                .order(Column("startedAt").asc, Column("id").asc)
+                .fetchAll(db)
+
+            struct AdmittedMeeting {
+                let meetingID: MeetingID
+                let key: String
+                let directory: String
+                let startedAt: Date
+            }
+            var admitted: [AdmittedMeeting] = []
+            for row in rows {
+                guard let directory = row.audioDirectory,
+                      let meeting = try Self.settledAudioOwner(
+                        relativeAudioDirectory: directory,
+                        expectedMeetingID: nil,
+                        admitsNeedsAttention: false,
+                        in: db),
+                      meeting.id == row.id,
+                      let uuid = UUID(uuidString: meeting.id)
+                else { continue }
+                admitted.append(AdmittedMeeting(
+                    meetingID: MeetingID(rawValue: uuid),
+                    key: meeting.id,
+                    directory: directory,
+                    startedAt: meeting.startedAt))
+            }
+            guard !admitted.isEmpty else { return [] }
+
+            let keys = admitted.map(\.key)
+            let assetRows = try AudioAssetRecord
+                .filter(keys.contains(Column("meetingID")))
+                .filter(Column("role") == AudioAssetRole.capture.rawValue)
+                .filter(Column("deletedAt") == nil)
+                .filter(Column("supersededAt") == nil)
+                .order(Column("channel"), Column("createdAt"))
+                .fetchAll(db)
+            let grouped = Dictionary(grouping: assetRows, by: \.meetingID)
+
+            return admitted.map { item in
+                let channels = (grouped[item.key] ?? []).compactMap { asset -> AudioCompressionCandidateChannel? in
+                    guard let channel = AudioChannel(rawValue: asset.channel) else { return nil }
+                    return AudioCompressionCandidateChannel(
+                        channel: channel,
+                        durationSeconds: asset.durationSeconds,
+                        sampleRate: asset.sampleRate,
+                        channelCount: asset.channelCount)
+                }
+                return AudioCompressionCandidate(
+                    meetingID: item.meetingID,
+                    relativeAudioDirectory: item.directory,
+                    startedAt: item.startedAt,
+                    channelAssets: channels)
+            }
+        }
+    }
+
     /// Single source of truth for settled meeting audio: one live owner,
     /// `ready` lifecycle, completed import authority when applicable, and zero
     /// `pending` or `running` processing jobs. Trim rewrites the transcript, so
@@ -30,6 +134,17 @@ extension MeetingStore {
                 relativeAudioDirectory: relativeAudioDirectory,
                 expectedMeetingID: nil,
                 admitsNeedsAttention: true,
+                in: db) != nil
+        }
+    }
+
+    /// The batch's per-meeting re-check: like its candidate list, `ready` only.
+    public func canBatchCompressMeetingAudio(relativeAudioDirectory: String) async throws -> Bool {
+        try await database.read { db in
+            try Self.settledAudioOwner(
+                relativeAudioDirectory: relativeAudioDirectory,
+                expectedMeetingID: nil,
+                admitsNeedsAttention: false,
                 in: db) != nil
         }
     }

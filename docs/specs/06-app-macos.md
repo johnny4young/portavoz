@@ -2616,6 +2616,41 @@ compression-permission refresh. Cancellation or invalidation prevents a late
 refresh from enabling compression or resurrecting an invalidated session.
 The model's read-only skill-preview request lives in a focused extension and
 uses the existing explicit action-error mutation on failure.
+`MeetingDetailModel` acquires an owner-tokenized playback lease from
+`MeetingAudioPlaybackLeaseRegistry` (on `AppServices`) for the entire lifetime
+of a prepared playback session and releases it synchronously on
+`invalidatePlayback()`, `didDisappear()`, and `deinit`; a superseded load
+releases only the lease it acquired. Manual compression from
+that detail passes its own lease token (`ignoringLeaseToken`) so it never
+rejects itself, while batch compression skips any meeting held open by a
+playback session (D730).
+
+Settings › Data & privacy › Recordings (`SettingsRecordingsSection`) observes a
+process-scoped `AudioStorageSettingsModel` owned by `AppServices`, so closing
+Settings never cancels an active batch compression or folder relocation.
+`InspectRecordingStorageFootprint` walks both deduplicated `activeRoots()`
+(skipping symlinks), surfaces `settings-recordings-audio-usage` (*Audio on
+disk*) with duration-based reclaimable savings computed from
+`AudioTranscoder.admittedBitrate`, and warns via
+`settings-recordings-root-unavailable` when the configured custom recordings
+folder is unmounted. One `RecordingStorageOperationMutex` on `AppServices` serializes folder
+relocation, batch compression, Meeting Detail compression and tail trim: a move
+during any of them fails with `ManageRecordingStorageError.storageBusy`, and the
+others refuse with `RecordingStorageOperationError.busy` (*Another recording
+storage operation is already running.*). Meeting Detail compression and trim try
+the mutex only after taking the meeting's folder lock, so their wait behind
+Refine never holds it. The batch holds the mutex for its whole run, including
+while it waits on a meeting's folder lock (for example behind Refine), so a move
+or a Meeting Detail compression during that wait is refused as busy.
+Open-time reconciliation skips while the mutex is held. Each meeting's re-check
+during the batch is `ready`-only, so a meeting that needs attention after listing
+is skipped. The batch only lists `ready` meetings and runs sequentially with
+cancellable progress (`settings-recordings-compress-existing` /
+`settings-recordings-compress-cancel`) and stops before the next meeting when
+capture starts; the meeting in progress finishes. The result line counts
+compressed, skipped (open in a player, no longer admitted, or nothing to
+compress) and failed meetings. A failed footprint scan replaces the spinner with
+*Couldn't measure audio on disk.* until the pane reopens.
 
 `AudioClipExporter` and `AudioTranscoder` call
 `AVAssetExportSession.export(to:as:)` and propagate its original errors.

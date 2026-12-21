@@ -96,6 +96,9 @@ public enum ManageRecordingStorageError: Error, Equatable, LocalizedError, Senda
     /// open. Moving them now would unlink the directory underneath the writers.
     case recordingInProgress
 
+    /// Another storage operation (such as batch audio compression) is running.
+    case storageBusy
+
     /// The migration failed *and* could not put back everything it had moved.
     /// Carried as its own case because every other failure is a true no-op —
     /// telling the user "nothing was lost" here would be false, and the folder
@@ -106,6 +109,8 @@ public enum ManageRecordingStorageError: Error, Equatable, LocalizedError, Senda
         switch self {
         case .recordingInProgress:
             "Finish the current recording before moving the recordings folder."
+        case .storageBusy:
+            "Wait for the current recording storage operation to finish before moving the recordings folder."
         case .recordingsStranded(let count, let path):
             """
             \(count) recording(s) were moved to \(path) and could not be put \
@@ -128,13 +133,16 @@ public enum ManageRecordingStorageError: Error, Equatable, LocalizedError, Senda
 public struct ManageRecordingStorage: ApplicationUseCase {
     private let storage: any RecordingStorageManaging
     private let activity: (any RecordingStorageActivity)?
+    private let storageMutex: RecordingStorageOperationMutex
 
     public init(
         storage: any RecordingStorageManaging,
-        activity: (any RecordingStorageActivity)? = nil
+        activity: (any RecordingStorageActivity)? = nil,
+        storageMutex: RecordingStorageOperationMutex
     ) {
         self.storage = storage
         self.activity = activity
+        self.storageMutex = storageMutex
     }
 
     public func execute(
@@ -147,6 +155,10 @@ public struct ManageRecordingStorage: ApplicationUseCase {
             if await activity?.recordingStorageIsBusy() == true {
                 throw ManageRecordingStorageError.recordingInProgress
             }
+            guard storageMutex.tryAcquire(.folderMigration) else {
+                throw ManageRecordingStorageError.storageBusy
+            }
+            defer { storageMutex.release(.folderMigration) }
             let count = try await storage.migrateRecordingStorage(
                 to: destination,
                 progress: request.progress)

@@ -142,6 +142,9 @@ protocol MeetingDetailModelClient: AnyObject {
     func meetingDetailPlaybackPosition(_ meetingID: MeetingID) async throws -> MeetingPlaybackPosition?
     func saveMeetingDetailPlaybackPosition(_ position: MeetingPlaybackPosition) async throws
     func canCompressMeetingDetailAudio(relativeAudioDirectory: String) async throws -> Bool
+    func acquireMeetingAudioPlaybackLease(
+        relativeAudioDirectory: String
+    ) -> OwnedMeetingAudioLease?
     func compressMeetingDetailAudio(
         _ request: CompressMeetingAudioRequest
     ) async throws -> MeetingAudioCompressionResult
@@ -168,6 +171,10 @@ extension MeetingDetailModelClient {
 
     func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int { 0 }
 
+    func acquireMeetingAudioPlaybackLease(
+        relativeAudioDirectory: String
+    ) -> OwnedMeetingAudioLease? { nil }
+
     func prepareMeetingDetailLinearIssueDraft(
         _ request: PrepareLinearIssueDraftRequest
     ) async throws -> LinearIssueDraft {
@@ -185,4 +192,10 @@ extension MeetingDetailModelClient {
     func hasLinearToken() async -> Bool { true }
 
     func saveLinearToken(_ token: String) async throws {}
+}
+
+/// Synchronous, Sendable lease handle released on playback invalidation or deinit.
+struct OwnedMeetingAudioLease: Sendable {
+    let token: MeetingAudioLeaseToken
+    let release: @Sendable () -> Void
 }

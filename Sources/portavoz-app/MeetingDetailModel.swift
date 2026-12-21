@@ -2,6 +2,7 @@ import ApplicationKit
 import Foundation
 import Observation
 import PortavozCore
+import Synchronization
 
 /// Per-detail owner of scoped loading, partial failure, and the current
 /// storage-independent meeting review projection.
@@ -57,6 +58,7 @@ final class MeetingDetailModel {
     private var metadataSuggestionState = MeetingDetailMetadataSuggestionState()
     private var playbackDirectoryAttempt: String?
     private let playbackResume = MeetingDetailPlaybackResume()
+    private let playbackLease = PlaybackLeaseHolder()
     private let audioCompressionAdmission = MeetingDetailAudioCompressionState()
 
     init(
@@ -111,6 +113,7 @@ final class MeetingDetailModel {
         playbackResume.close(state.playback?.session)
         state.playback = nil
         playbackDirectoryAttempt = nil
+        playbackLease.release()
     }
 
     func observe() async {
@@ -599,6 +602,8 @@ extension MeetingDetailModel {
         else { return }
         guard state.playback == nil, playbackDirectoryAttempt != relative else { return }
         playbackDirectoryAttempt = relative
+        let lease = client.acquireMeetingAudioPlaybackLease(relativeAudioDirectory: relative)
+        playbackLease.replace(lease)
 
         do {
             let prepared = try await playbackResume.prepare(
@@ -607,14 +612,20 @@ extension MeetingDetailModel {
             guard !Task.isCancelled else {
                 prepared?.session.invalidate()
                 playbackDirectoryAttempt = nil
+                playbackLease.release(lease?.token)
                 return
             }
             state.playback = prepared
+            if prepared == nil {
+                playbackLease.release(lease?.token)
+            }
             // The route delivers its pending seek before the optional
             // permission refresh can suspend this playback task.
         } catch is CancellationError {
             playbackDirectoryAttempt = nil
+            playbackLease.release(lease?.token)
         } catch {
+            playbackLease.release(lease?.token)
             // Missing or unreadable optional audio preserves the released
             // text-only detail instead of hiding healthy transcript content.
         }
@@ -629,7 +640,10 @@ extension MeetingDetailModel {
     }
 
     func compressAudio() async -> Effect? {
-        guard let request = MeetingDetailAudioCompressionState.compressionRequest(for: state) else { return nil }
+        guard let request = MeetingDetailAudioCompressionState.compressionRequest(
+            for: state,
+            ignoringLeaseToken: playbackLease.currentToken)
+        else { return nil }
         state.isCompressingAudio = true
         state.audioCompressionMessage = nil
         defer { state.isCompressingAudio = false }
@@ -674,7 +688,51 @@ extension MeetingDetailModel {
         state.playback = nil
         playbackDirectoryAttempt = nil
         playbackResume.close(previous?.session, reloading: true)
+        playbackLease.release()
         await loadPlayback()
+    }
+}
+
+/// Releases an owned playback lease deterministically on invalidation or deinit.
+private final class PlaybackLeaseHolder: Sendable {
+    private let state = Mutex<OwnedMeetingAudioLease?>(nil)
+
+    var currentToken: MeetingAudioLeaseToken? {
+        state.withLock { $0?.token }
+    }
+
+    func replace(_ lease: OwnedMeetingAudioLease?) {
+        let previous = state.withLock { current -> OwnedMeetingAudioLease? in
+            let old = current
+            current = lease
+            return old
+        }
+        previous?.release()
+    }
+
+    func release() {
+        let previous = state.withLock { current -> OwnedMeetingAudioLease? in
+            let old = current
+            current = nil
+            return old
+        }
+        previous?.release()
+    }
+
+    /// A superseded load must not release the lease a newer load acquired.
+    func release(_ token: MeetingAudioLeaseToken?) {
+        guard let token else { return }
+        let previous = state.withLock { current -> OwnedMeetingAudioLease? in
+            guard current?.token == token else { return nil }
+            let old = current
+            current = nil
+            return old
+        }
+        previous?.release()
+    }
+
+    deinit {
+        release()
     }
 }
 

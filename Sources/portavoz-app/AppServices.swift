@@ -118,6 +118,14 @@ final class AppServices {
             client: AppSemanticSearchPreparationClient(services: self))
     @ObservationIgnored lazy var appleSpeechPreparation =
         AppleSpeechPreparationModel(client: appleSpeechPreparationClient)
+    /// Owner-tokenized playback leases prevent batch or background audio work
+    /// from mutating files held open by a prepared Meeting Detail session.
+    @ObservationIgnored let audioPlaybackLeases = MeetingAudioPlaybackLeaseRegistry()
+    /// Shared mutual exclusion between folder relocation and batch/background audio work.
+    @ObservationIgnored let recordingStorageMutex = RecordingStorageOperationMutex()
+    /// Process-scoped owner for Settings › Recordings footprint, relocation, and batch compression.
+    @ObservationIgnored lazy var audioStorage =
+        AudioStorageSettingsModel(client: AppAudioStorageSettingsClient(services: self))
     @ObservationIgnored let appleSpeechPreparationClient: any AppleSpeechPreparationClient
     /// Background maintenance owns product corpus writes and coalesces them
     /// through one semantic-index flight.
