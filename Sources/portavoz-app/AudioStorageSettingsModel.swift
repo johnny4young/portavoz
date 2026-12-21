@@ -57,6 +57,13 @@ final class AudioStorageSettingsModel {
         await task.value
     }
 
+    /// A scan that started before the change holds old numbers: let it finish,
+    /// then scan again.
+    private func refreshAfterChange() async {
+        await refreshTask?.value
+        await refresh()
+    }
+
     func startBatchCompression() {
         guard !isBusy else { return }
         if footprint?.isCustomRootUnavailable == true { return }
@@ -124,10 +131,10 @@ final class AudioStorageSettingsModel {
             }
             batchStatus = Self.formatBatchResult(result)
             client.notifyStorageChanged()
-            await refresh()
+            await refreshAfterChange()
         } catch is CancellationError {
             batchStatus = L10n.text("Compression cancelled.")
-            await refresh()
+            await refreshAfterChange()
         } catch {
             batchStatus = UseCaseErrorMessages.describe(error)
         }
@@ -150,7 +157,7 @@ final class AudioStorageSettingsModel {
                 ? L10n.format("Done: moved %d recording(s).", update.recordingCount)
                 : L10n.text("Done: folder updated.")
             client.notifyStorageChanged()
-            await refresh()
+            await refreshAfterChange()
         } catch ManageRecordingStorageError.recordingsStranded(let count, let path) {
             migrationStatus = L10n.format(
                 // swiftlint:disable:next line_length
