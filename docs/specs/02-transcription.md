@@ -671,9 +671,22 @@ bounded memory (about 4 s and 26 MB for a 169-minute meeting):
 The model is magnitude-only because laptop speaker processing is
 level-dependent; a linear canceller reached only ~4 dB on field audio.
 `SpeakerEchoFilter` treats a microphone row as echo when at least 90% of its
-energy is predicted echo (10 dB). An echo row is dropped when system rows cover
-at least half of it, otherwise it moves to the system channel with the same
-identity so diarization attributes it to the remote speaker. A row must lie
+energy is predicted echo (10 dB), for every row length. Only real remote speech
+counts against it: system rows that are only sound tags (`[Music]`,
+`(applause)`, `♪`) or that `TranscriptNoiseFilter.isLikelyNoise` rejects are
+ignored. An echoed microphone sound tag is dropped. An echo row is dropped when
+that speech covers at least half of it; a rejected row, which the transcript
+still shows, also covers an echo that `MicBleedFilter` finds repeats it. A row
+that sound tags overlap and no remote speech overlaps stays with the user.
+Otherwise it moves
+to the system channel, with the same identity, timed words and live update
+mode so diarization attributes it to the remote speaker, only when it
+overlaps remote speech or fills a gap with remote speech on both sides, every
+step of that chain under 1 s (`recoveryWindowSeconds`). A passage the system
+transcript missed between two remote rows therefore moves whole. A chain that
+touches remote speech on one side only, such as a reply right after a
+question or a passage at the start or end of a remote turn, stays with the
+user. A row must lie
 entirely within the measured interval, from zero through the end of the last
 analysis window; the exact end is included. Each 512-sample window advances 256
 samples, so that end lies one hop past the frame count times the frame
@@ -681,7 +694,14 @@ duration. Analysis stops at the shorter channel's last complete window, so a
 row crossing that measured end receives no attenuation estimate and retains its
 microphone identity, channel and text.
 Rows outside the measurement, and every row when the profile is nil or
-unavailable, stay with the user. The analysis never writes audio; capture files remain raw. Required preparation/transcription errors
+unavailable, stay with the user. `MicBleedFilter` preserves its `>= 5` word
+containment rule and exact/edge rules while requiring a compact ordered span
+(exact LCS) plus bigram inside pause-bounded system streams for 3–4 word
+utterances so scattered common words never delete short user replies. A
+known English contraction (`n't`, `'ll`, `'re`, `'ve`, `'d`, `'s`, `'m`;
+"can't" -> "can", "won't" -> "will") compares as its stem, so "we'll" matches
+"we" but never "well"; elisions and names ("c'est", "O'Brien") stay whole.
+The analysis never writes audio; capture files remain raw. Required preparation/transcription errors
 propagate; diarization degrades to honest unattributed segments; cancellation
 is never swallowed. Every exit after model ownership begins schedules both
 Whisper and recording-engine idle release. The draft carries the source

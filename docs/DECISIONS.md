@@ -22109,6 +22109,23 @@ to a remote speaker. The capture stays observational and the original
 microphone remains the evidence. Live captions and the playback mix still use
 the raw microphone; an echo-suppressed playback track is a separate change.
 
+**Amendment (real, nearby remote speech):** A quiet reply over continuous
+music on the speakers measures as echo (`MicrophoneEchoAnalysisTests`: above
+10 dB up to near-end gain 0.8) and moved to the remote side. The 10 dB rule
+stays the same for every row length, so the acoustic decision stays
+language-independent. Only real remote speech counts: sound tags and rows the
+transcript noise rules reject are ignored, except that a rejected row, which
+the transcript still shows, covers an echo the bleed comparison finds repeats
+it. An echoed sound tag is dropped; any other echo row is dropped only where
+that speech covers at least half of it. A row that sound tags overlap and no
+remote speech overlaps stays with the user. Any other row moves to the system
+channel only when it overlaps remote speech or fills a gap with remote speech
+on both sides, each step of that chain under 1 s; otherwise it stays with the
+user. A reply right after a remote question, a missed passage at the start or
+end of a remote turn, or speech heard only over sound tags therefore stays as
+"Me". Moved rows keep their timed words and live update mode for word-timed
+attribution (D728).
+
 ## D603 — Refine decodes only speech, one supported language per window
 
 **Context:** On a 169-minute meeting with a six-minute call, Refine ran

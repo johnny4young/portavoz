@@ -81,11 +81,15 @@ final class RefineMeetingUseCaseTests: XCTestCase {
 
     func testSpeakerEchoHeardOnlyByTheMicrophoneMovesToTheRemoteSide() async throws {
         let fixture = RefineFixture()
-        // Echo explains the microphone from 6 s on; the system transcript has nothing there.
+        // Echo explains the microphone from 6 s on; the remote row overlaps its start.
         let frames = 750
+        let remote = fixture.segment(
+            text: "Revisamos el presupuesto trimestral y aprobamos el lanzamiento.",
+            language: "es", channel: .system, start: 0, end: 6.5)
         let dependencies = RefineDependencies(
             audio: fixture.audio,
-            systemTranscription: fixture.systemTranscription,
+            systemTranscription: FileTranscription(
+                text: remote.text, segments: [remote], audioDuration: 12, processingTime: 1),
             microphoneTranscription: fixture.microphoneTranscription,
             turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 10)],
             echoProfile: MicrophoneEchoProfile(
@@ -102,6 +106,35 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         ])
         XCTAssertEqual(draft.segments.map(\.channel), [.system, .system])
         XCTAssertFalse(draft.speakers.contains { $0.isMe })
+    }
+
+    func testQuickQuietMicrophoneWordsSurviveAboveTheNoiseFloors() async throws {
+        let fixture = RefineFixture()
+        let base = fixture.microphoneTranscription
+        let quick = [
+            fixture.segment(
+                text: "Sí.", language: "es", channel: .microphone,
+                start: 10, end: 10.25, confidence: 0.25),
+            fixture.segment(
+                text: "Martes", language: "es", channel: .microphone,
+                start: 11, end: 11.3, confidence: 0.5),
+        ]
+        let dependencies = RefineDependencies(
+            audio: fixture.audio,
+            systemTranscription: fixture.systemTranscription,
+            microphoneTranscription: FileTranscription(
+                text: base.text,
+                segments: base.segments + quick,
+                audioDuration: base.audioDuration,
+                processingTime: base.processingTime),
+            turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 5)])
+
+        let draft = try await fixture.useCase(dependencies)(
+            fixture.request(dependencies))
+
+        let microphone = draft.segments.filter { $0.channel == .microphone }.map(\.text)
+        XCTAssertTrue(microphone.contains("Sí."), "\(microphone)")
+        XCTAssertTrue(microphone.contains("Martes"), "\(microphone)")
     }
 
     func testRefineForecastsTheConfirmedNameApplyWillCarry() async throws {

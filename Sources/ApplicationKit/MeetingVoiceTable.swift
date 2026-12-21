@@ -80,8 +80,13 @@ public struct MeetingVoiceTable: Sendable, Equatable {
             .compactMap { segment in
                 segment.speakerID.map { (key: $0, start: segment.startTime, end: segment.endTime) }
             }
+        let meKeys = Set((cast.voices + cast.others).filter(\.isMe).map(\.key))
+        let merged = VoiceTurnRuns.merge(attributed) { key, start, end in
+            meKeys.contains(VoiceCast.key(key))
+                && VoiceTurnRuns.isShortBackchannelDuration(start: start, end: end)
+        }
         let turns = Dictionary(
-            VoiceTurnRuns.merge(attributed).turns.map { (VoiceCast.key($0.key), (id: $0.key, turns: $0.value)) },
+            merged.turns.map { (VoiceCast.key($0.key), (id: $0.key, turns: $0.value)) },
             uniquingKeysWith: { first, _ in first })
         let lastTurn = turns.values.flatMap(\.turns).map(\.upperBound).max() ?? 0
         duration = max(meetingLength.isFinite ? meetingLength : 0, lastTurn)

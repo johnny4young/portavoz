@@ -126,6 +126,16 @@ final class MeetingVoiceTableTests: XCTestCase {
         XCTAssertEqual(row.nextTurn(after: 1), 15, "the next click skips to after Bruno")
     }
 
+    func testYourShortBackchannelKeepsTheRemoteTurnWhole() throws {
+        let me = Speaker(meetingID: meeting, label: "Me", isMe: true)
+        let marta = Speaker(meetingID: meeting, label: "S1", displayName: "Marta")
+        let segments = [segment(marta.id, 0, 5), segment(me.id, 5.1, 5.6), segment(marta.id, 5.8, 9)]
+        let table = MeetingVoiceTable(
+            cast: VoiceCast(speakers: [me, marta], lines: segments), lines: segments)
+
+        XCTAssertEqual(table.rows.first { $0.speakerID == marta.id }?.turns, [0...9])
+    }
+
     func testAMeetingWithoutAttributedSpeechHasNoRows() {
         let table = MeetingVoiceTable(
             cast: VoiceCast(members: [], ordering: .talkShare), lines: [segment(nil, 0, 3)])

@@ -296,10 +296,10 @@ private struct LiveRecordingCaptionsView: View {
         GeometryReader { geo in
             FocusedTranscriptView(
                 segments: projection.segments,
-                activeID: projection.segments.last?.id,
+                activeID: projection.activeID,
                 height: geo.size.height,
                 anchor: UnitPoint(x: 0.5, y: 0.82),
-                followSignal: projection.segments.last?.endTime ?? 0,
+                followSignal: projection.activeEndTime,
                 mode: .live,
                 scrollAccessibilityIdentifier: "recording-live-transcript"
             ) { segment, active in

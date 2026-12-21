@@ -100,12 +100,16 @@ final class SpeakerEchoFilterTests: XCTestCase {
 
     func testExactMeasurementEndCanStillResolveEcho() throws {
         let echo = segment("Please follow up", .microphone, 9, 10)
+        let nearbySystem = [
+            segment("Remote speech", .system, 7, 8.5),
+            segment("More remote speech", .system, 10.5, 11),
+        ]
 
         XCTAssertEqual(
             try XCTUnwrap(shortProfile.echoAttenuationDB(from: 9, to: 10)), 20, accuracy: 1e-6)
         XCTAssertNil(shortProfile.echoAttenuationDB(from: 9, to: Double(10).nextUp))
         let recovered = SpeakerEchoFilter.resolve(
-            microphone: [echo], system: [], profile: shortProfile)
+            microphone: [echo], system: nearbySystem, profile: shortProfile)
         XCTAssertTrue(recovered.microphone.isEmpty)
         XCTAssertEqual(recovered.recoveredSystem.first?.id, echo.id)
         XCTAssertEqual(recovered.recoveredSystem.first?.channel, .system)
@@ -137,9 +141,292 @@ final class SpeakerEchoFilterTests: XCTestCase {
             ).measuredDuration,
             10)
         let resolution = SpeakerEchoFilter.resolve(
-            microphone: [echo], system: [], profile: windowed)
+            microphone: [echo],
+            system: [
+                segment("Remote speech", .system, 7, 8.5),
+                segment("More remote speech", .system, 11, 11.5),
+            ],
+            profile: windowed)
         XCTAssertTrue(resolution.microphone.isEmpty)
         XCTAssertEqual(resolution.recoveredSystem.map(\.id), [echo.id])
+    }
+
+    func testEchoWithoutNearbyRemoteSpeechStaysOnTheMicrophone() {
+        let mine = segment("I will check that after lunch", .microphone, 5, 9)
+        let distantRemote = [segment("Welcome, everyone", .system, 0, 1.5)]
+
+        for system in [[], distantRemote] {
+            let resolution = SpeakerEchoFilter.resolve(
+                microphone: [mine], system: system, profile: shortProfile)
+
+            XCTAssertEqual(resolution.microphone.map(\.id), [mine.id])
+            XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+        }
+    }
+
+    func testRecoveredEchoPreservesTimedWordsAndLiveUpdateMode() {
+        let words = [
+            TimedWord(text: "We", startTime: 3.0, endTime: 3.4, hasLeadingSpace: false),
+            TimedWord(text: "can", startTime: 3.5, endTime: 3.9, hasLeadingSpace: true),
+            TimedWord(text: "ship", startTime: 4.0, endTime: 4.5, hasLeadingSpace: true),
+            TimedWord(text: "it", startTime: 4.6, endTime: 4.9, hasLeadingSpace: true),
+            TimedWord(text: "tomorrow", startTime: 5.0, endTime: 5.8, hasLeadingSpace: true),
+        ]
+        let echo = TranscriptSegment(
+            meetingID: meetingID,
+            channel: .microphone,
+            text: "We can ship it tomorrow",
+            startTime: 3,
+            endTime: 6,
+            isFinal: true,
+            liveUpdateMode: .tokenDelta,
+            words: words)
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [echo],
+            system: [segment("Okay.", .system, 1, 2.5), segment("Great.", .system, 6.5, 7)],
+            profile: profile)
+
+        XCTAssertTrue(resolution.microphone.isEmpty)
+        XCTAssertEqual(resolution.recoveredSystem.count, 1)
+        XCTAssertEqual(resolution.recoveredSystem[0].channel, .system)
+        XCTAssertEqual(resolution.recoveredSystem[0].words, words)
+        XCTAssertEqual(resolution.recoveredSystem[0].liveUpdateMode, .tokenDelta)
+    }
+
+    func testShortCrossLanguageEchoJustAboveTheRuleIsDropped() throws {
+        let twelveDB = MicrophoneEchoProfile(
+            frameDuration: 0.5,
+            microphoneEnergy: Array(repeating: 1, count: 20),
+            nearEndEnergy: Array(repeating: 0.063, count: 20))
+        XCTAssertEqual(try XCTUnwrap(twelveDB.echoAttenuationDB(from: 2, to: 3)), 12.0, accuracy: 0.1)
+        let system = [segment("Alles klar", .system, 2, 3)]
+        let mic = [segment("All clear", .microphone, 2.05, 3)]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: mic, system: system, profile: twelveDB)
+
+        XCTAssertTrue(resolution.microphone.isEmpty)
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    /// 12 dB of predicted echo for 30 s: just above the rule, like a quiet
+    /// reply over loud music.
+    private let quietOverMusic = MicrophoneEchoProfile(
+        frameDuration: 0.5,
+        microphoneEnergy: Array(repeating: 1, count: 60),
+        nearEndEnergy: Array(repeating: 0.063, count: 60))
+
+    func testSoundTagsAndNoiseOverMusicNeverClaimAReply() {
+        let reply = segment("Sí", .microphone, 21, 22)
+        let nonSpeech = [
+            segment("[Music]", .system, 20.5, 22.5),
+            segment("(música)", .system, 20.5, 22.5),
+            segment("♪ la la la ♪", .system, 20.5, 22.5),
+            segment("Mm.", .system, 20.5, 22.5, confidence: 0.05),
+        ]
+
+        for row in nonSpeech {
+            let resolution = SpeakerEchoFilter.resolve(
+                microphone: [reply], system: [row], profile: quietOverMusic)
+
+            XCTAssertEqual(resolution.microphone.map(\.id), [reply.id], row.text)
+            XCTAssertTrue(resolution.recoveredSystem.isEmpty, row.text)
+        }
+    }
+
+    func testAReplyASecondAfterTheRemoteQuestionStaysMine() {
+        let question = segment("¿Lo vemos el martes?", .system, 0, 2)
+        let reply = segment("Sí, perfecto", .microphone, 3, 4)
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [reply], system: [question], profile: quietOverMusic)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), [reply.id])
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testMissedEchoMovesOnlyInsideTheRecoveryWindow() {
+        let remote = [
+            segment("Let us review the plan", .system, 0, 2),
+            segment("Any questions?", .system, 4.8, 6),
+        ]
+        let inside = segment("and ship it on Friday", .microphone, 2.9, 3.9)
+        let outside = segment("and ship it on Friday", .microphone, 3.1, 4.1)
+
+        let moved = SpeakerEchoFilter.resolve(
+            microphone: [inside], system: remote, profile: quietOverMusic)
+        XCTAssertTrue(moved.microphone.isEmpty)
+        XCTAssertEqual(moved.recoveredSystem.map(\.id), [inside.id])
+
+        let kept = SpeakerEchoFilter.resolve(
+            microphone: [outside], system: remote, profile: quietOverMusic)
+        XCTAssertEqual(kept.microphone.map(\.id), [outside.id])
+        XCTAssertTrue(kept.recoveredSystem.isEmpty)
+    }
+
+    func testEchoIsDroppedOnlyWhereRemoteSpeechOverlapsIt() {
+        let echo = segment("Sounds good", .microphone, 2, 3)
+
+        let overlapped = SpeakerEchoFilter.resolve(
+            microphone: [echo], system: [segment("Sounds good", .system, 1.5, 3.5)],
+            profile: quietOverMusic)
+        XCTAssertTrue(overlapped.microphone.isEmpty)
+        XCTAssertTrue(overlapped.recoveredSystem.isEmpty)
+
+        let near = SpeakerEchoFilter.resolve(
+            microphone: [echo],
+            system: [segment("Right before", .system, 1.0, 1.9), segment("Right after", .system, 3.1, 4)],
+            profile: quietOverMusic)
+        XCTAssertTrue(near.microphone.isEmpty)
+        XCTAssertEqual(near.recoveredSystem.map(\.id), [echo.id])
+    }
+
+    func testAQuickReplyAfterARemoteQuestionStaysMine() {
+        let question = segment("¿Lo vemos el martes?", .system, 0, 2)
+        let reply = segment("Sí, perfecto", .microphone, 2.3, 3.2)
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [reply], system: [question], profile: quietOverMusic)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), [reply.id])
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testRowsChainedAfterARemoteQuestionStayMine() {
+        let question = segment("What do you think?", .system, 0, 5)
+        let replies = [
+            segment("I would wait a week", .microphone, 5.6, 8),
+            segment("until the numbers are in", .microphone, 8.4, 11),
+            segment("and then decide", .microphone, 11.5, 14),
+            segment("with the whole team", .microphone, 14.2, 16),
+        ]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: replies, system: [question], profile: quietOverMusic)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), replies.map(\.id))
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testAPassageMissedBetweenRemoteSpeechMovesWholeInAnyOrder() {
+        let remote = [
+            segment("Here is the plan", .system, 0, 2),
+            segment("and that is all", .system, 9, 11),
+        ]
+        let passage = [
+            segment("first we migrate the tables", .microphone, 2.5, 5),
+            segment("then we switch traffic", .microphone, 5.5, 8.5),
+        ]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: passage.reversed(), system: remote, profile: quietOverMusic)
+
+        XCTAssertEqual(Set(resolution.recoveredSystem.map(\.id)), Set(passage.map(\.id)))
+        XCTAssertTrue(resolution.microphone.isEmpty)
+    }
+
+    func testAPassageAfterRemoteSpeechAloneStaysMine() {
+        let remote = [segment("Okay, next topic", .system, 4, 4.8)]
+        let passage = [
+            segment("We moved the launch", .microphone, 5.5, 6.5),
+            segment("to the second week", .microphone, 7, 8),
+            segment("because QA needs time", .microphone, 8.5, 9.5),
+        ]
+        let laterReply = segment("Makes sense", .microphone, 11.5, 12)
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: passage + [laterReply], system: remote, profile: quietOverMusic)
+
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+        XCTAssertEqual(resolution.microphone.map(\.id), (passage + [laterReply]).map(\.id))
+    }
+
+    func testAPassageBeforeRemoteSpeechAloneStaysMine() {
+        let remote = [segment("and that is the plan", .system, 8, 10)]
+        let passage = [
+            segment("So first we migrate", .microphone, 0, 2),
+            segment("the billing tables", .microphone, 2.5, 4.5),
+            segment("then we switch traffic", .microphone, 5, 7.5),
+        ]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: passage, system: remote, profile: quietOverMusic)
+
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+        XCTAssertEqual(resolution.microphone.map(\.id), passage.map(\.id))
+    }
+
+    func testRemoteSpeechAroundSoundTagsStillCoversItsEcho() {
+        for text in [
+            "(laughs) yes, let's ship it Friday (laughs)",
+            "[crosstalk] we agreed on Monday [inaudible]",
+        ] {
+            let resolution = SpeakerEchoFilter.resolve(
+                microphone: [segment(text, .microphone, 2.1, 4)],
+                system: [segment(text, .system, 2, 4)],
+                profile: quietOverMusic)
+
+            XCTAssertTrue(resolution.microphone.isEmpty, text)
+            XCTAssertTrue(resolution.recoveredSystem.isEmpty, text)
+        }
+    }
+
+    func testRepliesOverMusicAfterARemoteQuestionStayMine() {
+        let system = [
+            segment("What do you think?", .system, 0, 5),
+            segment("[Music]", .system, 0, 14),
+        ]
+        let replies = [
+            segment("I would wait a week", .microphone, 5.6, 8),
+            segment("until the numbers are in", .microphone, 8.4, 11),
+            segment("and then decide", .microphone, 11.5, 14),
+        ]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: replies, system: system, profile: quietOverMusic)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), replies.map(\.id))
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testALowConfidenceRemoteRowStillDropsTheEchoThatRepeatsIt() {
+        let cases: [([TranscriptSegment], TranscriptSegment, MicrophoneEchoProfile)] = [
+            ([segment("We should ship", .system, 0, 1.8, confidence: 0.9),
+              segment("the beta Friday", .system, 2, 3.5, confidence: 0.3)],
+             segment("the beta Friday", .microphone, 2, 3.5), profile),
+            ([segment("Okay, sure.", .system, 2, 3, confidence: 0.3)],
+             segment("Okay, sure.", .microphone, 2, 3), quietOverMusic),
+        ]
+
+        for (system, echo, profile) in cases {
+            let resolution = SpeakerEchoFilter.resolve(
+                microphone: [echo], system: system, profile: profile)
+
+            XCTAssertTrue(resolution.microphone.isEmpty, echo.text)
+            XCTAssertTrue(resolution.recoveredSystem.isEmpty, echo.text)
+        }
+    }
+
+    func testALeadingNoteBeforeWordsIsStillRemoteSpeech() {
+        XCTAssertTrue(TranscriptContentPolicy.isSoundAnnotation("♪"))
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [segment("Yes, I agree", .microphone, 2.1, 4)],
+            system: [segment("♪ Yes, I agree", .system, 2, 4)],
+            profile: quietOverMusic)
+
+        XCTAssertTrue(resolution.microphone.isEmpty)
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testAnEchoedSoundTagNeverBecomesALine() {
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [segment("[Music]", .microphone, 0, 30)],
+            system: [segment("[Music]", .system, 0, 30)],
+            profile: quietOverMusic)
+
+        XCTAssertTrue(resolution.microphone.isEmpty)
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
     }
 
     func testAttenuationReadsTheEnergyShareInDecibels() throws {
@@ -154,10 +441,11 @@ final class SpeakerEchoFilterTests: XCTestCase {
         _ text: String,
         _ channel: AudioChannel,
         _ start: TimeInterval,
-        _ end: TimeInterval
+        _ end: TimeInterval,
+        confidence: Double? = nil
     ) -> TranscriptSegment {
         TranscriptSegment(
             meetingID: meetingID, channel: channel, text: text,
-            startTime: start, endTime: end, isFinal: true)
+            startTime: start, endTime: end, confidence: confidence, isFinal: true)
     }
 }

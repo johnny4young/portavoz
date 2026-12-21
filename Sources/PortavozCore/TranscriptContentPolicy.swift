@@ -10,6 +10,19 @@ public enum TranscriptContentPolicy {
         text.unicodeScalars.contains { lexicalCharacters.contains($0) }
     }
 
+    private static let soundTag = try? NSRegularExpression(
+        pattern: #"\[[^\]]*\]|\([^)]*\)|[♪♫][^♪♫]*[♪♫]|[♪♫]"#)
+
+    /// Only caption-style sound tags such as "[Music]", "(applause)" or
+    /// "♪ melody ♪"; words outside the tags make it speech.
+    public static func isSoundAnnotation(_ text: String) -> Bool {
+        guard let soundTag else { return false }
+        let range = NSRange(text.startIndex..., in: text)
+        guard soundTag.firstMatch(in: text, range: range) != nil else { return false }
+        return !hasLexicalContent(
+            soundTag.stringByReplacingMatches(in: text, range: range, withTemplate: " "))
+    }
+
     public static func retainLexicalSegments(
         _ segments: [TranscriptSegment]
     ) -> [TranscriptSegment] {

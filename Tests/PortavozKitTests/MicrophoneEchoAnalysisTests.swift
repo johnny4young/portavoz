@@ -1,5 +1,6 @@
 import AVFoundation
 import PortavozCore
+import TranscriptionKit
 import XCTest
 
 @testable import AudioCaptureKit
@@ -85,6 +86,57 @@ final class MicrophoneEchoAnalysisTests: XCTestCase {
         defer { urls.forEach { try? FileManager.default.removeItem(at: $0) } }
 
         XCTAssertNil(try MicrophoneEchoAnalysis.profile(microphone: urls[0], system: urls[1]))
+    }
+
+    /// A quiet reply over loud music measures as echo; without remote speech
+    /// near it, it must stay the user's.
+    func testQuietReplyOverMusicWithoutRemoteSpeechStaysOnTheMicrophone() throws {
+        let continuousMusic = Self.music(seed: 7)
+        let delay = Self.sampleRate * 80 / 1_000
+        let reflection = Self.sampleRate * 20 / 1_000
+        let shortReply = Self.speech(seed: 11, active: { $0 >= 21.0 && $0 < 22.0 })
+        let echoOnly = continuousMusic.indices.map { index -> Float in
+            let direct = index >= delay ? continuousMusic[index - delay] : 0
+            let late = index >= delay + reflection ? continuousMusic[index - delay - reflection] : 0
+            return 0.2 * tanh(3 * direct) + 0.05 * late
+        }
+        let meetingID = MeetingID()
+        let reply = TranscriptSegment(
+            meetingID: meetingID, channel: .microphone, text: "Yes, sounds good",
+            startTime: 21, endTime: 22, isFinal: true)
+        let distantRemote = TranscriptSegment(
+            meetingID: meetingID, channel: .system, text: "Welcome, everyone",
+            startTime: 1, endTime: 3, isFinal: true)
+
+        // The loudest reply that still measures as echo; quieter ones measure higher.
+        let mixed = echoOnly.indices.map { echoOnly[$0] + 0.8 * shortReply[$0] }
+        let urls = try write(microphone: mixed, system: continuousMusic)
+        defer { urls.forEach { try? FileManager.default.removeItem(at: $0) } }
+        let profile = try XCTUnwrap(
+            MicrophoneEchoAnalysis.profile(microphone: urls[0], system: urls[1]))
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(profile.echoAttenuationDB(from: 21, to: 22)), 10)
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [reply], system: [distantRemote], profile: profile)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), [reply.id])
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    /// Continuous broadband music-like bed (no speech pauses) to exercise
+    /// quiet near-end speech over background system audio.
+    private static func music(seed: UInt64) -> [Float] {
+        var generator = SplitMix(state: seed)
+        var lowPassed: Float = 0
+        return (0..<(sampleRate * seconds)).map { index in
+            let time = Double(index) / Double(sampleRate)
+            let noise = Float(generator.unit())
+            lowPassed = 0.85 * lowPassed + 0.15 * noise
+            let envelope = Float(0.75 + 0.25 * sin(2 * Double.pi * 0.5 * time))
+            let tone = Float(0.15 * sin(2 * Double.pi * 220 * time)
+                + 0.10 * sin(2 * Double.pi * 440 * time))
+            return envelope * (0.35 * lowPassed + tone)
+        }
     }
 
     /// Noise shaped into 200 ms syllables, with a quiet noise floor between.
