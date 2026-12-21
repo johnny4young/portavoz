@@ -10,6 +10,9 @@ public enum SpeakerEchoFilter {
     /// Share of an echo segment the system transcript must already cover for
     /// the echo to be redundant.
     static let coveredFraction = 0.5
+    /// Echo the system transcript missed moves to the remote side only this
+    /// close to remote speech; a later reply over music stays the user's.
+    static let recoveryWindowSeconds: TimeInterval = 1.0
 
     public struct Resolution: Sendable {
         /// The user's own microphone segments.
@@ -27,45 +30,52 @@ public enum SpeakerEchoFilter {
         guard let profile else {
             return Resolution(microphone: microphone, recoveredSystem: [])
         }
-        let finiteSystem = system.filter { $0.startTime.isFinite && $0.endTime.isFinite }
+        let speech = system.filter(isRemoteSpeech)
         var kept: [TranscriptSegment] = []
         var recovered: [TranscriptSegment] = []
         for segment in microphone {
             guard let attenuation = profile.echoAttenuationDB(
                     from: segment.startTime, to: segment.endTime),
-                attenuation >= echoAttenuationDB,
-                // Echo needs remote speech near it in time; music alone keeps the row.
-                hasNearbySpeech(segment, in: finiteSystem)
+                attenuation >= echoAttenuationDB
             else {
                 kept.append(segment)
                 continue
             }
-            if coverage(of: segment, by: finiteSystem) < coveredFraction {
-                recovered.append(TranscriptSegment(
-                    id: segment.id,
-                    meetingID: segment.meetingID,
-                    channel: .system,
-                    text: segment.text,
-                    rawText: segment.rawText,
-                    language: segment.language,
-                    startTime: segment.startTime,
-                    endTime: segment.endTime,
-                    confidence: segment.confidence,
-                    isFinal: segment.isFinal,
-                    liveUpdateMode: segment.liveUpdateMode,
-                    words: segment.words))
+            if coverage(of: segment, by: speech) >= coveredFraction { continue }
+            // Recovered rows count as remote speech, so a missed passage moves whole.
+            guard isNear(segment, speech) || isNear(segment, recovered) else {
+                kept.append(segment)
+                continue
             }
+            recovered.append(TranscriptSegment(
+                id: segment.id,
+                meetingID: segment.meetingID,
+                channel: .system,
+                text: segment.text,
+                rawText: segment.rawText,
+                language: segment.language,
+                startTime: segment.startTime,
+                endTime: segment.endTime,
+                confidence: segment.confidence,
+                isFinal: segment.isFinal,
+                liveUpdateMode: segment.liveUpdateMode,
+                words: segment.words))
         }
         return Resolution(microphone: kept, recoveredSystem: recovered)
     }
 
-    private static func hasNearbySpeech(
-        _ segment: TranscriptSegment,
-        in system: [TranscriptSegment]
-    ) -> Bool {
-        system.contains {
-            $0.startTime < segment.endTime + MicBleedFilter.overlapSlackSeconds
-                && $0.endTime > segment.startTime - MicBleedFilter.overlapSlackSeconds
+    /// Sound tags ("[Music]", "(applause)") and rows the noise rules reject
+    /// are not remote speech, so they never claim a microphone row.
+    private static func isRemoteSpeech(_ segment: TranscriptSegment) -> Bool {
+        segment.startTime.isFinite && segment.endTime.isFinite
+            && !TranscriptContentPolicy.isSoundAnnotation(segment.text)
+            && !TranscriptNoiseFilter.isLikelyNoise(text: segment.text, confidence: segment.confidence)
+    }
+
+    private static func isNear(_ segment: TranscriptSegment, _ others: [TranscriptSegment]) -> Bool {
+        others.contains {
+            $0.startTime < segment.endTime + recoveryWindowSeconds
+                && $0.endTime > segment.startTime - recoveryWindowSeconds
         }
     }
 

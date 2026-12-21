@@ -671,12 +671,17 @@ bounded memory (about 4 s and 26 MB for a 169-minute meeting):
 The model is magnitude-only because laptop speaker processing is
 level-dependent; a linear canceller reached only ~4 dB on field audio.
 `SpeakerEchoFilter` treats a microphone row as echo when at least 90% of its
-energy is predicted echo (10 dB) and a system row lies within 3 s of it (the
-`MicBleedFilter` overlap slack). Without nearby remote speech, such as a quiet
-reply over background music, the row stays with the user. An echo row is
-dropped when system rows cover at least half of it, otherwise it moves to the
-system channel with the same identity, timed words and live update mode so
-diarization attributes it to the remote speaker. A row must lie
+energy is predicted echo (10 dB), for every row length. Only real remote speech
+counts against it: system rows that are sound tags (`[Music]`, `(applause)`,
+`♪`) or that `TranscriptNoiseFilter.isLikelyNoise` rejects are ignored. An echo
+row is dropped when that speech covers at least half of it. Otherwise it moves
+to the system channel, with the same identity, timed words and live update
+mode so diarization attributes it to the remote speaker, only when remote
+speech lies less than 1 s from it (`recoveryWindowSeconds`). Rows already
+moved count as remote speech for the rows after them, so a passage the system
+transcript missed moves whole while each gap stays under 1 s. A row further
+from remote speech, such as a reply over background music, stays with the
+user. A row must lie
 entirely within the measured interval, from zero through the end of the last
 analysis window; the exact end is included. Each 512-sample window advances 256
 samples, so that end lies one hop past the frame count times the frame

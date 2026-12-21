@@ -10,6 +10,14 @@ public enum TranscriptContentPolicy {
         text.unicodeScalars.contains { lexicalCharacters.contains($0) }
     }
 
+    /// A caption-style sound tag such as "[Music]", "(applause)" or "♪ melody ♪".
+    public static func isSoundAnnotation(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = trimmed.first, let last = trimmed.last else { return false }
+        return (first == "[" && last == "]") || (first == "(" && last == ")")
+            || trimmed.contains("♪") || trimmed.contains("♫")
+    }
+
     public static func retainLexicalSegments(
         _ segments: [TranscriptSegment]
     ) -> [TranscriptSegment] {
