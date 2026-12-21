@@ -2769,10 +2769,11 @@ its database lease has expired. Admission reserves the meeting-relative audio
 location just like recording reservation, making even unpublished staging
 visible to the existing purge flow. Purge and restore share native exclusion;
 purge reads the current tombstone and automatic expiry rechecks the cutoff.
-The lock and deletion adapter use the same sampled root. Failed lock acquisition
+The lock uses the root sampled when the purge is composed; removal re-reads
+`RecordingsLocation.shared` on each call. Failed lock acquisition
 leaves the row intact. An admitted filesystem-removal failure, such as a
-symlinked `Audio/` folder, an `Audio/` path that cannot be inspected, or an
-unplugged custom recordings folder, also keeps the tombstone: the meeting stays in
+symlinked `Audio/` folder, an `Audio/` path that cannot be inspected, or
+audio not found while the custom recordings folder is unplugged, also keeps the tombstone: the meeting stays in
 Recently deleted and the Library shows *Some audio files could not be removed,
 so the meeting stayed in Recently deleted.* Library mutation errors render outside the selectable List and remain until
 dismissed or another mutation starts.

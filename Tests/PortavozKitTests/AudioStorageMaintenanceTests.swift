@@ -759,25 +759,53 @@ struct AudioStorageMaintenanceTests {
             try RecordingsLocation.removeAudioDirectory("Audio/meeting", in: [base.appendingPathComponent("root")])
         }
 
+        // The audio lives only on the unplugged drive: the tombstone stays.
         let store = try MeetingStore.inMemory()
-        let id = MeetingID()
-        let directory = "Audio/\(id.rawValue.uuidString)"
-        let defaultCopy = base.appendingPathComponent(directory, isDirectory: true)
-        try FileManager.default.createDirectory(at: defaultCopy, withIntermediateDirectories: true)
-        try await store.save(Meeting(
-            id: id, title: "Unplugged", startedAt: Date(), endedAt: Date(),
-            audioDirectory: directory, lifecycleState: .ready, transcriptRevision: 1))
-        try await store.delete(id)
         let location = RecordingsLocation(
             defaultRoot: base, markerURL: base.appendingPathComponent("recordings-root.txt"))
         try location.setRoot(base.appendingPathComponent("unplugged-volume", isDirectory: true))
+        let unplugged = try await seedTrashedMeeting(store: store, title: "Unplugged")
 
         let result = try await PurgeMeeting(store: store, audioFiles: TestLocationPurgeFiles(location: location))
-            .execute(PurgeMeetingRequest(meetingID: id))
+            .execute(PurgeMeetingRequest(meetingID: unplugged.id))
 
         #expect(!result.audioRemovalSucceeded)
-        #expect(try await store.meetingPurgeCandidate(id) != nil)
-        #expect(FileManager.default.fileExists(atPath: defaultCopy.path))
+        #expect(try await store.meetingPurgeCandidate(unplugged.id) != nil)
+    }
+
+    @Test
+    func purgeSucceedsForAudioRecordedUnderTheFallbackRootWhileTheCustomRootIsMissing() async throws {
+        let base = try makeScratchRoot()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = try MeetingStore.inMemory()
+        let location = RecordingsLocation(
+            defaultRoot: base, markerURL: base.appendingPathComponent("recordings-root.txt"))
+        // A stale marker: the custom folder was deleted, so recordings fell back to the default root.
+        try location.setRoot(base.appendingPathComponent("deleted-folder", isDirectory: true))
+        let meeting = try await seedTrashedMeeting(store: store, title: "Fallback")
+        let audio = base.appendingPathComponent(meeting.directory, isDirectory: true)
+        try FileManager.default.createDirectory(at: audio, withIntermediateDirectories: true)
+        try Data([1]).write(to: audio.appendingPathComponent("system.caf"))
+
+        let result = try await PurgeMeeting(store: store, audioFiles: TestLocationPurgeFiles(location: location))
+            .execute(PurgeMeetingRequest(meetingID: meeting.id))
+
+        #expect(result.audioRemovalSucceeded)
+        #expect(try await store.meetingPurgeCandidate(meeting.id) == nil)
+        #expect(!FileManager.default.fileExists(atPath: audio.path))
+    }
+
+    private func seedTrashedMeeting(
+        store: MeetingStore,
+        title: String
+    ) async throws -> (id: MeetingID, directory: String) {
+        let id = MeetingID()
+        let directory = "Audio/\(id.rawValue.uuidString)"
+        try await store.save(Meeting(
+            id: id, title: title, startedAt: Date(), endedAt: Date(),
+            audioDirectory: directory, lifecycleState: .ready, transcriptRevision: 1))
+        try await store.delete(id)
+        return (id, directory)
     }
 
     private func makeScratchRoot() throws -> URL {
