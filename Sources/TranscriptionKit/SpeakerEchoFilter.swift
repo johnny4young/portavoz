@@ -31,23 +31,28 @@ public enum SpeakerEchoFilter {
             return Resolution(microphone: microphone, recoveredSystem: [])
         }
         let speech = system.filter(isRemoteSpeech)
-        var kept: [TranscriptSegment] = []
-        var recovered: [TranscriptSegment] = []
-        for segment in microphone {
+        var echoes: [Int] = []
+        var dropped = Set<Int>()
+        for (index, segment) in microphone.enumerated() {
             guard let attenuation = profile.echoAttenuationDB(
                     from: segment.startTime, to: segment.endTime),
                 attenuation >= echoAttenuationDB
-            else {
-                kept.append(segment)
-                continue
+            else { continue }
+            // An echoed sound tag is never anyone's line.
+            if TranscriptContentPolicy.isSoundAnnotation(segment.text)
+                || coverage(of: segment, by: speech) >= coveredFraction {
+                dropped.insert(index)
+            } else {
+                echoes.append(index)
             }
-            if coverage(of: segment, by: speech) >= coveredFraction { continue }
-            // Recovered rows count as remote speech, so a missed passage moves whole.
-            guard isNear(segment, speech) || isNear(segment, recovered) else {
-                kept.append(segment)
-                continue
-            }
-            recovered.append(TranscriptSegment(
+        }
+        let moved = movedIndices(echoes, of: microphone, speech: speech)
+        let kept = microphone.indices
+            .filter { !dropped.contains($0) && !moved.contains($0) }
+            .map { microphone[$0] }
+        let recovered = microphone.indices.filter(moved.contains).map { index in
+            let segment = microphone[index]
+            return TranscriptSegment(
                 id: segment.id,
                 meetingID: segment.meetingID,
                 channel: .system,
@@ -59,7 +64,7 @@ public enum SpeakerEchoFilter {
                 confidence: segment.confidence,
                 isFinal: segment.isFinal,
                 liveUpdateMode: segment.liveUpdateMode,
-                words: segment.words))
+                words: segment.words)
         }
         return Resolution(microphone: kept, recoveredSystem: recovered)
     }
@@ -72,11 +77,31 @@ public enum SpeakerEchoFilter {
             && !TranscriptNoiseFilter.isLikelyNoise(text: segment.text, confidence: segment.confidence)
     }
 
-    private static func isNear(_ segment: TranscriptSegment, _ others: [TranscriptSegment]) -> Bool {
-        others.contains {
-            $0.startTime < segment.endTime + recoveryWindowSeconds
-                && $0.endTime > segment.startTime - recoveryWindowSeconds
+    /// Echo rows chained to remote speech by gaps under the recovery window,
+    /// on either side, so a missed passage moves whole.
+    private static func movedIndices(
+        _ echoes: [Int],
+        of microphone: [TranscriptSegment],
+        speech: [TranscriptSegment]
+    ) -> Set<Int> {
+        let spans = (echoes.map { (microphone[$0].startTime, microphone[$0].endTime, Optional($0)) }
+            + speech.map { ($0.startTime, $0.endTime, Int?.none) })
+            .sorted { $0.0 < $1.0 }
+        var moved = Set<Int>()
+        var cluster: [Int] = []
+        var hasSpeech = false
+        var reach = -TimeInterval.infinity
+        for (start, end, index) in spans {
+            if start >= reach + recoveryWindowSeconds {
+                if hasSpeech { moved.formUnion(cluster) }
+                cluster = []
+                hasSpeech = false
+            }
+            if let index { cluster.append(index) } else { hasSpeech = true }
+            reach = max(reach, end)
         }
+        if hasSpeech { moved.formUnion(cluster) }
+        return moved
     }
 
     private static func coverage(

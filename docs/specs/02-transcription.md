@@ -672,14 +672,15 @@ The model is magnitude-only because laptop speaker processing is
 level-dependent; a linear canceller reached only ~4 dB on field audio.
 `SpeakerEchoFilter` treats a microphone row as echo when at least 90% of its
 energy is predicted echo (10 dB), for every row length. Only real remote speech
-counts against it: system rows that are sound tags (`[Music]`, `(applause)`,
-`♪`) or that `TranscriptNoiseFilter.isLikelyNoise` rejects are ignored. An echo
-row is dropped when that speech covers at least half of it. Otherwise it moves
+counts against it: system rows that are only sound tags (`[Music]`,
+`(applause)`, `♪`) or that `TranscriptNoiseFilter.isLikelyNoise` rejects are
+ignored. An echoed microphone sound tag is dropped. An echo row is dropped when
+that speech covers at least half of it. Otherwise it moves
 to the system channel, with the same identity, timed words and live update
 mode so diarization attributes it to the remote speaker, only when remote
 speech lies less than 1 s from it (`recoveryWindowSeconds`). Rows already
-moved count as remote speech for the rows after them, so a passage the system
-transcript missed moves whole while each gap stays under 1 s. A row further
+moved count as remote speech for the rows before and after them, so a passage
+the system transcript missed moves whole while each gap stays under 1 s. A row further
 from remote speech, such as a reply over background music, stays with the
 user. A row must lie
 entirely within the measured interval, from zero through the end of the last

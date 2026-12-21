@@ -289,6 +289,46 @@ final class SpeakerEchoFilterTests: XCTestCase {
         XCTAssertEqual(resolution.microphone.map(\.id), [laterReply.id])
     }
 
+    func testAMissedPassageBeforeTheRemoteSpeechMovesWhole() {
+        let remote = [segment("and that is the plan", .system, 8, 10)]
+        let passage = [
+            segment("So first we migrate", .microphone, 0, 2),
+            segment("the billing tables", .microphone, 2.5, 4.5),
+            segment("then we switch traffic", .microphone, 5, 7.5),
+        ]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: passage, system: remote, profile: quietOverMusic)
+
+        XCTAssertEqual(resolution.recoveredSystem.map(\.id), passage.map(\.id))
+        XCTAssertTrue(resolution.microphone.isEmpty)
+    }
+
+    func testRemoteSpeechAroundSoundTagsStillCoversItsEcho() {
+        for text in [
+            "(laughs) yes, let's ship it Friday (laughs)",
+            "[crosstalk] we agreed on Monday [inaudible]",
+        ] {
+            let resolution = SpeakerEchoFilter.resolve(
+                microphone: [segment(text, .microphone, 2.1, 4)],
+                system: [segment(text, .system, 2, 4)],
+                profile: quietOverMusic)
+
+            XCTAssertTrue(resolution.microphone.isEmpty, text)
+            XCTAssertTrue(resolution.recoveredSystem.isEmpty, text)
+        }
+    }
+
+    func testAnEchoedSoundTagNeverBecomesALine() {
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [segment("[Music]", .microphone, 0, 30)],
+            system: [segment("[Music]", .system, 0, 30)],
+            profile: quietOverMusic)
+
+        XCTAssertTrue(resolution.microphone.isEmpty)
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
     func testAttenuationReadsTheEnergyShareInDecibels() throws {
         XCTAssertEqual(try XCTUnwrap(profile.echoAttenuationDB(from: 0, to: 10)), 20, accuracy: 1e-6)
         XCTAssertEqual(
