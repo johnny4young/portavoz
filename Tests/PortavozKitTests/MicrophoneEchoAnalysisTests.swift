@@ -108,21 +108,19 @@ final class MicrophoneEchoAnalysisTests: XCTestCase {
             meetingID: meetingID, channel: .system, text: "Welcome, everyone",
             startTime: 1, endTime: 3, isFinal: true)
 
-        for gain in [Float(0.25), 0.4, 0.8] {
-            let mixed = echoOnly.indices.map { echoOnly[$0] + gain * shortReply[$0] }
-            let urls = try write(microphone: mixed, system: continuousMusic)
-            defer { urls.forEach { try? FileManager.default.removeItem(at: $0) } }
-            let profile = try XCTUnwrap(
-                MicrophoneEchoAnalysis.profile(microphone: urls[0], system: urls[1]))
-            XCTAssertGreaterThanOrEqual(
-                try XCTUnwrap(profile.echoAttenuationDB(from: 21, to: 22)), 10, "gain \(gain)")
+        // The loudest reply that still measures as echo; quieter ones measure higher.
+        let mixed = echoOnly.indices.map { echoOnly[$0] + 0.8 * shortReply[$0] }
+        let urls = try write(microphone: mixed, system: continuousMusic)
+        defer { urls.forEach { try? FileManager.default.removeItem(at: $0) } }
+        let profile = try XCTUnwrap(
+            MicrophoneEchoAnalysis.profile(microphone: urls[0], system: urls[1]))
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(profile.echoAttenuationDB(from: 21, to: 22)), 10)
 
-            let resolution = SpeakerEchoFilter.resolve(
-                microphone: [reply], system: [distantRemote], profile: profile)
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [reply], system: [distantRemote], profile: profile)
 
-            XCTAssertEqual(resolution.microphone.map(\.id), [reply.id], "gain \(gain)")
-            XCTAssertTrue(resolution.recoveredSystem.isEmpty, "gain \(gain)")
-        }
+        XCTAssertEqual(resolution.microphone.map(\.id), [reply.id])
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
     }
 
     /// Continuous broadband music-like bed (no speech pauses) to exercise

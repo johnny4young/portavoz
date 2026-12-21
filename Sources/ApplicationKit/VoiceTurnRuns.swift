@@ -3,13 +3,13 @@ import Foundation
 /// Each voice's turns: runs of its rows, optionally bridging across a brief
 /// enclosed or tight user backchannel without splitting an ongoing remote turn.
 public enum VoiceTurnRuns {
-    /// Longest user backchannel that does not split a remote turn; live
-    /// captions share it.
-    public static let maxBackchannelDuration: TimeInterval = 1.5
+    /// Longest user backchannel that does not split a remote turn.
+    static let maxBackchannelDuration: TimeInterval = 1.5
     /// Maximum silence gap on either side of a bridging backchannel.
     static let maxBridgeGap: TimeInterval = 0.6
 
-    static func isShortBackchannelDuration(start: TimeInterval, end: TimeInterval) -> Bool {
+    /// Live captions share this rule.
+    public static func isShortBackchannelDuration(start: TimeInterval, end: TimeInterval) -> Bool {
         let duration = end - start
         return duration.isFinite && duration >= 0 && duration <= maxBackchannelDuration
     }
@@ -37,26 +37,22 @@ public enum VoiceTurnRuns {
         for row in rows {
             let backchannel = isBackchannel?(row.key, row.start, row.end) == true
             if backchannel, suspended?.key != row.key {
-                if let current = suspended {
+                // Hold open the run already bridged, else the other voice's last run.
+                let current = suspended ?? previous.flatMap { prev in
+                    prev == row.key ? nil : turns[prev]?.last.map {
+                        SuspendedRun(key: prev, runEnd: $0.upperBound, bridgeEnd: $0.upperBound)
+                    }
+                }
+                suspended = current.flatMap { current in
                     let enclosed = row.end <= current.runEnd
                     let boundedTail = row.start - current.bridgeEnd <= maxBridgeGap
                         && row.end - current.runEnd <= maxBackchannelDuration + maxBridgeGap
-                    suspended = (enclosed || boundedTail)
+                    return enclosed || boundedTail
                         ? SuspendedRun(
                             key: current.key,
                             runEnd: current.runEnd,
                             bridgeEnd: max(current.bridgeEnd, row.end))
                         : nil
-                } else if let prev = previous, prev != row.key, let prevRun = turns[prev]?.last {
-                    let enclosed = row.start >= prevRun.lowerBound && row.end <= prevRun.upperBound
-                    let tight = row.start - prevRun.upperBound <= maxBridgeGap
-                        && row.end - prevRun.upperBound <= maxBackchannelDuration + maxBridgeGap
-                    if enclosed || tight {
-                        suspended = SuspendedRun(
-                            key: prev,
-                            runEnd: prevRun.upperBound,
-                            bridgeEnd: max(prevRun.upperBound, row.end))
-                    }
                 }
                 appendOrExtend(row, previous: previous, order: &order, turns: &turns)
                 previous = row.key

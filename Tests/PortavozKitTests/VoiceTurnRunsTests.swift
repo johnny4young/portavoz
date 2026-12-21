@@ -5,7 +5,7 @@ import XCTest
 
 final class VoiceTurnRunsTests: XCTestCase {
     private func isMeBackchannel(_ key: String, _ start: TimeInterval, _ end: TimeInterval) -> Bool {
-        key == "Me" && end - start <= VoiceTurnRuns.maxBackchannelDuration
+        key == "Me" && VoiceTurnRuns.isShortBackchannelDuration(start: start, end: end)
     }
 
     func testEnclosedShortUserBackchannelDoesNotSplitRemoteTurn() {

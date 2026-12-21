@@ -149,11 +149,9 @@ enum LiveCaptionParagraphProjector {
     }
 
     static func isShortBackchannel(_ segment: TranscriptSegment) -> Bool {
-        guard segment.channel == .microphone else { return false }
-        let duration = segment.endTime - segment.startTime
-        guard duration.isFinite, duration >= 0, duration <= VoiceTurnRuns.maxBackchannelDuration else {
-            return false
-        }
+        guard segment.channel == .microphone,
+              VoiceTurnRuns.isShortBackchannelDuration(start: segment.startTime, end: segment.endTime)
+        else { return false }
         let lexicalWords = segment.text
             .split(whereSeparator: \.isWhitespace)
             .filter { $0.contains(where: { $0.isLetter || $0.isNumber }) }
