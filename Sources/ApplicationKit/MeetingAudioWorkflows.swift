@@ -473,6 +473,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
     private let lock: MeetingAudioDirectoryLock
     private let playbackLeases: MeetingAudioPlaybackLeaseRegistry?
     private let storageMutex: RecordingStorageOperationMutex?
+    private let storageOperation: RecordingStorageOperationKind
     private let telemetry: ResourceWorkloadTelemetry
 
     public init(
@@ -483,6 +484,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         lock: MeetingAudioDirectoryLock = .shared,
         playbackLeases: MeetingAudioPlaybackLeaseRegistry? = nil,
         storageMutex: RecordingStorageOperationMutex? = nil,
+        storageOperation: RecordingStorageOperationKind = .meetingCompression,
         telemetry: ResourceWorkloadTelemetry = .disabled
     ) {
         self.resolver = resolver
@@ -492,6 +494,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         self.lock = lock
         self.playbackLeases = playbackLeases
         self.storageMutex = storageMutex
+        self.storageOperation = storageOperation
         self.telemetry = telemetry
     }
 
@@ -512,7 +515,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
             }
             // Folder lock first: waiting behind Refine must not hold the storage mutex.
             guard let storageMutex else { return try await compressLocked(request) }
-            return try await storageMutex.withExclusiveAccess(.meetingCompression) {
+            return try await storageMutex.withExclusiveAccess(storageOperation) {
                 try await compressLocked(request)
             }
         }

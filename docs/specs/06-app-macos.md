@@ -2625,7 +2625,12 @@ of a prepared playback session and releases it synchronously on
 releases only the lease it acquired. Manual compression from
 that detail passes its own lease token (`ignoringLeaseToken`) so it never
 rejects itself, while batch compression skips any meeting held open by a
-playback session (D730).
+playback session (D730). A retention removal reserves the directory in the same
+registry: the reservation is refused while a lease is open, and a lease
+requested during the removal is refused, so the detail keeps its text-only
+layout instead of opening files being deleted and retries on its next load
+(D731). Bundle export holds the same kind of lease while it reads and writes
+channel files; audio already being removed exports as omitted.
 
 Settings › Data & privacy › Recordings (`SettingsRecordingsSection`) observes a
 process-scoped `AudioStorageSettingsModel` owned by `AppServices`, so closing
@@ -2635,15 +2640,53 @@ Settings never cancels an active batch compression or folder relocation.
 disk*) with duration-based reclaimable savings computed from
 `AudioTranscoder.admittedBitrate`, and warns via
 `settings-recordings-root-unavailable` when the configured custom recordings
-folder is unmounted. One `RecordingStorageOperationMutex` on `AppServices` serializes folder
-relocation, batch compression, Meeting Detail compression and tail trim: a move
-during any of them fails with `ManageRecordingStorageError.storageBusy`, and the
+folder is unmounted. Two device-local `UserDefaults` pickers —
+`settings-recordings-auto-compress` (`AudioAutoCompressionSetting`: `.manual`
+default, `.after7Days`, `.after30Days`) and `settings-recordings-retention`
+(`AudioRetentionSetting`: `.keep` default, `.after30Days`, `.after90Days`,
+`.after180Days`, `.after365Days`) — stay excluded from `PortableSettingsKey`
+and decode unknown stored strings to their safe defaults (`.manual` / `.keep`,
+D731). Enabling or shortening retention queries `CountExpiredAudioCandidates`
+over the shared settled-age clock and requires explicit confirmation
+(`settings-recordings-retention-confirm` / `settings-recordings-retention-cancel`),
+whereas lengthening or switching back to *Keep audio* applies immediately
+without a dialog. Process-scoped `AudioStorageMaintenanceModel` on
+`AppServices` runs coalesced, budgeted `RunAudioStorageMaintenance` sweeps
+(at most 5 meetings or 3 minutes per sweep, retention before auto-compression)
+gated by `AppResourceGovernorMaintenanceGate` (`.maintenance + .mediaExport`,
+pausing on active capture) and `RecordingStorageOperationMutex`, triggered on
+launch, `NSWorkspace.didWakeNotification`, post-capture drain completion,
+capture end, policy changes, and a 6-hour periodic interval; triggers before
+`start()` or after `stop()` are ignored. A sweep that finds the mutex busy or
+spends its budget retries after 30 seconds. Each retention removal re-reads the
+current policy under the folder lock, so lengthening the window or switching
+to *Keep audio* mid-sweep deletes nothing the new policy keeps, and the
+database clear after a removal is not cancelled with the sweep. Automatic
+compression re-reads its policy before each meeting the same way (*Manual*
+stops the phase; the longer age wins) and re-checks the settled-age cutoff under the folder lock, so audio a
+Refine just re-settled stays lossless. A folder whose removal or compression
+fails counts toward the sweep's meeting budget and is skipped by later sweeps
+until relaunch. Maintenance stays
+disabled under `-use-temp-store` and pauses cleanly with zero disk or database
+changes whenever a configured custom recordings folder is unavailable.
+One `RecordingStorageOperationMutex` on `AppServices` serializes folder
+relocation, batch compression, Meeting Detail compression, tail trim, and
+background audio maintenance: a move
+during any of them fails with `ManageRecordingStorageError.storageBusy`, the
+maintenance sweep skips cleanly as busy, and the
 others refuse with `RecordingStorageOperationError.busy` (*Another recording
 storage operation is already running.*). Meeting Detail compression and trim try
 the mutex only after taking the meeting's folder lock, so their wait behind
 Refine never holds it. The batch holds the mutex for its whole run, including
-while it waits on a meeting's folder lock (for example behind Refine), so a move
-or a Meeting Detail compression during that wait is refused as busy.
+while waiting on a meeting's folder lock, so a move or a Meeting Detail
+compression during that wait is refused as busy. The maintenance sweep instead
+takes it per meeting, after that meeting's folder lock, and releases it between
+meetings. A move, batch, Meeting Detail compression, or trim that finds the
+sweep holding it asks the sweep to yield (the same cancellation as capture
+start) and retries for up to 2 seconds before reporting busy; the sweep resumes
+30 seconds later. Capture start cancels a running
+sweep; an AAC encode in progress stops before publication and keeps its
+lossless originals.
 Open-time reconciliation skips while the mutex is held. Each meeting's re-check
 during the batch is `ready`-only, so a meeting that needs attention after listing
 is skipped. The batch only lists `ready` meetings and runs sequentially with
@@ -2726,9 +2769,13 @@ its database lease has expired. Admission reserves the meeting-relative audio
 location just like recording reservation, making even unpublished staging
 visible to the existing purge flow. Purge and restore share native exclusion;
 purge reads the current tombstone and automatic expiry rechecks the cutoff.
-The lock and deletion adapter use the same sampled root. Failed lock acquisition
-leaves the row intact; admitted filesystem-removal failures retain the existing
-best-effort policy. Library mutation errors render outside the selectable List and remain until
+The lock uses the root sampled when the purge is composed; removal re-reads
+`RecordingsLocation.shared` on each call. Failed lock acquisition
+leaves the row intact. An admitted filesystem-removal failure, such as a
+symlinked `Audio/` folder, an `Audio/` path that cannot be inspected, or
+audio not found while the custom recordings folder is unplugged, also keeps the tombstone: the meeting stays in
+Recently deleted and the Library shows *Some audio files could not be removed,
+so the meeting stayed in Recently deleted.* Library mutation errors render outside the selectable List and remain until
 dismissed or another mutation starts.
 
 The picker admits multiple audio files; drop admits every matching audio URL,

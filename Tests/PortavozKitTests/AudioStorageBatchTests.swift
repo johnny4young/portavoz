@@ -145,7 +145,7 @@ struct AudioStorageBatchTests {
 
         let leases = MeetingAudioPlaybackLeaseRegistry()
         let leasedDir = fixture.directories[1]
-        let leaseToken = leases.acquire(relativeAudioDirectory: leasedDir)
+        let leaseToken = try #require(leases.acquire(relativeAudioDirectory: leasedDir))
         defer { leases.release(leaseToken) }
 
         let progressRecorder = ProgressRecorder()
@@ -182,7 +182,7 @@ struct AudioStorageBatchTests {
         defer { fixture.remove() }
         let directory = fixture.directories[0]
         let leases = MeetingAudioPlaybackLeaseRegistry()
-        let ownToken = leases.acquire(relativeAudioDirectory: directory)
+        let ownToken = try #require(leases.acquire(relativeAudioDirectory: directory))
         defer { leases.release(ownToken) }
 
         let single = CompressMeetingAudio(
@@ -206,6 +206,66 @@ struct AudioStorageBatchTests {
         #expect(result.bytesFreed > 0)
         #expect(MeetingAudioLayout.channelFile(
             named: "system", in: fixture.url(for: directory))?.pathExtension == "m4a")
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        RecordingStorageOperationKind.folderMigration, .batchCompression, .meetingCompression, .audioTrim
+    ])
+    func userStorageActionsPreemptBackgroundMaintenance(_ kind: RecordingStorageOperationKind) async throws {
+        let fixture = try await MultiMeetingFixture(count: 1, seconds: 2)
+        defer { fixture.remove() }
+        let mutex = RecordingStorageOperationMutex()
+        #expect(mutex.tryAcquire(.maintenance))
+        let preemptions = Mutex(0)
+        mutex.setMaintenancePreemption {
+            preemptions.withLock { $0 += 1 }
+            // Stands in for the sweep unwinding its cancelled meeting.
+            Task {
+                try? await Task.sleep(for: .milliseconds(100))
+                mutex.release(.maintenance)
+            }
+        }
+
+        do {
+            switch kind {
+            case .folderMigration:
+                _ = try await ManageRecordingStorage(
+                    storage: UnusedStorageManager(root: fixture.root), storageMutex: mutex
+                ).execute(ManageRecordingStorageRequest(action: .move(to: nil)))
+            case .batchCompression:
+                _ = try await fixture.batch(mutex: mutex).execute()
+            default:
+                try await fixture.operation(
+                    kind, admission: GatedAudioAdmission(openAtStart: true),
+                    lock: MeetingAudioDirectoryLock(), mutex: mutex)()
+            }
+        } catch RecordingStorageOperationError.busy {
+            Issue.record("\(kind) must preempt maintenance instead of reporting busy")
+        } catch ManageRecordingStorageError.storageBusy {
+            Issue.record("\(kind) must preempt maintenance instead of reporting busy")
+        } catch {
+            // The operation's own outcome is not under test here.
+        }
+        #expect(preemptions.withLock { $0 } == 1)
+    }
+
+    @Test
+    func onlyUserActionsBlockedByMaintenanceTriggerPreemption() async {
+        let mutex = RecordingStorageOperationMutex()
+        let preemptions = Mutex(0)
+        mutex.setMaintenancePreemption { preemptions.withLock { $0 += 1 } }
+
+        #expect(mutex.tryAcquire(.batchCompression))
+        #expect(await !mutex.acquirePreemptingMaintenance(.audioTrim))
+        mutex.release(.batchCompression)
+
+        #expect(mutex.tryAcquire(.maintenance))
+        #expect(await !mutex.acquirePreemptingMaintenance(.reconciliation))
+        #expect(await !mutex.acquirePreemptingMaintenance(.maintenance))
+        #expect(await !mutex.acquirePreemptingMaintenance(.audioTrim, wait: .milliseconds(50)))
+        mutex.release(.maintenance)
+
+        #expect(preemptions.withLock { $0 } == 1, "only the trim blocked by maintenance asked it to yield")
     }
 
     @Test

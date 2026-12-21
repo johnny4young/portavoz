@@ -802,7 +802,7 @@ while SwiftBuild produces one for each, and the pool resolves the bundle by modu
 | RetrievalChunkingTests | Deterministic single-actor turn grouping; confirmed-person continuity across observed labels; anonymous remote isolation and local-microphone continuity; mixed-language source preservation; character/duration/gap bounds; stable membership identity; representation-only retention; correction-local and per-source-text delta invalidation; source replacement; and fail-closed meeting, revision, identity, speaker, and timeline validation |
 | SuggestMeetingReviewMetadataTests / MeetingDetailModelTests | Title/structure/chapter eligibility, known-recipe and bounded-label admission, independent failure degradation, cancellation propagation, route-owned one-shot state, revision/request fencing, and suggestion preservation after failed title persistence |
 | MeetingLifecycleUseCaseTests | Exact Delete/Restore port delegation, failure propagation, and real-Store tombstone, aggregate, trash, and voice-mix conservation through the ApplicationKit boundary |
-| MeetingPurgeUseCaseTests | Manual and expired purge ports, degradable audio failure, propagated storage failure, strict cutoff, continue-after-failure, and real scratch audio/database removal |
+| MeetingPurgeUseCaseTests | Manual and expired purge ports, audio failure keeping the tombstone, propagated storage failure, strict cutoff, continue-after-failure, and real scratch audio/database removal |
 | SummaryRegenerationUseCaseTests | Provider override, recipe/language/glossary/notes material, direct-provider failure, Apple exact cache and translation pivot/fallback, silent Apple failure, unavailability, best-effort context/save semantics, successful/failed/cancelled provenance, exact-cache no-run semantics, correction-aware cache lineage, composed-evidence projection to accepted IDs, stale-publication rejection, validation, transactional rollback, and real MeetingStore summary/run linkage |
 | SummaryCapabilityTests | Deterministic Sequoia capability and exact no-fallthrough behavior for selected but unconfigured Ollama/MLX engines |
 | LocalSummaryProvidersTests | Typed Apple/Ollama/MLX discovery, deterministic Ollama model-name admission, hardware and disk guidance, explicit-preference preservation before and after asynchronous probing, and no write when no compatible provider exists |
@@ -9247,3 +9247,29 @@ failures remain visible in the retained record. A later collector must bind
 artifact metadata, compare exact selected/executed identities and the
 historical catalogue across all shards, and establish source and time
 compatibility before using a nightly to account for deferred PR tests.
+
+### Speech-tuned AAC (64 kbps mono) ASR & diarization gate (D731)
+
+Before admitting an immediate post-processing automatic compression tier
+(`.afterProcessing`), two real multi-speaker 48 kHz mono PCM `.caf` calls (one
+Spanish, one English) were copied to a disposable scratch directory, encoded
+with Apple Core Audio AAC-LC at the 64 kbps mono speech target, and evaluated
+through `portavoz-cli transcribe` (Parakeet TDT 0.6B v3) and
+`portavoz-cli diarize` / `portavoz-cli der` (Pyannote, 0.25 s collar) using
+each uncompressed `.caf` output as its own reference. Both `transcribe` and
+`der` decoded `.m4a` natively via `AVAudioFile`.
+
+| Sample | Duration | PCM CAF | 64 kbps AAC-LC | Size reduction | Parakeet ΔWER (M4A vs CAF) | Pyannote DER (CAF sanity → M4A) | ΔDER | Gate (ΔWER ≤ 1 pp, ΔDER ≤ 2 pp) |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Real EN multi-speaker (`system`) | 380.7 s | 36.55 MB | 2.94 MB | 91.9% (12.4×) | 0.92% (5 / 541 words) | 4.7% → 4.7% (3 → 3 spk) | 0.0 pp | PASS |
+| Real ES multi-speaker (`system`) | 441.5 s | 42.39 MB | 3.09 MB | 92.7% (13.7×) | 2.87% (9 / 314 words) | 5.9% → 37.7% (2 → 3 spk) | +31.8 pp | FAIL |
+
+Note: `portavoz-cli diarize` prints integer-rounded `MM:SS` turn bounds, so the
+CAF-against-self RTTM sanity baseline carries ~4.7–5.9% quantization jitter;
+the delta between M4A and CAF against the same RTTM isolates the codec effect.
+Because the Spanish call exceeded both thresholds (`ΔWER = 2.87 pp > 1.0 pp`
+and `ΔDER = +31.8 pp > 2.0 pp`, splitting a speaker cluster from 2 to 3 under
+64 kbps mono AAC), `.afterProcessing` is intentionally omitted in v1 so fresh
+meetings stay lossless for at least 7 days while Refine or re-diarization is
+most likely. Automatic compression offers only `.manual` (default),
+`.after7Days`, and `.after30Days`.

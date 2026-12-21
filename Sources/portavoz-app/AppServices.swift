@@ -126,6 +126,8 @@ final class AppServices {
     /// Process-scoped owner for Settings › Recordings footprint, relocation, and batch compression.
     @ObservationIgnored lazy var audioStorage =
         AudioStorageSettingsModel(client: AppAudioStorageSettingsClient(services: self))
+    /// Coalesced background maintenance for global audio retention and auto-compression.
+    @ObservationIgnored lazy var audioStorageMaintenance = makeAudioStorageMaintenanceModel()
     @ObservationIgnored let appleSpeechPreparationClient: any AppleSpeechPreparationClient
     /// Background maintenance owns product corpus writes and coalesces them
     /// through one semantic-index flight.

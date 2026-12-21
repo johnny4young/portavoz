@@ -2179,11 +2179,42 @@ access-path evidence, not a measured UI latency claim.
 `MeetingStore.audioCompressionCandidates()` enumerates live `ready` meetings
 through the same `settledAudioOwner` predicate (never `needsAttention`, unlike
 manual compression) alongside their live
-`.capture` `audioAsset` durations/formats so storage footprint estimation never
-needs to decode lossless files on disk (D730). `RecordingsLocation` exposes
+`.capture` `audioAsset` durations/formats and local `settledAnchorDate` so
+storage footprint estimation never needs to decode lossless files on disk
+(D730, D731). `RecordingsLocation` exposes
 `configuredCustomRoot()`, `unavailableConfiguredRoot()` (detecting an unmounted
-or deleted custom folder recorded in `recordings-root.txt`), and deduplicated
-`activeRoots()` across the active and fallback roots.
+or deleted custom folder recorded in `recordings-root.txt`), deduplicated
+`activeRoots()` across the active and fallback roots, and a hardened
+`removeAudioDirectory(_:in:)` helper shared by permanent purge and audio
+retention that validates relative `Audio/...` segments, rejects symlinks at
+every path component via `lstat`, and prunes empty intermediate parents
+(`Imports/` and `<meeting>/`) strictly below `Audio/`. It attempts every root
+before rethrowing the first refusal, so a rejected path in one root never
+leaves the other root's copy behind. Only `ENOENT` counts as already removed;
+any other `lstat` failure throws. While a configured custom root is missing,
+the instance form removes from every reachable root and succeeds when one held
+the directory; otherwise it refuses with `rootUnavailable`, which keeps a
+permanent delete in Recently deleted when that drive is unplugged.
+
+Global day-based audio retention (D731) uses one local settled-age clock shared
+across retention candidates (`audioRetentionCandidates(olderThan:)`),
+Settings confirmation counts (`countAudioRetentionCandidates(olderThan:)`),
+anti-TOCTOU expiration checks (`canClearExpiredMeetingAudio`), and automatic
+age-based compression:
+`audioSettledAnchorDate = max(endedAt ?? startedAt, meeting.createdAt, maxSucceededJobFinishedAt)`.
+Using that anchor protects old imported recordings (`sourceModifiedAt` older
+than the retention window) and sync-replayed rows (`createdAt` rewritten from
+another Mac) from expiring prematurely. `canClearExpiredMeetingAudio`
+re-verifies settled ownership (`ready`-only, zero active jobs) under the
+meeting folder lock before any file is removed. Once the files are gone,
+`clearExpiredMeetingAudio` matches only the meeting and directory, so a trash or
+reprocess that lands in between cannot leave rows pointing at deleted audio. It sets
+`meeting.audioDirectory = NULL` without touching `meeting.retention` or any
+portable sync column (leaving `meetingSyncState.localGeneration` unchanged),
+and tombstones live `audioAsset` rows. Per-meeting `meeting.retention` remains
+an unread/unwritten synced field in v1; voice strip rebuilds
+(`buildVoiceStrips`) fall back to `endedAt - startedAt` when live `audioAsset`
+rows are tombstoned after retention.
 
 Trimming a silent tail (D607) uses the `ready`-only `isMeetingAudioSettled`
 admission through `canTrimMeetingAudio`. `trimMeetingTail` is one write fenced on the

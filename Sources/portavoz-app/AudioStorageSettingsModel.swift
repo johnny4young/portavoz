@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import Observation
+import PortavozCore
 
 @MainActor
 protocol AudioStorageSettingsClient: Sendable {
@@ -13,12 +14,25 @@ protocol AudioStorageSettingsClient: Sendable {
     func compressBatch(
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult
+    func loadAutoCompression() -> AudioAutoCompressionSetting
+    func saveAutoCompression(_ setting: AudioAutoCompressionSetting)
+    func loadRetention() -> AudioRetentionSetting
+    func saveRetention(_ setting: AudioRetentionSetting)
+    func countExpiredAudioCandidates(for setting: AudioRetentionSetting) async throws -> Int
+    func scheduleMaintenanceSweep()
     func notifyStorageChanged()
 }
 
+/// Pending confirmation details when enabling or shortening automatic audio deletion.
+struct RetentionConfirmationRequest: Equatable, Sendable {
+    let target: AudioRetentionSetting
+    let affectedMeetingCount: Int
+}
+
 /// Process-scoped Settings owner for recording storage location, audio
-/// footprint, folder migration, and cancellable batch compression. Lives on
-/// `AppServices` so closing Settings never cancels an active batch or move.
+/// footprint, automatic compression/retention policies, folder migration, and
+/// cancellable batch compression. Lives on `AppServices` so closing Settings
+/// never cancels an active batch or move.
 @MainActor
 @Observable
 final class AudioStorageSettingsModel {
@@ -31,14 +45,23 @@ final class AudioStorageSettingsModel {
     private(set) var isCompressingBatch = false
     private(set) var batchProgress: AudioBatchCompressionProgress?
     private(set) var batchStatus: String?
+    private(set) var autoCompression: AudioAutoCompressionSetting
+    private(set) var retention: AudioRetentionSetting
+    private(set) var pendingRetentionConfirmation: RetentionConfirmationRequest?
+    private(set) var isCountingRetentionImpact = false
+    private(set) var retentionStatus: String?
 
     @ObservationIgnored private let client: any AudioStorageSettingsClient
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var batchTask: Task<Void, Never>?
     @ObservationIgnored private var migrationTask: Task<Void, Never>?
+    @ObservationIgnored private var retentionCountTask: Task<Void, Never>?
+    @ObservationIgnored private var retentionCountGeneration = 0
 
     init(client: any AudioStorageSettingsClient) {
         self.client = client
+        self.autoCompression = client.loadAutoCompression()
+        self.retention = client.loadRetention()
     }
 
     var isBusy: Bool { isMigrating || isCompressingBatch }
@@ -59,9 +82,83 @@ final class AudioStorageSettingsModel {
 
     /// A scan that started before the change holds old numbers: let it finish,
     /// then scan again.
-    private func refreshAfterChange() async {
+    func refreshAfterChange() async {
         await refreshTask?.value
         await refresh()
+    }
+
+    func setAutoCompression(_ setting: AudioAutoCompressionSetting) {
+        guard setting != autoCompression else { return }
+        autoCompression = setting
+        client.saveAutoCompression(setting)
+        if setting != .manual {
+            client.scheduleMaintenanceSweep()
+        }
+    }
+
+    func requestRetentionChange(to setting: AudioRetentionSetting) {
+        guard setting != retention else { return }
+        retentionStatus = nil
+        retentionCountTask?.cancel()
+        retentionCountTask = nil
+        retentionCountGeneration += 1
+
+        guard setting.requiresConfirmation(changingFrom: retention) else {
+            pendingRetentionConfirmation = nil
+            isCountingRetentionImpact = false
+            retention = setting
+            client.saveRetention(setting)
+            if setting != .keep {
+                client.scheduleMaintenanceSweep()
+            }
+            return
+        }
+
+        let generation = retentionCountGeneration
+        isCountingRetentionImpact = true
+        retentionCountTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if self.retentionCountGeneration == generation {
+                    self.isCountingRetentionImpact = false
+                    self.retentionCountTask = nil
+                }
+            }
+            do {
+                let count = try await self.client.countExpiredAudioCandidates(for: setting)
+                guard !Task.isCancelled, self.retentionCountGeneration == generation else { return }
+                self.pendingRetentionConfirmation = RetentionConfirmationRequest(
+                    target: setting,
+                    affectedMeetingCount: count)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard self.retentionCountGeneration == generation else { return }
+                self.retentionStatus = UseCaseErrorMessages.describe(error)
+            }
+        }
+    }
+
+    func confirmPendingRetentionChange() {
+        guard let pending = pendingRetentionConfirmation else { return }
+        pendingRetentionConfirmation = nil
+        retentionStatus = nil
+        retention = pending.target
+        client.saveRetention(pending.target)
+        client.scheduleMaintenanceSweep()
+    }
+
+    func cancelPendingRetentionChange() {
+        retentionCountGeneration += 1
+        retentionCountTask?.cancel()
+        retentionCountTask = nil
+        isCountingRetentionImpact = false
+        pendingRetentionConfirmation = nil
+    }
+
+    /// Awaits any in-flight retention impact count (for deterministic tests).
+    func waitForRetentionCount() async {
+        await retentionCountTask?.value
     }
 
     func startBatchCompression() {

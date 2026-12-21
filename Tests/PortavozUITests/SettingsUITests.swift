@@ -1075,6 +1075,79 @@ final class SettingsUITests: PortavozUITestCase {
         attachScreenshot(of: app, named: "pr-settings-recordings-root-unavailable")
     }
 
+    @MainActor
+    func testRecordingsPaneConfirmsShorteningRetentionAndAppliesLengtheningImmediately() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        XCTAssertTrue(app.openSettingsWindow())
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-recordings-retention",
+            in: app)
+
+        let autoCompress = app.popUpButtons["settings-recordings-auto-compress"]
+        let retention = app.popUpButtons["settings-recordings-retention"]
+        XCTAssertTrue(autoCompress.waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(retention.waitForExistenceFast(timeout: 10))
+
+        let settingsWindow = app.windows.containing(
+            .any, identifier: "settings-category-list"
+        ).firstMatch
+        let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        XCTAssertTrue(
+            app.buttons["settings-recordings-change"].revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "Recordings policy controls must be scrolled into view before interacting")
+        attachScreenshot(of: app, named: "pr-settings-recordings-policies")
+
+        // Enabling retention (Keep audio → After 30 days) must ask for confirmation.
+        retention.click()
+        let thirtyDays = app.menuItems["After 30 days"]
+        XCTAssertTrue(thirtyDays.waitForExistenceFast(timeout: 5))
+        thirtyDays.click()
+
+        let confirm = app.buttons["settings-recordings-retention-confirm"]
+        XCTAssertTrue(
+            confirm.waitForExistenceFast(timeout: 5),
+            "enabling audio deletion must present an explicit confirmation dialog")
+        XCTAssertTrue(app.buttons["settings-recordings-retention-cancel"].exists)
+        attachScreenshot(of: app, named: "pr-settings-recordings-retention-confirm")
+
+        confirm.click()
+        XCTAssertTrue(confirm.waitForDisappearance(timeout: 5))
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
+            (retention.value as? String) == "After 30 days"
+        })
+
+        // Lengthening (After 30 days → After 90 days) applies directly with no confirmation.
+        retention.click()
+        let ninetyDays = app.menuItems["After 90 days"]
+        XCTAssertTrue(ninetyDays.waitForExistenceFast(timeout: 5))
+        ninetyDays.click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
+            (retention.value as? String) == "After 90 days"
+        })
+        XCTAssertFalse(
+            confirm.exists,
+            "lengthening the retention window must not ask for confirmation")
+
+        // Returning to Keep audio applies directly with no confirmation.
+        retention.click()
+        let keepAudio = app.menuItems["Keep audio"]
+        XCTAssertTrue(keepAudio.waitForExistenceFast(timeout: 5))
+        keepAudio.click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
+            (retention.value as? String) == "Keep audio"
+        })
+        XCTAssertFalse(
+            confirm.exists,
+            "switching back to Keep audio must not ask for confirmation")
+    }
+
     /// Settings lives in its own macOS window, so a category can exist while
     /// another app owns the foreground or its activation frame is still moving.
     @MainActor

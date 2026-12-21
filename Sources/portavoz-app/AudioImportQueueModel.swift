@@ -251,7 +251,8 @@ enum AudioImportQueueError: Error, LocalizedError {
         switch self {
         case .busy: L10n.text("Audio work is still finishing. Try again shortly.")
         case .storage: L10n.text("The import queue could not be updated. Your original files have not been changed.")
-        case .partialRemoval: L10n.text("The meeting was deleted, but some audio files could not be removed.")
+        case .partialRemoval:
+            L10n.text("Some audio files could not be removed, so the meeting stayed in Recently deleted.")
         case .mixedBundles: L10n.text("Import a meeting bundle on its own, or choose multiple audio files.")
         case .selectionLimit: L10n.text("Choose between 1 and 1,000 audio files to import.")
         case .unsupportedFormat: L10n.text("Choose M4A, CAF, WAV, MP3, AAC, AIFF or M4B audio files to import.")

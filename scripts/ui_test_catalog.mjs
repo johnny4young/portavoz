@@ -227,6 +227,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('SettingsUITests', 'testDataPaneSearchHistoryToggleAndClear'),
     testId('SettingsUITests', 'testRecordingsPaneShowsAudioUsageAndCompressesExistingRecordings'),
     testId('SettingsUITests', 'testRecordingsPaneWarnsWhenConfiguredCustomRootIsUnavailable'),
+    testId('SettingsUITests', 'testRecordingsPaneConfirmsShorteningRetentionAndAppliesLengtheningImmediately'),
     testId('ModelsOnThisMacUITests', 'testTheDataPaneListsAModelAnotherAppAlsoUses'),
   ]),
   'production-sync': Object.freeze([

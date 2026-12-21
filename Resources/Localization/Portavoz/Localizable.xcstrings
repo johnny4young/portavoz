@@ -1530,6 +1530,56 @@
         }
       }
     },
+    "After 1 year": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de 1 año"
+          }
+        }
+      }
+    },
+    "After 180 days": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de 180 días"
+          }
+        }
+      }
+    },
+    "After 30 days": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de 30 días"
+          }
+        }
+      }
+    },
+    "After 7 days": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de 7 días"
+          }
+        }
+      }
+    },
+    "After 90 days": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de 90 días"
+          }
+        }
+      }
+    },
     "After import": {
       "localizations": {
         "es": {
@@ -2550,6 +2600,36 @@
         }
       }
     },
+    "Audio files will be deleted after %d days once a meeting finishes processing. Transcripts, summaries, and notes are kept.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los archivos de audio se eliminarán después de %d días cuando la reunión termine de procesarse. Las transcripciones, resúmenes y notas se conservan."
+          }
+        }
+      }
+    },
+    "Audio for %d existing meetings is older than %d days and will be deleted. Transcripts, summaries, and notes are kept.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio de %d reuniones existentes tiene más de %d días y se eliminará. Las transcripciones, resúmenes y notas se conservan."
+          }
+        }
+      }
+    },
+    "Audio for 1 existing meeting is older than %d days and will be deleted. Transcripts, summaries, and notes are kept.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio de 1 reunión existente tiene más de %d días y se eliminará. Las transcripciones, resúmenes y notas se conservan."
+          }
+        }
+      }
+    },
     "Audio imports": {
       "localizations": {
         "es": {
@@ -2683,6 +2763,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Briefs automáticos previos a reuniones"
+          }
+        }
+      }
+    },
+    "Automatically compress audio": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprimir audio automáticamente"
           }
         }
       }
@@ -6200,6 +6290,16 @@
         }
       }
     },
+    "Delete audio automatically": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar audio automáticamente"
+          }
+        }
+      }
+    },
     "Delete automatic action": {
       "localizations": {
         "es": {
@@ -6246,6 +6346,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eliminar mi voz"
+          }
+        }
+      }
+    },
+    "Delete older audio": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar audio antiguo"
+          }
+        }
+      }
+    },
+    "Delete older audio automatically?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Eliminar el audio más antiguo automáticamente?"
           }
         }
       }
@@ -9224,6 +9344,16 @@
         }
       }
     },
+    "Keep audio": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conservar audio"
+          }
+        }
+      }
+    },
     "Keep each objective to %d characters or fewer.": {
       "localizations": {
         "es": {
@@ -10356,6 +10486,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ventana en vivo MCP y sincronización del vault"
+          }
+        }
+      }
+    },
+    "Manual only": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo manual"
           }
         }
       }
@@ -17668,6 +17808,16 @@
         }
       }
     },
+    "Some audio files could not be removed, so the meeting stayed in Recently deleted.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron borrar algunos archivos de audio, así que la reunión sigue en Eliminadas recientemente."
+          }
+        }
+      }
+    },
     "Some blockers with outdated sources were left out.": {
       "localizations": {
         "es": {
@@ -19506,16 +19656,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "La reunión ya no existe."
-          }
-        }
-      }
-    },
-    "The meeting was deleted, but some audio files could not be removed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La reunión se eliminó, pero no se pudieron borrar algunos archivos de audio."
           }
         }
       }

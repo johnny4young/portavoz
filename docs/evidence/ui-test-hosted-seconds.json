@@ -110,6 +110,7 @@
     "SettingsUITests/testLocalDataLedgerShowsExactCountsAndHonestNetworkPolicy()": 11.0,
     "SettingsUITests/testRecordingsPaneShowsAudioUsageAndCompressesExistingRecordings()": 15.0,
     "SettingsUITests/testRecordingsPaneWarnsWhenConfiguredCustomRootIsUnavailable()": 15.0,
+    "SettingsUITests/testRecordingsPaneConfirmsShorteningRetentionAndAppliesLengtheningImmediately()": 15.0,
     "SettingsUITests/testSyncPaneKeepsOptInAndExistingLibrarySeparate()": 11.3,
     "SettingsUITests/testUnreadableVoiceStorageStaysVisibleAndOffersExplicitRecovery()": 21.8,
     "SettingsUITests/testVoicePaneOffersTheMirrorOptIn()": 10.7,

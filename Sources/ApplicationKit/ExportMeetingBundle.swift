@@ -233,15 +233,32 @@ public struct ExportMeetingBundle: ApplicationUseCase {
     private let store: any ExportMeetingBundleStore
     private let files: any ExportMeetingBundleFiles
     private let documents: any ExportMeetingBundleDocuments
+    private let playbackLeases: MeetingAudioPlaybackLeaseRegistry?
 
+    /// `playbackLeases` is held across the audio read so retention cannot
+    /// delete the channels mid-export; audio being removed exports as missing.
     public init(
         store: any ExportMeetingBundleStore,
         files: any ExportMeetingBundleFiles,
-        documents: any ExportMeetingBundleDocuments
+        documents: any ExportMeetingBundleDocuments,
+        playbackLeases: MeetingAudioPlaybackLeaseRegistry? = nil
     ) {
         self.store = store
         self.files = files
         self.documents = documents
+        self.playbackLeases = playbackLeases
+    }
+
+    private func withAudioLease<T: Sendable>(
+        _ relativeDirectory: String,
+        _ body: (_ audioAvailable: Bool) async throws -> T
+    ) async throws -> T {
+        guard let playbackLeases else { return try await body(true) }
+        guard let token = playbackLeases.acquire(relativeAudioDirectory: relativeDirectory) else {
+            return try await body(false)
+        }
+        defer { playbackLeases.release(token) }
+        return try await body(true)
     }
 
     public func execute(_ request: ExportMeetingBundleRequest) async throws -> Data {
@@ -262,16 +279,14 @@ public struct ExportMeetingBundle: ApplicationUseCase {
             contextItems: content.contextItems,
             companionCards: content.companionCards)
 
-        let attachments: [ExportMeetingBundleAttachment]
-        if request.includeAudio, let relativeDirectory {
-            attachments = await files.readBundleAudio(from: relativeDirectory)
-        } else {
-            attachments = []
+        let encode = { (attachments: [ExportMeetingBundleAttachment]) in
+            try await documents.encodeMeetingBundle(
+                try ExportMeetingBundleDocument(content: content, attachments: attachments))
         }
-        return try await documents.encodeMeetingBundle(
-            try ExportMeetingBundleDocument(
-                content: content,
-                attachments: attachments))
+        guard request.includeAudio, let relativeDirectory else { return try await encode([]) }
+        return try await withAudioLease(relativeDirectory) { audioAvailable in
+            try await encode(audioAvailable ? await files.readBundleAudio(from: relativeDirectory) : [])
+        }
     }
 
     /// Streams one `.portavoz` v2 archive directly to `destinationURL` without
@@ -298,12 +313,32 @@ public struct ExportMeetingBundle: ApplicationUseCase {
             contextItems: content.contextItems,
             companionCards: content.companionCards)
 
+        // The archive streams channel files, so the lease spans the write too.
         let scan: ExportMeetingBundleAudioScan
         if request.includeAudio, let relativeDirectory {
-            scan = await files.scanBundleAudio(from: relativeDirectory)
+            scan = try await withAudioLease(relativeDirectory) { audioAvailable in
+                let scan = audioAvailable
+                    ? await files.scanBundleAudio(from: relativeDirectory)
+                    : ExportMeetingBundleAudioScan()
+                try await writeArchive(content: content, scan: scan, to: destinationURL)
+                return scan
+            }
         } else {
             scan = ExportMeetingBundleAudioScan()
+            try await writeArchive(content: content, scan: scan, to: destinationURL)
         }
+        return ExportMeetingBundleArchiveOutcome(
+            fileURL: destinationURL,
+            skippedUnreadableChannels: scan.unreadableChannels,
+            audioMissing: request.includeAudio && relativeDirectory != nil
+                && scan.readableFiles.isEmpty && scan.unreadableChannels.isEmpty)
+    }
+
+    private func writeArchive(
+        content: ExportMeetingBundleContent,
+        scan: ExportMeetingBundleAudioScan,
+        to destinationURL: URL
+    ) async throws {
         var channels = Set<AudioChannel>()
         for attachment in scan.readableFiles where !channels.insert(attachment.channel).inserted {
             throw ExportMeetingBundleError.duplicateAudioChannel(attachment.channel)
@@ -312,10 +347,5 @@ public struct ExportMeetingBundle: ApplicationUseCase {
             content: content,
             audioFiles: scan.readableFiles,
             to: destinationURL)
-        return ExportMeetingBundleArchiveOutcome(
-            fileURL: destinationURL,
-            skippedUnreadableChannels: scan.unreadableChannels,
-            audioMissing: request.includeAudio && relativeDirectory != nil
-                && scan.readableFiles.isEmpty && scan.unreadableChannels.isEmpty)
     }
 }

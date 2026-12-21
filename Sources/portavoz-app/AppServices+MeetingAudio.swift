@@ -36,10 +36,10 @@ extension AppServices {
 
     func acquireMeetingAudioPlaybackLease(
         relativeAudioDirectory: String
-    ) -> OwnedMeetingAudioLease? {
-        let registry = audioPlaybackLeases
-        let token = registry.acquire(relativeAudioDirectory: relativeAudioDirectory)
-        return OwnedMeetingAudioLease(token: token, release: { registry.release(token) })
+    ) throws -> OwnedMeetingAudioLease? {
+        try OwnedMeetingAudioLease.acquire(
+            from: audioPlaybackLeases,
+            relativeAudioDirectory: relativeAudioDirectory)
     }
 
     func compressMeetingDetailAudio(

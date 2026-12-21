@@ -137,6 +137,8 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 21, 2026
 
 - **🗣️ Cleaner 1:1 calls without mid-sentence speaker flips** — brief mid-sentence diarization glitches (`<= 1 s`) are smoothed automatically, and fragmented 1:1 calls collapse cleanly into one remote speaker before naming and summarizing (with a one-tap **Merged automatically · Separate** undo in Meeting Detail).
+- **🗓️ Automatic audio compression & day-based retention** — Settings › Data & privacy › Recordings now lets you automatically compress older meetings after 7 or 30 days and optionally delete old audio after 30, 90, 180, or 365 days while keeping every transcript, summary, voice strip, note, and search result intact (always asking for confirmation with the exact meeting count before enabling or shortening deletion).
+- **🗑️ Permanent delete never leaves audio behind** — if a meeting's audio can't be removed, the meeting stays in Recently deleted and tells you so, instead of vanishing while its recordings stay on disk.
 
 ## December 20, 2026
 
