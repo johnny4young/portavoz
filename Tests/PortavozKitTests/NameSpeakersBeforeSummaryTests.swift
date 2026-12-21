@@ -310,8 +310,8 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         let s2 = try await fixture.speaker("S2")
         XCTAssertEqual(s1.displayName, "Ana Gómez")
         XCTAssertNil(s2.displayName)
-        let autoMerged = try await fixture.store.autoMergedVoiceIDs(for: fixture.meeting.id)
-        XCTAssertEqual(autoMerged, [s2.id])
+        let autoMerged = try await fixture.store.autoMergedVoiceTargets(for: fixture.meeting.id)
+        XCTAssertEqual(autoMerged, [s2.id: s1.id])
 
         // Separating restores S2's lines cleanly.
         let separated = try await MergeMeetingVoices(
@@ -485,6 +485,21 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertEqual(report.autoMergedCount, 0)
     }
 
+    func testAMultiPartyMeetingNeverPaysForOneOnOneVoiceprints() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil, nil])
+        let merger = VoiceAutoMergerFake(store: fixture.store, prints: [:], extractionFails: true)
+        let voices = VoiceMatchesFake([
+            MeetingVoiceSuggestion(speakerLabel: "S1", name: "Ana", distance: 0.20, speechSeconds: 20)
+        ])
+
+        let report = await fixture.naming(
+            voices: voices, voiceMerger: merger, events: [["Ana", "Bob", "Carla"]]
+        ).execute(fixture.meeting.id)
+
+        XCTAssertEqual(report.skips, [], "no 1:1 path is open, so no extraction runs")
+        XCTAssertEqual(report.applied.map(\.name), ["Ana"], "Voice Memory still names the remembered voice")
+    }
+
     func testAutoMergePreservesExistingDisplayNameEvenWhenNamedSpeakerHasLessSpeech() async throws {
         let store = try MeetingStore.inMemory()
         let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000), lifecycleState: .ready)
@@ -545,6 +560,13 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         try await store.clearAutoMergedVoice(meetingID: meeting.id, voiceID: s2.id)
         let clearedTargets = try await store.autoMergedVoiceTargets(for: meeting.id)
         XCTAssertTrue(clearedTargets.isEmpty)
+
+        try await store.recordAutoMergedVoice(meetingID: meeting.id, voiceID: s2.id, intoID: s1.id)
+        try await store.database.write { db in
+            try db.execute(sql: "DELETE FROM speaker WHERE id = ?", arguments: [s1.id.rawValue.uuidString])
+        }
+        let cascadedTargets = try await store.autoMergedVoiceTargets(for: meeting.id)
+        XCTAssertTrue(cascadedTargets.isEmpty)
     }
 
     func testSummaryPublicationFenceRejectsAcceptedSummaryWhenSpeakerEditLandsMidFlight() async throws {
@@ -762,12 +784,14 @@ private struct StoreCorrectionRepo: TranscriptCorrectionRepository {
 private struct VoiceAutoMergerFake: MeetingVoiceAutoMerging {
     let store: MeetingStore
     let prints: [String: Voiceprint]
+    var extractionFails = false
 
     func extractVoiceprints(
         from detail: MeetingLibraryDetail,
         speakerLabels: [String]
     ) async throws -> [String: Voiceprint] {
-        prints.filter { speakerLabels.contains($0.key) }
+        if extractionFails { throw NamingFakeError.galleryLocked }
+        return prints.filter { speakerLabels.contains($0.key) }
     }
 
     func transcriptCorrectionHistory(for meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent] {

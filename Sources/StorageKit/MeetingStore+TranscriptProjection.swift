@@ -97,22 +97,17 @@ extension MeetingStore {
                 history: history))
     }
 
-    static func transcriptCorrectionRevision(
-        meetingID: MeetingID,
-        in database: Database
-    ) throws -> TranscriptCorrectionRevision {
-        try correctionProjectionSnapshot(meetingID: meetingID, in: database).revision
-    }
-
     static func currentCorrectionRevision(
         meetingID: MeetingID,
         transcriptRevision: Int,
         in database: Database
     ) throws -> TranscriptCorrectionRevision {
-        try currentCorrectionProjectionSnapshot(
+        try TranscriptCorrectionRevision.current(
             meetingID: meetingID,
-            transcriptRevision: transcriptRevision,
-            in: database).revision
+            baseTranscriptRevision: transcriptRevision,
+            history: fetchTranscriptCorrectionHistory(
+                meetingID: meetingID,
+                in: database))
     }
 
     /// One correction transaction invalidates only accepted-only derivations.

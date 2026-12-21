@@ -51,11 +51,11 @@ extension ProcessPostCaptureJobs {
         guard textOrStructure.isAccepted else {
             throw PostCaptureProcessingError.inputSuperseded(replacement: nil)
         }
-        let segments = try MeetingVoiceMerges.applySpeakerCorrections(
+        let segments = try TranscriptCorrectionPolicy.applyingSpeakerCorrections(
             to: detail.segments,
             corrections: corrections,
             meetingID: detail.meeting.id,
-            revision: detail.meeting.transcriptRevision)
+            baseTranscriptRevision: detail.meeting.transcriptRevision)
         let revision = try TranscriptCorrectionRevision.current(
             meetingID: detail.meeting.id,
             baseTranscriptRevision: detail.meeting.transcriptRevision,

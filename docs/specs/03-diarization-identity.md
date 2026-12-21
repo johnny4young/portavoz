@@ -493,7 +493,9 @@ After that transaction and before the post-meeting action, the workflow awaits
 `PostCaptureSpeakerNaming` (D694, above). Before `applyVoiceMatches`,
 `NameSpeakersBeforeSummary` checks `VoiceMergeAdvisor.oneOnOneCollapsePlan`
 (gated on `autoNameByVoiceEnabled()`, D706, and skipped whenever any prior
-speaker-domain correction exists on any transcript revision) and folds
+speaker-domain correction exists on any transcript revision; voiceprints are
+extracted only when a single calendar invitee or one voice's `>= 85%` speech
+share opens a 1:1 path, so other meetings go straight to Voice Memory) and folds
 high-confidence fragmented 1:1 voices via reversible `MergeMeetingVoices`
 corrections, recording originating-device-local `autoMergedVoice` provenance
 (`v75`) so Meeting Detail surfaces `"Merged automatically · Separate"` on that

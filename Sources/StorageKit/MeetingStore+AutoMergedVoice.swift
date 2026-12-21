@@ -32,10 +32,6 @@ extension MeetingStore {
         }
     }
 
-    public func autoMergedVoiceIDs(for meetingID: MeetingID) async throws -> Set<SpeakerID> {
-        Set(try await autoMergedVoiceTargets(for: meetingID).keys)
-    }
-
     public func recordAutoMergedVoice(
         meetingID: MeetingID,
         voiceID: SpeakerID,

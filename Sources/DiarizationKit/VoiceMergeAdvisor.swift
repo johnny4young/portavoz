@@ -24,59 +24,54 @@ public enum VoiceMergeAdvisor {
         }
     }
 
-    /// Dual-gated 1:1 collapse decision over calibrated `extractVoiceprints` embeddings:
-    /// - Path A (calendar 1:1): single eligible remote invitee and every pairwise distance <= `maxCosineDistance` (0.40).
-    /// - Path B (acoustic-only): primary >= 85% remote speech and every pairwise distance <= `acousticOneOnOneMaxDistance` (0.35).
-    /// Fails closed whenever any active label is `"Me"`, has non-finite/negative speech,
-    /// or lacks a valid finite pairwise voiceprint distance.
+    /// The distance every pair of voices must stay within to read as one person,
+    /// or nil when neither a single calendar invitee nor one voice holding at least
+    /// `acousticOneOnOneMinPrimaryShare` of the speech supports a 1:1. Needs no
+    /// audio, so callers check it before extracting voiceprints.
+    public static func oneOnOneMaxDistance(
+        labels: [String],
+        speechSeconds: [String: Double],
+        calendarExpectsSingleRemote: Bool
+    ) -> Float? {
+        let voices = Set(labels)
+        let speech = voices.map { speechSeconds[$0] ?? 0 }
+        guard voices.count >= 2,
+              !voices.contains(PyannoteDiarizer.enrolledLabel),
+              speech.allSatisfy({ $0.isFinite && $0 >= 0 })
+        else { return nil }
+        if calendarExpectsSingleRemote { return maxCosineDistance }
+        let total = speech.reduce(0, +)
+        guard total > 0, (speech.max() ?? 0) / total >= acousticOneOnOneMinPrimaryShare else { return nil }
+        return acousticOneOnOneMaxDistance
+    }
+
+    /// Folds every voice into the one that spoke most, only when each pair is
+    /// within `oneOnOneMaxDistance`. A missing voiceprint fails closed.
     public static func oneOnOneCollapsePlan(
         labels: [String],
         voiceprints: [String: [Float]],
         speechSeconds: [String: Double],
         calendarExpectsSingleRemote: Bool
     ) -> OneOnOneCollapsePlan? {
-        var seen: Set<String> = []
-        let unique = labels.filter { seen.insert($0).inserted }
-        guard unique.count >= 2,
-              !unique.contains(PyannoteDiarizer.enrolledLabel)
+        guard let maxDistance = oneOnOneMaxDistance(
+            labels: labels,
+            speechSeconds: speechSeconds,
+            calendarExpectsSingleRemote: calendarExpectsSingleRemote)
         else { return nil }
-        for label in unique {
-            if let duration = speechSeconds[label], !(duration.isFinite && duration >= 0) {
-                return nil
-            }
-        }
-        let ordered = unique.sorted { first, second in
+        let ordered = Set(labels).sorted { first, second in
             let firstSpeech = speechSeconds[first] ?? 0
             let secondSpeech = speechSeconds[second] ?? 0
             return firstSpeech != secondSpeech ? firstSpeech > secondSpeech : first < second
         }
-        let primary = ordered[0]
-        let secondaries = Array(ordered.dropFirst())
-
-        var maxDistance: Float = 0
-        for firstIndex in 0..<ordered.count {
-            guard let firstEmbedding = voiceprints[ordered[firstIndex]] else { return nil }
-            for secondIndex in (firstIndex + 1)..<ordered.count {
-                guard let secondEmbedding = voiceprints[ordered[secondIndex]],
-                      let distance = VoiceMatcher.cosineDistance(firstEmbedding, secondEmbedding),
-                      distance.isFinite
+        for (index, first) in ordered.enumerated() {
+            for second in ordered.dropFirst(index + 1) {
+                guard let firstPrint = voiceprints[first], let secondPrint = voiceprints[second],
+                      let distance = VoiceMatcher.cosineDistance(firstPrint, secondPrint),
+                      distance.isFinite, distance <= maxDistance
                 else { return nil }
-                maxDistance = max(maxDistance, distance)
             }
         }
-
-        if calendarExpectsSingleRemote, maxDistance <= maxCosineDistance {
-            return OneOnOneCollapsePlan(intoLabel: primary, mergeLabels: secondaries)
-        }
-        let totalSpeech = ordered.reduce(0.0) { $0 + (speechSeconds[$1] ?? 0) }
-        let primarySpeech = speechSeconds[primary] ?? 0
-        if totalSpeech.isFinite,
-           totalSpeech > 0,
-           primarySpeech / totalSpeech >= acousticOneOnOneMinPrimaryShare,
-           maxDistance <= acousticOneOnOneMaxDistance {
-            return OneOnOneCollapsePlan(intoLabel: primary, mergeLabels: secondaries)
-        }
-        return nil
+        return OneOnOneCollapsePlan(intoLabel: ordered[0], mergeLabels: Array(ordered.dropFirst()))
     }
 
     public struct Suggestion: Equatable, Sendable {

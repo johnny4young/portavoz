@@ -267,6 +267,11 @@ private extension NameSpeakersBeforeSummary {
         let calendarExpectsSingleRemote = await hasSingleRemoteCalendarInvitee(detail, pass: pass)
         guard !Task.isCancelled else { return false }
         let labels = active.map(\.label)
+        let speech = ManageMeetingVoiceMemory.remoteSpeechSeconds(in: detail)
+        guard VoiceMergeAdvisor.oneOnOneMaxDistance(
+            labels: labels, speechSeconds: speech,
+            calendarExpectsSingleRemote: calendarExpectsSingleRemote) != nil
+        else { return false }
         let prints: [String: Voiceprint]
         do {
             prints = try await bounded(budget.voice(unnamedVoices: labels.count)) {
@@ -278,7 +283,6 @@ private extension NameSpeakersBeforeSummary {
         }
         guard !Task.isCancelled else { return false }
 
-        let speech = ManageMeetingVoiceMemory.remoteSpeechSeconds(in: detail)
         guard let plan = VoiceMergeAdvisor.oneOnOneCollapsePlan(
             labels: labels,
             voiceprints: prints.mapValues(\.embedding),

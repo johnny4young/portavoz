@@ -147,22 +147,6 @@ public enum MeetingVoiceMerges {
         return result
     }
 
-    /// Applies active speaker-lane corrections for `revision` onto `segments`
-    /// without mutating text or timings, so post-capture summarization sees
-    /// merged speakers consistently with the composed transcript.
-    public static func applySpeakerCorrections(
-        to segments: [TranscriptSegment],
-        corrections: [TranscriptCorrectionEvent],
-        meetingID: MeetingID,
-        revision: Int
-    ) throws -> [TranscriptSegment] {
-        try TranscriptCorrectionPolicy.applyingSpeakerCorrections(
-            to: segments,
-            corrections: corrections,
-            meetingID: meetingID,
-            baseTranscriptRevision: revision)
-    }
-
     /// True if any non-deleted speaker-domain correction (including a prior
     /// "Separate" restore) exists on any transcript revision of the meeting.
     /// Fails closed (returns `true`) if correction history fails validation.

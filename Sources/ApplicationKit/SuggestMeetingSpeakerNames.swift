@@ -159,11 +159,11 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             return [oneOnOne]
         }
         guard request.allowsModel else { return [] }
-        let composedSegments = try MeetingVoiceMerges.applySpeakerCorrections(
+        let composedSegments = try TranscriptCorrectionPolicy.applyingSpeakerCorrections(
             to: detail.segments,
             corrections: detail.corrections,
             meetingID: detail.meeting.id,
-            revision: detail.meeting.transcriptRevision)
+            baseTranscriptRevision: detail.meeting.transcriptRevision)
         let proposals = try await proposer.proposeNames(
             segments: composedSegments,
             speakers: activeSpeakers,

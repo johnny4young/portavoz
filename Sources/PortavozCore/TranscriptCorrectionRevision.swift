@@ -27,21 +27,9 @@ public struct TranscriptCorrectionRevision: RawRepresentable, Hashable, Sendable
         baseTranscriptRevision: Int,
         history: [TranscriptCorrectionEvent]
     ) throws -> TranscriptCorrectionRevision {
-        let effective = try TranscriptCorrectionPolicy.effectiveCorrections(
-            in: history,
-            meetingID: meetingID,
-            baseTranscriptRevision: baseTranscriptRevision)
-        guard !effective.isEmpty else { return .accepted }
-        let value = OperationFingerprint.make(
-            version: "transcript-correction-revision-v1",
-            components: [
-                meetingID.rawValue.uuidString,
-                String(baseTranscriptRevision)
-            ] + effective.map { $0.id.uuidString }.sorted())
-        guard let revision = TranscriptCorrectionRevision(rawValue: value) else {
-            throw TranscriptCorrectionValidationError.invalidMetadata(effective[0].id)
-        }
-        return revision
+        try digest(
+            meetingID: meetingID, baseTranscriptRevision: baseTranscriptRevision, history: history,
+            including: { _ in true })
     }
 
     /// Same digest restricted to text and structural edits (excluding speaker-only
@@ -51,14 +39,24 @@ public struct TranscriptCorrectionRevision: RawRepresentable, Hashable, Sendable
         baseTranscriptRevision: Int,
         history: [TranscriptCorrectionEvent]
     ) throws -> TranscriptCorrectionRevision {
+        try digest(
+            meetingID: meetingID, baseTranscriptRevision: baseTranscriptRevision, history: history,
+            including: { event in
+                if case .changeSpeaker = event.kind { return false }
+                return true
+            })
+    }
+
+    private static func digest(
+        meetingID: MeetingID,
+        baseTranscriptRevision: Int,
+        history: [TranscriptCorrectionEvent],
+        including isIncluded: (TranscriptCorrectionEvent) -> Bool
+    ) throws -> TranscriptCorrectionRevision {
         let effective = try TranscriptCorrectionPolicy.effectiveCorrections(
             in: history,
             meetingID: meetingID,
-            baseTranscriptRevision: baseTranscriptRevision
-        ).filter { event in
-            if case .changeSpeaker = event.kind { return false }
-            return true
-        }
+            baseTranscriptRevision: baseTranscriptRevision).filter(isIncluded)
         guard !effective.isEmpty else { return .accepted }
         let value = OperationFingerprint.make(
             version: "transcript-correction-revision-v1",

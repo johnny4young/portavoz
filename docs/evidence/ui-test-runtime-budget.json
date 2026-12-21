@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 187
+    "expectedCaseCount": 188
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,

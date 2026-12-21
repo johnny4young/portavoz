@@ -68,36 +68,12 @@ struct MeetingVoiceMergeValues {
     let suggestions: [MeetingVoiceMergeSuggestion]
     let merged: [MergedMeetingVoice]
     let autoMergedTargets: [SpeakerID: SpeakerID]
-
-    init(
-        suggestions: [MeetingVoiceMergeSuggestion],
-        merged: [MergedMeetingVoice],
-        autoMergedTargets: [SpeakerID: SpeakerID] = [:]
-    ) {
-        self.suggestions = suggestions
-        self.merged = merged
-        self.autoMergedTargets = autoMergedTargets
-    }
 }
 
 struct MeetingVoiceMergeActions {
     let merge: @MainActor (MergeMeetingVoicesAction) -> Void
     let separateAutoMerged: @MainActor ([SpeakerID], SpeakerID) -> Void
     let dismiss: @MainActor (String) -> Void
-
-    init(
-        merge: @escaping @MainActor (MergeMeetingVoicesAction) -> Void,
-        separateAutoMerged: (@MainActor ([SpeakerID], SpeakerID) -> Void)? = nil,
-        dismiss: @escaping @MainActor (String) -> Void
-    ) {
-        self.merge = merge
-        self.separateAutoMerged = separateAutoMerged ?? { voices, target in
-            for voice in voices {
-                merge(.separate(voice: voice, from: target))
-            }
-        }
-        self.dismiss = dismiss
-    }
 }
 
 extension MeetingDetailModel {
