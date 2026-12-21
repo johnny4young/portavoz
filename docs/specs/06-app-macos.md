@@ -2649,7 +2649,12 @@ without a dialog. Process-scoped `AudioStorageMaintenanceModel` on
 gated by `AppResourceGovernorMaintenanceGate` (`.maintenance + .mediaExport`,
 pausing on active capture) and `RecordingStorageOperationMutex`, triggered on
 launch, `NSWorkspace.didWakeNotification`, post-capture drain completion,
-capture end, policy changes, and a 6-hour periodic interval. Maintenance stays
+capture end, policy changes, and a 6-hour periodic interval; triggers before
+`start()` or after `stop()` are ignored. A sweep that finds the mutex busy or
+spends its budget retries after 30 seconds. Each retention removal re-reads the
+current policy under the folder lock, so lengthening the window or switching
+to *Keep audio* mid-sweep deletes nothing the new policy keeps, and the
+database clear after a removal is not cancelled with the sweep. Maintenance stays
 disabled under `-use-temp-store` and pauses cleanly with zero disk or database
 changes whenever a configured custom recordings folder is unavailable.
 One `RecordingStorageOperationMutex` on `AppServices` serializes folder

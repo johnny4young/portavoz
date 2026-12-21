@@ -365,7 +365,7 @@ struct AudioStorageSettingsModelTests {
             onStorageMutated: { mutatedCount += 1 })
         defer { active.stop() }
 
-        active.scheduleSweep()
+        active.start()
         while runs.withLock({ $0 }) == 0 { await Task.yield() }
         // Multiple bursts while one sweep is running coalesce into a single rerun.
         active.scheduleSweep()
@@ -379,6 +379,60 @@ struct AudioStorageSettingsModelTests {
 
         #expect(runs.withLock { $0 } == 2)
         #expect(mutatedCount == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func maintenanceModelIgnoresTriggersOutsideStartAndStop() async {
+        let runs = Mutex(0)
+        let model = AudioStorageMaintenanceModel(
+            isDisabled: false,
+            periodicInterval: .seconds(3600),
+            continuationDelay: .milliseconds(1),
+            observesWake: false,
+            runSweep: {
+                runs.withLock { $0 += 1 }
+                return AudioStorageMaintenanceResult()
+            })
+
+        model.scheduleSweep()
+        await model.waitForSweep()
+        #expect(runs.withLock { $0 } == 0)
+
+        model.start()
+        await model.waitForSweep()
+        model.stop()
+        let afterStop = runs.withLock { $0 }
+        model.scheduleSweep()
+        try? await Task.sleep(for: .milliseconds(50))
+        await model.waitForSweep()
+        #expect(afterStop == 1)
+        #expect(runs.withLock { $0 } == afterStop)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func maintenanceModelRetriesASweepSkippedAsBusy() async {
+        let runs = Mutex(0)
+        let model = AudioStorageMaintenanceModel(
+            isDisabled: false,
+            periodicInterval: .seconds(3600),
+            continuationDelay: .milliseconds(1),
+            observesWake: false,
+            runSweep: {
+                let count = runs.withLock { value -> Int in
+                    value += 1
+                    return value
+                }
+                return AudioStorageMaintenanceResult(skippedBecauseBusy: count == 1)
+            })
+        defer { model.stop() }
+
+        model.start()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while runs.withLock({ $0 }) < 2, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        await model.waitForSweep()
+        #expect(runs.withLock { $0 } == 2)
     }
 
     private func writeMonoCAF(to url: URL, seconds: Double) throws {

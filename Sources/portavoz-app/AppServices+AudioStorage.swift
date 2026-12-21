@@ -99,35 +99,6 @@ extension AppServices {
             }))
     }
 
-    func runAudioStorageMaintenance(
-        now: Date = Date(),
-        budget: AudioStorageMaintenanceBudget = .default
-    ) async throws -> AudioStorageMaintenanceResult {
-        let policyStore = audioStoragePolicyStore
-        let autoCompression = policyStore.autoCompression()
-        let retention = policyStore.retention()
-        let maintenanceGate = AppResourceGovernorMaintenanceGate.make(
-            captureState: resourceCaptureState)
-        return try await RunAudioStorageMaintenance(
-            candidates: store,
-            scanner: AppRecordingStorageFootprintScanner(),
-            retentionStore: store,
-            retentionFiles: AppAudioRetentionFiles(),
-            resolver: AppMeetingAudioChannelResolver(),
-            compressor: AudioTranscoderMeetingCompressor(),
-            compressionAdmission: store,
-            assetStore: store,
-            playbackLeases: audioPlaybackLeases,
-            storageMutex: recordingStorageMutex,
-            maintenanceGate: maintenanceGate,
-            telemetry: workloadTelemetry
-        ).execute(RunAudioStorageMaintenanceRequest(
-            autoCompression: autoCompression,
-            retention: retention,
-            now: now,
-            budget: budget))
-    }
-
     func makeAudioStorageMaintenanceModel() -> AudioStorageMaintenanceModel {
         let store = self.store
         let playbackLeases = self.audioPlaybackLeases
@@ -154,7 +125,8 @@ extension AppServices {
                     playbackLeases: playbackLeases,
                     storageMutex: storageMutex,
                     maintenanceGate: gate,
-                    telemetry: telemetry
+                    telemetry: telemetry,
+                    currentRetention: { policyStore.retention() }
                 ).execute(RunAudioStorageMaintenanceRequest(
                     autoCompression: autoCompression,
                     retention: retention))
