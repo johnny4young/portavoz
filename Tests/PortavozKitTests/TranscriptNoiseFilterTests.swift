@@ -103,6 +103,28 @@ final class TranscriptNoiseFilterTests: XCTestCase {
         XCTAssertTrue(noise("R", nil))
         XCTAssertFalse(noise("You can do that one, okay?", nil))
     }
+
+    func testUltraShortLowConfidenceMicBurstsAreTransients() {
+        let meetingID = MeetingID()
+        func mic(_ text: String, duration: TimeInterval, confidence: Double?) -> TranscriptSegment {
+            TranscriptSegment(
+                meetingID: meetingID, channel: .microphone, text: text,
+                startTime: 10, endTime: 10 + duration, confidence: confidence, isFinal: true)
+        }
+
+        XCTAssertTrue(TranscriptNoiseFilter.isLikelyMicTransient(mic("uh tap", duration: 0.25, confidence: 0.48)))
+        XCTAssertTrue(TranscriptNoiseFilter.isLikelyMicTransient(mic("Sí.", duration: 0.25, confidence: 0.25)))
+        XCTAssertFalse(TranscriptNoiseFilter.isLikelyMicTransient(mic("Sí.", duration: 0.25, confidence: 0.40)))
+        XCTAssertFalse(TranscriptNoiseFilter.isLikelyMicTransient(mic("No.", duration: 0.30, confidence: 0.85)))
+        XCTAssertFalse(TranscriptNoiseFilter.isLikelyMicTransient(mic("tap", duration: 0.25, confidence: nil)))
+        XCTAssertFalse(TranscriptNoiseFilter.isLikelyMicTransient(mic("tap", duration: 0.0, confidence: 0.20)))
+        XCTAssertFalse(TranscriptNoiseFilter.isLikelyMicTransient(mic("uh tap", duration: 0.45, confidence: 0.48)))
+
+        let remote = TranscriptSegment(
+            meetingID: meetingID, channel: .system, text: "uh tap",
+            startTime: 10, endTime: 10.25, confidence: 0.20, isFinal: true)
+        XCTAssertFalse(TranscriptNoiseFilter.isLikelyMicTransient(remote))
+    }
 }
 
 final class TranscriptContentPolicyTests: XCTestCase {

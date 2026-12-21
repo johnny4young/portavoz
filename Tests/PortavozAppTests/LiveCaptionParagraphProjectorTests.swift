@@ -172,4 +172,114 @@ final class LiveCaptionParagraphProjectorTests: XCTestCase {
         XCTAssertEqual(result.segments.first?.id, first.id)
     }
 
+    func testLabelledRemoteSentenceBridgesShortMicBackchannelWithoutDroppingIt() {
+        let first = row("We should move the launch to", channel: .system, start: 0, end: 2.0)
+        let backchannel = row("Mm-hmm.", channel: .microphone, start: 2.1, end: 2.8)
+        let second = row("next Thursday after QA.", channel: .system, start: 2.9, end: 4.5)
+
+        let result = LiveCaptionParagraphProjector.project(
+            captions: [first, backchannel, second],
+            liveSpeakerLabels: [first.id: "S1", second.id: "S1"],
+            translations: [
+                first.id: "Deberíamos mover el lanzamiento al",
+                backchannel.id: "Ajá.",
+                second.id: "próximo jueves tras QA.",
+            ])
+
+        XCTAssertEqual(result.segments.map(\.id), [first.id, backchannel.id])
+        XCTAssertEqual(
+            result.segments[0].text,
+            "We should move the launch to next Thursday after QA.")
+        XCTAssertEqual(result.segments[0].endTime, 4.5)
+        XCTAssertEqual(result.segments[1].text, "Mm-hmm.")
+        XCTAssertEqual(
+            result.translations[first.id],
+            "Deberíamos mover el lanzamiento al próximo jueves tras QA.")
+        XCTAssertEqual(result.translations[backchannel.id], "Ajá.")
+    }
+
+    func testUnlabelledThemRowsNeverBridgeAcrossBackchannel() {
+        let first = row("We should move the launch to", channel: .system, start: 0, end: 2.0)
+        let backchannel = row("Sí.", channel: .microphone, start: 2.1, end: 2.6)
+        let second = row("next Thursday after QA.", channel: .system, start: 2.7, end: 4.0)
+
+        let result = LiveCaptionParagraphProjector.project(
+            captions: [first, backchannel, second],
+            liveSpeakerLabels: [:],
+            translations: [:])
+
+        XCTAssertEqual(result.segments.map(\.id), [first.id, backchannel.id, second.id])
+    }
+
+    func testMultiWordUserInterruptionOrSentenceEndStillBreaksParagraph() {
+        let first = row("We should move the launch to", channel: .system, start: 0, end: 2.0)
+        let interruption = row("Wait a second let me check", channel: .microphone, start: 2.1, end: 3.1)
+        let second = row("next Thursday after QA.", channel: .system, start: 3.2, end: 4.5)
+
+        let interrupted = LiveCaptionParagraphProjector.project(
+            captions: [first, interruption, second],
+            liveSpeakerLabels: [first.id: "S1", second.id: "S1"],
+            translations: [:])
+        XCTAssertEqual(interrupted.segments.map(\.id), [first.id, interruption.id, second.id])
+
+        let ended = row("We shipped the build.", channel: .system, start: 0, end: 2.0)
+        let backchannel = row("Nice.", channel: .microphone, start: 2.1, end: 2.6)
+        let nextSentence = row("Now let us check metrics.", channel: .system, start: 2.7, end: 4.0)
+        let splitAfterPeriod = LiveCaptionParagraphProjector.project(
+            captions: [ended, backchannel, nextSentence],
+            liveSpeakerLabels: [ended.id: "S1", nextSentence.id: "S1"],
+            translations: [:])
+        XCTAssertEqual(splitAfterPeriod.segments.map(\.id), [ended.id, backchannel.id, nextSentence.id])
+    }
+
+    func testDistinctRemoteInterjectionStillBreaksParagraph() {
+        let first = row("We should move the launch to", channel: .system, start: 0, end: 2.0)
+        let other = row("Sure.", channel: .system, start: 2.1, end: 2.6)
+        let second = row("next Thursday.", channel: .system, start: 2.7, end: 3.8)
+
+        let result = LiveCaptionParagraphProjector.project(
+            captions: [first, other, second],
+            liveSpeakerLabels: [first.id: "S1", other.id: "S2", second.id: "S1"],
+            translations: [:])
+
+        XCTAssertEqual(result.segments.map(\.id), [first.id, other.id, second.id])
+    }
+
+    func testSubsequentMicTurnDoesNotGlueOntoAlreadyBridgedBackchannel() {
+        let remote1 = row("We could ship it", channel: .system, start: 0.0, end: 2.0)
+        let mic1 = row("Yeah.", channel: .microphone, start: 2.1, end: 2.5)
+        let remote2 = row("or delay until Friday.", channel: .system, start: 2.6, end: 4.0)
+        let mic2 = row("Wait, let us not delay.", channel: .microphone, start: 4.2, end: 6.5)
+
+        let result = LiveCaptionParagraphProjector.project(
+            captions: [remote1, mic1, remote2, mic2],
+            liveSpeakerLabels: [remote1.id: "S1", remote2.id: "S1"],
+            translations: [:])
+
+        XCTAssertEqual(result.segments.map(\.id), [remote1.id, mic1.id, mic2.id])
+        XCTAssertEqual(result.segments[0].text, "We could ship it or delay until Friday.")
+        XCTAssertEqual(result.segments[1].text, "Yeah.")
+        XCTAssertEqual(result.segments[2].text, "Wait, let us not delay.")
+    }
+
+    func testQuotedAndCJKSentenceTerminatorsDoNotBridgeAcrossBackchannel() {
+        let quoted = row("He said \"done.\"", channel: .system, start: 0.0, end: 2.0)
+        let back1 = row("Okay.", channel: .microphone, start: 2.1, end: 2.5)
+        let next1 = row("Next topic.", channel: .system, start: 2.6, end: 3.5)
+        let quotedResult = LiveCaptionParagraphProjector.project(
+            captions: [quoted, back1, next1],
+            liveSpeakerLabels: [quoted.id: "S1", next1.id: "S1"],
+            translations: [:])
+        XCTAssertEqual(quotedResult.segments.map(\.id), [quoted.id, back1.id, next1.id])
+
+        let cjk = row("準備は終わった。", channel: .system, start: 0.0, end: 2.0)
+        let back2 = row("はい。", channel: .microphone, start: 2.1, end: 2.5)
+        let next2 = row("次に行きましょう。", channel: .system, start: 2.6, end: 3.5)
+        let cjkResult = LiveCaptionParagraphProjector.project(
+            captions: [cjk, back2, next2],
+            liveSpeakerLabels: [cjk.id: "S1", next2.id: "S1"],
+            translations: [:])
+        XCTAssertEqual(cjkResult.segments.map(\.id), [cjk.id, back2.id, next2.id])
+    }
+
 }

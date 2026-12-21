@@ -670,10 +670,17 @@ bounded memory (about 4 s and 26 MB for a 169-minute meeting):
 
 The model is magnitude-only because laptop speaker processing is
 level-dependent; a linear canceller reached only ~4 dB on field audio.
-`SpeakerEchoFilter` treats a microphone row as echo when at least 90% of its
-energy is predicted echo (10 dB). An echo row is dropped when system rows cover
-at least half of it, otherwise it moves to the system channel with the same
-identity so diarization attributes it to the remote speaker. A row must lie
+`SpeakerEchoFilter` treats a normal/long microphone row (`> 4` words and
+`> 1.5 s`) as echo when at least 90% of its energy is predicted echo (10 dB).
+Short rows (`<= 4` words or `<= 1.5 s`) require 16 dB for unconditional
+acoustic rejection; in the `10..<16 dB` borderline band they drop only when
+covered by system speech and corroborated by `MicBleedFilter`, otherwise staying
+on `.microphone`. An echo row is dropped when system rows cover at least half of
+it, otherwise it moves to the system channel (preserving `id`, `words`, and
+`liveUpdateMode`) so diarization attributes it to the remote speaker — except
+when the entire recording's system transcript is empty (`system.isEmpty`, such
+as background music with no remote speech), in which case microphone speech
+stays with the user. A row must lie
 entirely within the measured interval, from zero through the end of the last
 analysis window; the exact end is included. Each 512-sample window advances 256
 samples, so that end lies one hop past the frame count times the frame
@@ -681,7 +688,13 @@ duration. Analysis stops at the shorter channel's last complete window, so a
 row crossing that measured end receives no attenuation estimate and retains its
 microphone identity, channel and text.
 Rows outside the measurement, and every row when the profile is nil or
-unavailable, stay with the user. The analysis never writes audio; capture files remain raw. Required preparation/transcription errors
+unavailable, stay with the user. `MicBleedFilter` preserves its `>= 5` word
+containment rule and exact/edge rules while requiring a compact ordered span
+(exact LCS) plus bigram inside pause-bounded system streams for 3–4 word
+utterances so scattered common words never delete short user replies.
+`TranscriptNoiseFilter.isLikelyMicTransient` additionally filters ultra-short
+(`0 < duration < 0.40 s`, `<= 2` words) low-confidence microphone bursts
+(`< 0.55`, or `< 0.35` for short replies, failing safe when confidence is nil). The analysis never writes audio; capture files remain raw. Required preparation/transcription errors
 propagate; diarization degrades to honest unattributed segments; cancellation
 is never swallowed. Every exit after model ownership begins schedules both
 Whisper and recording-engine idle release. The draft carries the source

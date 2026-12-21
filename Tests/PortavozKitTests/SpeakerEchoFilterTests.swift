@@ -100,12 +100,13 @@ final class SpeakerEchoFilterTests: XCTestCase {
 
     func testExactMeasurementEndCanStillResolveEcho() throws {
         let echo = segment("Please follow up", .microphone, 9, 10)
+        let earlierSystem = [segment("Earlier remote speech", .system, 0, 1)]
 
         XCTAssertEqual(
             try XCTUnwrap(shortProfile.echoAttenuationDB(from: 9, to: 10)), 20, accuracy: 1e-6)
         XCTAssertNil(shortProfile.echoAttenuationDB(from: 9, to: Double(10).nextUp))
         let recovered = SpeakerEchoFilter.resolve(
-            microphone: [echo], system: [], profile: shortProfile)
+            microphone: [echo], system: earlierSystem, profile: shortProfile)
         XCTAssertTrue(recovered.microphone.isEmpty)
         XCTAssertEqual(recovered.recoveredSystem.first?.id, echo.id)
         XCTAssertEqual(recovered.recoveredSystem.first?.channel, .system)
@@ -137,9 +138,134 @@ final class SpeakerEchoFilterTests: XCTestCase {
             ).measuredDuration,
             10)
         let resolution = SpeakerEchoFilter.resolve(
-            microphone: [echo], system: [], profile: windowed)
+            microphone: [echo],
+            system: [segment("Earlier remote speech", .system, 0, 1)],
+            profile: windowed)
         XCTAssertTrue(resolution.microphone.isEmpty)
         XCTAssertEqual(resolution.recoveredSystem.map(\.id), [echo.id])
+    }
+
+    func testMusicOnlyEmptySystemTranscriptKeepsMicrophoneSpeech() {
+        let mine = segment("I will check that after lunch", .microphone, 2, 6)
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [mine], system: [], profile: profile)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), [mine.id])
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testRecoveredEchoPreservesTimedWordsAndLiveUpdateMode() {
+        let words = [
+            TimedWord(text: "We", startTime: 3.0, endTime: 3.4, hasLeadingSpace: false),
+            TimedWord(text: "can", startTime: 3.5, endTime: 3.9, hasLeadingSpace: true),
+            TimedWord(text: "ship", startTime: 4.0, endTime: 4.5, hasLeadingSpace: true),
+            TimedWord(text: "it", startTime: 4.6, endTime: 4.9, hasLeadingSpace: true),
+            TimedWord(text: "tomorrow", startTime: 5.0, endTime: 5.8, hasLeadingSpace: true),
+        ]
+        let echo = TranscriptSegment(
+            meetingID: meetingID,
+            channel: .microphone,
+            text: "We can ship it tomorrow",
+            startTime: 3,
+            endTime: 6,
+            isFinal: true,
+            liveUpdateMode: .tokenDelta,
+            words: words)
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [echo],
+            system: [segment("Earlier.", .system, 0, 1)],
+            profile: profile)
+
+        XCTAssertTrue(resolution.microphone.isEmpty)
+        XCTAssertEqual(resolution.recoveredSystem.count, 1)
+        XCTAssertEqual(resolution.recoveredSystem[0].channel, .system)
+        XCTAssertEqual(resolution.recoveredSystem[0].words, words)
+        XCTAssertEqual(resolution.recoveredSystem[0].liveUpdateMode, .tokenDelta)
+    }
+
+    func testShortBorderlineSegmentRequiresLexicalCorroborationWhenCovered() throws {
+        // ~12.0 dB predicted echo: inside the [10, 16) borderline band.
+        let borderline = MicrophoneEchoProfile(
+            frameDuration: 0.5,
+            microphoneEnergy: Array(repeating: 1, count: 20),
+            nearEndEnergy: Array(repeating: 0.063, count: 20))
+        XCTAssertEqual(try XCTUnwrap(borderline.echoAttenuationDB(from: 2, to: 3)), 12.0, accuracy: 0.1)
+
+        let originalReply = segment("Sounds good", .microphone, 2, 3)
+        let system = [segment("Let us review the staging plan", .system, 1.5, 4)]
+        let kept = SpeakerEchoFilter.resolve(
+            microphone: [originalReply], system: system, profile: borderline)
+        XCTAssertEqual(kept.microphone.map(\.id), [originalReply.id])
+        XCTAssertTrue(kept.recoveredSystem.isEmpty)
+
+        let echoedReply = segment("the staging plan", .microphone, 2, 3)
+        let dropped = SpeakerEchoFilter.resolve(
+            microphone: [echoedReply], system: system, profile: borderline)
+        XCTAssertTrue(dropped.microphone.isEmpty)
+        XCTAssertTrue(dropped.recoveredSystem.isEmpty)
+    }
+
+    func testShortBorderlineSegmentUncoveredStaysOnMicrophone() {
+        let borderline = MicrophoneEchoProfile(
+            frameDuration: 0.5,
+            microphoneEnergy: Array(repeating: 1, count: 20),
+            nearEndEnergy: Array(repeating: 0.063, count: 20))
+        let shortReply = segment("Yes, agreed", .microphone, 4, 5)
+        let earlierSystem = [segment("Earlier.", .system, 0, 1)]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: [shortReply], system: earlierSystem, profile: borderline)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), [shortReply.id])
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testLongCrossLingualEchoAtElevenDecibelsStillDropsUnconditionally() {
+        // ~11.0 dB predicted echo: D602 must hold for normal/long segments (> 4 words, > 1.5 s).
+        let elevenDB = MicrophoneEchoProfile(
+            frameDuration: 0.5,
+            microphoneEnergy: Array(repeating: 1, count: 20),
+            nearEndEnergy: Array(repeating: 0.079, count: 20))
+        let system = [segment("Wir haben keine Site-ID für dieses Konto", .system, 2, 6)]
+        let mic = [segment("We do not have a site ID for this account", .microphone, 2.1, 6.1)]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: mic, system: system, profile: elevenDB)
+
+        XCTAssertTrue(resolution.microphone.isEmpty)
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testShortStrongEchoAtSixteenDecibelsDropsWithoutLexicalMatch() {
+        let sixteenDB = MicrophoneEchoProfile(
+            frameDuration: 0.5,
+            microphoneEnergy: Array(repeating: 1, count: 20),
+            nearEndEnergy: Array(repeating: 0.025, count: 20))
+        let system = [segment("Alles klar", .system, 2, 3)]
+        let mic = [segment("All clear", .microphone, 2, 3)]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: mic, system: system, profile: sixteenDB)
+
+        XCTAssertTrue(resolution.microphone.isEmpty)
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testFourWordContractionOverOnePointFiveSecondsStillUsesShortBorderlineGuard() {
+        let borderline = MicrophoneEchoProfile(
+            frameDuration: 0.5,
+            microphoneEnergy: Array(repeating: 1, count: 20),
+            nearEndEnergy: Array(repeating: 0.063, count: 20))
+        let mic = [segment("I don't think so", .microphone, 2.0, 3.8)]
+        let system = [segment("Let us ship the staging build now", .system, 1.5, 4.5)]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: mic, system: system, profile: borderline)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), mic.map(\.id))
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
     }
 
     func testAttenuationReadsTheEnergyShareInDecibels() throws {

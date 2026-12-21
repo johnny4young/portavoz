@@ -15,9 +15,21 @@ enum LiveCaptionParagraphProjector {
     /// history retained by RecordingController for Stop and recovery.
     static let maximumSourceRows = 150
 
+    /// Maximum duration for a short user mic backchannel that should not
+    /// fracture an ongoing, diarizer-labelled remote speaker's paragraph.
+    static let maxBackchannelDuration: TimeInterval = 1.5
+    static let maxBackchannelWords = 2
+
     struct Projection {
         let segments: [TranscriptSegment]
         let translations: [UUID: String]
+    }
+
+    private struct ProjectedRow {
+        var segment: TranscriptSegment
+        var sourceIDs: [UUID]
+        let voiceKey: String?
+        var isBridgedBackchannel = false
     }
 
     static func project(
@@ -28,24 +40,20 @@ enum LiveCaptionParagraphProjector {
         maxGapSeconds: TimeInterval = 4,
         maxCharacters: Int = 420
     ) -> Projection {
-        var projected: [TranscriptSegment] = []
-        var sourceIDsByParagraph: [[UUID]] = []
-        var voiceKeys: [String?] = []
+        var rows: [ProjectedRow] = []
 
         let visibleRows = Array(captions.suffix(Self.maximumSourceRows))
             + volatilePreviews.sorted { $0.channel.rawValue < $1.channel.rawValue }
         for caption in visibleRows {
             let voiceKey = voiceKey(for: caption, labels: liveSpeakerLabels)
-            if let index = projected.indices.last,
-                let voiceKey,
-                voiceKeys[index] == voiceKey,
-                canGroup(caption.liveUpdateMode),
-                canGroup(projected[index].liveUpdateMode),
-                caption.startTime - projected[index].endTime <= maxGapSeconds,
-                caption.liveUpdateMode == .tokenContinuation
-                    || projected[index].text.count + caption.text.count + 1 <= maxCharacters {
-                let previous = projected[index]
-                projected[index] = TranscriptSegment(
+            if let index = mergeTargetIndex(
+                for: caption,
+                voiceKey: voiceKey,
+                rows: rows,
+                maxGapSeconds: maxGapSeconds,
+                maxCharacters: maxCharacters) {
+                let previous = rows[index].segment
+                rows[index].segment = TranscriptSegment(
                     id: previous.id,
                     meetingID: previous.meetingID,
                     speakerID: previous.speakerID ?? caption.speakerID,
@@ -57,22 +65,98 @@ enum LiveCaptionParagraphProjector {
                     endTime: max(previous.endTime, caption.endTime),
                     confidence: previous.confidence,
                     isFinal: caption.isFinal)
-                sourceIDsByParagraph[index].append(caption.id)
+                rows[index].sourceIDs.append(caption.id)
+                // Mark the intervening backchannel as closed once later remote
+                // speech bridges across it so future mic turns start a new row.
+                if index < rows.count - 1 {
+                    rows[rows.count - 1].isBridgedBackchannel = true
+                }
             } else {
-                projected.append(caption)
-                sourceIDsByParagraph.append([caption.id])
-                voiceKeys.append(voiceKey)
+                rows.append(ProjectedRow(segment: caption, sourceIDs: [caption.id], voiceKey: voiceKey))
             }
         }
 
         var projectedTranslations: [UUID: String] = [:]
-        for (index, segment) in projected.enumerated() {
-            let pieces = sourceIDsByParagraph[index].compactMap { translations[$0] }
+        for row in rows {
+            let pieces = row.sourceIDs.compactMap { translations[$0] }
             if !pieces.isEmpty {
-                projectedTranslations[segment.id] = pieces.joined(separator: " ")
+                projectedTranslations[row.segment.id] = pieces.joined(separator: " ")
             }
         }
-        return Projection(segments: projected, translations: projectedTranslations)
+        return Projection(segments: rows.map(\.segment), translations: projectedTranslations)
+    }
+
+    private static func mergeTargetIndex(
+        for caption: TranscriptSegment,
+        voiceKey: String?,
+        rows: [ProjectedRow],
+        maxGapSeconds: TimeInterval,
+        maxCharacters: Int
+    ) -> Int? {
+        guard let voiceKey, canGroup(caption.liveUpdateMode), !rows.isEmpty else {
+            return nil
+        }
+        let lastIndex = rows.count - 1
+        if !rows[lastIndex].isBridgedBackchannel,
+           canMerge(
+            caption, into: rows[lastIndex].segment, voiceKey: voiceKey,
+            existingKey: rows[lastIndex].voiceKey, maxGapSeconds: maxGapSeconds,
+            maxCharacters: maxCharacters) {
+            return lastIndex
+        }
+        // Keep an ongoing labelled remote sentence whole across a single short
+        // user mic backchannel without mutating CaptionCoalescer's closed rows.
+        guard caption.channel != .microphone,
+              rows.count >= 2,
+              isShortBackchannel(rows[lastIndex].segment)
+        else { return nil }
+        let priorIndex = rows.count - 2
+        let prior = rows[priorIndex]
+        guard prior.segment.channel != .microphone,
+              !endsSentence(prior.segment.text),
+              caption.startTime >= prior.segment.startTime,
+              canMerge(
+                caption, into: prior.segment, voiceKey: voiceKey,
+                existingKey: prior.voiceKey, maxGapSeconds: maxGapSeconds,
+                maxCharacters: maxCharacters)
+        else { return nil }
+        return priorIndex
+    }
+
+    private static func canMerge(
+        _ caption: TranscriptSegment,
+        into previous: TranscriptSegment,
+        voiceKey: String,
+        existingKey: String?,
+        maxGapSeconds: TimeInterval,
+        maxCharacters: Int
+    ) -> Bool {
+        existingKey == voiceKey
+            && canGroup(previous.liveUpdateMode)
+            && caption.startTime - previous.endTime <= maxGapSeconds
+            && (caption.liveUpdateMode == .tokenContinuation
+                || previous.text.count + caption.text.count + 1 <= maxCharacters)
+    }
+
+    static func isShortBackchannel(_ segment: TranscriptSegment) -> Bool {
+        guard segment.channel == .microphone else { return false }
+        let duration = segment.endTime - segment.startTime
+        guard duration.isFinite, duration >= 0, duration <= maxBackchannelDuration else {
+            return false
+        }
+        let lexicalWords = segment.text
+            .split(whereSeparator: \.isWhitespace)
+            .filter { $0.contains(where: { $0.isLetter || $0.isNumber }) }
+        return (1...maxBackchannelWords).contains(lexicalWords.count)
+    }
+
+    private static func endsSentence(_ text: String) -> Bool {
+        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let last = trimmed.last, "\"'”’)]}»」』".contains(last) {
+            trimmed.removeLast()
+        }
+        guard let last = trimmed.last else { return false }
+        return ".!?…。！？".contains(last)
     }
 
     private static func voiceKey(

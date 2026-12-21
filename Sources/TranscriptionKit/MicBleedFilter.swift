@@ -15,11 +15,17 @@ import PortavozCore
 /// (noisier) copy of something the system channel has.
 public enum MicBleedFilter {
     /// Fraction of a mic segment's words that must appear in the
-    /// overlapping system text for the segment to count as bleed.
+    /// overlapping system text for a long (>= 5 words) segment to count as bleed.
     static let containmentThreshold = 0.6
+    /// Minimum word count for the broad unordered bag-of-words fallback.
+    static let longFallbackMinWords = 5
     /// Seconds of slack around the mic segment when collecting system text
     /// (transcription timestamps drift a little between engines).
     static let overlapSlackSeconds: TimeInterval = 3
+
+    /// Maximum gap between adjacent nearby system segments that may still form
+    /// a contiguous phrase for 3–4 word echo matching across chunk boundaries.
+    static let maxStreamJoinGapSeconds: TimeInterval = 1.0
 
     public static func filter(
         microphone: [TranscriptSegment],
@@ -29,7 +35,16 @@ public enum MicBleedFilter {
         return microphone.filter { !isBleed($0, system: system) }
     }
 
+    /// Shared corroboration check for borderline acoustic echo segments.
+    static func isBorderlineEchoCorroborated(
+        _ mic: TranscriptSegment,
+        system: [TranscriptSegment]
+    ) -> Bool {
+        isBleed(mic, system: system)
+    }
+
     static func isBleed(_ mic: TranscriptSegment, system: [TranscriptSegment]) -> Bool {
+        guard mic.startTime.isFinite, mic.endTime.isFinite else { return false }
         let micWords = words(mic.text)
         // A single word is too little evidence ("yes", "no", a name). Two
         // words are admitted only when both channels cover the same instant
@@ -37,7 +52,8 @@ public enum MicBleedFilter {
         guard micWords.count >= 2 else { return false }
 
         let nearby = system.filter {
-            $0.startTime < mic.endTime + overlapSlackSeconds
+            $0.startTime.isFinite && $0.endTime.isFinite
+                && $0.startTime < mic.endTime + overlapSlackSeconds
                 && $0.endTime > mic.startTime - overlapSlackSeconds
         }
         var foundDivergentCrossTalk = false
@@ -78,6 +94,12 @@ public enum MicBleedFilter {
         // copies no longer overlap exactly.
         guard micWords.count >= 3 else { return false }
         guard !foundDivergentCrossTalk else { return false }
+        if micWords.count < longFallbackMinWords {
+            let sortedNearby = nearby.sorted { ($0.startTime, $0.endTime) < ($1.startTime, $1.endTime) }
+            return contiguousStreams(from: sortedNearby).contains { stream in
+                matchesCompactOrderedSpan(micWords, in: stream)
+            }
+        }
         var systemWords = Set<String>()
         for segment in nearby {
             systemWords.formUnion(words(segment.text))
@@ -85,6 +107,93 @@ public enum MicBleedFilter {
         guard !systemWords.isEmpty else { return false }
         let contained = micWords.filter(systemWords.contains).count
         return Double(contained) / Double(micWords.count) >= containmentThreshold
+    }
+
+    /// Groups nearby system segments into contiguous word streams split at
+    /// pauses (> 1 s) so chunk-boundary echoes match without fabricating
+    /// synthetic bigrams across separate sentences.
+    private static func contiguousStreams(from sorted: [TranscriptSegment]) -> [[String]] {
+        var streams: [[String]] = []
+        var current: [String] = []
+        var lastEnd: TimeInterval?
+        for segment in sorted {
+            let tokens = words(segment.text)
+            guard !tokens.isEmpty else { continue }
+            if let end = lastEnd, segment.startTime - end > maxStreamJoinGapSeconds {
+                if !current.isEmpty { streams.append(current) }
+                current = tokens
+            } else {
+                current.append(contentsOf: tokens)
+            }
+            lastEnd = max(lastEnd ?? segment.endTime, segment.endTime)
+        }
+        if !current.isEmpty { streams.append(current) }
+        return streams
+    }
+
+    /// Language-agnostic check for 3–4 word utterances: requires >= 75% of the
+    /// mic words in order (exact LCS) inside a tight window (at most one extra
+    /// remote word) plus a contiguous bigram, so scattered common words never
+    /// delete short replies while echoes split across adjacent chunks still match.
+    private static func matchesCompactOrderedSpan(
+        _ micWords: [String],
+        in stream: [String]
+    ) -> Bool {
+        let requiredMatches = (micWords.count * 3 + 3) / 4
+        let maxWindow = micWords.count + 1
+        guard stream.count >= requiredMatches else { return false }
+
+        for start in stream.indices {
+            let limit = min(stream.count, start + maxWindow)
+            guard limit - start >= requiredMatches else { break }
+            let window = stream[start..<limit]
+            if lcsLength(micWords, window) >= requiredMatches,
+               hasContiguousBigram(micWords, in: window) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func lcsLength(
+        _ needle: [String],
+        _ window: ArraySlice<String>
+    ) -> Int {
+        var previous = Array(repeating: 0, count: window.count + 1)
+        var current = previous
+        for word in needle {
+            for (offset, candidate) in window.enumerated() {
+                if word == candidate {
+                    current[offset + 1] = previous[offset] + 1
+                } else {
+                    current[offset + 1] = max(previous[offset + 1], current[offset])
+                }
+            }
+            swap(&previous, &current)
+            for index in current.indices { current[index] = 0 }
+        }
+        return previous[window.count]
+    }
+
+    private static func hasContiguousBigram(
+        _ needle: [String],
+        in window: ArraySlice<String>
+    ) -> Bool {
+        guard needle.count >= 2, window.count >= 2 else { return false }
+        for index in 0..<(needle.count - 1) {
+            let first = needle[index]
+            let second = needle[index + 1]
+            var scan = window.startIndex
+            let last = window.index(before: window.endIndex)
+            while scan < last {
+                let next = window.index(after: scan)
+                if window[scan] == first && window[next] == second {
+                    return true
+                }
+                scan = next
+            }
+        }
+        return false
     }
 
     private static func longestContiguousEdgeOverlap(
@@ -143,9 +252,35 @@ public enum MicBleedFilter {
             && sharedSuffix < right.count
     }
 
-    private static func words(_ text: String) -> [String] {
-        TranscriptionTextFilter.normalizedPhrase(text)
-            .split(separator: " ")
-            .map(String.init)
+    /// Tokenizes text into normalized lowercase/diacritic-folded words while
+    /// keeping intra-word apostrophes ("we'll", "can't") intact so contractions
+    /// stay one token without colliding with unrelated words ("well", "cant").
+    static func words(_ text: String) -> [String] {
+        let folded = text.folding(
+            options: [.caseInsensitive, .diacriticInsensitive],
+            locale: Locale(identifier: "en_US_POSIX"))
+        let scalars = Array(folded.unicodeScalars)
+        var tokens: [String] = []
+        var current = String.UnicodeScalarView()
+        let apostrophes: Set<Unicode.Scalar> = ["'", "\u{2019}", "\u{2018}", "\u{02BC}"]
+        let lexical = CharacterSet.letters.union(.decimalDigits)
+
+        for (index, scalar) in scalars.enumerated() {
+            if lexical.contains(scalar) {
+                current.append(scalar)
+            } else if apostrophes.contains(scalar),
+                      !current.isEmpty,
+                      index + 1 < scalars.count,
+                      lexical.contains(scalars[index + 1]) {
+                current.append("'")
+            } else if !current.isEmpty {
+                tokens.append(String(current))
+                current.removeAll(keepingCapacity: true)
+            }
+        }
+        if !current.isEmpty {
+            tokens.append(String(current))
+        }
+        return tokens
     }
 }

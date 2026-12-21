@@ -357,7 +357,9 @@ private extension ProcessPostCaptureJobs {
                 hadDiscontinuities: splitMic.hadDiscontinuities,
                 droppedWordCount: splitMic.droppedWordCount,
                 droppedSegmentCount: splitMic.droppedSegmentCount)
-            let voiced = await audio.normalizePostCaptureSegments(splitMic.segments)
+            let voiced = await audio.normalizePostCaptureSegments(splitMic.segments).filter {
+                !TranscriptNoiseFilter.isLikelyMicTransient($0)
+            }
             var profile: MicrophoneEchoProfile?
             if let system = current[.system], Self.isTranscribable(system) {
                 profile = await audio.postCaptureMicrophoneEchoProfile(

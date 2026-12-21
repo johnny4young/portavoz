@@ -22109,6 +22109,21 @@ to a remote speaker. The capture stays observational and the original
 microphone remains the evidence. Live captions and the playback mix still use
 the raw microphone; an echo-suppressed playback track is a separate change.
 
+**Amendment (short borderline segments & music-only playback):** Calibration on
+`BandEchoModel` (`MicrophoneEchoAnalysisTests`, nonlinear speaker echo `0.2 * tanh(3 * direct) + 0.05 * late` over continuous broadband music) measured pure
+speaker echo at `60.00 dB`, quiet short (`1.0 s`) near-end speech over music at
+`10.91 dB` (gain `0.80`) to `15.12 dB` (gain `0.60`), and louder near-end speech
+at `4.90–8.29 dB` (gain `1.0–1.5`). Normal/long segments (`> 4` words and
+`> 1.5 s`) keep the language-independent `10.0 dB` rule unchanged. Short
+segments (`<= 4` words or `<= 1.5 s`) require `>= 16.0 dB` for pure acoustic
+rejection; inside the `10.0..<16.0 dB` borderline band they drop only when
+covered by system speech and corroborated by `MicBleedFilter`, otherwise staying
+on `.microphone`. When the entire recording's system transcript is empty
+(`system.isEmpty`, e.g. pure background music with no remote speech),
+`SpeakerEchoFilter` never moves microphone speech to `.system`. Recovered
+segments preserve `words` and `liveUpdateMode` for word-timed attribution
+(D728).
+
 ## D603 — Refine decodes only speech, one supported language per window
 
 **Context:** On a 169-minute meeting with a six-minute call, Refine ran

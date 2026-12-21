@@ -142,7 +142,12 @@ public struct LiveVoiceStage: Sendable, Equatable {
             if row.end > from { seconds[row.key, default: 0] += row.end - from }
             reach[row.key] = max(reach[row.key] ?? row.end, row.end)
         }
-        let merged = VoiceTurnRuns.merge(attributed.map { (key: $0.key, start: $0.start, end: $0.end) })
+        let merged = VoiceTurnRuns.merge(
+            attributed.map { (key: $0.key, start: $0.start, end: $0.end) },
+            isBackchannel: { key, start, end in
+                key == Self.youKey
+                    && VoiceTurnRuns.isShortBackchannelDuration(start: start, end: end)
+            })
         return merged.order.map {
             Voice(key: $0, turns: merged.turns[$0] ?? [], talkSeconds: seconds[$0] ?? 0)
         }
