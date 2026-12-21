@@ -16,6 +16,7 @@ public enum AudioTranscoder {
     public static let stereoTargetBitrate = 96_000
     public static let maximumAACSampleRate = 48_000.0
     public static let defaultStaleStagingAge: TimeInterval = 60
+    static let durationTolerance: TimeInterval = 0.5
 
     static let validAACSampleRates: [Double] = [
         8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000
@@ -89,7 +90,6 @@ public enum AudioTranscoder {
     public enum TranscodeError: Error, LocalizedError, Equatable {
         case exportFailed(String)
         case outputAlreadyExists(String)
-        case unsupportedChannelCount(Int)
 
         public var errorDescription: String? {
             switch self {
@@ -97,8 +97,6 @@ public enum AudioTranscoder {
                 return "Could not compress audio: \(reason)"
             case .outputAlreadyExists(let filename):
                 return "Could not compress audio because \(filename) already exists."
-            case .unsupportedChannelCount(let count):
-                return "Could not compress audio with \(count) channels."
             }
         }
     }
@@ -143,9 +141,12 @@ public enum AudioTranscoder {
     /// Reconciles interrupted compression files inside a **settled** meeting
     /// directory. Callers must verify settled admission before invoking this;
     /// outside settled state, call `removeAbandonedStagingFiles(in:)` only.
+    /// With a `recordedDurations` entry (live `.compressed` row), a readable
+    /// `.m4a` is kept unless it is longer than its record.
     public static func reconcileSettledDirectory(
         _ directory: URL,
         losslessExtensions: Set<String>,
+        recordedDurations: [String: TimeInterval] = [:],
         minimumStagingAge: TimeInterval = defaultStaleStagingAge,
         now: Date = Date()
     ) throws -> DirectoryReconciliation {
@@ -172,7 +173,8 @@ public enum AudioTranscoder {
                 named: channel,
                 in: directory,
                 regularFiles: regularFiles,
-                losslessExtensions: normalizedLossless)
+                losslessExtensions: normalizedLossless,
+                recordedDuration: recordedDurations[channel])
             if let info = outcome.validCompressed { validCompressed.append(info) }
             rollForwardSources.append(contentsOf: outcome.rollForwardSources)
             if let rolledBack = outcome.rolledBackOutput { rolledBackOutputs.append(rolledBack) }
@@ -305,7 +307,8 @@ extension AudioTranscoder {
         named channel: String,
         in directory: URL,
         regularFiles: [URL],
-        losslessExtensions: Set<String>
+        losslessExtensions: Set<String>,
+        recordedDuration: TimeInterval?
     ) throws -> ChannelReconciliationOutcome {
         let manager = FileManager.default
         let m4aURL = directory.appendingPathComponent("\(channel).m4a")
@@ -317,26 +320,26 @@ extension AudioTranscoder {
 
         if hasM4A, !losslessMatches.isEmpty {
             let inspectedM4A = try inspectAudioIfReadable(at: m4aURL)
-            var allMatch = inspectedM4A != nil
-            var anyReadableSource = false
-            for source in losslessMatches {
-                guard let sourceDuration = AudioFileDuration.seconds(of: source) else {
-                    allMatch = false
-                    continue
+            let sourceDurations = losslessMatches.map { AudioFileDuration.seconds(of: $0) }
+            let isValid: Bool
+            if let info = inspectedM4A, let recorded = recordedDuration {
+                // Trim shortens a published file without rewriting its row, so
+                // only a file longer than its own record contradicts it.
+                isValid = info.durationSeconds <= recorded + durationTolerance
+            } else if let info = inspectedM4A {
+                isValid = sourceDurations.allSatisfy { duration in
+                    duration.map { abs(info.durationSeconds - $0) <= durationTolerance } ?? false
                 }
-                anyReadableSource = true
-                if let info = inspectedM4A, abs(info.durationSeconds - sourceDuration) <= 0.5 {
-                    continue
-                }
-                allMatch = false
+            } else {
+                isValid = false
             }
-            if allMatch, let info = inspectedM4A {
+            if isValid, let info = inspectedM4A {
                 return ChannelReconciliationOutcome(
                     validCompressed: info,
                     rollForwardSources: losslessMatches,
                     rolledBackOutput: nil)
             }
-            if anyReadableSource {
+            if sourceDurations.contains(where: { $0 != nil }) {
                 try manager.removeItem(at: m4aURL)
                 return ChannelReconciliationOutcome(
                     validCompressed: nil,
@@ -445,7 +448,7 @@ extension AudioTranscoder {
     static func verifyAudio(at output: URL, matching source: URL) throws -> ChannelFileInfo {
         let info = try inspectAudio(at: output)
         guard let sourceDuration = AudioFileDuration.seconds(of: source),
-              abs(info.durationSeconds - sourceDuration) <= 0.5
+              abs(info.durationSeconds - sourceDuration) <= durationTolerance
         else {
             throw TranscodeError.exportFailed("output duration does not match the original")
         }

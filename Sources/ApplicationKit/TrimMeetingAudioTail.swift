@@ -69,21 +69,33 @@ public struct TrimMeetingAudioTail: ApplicationUseCase {
     private let resolver: any MeetingAudioChannelResolving
     private let trimmer: any MeetingAudioTrimming
     private let store: any MeetingAudioTrimStore
+    private let lock: MeetingAudioDirectoryLock
 
     public init(
         resolver: any MeetingAudioChannelResolving,
         trimmer: any MeetingAudioTrimming,
-        store: any MeetingAudioTrimStore
+        store: any MeetingAudioTrimStore,
+        lock: MeetingAudioDirectoryLock = .shared
     ) {
         self.resolver = resolver
         self.trimmer = trimmer
         self.store = store
+        self.lock = lock
     }
 
     /// Returns the seconds of audio removed.
     public func execute(_ request: TrimMeetingAudioTailRequest) async throws -> TimeInterval {
         guard let cutoff = TrailingSilence.cutoff(segments: request.segments, duration: request.duration)
         else { throw TrimMeetingAudioTailError.nothingToTrim }
+        return try await lock.withLock(request.relativeAudioDirectory) {
+            try await trimLocked(request, cutoff: cutoff)
+        }
+    }
+
+    private func trimLocked(
+        _ request: TrimMeetingAudioTailRequest,
+        cutoff: TimeInterval
+    ) async throws -> TimeInterval {
         let files = try resolver.resolve(relativeAudioDirectory: request.relativeAudioDirectory).files
         guard !files.isEmpty,
             try await store.canTrimMeetingAudio(

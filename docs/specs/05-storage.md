@@ -2143,10 +2143,13 @@ heartbeat and suspends (refunds) an attempt whose meeting was trashed instead of
 finishing model work that publication must reject.
 
 Destructive audio compression and silent-tail trimming share one settled-audio
-predicate, `MeetingStore.isMeetingAudioSettled` (`canCompressMeetingAudio` and
-`canTrimMeetingAudio` both delegate to it from one database snapshot, D729).
-The request must name one live canonical meeting directory with lifecycle
-`ready` and zero `pending` or `running` processing jobs. Import directories
+query, `MeetingStore.settledAudioOwner` (`canCompressMeetingAudio` and
+`canTrimMeetingAudio`, through `isMeetingAudioSettled`, each read it from one
+database snapshot, D729). The request must name one live canonical meeting
+directory with zero `pending` or `running` processing jobs. Trim requires
+lifecycle `ready` because it rewrites the transcript; compression also admits
+`needsAttention` (for example after an optional summary failed), as it did
+before settled admission. Import directories
 additionally require matching, validated input and job identities, a published
 copy and successful job completion; pending, running, failed, cancelled,
 tombstoned or inconsistent imports remain protected. Missing authority inside
@@ -2157,26 +2160,29 @@ AIFF, AIF); imported MP3, AAC and M4B are never re-encoded. Compression never
 rewrites input authority or substitutes a lossy Retry source. After durable
 publication (`renamex_np(..., RENAME_EXCL)`, or an `O_EXCL` placeholder plus
 `rename` on volumes such as exFAT that lack it, then parent-directory `fsync`),
-`recordCompressedAudioAssets` runs outside the caller's cancellation and upserts derived `AudioAssetRole.compressed`
-(`role = "compressed"`, `container = "m4a"`, `codec = "aac"`, linked via
-`sourceAssetID`) without marking capture rows `supersededAt` and without bumping
-`meetingSyncState`; `tombstoneMissingCompressedAudioAssets` reconciles any
-`.compressed` row whose `.m4a` disappeared on disk. Refine trusts `.compressed`
-row SHA-256 digests when byte counts match.
+`recordCompressedAudioAssets` runs outside the caller's cancellation and
+upserts derived `AudioAssetRole.compressed` (`role = "compressed"`,
+`container = "m4a"`, `codec = "aac"`, linked via `sourceAssetID`) without
+marking capture rows `supersededAt` and without bumping `meetingSyncState`;
+`tombstoneMissingCompressedAudioAssets` reconciles any `.compressed` row whose
+`.m4a` disappeared on disk, and `compressedAudioDurations` gives reconciliation
+each live row's recorded duration. Refine trusts `.compressed` row SHA-256
+digests when byte counts match.
 Schema v53 adds the nonunique `meeting_on_audioDirectory` index to this exact
 owner lookup. The upgrade accepts existing duplicate paths; the same two-row
 admission query still rejects them. Query-plan regression uses the production
 request and requires indexed search rather than a full Library scan. This is
 access-path evidence, not a measured UI latency claim.
 
-Trimming a silent tail (D607) uses that same `isMeetingAudioSettled` admission
-through `canTrimMeetingAudio`. `trimMeetingTail` is one write fenced on the
+Trimming a silent tail (D607) uses the `ready`-only `isMeetingAudioSettled`
+admission through `canTrimMeetingAudio`. `trimMeetingTail` is one write fenced on the
 expected transcript revision (`staleRefineDraft` on a mismatch). The same write
 rechecks lifecycle `ready` and absence of pending or running jobs after
 asynchronous audio staging; a changed admission fails with
 `audioTrimUnavailable` before any transcript mutation. This closes work queued
-during staging, but does not reserve exclusive audio ownership between the
-completed database write and the subsequent file swap. The write tombstones rows
+during staging. Within the app process, `MeetingAudioDirectoryLock` gives trim,
+compression and Refine exclusive use of the folder from resolution through the
+file swap; another process is not covered. The write tombstones rows
 with `startTime >= cutoff`, clips rows whose `endTime` crosses it while keeping
 their identity, sets `endedAt = startedAt + cutoff`, increments
 `transcriptRevision` and refreshes the correction search projection. A

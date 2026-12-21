@@ -413,7 +413,8 @@ public protocol MeetingAudioCompressing: Sendable {
     func removeAbandonedStagingFiles(in directory: URL)
     func reconcileSettledDirectory(
         _ directory: URL,
-        losslessExtensions: Set<String>
+        losslessExtensions: Set<String>,
+        recordedDurations: [String: TimeInterval]
     ) throws -> AudioTranscoder.DirectoryReconciliation?
     func losslessChannelFiles(
         in directory: URL,
@@ -438,7 +439,8 @@ public extension MeetingAudioCompressing {
 
     func reconcileSettledDirectory(
         _ directory: URL,
-        losslessExtensions: Set<String>
+        losslessExtensions: Set<String>,
+        recordedDurations: [String: TimeInterval]
     ) throws -> AudioTranscoder.DirectoryReconciliation? {
         nil
     }
@@ -483,11 +485,13 @@ public struct AudioTranscoderMeetingCompressor: MeetingAudioCompressing {
 
     public func reconcileSettledDirectory(
         _ directory: URL,
-        losslessExtensions: Set<String>
+        losslessExtensions: Set<String>,
+        recordedDurations: [String: TimeInterval]
     ) throws -> AudioTranscoder.DirectoryReconciliation? {
         try AudioTranscoder.reconcileSettledDirectory(
             directory,
-            losslessExtensions: losslessExtensions)
+            losslessExtensions: losslessExtensions,
+            recordedDurations: recordedDurations)
     }
 
     public func losslessChannelFiles(
@@ -511,6 +515,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
     private let compressor: any MeetingAudioCompressing
     private let compressionAdmission: any MeetingAudioCompressionChecking
     private let assetStore: (any MeetingCompressedAudioAssetStoring)?
+    private let lock: MeetingAudioDirectoryLock
     private let telemetry: ResourceWorkloadTelemetry
 
     public init(
@@ -518,12 +523,14 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         compressor: any MeetingAudioCompressing,
         compressionAdmission: any MeetingAudioCompressionChecking,
         assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
+        lock: MeetingAudioDirectoryLock = .shared,
         telemetry: ResourceWorkloadTelemetry = .disabled
     ) {
         self.resolver = resolver
         self.compressor = compressor
         self.compressionAdmission = compressionAdmission
         self.assetStore = assetStore
+        self.lock = lock
         self.telemetry = telemetry
     }
 
@@ -531,6 +538,14 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         _ request: CompressMeetingAudioRequest
     ) async throws -> MeetingAudioCompressionResult {
         try Task.checkCancellation()
+        return try await lock.withLock(request.relativeAudioDirectory) {
+            try await compressLocked(request)
+        }
+    }
+
+    private func compressLocked(
+        _ request: CompressMeetingAudioRequest
+    ) async throws -> MeetingAudioCompressionResult {
         let initialChannels = try resolver.resolve(
             relativeAudioDirectory: request.relativeAudioDirectory)
         let directory = try resolver.resolveDirectory(
@@ -556,9 +571,8 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         let before = compressor.totalBytes(of: Self.uniqueFiles(beforeURLs))
 
         if let directory {
-            try await reconcileSettledDirectory(
-                directory,
-                relativeAudioDirectory: request.relativeAudioDirectory)
+            try await MeetingAudioReconciler(compressor: compressor, assetStore: assetStore)
+                .reconcile(directory, relativeAudioDirectory: request.relativeAudioDirectory)
         }
 
         let channels = try resolver.resolve(
@@ -605,7 +619,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
                 },
                 onPublished: { published in
                     guard let store else { return }
-                    let metadata = Self.compressedMetadata(
+                    let metadata = MeetingAudioReconciler.compressedMetadata(
                         from: published,
                         relativeAudioDirectory: relativeDirectory)
                     try await store.recordCompressedAudioAssets(
@@ -616,13 +630,68 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         }
     }
 
-    private func reconcileSettledDirectory(
-        _ directory: URL,
-        relativeAudioDirectory: String
-    ) async throws {
+    private static func uniqueFiles(_ urls: [URL]) -> [URL] {
+        var seen: Set<URL> = []
+        return urls.filter { seen.insert($0.standardizedFileURL).inserted }
+    }
+}
+
+/// Repairs an interrupted compression when a meeting's audio is opened, so
+/// leftover lossless originals beside published `.m4a` files never depend on
+/// the Compress button. A folder busy with another audio operation is skipped
+/// until the next open.
+public struct ReconcileMeetingAudio: ApplicationUseCase {
+    private let resolver: any MeetingAudioChannelResolving
+    private let compressor: any MeetingAudioCompressing
+    private let compressionAdmission: any MeetingAudioCompressionChecking
+    private let assetStore: (any MeetingCompressedAudioAssetStoring)?
+    private let lock: MeetingAudioDirectoryLock
+
+    public init(
+        resolver: any MeetingAudioChannelResolving,
+        compressor: any MeetingAudioCompressing,
+        compressionAdmission: any MeetingAudioCompressionChecking,
+        assetStore: (any MeetingCompressedAudioAssetStoring)?,
+        lock: MeetingAudioDirectoryLock = .shared
+    ) {
+        self.resolver = resolver
+        self.compressor = compressor
+        self.compressionAdmission = compressionAdmission
+        self.assetStore = assetStore
+        self.lock = lock
+    }
+
+    public func execute(_ relativeAudioDirectory: String) async throws {
+        let relative = relativeAudioDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !relative.isEmpty,
+              let directory = try resolver.resolveDirectory(relativeAudioDirectory: relative)
+        else { return }
+        _ = try await lock.withLockIfAvailable(relative) {
+            guard try await compressionAdmission.canCompressMeetingAudio(
+                relativeAudioDirectory: relative)
+            else {
+                compressor.removeAbandonedStagingFiles(in: directory)
+                return
+            }
+            try await MeetingAudioReconciler(compressor: compressor, assetStore: assetStore)
+                .reconcile(directory, relativeAudioDirectory: relative)
+        }
+    }
+}
+
+/// Settled-folder repair shared by compression and the open-time pass.
+/// Callers hold the folder lock and have checked compression admission.
+struct MeetingAudioReconciler {
+    let compressor: any MeetingAudioCompressing
+    let assetStore: (any MeetingCompressedAudioAssetStoring)?
+
+    func reconcile(_ directory: URL, relativeAudioDirectory: String) async throws {
+        let recordedDurations = try await assetStore?.compressedAudioDurations(
+            forRelativeAudioDirectory: relativeAudioDirectory) ?? [:]
         guard let reconciliation = try compressor.reconcileSettledDirectory(
             directory,
-            losslessExtensions: MeetingAudioLayout.losslessChannelExtensions)
+            losslessExtensions: MeetingAudioLayout.losslessChannelExtensions,
+            recordedDurations: recordedDurations)
         else { return }
         if let assetStore {
             let metadata = Self.compressedMetadata(
@@ -643,7 +712,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         compressor.removeFiles(reconciliation.rollForwardSourcesToRemove)
     }
 
-    private static func compressedMetadata(
+    static func compressedMetadata(
         from published: [AudioTranscoder.ChannelFileInfo],
         relativeAudioDirectory: String
     ) -> [CompressedAudioAssetMetadata] {
@@ -659,11 +728,6 @@ public struct CompressMeetingAudio: ApplicationUseCase {
                 byteCount: info.byteCount,
                 sha256: info.sha256)
         }
-    }
-
-    private static func uniqueFiles(_ urls: [URL]) -> [URL] {
-        var seen: Set<URL> = []
-        return urls.filter { seen.insert($0.standardizedFileURL).inserted }
     }
 }
 

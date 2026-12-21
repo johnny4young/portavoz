@@ -12,7 +12,14 @@ extension AppServices {
     func prepareMeetingDetailPlayback(
         _ request: PrepareMeetingPlaybackRequest
     ) async throws -> PreparedMeetingPlayback? {
-        try await PrepareMeetingPlayback(
+        // Best effort: an interrupted compression heals before files are opened.
+        try? await ReconcileMeetingAudio(
+            resolver: AppMeetingAudioChannelResolver(),
+            compressor: AudioTranscoderMeetingCompressor(),
+            compressionAdmission: store,
+            assetStore: store).execute(request.relativeAudioDirectory)
+        try Task.checkCancellation()
+        return try await PrepareMeetingPlayback(
             resolver: AppMeetingAudioChannelResolver(),
             compressionAdmission: store,
             telemetry: workloadTelemetry).execute(request)
