@@ -35,6 +35,21 @@ enum UseCaseErrorMessages {
         switch error {
         case MeetingAudioCompressionError.unavailable:
             L10n.text("Complete the audio import before compressing it.")
+        case MeetingAudioCompressionError.inUse:
+            L10n.text("This meeting's audio is currently open in another player.")
+        case CompressMeetingLibraryBatchError.customRootUnavailable(let path):
+            L10n.format(
+                "Reconnect your custom recordings folder (%@) before compressing recordings.",
+                path)
+        case CompressMeetingLibraryBatchError.recordingInProgress:
+            L10n.text("Finish the current recording before compressing recordings.")
+        case CompressMeetingLibraryBatchError.storageBusy:
+            L10n.text("Another recording storage operation is already running.")
+        case ManageRecordingStorageError.storageBusy:
+            L10n.text(
+                "Wait for the current recording storage operation to finish before moving the recordings folder.")
+        case ManageRecordingStorageError.recordingInProgress:
+            L10n.text("Finish the current recording before moving the recordings folder.")
         case TrimMeetingAudioTailError.nothingToTrim:
             L10n.text("There is no long silence at the end to remove.")
         case TrimMeetingAudioTailError.unavailable:

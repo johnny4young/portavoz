@@ -382,13 +382,16 @@ extension PrepareMeetingPlayback {
 public struct CompressMeetingAudioRequest: Sendable {
     public let relativeAudioDirectory: String
     public let workloadClass: ResourceWorkloadClass
+    public let ignoringLeaseToken: MeetingAudioLeaseToken?
 
     public init(
         relativeAudioDirectory: String,
-        workloadClass: ResourceWorkloadClass = .userInitiated
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        ignoringLeaseToken: MeetingAudioLeaseToken? = nil
     ) {
         self.relativeAudioDirectory = relativeAudioDirectory
         self.workloadClass = workloadClass
+        self.ignoringLeaseToken = ignoringLeaseToken
     }
 }
 
@@ -460,63 +463,6 @@ public extension MeetingAudioCompressing {
     func removeFiles(_ urls: [URL]) {}
 }
 
-/// Production compressor backed by `AudioTranscoder`.
-public struct AudioTranscoderMeetingCompressor: MeetingAudioCompressing {
-    public init() {}
-
-    public func totalBytes(of files: [URL]) -> Int64 {
-        AudioTranscoder.totalBytes(of: files)
-    }
-
-    public func compress(_ sources: [URL]) async throws -> [URL] {
-        try await AudioTranscoder.toAAC(sources: sources, deleteSources: true)
-    }
-
-    public func compress(
-        _ sources: [URL],
-        beforePublish: AudioTranscoder.BeforePublishHook?,
-        onPublished: AudioTranscoder.PublishedChannelsHook?
-    ) async throws -> [URL] {
-        try await AudioTranscoder.toAAC(
-            sources: sources,
-            deleteSources: true,
-            beforePublish: beforePublish,
-            onPublished: onPublished)
-    }
-
-    public func removeAbandonedStagingFiles(in directory: URL) {
-        AudioTranscoder.removeAbandonedStagingFiles(in: directory)
-    }
-
-    public func needsReconciliation(in directory: URL, losslessExtensions: Set<String>) -> Bool {
-        AudioTranscoder.needsReconciliation(in: directory, losslessExtensions: losslessExtensions)
-    }
-
-    public func reconcileSettledDirectory(
-        _ directory: URL,
-        losslessExtensions: Set<String>,
-        recordedDigests: [String: String]
-    ) throws -> AudioTranscoder.DirectoryReconciliation? {
-        try AudioTranscoder.reconcileSettledDirectory(
-            directory,
-            losslessExtensions: losslessExtensions,
-            recordedDigests: recordedDigests)
-    }
-
-    public func losslessChannelFiles(
-        in directory: URL,
-        losslessExtensions: Set<String>
-    ) -> [URL] {
-        AudioTranscoder.losslessChannelFiles(
-            in: directory,
-            losslessExtensions: losslessExtensions)
-    }
-
-    public func removeFiles(_ urls: [URL]) {
-        AudioTranscoder.removeFiles(urls)
-    }
-}
-
 /// Compresses all raw channels as one failure-safe batch and reports actual
 /// disk savings.
 public struct CompressMeetingAudio: ApplicationUseCase {
@@ -525,6 +471,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
     private let compressionAdmission: any MeetingAudioCompressionChecking
     private let assetStore: (any MeetingCompressedAudioAssetStoring)?
     private let lock: MeetingAudioDirectoryLock
+    private let playbackLeases: MeetingAudioPlaybackLeaseRegistry?
     private let telemetry: ResourceWorkloadTelemetry
 
     public init(
@@ -533,6 +480,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         compressionAdmission: any MeetingAudioCompressionChecking,
         assetStore: (any MeetingCompressedAudioAssetStoring)? = nil,
         lock: MeetingAudioDirectoryLock = .shared,
+        playbackLeases: MeetingAudioPlaybackLeaseRegistry? = nil,
         telemetry: ResourceWorkloadTelemetry = .disabled
     ) {
         self.resolver = resolver
@@ -540,6 +488,7 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         self.compressionAdmission = compressionAdmission
         self.assetStore = assetStore
         self.lock = lock
+        self.playbackLeases = playbackLeases
         self.telemetry = telemetry
     }
 
@@ -547,8 +496,18 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         _ request: CompressMeetingAudioRequest
     ) async throws -> MeetingAudioCompressionResult {
         try Task.checkCancellation()
+        if playbackLeases?.isLeased(
+            request.relativeAudioDirectory,
+            ignoring: request.ignoringLeaseToken) == true {
+            throw MeetingAudioCompressionError.inUse
+        }
         return try await lock.withLock(request.relativeAudioDirectory) {
-            try await compressLocked(request)
+            if playbackLeases?.isLeased(
+                request.relativeAudioDirectory,
+                ignoring: request.ignoringLeaseToken) == true {
+                throw MeetingAudioCompressionError.inUse
+            }
+            return try await compressLocked(request)
         }
     }
 
@@ -613,6 +572,8 @@ public struct CompressMeetingAudio: ApplicationUseCase {
         let admission = compressionAdmission
         let relativeDirectory = request.relativeAudioDirectory
         let store = assetStore
+        let leases = playbackLeases
+        let ignoringToken = request.ignoringLeaseToken
         return try await telemetry.measure(
             ResourceWorkloadDescriptor(
                 workloadClass: request.workloadClass,
@@ -622,6 +583,9 @@ public struct CompressMeetingAudio: ApplicationUseCase {
             try await compressor.compress(
                 raw,
                 beforePublish: {
+                    if leases?.isLeased(relativeDirectory, ignoring: ignoringToken) == true {
+                        throw MeetingAudioCompressionError.inUse
+                    }
                     let stillAllowed = try await admission.canCompressMeetingAudio(
                         relativeAudioDirectory: relativeDirectory)
                     guard stillAllowed else { throw MeetingAudioCompressionError.unavailable }

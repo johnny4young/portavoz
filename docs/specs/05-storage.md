@@ -2176,6 +2176,13 @@ owner lookup. The upgrade accepts existing duplicate paths; the same two-row
 admission query still rejects them. Query-plan regression uses the production
 request and requires indexed search rather than a full Library scan. This is
 access-path evidence, not a measured UI latency claim.
+`MeetingStore.audioCompressionCandidates()` enumerates live, compression-admitted
+meetings through the same `settledAudioOwner` predicate alongside their live
+`.capture` `audioAsset` durations/formats so storage footprint estimation never
+needs to decode lossless files on disk (D730). `RecordingsLocation` exposes
+`configuredCustomRoot()`, `unavailableConfiguredRoot()` (detecting an unmounted
+or deleted custom folder recorded in `recordings-root.txt`), and deduplicated
+`activeRoots()` across the active and fallback roots.
 
 Trimming a silent tail (D607) uses the `ready`-only `isMeetingAudioSettled`
 admission through `canTrimMeetingAudio`. `trimMeetingTail` is one write fenced on the

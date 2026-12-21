@@ -995,6 +995,85 @@ final class SettingsUITests: PortavozUITestCase {
         attachScreenshot(of: app, named: "pr-settings-light-accessibility")
     }
 
+    @MainActor
+    func testRecordingsPaneShowsAudioUsageAndCompressesExistingRecordings() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        XCTAssertTrue(app.openSettingsWindow())
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-recordings-audio-usage",
+            in: app)
+
+        let usage = app.control(withIdentifier: "settings-recordings-audio-usage")
+        XCTAssertTrue(usage.waitForExistenceFast(timeout: 10))
+        let compressButton = app.buttons["settings-recordings-compress-existing"]
+        XCTAssertTrue(
+            compressButton.waitForExistenceFast(timeout: 10),
+            "seeded uncompressed meeting must surface batch compression action")
+        let settingsWindow = app.windows.containing(
+            .any, identifier: "settings-category-list"
+        ).firstMatch
+        let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        XCTAssertTrue(
+            app.buttons["settings-recordings-change"].revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "Recordings controls must be scrolled into view before capturing UI evidence")
+        attachScreenshot(of: app, named: "pr-settings-recordings-before-compress")
+
+        compressButton.click()
+        let status = app.staticTexts["settings-recordings-compress-status"]
+        XCTAssertTrue(status.waitForExistenceFast(timeout: 20))
+        XCTAssertTrue(compressButton.waitForDisappearance(timeout: 10))
+        attachScreenshot(of: app, named: "pr-settings-recordings-after-compress")
+    }
+
+    @MainActor
+    func testRecordingsPaneWarnsWhenConfiguredCustomRootIsUnavailable() throws {
+        let app = try XCUIApplication.portavoz(seedDemo: true)
+        let audioRoot = URL(
+            fileURLWithPath: try XCTUnwrap(app.launchEnvironment["PORTAVOZ_AUDIO_ROOT"]))
+        try FileManager.default.createDirectory(at: audioRoot, withIntermediateDirectories: true)
+        let missingRoot = audioRoot.appendingPathComponent("disconnected-external-drive").path
+        try missingRoot.write(
+            to: audioRoot.appendingPathComponent("recordings-root.txt"),
+            atomically: true,
+            encoding: .utf8)
+
+        app.launchPortavoz()
+        defer { finishUITestApplication(app) }
+
+        XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        XCTAssertTrue(app.openSettingsWindow())
+        openCategory(
+            "settings-category-data",
+            revealing: "settings-recordings-root-unavailable",
+            in: app)
+
+        let warning = app.control(withIdentifier: "settings-recordings-root-unavailable")
+        XCTAssertTrue(warning.waitForExistenceFast(timeout: 10))
+        let compressButton = app.buttons["settings-recordings-compress-existing"]
+        if compressButton.waitForExistenceFast(timeout: 5) {
+            XCTAssertFalse(
+                compressButton.isEnabled,
+                "batch compression must stay disabled while configured custom root is unavailable")
+        }
+        let settingsWindow = app.windows.containing(
+            .any, identifier: "settings-category-list"
+        ).firstMatch
+        let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        XCTAssertTrue(
+            app.buttons["settings-recordings-change"].revealVertically(
+                in: settingsForm,
+                maximumStep: max(settingsForm.frame.height, 240)),
+            "Recordings root warning must be scrolled into view before capturing UI evidence")
+        attachScreenshot(of: app, named: "pr-settings-recordings-root-unavailable")
+    }
+
     /// Settings lives in its own macOS window, so a category can exist while
     /// another app owns the foreground or its activation frame is still moving.
     @MainActor

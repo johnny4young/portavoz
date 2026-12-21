@@ -1,6 +1,6 @@
 {
   "catalog": {
-    "expectedCaseCount": 184
+    "expectedCaseCount": 186
   },
   "fullSuite": {
     "maximumP95Seconds": 30.0,
@@ -149,6 +149,8 @@
     "SettingsUITests/testLanguageToggleSwitchesVisibleTextWithoutRelaunch()": 20.0,
     "SettingsUITests/testSettingsSidebarKeyboardNavigationAndVoiceOverLabels()": 25.0,
     "SettingsUITests/testLocalDataLedgerShowsExactCountsAndHonestNetworkPolicy()": 20.0,
+    "SettingsUITests/testRecordingsPaneShowsAudioUsageAndCompressesExistingRecordings()": 25.0,
+    "SettingsUITests/testRecordingsPaneWarnsWhenConfiguredCustomRootIsUnavailable()": 25.0,
     "SettingsUITests/testSyncPaneKeepsOptInAndExistingLibrarySeparate()": 20.0,
     "SettingsUITests/testUnreadableVoiceStorageStaysVisibleAndOffersExplicitRecovery()": 20.0,
     "SettingsUITests/testIntelligencePaneShowsFourMLXProfilesAndAllowsSelection()": 20.0,

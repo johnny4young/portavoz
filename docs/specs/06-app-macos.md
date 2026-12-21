@@ -2616,6 +2616,27 @@ compression-permission refresh. Cancellation or invalidation prevents a late
 refresh from enabling compression or resurrecting an invalidated session.
 The model's read-only skill-preview request lives in a focused extension and
 uses the existing explicit action-error mutation on failure.
+`MeetingDetailModel` acquires an owner-tokenized playback lease from
+`MeetingAudioPlaybackLeaseRegistry` (on `AppServices`) for the entire lifetime
+of a prepared playback session and releases it synchronously on
+`invalidatePlayback()`, `didDisappear()`, and `deinit`. Manual compression from
+that detail passes its own lease token (`ignoringLeaseToken`) so it never
+rejects itself, while batch compression skips any meeting held open by a
+playback session (D730).
+
+Settings › Data & privacy › Recordings (`SettingsRecordingsSection`) observes a
+process-scoped `AudioStorageSettingsModel` owned by `AppServices`, so closing
+Settings never cancels an active batch compression or folder relocation.
+`InspectRecordingStorageFootprint` walks both deduplicated `activeRoots()`
+(skipping symlinks), surfaces `settings-recordings-audio-usage` (*Audio on
+disk*) with duration-based reclaimable savings computed from
+`AudioTranscoder.admittedBitrate`, and warns via
+`settings-recordings-root-unavailable` when the configured custom recordings
+folder is unmounted. `CompressMeetingLibraryBatch` and `ManageRecordingStorage`
+share `RecordingStorageOperationMutex` on `AppServices` so folder relocation and
+batch compression never overlap; batch compression runs sequentially with
+cancellable progress (`settings-recordings-compress-existing` /
+`settings-recordings-compress-cancel`) and pauses when capture starts.
 
 `AudioClipExporter` and `AudioTranscoder` call
 `AVAssetExportSession.export(to:as:)` and propagate its original errors.

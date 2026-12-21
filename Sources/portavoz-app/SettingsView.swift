@@ -37,10 +37,6 @@ struct SettingsView: View {
     @AppStorage("vocabularyRejectedSuggestions") private var rejectedSuggestions = ""
     @FocusState private var termFieldFocused: Bool
 
-    @State private var recordingStorage: RecordingStorageLocation?
-    @State private var migrationStatus: String?
-    @State private var migrating = false
-
     @AppStorage(BYOKSettings.endpointKey) private var byokEndpoint = ""
     @AppStorage(BYOKSettings.modelKey) private var byokModel = ""
     @AppStorage(BYOKSettings.companionEnabledKey) private var companionBYOKEnabled = false
@@ -145,7 +141,7 @@ struct SettingsView: View {
                     SettingsTransferSection()
                     SupportDiagnosticsSection()
                     BackupSection()
-                    recordingsSection
+                    SettingsRecordingsSection(model: services.audioStorage)
                     ModelsOnThisMacSection(services: services)
                     ModelCreditsSection()
                     TypefaceCreditsSection()
@@ -208,7 +204,6 @@ struct SettingsView: View {
             }
             Task {
                 whisperVariants = await services.whisperVariants()
-                recordingStorage = await services.recordingStorageLocation()
                 await refreshLocalSummaryProviders(
                     showOllamaStatus: summaryEngine == SummaryEngine.ollama.rawValue)
             }
@@ -316,106 +311,6 @@ extension SettingsView {
                 return language == .spanish ? .spanish : .english
             },
             set: { appLanguageRaw = $0.rawValue })
-    }
-
-    // MARK: - Recordings
-
-    private var recordingsSection: some View {
-        Section("Recordings") {
-            LabeledContent("Save recordings in") {
-                if let recordingStorage {
-                    Text(recordingStorage.currentRoot.path)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .foregroundStyle(.ink3)
-                        .help(recordingStorage.currentRoot.path)
-                } else {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel(L10n.text("Loading recording location"))
-                }
-            }
-            HStack {
-                Button("Change…") { chooseRecordingsFolder() }
-                    .disabled(migrating || recordingStorage == nil)
-                    .accessibilityIdentifier("settings-recordings-change")
-                if recordingStorage?.isCustom == true {
-                    Button("Use default folder") {
-                        moveRecordings(to: nil)
-                    }
-                    .disabled(migrating)
-                    .accessibilityIdentifier("settings-recordings-use-default")
-                }
-                if migrating {
-                    ProgressView()
-                        .controlSize(.small)
-                        .accessibilityLabel(L10n.text("Moving recordings…"))
-                }
-            }
-            Text(
-                // One-line UI help text.
-                // swiftlint:disable:next line_length
-                "Meeting audio lives in Audio/ inside this folder. When you change it, existing recordings move to the new location; the database and transcripts stay where they are."
-            )
-            .font(.caption)
-            .foregroundStyle(.ink3)
-            if let migrationStatus {
-                Text(migrationStatus).font(.caption).foregroundStyle(.ink3)
-            }
-        }
-    }
-
-    private func chooseRecordingsFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.directoryURL = recordingStorage?.currentRoot
-        panel.prompt = L10n.text("Choose")
-        panel.message = L10n.text("Choose the folder where Portavoz will store your recordings")
-        guard panel.runModal() == .OK, let chosen = panel.url else { return }
-        moveRecordings(to: chosen)
-    }
-
-    private func moveRecordings(to destination: URL?) {
-        guard !migrating else { return }
-        migrating = true
-        migrationStatus = L10n.text("Preparing…")
-        Task {
-            do {
-                let update = try await services.updateRecordingStorage(to: destination) { progress in
-                    migrationStatus = L10n.format(
-                        "Moving recording %d of %d…",
-                        progress.completed,
-                        progress.total)
-                }
-                recordingStorage = update.location
-                migrationStatus =
-                    update.recordingCount > 0
-                    ? L10n.format(
-                        "Done: moved %d recording(s).",
-                        update.recordingCount)
-                    : L10n.text("Done: folder updated.")
-                migrating = false
-            } catch ManageRecordingStorageError.recordingsStranded(let count, let path) {
-                // "Nothing was lost" is exactly what this case is not, so it
-                // gets its own message: the rollback itself failed and some
-                // recordings really are in the other folder. Rendered through
-                // the catalog here — the error's own description is an
-                // unlocalized fallback for non-app consumers.
-                migrationStatus =
-                    // swiftlint:disable:next line_length
-                    L10n.format("%d recording(s) were moved to %@ and could not be put back. They are safe there: move them into the Audio folder of your recordings location, or point Portavoz at that folder.", count, path)
-                migrating = false
-            } catch {
-                migrationStatus =
-                    // One-line UI error.
-                    // swiftlint:disable:next line_length
-                    L10n.format("Migration failed: %@. Nothing was lost — recordings that were not moved are still read from the previous folder; you can retry.", error.localizedDescription)
-                migrating = false
-            }
-        }
     }
 }
 
