@@ -40,18 +40,47 @@ public struct RecordingsLocation: Sendable {
     /// marker (folder unplugged or deleted) falls back to the default
     /// instead of breaking every new recording.
     public func currentRoot() -> URL {
-        guard
-            let raw = try? String(contentsOf: markerURL, encoding: .utf8)
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-            !raw.isEmpty
-        else { return defaultRoot }
-        let url = URL(fileURLWithPath: raw)
+        guard let url = configuredCustomRoot() else { return defaultRoot }
         var isDirectory: ObjCBool = false
         guard
             FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
             isDirectory.boolValue
         else { return defaultRoot }
         return url
+    }
+
+    /// Custom root recorded in `markerURL`, if any, even when currently
+    /// unmounted or missing on disk.
+    public func configuredCustomRoot() -> URL? {
+        guard
+            let raw = try? String(contentsOf: markerURL, encoding: .utf8)
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.isEmpty
+        else { return nil }
+        let url = URL(fileURLWithPath: raw, isDirectory: true)
+        guard url.standardizedFileURL.path != defaultRoot.standardizedFileURL.path else { return nil }
+        return url
+    }
+
+    /// Non-nil when the user configured a custom folder in `markerURL` that is
+    /// currently unavailable (for example an unplugged external volume).
+    public func unavailableConfiguredRoot() -> URL? {
+        guard let configured = configuredCustomRoot() else { return nil }
+        var isDirectory: ObjCBool = false
+        guard
+            FileManager.default.fileExists(atPath: configured.path, isDirectory: &isDirectory),
+            isDirectory.boolValue
+        else { return configured }
+        return nil
+    }
+
+    /// Deduplicated active roots (`currentRoot` and `defaultRoot`) in lookup order.
+    public func activeRoots() -> [URL] {
+        let current = currentRoot()
+        if current.standardizedFileURL == defaultRoot.standardizedFileURL {
+            return [current]
+        }
+        return [current, defaultRoot]
     }
 
     public var isCustom: Bool {

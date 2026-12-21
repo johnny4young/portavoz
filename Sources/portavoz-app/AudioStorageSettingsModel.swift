@@ -1,0 +1,187 @@
+import ApplicationKit
+import Foundation
+import Observation
+
+@MainActor
+protocol AudioStorageSettingsClient: Sendable {
+    func loadLocation() async -> RecordingStorageLocation
+    func loadFootprint() async throws -> RecordingStorageFootprint
+    func moveStorage(
+        to destination: URL?,
+        progress: @escaping @MainActor (RecordingStorageProgress) -> Void
+    ) async throws -> (location: RecordingStorageLocation, recordingCount: Int)
+    func compressBatch(
+        progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
+    ) async throws -> AudioBatchCompressionResult
+    func notifyStorageChanged()
+}
+
+/// Process-scoped Settings owner for recording storage location, audio
+/// footprint, folder migration, and cancellable batch compression. Lives on
+/// `AppServices` so closing Settings never cancels an active batch or move.
+@MainActor
+@Observable
+final class AudioStorageSettingsModel {
+    private(set) var location: RecordingStorageLocation?
+    private(set) var footprint: RecordingStorageFootprint?
+    private(set) var isLoadingFootprint = false
+    private(set) var isMigrating = false
+    private(set) var migrationStatus: String?
+    private(set) var isCompressingBatch = false
+    private(set) var batchProgress: AudioBatchCompressionProgress?
+    private(set) var batchStatus: String?
+
+    @ObservationIgnored private let client: any AudioStorageSettingsClient
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var batchTask: Task<Void, Never>?
+    @ObservationIgnored private var migrationTask: Task<Void, Never>?
+
+    init(client: any AudioStorageSettingsClient) {
+        self.client = client
+    }
+
+    var isBusy: Bool { isMigrating || isCompressingBatch }
+
+    func refresh() async {
+        if let refreshTask {
+            await refreshTask.value
+            return
+        }
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performRefresh()
+        }
+        refreshTask = task
+        await task.value
+    }
+
+    func startBatchCompression() {
+        guard !isBusy else { return }
+        if footprint?.isCustomRootUnavailable == true { return }
+        isCompressingBatch = true
+        batchStatus = nil
+        let initialTotal = footprint?.compressibleMeetingCount ?? 0
+        batchProgress = AudioBatchCompressionProgress(
+            completed: 0, total: initialTotal, compressedCount: 0, bytesFreed: 0)
+
+        batchTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performBatchCompression()
+        }
+    }
+
+    func cancelBatchCompression() {
+        batchTask?.cancel()
+    }
+
+    func moveRecordings(to destination: URL?) {
+        guard !isBusy else { return }
+        isMigrating = true
+        migrationStatus = L10n.text("Preparing…")
+
+        migrationTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performMigration(to: destination)
+        }
+    }
+
+    /// Awaits any in-flight batch task (primarily for deterministic tests).
+    func waitForBatch() async {
+        await batchTask?.value
+    }
+
+    /// Awaits any in-flight migration task (primarily for deterministic tests).
+    func waitForMigration() async {
+        await migrationTask?.value
+    }
+
+    private func performRefresh() async {
+        defer { refreshTask = nil }
+        isLoadingFootprint = true
+        defer { isLoadingFootprint = false }
+        location = await client.loadLocation()
+        if let loaded = try? await client.loadFootprint() {
+            footprint = loaded
+        }
+    }
+
+    private func performBatchCompression() async {
+        defer {
+            isCompressingBatch = false
+            batchProgress = nil
+            batchTask = nil
+        }
+        do {
+            let result = try await client.compressBatch { [weak self] update in
+                self?.batchProgress = update
+            }
+            batchStatus = Self.formatBatchResult(result)
+            client.notifyStorageChanged()
+            await performRefresh()
+        } catch is CancellationError {
+            batchStatus = L10n.text("Compression cancelled.")
+            await performRefresh()
+        } catch {
+            batchStatus = UseCaseErrorMessages.describe(error)
+        }
+    }
+
+    private func performMigration(to destination: URL?) async {
+        defer {
+            isMigrating = false
+            migrationTask = nil
+        }
+        do {
+            let update = try await client.moveStorage(to: destination) { [weak self] progress in
+                self?.migrationStatus = L10n.format(
+                    "Moving recording %d of %d…",
+                    progress.completed,
+                    progress.total)
+            }
+            location = update.location
+            migrationStatus = update.recordingCount > 0
+                ? L10n.format("Done: moved %d recording(s).", update.recordingCount)
+                : L10n.text("Done: folder updated.")
+            client.notifyStorageChanged()
+            await performRefresh()
+        } catch ManageRecordingStorageError.recordingsStranded(let count, let path) {
+            migrationStatus = L10n.format(
+                // swiftlint:disable:next line_length
+                "%d recording(s) were moved to %@ and could not be put back. They are safe there: move them into the Audio folder of your recordings location, or point Portavoz at that folder.",
+                count, path)
+        } catch {
+            migrationStatus = L10n.format(
+                // swiftlint:disable:next line_length
+                "Migration failed: %@. Nothing was lost — recordings that were not moved are still read from the previous folder; you can retry.",
+                UseCaseErrorMessages.describe(error))
+        }
+    }
+
+    static func formatBatchResult(_ result: AudioBatchCompressionResult) -> String {
+        let freed = ByteCountFormatter.string(fromByteCount: result.bytesFreed, countStyle: .file)
+        if result.wasCancelled {
+            return L10n.format(
+                "Cancelled — compressed %d of %d meetings (%@ freed).",
+                result.compressedCount,
+                result.totalCandidates,
+                freed)
+        }
+        if result.stoppedForRecording {
+            return L10n.format(
+                "Paused for recording — compressed %d of %d meetings (%@ freed).",
+                result.compressedCount,
+                result.totalCandidates,
+                freed)
+        }
+        if result.compressedCount == 0 {
+            if result.skippedCount > 0 {
+                return L10n.text("Open meetings were skipped while playing.")
+            }
+            return L10n.text("No uncompressed recordings left to compress.")
+        }
+        if result.compressedCount == 1 {
+            return L10n.format("Compressed 1 meeting — %@ freed.", freed)
+        }
+        return L10n.format("Compressed %d meetings — %@ freed.", result.compressedCount, freed)
+    }
+}

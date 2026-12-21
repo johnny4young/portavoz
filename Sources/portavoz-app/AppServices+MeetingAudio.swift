@@ -33,6 +33,14 @@ extension AppServices {
         try await store.savePlaybackPosition(position)
     }
 
+    func acquireMeetingAudioPlaybackLease(
+        relativeAudioDirectory: String
+    ) -> OwnedMeetingAudioLease? {
+        let registry = audioPlaybackLeases
+        let token = registry.acquire(relativeAudioDirectory: relativeAudioDirectory)
+        return OwnedMeetingAudioLease(token: token, release: { registry.release(token) })
+    }
+
     func compressMeetingDetailAudio(
         _ request: CompressMeetingAudioRequest
     ) async throws -> MeetingAudioCompressionResult {
@@ -41,6 +49,7 @@ extension AppServices {
             compressor: AudioTranscoderMeetingCompressor(),
             compressionAdmission: store,
             assetStore: store,
+            playbackLeases: audioPlaybackLeases,
             telemetry: workloadTelemetry).execute(request)
     }
 

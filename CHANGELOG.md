@@ -136,6 +136,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 20, 2026
 
+- **💾 See your audio footprint & compress past meetings in one click** — Settings › Data & privacy › Recordings now shows how much room meeting audio takes on disk, estimates how much you can reclaim from uncompressed recordings, warns if a custom recordings folder is unplugged, and lets you compress existing meetings in a cancellable batch that keeps running even if you close Settings.
 - **🗜️ Much smaller, crash-safe compressed audio** — compressing a meeting now encodes voice-tuned AAC (about 74% smaller than before, and over 90% smaller than raw recordings), publishes safely through staged files so an interrupted compression recovers automatically instead of getting stuck, and keeps Refine fast by trusting the compressed file's checksum.
 - **🗣️ Sharper speaker switches when Portavoz transcribes after you stop** — recordings without live captions, or whose live transcript is recovered, now split a line two people share by real word timestamps instead of guessing by duration, so quick replies land on the right speaker.
 

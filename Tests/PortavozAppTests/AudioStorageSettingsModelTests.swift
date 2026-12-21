@@ -1,0 +1,233 @@
+import AVFoundation
+import ApplicationKit
+import Foundation
+import PortavozCore
+import Synchronization
+import Testing
+
+@testable import portavoz_app
+@testable import StorageKit
+
+@MainActor
+struct AudioStorageSettingsModelTests {
+    @Test
+    func batchCompressionSurvivesViewLifecycleNotifiesLedgerAndRefreshesFootprint() async throws {
+        let gate = ContinuationGate()
+        let client = StubAudioStorageClient(
+            initialFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 200_000_000,
+                compressibleMeetingCount: 2,
+                compressibleRawBytes: 200_000_000,
+                estimatedReclaimableBytes: 180_000_000,
+                compressibleDirectories: ["Audio/a", "Audio/b"]),
+            postBatchFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 20_000_000,
+                compressibleMeetingCount: 0,
+                compressibleRawBytes: 0,
+                estimatedReclaimableBytes: 0,
+                compressibleDirectories: []),
+            batchHandler: { progress in
+                progress(AudioBatchCompressionProgress(
+                    completed: 1, total: 2, compressedCount: 1, bytesFreed: 90_000_000))
+                await gate.wait()
+                progress(AudioBatchCompressionProgress(
+                    completed: 2, total: 2, compressedCount: 2, bytesFreed: 180_000_000))
+                return AudioBatchCompressionResult(
+                    compressedCount: 2, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 2, bytesFreed: 180_000_000,
+                    wasCancelled: false, stoppedForRecording: false)
+            })
+
+        let model = AudioStorageSettingsModel(client: client)
+        await model.refresh()
+        #expect(model.footprint?.compressibleMeetingCount == 2)
+
+        model.startBatchCompression()
+        #expect(model.isCompressingBatch)
+
+        // Attempt to start a folder relocation while batch runs: must be ignored while busy.
+        model.moveRecordings(to: nil)
+        #expect(model.isMigrating == false)
+
+        gate.resume()
+        await model.waitForBatch()
+
+        #expect(model.isCompressingBatch == false)
+        #expect(model.footprint?.compressibleMeetingCount == 0)
+        #expect(model.batchStatus?.contains("2") == true)
+        #expect(client.storageChangedNotifications == 1)
+    }
+
+    @Test
+    func batchCompressionRefusesToStartWhenCustomRootIsUnavailable() async {
+        let client = StubAudioStorageClient(
+            initialFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 50_000_000,
+                compressibleMeetingCount: 1,
+                compressibleRawBytes: 50_000_000,
+                estimatedReclaimableBytes: 45_000_000,
+                unavailableCustomRootPath: "/Volumes/Unplugged/Portavoz",
+                compressibleDirectories: ["Audio/a"]),
+            postBatchFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 50_000_000, compressibleMeetingCount: 1,
+                compressibleRawBytes: 50_000_000, estimatedReclaimableBytes: 45_000_000),
+            batchHandler: { _ in
+                Issue.record("Batch compression must not start when custom root is unavailable")
+                return AudioBatchCompressionResult(
+                    compressedCount: 0, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 0, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false)
+            })
+
+        let model = AudioStorageSettingsModel(client: client)
+        await model.refresh()
+        model.startBatchCompression()
+        #expect(model.isCompressingBatch == false)
+    }
+
+    @Test
+    func footprintScannerWalksBothRootsSkipsSymlinksAndDetectsUnavailableMarker() async throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pv-scanner-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let defaultRoot = base.appendingPathComponent("default", isDirectory: true)
+        let customRoot = base.appendingPathComponent("custom", isDirectory: true)
+        let outsideFile = base.appendingPathComponent("outside.wav")
+        try Data(repeating: 0x11, count: 100_000).write(to: outsideFile)
+
+        let id1 = MeetingID()
+        let id2 = MeetingID()
+        let dir1 = customRoot.appendingPathComponent("Audio/\(id1.rawValue.uuidString)", isDirectory: true)
+        let dir2 = defaultRoot.appendingPathComponent("Audio/\(id2.rawValue.uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir1, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dir2, withIntermediateDirectories: true)
+
+        let caf1 = dir1.appendingPathComponent("system.caf")
+        let caf2 = dir2.appendingPathComponent("system.caf")
+        try writeMonoCAF(to: caf1, seconds: 2)
+        try writeMonoCAF(to: caf2, seconds: 2)
+        try FileManager.default.createSymbolicLink(
+            at: dir1.appendingPathComponent("microphone.wav"), withDestinationURL: outsideFile)
+
+        let marker = base.appendingPathComponent("recordings-root.txt")
+        let location = RecordingsLocation(defaultRoot: defaultRoot, markerURL: marker)
+        try location.setRoot(customRoot)
+
+        let scanner = AppRecordingStorageFootprintScanner(location: location)
+        let candidates = [
+            AudioCompressionCandidate(
+                meetingID: id1, relativeAudioDirectory: "Audio/\(id1.rawValue.uuidString)",
+                startedAt: Date()),
+            AudioCompressionCandidate(
+                meetingID: id2, relativeAudioDirectory: "Audio/\(id2.rawValue.uuidString)",
+                startedAt: Date())
+        ]
+        let scan = try await scanner.scanAudioStorage(candidates: candidates)
+        let bytes1 = try #require(try FileManager.default.attributesOfItem(atPath: caf1.path)[.size] as? NSNumber).int64Value
+        let bytes2 = try #require(try FileManager.default.attributesOfItem(atPath: caf2.path)[.size] as? NSNumber).int64Value
+
+        #expect(scan.unavailableCustomRootPath == nil)
+        #expect(scan.totalAudioBytes == bytes1 + bytes2)
+        #expect(scan.compressibleCandidates.count == 2)
+        // Symlink microphone.wav must be ignored; legacy header fallback supplies duration.
+        #expect(scan.compressibleCandidates.allSatisfy { $0.losslessChannels.count == 1 })
+        #expect(scan.compressibleCandidates.allSatisfy { ($0.losslessChannels.first?.durationSeconds ?? 0) > 1.5 })
+
+        // Point marker at missing custom root → scanner reports it cleanly.
+        let missingRoot = base.appendingPathComponent("disconnected-disk", isDirectory: true)
+        try location.setRoot(missingRoot)
+        let missingScan = try await scanner.scanAudioStorage(candidates: candidates)
+        #expect(missingScan.unavailableCustomRootPath == missingRoot.path)
+    }
+
+    private func writeMonoCAF(to url: URL, seconds: Double) throws {
+        let rate = 16_000.0
+        let format = try #require(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false))
+        let frames = AVAudioFrameCount(rate * seconds)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        buffer.frameLength = frames
+        let file = try AVAudioFile(forWriting: url, settings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: rate,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false
+        ])
+        try file.write(from: buffer)
+    }
+}
+
+@MainActor
+private final class StubAudioStorageClient: AudioStorageSettingsClient {
+    let initialFootprint: RecordingStorageFootprint
+    let postBatchFootprint: RecordingStorageFootprint
+    let batchHandler: @MainActor (@escaping @MainActor (AudioBatchCompressionProgress) -> Void) async throws -> AudioBatchCompressionResult
+    private var completedBatch = false
+    private(set) var storageChangedNotifications = 0
+
+    init(
+        initialFootprint: RecordingStorageFootprint,
+        postBatchFootprint: RecordingStorageFootprint,
+        batchHandler: @escaping @MainActor (@escaping @MainActor (AudioBatchCompressionProgress) -> Void) async throws -> AudioBatchCompressionResult
+    ) {
+        self.initialFootprint = initialFootprint
+        self.postBatchFootprint = postBatchFootprint
+        self.batchHandler = batchHandler
+    }
+
+    func loadLocation() async -> RecordingStorageLocation {
+        let url = URL(fileURLWithPath: "/tmp/portavoz-stub")
+        return RecordingStorageLocation(currentRoot: url, defaultRoot: url, isCustom: false)
+    }
+
+    func loadFootprint() async throws -> RecordingStorageFootprint {
+        completedBatch ? postBatchFootprint : initialFootprint
+    }
+
+    func moveStorage(
+        to destination: URL?,
+        progress: @escaping @MainActor (RecordingStorageProgress) -> Void
+    ) async throws -> (location: RecordingStorageLocation, recordingCount: Int) {
+        (await loadLocation(), 0)
+    }
+
+    func compressBatch(
+        progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
+    ) async throws -> AudioBatchCompressionResult {
+        let result = try await batchHandler(progress)
+        completedBatch = true
+        return result
+    }
+
+    func notifyStorageChanged() {
+        storageChangedNotifications += 1
+    }
+}
+
+private final class ContinuationGate: Sendable {
+    private let state = Mutex<(resumed: Bool, continuation: CheckedContinuation<Void, Never>?)>((false, nil))
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let shouldResumeNow = state.withLock { current -> Bool in
+                if current.resumed { return true }
+                current.continuation = continuation
+                return false
+            }
+            if shouldResumeNow { continuation.resume() }
+        }
+    }
+
+    func resume() {
+        let pending = state.withLock { current -> CheckedContinuation<Void, Never>? in
+            current.resumed = true
+            let cont = current.continuation
+            current.continuation = nil
+            return cont
+        }
+        pending?.resume()
+    }
+}
