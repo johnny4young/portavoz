@@ -1,5 +1,7 @@
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 struct MeetingDetailPlayerValues {
     let player: MeetingPlaybackSession?

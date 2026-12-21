@@ -287,7 +287,8 @@ test('no single path selects the complete catalog', () => {
     'Package.swift', 'Package.resolved', uiScope.CATALOG, 'Makefile', 'project.yml',
     'scripts/ui_test_scope.mjs', 'scripts/ui_test_catalog.mjs', 'docs/evidence/ui-test-runtime-budget.json',
     'Sources/portavoz-app/MeetingDetailPageLayout.swift', 'Sources/portavoz-app/UITestDefaults.swift',
-    'Sources/portavoz-app/L10n.swift', 'Resources/Unknown.bin',
+    'Sources/PortavozFeatureKit/DemoLibrarySeeder.swift',
+    'Sources/PortavozFeatureKit/L10n.swift', 'Resources/Unknown.bin',
     'Tests/PortavozUITests/UITestSupport.swift',
   ];
   for (const path of everyKind) {
@@ -932,7 +933,7 @@ test('feature-specific source mappings remain tight and deterministic', () => {
       'docs/evidence/live-assist-validation-budget.json',
     ]],
     [FEATURE_TESTS['meeting-performance'], [
-      'Sources/portavoz-app/MeetingDetailPerformanceTrace.swift',
+      'Sources/PortavozFeatureKit/MeetingDetailPerformanceTrace.swift',
       'Sources/portavoz-app/AppServices+ScaleBenchmark.swift',
     ]],
     [FEATURE_TESTS['meeting-correction'], [
@@ -955,7 +956,7 @@ test('feature-specific source mappings remain tight and deterministic', () => {
       'Sources/ApplicationKit/ManageCommitmentRadar.swift',
       'Sources/StorageKit/MeetingStore+CommitmentRadar.swift',
       'Sources/portavoz-app/AppServices+CommitmentRadar.swift',
-      'Sources/portavoz-app/CommitmentRadarModel.swift',
+      'Sources/PortavozFeatureKit/CommitmentRadarModel.swift',
       'Sources/portavoz-app/CommitmentRadarView.swift',
       'Sources/portavoz-app/CommitmentRadarView+ReminderDraft.swift',
       'Sources/portavoz-app/ReminderDraftModel.swift',
@@ -965,8 +966,8 @@ test('feature-specific source mappings remain tight and deterministic', () => {
       'Sources/PortavozCore/CommitmentReviewQueue.swift',
       'Sources/ApplicationKit/CommitmentReviewVoices.swift',
       'Sources/portavoz-app/CommitmentReviewQueueView.swift',
-      'Sources/portavoz-app/CommitmentReviewPresentation.swift',
-      'Sources/portavoz-app/CommitmentDueBoard.swift',
+      'Sources/PortavozFeatureKit/CommitmentReviewPresentation.swift',
+      'Sources/PortavozFeatureKit/CommitmentDueBoard.swift',
       'Sources/portavoz-app/CommitmentDueBoardView.swift',
       'Sources/portavoz-app/CommitmentRadarAppEntityFocusBanner.swift',
     ]],
@@ -1195,6 +1196,7 @@ test('harness, fixture, and leak-evidence paths follow exact safety boundaries',
     'Sources/portavoz-app/AppServices+LiveAssistUITestFixture.swift',
     'Sources/portavoz-app/AppServices+StorageComposition.swift',
     'Sources/portavoz-app/AppServices+AskTopicMemoryUITestFixture.swift',
+    'Sources/PortavozFeatureKit/DemoLibrarySeeder.swift',
     'Sources/portavoz-app/UITestDefaults.swift',
   ]) {
     const sel = selectPaths([path]);
@@ -1551,7 +1553,7 @@ test('fixtures, lower layers, unknowns, and smoke subsets preserve contracts', (
   ]) {
     assert.equal(selectPaths([research]).required, false, research);
   }
-  for (const path of ['Sources/portavoz-app/L10n.swift', 'Sources/portavoz-app/AppLanguage.swift']) {
+  for (const path of ['Sources/PortavozFeatureKit/L10n.swift', 'Sources/PortavozFeatureKit/AppLanguage.swift']) {
     assert.deepEqual(selectPaths([path]).tests, smokeSelection(), path);
   }
   for (const path of ['Fixtures/NewCapability/future-app-resource.json', 'project.yml']) {

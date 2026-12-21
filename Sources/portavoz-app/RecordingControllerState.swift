@@ -2,6 +2,7 @@ import Foundation
 import IntelligenceKit
 import PortavozCore
 import TranscriptionKit
+import PortavozFeatureKit
 
 enum RecordingFailureRecovery: Equatable {
     case retry

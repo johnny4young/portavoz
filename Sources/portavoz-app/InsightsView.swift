@@ -1,5 +1,7 @@
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The Insights dashboard: what your meeting life looks like, computed
 /// 100% locally from the library — scoped totals, cadence, and who you

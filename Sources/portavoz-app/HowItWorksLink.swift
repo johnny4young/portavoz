@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The one place a long explanation lives in Settings: a caption stays one
 /// line, and the paragraph opens on demand instead of taking pane height.

@@ -3,6 +3,8 @@ import Foundation
 import IntelligenceKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The live-assist surfaces as standalone views, keeping the
 /// already-large `RecordingView` inside its size budget.

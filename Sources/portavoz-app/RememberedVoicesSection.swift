@@ -1,5 +1,7 @@
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Controls whether strong remembered-voice matches rename speakers
 /// automatically before summary. Off by default on fresh installations;

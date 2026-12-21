@@ -1,6 +1,8 @@
 import AppKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Settings › Pro: plan status, 5-meeting taste meter, Polar license activation,
 /// anonymous Mac label, and device deactivation.

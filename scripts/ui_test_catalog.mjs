@@ -493,7 +493,7 @@ export const FEATURE_SOURCE_SENTINELS = Object.freeze({
   'commitment-radar': 'Sources/portavoz-app/CommitmentRadarView.swift',
   'main-shell': 'Sources/portavoz-app/ContentView.swift',
   onboarding: 'Sources/portavoz-app/OnboardingView.swift',
-  'meeting-performance': 'Sources/portavoz-app/MeetingDetailPerformanceTrace.swift',
+  'meeting-performance': 'Sources/PortavozFeatureKit/MeetingDetailPerformanceTrace.swift',
   'meeting-export': 'Sources/portavoz-app/MeetingDetailHeaderSection.swift',
   'meeting-chrome': 'Sources/portavoz-app/MeetingDetailBreadcrumbBar.swift',
   'window-navigation': 'Sources/portavoz-app/LibraryCommands.swift',

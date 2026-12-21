@@ -1,5 +1,7 @@
 import SwiftUI
 import TranscriptionKit
+import PortavozDesignKit
+import PortavozFeatureKit
 
 struct MeetingDetailRefineReviewActions {
     let discard: @MainActor () -> Void

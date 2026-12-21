@@ -1,5 +1,7 @@
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 struct SettingsTransferSection: View {
     @Environment(AppServices.self) private var services

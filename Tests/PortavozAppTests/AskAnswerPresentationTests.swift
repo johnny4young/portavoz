@@ -3,6 +3,7 @@ import Foundation
 import PortavozCore
 @testable import portavoz_app
 import XCTest
+import PortavozFeatureKit
 
 final class AskAnswerPresentationTests: XCTestCase {
     func testGenerationFailuresStayDistinctWhileKeepingExactEvidence() {

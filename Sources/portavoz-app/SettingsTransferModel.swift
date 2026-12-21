@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import Observation
+import PortavozFeatureKit
 
 enum SettingsTransferFileOperation {
     case exportFile

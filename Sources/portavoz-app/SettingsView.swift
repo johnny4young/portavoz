@@ -5,6 +5,8 @@ import IntelligenceKit
 import PortavozCore
 import SwiftUI
 import TranscriptionKit
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// App settings (⌘,): voice enrollment and the GitHub token. Both secrets
 /// live in the Keychain / encrypted files — never in the database.

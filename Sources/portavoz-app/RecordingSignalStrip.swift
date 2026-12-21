@@ -3,6 +3,8 @@ import IntelligenceKit
 import Observation
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Quick 1-click note markers that stamp anchored notes with clear structure
 /// for the live feed and the final structured summary.

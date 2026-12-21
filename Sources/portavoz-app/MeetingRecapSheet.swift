@@ -3,6 +3,8 @@ import AppKit
 import IntegrationsKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Review-before-share (FEATURE-003/D136): Portavoz drafts the recap, you
 /// read and edit it, and YOU choose where it goes. Nothing is sent from

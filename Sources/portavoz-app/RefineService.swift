@@ -4,6 +4,7 @@ import Observation
 import PortavozCore
 import StorageKit
 import TranscriptionKit
+import PortavozFeatureKit
 
 /// Presentation state for quality re-passes. The application workflow owns
 /// engines and policy; this service only keeps work/drafts alive across views.

@@ -1,5 +1,6 @@
 import ModelStoreKit
 import SwiftUI
+import PortavozDesignKit
 
 /// Credits for the on-device models, as their licenses (CC-BY-4.0 among them) require.
 struct ModelCreditsSection: View {

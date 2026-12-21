@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import PortavozCore
 import UniformTypeIdentifiers
+import PortavozFeatureKit
 
 struct PersonRememberOffer {
     let speaker: Speaker

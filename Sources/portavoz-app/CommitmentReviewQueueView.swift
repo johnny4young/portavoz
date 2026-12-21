@@ -2,6 +2,8 @@ import ApplicationKit
 import Foundation
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Global triage for generated work: each suggestion says who said it and
 /// where, and confirms through the same editor Meeting Detail uses.

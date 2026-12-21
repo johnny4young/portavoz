@@ -5,6 +5,7 @@ import StorageKit
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 @MainActor
 final class CommitmentReviewPresentationTests: XCTestCase {

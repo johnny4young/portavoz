@@ -4,6 +4,7 @@ import PortavozCore
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 final class CommitmentDueBoardTests: XCTestCase {
     private let calendar: Calendar = {

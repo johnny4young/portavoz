@@ -1,6 +1,8 @@
 import AppKit
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Settings keeps only the native destination picker and declarative state.
 /// Snapshot, rendering, naming, partial failure, and publication live behind

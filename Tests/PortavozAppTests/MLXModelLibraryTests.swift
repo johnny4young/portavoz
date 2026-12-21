@@ -7,6 +7,7 @@ import XCTest
 
 @testable import portavoz_app
 @testable import PortavozTestSupport
+import PortavozFeatureKit
 
 @MainActor
 final class MLXModelLibraryTests: XCTestCase {

@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozFeatureKit
 
 extension MeetingDetailCoordinator {
     /// The cards beside the transcript and the flows they reuse; nil without any.

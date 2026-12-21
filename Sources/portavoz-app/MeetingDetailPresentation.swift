@@ -1,4 +1,5 @@
 import Foundation
+import PortavozFeatureKit
 
 /// Pure, locale-explicit formatting for Meeting Detail.
 ///

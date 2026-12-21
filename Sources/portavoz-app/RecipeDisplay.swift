@@ -1,4 +1,5 @@
 import PortavozCore
+import PortavozFeatureKit
 
 /// Localized presentation of summary structures. Built-in template names
 /// and section titles are catalog keys (the product is Spanish-first, but

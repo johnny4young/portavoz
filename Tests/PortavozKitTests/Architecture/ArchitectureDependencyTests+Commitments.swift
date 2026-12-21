@@ -46,7 +46,7 @@ extension ArchitectureDependencyTests {
         let storage = try Self.contents(
             of: "Sources/StorageKit/MeetingStore+CommitmentRadar.swift")
         let model = try Self.contents(
-            of: "Sources/portavoz-app/CommitmentRadarModel.swift")
+            of: "Sources/PortavozFeatureKit/CommitmentRadarModel.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/CommitmentRadarView.swift")
         let dueDateSheet = try Self.contents(
@@ -191,7 +191,7 @@ extension ArchitectureDependencyTests {
         let composition = try Self.contents(
             of: "Sources/portavoz-app/AppServices+CommitmentRadar.swift")
         let model = try Self.contents(
-            of: "Sources/portavoz-app/CommitmentRadarModel.swift")
+            of: "Sources/PortavozFeatureKit/CommitmentRadarModel.swift")
         let review = try Self.contents(
             of: "Sources/portavoz-app/CommitmentReviewQueueView.swift")
         let quality = try Self.contents(
@@ -419,7 +419,7 @@ extension ArchitectureDependencyTests {
         let composition = try Self.contents(
             of: "Sources/portavoz-app/AppServices+CommitmentRadar.swift")
         let model = try Self.contents(
-            of: "Sources/portavoz-app/CommitmentRadarModel.swift")
+            of: "Sources/PortavozFeatureKit/CommitmentRadarModel.swift")
         let view = try Self.contents(
             of: "Sources/portavoz-app/CommitmentReviewQueueView.swift")
         let decisions = try Self.contents(of: "docs/DECISIONS.md")
@@ -457,7 +457,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(model.contains("confirmReviewedCommitment"))
         XCTAssertTrue(composition.contains("confirmMeetingDetailCommitment(request)"))
         XCTAssertTrue(view.contains(".disabled(!row.canConfirm)"))
-        XCTAssertTrue(try Self.contents(of: "Sources/portavoz-app/CommitmentReviewPresentation.swift")
+        XCTAssertTrue(try Self.contents(of: "Sources/PortavozFeatureKit/CommitmentReviewPresentation.swift")
             .contains("var canConfirm: Bool { !item.currentEvidence.isEmpty }"))
         XCTAssertTrue(core.contains("evidence.status == .current ? evidence.segments : []"))
         XCTAssertTrue(decisions.contains("## D265"))

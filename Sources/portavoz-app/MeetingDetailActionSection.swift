@@ -1,5 +1,7 @@
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The current translations an export may use, and the one it will.
 struct MeetingDetailExportTranslation {

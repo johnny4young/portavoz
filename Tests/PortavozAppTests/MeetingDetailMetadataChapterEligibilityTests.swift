@@ -4,6 +4,7 @@ import PortavozCore
 import Testing
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 @MainActor
 struct MeetingDetailMetadataChapterEligibilityTests {

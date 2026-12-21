@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Settings › Data & privacy controls for persisting or clearing local search queries.
 struct SearchHistorySettingsSection: View {

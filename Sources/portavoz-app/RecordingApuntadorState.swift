@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// What Apuntador is doing in this recording, always visible in the assist
 /// panel so the feature never disappears: it says why it is quiet and offers

@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The summary margin's review menu for one generated claim. Feedback is
 /// explicit and reversible; it never changes the generated summary in place.

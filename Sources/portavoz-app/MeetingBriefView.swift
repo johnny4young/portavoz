@@ -1,6 +1,7 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
 
 /// Library-owned wrapper around the reusable exact brief artifact.
 struct MeetingBriefView: View {

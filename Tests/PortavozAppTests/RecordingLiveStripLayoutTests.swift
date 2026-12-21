@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 final class RecordingLiveStripLayoutTests: XCTestCase {
     private typealias Layout = RecordingLiveStripLayout

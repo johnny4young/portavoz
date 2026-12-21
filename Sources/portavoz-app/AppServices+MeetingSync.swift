@@ -1,6 +1,8 @@
+import AppKit
 import Foundation
 import IntegrationsKit
 import PortavozCore
+import PortavozFeatureKit
 import StorageKit
 
 extension AppServices {
@@ -24,17 +26,24 @@ extension AppServices {
         let maintenanceGate = AppResourceGovernorMaintenanceGate.make(
             captureState: captureState)
         let client = LifecycleMeetingSyncClient(
-            transportRoot: transportRoot
-        ) {
-            let transportStore = try CloudMeetingSyncStateStore(
-                rootDirectory: transportRoot)
-            return CloudMeetingSyncLifecycle(
-                meetingStore: store,
-                transportStore: transportStore,
-                localDeviceID: localDeviceID,
-                platform: CloudKitMeetingSyncPlatform(),
-                maintenanceGate: maintenanceGate)
-        }
+            transportRoot: transportRoot,
+            remoteNotificationRegistrar: { enabled in
+                if enabled {
+                    NSApplication.shared.registerForRemoteNotifications()
+                } else {
+                    NSApplication.shared.unregisterForRemoteNotifications()
+                }
+            },
+            lifecycleFactory: {
+                let transportStore = try CloudMeetingSyncStateStore(
+                    rootDirectory: transportRoot)
+                return CloudMeetingSyncLifecycle(
+                    meetingStore: store,
+                    transportStore: transportStore,
+                    localDeviceID: localDeviceID,
+                    platform: CloudKitMeetingSyncPlatform(),
+                    maintenanceGate: maintenanceGate)
+            })
         return MeetingSyncModel(
             client: client,
             telemetry: telemetry)

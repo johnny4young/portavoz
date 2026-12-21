@@ -3,6 +3,7 @@ import IntelligenceKit
 import Observation
 import PortavozCore
 import TranscriptionKit
+import PortavozFeatureKit
 
 /// The on-demand "catch me up" concern, owning its own state so the
 /// already-large recording controller only delegates. Pull-based, bounded to

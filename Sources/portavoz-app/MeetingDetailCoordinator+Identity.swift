@@ -1,5 +1,6 @@
 import ApplicationKit
 import PortavozCore
+import PortavozFeatureKit
 
 extension MeetingDetailCoordinator {
     /// What the margin's People tab still asks you to confirm.

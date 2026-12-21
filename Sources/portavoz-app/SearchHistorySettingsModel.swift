@@ -2,6 +2,7 @@ import ApplicationKit
 import Foundation
 import Observation
 import PortavozCore
+import PortavozFeatureKit
 
 /// Process-scoped Settings owner for device-local search query history policy and erasure.
 /// Updates visible state only after persistence confirms the write.

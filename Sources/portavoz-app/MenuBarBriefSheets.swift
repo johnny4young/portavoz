@@ -1,6 +1,7 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
 
 struct MenuBarBriefConfirmSheet: View {
     let target: MenuBarModel.BriefConfirmTarget

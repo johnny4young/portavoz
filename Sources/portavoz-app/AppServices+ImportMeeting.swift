@@ -5,6 +5,7 @@ import IntelligenceKit
 import ModelStoreKit
 import PortavozCore
 import TranscriptionKit
+import PortavozFeatureKit
 
 extension AppServices: AudioImportQueueClient {
     func observeAudioImports(offset: Int) -> AsyncThrowingStream<AudioImportQueuePage, Error> {

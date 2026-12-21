@@ -3,6 +3,8 @@ import Foundation
 import IntelligenceKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// External intelligence credentials stay behind the application secret
 /// workflow; this view owns only the user's visible preferences and feedback.

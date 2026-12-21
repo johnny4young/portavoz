@@ -39,11 +39,26 @@ public enum ProEntitlementPolicy {
     }
 }
 
+/// Result of reading persisted Pro taste usage. Distinguishes an empty store
+/// (`.loaded([])`) from an unreadable store (`.unavailable`, e.g., locked Keychain).
+public enum ProTasteReadResult: Equatable, Sendable {
+    case loaded([MeetingID])
+    case unavailable
+}
+
 /// Persistent store of distinct meetings that have used a Pro feature during the taste window.
 public protocol ProTasteStoring: Sendable {
+    func readUsedMeetingIDs() -> ProTasteReadResult
     func usedMeetingIDs() -> [MeetingID]
-    func recordMeetingID(_ meetingID: MeetingID)
+    @discardableResult
+    func recordMeetingID(_ meetingID: MeetingID) -> Bool
     func clear()
+}
+
+public extension ProTasteStoring {
+    func readUsedMeetingIDs() -> ProTasteReadResult {
+        .loaded(usedMeetingIDs())
+    }
 }
 
 /// Process-local taste store for tests and headless compositions.
@@ -63,10 +78,12 @@ public final class InMemoryProTasteStore: ProTasteStoring, @unchecked Sendable {
         lock.withLock { meetingIDs }
     }
 
-    public func recordMeetingID(_ meetingID: MeetingID) {
+    @discardableResult
+    public func recordMeetingID(_ meetingID: MeetingID) -> Bool {
         lock.withLock {
-            guard !meetingIDs.contains(meetingID) else { return }
+            guard !meetingIDs.contains(meetingID) else { return true }
             meetingIDs.append(meetingID)
+            return true
         }
     }
 
@@ -165,7 +182,9 @@ public final class ProEntitlementService: @unchecked Sendable {
     /// Reads the stored license. A Keychain failure throws instead of reading as "no license".
     /// A failed first read leaves the plan `.unread`, so a paying user never reads as Free.
     public func reload() async throws {
-        publish(try activationStore.load())
+        let record = try activationStore.load()
+        _ = tasteStore.readUsedMeetingIDs()
+        publish(record)
     }
 
     public func currentStatus() -> ProPlanStatus {
@@ -174,7 +193,7 @@ public final class ProEntitlementService: @unchecked Sendable {
         let timestamp = now()
         if let record = snapshotLock.withLock({ snapshot }), record.revokedAt == nil {
             if let expiresAt = record.expiresAt, (buildReleaseDate ?? timestamp) > expiresAt {
-                let used = tasteStore.usedMeetingIDs().count
+                let used = reportedTasteUsedCount()
                 return .renewalRequired(record, tasteUsed: used, tasteLimit: tasteLimit)
             }
             let elapsed = timestamp.timeIntervalSince(record.lastValidatedAt)
@@ -200,7 +219,7 @@ public final class ProEntitlementService: @unchecked Sendable {
 
     /// Read-only check: whether the feature would be allowed now, without spending a taste slot.
     public func accessDecision(for feature: ProFeature, meetingID: MeetingID? = nil) -> ProAccessDecision {
-        if let pending = decisionBeforeFirstRead() { return pending }
+        if let pending = decisionBeforeFirstRead(for: feature) { return pending }
         switch currentStatus() {
         case .pro, .unlockedBuild, .earlyUserGrant:
             return .allowedPro
@@ -211,13 +230,17 @@ public final class ProEntitlementService: @unchecked Sendable {
         case .offlineGraceExpired:
             return .requiresUpgrade(feature)
         case .free, .renewalRequired:
-            let used = tasteStore.usedMeetingIDs()
-            if used.contains(tasteKey(for: meetingID)) {
-                return .allowedTaste(remaining: max(0, tasteLimit - used.count))
+            switch tasteStore.readUsedMeetingIDs() {
+            case .unavailable:
+                return .requiresUpgrade(feature)
+            case .loaded(let used):
+                if used.contains(tasteKey(for: meetingID)) {
+                    return .allowedTaste(remaining: max(0, tasteLimit - used.count))
+                }
+                return used.count < tasteLimit
+                    ? .allowedTaste(remaining: tasteLimit - used.count)
+                    : .requiresUpgrade(feature)
             }
-            return used.count < tasteLimit
-                ? .allowedTaste(remaining: tasteLimit - used.count)
-                : .requiresUpgrade(feature)
         }
     }
 
@@ -228,7 +251,7 @@ public final class ProEntitlementService: @unchecked Sendable {
         for feature: ProFeature,
         meetingID: MeetingID? = nil
     ) -> ProAccessDecision {
-        if let pending = decisionBeforeFirstRead() { return pending }
+        if let pending = decisionBeforeFirstRead(for: feature) { return pending }
         return lock.withLock {
             switch currentStatus() {
             case .pro, .unlockedBuild, .earlyUserGrant:
@@ -240,16 +263,22 @@ public final class ProEntitlementService: @unchecked Sendable {
             case .offlineGraceExpired:
                 return .requiresUpgrade(feature)
             case .free, .renewalRequired:
-                let used = tasteStore.usedMeetingIDs()
-                let key = tasteKey(for: meetingID)
-                if used.contains(key) {
-                    return .allowedTaste(remaining: max(0, tasteLimit - used.count))
-                }
-                guard used.count < tasteLimit else {
+                switch tasteStore.readUsedMeetingIDs() {
+                case .unavailable:
                     return .requiresUpgrade(feature)
+                case .loaded(let used):
+                    let key = tasteKey(for: meetingID)
+                    if used.contains(key) {
+                        return .allowedTaste(remaining: max(0, tasteLimit - used.count))
+                    }
+                    guard used.count < tasteLimit else {
+                        return .requiresUpgrade(feature)
+                    }
+                    guard tasteStore.recordMeetingID(key) else {
+                        return .requiresUpgrade(feature)
+                    }
+                    return .allowedTaste(remaining: max(0, tasteLimit - used.count - 1))
                 }
-                tasteStore.recordMeetingID(key)
-                return .allowedTaste(remaining: max(0, tasteLimit - used.count - 1))
             }
         }
     }
@@ -356,10 +385,23 @@ public final class ProEntitlementService: @unchecked Sendable {
         }
     }
 
-    /// Allows the feature without spending the taste until the first read says whether this Mac has a license.
-    private func decisionBeforeFirstRead() -> ProAccessDecision? {
+    /// Allows the feature without spending the taste until the first read says whether this device has a license.
+    /// When the taste store itself is unreadable (locked iOS Keychain before first unlock, D733), fails closed.
+    private func decisionBeforeFirstRead(for feature: ProFeature) -> ProAccessDecision? {
         guard requiresLicense, !snapshotLock.withLock({ hasReadStore }) else { return nil }
-        return .allowedTaste(remaining: max(0, tasteLimit - tasteStore.usedMeetingIDs().count))
+        switch tasteStore.readUsedMeetingIDs() {
+        case .loaded(let used):
+            return .allowedTaste(remaining: max(0, tasteLimit - used.count))
+        case .unavailable:
+            return .requiresUpgrade(feature)
+        }
+    }
+
+    private func reportedTasteUsedCount() -> Int {
+        switch tasteStore.readUsedMeetingIDs() {
+        case .loaded(let used): used.count
+        case .unavailable: tasteLimit
+        }
     }
 
     private func tasteKey(for meetingID: MeetingID?) -> MeetingID {
@@ -367,7 +409,6 @@ public final class ProEntitlementService: @unchecked Sendable {
     }
 
     private func freeStatus() -> ProPlanStatus {
-        let used = tasteStore.usedMeetingIDs().count
-        return .free(tasteUsed: used, tasteLimit: tasteLimit)
+        .free(tasteUsed: reportedTasteUsedCount(), tasteLimit: tasteLimit)
     }
 }

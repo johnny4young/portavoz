@@ -3,6 +3,7 @@ import IntelligenceKit
 import Observation
 import PortavozCore
 import TranscriptionKit
+import PortavozFeatureKit
 
 /// The on-demand "what should I ask next?" concern, the exact
 /// sibling of `RecordingCatchUpModel`: pull-based, bounded to the recent

@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 
 @testable import portavoz_app
+import PortavozDesignKit
 
 final class MenuBarIconTests: XCTestCase {
     func testIdleIsATemplateSoTheMenuBarTintsIt() {

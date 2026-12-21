@@ -3,6 +3,7 @@ import AudioPlaybackKit
 import Foundation
 import Observation
 import PortavozCore
+import PortavozFeatureKit
 
 /// View-lifetime coordination shared by transcript evidence and playback.
 ///

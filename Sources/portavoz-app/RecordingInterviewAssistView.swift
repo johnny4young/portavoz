@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Explicit, pull-only interview assistance inside an already visible active
 /// recording. The panel never owns capture and never speaks or acts for the

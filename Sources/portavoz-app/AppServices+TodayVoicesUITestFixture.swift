@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozFeatureKit
 
 extension AppServices {
     /// Today's opt-in fixtures: the brief's previous occurrence, today's meetings and stored names.

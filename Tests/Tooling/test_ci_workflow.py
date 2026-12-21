@@ -118,9 +118,10 @@ class CIWorkflowTests(unittest.TestCase):
 
         self.assertEqual(workflow.count("  ios-portability:\n"), 1)
         self.assertIn("run: scripts/check-ios-portability.sh", workflow)
+        self.assertIn("run: node scripts/check_ios_xcodebuild.mjs --verify-build", workflow)
         self.assertIn("arm64-apple-ios26.0-simulator", runner)
         self.assertIn(
-            "targets=(PortavozCore StorageKit ApplicationKit IntegrationsKit)",
+            "targets=(PortavozCore PlatformKit AudioCaptureKit StorageKit ApplicationKit IntegrationsKit PortavozDesignKit PortavozFeatureKit)",
             runner,
         )
         self.assertNotIn("xcodebuild test", runner)
@@ -294,14 +295,19 @@ class CIWorkflowTests(unittest.TestCase):
             1,
         )
 
-    def test_ios_portability_runs_on_manual_dispatch_only(self):
+    def test_ios_portability_runs_on_dispatch_and_matching_pull_requests(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         lane = ci.split("  ios-portability:\n", 1)[1].split("\n  interruption:\n", 1)[0]
         select = ci.split("- name: Select the iOS lane\n", 1)[1].split("# Every attempt selects", 1)[0]
 
-        self.assertIn("!cancelled() && github.event_name == 'workflow_dispatch' &&", lane)
+        self.assertIn("github.event_name == 'workflow_dispatch' ||", lane)
+        self.assertIn("github.event_name == 'pull_request' && needs.scope.outputs.ios_required == 'true'", lane)
         self.assertIn("needs.repository-hygiene.result == 'success'", lane)
-        self.assertIn('"$BASE_SHA...$HEAD_SHA" -- Package.swift Package.resolved', select)
+        self.assertIn(".github/workflows/ci.yml", select)
+        self.assertIn("Sources/PortavozFeatureKit", select)
+        self.assertIn("Sources/portavoz-ios", select)
+        self.assertIn("scripts/ci_swift_cache_key.mjs", select)
+        self.assertIn("scripts/verify-ci-toolchain.sh", select)
         self.assertNotIn("ios-scope", ci)
         self.assertFalse((ROOT / "scripts/ios_portability_scope.py").exists())
 
@@ -521,13 +527,17 @@ class UIPrerequisiteTests(unittest.TestCase):
 
     def test_pull_request_gate_requires_build_and_skips_manual_only_macos_lanes(self):
         pr_base = dict(EVENT_NAME="pull_request", SWIFT_REQUIRED="true", BUILD_RESULT="success",
-                       IOS_RESULT="skipped", CONTROLS_RESULT="skipped", UI_RESULT="skipped")
+                       IOS_REQUIRED="false", IOS_RESULT="skipped", CONTROLS_RESULT="skipped", UI_RESULT="skipped")
         self.assertEqual(self.run_gate(**pr_base).returncode, 0)
-        for lane in ("IOS_RESULT", "CONTROLS_RESULT", "UI_RESULT"):
+        self.assertEqual(self.run_gate(**{**pr_base, "IOS_REQUIRED": "true", "IOS_RESULT": "success"}).returncode, 0)
+        for lane in ("CONTROLS_RESULT", "UI_RESULT"):
             with self.subTest(lane=lane):
                 run = self.run_gate(**{**pr_base, lane: "success"})
                 self.assertNotEqual(run.returncode, 0, run.stdout)
                 self.assertIn("Manual-only lane ran unexpectedly", run.stderr)
+        run = self.run_gate(**{**pr_base, "IOS_REQUIRED": "true", "IOS_RESULT": "skipped"})
+        self.assertNotEqual(run.returncode, 0, run.stdout)
+        self.assertIn("ios-portability contradicts selection", run.stderr)
 
     def test_no_ui_selection_rejects_unexpected_native_work(self):
         run = self.run_gate(UI_REQUIRED="false")
@@ -575,12 +585,21 @@ class UIPrerequisiteTests(unittest.TestCase):
                 self.assertIn("needs its reason and a skipped lane", run.stderr)
 
     def test_ios_portability_follows_the_event(self):
-        for event, result, accepted in (("pull_request", "skipped", True), ("pull_request", "success", False),
-                                        ("workflow_dispatch", "success", True), ("workflow_dispatch", "skipped", False),
-                                        ("workflow_dispatch", "failure", False), ("pull_request", "cancelled", False)):
-            with self.subTest(event=event, result=result):
+        cases = (
+            ("pull_request", "false", "skipped", True),
+            ("pull_request", "false", "success", False),
+            ("pull_request", "true", "success", True),
+            ("pull_request", "true", "skipped", False),
+            ("pull_request", "true", "failure", False),
+            ("pull_request", "false", "cancelled", False),
+            ("workflow_dispatch", "false", "success", True),
+            ("workflow_dispatch", "false", "skipped", False),
+            ("workflow_dispatch", "false", "failure", False),
+        )
+        for event, required, result, accepted in cases:
+            with self.subTest(event=event, required=required, result=result):
                 extra = {"CONTROLS_RESULT": "skipped", "UI_RESULT": "skipped"} if event == "pull_request" else {}
-                run = self.run_gate(EVENT_NAME=event, IOS_RESULT=result, **extra)
+                run = self.run_gate(EVENT_NAME=event, IOS_REQUIRED=required, IOS_RESULT=result, **extra)
                 self.assertEqual(run.returncode == 0, accepted, run.stderr)
 
     def select_ios_lane(self, repository, base, head):
@@ -601,16 +620,28 @@ class UIPrerequisiteTests(unittest.TestCase):
 
         if not (repository / ".git").exists():
             git("init", "-q")
+        (repository / path).parent.mkdir(parents=True, exist_ok=True)
         (repository / path).write_text(f"{git('rev-list', '--all', '--count')}\n", encoding="utf-8")
         git("add", "-A")
         git("commit", "-q", "-m", path)
         return git("rev-parse", "HEAD")
 
-    def test_only_the_package_manifest_and_lock_select_the_ios_lane(self):
+    def test_manifest_shared_kits_and_ios_paths_select_the_ios_lane(self):
         import tempfile
 
-        for path, required in (("Package.swift", "true"), ("Package.resolved", "true"),
-                               ("Sources.swift", "false"), ("Package.swift.md", "false")):
+        for path, required in (
+            ("Package.swift", "true"),
+            ("Package.resolved", "true"),
+            ("Sources/PlatformKit/OwnProcessResourceUsage.swift", "true"),
+            ("Sources/PortavozDesignKit/PVDesign.swift", "true"),
+            ("Sources/PortavozFeatureKit/LibraryModel.swift", "true"),
+            ("Sources/portavoz-ios/PortavozIOSApp.swift", "true"),
+            ("scripts/check-ios-portability.sh", "true"),
+            ("scripts/check_ios_xcodebuild.mjs", "true"),
+            ("Sources/portavoz-app/ContentView.swift", "false"),
+            ("Sources.swift", "false"),
+            ("Package.swift.md", "false"),
+        ):
             with self.subTest(path=path), tempfile.TemporaryDirectory() as directory:
                 repository = Path(directory)
                 base = self.commit_change(repository, "README.md")

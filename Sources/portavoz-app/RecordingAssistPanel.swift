@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Which companion cards the person has not seen. Identity decides, so a card
 /// replaced in place counts as unread even when the number of cards stays the same.

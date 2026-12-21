@@ -2,6 +2,8 @@ import ApplicationKit
 import Foundation
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The Settings categories (design system 2a: "from an endless scroll to
 /// navigation"). Each case knows its label, icon and the search words

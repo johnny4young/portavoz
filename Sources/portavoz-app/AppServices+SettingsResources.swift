@@ -4,6 +4,7 @@ import DiarizationKit
 import Foundation
 import OSLog
 import StorageKit
+import PortavozFeatureKit
 
 extension AppServices {
     func audioInputOptions() async -> [AudioInputOption] {

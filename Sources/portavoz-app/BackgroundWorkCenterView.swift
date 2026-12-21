@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 struct BackgroundWorkCenterSection: View {
     let model: BackgroundWorkCenterModel

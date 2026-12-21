@@ -1,4 +1,5 @@
 import SwiftUI
+import PortavozDesignKit
 
 struct PVSegment<Value: Hashable>: Identifiable {
     let value: Value

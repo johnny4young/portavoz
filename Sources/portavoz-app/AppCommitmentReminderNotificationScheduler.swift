@@ -2,6 +2,7 @@ import ApplicationKit
 import Foundation
 import PortavozCore
 import UserNotifications
+import PortavozFeatureKit
 
 enum AppReminderAuthorization: Sendable, Equatable {
     case notDetermined

@@ -1,4 +1,5 @@
 import SwiftUI
+import PortavozFeatureKit
 
 struct ModelMemorySettingsSection: View {
     let services: AppServices

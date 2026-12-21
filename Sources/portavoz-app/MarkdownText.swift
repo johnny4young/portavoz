@@ -1,5 +1,6 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
 
 /// Block-level markdown renderer for summaries, notes, and Ask responses:
 /// headings, bullets, checkboxes, coauthoring marks, quotes, fenced code, and GFM tables.

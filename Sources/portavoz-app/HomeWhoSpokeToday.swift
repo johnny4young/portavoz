@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Today's lower half: how long each person spoke across today's meetings,
 /// then the day as an hour axis with every recorded and upcoming meeting.

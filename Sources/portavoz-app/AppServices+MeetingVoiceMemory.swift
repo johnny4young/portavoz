@@ -3,6 +3,7 @@ import DiarizationKit
 import Foundation
 import PortavozCore
 import StorageKit
+import PortavozFeatureKit
 
 extension AppServices {
     func meetingDetailVoiceSuggestions(

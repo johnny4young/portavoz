@@ -2,6 +2,8 @@ import AppKit
 import IntelligenceKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Floating compact HUD for recording (GAPS #4): a small always-on-top,
 /// NON-ACTIVATING panel with the timer, the latest caption, the mic meter

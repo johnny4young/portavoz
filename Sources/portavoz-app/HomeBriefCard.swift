@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Beside the countdown: what each person said in the event's previous
 /// occurrence, with that meeting's voice strip. A row opens the source

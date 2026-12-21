@@ -57,9 +57,10 @@ library) and asserts against `accessibilityIdentifier`s.
   reports `scope-unknown`. On a dispatched run the canaries always run and candidates
   fit what remains of the job after its build; what does not fit is named as
   `ui-budget-cut` and a full-catalog dispatch owns it.
-  No path selects the full catalog by itself: PR CI runs only `build-and-test`
-  on macOS (skipped on site/metadata-only PRs), and `push: main` skips macOS
-  entirely. Run UI tests, interruption safety (`make test-ui-interruption-safety`),
+  No path selects the full catalog by itself: PR CI runs `build-and-test`
+  on macOS (skipped on site/metadata-only PRs) and `ios-portability` on PRs
+  touching `Package.swift`, shared Kits, iOS sources, or CI portability scripts,
+  while `push: main` skips macOS entirely. Run UI tests, interruption safety (`make test-ui-interruption-safety`),
   and iOS portability (`scripts/check-ios-portability.sh`) locally before merge,
   or dispatch them on demand via `gh workflow run ci.yml --ref <branch> -f full_ui=true`
   or `gh workflow run ui-nightly.yml --ref main` (no daily cron schedule).

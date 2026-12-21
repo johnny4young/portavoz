@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Radar's columns by due date: a solid chip is confirmed work, a dashed one a
 /// suggestion that comes back for review that day.

@@ -2,6 +2,8 @@ import ApplicationKit
 import IntelligenceKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 struct MeetingDetailNotesValues {
     let notes: MeetingReviewNotes

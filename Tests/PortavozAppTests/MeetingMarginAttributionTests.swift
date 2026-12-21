@@ -4,6 +4,7 @@ import PortavozCore
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 final class MeetingMarginAttributionTests: XCTestCase {
     private let me = OpenItemSource.Voice(speakerID: SpeakerID(), isMe: true, label: "Me", displayName: nil)

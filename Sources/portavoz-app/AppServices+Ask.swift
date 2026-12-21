@@ -3,6 +3,7 @@ import Foundation
 import IntegrationsKit
 import PortavozCore
 import StorageKit
+import PortavozFeatureKit
 
 typealias AppAskAnswering = AskMeetingAnswering & AskNoteAnswering & AskWebAnswering
     & AskFollowUpSuggesting

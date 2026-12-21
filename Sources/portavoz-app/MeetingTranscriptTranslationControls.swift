@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Original or translated reading, plus the request, progress and failure of a translation.
 struct MeetingTranscriptTranslationControls: View {

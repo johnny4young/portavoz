@@ -1,5 +1,6 @@
 import PortavozCore
 import SwiftUI
+import PortavozFeatureKit
 
 /// A system-provided App Entity focus is visible and reversible; it never
 /// masquerades as the user's durable Radar filter selection.

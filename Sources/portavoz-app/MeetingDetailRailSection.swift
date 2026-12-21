@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The margin's three lenses beside the transcript.
 enum MeetingDetailRailTab: String, CaseIterable, Identifiable {

@@ -2,6 +2,8 @@ import AppKit
 import CoreSpotlight
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 enum Route: Hashable {
     case library
@@ -21,11 +23,6 @@ extension Route {
         guard case .commitments = self else { return false }
         return true
     }
-}
-
-enum CommitmentRadarRouteFocus: Hashable {
-    case person(PersonID)
-    case commitment(CommitmentID)
 }
 
 struct ContentView: View {

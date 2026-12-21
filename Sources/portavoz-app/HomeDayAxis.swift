@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// "44 min" / "1 h 5 min" in whole minutes; anything above zero shows at
 /// least one minute.

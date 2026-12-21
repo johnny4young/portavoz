@@ -1,6 +1,8 @@
 import IntelligenceKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 private struct SummaryDetailSetting: View {
     @AppStorage(SummaryDetailPreference.key) private var detail = SummaryDetail.standard.rawValue

@@ -1,5 +1,6 @@
 import PortavozCore
 import SwiftUI
+import PortavozFeatureKit
 
 /// Settings › Data & privacy control for what Portavoz shares with macOS
 /// Spotlight and Siri. Changing the level triggers an immediate reindex.

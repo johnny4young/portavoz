@@ -4,6 +4,7 @@ import SwiftUI
 import XCTest
 
 @testable import portavoz_app
+import PortavozDesignKit
 
 final class PVFontTests: XCTestCase {
     private static let fontFolder = URL(fileURLWithPath: #filePath)

@@ -105,13 +105,15 @@ final class LocalizationTests: XCTestCase {
             "Localizable.xcstrings keys no Swift source uses: \(unused.sorted().joined(separator: " | "))")
     }
 
+    private static let presentationDirectories = [
+        "Sources/portavoz-app",
+        "Sources/PortavozDesignKit",
+        "Sources/PortavozFeatureKit",
+    ]
+
     func testAppProseLiteralsAreCataloged() throws {
         let localizable = try Self.catalog(at: "Resources/Localization/Portavoz/Localizable.xcstrings")
         let keys = Set(localizable.strings.keys)
-        let appDir = Self.repoRoot.appendingPathComponent("Sources/portavoz-app")
-        let files = try FileManager.default.subpathsOfDirectory(atPath: appDir.path)
-            .filter { $0.hasSuffix(".swift") }
-
         let regexes = try [
             #"(?:Text|Label|Button|Toggle|Menu|Section|Picker|TextField|SecureField|LabeledContent|ContentUnavailableView)\(\s*\"([^\"\\]+)\""#,
             #"\.(?:navigationTitle|alert|confirmationDialog|help)\(\s*\"([^\"\\]+)\""#,
@@ -120,16 +122,23 @@ final class LocalizationTests: XCTestCase {
         // Example values and glyphs read the same in every language.
         let untranslatable = Set(["https://api.openai.com/v1", "owner/name"])
 
-        for file in files {
-            let source = try String(contentsOf: appDir.appendingPathComponent(file), encoding: .utf8)
-            for regex in regexes {
-                let matches = regex.matches(in: source, range: NSRange(source.startIndex..., in: source))
-                for match in matches {
-                    guard let range = Range(match.range(at: 1), in: source) else { continue }
-                    let literal = String(source[range])
-                    guard !literal.contains(#"\("#) else { continue }
-                    guard literal.contains(where: \.isLetter), !untranslatable.contains(literal) else { continue }
-                    XCTAssertTrue(keys.contains(literal), "Sources/portavoz-app/\(file): '\(literal)' is not in Localizable.xcstrings")
+        for relativeDir in Self.presentationDirectories {
+            let dir = Self.repoRoot.appendingPathComponent(relativeDir)
+            let files = try FileManager.default.subpathsOfDirectory(atPath: dir.path)
+                .filter { $0.hasSuffix(".swift") }
+            for file in files {
+                let source = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
+                for regex in regexes {
+                    let matches = regex.matches(in: source, range: NSRange(source.startIndex..., in: source))
+                    for match in matches {
+                        guard let range = Range(match.range(at: 1), in: source) else { continue }
+                        let literal = String(source[range])
+                        guard !literal.contains(#"\("#) else { continue }
+                        guard literal.contains(where: \.isLetter), !untranslatable.contains(literal) else { continue }
+                        XCTAssertTrue(
+                            keys.contains(literal),
+                            "\(relativeDir)/\(file): '\(literal)' is not in Localizable.xcstrings")
+                    }
                 }
             }
         }
@@ -139,7 +148,6 @@ final class LocalizationTests: XCTestCase {
     /// literal scan above cannot see it, so match its shape against the keys.
     func testInterpolatedAppProseHasACatalogKey() throws {
         let keys = try Self.catalog(at: "Resources/Localization/Portavoz/Localizable.xcstrings").strings.keys
-        let appDir = Self.repoRoot.appendingPathComponent("Sources/portavoz-app")
         let interpolation = #"\\\((?:[^()"]|\((?:[^()"]|\([^()"]*\))*\))*\)"#
         let literal = #""((?:[^"\\\n]|\\[^(\n]|\#(interpolation))+)""#
         let localizedCallSites = try [
@@ -150,31 +158,34 @@ final class LocalizationTests: XCTestCase {
         let l10nCallSite = try NSRegularExpression(pattern: #"L10n\.(?:text|format)\(\s*"# + literal)
 
         var missing: [String] = []
-        for file in try FileManager.default.subpathsOfDirectory(atPath: appDir.path) where file.hasSuffix(".swift") {
-            let source = try String(contentsOf: appDir.appendingPathComponent(file), encoding: .utf8)
-            let whole = NSRange(source.startIndex..., in: source)
-            for match in l10nCallSite.matches(in: source, range: whole) {
-                guard let range = Range(match.range(at: 1), in: source) else { continue }
-                let text = String(source[range])
-                if text.contains(#"\("#) {
-                    missing.append("Sources/portavoz-app/\(file): '\(text)' interpolates before L10n looks it up")
-                }
-            }
-            for regex in localizedCallSites {
-                for match in regex.matches(in: source, range: whole) {
+        for relativeDir in Self.presentationDirectories {
+            let dir = Self.repoRoot.appendingPathComponent(relativeDir)
+            for file in try FileManager.default.subpathsOfDirectory(atPath: dir.path) where file.hasSuffix(".swift") {
+                let source = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
+                let whole = NSRange(source.startIndex..., in: source)
+                for match in l10nCallSite.matches(in: source, range: whole) {
                     guard let range = Range(match.range(at: 1), in: source) else { continue }
                     let text = String(source[range])
-                    guard text.contains(#"\("#) else { continue }
-                    let pieces = Self.split(text, at: interpolation)
-                    let fixed = pieces.fixed.map(Self.unescaped)
-                    guard fixed.joined().contains(where: \.isLetter) else { continue }
-                    var shape = "^" + NSRegularExpression.escapedPattern(for: fixed[0])
-                    for (value, tail) in zip(pieces.values, fixed.dropFirst()) {
-                        shape += Self.placeholderPattern(for: value) + NSRegularExpression.escapedPattern(for: tail)
+                    if text.contains(#"\("#) {
+                        missing.append("\(relativeDir)/\(file): '\(text)' interpolates before L10n looks it up")
                     }
-                    shape += "$"
-                    if !keys.contains(where: { $0.range(of: shape, options: .regularExpression) != nil }) {
-                        missing.append("Sources/portavoz-app/\(file): '\(text)'")
+                }
+                for regex in localizedCallSites {
+                    for match in regex.matches(in: source, range: whole) {
+                        guard let range = Range(match.range(at: 1), in: source) else { continue }
+                        let text = String(source[range])
+                        guard text.contains(#"\("#) else { continue }
+                        let pieces = Self.split(text, at: interpolation)
+                        let fixed = pieces.fixed.map(Self.unescaped)
+                        guard fixed.joined().contains(where: \.isLetter) else { continue }
+                        var shape = "^" + NSRegularExpression.escapedPattern(for: fixed[0])
+                        for (value, tail) in zip(pieces.values, fixed.dropFirst()) {
+                            shape += Self.placeholderPattern(for: value) + NSRegularExpression.escapedPattern(for: tail)
+                        }
+                        shape += "$"
+                        if !keys.contains(where: { $0.range(of: shape, options: .regularExpression) != nil }) {
+                            missing.append("\(relativeDir)/\(file): '\(text)'")
+                        }
                     }
                 }
             }

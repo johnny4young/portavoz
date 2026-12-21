@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationKit
 import PortavozCore
+import PortavozFeatureKit
 
 /// Route-level effects for one Meeting Detail destination.
 ///

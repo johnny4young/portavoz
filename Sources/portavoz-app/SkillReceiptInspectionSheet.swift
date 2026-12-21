@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// AUTO-6 — a content-free projection of the append-only execution log. It can
 /// revoke a confirmation only before handoff; it never receives the material

@@ -4,6 +4,7 @@ import IntegrationsKit
 import OSLog
 import PortavozCore
 import StorageKit
+import PortavozFeatureKit
 
 extension AppServices {
     /// Creates one presentation model per Library window. AppServices stays

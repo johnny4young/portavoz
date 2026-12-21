@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import ModelStoreKit
+import PortavozFeatureKit
 
 extension LocalSummaryProviderRecommendation {
     var localizedHeadline: String {

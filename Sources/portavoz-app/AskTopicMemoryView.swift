@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Explicit topic-memory query UI. The user chooses one canonical topic and
 /// one factual job; no free-form question, model, or alias guess can select

@@ -1,6 +1,8 @@
 import AppKit
 import ApplicationKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The recording as one strip: who spoke when up to a red now edge, a time
 /// ruler under it, and your notes and the questions asked of you above it.

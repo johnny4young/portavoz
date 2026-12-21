@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import PortavozCore
+import PortavozFeatureKit
 import StorageKit
 
 extension AppServices {

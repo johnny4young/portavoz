@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Leading capsule fill for a level bar, drawn as a fraction of its bounds.
 /// Host it in an overlay of the fixed-size track: a changing shape placed

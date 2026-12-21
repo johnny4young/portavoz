@@ -3,6 +3,7 @@ import Foundation
 import IntegrationsKit
 import PortavozCore
 import StorageKit
+import PortavozFeatureKit
 
 /// Review-first Linear issue composition mirroring `AppServices+GitHubIssueSkill`.
 /// The exact draft is rebuilt at confirmation before credentials, claims,

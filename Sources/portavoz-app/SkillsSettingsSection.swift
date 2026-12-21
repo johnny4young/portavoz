@@ -2,6 +2,8 @@ import ApplicationKit
 import Foundation
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// D317 — the Phase-2 Skills control plane. It projects the real catalogue,
 /// durable policy, and a bounded content-free receipt history; this view never

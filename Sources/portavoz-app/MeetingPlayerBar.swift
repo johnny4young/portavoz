@@ -3,6 +3,8 @@ import ApplicationKit
 import PortavozCore
 import SwiftUI
 import UniformTypeIdentifiers
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The docked player: the meeting's voice strip with chapter ticks and a
 /// playhead, then one row of transport, readout and quiet toggles. Its own

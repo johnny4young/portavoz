@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import PortavozFeatureKit
 
 /// Explicit, local-only support export. Generation is isolated from file
 /// selection so canceling the panel writes nothing and no network capability

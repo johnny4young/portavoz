@@ -1,4 +1,5 @@
 import Foundation
+import PortavozFeatureKit
 
 enum SummarySetupIssue: Equatable {
     case appleRequiresMacOS26

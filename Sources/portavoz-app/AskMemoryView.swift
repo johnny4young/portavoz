@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Explicit confirmed-memory query UI. The user chooses one canonical person;
 /// no free-form question, model, or alias guess can create graph authority.

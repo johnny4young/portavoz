@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// One renderer for the immutable brief artifact used by the Library manual
 /// flow and the menu-bar Skill's exact preview/result. Navigation is optional:

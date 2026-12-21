@@ -2,6 +2,8 @@ import ApplicationKit
 import IntelligenceKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 struct MeetingGeneratedDocumentValues {
     let summary: MeetingReviewSummary

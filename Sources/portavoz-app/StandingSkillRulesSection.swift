@@ -4,6 +4,8 @@ import OSLog
 import PortavozCore
 import StorageKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 private struct StandingSkillBriefTarget: Identifiable {
     let id: UUID

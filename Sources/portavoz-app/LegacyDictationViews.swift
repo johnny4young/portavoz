@@ -1,4 +1,5 @@
 import SwiftUI
+import PortavozDesignKit
 
 /// Settings › Data & privacy, while a 1.x library still holds dictation rows.
 struct LegacyDictationDataSection: View {

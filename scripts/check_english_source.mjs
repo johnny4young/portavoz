@@ -118,7 +118,8 @@ function isAllowedSpanishAppFixture(relative, line) {
   if (relative === 'Sources/portavoz-app/AppServices+LiveAssistUITestFixture.swift') {
     return line.includes('Revisar la evidencia con el equipo y registrar los riesgos pendientes');
   }
-  if (relative === 'Sources/portavoz-app/AppServices+UITestFixtures.swift') {
+  if (relative === 'Sources/portavoz-app/AppServices+UITestFixtures.swift'
+    || relative === 'Sources/PortavozFeatureKit/DemoLibrarySeeder.swift') {
     return [
       'Revisemos el presupuesto',
       'El equipo revisó',

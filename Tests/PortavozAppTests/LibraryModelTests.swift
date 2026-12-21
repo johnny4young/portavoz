@@ -7,6 +7,7 @@ import XCTest
 
 @testable import StorageKit
 @testable import portavoz_app
+import PortavozFeatureKit
 
 @MainActor
 final class LibraryModelTests: XCTestCase {

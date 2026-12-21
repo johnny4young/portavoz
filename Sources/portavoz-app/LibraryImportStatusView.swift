@@ -1,4 +1,5 @@
 import SwiftUI
+import PortavozFeatureKit
 
 /// Queue discovery and mutation feedback remain outside the selectable meeting List.
 struct LibraryImportStatusView: View {

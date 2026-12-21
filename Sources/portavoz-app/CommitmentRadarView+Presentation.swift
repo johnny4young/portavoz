@@ -1,5 +1,6 @@
 import PortavozCore
 import SwiftUI
+import PortavozFeatureKit
 
 extension CommitmentRadarView {
     func ownerName(_ item: CommitmentRadarItem) -> String {

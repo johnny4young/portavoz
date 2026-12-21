@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import PlatformKit
+import PortavozFeatureKit
 
 /// The Settings state for the bundled command-line tool: whether its link is
 /// on the shell path, and the commands an MCP client needs.

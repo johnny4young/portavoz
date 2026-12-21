@@ -67,6 +67,9 @@ final class KeychainSecretReplacementTests: XCTestCase {
                 }
                 guard data != nil else { return errSecItemNotFound }
                 data = values[kSecValueData as String] as? Data
+                if let updatedAccessibility = values[kSecAttrAccessible as String] as? String {
+                    accessibility = updatedAccessibility
+                }
                 return errSecSuccess
             }
         }
@@ -120,7 +123,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
         XCTAssertEqual(state.data, original)
         XCTAssertEqual(state.accessibility, "original-accessibility")
         XCTAssertEqual(state.operations, ["update"])
-        XCTAssertEqual(state.keys, [kSecValueData as String])
+        XCTAssertEqual(state.keys, [kSecAttrAccessible as String, kSecValueData as String].sorted())
     }
 
     func testMissingItemCreatesWithDeviceOnlyAccessibility() throws {
@@ -134,7 +137,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
         XCTAssertEqual(state.operations, ["update", "add"])
     }
 
-    func testSuccessfulReplacementChangesOnlyTheValue() throws {
+    func testSuccessfulReplacementUpdatesValueAndEnforcesIdentifierAccessibility() throws {
         let fixture = SecurityFixture(
             data: Data("original-fixture".utf8), accessibility: "original-accessibility")
         let store = KeychainSecretStore(security: fixture.client)
@@ -142,12 +145,44 @@ final class KeychainSecretReplacementTests: XCTestCase {
 
         let state = fixture.snapshot()
         XCTAssertEqual(state.data, Data("replacement-fixture".utf8))
-        XCTAssertEqual(state.accessibility, "original-accessibility")
+        XCTAssertEqual(state.accessibility, kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
         XCTAssertEqual(state.operations, ["update"])
-        XCTAssertEqual(state.keys, [kSecValueData as String])
+        XCTAssertEqual(state.keys, [kSecAttrAccessible as String, kSecValueData as String].sorted())
         XCTAssertEqual(
             fixture.lastUpdateQueryKeys(),
             [kSecAttrAccount as String, kSecAttrService as String, kSecClass as String].sorted())
+    }
+
+    func testAfterFirstUnlockSecretsEnforceAfterFirstUnlockOnAddAndUpdate() throws {
+        for backgroundIdentifier in [SecretIdentifier.proLicenseActivation, SecretIdentifier.proTasteMeetings] {
+            let addFixture = SecurityFixture()
+            let addStore = KeychainSecretStore(security: addFixture.client)
+            try addStore.set("added", for: backgroundIdentifier)
+            XCTAssertEqual(
+                addFixture.snapshot().accessibility,
+                kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String,
+                backgroundIdentifier.rawValue)
+
+            let updateFixture = SecurityFixture(
+                data: Data("old".utf8),
+                accessibility: kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+            let updateStore = KeychainSecretStore(security: updateFixture.client)
+            try updateStore.set("migrated", for: backgroundIdentifier)
+            XCTAssertEqual(
+                updateFixture.snapshot().accessibility,
+                kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String,
+                backgroundIdentifier.rawValue)
+            XCTAssertEqual(updateFixture.snapshot().operations, ["update"])
+        }
+        for unlockedOnly in [SecretIdentifier.voiceprintKey, SecretIdentifier.byokAPIKey, SecretIdentifier.gitHubToken] {
+            let fixture = SecurityFixture()
+            let store = KeychainSecretStore(security: fixture.client)
+            try store.set("secret", for: unlockedOnly)
+            XCTAssertEqual(
+                fixture.snapshot().accessibility,
+                kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String,
+                unlockedOnly.rawValue)
+        }
     }
 
     func testDuplicateFirstWriterConvergesWithOneUpdateRetry() throws {
@@ -157,7 +192,7 @@ final class KeychainSecretReplacementTests: XCTestCase {
 
         let state = fixture.snapshot()
         XCTAssertEqual(state.data, Data("replacement-fixture".utf8))
-        XCTAssertEqual(state.accessibility, "contender-accessibility")
+        XCTAssertEqual(state.accessibility, kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
         XCTAssertEqual(state.operations, ["update", "add", "update"])
     }
 

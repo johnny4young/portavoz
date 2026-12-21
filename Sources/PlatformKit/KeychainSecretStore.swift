@@ -52,7 +52,11 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
     public func set(_ secret: String, for identifier: SecretIdentifier) throws {
         let query = matchingQuery(for: identifier)
         let value = Data(secret.utf8)
-        let attributes: [String: Any] = [kSecValueData as String: value]
+        let accessible = accessibilityAttribute(for: identifier.accessibility)
+        let attributes: [String: Any] = [
+            kSecValueData as String: value,
+            kSecAttrAccessible as String: accessible
+        ]
         var status = security.update(query as CFDictionary, attributes as CFDictionary)
         switch status {
         case errSecSuccess:
@@ -65,7 +69,7 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
 
         var addition = query
         addition[kSecValueData as String] = value
-        addition[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        addition[kSecAttrAccessible as String] = accessible
         status = security.add(addition as CFDictionary)
         if status == errSecDuplicateItem {
             // Another first writer won after our missing-item check. One atomic update
@@ -73,6 +77,15 @@ public struct KeychainSecretStore: SecretStoring, Sendable {
             status = security.update(query as CFDictionary, attributes as CFDictionary)
         }
         guard status == errSecSuccess else { throw SecretError.keychain(status) }
+    }
+
+    private func accessibilityAttribute(for accessibility: SecretAccessibility) -> CFString {
+        switch accessibility {
+        case .whenUnlockedThisDeviceOnly:
+            kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        case .afterFirstUnlockThisDeviceOnly:
+            kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        }
     }
 
     private func matchingQuery(for identifier: SecretIdentifier) -> [String: Any] {

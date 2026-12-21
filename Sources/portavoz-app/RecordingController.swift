@@ -13,6 +13,7 @@ import PortavozCore
 import StorageKit
 import SwiftUI
 import TranscriptionKit
+import PortavozFeatureKit
 
 /// Drives one recording end to end: capture (mic + system tap) → live
 /// captions → on stop, diarization + attribution + persistence + summary.

@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 struct RecordingInputStatusView: View {
     let controller: RecordingController

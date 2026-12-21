@@ -5,6 +5,7 @@ import StorageKit
 @testable import PortavozTestSupport
 import XCTest
 @testable import portavoz_app
+import PortavozFeatureKit
 
 private final class StubAppLicenseAuthority: LicenseAuthority, @unchecked Sendable {
     var activateResult: Result<LicenseActivationRecord, Error>

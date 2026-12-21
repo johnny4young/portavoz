@@ -1,5 +1,6 @@
 import PortavozCore
 import SwiftUI
+import PortavozFeatureKit
 
 struct AudioImportQueueView: View {
     let model: AudioImportQueueModel

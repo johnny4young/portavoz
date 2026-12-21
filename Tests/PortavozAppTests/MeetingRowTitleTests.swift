@@ -1,5 +1,6 @@
 import XCTest
 @testable import portavoz_app
+import PortavozFeatureKit
 
 final class MeetingRowTitleTests: XCTestCase {
     func testStripsLeadingISODate() {

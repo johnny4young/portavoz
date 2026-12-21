@@ -1,6 +1,7 @@
 import ApplicationKit
 import Foundation
 import Observation
+import PortavozFeatureKit
 
 /// Process-scoped Settings owner for the opt-in MCP live recording window toggle.
 /// Authoritative state lives in local SQLite so `portavoz-app` and `portavoz-cli mcp`

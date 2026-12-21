@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Readable, semantically selected destinations and one route to privacy receipts.
 struct SettingsSidebar: View {

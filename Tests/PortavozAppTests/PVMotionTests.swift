@@ -2,6 +2,7 @@ import SwiftUI
 import XCTest
 
 @testable import portavoz_app
+import PortavozDesignKit
 
 @MainActor
 final class PVMotionTests: XCTestCase {

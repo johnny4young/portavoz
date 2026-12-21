@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Settings-owned presentation for the user's encrypted local voice identity.
 /// Storage, capture, and model work stay behind the AppServices application

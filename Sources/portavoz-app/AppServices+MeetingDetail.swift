@@ -3,6 +3,7 @@ import Foundation
 import OSLog
 import PortavozCore
 import StorageKit
+import PortavozFeatureKit
 
 extension AppServices {
     func makeMeetingDetailModel(_ meetingID: MeetingID) -> MeetingDetailModel {

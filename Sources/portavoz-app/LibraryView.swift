@@ -4,6 +4,8 @@ import Combine
 import PortavozCore
 import SwiftUI
 import UniformTypeIdentifiers
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Sidebar: record button, full-text search, and the meeting library.
 struct LibraryView: View {

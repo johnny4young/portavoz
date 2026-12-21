@@ -1,6 +1,8 @@
 import PortavozCore
 import XCTest
 @testable import portavoz_app
+import PortavozDesignKit
+import PortavozFeatureKit
 
 final class DetailNavigationHistoryTests: XCTestCase {
     private let first = Route.meeting(MeetingID(rawValue: UUID()))

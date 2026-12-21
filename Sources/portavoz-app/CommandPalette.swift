@@ -2,6 +2,8 @@ import AppKit
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// The ⌘K ask-your-week palette: AppKit owns only panel, navigation, and
 /// clipboard concerns. Query/answer state belongs to CommandPaletteModel and

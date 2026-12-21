@@ -1,5 +1,7 @@
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 extension CommitmentRadarView {
     @ViewBuilder func reminderDraftAction(

@@ -1057,6 +1057,7 @@ const SEED_FIXTURE_FILES = new Set([
   'AppServices+LiveAssistUITestFixture.swift',
   'AppServices+StorageComposition.swift',
   'AppServices+AskTopicMemoryUITestFixture.swift',
+  'DemoLibrarySeeder.swift',
   'UITestDefaults.swift',
 ]);
 
@@ -1239,7 +1240,12 @@ export function selectPaths(
       continue;
     }
 
-    if (path.startsWith('Sources/portavoz-app/') && path.endsWith('.swift')) {
+    if (
+      (path.startsWith('Sources/portavoz-app/')
+        || path.startsWith('Sources/PortavozDesignKit/')
+        || path.startsWith('Sources/PortavozFeatureKit/'))
+      && path.endsWith('.swift')
+    ) {
       const fileName = basename(path);
       if (SEED_FIXTURE_FILES.has(fileName)) {
         unknown(`${path}: a seed fixture has no known owner`);

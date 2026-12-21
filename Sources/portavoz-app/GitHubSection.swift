@@ -1,5 +1,6 @@
 import IntegrationsKit
 import SwiftUI
+import PortavozFeatureKit
 
 /// Settings section: the GitHub personal token used for reviewed publishing.
 /// Self-contained (its Keychain state lives here, not in SettingsView);

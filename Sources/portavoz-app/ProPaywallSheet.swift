@@ -1,6 +1,8 @@
 import AppKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Native upgrade & key activation sheet for Portavoz Pro.
 /// Presents the price (the Early Adopter offer only until it ends), perpetual license terms,

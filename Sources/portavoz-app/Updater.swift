@@ -1,5 +1,6 @@
 import Sparkle
 import SwiftUI
+import PortavozFeatureKit
 
 /// Sparkle 2 auto-updates for the direct-download channel (D10). The
 /// feed URL and the EdDSA public key live in Info.plist (make-app.sh);

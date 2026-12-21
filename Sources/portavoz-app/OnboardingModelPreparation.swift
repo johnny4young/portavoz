@@ -1,6 +1,7 @@
 import Foundation
 import ModelStoreKit
 import Observation
+import PortavozFeatureKit
 
 /// Presentation-only state for explicit onboarding preparation. AppServices
 /// continues to own shared model loads, leases, and idle release on every exit.

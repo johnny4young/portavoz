@@ -3,6 +3,8 @@ import ApplicationKit
 import IntelligenceKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Live recording: timer, streaming captions, then the processing states
 /// until the meeting lands in the library.

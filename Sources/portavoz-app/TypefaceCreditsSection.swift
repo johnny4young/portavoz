@@ -1,4 +1,5 @@
 import SwiftUI
+import PortavozDesignKit
 
 /// The bundled display typeface and the notices its SIL OFL 1.1 license asks for.
 struct TypefaceCreditsSection: View {

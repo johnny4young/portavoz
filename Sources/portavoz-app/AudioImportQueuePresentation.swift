@@ -1,5 +1,6 @@
 import ApplicationKit
 import PortavozCore
+import PortavozFeatureKit
 
 /// Only measured preparation progress is numeric. File/model phases are not a
 /// fabricated total percentage, and stored diagnostic messages are never UI copy.

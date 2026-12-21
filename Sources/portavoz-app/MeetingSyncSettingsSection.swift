@@ -1,5 +1,7 @@
 import IntegrationsKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Truthful control surface for D97's opt-in text-first CloudKit adapter.
 /// Every destructive or broadening action remains separate and explicit.

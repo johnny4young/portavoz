@@ -1,6 +1,8 @@
 import Foundation
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Private aggregate feedback about generated commitment suggestions. This
 /// surface is advisory: it cannot alter candidates, reminders, or commitments.

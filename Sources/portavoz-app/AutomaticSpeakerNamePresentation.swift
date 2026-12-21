@@ -1,4 +1,5 @@
 import PortavozCore
+import PortavozFeatureKit
 
 /// Copy and identifiers for a name applied without a tap, shared by the
 /// People chip and the margin card so both read and test the same.

@@ -4,6 +4,7 @@ import Foundation
 import IntegrationsKit
 import PortavozCore
 import StorageKit
+import PortavozFeatureKit
 
 /// Q12/D316/D327/D328 — app-side composition of meeting-scoped Skills.
 ///

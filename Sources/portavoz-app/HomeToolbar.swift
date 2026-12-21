@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Today's title-bar row: the day on the leading edge, then Ask and the
 /// automations pill on the trailing edge.

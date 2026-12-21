@@ -1702,16 +1702,21 @@ Local meeting data is owner-only (best effort, `0o700` folders, `0o600` files): 
 
 ## Secrets — Core port and PlatformKit adapter
 
-`PortavozCore` defines stable `SecretIdentifier` values and the Sendable
-`SecretStoring` port. `PlatformKit.KeychainSecretStore` implements it with
-`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`; app and CLI composition create
-the adapter and inject it into application credential workflows and encrypted
-voice stores. GitHub, Linear, BYOK, voiceprint, and voice-gallery secrets never
-enter SQLite, UserDefaults, sync payloads, bundles, or diagnostics.
+`PortavozCore` defines stable `SecretIdentifier` values (with per-identifier
+`SecretAccessibility`) and the Sendable `SecretStoring` port.
+`PlatformKit.KeychainSecretStore` maps `SecretIdentifier.accessibility` to
+`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` for `.proLicenseActivation`
+and `.proTasteMeetings` (D733/D734) and
+`kSecAttrAccessibleWhenUnlockedThisDeviceOnly` for all other secrets (D21); app
+and CLI composition create the adapter and inject it into application credential
+workflows and encrypted voice stores. GitHub, Linear, BYOK, voiceprint, and
+voice-gallery secrets never enter SQLite, UserDefaults, sync payloads, bundles,
+or diagnostics.
 
-Credential replacement first uses Security's atomic update operation, changing
-only the value bytes and preserving existing accessibility attributes. A failed
-update leaves the prior credential intact. Only a missing item permits an add;
+Credential replacement first uses Security's atomic update operation, updating
+both `kSecValueData` and `kSecAttrAccessible` so existing items stay aligned
+with their `SecretIdentifier.accessibility` policy. A failed update leaves the
+prior credential intact. Only a missing item permits an add;
 a duplicate-add contender permits one bounded update retry. Concurrent successful
 sets have Security-operation ordering (the last successful update wins), without
 a delete/recreate gap. Explicit deletion remains a separate operation. Malformed

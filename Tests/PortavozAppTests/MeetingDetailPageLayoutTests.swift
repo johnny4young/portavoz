@@ -2,6 +2,7 @@ import SwiftUI
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 final class MeetingDetailPageLayoutTests: XCTestCase {
     private let heights: [CGFloat] = [400, 220, 1_000]

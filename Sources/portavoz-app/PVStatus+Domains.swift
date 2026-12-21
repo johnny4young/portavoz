@@ -1,6 +1,7 @@
 import ApplicationKit
 import IntegrationsKit
 import PortavozCore
+import PortavozDesignKit
 
 // Each domain state names its PVStatus once, so it looks the same on every
 // screen that shows it.

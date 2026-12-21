@@ -1,6 +1,7 @@
 import DiarizationKit
 import Foundation
 import PortavozCore
+import PortavozFeatureKit
 
 extension AppServices {
     struct DiarizationRuntimeLoad {

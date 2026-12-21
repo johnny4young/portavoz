@@ -4,6 +4,7 @@ import PortavozCore
 import XCTest
 
 @testable import portavoz_app
+import PortavozDesignKit
 
 final class PVStatusTests: XCTestCase {
     func testFailuresShowTheErrorGlyphWhereverTheyAppear() {

@@ -1,6 +1,8 @@
 import ApplicationKit
 import PortavozCore
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Q12/D316 — the proposal moment, at zero vertical cost: proposals surface
 /// as a counted pill in the meeting toolbar instead of a banner. Nothing here

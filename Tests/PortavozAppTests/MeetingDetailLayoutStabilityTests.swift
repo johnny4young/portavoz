@@ -6,6 +6,7 @@ import SwiftUI
 import XCTest
 
 @testable import portavoz_app
+import PortavozFeatureKit
 
 /// Reproduction and regression tests for Meeting Detail layout stability on deep
 /// seeks, redundant page/line layout measurements, and docked-player minSize probes.

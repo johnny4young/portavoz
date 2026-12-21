@@ -1,5 +1,7 @@
 import ModelStoreKit
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Embedded MLX profile picker for Settings › Intelligence. Selection and
 /// downloads live in `MLXModelLibrary`, so reopening Settings rejoins a

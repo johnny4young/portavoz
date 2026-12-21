@@ -1,4 +1,6 @@
 import SwiftUI
+import PortavozDesignKit
+import PortavozFeatureKit
 
 /// Presentation-only destinations remain available while an import is working.
 struct LibraryNavigationControls: View {

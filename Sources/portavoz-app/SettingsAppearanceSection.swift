@@ -1,4 +1,5 @@
 import SwiftUI
+import PortavozDesignKit
 
 /// Settings › General › Appearance: switches between Liquid Glass / system
 /// materials and opaque Solid / Flat chrome while honoring system accessibility.
