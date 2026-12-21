@@ -244,9 +244,9 @@ public enum MicBleedFilter {
             && sharedSuffix < right.count
     }
 
-    /// Tokenizes text into normalized lowercase/diacritic-folded words while
-    /// keeping intra-word apostrophes ("we'll", "can't") intact so contractions
-    /// stay one token without colliding with unrelated words ("well", "cant").
+    /// Lowercase, diacritic-folded words. A contraction keeps only its stem
+    /// ("we'll" -> "we", "can't" -> "can"): one token that matches its bare
+    /// word but never an unrelated one ("well").
     private static func words(_ text: String) -> [String] {
         let folded = text.folding(
             options: [.caseInsensitive, .diacriticInsensitive],
@@ -254,20 +254,22 @@ public enum MicBleedFilter {
         let scalars = Array(folded.unicodeScalars)
         var tokens: [String] = []
         var current = String.UnicodeScalarView()
+        var inSuffix = false
         let apostrophes: Set<Unicode.Scalar> = ["'", "\u{2019}", "\u{2018}", "\u{02BC}"]
         let lexical = CharacterSet.letters.union(.decimalDigits)
 
         for (index, scalar) in scalars.enumerated() {
             if lexical.contains(scalar) {
-                current.append(scalar)
+                if !inSuffix { current.append(scalar) }
             } else if apostrophes.contains(scalar),
                       !current.isEmpty,
                       index + 1 < scalars.count,
                       lexical.contains(scalars[index + 1]) {
-                current.append("'")
-            } else if !current.isEmpty {
-                tokens.append(String(current))
+                inSuffix = true
+            } else {
+                if !current.isEmpty { tokens.append(String(current)) }
                 current.removeAll(keepingCapacity: true)
+                inSuffix = false
             }
         }
         if !current.isEmpty {

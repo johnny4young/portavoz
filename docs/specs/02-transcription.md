@@ -675,7 +675,10 @@ energy is predicted echo (10 dB), for every row length. Only real remote speech
 counts against it: system rows that are only sound tags (`[Music]`,
 `(applause)`, `♪`) or that `TranscriptNoiseFilter.isLikelyNoise` rejects are
 ignored. An echoed microphone sound tag is dropped. An echo row is dropped when
-that speech covers at least half of it. Otherwise it moves
+that speech covers at least half of it; a rejected row, which the transcript
+still shows, also covers an echo that `MicBleedFilter` finds repeats it. A row
+that sound tags overlap and no remote speech overlaps stays with the user.
+Otherwise it moves
 to the system channel, with the same identity, timed words and live update
 mode so diarization attributes it to the remote speaker, only when remote
 speech lies less than 1 s from it (`recoveryWindowSeconds`). Rows already
@@ -693,7 +696,8 @@ Rows outside the measurement, and every row when the profile is nil or
 unavailable, stay with the user. `MicBleedFilter` preserves its `>= 5` word
 containment rule and exact/edge rules while requiring a compact ordered span
 (exact LCS) plus bigram inside pause-bounded system streams for 3–4 word
-utterances so scattered common words never delete short user replies.
+utterances so scattered common words never delete short user replies. A
+contraction compares as its stem ("we'll" matches "we", never "well").
 The analysis never writes audio; capture files remain raw. Required preparation/transcription errors
 propagate; diarization degrades to honest unattributed segments; cancellation
 is never swallowed. Every exit after model ownership begins schedules both

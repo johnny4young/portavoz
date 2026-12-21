@@ -319,6 +319,42 @@ final class SpeakerEchoFilterTests: XCTestCase {
         }
     }
 
+    func testRepliesOverMusicAfterARemoteQuestionStayMine() {
+        let system = [
+            segment("What do you think?", .system, 0, 5),
+            segment("[Music]", .system, 0, 14),
+        ]
+        let replies = [
+            segment("I would wait a week", .microphone, 5.6, 8),
+            segment("until the numbers are in", .microphone, 8.4, 11),
+            segment("and then decide", .microphone, 11.5, 14),
+        ]
+
+        let resolution = SpeakerEchoFilter.resolve(
+            microphone: replies, system: system, profile: quietOverMusic)
+
+        XCTAssertEqual(resolution.microphone.map(\.id), replies.map(\.id))
+        XCTAssertTrue(resolution.recoveredSystem.isEmpty)
+    }
+
+    func testALowConfidenceRemoteRowStillDropsTheEchoThatRepeatsIt() {
+        let cases: [([TranscriptSegment], TranscriptSegment, MicrophoneEchoProfile)] = [
+            ([segment("We should ship", .system, 0, 1.8, confidence: 0.9),
+              segment("the beta Friday", .system, 2, 3.5, confidence: 0.3)],
+             segment("the beta Friday", .microphone, 2, 3.5), profile),
+            ([segment("Okay, sure.", .system, 2, 3, confidence: 0.3)],
+             segment("Okay, sure.", .microphone, 2, 3), quietOverMusic),
+        ]
+
+        for (system, echo, profile) in cases {
+            let resolution = SpeakerEchoFilter.resolve(
+                microphone: [echo], system: system, profile: profile)
+
+            XCTAssertTrue(resolution.microphone.isEmpty, echo.text)
+            XCTAssertTrue(resolution.recoveredSystem.isEmpty, echo.text)
+        }
+    }
+
     func testAnEchoedSoundTagNeverBecomesALine() {
         let resolution = SpeakerEchoFilter.resolve(
             microphone: [segment("[Music]", .microphone, 0, 30)],

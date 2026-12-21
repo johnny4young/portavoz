@@ -30,7 +30,12 @@ public enum SpeakerEchoFilter {
         guard let profile else {
             return Resolution(microphone: microphone, recoveredSystem: [])
         }
-        let speech = system.filter(isRemoteSpeech)
+        // Sound tags and rows the noise rules reject are not remote speech.
+        let timed = system.filter { $0.startTime.isFinite && $0.endTime.isFinite }
+        let tags = timed.filter { TranscriptContentPolicy.isSoundAnnotation($0.text) }
+        let heard = timed.filter { !TranscriptContentPolicy.isSoundAnnotation($0.text) }
+        let speech = heard.filter { !isLikelyNoise($0) }
+        let unsure = heard.filter(isLikelyNoise)
         var echoes: [Int] = []
         var dropped = Set<Int>()
         for (index, segment) in microphone.enumerated() {
@@ -38,11 +43,16 @@ public enum SpeakerEchoFilter {
                     from: segment.startTime, to: segment.endTime),
                 attenuation >= echoAttenuationDB
             else { continue }
+            // A rejected row still covers the echo that repeats it, since it stays in the transcript.
+            let covering = speech + unsure.filter {
+                overlaps(segment, [$0]) && MicBleedFilter.isBleed(segment, system: [$0])
+            }
             // An echoed sound tag is never anyone's line.
             if TranscriptContentPolicy.isSoundAnnotation(segment.text)
-                || coverage(of: segment, by: speech) >= coveredFraction {
+                || coverage(of: segment, by: covering) >= coveredFraction {
                 dropped.insert(index)
-            } else {
+            } else if !overlaps(segment, tags) || overlaps(segment, speech) {
+                // Over sound tags alone the row stays the user's, however near remote speech is.
                 echoes.append(index)
             }
         }
@@ -69,12 +79,12 @@ public enum SpeakerEchoFilter {
         return Resolution(microphone: kept, recoveredSystem: recovered)
     }
 
-    /// Sound tags ("[Music]", "(applause)") and rows the noise rules reject
-    /// are not remote speech, so they never claim a microphone row.
-    private static func isRemoteSpeech(_ segment: TranscriptSegment) -> Bool {
-        segment.startTime.isFinite && segment.endTime.isFinite
-            && !TranscriptContentPolicy.isSoundAnnotation(segment.text)
-            && !TranscriptNoiseFilter.isLikelyNoise(text: segment.text, confidence: segment.confidence)
+    private static func isLikelyNoise(_ segment: TranscriptSegment) -> Bool {
+        TranscriptNoiseFilter.isLikelyNoise(text: segment.text, confidence: segment.confidence)
+    }
+
+    private static func overlaps(_ segment: TranscriptSegment, _ others: [TranscriptSegment]) -> Bool {
+        others.contains { $0.startTime < segment.endTime && $0.endTime > segment.startTime }
     }
 
     /// Echo rows chained to remote speech by gaps under the recovery window,
