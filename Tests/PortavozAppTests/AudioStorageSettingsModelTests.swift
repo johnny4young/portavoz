@@ -85,6 +85,68 @@ struct AudioStorageSettingsModelTests {
     }
 
     @Test
+    func batchResultReportsFailedMeetings() {
+        let failures = L10n.format("%d meeting(s) couldn't be compressed.", 2)
+        let allFailed = AudioStorageSettingsModel.formatBatchResult(AudioBatchCompressionResult(
+            compressedCount: 0, skippedCount: 0, failedCount: 2,
+            totalCandidates: 2, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false))
+        #expect(allFailed == failures)
+
+        let mixed = AudioStorageSettingsModel.formatBatchResult(AudioBatchCompressionResult(
+            compressedCount: 1, skippedCount: 0, failedCount: 2,
+            totalCandidates: 3, bytesFreed: 1_000_000, wasCancelled: false, stoppedForRecording: false))
+        #expect(mixed.hasSuffix(failures))
+
+        let skipped = AudioStorageSettingsModel.formatBatchResult(AudioBatchCompressionResult(
+            compressedCount: 0, skippedCount: 1, failedCount: 0,
+            totalCandidates: 1, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false))
+        #expect(skipped == L10n.format("%d meeting(s) skipped.", 1))
+    }
+
+    @Test
+    func failedFootprintScanReplacesTheSpinnerAndStaleFigures() async {
+        let client = StubAudioStorageClient(
+            initialFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 1, compressibleMeetingCount: 0,
+                compressibleRawBytes: 0, estimatedReclaimableBytes: 0),
+            postBatchFootprint: RecordingStorageFootprint(
+                totalAudioBytes: 1, compressibleMeetingCount: 0,
+                compressibleRawBytes: 0, estimatedReclaimableBytes: 0),
+            batchHandler: { _ in
+                AudioBatchCompressionResult(
+                    compressedCount: 0, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 0, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false)
+            })
+        let model = AudioStorageSettingsModel(client: client)
+        await model.refresh()
+        #expect(model.footprint != nil)
+
+        client.footprintFailure = CocoaError(.fileReadNoPermission)
+        await model.refresh()
+        #expect(model.footprint == nil)
+        #expect(model.footprintFailed)
+
+        client.footprintFailure = nil
+        await model.refresh()
+        #expect(model.footprint != nil)
+        #expect(!model.footprintFailed)
+    }
+
+    @Test
+    func footprintScanHonorsCallerCancellation() async {
+        let scanner = AppRecordingStorageFootprintScanner(location: RecordingsLocation(
+            defaultRoot: FileManager.default.temporaryDirectory
+                .appendingPathComponent("pv-cancel-\(UUID().uuidString)", isDirectory: true),
+            markerURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("pv-cancel-\(UUID().uuidString).txt")))
+        let scan = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await scanner.scanAudioStorage(candidates: [])
+        }
+        await #expect(throws: CancellationError.self) { try await scan.value }
+    }
+
+    @Test
     func footprintScannerWalksBothRootsSkipsSymlinksAndDetectsUnavailableMarker() async throws {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("pv-scanner-\(UUID().uuidString)", isDirectory: true)
@@ -166,6 +228,7 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     let postBatchFootprint: RecordingStorageFootprint
     let batchHandler: @MainActor (@escaping @MainActor (AudioBatchCompressionProgress) -> Void) async throws -> AudioBatchCompressionResult
     private var completedBatch = false
+    var footprintFailure: (any Error)?
     private(set) var storageChangedNotifications = 0
 
     init(
@@ -184,7 +247,8 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     }
 
     func loadFootprint() async throws -> RecordingStorageFootprint {
-        completedBatch ? postBatchFootprint : initialFootprint
+        if let footprintFailure { throw footprintFailure }
+        return completedBatch ? postBatchFootprint : initialFootprint
     }
 
     func moveStorage(

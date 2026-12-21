@@ -1387,6 +1387,8 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
     var metadataCancellationsRemaining = 0
     var playbackCancellationsRemaining = 0
     var preparedPlaybackResult: PreparedMeetingPlayback?
+    var preparePlaybackOverride: (() async throws -> PreparedMeetingPlayback?)?
+    var playbackLeases: MeetingAudioPlaybackLeaseRegistry?
     var savedPlaybackPosition: MeetingPlaybackPosition?
     var playbackPositionReads = 0
     var savedPlaybackPositions: [MeetingPlaybackPosition] = []
@@ -1753,14 +1755,24 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
 
     func prepareMeetingDetailPlayback(
         _ request: PrepareMeetingPlaybackRequest
-    ) throws -> PreparedMeetingPlayback? {
+    ) async throws -> PreparedMeetingPlayback? {
         calls.append(.preparePlayback(request.relativeAudioDirectory))
+        if let override = preparePlaybackOverride {
+            preparePlaybackOverride = nil
+            return try await override()
+        }
         if playbackCancellationsRemaining > 0 {
             playbackCancellationsRemaining -= 1
             throw CancellationError()
         }
         try fail(.preparePlayback)
         return preparedPlaybackResult
+    }
+
+    func acquireMeetingAudioPlaybackLease(relativeAudioDirectory: String) -> OwnedMeetingAudioLease? {
+        guard let registry = playbackLeases else { return nil }
+        let token = registry.acquire(relativeAudioDirectory: relativeAudioDirectory)
+        return OwnedMeetingAudioLease(token: token, release: { registry.release(token) })
     }
 
     func meetingDetailPlaybackPosition(_ meetingID: MeetingID) -> MeetingPlaybackPosition? {
@@ -1832,6 +1844,43 @@ final class MeetingDetailModelClientFake: MeetingDetailModelClient {
 
 @MainActor
 struct MeetingDetailCompressionPermissionTests {
+    @Test(.timeLimit(.minutes(1)))
+    func supersededPlaybackLoadKeepsTheNewerLease() async throws {
+        let fixture = MeetingDetailModelFixture()
+        var meeting = fixture.meeting
+        meeting.audioDirectory = "Audio/leased"
+        let client = MeetingDetailModelClientFake(updates: [
+            .core(MeetingReviewCore(meeting: meeting, speakers: [], segments: []))
+        ])
+        let (prepared, file) = try await makePreparedPlayback()
+        defer { prepared.session.invalidate(); try? FileManager.default.removeItem(at: file) }
+        client.preparedPlaybackResult = prepared
+        let leases = MeetingAudioPlaybackLeaseRegistry()
+        client.playbackLeases = leases
+        let started = AsyncStream<Void>.makeStream()
+        let held = AsyncStream<Void>.makeStream()
+        client.preparePlaybackOverride = {
+            started.continuation.yield(())
+            var values = held.stream.makeAsyncIterator()
+            _ = await values.next()
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let model = MeetingDetailModel(meetingID: meeting.id, client: client)
+        await model.observe()
+        let stale = Task { _ = await model.send(.loadPlayback) }
+        defer { held.continuation.finish(); stale.cancel() }
+        var signals = started.stream.makeAsyncIterator()
+        try #require(await signals.next() != nil)
+
+        model.invalidatePlayback()
+        await model.send(.loadPlayback)
+        #expect(leases.isLeased("Audio/leased"))
+
+        held.continuation.yield(())
+        await stale.value
+        #expect(leases.isLeased("Audio/leased"), "the failed stale load must not release the newer lease")
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func playbackPreparationFinishesBeforeOptionalPermissionRefresh() async throws {
         enum Event: Equatable, Sendable { case permissionReadStarted, playbackReturned }

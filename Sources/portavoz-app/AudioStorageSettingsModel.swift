@@ -25,6 +25,7 @@ final class AudioStorageSettingsModel {
     private(set) var location: RecordingStorageLocation?
     private(set) var footprint: RecordingStorageFootprint?
     private(set) var isLoadingFootprint = false
+    private(set) var footprintFailed = false
     private(set) var isMigrating = false
     private(set) var migrationStatus: String?
     private(set) var isCompressingBatch = false
@@ -100,8 +101,13 @@ final class AudioStorageSettingsModel {
         isLoadingFootprint = true
         defer { isLoadingFootprint = false }
         location = await client.loadLocation()
-        if let loaded = try? await client.loadFootprint() {
-            footprint = loaded
+        do {
+            footprint = try await client.loadFootprint()
+            footprintFailed = false
+        } catch {
+            // A stale or missing figure must not look like a scan in progress.
+            footprint = nil
+            footprintFailed = true
         }
     }
 
@@ -158,6 +164,19 @@ final class AudioStorageSettingsModel {
     }
 
     static func formatBatchResult(_ result: AudioBatchCompressionResult) -> String {
+        var parts = batchSummary(result).map { [$0] } ?? []
+        if result.skippedCount > 0 {
+            parts.append(L10n.format("%d meeting(s) skipped.", result.skippedCount))
+        }
+        if result.failedCount > 0 {
+            parts.append(L10n.format("%d meeting(s) couldn't be compressed.", result.failedCount))
+        }
+        return parts.isEmpty
+            ? L10n.text("No uncompressed recordings left to compress.")
+            : parts.joined(separator: " ")
+    }
+
+    private static func batchSummary(_ result: AudioBatchCompressionResult) -> String? {
         let freed = ByteCountFormatter.string(fromByteCount: result.bytesFreed, countStyle: .file)
         if result.wasCancelled {
             return L10n.format(
@@ -173,12 +192,7 @@ final class AudioStorageSettingsModel {
                 result.totalCandidates,
                 freed)
         }
-        if result.compressedCount == 0 {
-            if result.skippedCount > 0 {
-                return L10n.text("Open meetings were skipped while playing.")
-            }
-            return L10n.text("No uncompressed recordings left to compress.")
-        }
+        if result.compressedCount == 0 { return nil }
         if result.compressedCount == 1 {
             return L10n.format("Compressed 1 meeting — %@ freed.", freed)
         }

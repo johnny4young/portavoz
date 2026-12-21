@@ -1057,11 +1057,12 @@ final class SettingsUITests: PortavozUITestCase {
         let warning = app.control(withIdentifier: "settings-recordings-root-unavailable")
         XCTAssertTrue(warning.waitForExistenceFast(timeout: 10))
         let compressButton = app.buttons["settings-recordings-compress-existing"]
-        if compressButton.waitForExistenceFast(timeout: 5) {
-            XCTAssertFalse(
-                compressButton.isEnabled,
-                "batch compression must stay disabled while configured custom root is unavailable")
-        }
+        XCTAssertTrue(
+            compressButton.waitForExistenceFast(timeout: 10),
+            "the seeded default-root meeting keeps the batch action visible")
+        XCTAssertFalse(
+            compressButton.isEnabled,
+            "batch compression must stay disabled while configured custom root is unavailable")
         let settingsWindow = app.windows.containing(
             .any, identifier: "settings-category-list"
         ).firstMatch

@@ -53,6 +53,10 @@ struct SettingsRecordingsSection: View {
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("settings-recordings-audio-usage")
+            } else if model.footprintFailed {
+                Text("Couldn't measure audio on disk.")
+                    .font(.caption)
+                    .foregroundStyle(.ink3)
             } else {
                 ProgressView()
                     .controlSize(.small)

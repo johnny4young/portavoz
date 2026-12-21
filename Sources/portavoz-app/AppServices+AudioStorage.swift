@@ -52,8 +52,9 @@ struct AppRecordingStorageFootprintScanner: RecordingStorageFootprintScanning {
     func scanAudioStorage(
         candidates: [AudioCompressionCandidate]
     ) async throws -> RecordingStorageRawScan {
+        try Task.checkCancellation()
         let currentLocation = location
-        return try await Task.detached(priority: .utility) {
+        let scan = Task.detached(priority: .utility) {
             try Task.checkCancellation()
             let unavailable = currentLocation.unavailableConfiguredRoot()?.path
             let totalBytes = Self.totalAudioBytes(in: currentLocation.activeRoots())
@@ -77,7 +78,13 @@ struct AppRecordingStorageFootprintScanner: RecordingStorageFootprintScanning {
                 totalAudioBytes: totalBytes,
                 unavailableCustomRootPath: unavailable,
                 compressibleCandidates: scanned)
-        }.value
+        }
+        // A detached scan does not inherit the caller's cancellation.
+        return try await withTaskCancellationHandler {
+            try await scan.value
+        } onCancel: {
+            scan.cancel()
+        }
     }
 
     private static func totalAudioBytes(in roots: [URL]) -> Int64 {
