@@ -29,6 +29,7 @@ final class AudioStorageMaintenanceModel {
     private var periodicLoop: Task<Void, Never>?
     private var continuationTask: Task<Void, Never>?
     private var rerunRequested = false
+    private var resumeAfterYield = false
     private var wakeObserver: (any NSObjectProtocol)?
 
     init(
@@ -97,6 +98,18 @@ final class AudioStorageMaintenanceModel {
     /// encode stops before publishing and its lossless originals stay.
     func suspendForCapture() {
         rerunRequested = false
+        resumeAfterYield = false
+        continuationTask?.cancel()
+        continuationTask = nil
+        sweepTask?.cancel()
+    }
+
+    /// Cancels the running sweep so a user storage action can take the mutex,
+    /// then resumes after the continuation delay.
+    func yieldToUserStorageAction() {
+        guard sweepTask != nil else { return }
+        resumeAfterYield = true
+        rerunRequested = false
         continuationTask?.cancel()
         continuationTask = nil
         sweepTask?.cancel()
@@ -143,6 +156,11 @@ final class AudioStorageMaintenanceModel {
         sweepTask = nil
         if let result, result.didMutateStorage {
             onStorageMutated()
+        }
+        if resumeAfterYield {
+            resumeAfterYield = false
+            scheduleContinuation()
+            return
         }
         if rerunRequested {
             rerunRequested = false

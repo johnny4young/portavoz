@@ -155,7 +155,7 @@ public struct ManageRecordingStorage: ApplicationUseCase {
             if await activity?.recordingStorageIsBusy() == true {
                 throw ManageRecordingStorageError.recordingInProgress
             }
-            guard storageMutex.tryAcquire(.folderMigration) else {
+            guard await storageMutex.acquirePreemptingMaintenance(.folderMigration) else {
                 throw ManageRecordingStorageError.storageBusy
             }
             defer { storageMutex.release(.folderMigration) }

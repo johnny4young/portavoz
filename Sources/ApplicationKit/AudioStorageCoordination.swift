@@ -85,6 +85,14 @@ public enum RecordingStorageOperationKind: String, Equatable, Sendable {
     case audioTrim
     case reconciliation
     case maintenance
+
+    /// User-started operations may ask background maintenance to yield.
+    var preemptsMaintenance: Bool {
+        switch self {
+        case .folderMigration, .batchCompression, .meetingCompression, .audioTrim: true
+        case .reconciliation, .maintenance: false
+        }
+    }
 }
 
 /// Refusal while another storage operation holds the mutex.
@@ -102,8 +110,38 @@ public enum RecordingStorageOperationError: Error, Equatable, LocalizedError, Se
 public final class RecordingStorageOperationMutex: @unchecked Sendable {
     private let lock = NSLock()
     private var activeOperation: RecordingStorageOperationKind?
+    private var maintenancePreemption: (@Sendable () -> Void)?
 
     public init() {}
+
+    /// Registered by the maintenance owner: asked to stop when a user storage
+    /// action finds the mutex held by `.maintenance`.
+    public func setMaintenancePreemption(_ preempt: (@Sendable () -> Void)?) {
+        lock.withLock { maintenancePreemption = preempt }
+    }
+
+    /// `tryAcquire`, except that a user operation blocked only by maintenance
+    /// asks it to yield and retries for up to `wait` before giving up.
+    public func acquirePreemptingMaintenance(
+        _ kind: RecordingStorageOperationKind,
+        wait: Duration = .seconds(2)
+    ) async -> Bool {
+        if tryAcquire(kind) { return true }
+        guard kind.preemptsMaintenance else { return false }
+        let preempt = lock.withLock { activeOperation == .maintenance ? maintenancePreemption : nil }
+        guard let preempt else { return false }
+        preempt()
+        let deadline = ContinuousClock.now.advanced(by: wait)
+        while ContinuousClock.now < deadline {
+            do {
+                try await Task.sleep(for: .milliseconds(25))
+            } catch {
+                return false
+            }
+            if tryAcquire(kind) { return true }
+        }
+        return false
+    }
 
     public var currentOperation: RecordingStorageOperationKind? {
         lock.withLock { activeOperation }
@@ -125,12 +163,13 @@ public final class RecordingStorageOperationMutex: @unchecked Sendable {
         }
     }
 
-    /// Runs `body` while holding the mutex, or throws `busy` without waiting.
+    /// Runs `body` while holding the mutex, or throws `busy`. Only a user
+    /// operation blocked by maintenance waits, briefly, for it to yield.
     public func withExclusiveAccess<T: Sendable>(
         _ kind: RecordingStorageOperationKind,
         _ body: () async throws -> T
     ) async throws -> T {
-        guard tryAcquire(kind) else { throw RecordingStorageOperationError.busy }
+        guard await acquirePreemptingMaintenance(kind) else { throw RecordingStorageOperationError.busy }
         defer { release(kind) }
         return try await body()
     }

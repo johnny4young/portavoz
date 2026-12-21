@@ -6,6 +6,8 @@ public enum AudioDirectoryRemovalError: Error, LocalizedError, Equatable, Sendab
     case invalidRelativePath(String)
     case symlinkRejected(String)
     case notADirectory(String)
+    case inaccessible(String)
+    case rootUnavailable(String)
 
     public var errorDescription: String? {
         switch self {
@@ -15,6 +17,10 @@ public enum AudioDirectoryRemovalError: Error, LocalizedError, Equatable, Sendab
             "Refused to follow symbolic link inside audio storage: \(path)"
         case .notADirectory(let path):
             "Audio storage target is not a directory: \(path)"
+        case .inaccessible(let path):
+            "Audio storage path could not be inspected: \(path)"
+        case .rootUnavailable(let path):
+            "The recordings folder is unavailable: \(path)"
         }
     }
 }
@@ -22,8 +28,12 @@ public enum AudioDirectoryRemovalError: Error, LocalizedError, Equatable, Sendab
 extension RecordingsLocation {
     /// Removes a validated `Audio/...` directory across every active root,
     /// rejecting symlinks at every path component and pruning empty parent
-    /// directories strictly below `Audio/`.
+    /// directories strictly below `Audio/`. Refuses while a configured custom
+    /// root is unavailable, since its audio cannot be reached.
     public func removeAudioDirectory(_ relativePath: String) throws {
+        if let unavailable = unavailableConfiguredRoot() {
+            throw AudioDirectoryRemovalError.rootUnavailable(unavailable.path)
+        }
         try Self.removeAudioDirectory(relativePath, in: activeRoots())
     }
 
@@ -81,7 +91,7 @@ extension RecordingsLocation {
         var cursor = root
         for segment in segments {
             cursor = cursor.appendingPathComponent(segment, isDirectory: true)
-            let status = linkStatus(atPath: cursor.path)
+            let status = try linkStatus(atPath: cursor.path)
             switch status {
             case .missing:
                 return
@@ -101,7 +111,7 @@ extension RecordingsLocation {
         let pruneDepth = max(0, segments.count - 2)
         var parent = cursor.deletingLastPathComponent()
         for _ in 0..<pruneDepth {
-            guard linkStatus(atPath: parent.path) == .directory else { break }
+            guard (try? linkStatus(atPath: parent.path)) == .directory else { break }
             guard rmdir(parent.path) == 0 else { break }
             parent = parent.deletingLastPathComponent()
         }
@@ -114,9 +124,13 @@ extension RecordingsLocation {
         case other
     }
 
-    private static func linkStatus(atPath path: String) -> LinkStatus {
+    /// Only ENOENT means missing; any other `lstat` failure must not pass as removed.
+    private static func linkStatus(atPath path: String) throws -> LinkStatus {
         var info = stat()
-        guard lstat(path, &info) == 0 else { return .missing }
+        guard lstat(path, &info) == 0 else {
+            if errno == ENOENT { return .missing }
+            throw AudioDirectoryRemovalError.inaccessible(path)
+        }
         let mode = info.st_mode & S_IFMT
         if mode == S_IFLNK { return .symlink }
         if mode == S_IFDIR { return .directory }

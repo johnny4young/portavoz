@@ -2190,7 +2190,10 @@ retention that validates relative `Audio/...` segments, rejects symlinks at
 every path component via `lstat`, and prunes empty intermediate parents
 (`Imports/` and `<meeting>/`) strictly below `Audio/`. It attempts every root
 before rethrowing the first refusal, so a rejected path in one root never
-leaves the other root's copy behind.
+leaves the other root's copy behind. Only `ENOENT` counts as already removed;
+any other `lstat` failure throws. The instance form refuses with
+`rootUnavailable` while a configured custom root is missing, which is what keeps
+a permanent delete in Recently deleted when that drive is unplugged.
 
 Global day-based audio retention (D731) uses one local settled-age clock shared
 across retention candidates (`audioRetentionCandidates(olderThan:)`),

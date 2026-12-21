@@ -438,6 +438,44 @@ struct AudioStorageSettingsModelTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func yieldingToAUserStorageActionCancelsTheSweepAndResumesLater() async {
+        let runs = Mutex(0)
+        let cancelled = Mutex(false)
+        let model = AudioStorageMaintenanceModel(
+            isDisabled: false,
+            periodicInterval: .seconds(3600),
+            continuationDelay: .milliseconds(1),
+            observesWake: false,
+            runSweep: {
+                let count = runs.withLock { value -> Int in
+                    value += 1
+                    return value
+                }
+                if count == 1 {
+                    do {
+                        try await Task.sleep(for: .seconds(20))
+                    } catch {
+                        cancelled.withLock { $0 = true }
+                    }
+                }
+                return AudioStorageMaintenanceResult()
+            })
+        defer { model.stop() }
+
+        model.start()
+        while runs.withLock({ $0 }) == 0 { await Task.yield() }
+        model.yieldToUserStorageAction()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while runs.withLock({ $0 }) < 2, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        await model.waitForSweep()
+
+        #expect(cancelled.withLock { $0 })
+        #expect(runs.withLock { $0 } == 2)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func maintenanceModelRetriesASweepSkippedAsBusy() async {
         let runs = Mutex(0)
         let model = AudioStorageMaintenanceModel(
