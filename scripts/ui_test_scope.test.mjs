@@ -997,6 +997,11 @@ test('feature-specific source mappings remain tight and deterministic', () => {
     ]],
     [FEATURE_TESTS['automation-entry'], ['Sources/portavoz-app/PortavozAppIntents.swift']],
     [FEATURE_TESTS['settings-transfer'], ['Sources/portavoz-app/AppServices+SettingsTransfer.swift']],
+    [FEATURE_TESTS['settings-data'], [
+      'Sources/portavoz-app/SettingsRecordingsSection.swift',
+      'Sources/portavoz-app/AudioStorageSettingsModel.swift',
+      'Sources/portavoz-app/AppServices+AudioStorage.swift',
+    ]],
     [FEATURE_TESTS['menu-bar-brief'], ['Sources/portavoz-app/MenuBarView.swift']],
     [['PortavozUITests/MeetingDetailUITests/testExportMenuOffersSubtitleFormats'], [
       'Sources/IntegrationsKit/SubtitleExport.swift',

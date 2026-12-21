@@ -429,6 +429,26 @@
         }
       }
     },
+    "%d meeting(s) couldn't be compressed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron comprimir %d reunión(es)."
+          }
+        }
+      }
+    },
+    "%d meeting(s) skipped.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitieron %d reunión(es)."
+          }
+        }
+      }
+    },
     "%d meetings": {
       "localizations": {
         "es": {
@@ -5535,6 +5555,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No se pudo actualizar la revisión de este compromiso. Es posible que su fuente haya cambiado."
+          }
+        }
+      }
+    },
+    "Couldn't measure audio on disk.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo medir el audio en disco."
           }
         }
       }
@@ -12837,16 +12867,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abrir reunión"
-          }
-        }
-      }
-    },
-    "Open meetings were skipped while playing.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se omitieron las reuniones abiertas mientras se reproducen."
           }
         }
       }

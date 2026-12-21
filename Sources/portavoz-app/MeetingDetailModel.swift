@@ -602,7 +602,8 @@ extension MeetingDetailModel {
         else { return }
         guard state.playback == nil, playbackDirectoryAttempt != relative else { return }
         playbackDirectoryAttempt = relative
-        playbackLease.replace(client.acquireMeetingAudioPlaybackLease(relativeAudioDirectory: relative))
+        let lease = client.acquireMeetingAudioPlaybackLease(relativeAudioDirectory: relative)
+        playbackLease.replace(lease)
 
         do {
             let prepared = try await playbackResume.prepare(
@@ -611,20 +612,20 @@ extension MeetingDetailModel {
             guard !Task.isCancelled else {
                 prepared?.session.invalidate()
                 playbackDirectoryAttempt = nil
-                playbackLease.release()
+                playbackLease.release(lease?.token)
                 return
             }
             state.playback = prepared
             if prepared == nil {
-                playbackLease.release()
+                playbackLease.release(lease?.token)
             }
             // The route delivers its pending seek before the optional
             // permission refresh can suspend this playback task.
         } catch is CancellationError {
             playbackDirectoryAttempt = nil
-            playbackLease.release()
+            playbackLease.release(lease?.token)
         } catch {
-            playbackLease.release()
+            playbackLease.release(lease?.token)
             // Missing or unreadable optional audio preserves the released
             // text-only detail instead of hiding healthy transcript content.
         }
@@ -711,6 +712,18 @@ private final class PlaybackLeaseHolder: Sendable {
 
     func release() {
         let previous = state.withLock { current -> OwnedMeetingAudioLease? in
+            let old = current
+            current = nil
+            return old
+        }
+        previous?.release()
+    }
+
+    /// A superseded load must not release the lease a newer load acquired.
+    func release(_ token: MeetingAudioLeaseToken?) {
+        guard let token else { return }
+        let previous = state.withLock { current -> OwnedMeetingAudioLease? in
+            guard current?.token == token else { return nil }
             let old = current
             current = nil
             return old

@@ -589,7 +589,13 @@ export function appFeatures(filename) {
   }
   if (lowered === 'appservices+ask.swift') return new Set(['ask', 'background-work', 'library']);
   if (lowered === 'portavozappdelegate.swift') return new Set(['automation-entry', 'commitment-radar']);
-  if (lowered === 'appservices+meetingsync.swift' || lowered === 'typefacecreditssection.swift') {
+  if (new Set([
+    'appservices+meetingsync.swift',
+    'typefacecreditssection.swift',
+    'settingsrecordingssection.swift',
+    'audiostoragesettingsmodel.swift',
+    'appservices+audiostorage.swift',
+  ]).has(lowered)) {
     return new Set(['settings-data']);
   }
   if (lowered === 'microphoneinputselection.swift') return new Set(['recording-recovery', 'settings-audio']);
@@ -835,6 +841,8 @@ const EXACT_LOWER_LAYER_OWNERS = Object.freeze({
   'sources/storagekit/schema+searchqueryhistory.swift': ['ask', 'library', 'settings-data'],
   'sources/storagekit/meetingstore+searchqueryhistory.swift': ['ask', 'library', 'settings-data'],
   'sources/applicationkit/managesearchqueryhistory.swift': ['ask', 'library', 'settings-data'],
+  'sources/applicationkit/audiostoragemanagement.swift': ['settings-data'],
+  'sources/applicationkit/audiostoragecoordination.swift': ['settings-data'],
 });
 
 const COMPANION_LOWER_LAYER_FILES = new Set([

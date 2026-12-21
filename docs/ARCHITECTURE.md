@@ -253,6 +253,20 @@ reconciliation, tail trim and Refine's stored-audio read hold the in-process
 `MeetingAudioDirectoryLock` for the meeting folder. Its waits are cancellable,
 Refine prepares models before taking it, and the open-time pass skips a busy
 folder instead of waiting.
+
+Settings › Recordings reads `InspectRecordingStorageFootprint` (ApplicationKit)
+over `MeetingStore.audioCompressionCandidates()` and the app's
+`AppRecordingStorageFootprintScanner`, which walks both active roots without
+following symlinks. `CompressMeetingLibraryBatch` runs `CompressMeetingAudio`
+for each candidate in sequence and checks cancellation and capture activity
+between meetings. `AppServices` owns one `RecordingStorageOperationMutex`, held
+only by the batch and by `ManageRecordingStorage` folder moves; single-meeting
+compression, trim and reconciliation do not take it. `AppServices` also owns
+one `MeetingAudioPlaybackLeaseRegistry`: Meeting Detail holds a lease while a
+playback session is prepared, the batch skips leased folders, and manual
+compression ignores only its own token. The process-scoped
+`AudioStorageSettingsModel` on `AppServices` keeps a batch or move running
+after Settings closes.
 The directory-owner lookup uses a nonunique index while retaining the two-owner
 refusal. Permission reads remain awaited within the review observation consumer;
 they do not write storage or recreate the player.

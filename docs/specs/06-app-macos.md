@@ -2619,7 +2619,8 @@ uses the existing explicit action-error mutation on failure.
 `MeetingDetailModel` acquires an owner-tokenized playback lease from
 `MeetingAudioPlaybackLeaseRegistry` (on `AppServices`) for the entire lifetime
 of a prepared playback session and releases it synchronously on
-`invalidatePlayback()`, `didDisappear()`, and `deinit`. Manual compression from
+`invalidatePlayback()`, `didDisappear()`, and `deinit`; a superseded load
+releases only the lease it acquired. Manual compression from
 that detail passes its own lease token (`ignoringLeaseToken`) so it never
 rejects itself, while batch compression skips any meeting held open by a
 playback session (D730).
@@ -2636,7 +2637,11 @@ folder is unmounted. `CompressMeetingLibraryBatch` and `ManageRecordingStorage`
 share `RecordingStorageOperationMutex` on `AppServices` so folder relocation and
 batch compression never overlap; batch compression runs sequentially with
 cancellable progress (`settings-recordings-compress-existing` /
-`settings-recordings-compress-cancel`) and pauses when capture starts.
+`settings-recordings-compress-cancel`) and stops before the next meeting when
+capture starts; the meeting in progress finishes. The result line counts
+compressed, skipped (open in a player, no longer admitted, or nothing to
+compress) and failed meetings. A failed footprint scan replaces the spinner with
+*Couldn't measure audio on disk.* until the pane reopens.
 
 `AudioClipExporter` and `AudioTranscoder` call
 `AVAssetExportSession.export(to:as:)` and propagate its original errors.
