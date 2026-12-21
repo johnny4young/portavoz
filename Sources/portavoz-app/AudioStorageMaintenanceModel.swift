@@ -26,7 +26,7 @@ final class AudioStorageMaintenanceModel {
 
     private var started = false
     private var sweepTask: Task<Void, Never>?
-    private var periodicTask: Task<Void, Never>?
+    private var periodicLoop: Task<Void, Never>?
     private var continuationTask: Task<Void, Never>?
     private var rerunRequested = false
     private var wakeObserver: (any NSObjectProtocol)?
@@ -72,8 +72,8 @@ final class AudioStorageMaintenanceModel {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
             self.wakeObserver = nil
         }
-        periodicTask?.cancel()
-        periodicTask = nil
+        periodicLoop?.cancel()
+        periodicLoop = nil
         continuationTask?.cancel()
         continuationTask = nil
         sweepTask?.cancel()
@@ -164,9 +164,9 @@ final class AudioStorageMaintenanceModel {
     }
 
     private func startPeriodicLoop() {
-        periodicTask?.cancel()
+        periodicLoop?.cancel()
         let interval = periodicInterval
-        periodicTask = Task { @MainActor [weak self] in
+        periodicLoop = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do {
                     try await Task.sleep(for: interval)
