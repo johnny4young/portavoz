@@ -616,13 +616,7 @@ private extension NameSpeakersBeforeSummary {
     }
 
     static func activeRemote(in detail: MeetingLibraryDetail) -> [Speaker] {
-        let merged = Set(MeetingVoiceMerges.merged(
-            segments: detail.segments,
-            corrections: detail.corrections,
-            meetingID: detail.meeting.id,
-            revision: detail.meeting.transcriptRevision,
-            speakers: detail.speakers).map(\.voiceID))
-        return detail.speakers.filter { !$0.isMe && !merged.contains($0.id) }
+        detail.activeSpeakers.filter { !$0.isMe }
     }
 
     static func unnamedRemote(in detail: MeetingLibraryDetail) -> [Speaker] {

@@ -9,7 +9,8 @@ extension CalendarAttendeeSource {
     public func attendeesByEvent(
         around date: Date,
         window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup,
-        ownerName: String? = nil
+        ownerName: String? = nil,
+        accountName: String? = nil
     ) async -> CalendarMatchedAttendees {
         guard await Self.requestAccess() else { return CalendarMatchedAttendees() }
         let store = EKEventStore()
@@ -41,7 +42,7 @@ extension CalendarAttendeeSource {
                 end: event.endDate ?? event.startDate,
                 attendees: (event.attendees ?? []).compactMap(Self.guest(_:)),
                 organizer: event.organizer.flatMap(Self.guest(_:)))
-        }, ownerName: ownerName)
+        }, ownerName: ownerName, accountName: accountName)
     }
 
     private static func guest(_ participant: EKParticipant) -> CalendarAttendeeGroups.Guest? {
@@ -98,8 +99,11 @@ public enum CalendarAttendeeGroups {
 
     /// The other people invited to the matched events. Each calendar marks only its
     /// own address as the user, so one mark excludes that address from every copy.
-    public static func matched(_ copies: [Event], ownerName: String? = nil) -> CalendarMatchedAttendees {
-        let user = userAddresses(in: copies.flatMap(\.guests), ownerName: ownerName)
+    public static func matched(
+        _ copies: [Event], ownerName: String? = nil, accountName: String? = nil
+    ) -> CalendarMatchedAttendees {
+        let user = userAddresses(
+            in: copies.flatMap(\.guests), fullName: fullName(ownerName: ownerName, accountName: accountName))
         let events = copies.map { copy in
             var others = copy
             others.guests.removeAll { user.contains($0.address) }
@@ -115,14 +119,22 @@ public enum CalendarAttendeeGroups {
 
     /// When no calendar marks the user, the only guest with their full name is the
     /// user. A shared first name isn't enough: that may be someone else.
-    private static func userAddresses(in guests: [Guest], ownerName: String?) -> Set<String> {
+    private static func userAddresses(in guests: [Guest], fullName: String?) -> Set<String> {
         let marked = Set(guests.filter(\.isCurrentUser).map(\.address))
-        guard marked.isEmpty, let owner = ownerName.flatMap(PersonAliasNormalizer.normalize), owner.contains(" ")
-        else { return marked }
+        guard marked.isEmpty, let fullName else { return marked }
         let namesakes = Set(guests.filter {
-            $0.name.flatMap(PersonAliasNormalizer.normalize) == owner
+            $0.name.flatMap(PersonAliasNormalizer.normalize) == fullName
         }.map(\.address))
         return namesakes.count == 1 ? namesakes : []
+    }
+
+    /// The name the user chose or, when that is one word, the Mac account's name
+    /// that starts with it: "Morgan" alone can't tell Morgan Lee from Morgan Diaz.
+    private static func fullName(ownerName: String?, accountName: String?) -> String? {
+        guard let owner = ownerName.flatMap(PersonAliasNormalizer.normalize) else { return nil }
+        if owner.contains(" ") { return owner }
+        let account = accountName.flatMap(PersonAliasNormalizer.normalize)
+        return account.flatMap { $0.hasPrefix("\(owner) ") ? $0 : nil }
     }
 
     public struct Event: Sendable {

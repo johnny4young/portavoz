@@ -136,13 +136,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         guard let detail = try await library.detail(request.meetingID) else {
             throw SuggestMeetingSpeakerNamesError.meetingNotFound
         }
-        let mergedIDs = Set(MeetingVoiceMerges.merged(
-            segments: detail.segments,
-            corrections: detail.corrections,
-            meetingID: detail.meeting.id,
-            revision: detail.meeting.transcriptRevision,
-            speakers: detail.speakers).map(\.voiceID))
-        let activeSpeakers = detail.speakers.filter { !mergedIDs.contains($0.id) }
+        let activeSpeakers = detail.activeSpeakers
         let unnamedLabels = Set(activeSpeakers.lazy.filter {
             !$0.isMe && $0.displayName == nil
         }.map(\.label))

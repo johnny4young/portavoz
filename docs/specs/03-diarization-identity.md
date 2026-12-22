@@ -313,7 +313,8 @@ Field request: remember a participant's voice across meetings to autosuggest the
   go to the model and the normal verification. `CalendarAttendeeGroups.matched`
   decides who the guests are over every matched copy at once: an address any
   calendar marks as the user is the user in all of them (when none marks one, the
-  only guest with the user's full name is the user), and an organizer missing
+  only guest with the user's full name is the user; a name the user set as one word
+  counts through the Mac account's full name when that starts with it), and an organizer missing
   from the attendees counts as a guest unless their address is already listed, or
   their name is and one of the two entries has no mail address. EventKit does not
   promise the organizer is an attendee. Its participant

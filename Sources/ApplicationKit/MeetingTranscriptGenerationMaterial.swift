@@ -87,6 +87,15 @@ public extension MeetingLibraryDetail {
     func transcriptGenerationMaterial() throws -> MeetingTranscriptGenerationMaterial {
         try .corrected(meeting: meeting, segments: segments, corrections: corrections)
     }
+
+    /// The cast without the voices folded into another, which speak no line.
+    var activeSpeakers: [Speaker] {
+        let folded = Set(MeetingVoiceMerges.merged(
+            segments: segments, corrections: corrections,
+            meetingID: meeting.id, revision: meeting.transcriptRevision,
+            speakers: speakers).map(\.voiceID))
+        return speakers.filter { !folded.contains($0.id) }
+    }
 }
 
 extension MeetingTranscriptGenerationMaterial {

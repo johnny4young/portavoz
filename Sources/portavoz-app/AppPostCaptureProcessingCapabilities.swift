@@ -140,16 +140,23 @@ final class AppPostCaptureProcessingCapabilities:
               let services
         else { return }
         do {
-            guard let detail = try await services.store.detail(meetingID) else { return }
-            let summary = try await services.store.summary(meetingID)?.draft
-            PostMeetingShortcut.runIfConfigured(markdown: MeetingExporter.markdown(
-                meeting: detail.meeting,
-                speakers: detail.speakers,
-                segments: detail.segments,
-                summary: summary))
+            guard let markdown = try await Self.postMeetingMarkdown(for: meetingID, store: services.store)
+            else { return }
+            PostMeetingShortcut.runIfConfigured(markdown: markdown)
         } catch {
             PostCaptureProcessingCoordinator.logPostMeetingActionFailure(error)
         }
+    }
+
+    /// The corrected transcript, like the summary beside it: naming may have just
+    /// folded one voice into another.
+    static func postMeetingMarkdown(for meetingID: MeetingID, store: MeetingStore) async throws -> String? {
+        guard let detail = try await QueryMeetingLibrary.local(store: store).detail(meetingID) else { return nil }
+        return MeetingExporter.markdown(
+            meeting: detail.meeting,
+            speakers: detail.activeSpeakers,
+            segments: try detail.transcriptGenerationMaterial().segments,
+            summary: try await store.summary(meetingID)?.draft)
     }
 
     func schedulePostCaptureIdleRelease() {

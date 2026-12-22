@@ -1060,7 +1060,8 @@ finished draft is published against the current corrections instead of being
 generated again; after three tries it fails like any other attempt. The job reads the transcript
 as corrected (`MeetingTranscriptGenerationMaterial.corrected`), text and structure
 included, and cites accepted segments, so a corrected meeting can queue its summary again.
-When the corrections don't compose, it reads the accepted rows Meeting Detail shows and keeps the current correction revision. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
+When the corrections don't compose, it reads the accepted rows Meeting Detail shows and keeps the current correction revision.
+The post-meeting Shortcut gets Markdown built from the same rows, without the voices folded into another. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
 proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
 names, within a 90 s budget, and are stored for a tap, never applied (spec 03).
 A summary job for a meeting that already shows a summary (an Undo's requeue, a

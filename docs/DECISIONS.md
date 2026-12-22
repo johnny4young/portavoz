@@ -24269,7 +24269,7 @@ merged in either direction.
    transcript revision changed while voiceprints were extracted, any voiceprint is missing, any speech duration is non-finite, or any
    speaker-domain correction by the user exists on any revision of the meeting,
    including a prior `"Separate"` before Refine). The corrections the fold itself
-   wrote do not count, so a merged 1:1 merges again after a Refine: `v75` keeps
+   wrote do not count, so on the device that folded it a merged 1:1 merges again after a Refine: `v75` keeps
    their IDs in a device-local `autoMergeCorrection` table tied only to the meeting.
    Folds, provenance and IDs commit in one transaction. Decisions, commitments,
    questions, blockers and topics keep evidence on a line the app folded, on the
@@ -24285,8 +24285,9 @@ merged in either direction.
    device that performed the merge, and classify both merge-only and
    merge-then-rename passes as `.initialSpeakersNamed` without consuming generic
    summary supersession.
-2. Post-capture summaries read the transcript as corrected, text and structure
-   included, like manual regeneration (D233), and cite accepted segments. One rule
+2. Post-capture summaries, and the document the post-meeting Shortcut receives, read
+   the transcript as corrected, text and structure included, like manual regeneration
+   (D233). Summaries cite accepted segments. One rule
    settles a draft whose names or corrections changed while it was written: a
    different input fingerprint replaces the job, and the same fingerprint publishes
    the finished draft against the current corrections, because its prompt is unchanged.

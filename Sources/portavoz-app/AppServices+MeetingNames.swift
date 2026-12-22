@@ -148,7 +148,7 @@ private struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
             return MeetingNameCandidates(events: [], guestCount: 0)
         }
         let matched = await CalendarAttendeeSource().attendeesByEvent(
-            around: date, ownerName: RecordingController.companionOwnerName())
+            around: date, ownerName: RecordingController.companionOwnerName(), accountName: NSFullUserName())
         return MeetingNameCandidates(events: matched.events, guestCount: matched.guestCount)
     }
 }

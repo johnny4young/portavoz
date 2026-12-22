@@ -533,6 +533,8 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
             let why: String
             let copies: [CalendarAttendeeGroups.Event]
             var remote: [String?] = [nil, nil]
+            /// The name the user chose; the Mac account is always Morgan Lee.
+            var owner = "Morgan Lee"
             let guests: Int
             /// Equal shares 0.38 apart need the calendar; a 90% share 0.33 apart does not.
             let calendarFolds: Int
@@ -612,13 +614,23 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
             group("a second copy adds a guest", 2, event("a", me, ana), event("a", me, ana, bob)),
             group("two overlapping 1:1s", 2, event("a", me, ana), event("b", me, bob)),
 
+            Case(why: "the user chose one word and nobody is marked",
+                 copies: [event("a", guest("Morgan Lee", "me@alias.example"), ana)], owner: "Morgan",
+                 guests: 1, calendarFolds: 1, acousticFolds: 1, name: "Ana"),
+            Case(why: "the user chose one word that a guest starts with",
+                 copies: [event("a", guest("Morgan Diaz", "m@a.example"), ana)], owner: "Morgan",
+                 guests: 2, calendarFolds: 0, acousticFolds: 0, name: nil),
+            Case(why: "the Mac account is someone else's",
+                 copies: [event("a", guest("Morgan Lee", "m@a.example"), ana)], owner: "Kim",
+                 guests: 2, calendarFolds: 0, acousticFolds: 0, name: nil),
             Case(why: "the named voice is the invitee", copies: [event("a", me, ana)], remote: ["ana", nil],
                  guests: 1, calendarFolds: 1, acousticFolds: 1, name: "Ana"),
             Case(why: "a voice carries someone else's name", copies: [event("a", me, ana)], remote: ["Bob", nil],
                  guests: 1, calendarFolds: 0, acousticFolds: 0, name: "Ana"),
         ]
         for testCase in cases {
-            let matched = CalendarAttendeeGroups.matched(testCase.copies, ownerName: "Morgan Lee")
+            let matched = CalendarAttendeeGroups.matched(
+                testCase.copies, ownerName: testCase.owner, accountName: "Morgan Lee")
             let calendar = CalendarFake(.init(events: matched.events, guestCount: matched.guestCount))
             XCTAssertEqual(matched.guestCount, testCase.guests, testCase.why)
 
@@ -635,7 +647,7 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
                     ])
 
                 let report = await fixture.naming(
-                    voiceMerger: merger, calendar: calendar, owner: "Morgan Lee", excluded: ["acme"]
+                    voiceMerger: merger, calendar: calendar, owner: testCase.owner, excluded: ["acme"]
                 ).execute(fixture.meeting.id)
 
                 XCTAssertEqual(report.autoMergedCount, folds, "\(testCase.why), \(distance)")
@@ -648,9 +660,9 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
             let suggested = try await SuggestMeetingSpeakerNames(
                 library: .local(store: single.store), candidates: calendar, proposer: ProposerFake()
             ).execute(.init(
-                meetingID: single.meeting.id, ownerName: "Morgan Lee", allowsModel: false,
+                meetingID: single.meeting.id, ownerName: testCase.owner, allowsModel: false,
                 excludedEntityNames: ["acme"]))
-            _ = await single.naming(calendar: calendar, owner: "Morgan Lee", excluded: ["acme"])
+            _ = await single.naming(calendar: calendar, owner: testCase.owner, excluded: ["acme"])
                 .execute(single.meeting.id)
             let applied = try await single.name(of: "S1")
             XCTAssertEqual(suggested.map(\.name), [testCase.name].compactMap(\.self), testCase.why)
