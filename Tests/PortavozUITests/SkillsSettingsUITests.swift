@@ -103,6 +103,14 @@ final class SkillsSettingsUITests: PortavozUITestCase {
             "the current meeting must reconcile its real proposal set")
         openSkillsSettings(in: app)
         assertDuplicateProposalActionLabels(in: app)
+
+        let dismissAll = app.buttons["settings-skills-dismiss-all"]
+        try scrollToVisible(dismissAll, in: app, deltaY: 40)
+        XCTAssertTrue(dismissAll.waitForHittable(timeout: 5))
+        dismissAll.click()
+        XCTAssertTrue(
+            app.control(withIdentifier: "settings-skills-proposals-empty").waitForExistenceFast(timeout: 10),
+            "Dismiss all must leave nothing to review")
     }
 
     @MainActor

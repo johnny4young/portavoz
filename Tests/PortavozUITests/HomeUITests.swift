@@ -116,11 +116,10 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertTrue(upcoming.waitForExistenceFast(timeout: 10))
         let mineFilter = app.buttons["home-todo-filter-mine"]
         let teamFilter = app.buttons["home-todo-filter-team"]
-        if teamFilter.waitForExistenceFast(timeout: 5) {
-            XCTAssertTrue(mineFilter.isSelected, "Mine is the default Yours to do filter")
-            XCTAssertTrue(window.contains(teamFilter.frame), "the Team filter sits above the fold")
-            teamFilter.click()
-        }
+        XCTAssertTrue(teamFilter.waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(mineFilter.isSelected, "Mine is the default Yours to do filter")
+        XCTAssertTrue(window.contains(teamFilter.frame), "the Team filter sits above the fold")
+        teamFilter.click()
         let todo = app.descendants(matching: .any)
             .matching(NSPredicate(
                 format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-' AND NOT identifier BEGINSWITH 'home-todo-filter-'"))
@@ -273,10 +272,7 @@ final class HomeUITests: PortavozUITestCase {
         defer { finishUITestApplication(app) }
 
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
-        let teamFilter = app.buttons["home-todo-filter-team"]
-        if teamFilter.waitForExistenceFast(timeout: 5) {
-            teamFilter.click()
-        }
+        showTeamToDos(in: app)
         let todo = app.descendants(matching: .any)
             .matching(NSPredicate(
                 format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-' AND NOT identifier BEGINSWITH 'home-todo-filter-'"))
@@ -323,10 +319,7 @@ final class HomeUITests: PortavozUITestCase {
             let rows = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "identifier BEGINSWITH 'home-brief-person-'"))
             XCTAssertTrue(waitForUITestCondition(timeout: 15) { rows.count == 2 }, "the brief lists who spoke")
-            let teamFilter = app.buttons["home-todo-filter-team"]
-            if teamFilter.waitForExistenceFast(timeout: 5) {
-                teamFilter.click()
-            }
+            showTeamToDos(in: app)
             let todo = app.descendants(matching: .any)
                 .matching(NSPredicate(
                     format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-' AND NOT identifier BEGINSWITH 'home-todo-filter-'"))
@@ -445,10 +438,7 @@ final class HomeUITests: PortavozUITestCase {
         defer { finishUITestApplication(app) }
 
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
-        let teamFilter = app.buttons["home-todo-filter-team"]
-        if teamFilter.waitForExistenceFast(timeout: 5) {
-            teamFilter.click()
-        }
+        XCTAssertFalse(app.buttons["home-todo-filter-team"].exists, "nobody owns this to-do, so it stays in Mine")
         let todo = app.descendants(matching: .any)
             .matching(NSPredicate(
                 format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-' AND NOT identifier BEGINSWITH 'home-todo-filter-'"))
@@ -511,5 +501,12 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertTrue(
             waitForUITestCondition(timeout: 10) { renderedText(of: standfirst).contains("Paula") },
             "the rename must reach the summary: \(renderedText(of: standfirst))")
+    }
+
+    @MainActor
+    private func showTeamToDos(in app: XCUIApplication) {
+        let team = app.buttons["home-todo-filter-team"]
+        XCTAssertTrue(team.waitForExistenceFast(timeout: 10), "the seed holds to-dos for other people")
+        team.click()
     }
 }

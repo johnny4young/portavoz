@@ -187,14 +187,6 @@ final class LibraryModel {
             Dictionary(uniqueKeysWithValues: meetings.map { ($0.id, $0.startedAt) })
         }
 
-        /// Open to-dos whose sources Today loads so Mine/Team filtering stays exact.
-        var candidateOpenItems: ArraySlice<LibraryOpenItem> {
-            openItems.prefix(25)
-        }
-
-        /// The open to-dos Today lists.
-        var shownOpenItems: ArraySlice<LibraryOpenItem> { openItems.prefix(TodayPickUp.maximumOpenItems) }
-
         /// Pick up where you left off; rows carry no progress until positions load.
         var pickUpRows: [TodayPickUp.Row] {
             TodayPickUp.rows(meetings: meetings, positions: playbackPositions)
@@ -221,8 +213,9 @@ final class LibraryModel {
         /// invitees, the brief source, to-do sources and pick-up rows.
         func pageCast(pickUp: [TodayPickUp.Row]) -> TodayPageCast {
             let ids = [heroBriefPreview?.lines?.sourceMeetingID].compactMap(\.self)
-                + shownOpenItems.map(\.meetingID)
+                + openItems.prefix(TodayPickUp.maximumOpenItems).map(\.meetingID)
                 + pickUp.map(\.meeting.id)
+                + openItems.map(\.meetingID)
             return TodayPageCast(
                 day: todayVoices, hero: heroEvent?.event,
                 meetings: ids.compactMap { id in voiceSources[id].map { (id, $0) } })
@@ -736,7 +729,7 @@ private extension LibraryModel {
         todayWorkTask?.cancel()
         let request = LoadTodayWork.Request(
             meetingIDs: TodayPickUp.candidates(state.meetings).map(\.id),
-            itemIDs: state.candidateOpenItems.map(\.id))
+            itemIDs: state.openItems.map(\.id))
         let task = Task {
             guard let work = try? await client.libraryTodayWork(request), !Task.isCancelled else { return }
             if let positions = work.positions, positions != state.playbackPositions {

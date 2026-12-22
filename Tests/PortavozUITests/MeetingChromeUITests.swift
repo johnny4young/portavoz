@@ -28,15 +28,20 @@ final class MeetingChromeUITests: PortavozUITestCase {
         let briefToggle = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'summary-brief-todo-toggle-'"))
             .firstMatch
-        if briefToggle.waitForExistenceFast(timeout: 5) {
-            let initialValue = briefToggle.value as? Int
-            briefToggle.click()
-            XCTAssertTrue(
-                waitForUITestCondition(timeout: 5) { (briefToggle.value as? Int) != initialValue },
-                "Executive Brief checkboxes toggle interactively")
-            briefToggle.click()
-        }
+        XCTAssertTrue(briefToggle.waitForExistenceFast(timeout: 5))
+        let initialValue = briefToggle.value as? Int
+        briefToggle.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { (briefToggle.value as? Int) != initialValue },
+            "Executive Brief checkboxes toggle interactively")
+        briefToggle.click()
         attachScreenshot(of: app, named: "pr-meeting-chrome")
+
+        let notesTab = app.buttons["detail-rail-tab-marginalia"]
+        app.buttons["detail-rail-tab-people"].click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { !notesTab.isSelected })
+        app.buttons["detail-jump-notes"].click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { notesTab.isSelected }, "Notes opens its rail tab")
 
         let other = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH 'library-meeting-' AND identifier != %@", Self.showcaseHero)).firstMatch

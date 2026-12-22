@@ -19,7 +19,8 @@ extension AppServices {
             startedAt: Date(timeIntervalSince1970: 1_699_900_000),
             endedAt: Date(timeIntervalSince1970: 1_699_900_600),
             language: "es")
-        let observedAt = Date(timeIntervalSince1970: 1_700_000_300)
+        // Older offers fall outside the review's recency window.
+        let observedAt = Date()
 
         do {
             try await store.save(secondaryMeeting)

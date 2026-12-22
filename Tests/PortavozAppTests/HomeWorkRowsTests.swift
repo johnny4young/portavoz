@@ -26,6 +26,41 @@ final class HomeWorkRowsTests: XCTestCase {
         XCTAssertFalse(source.ownerSaidIt)
     }
 
+    private func item(_ title: String, in meeting: MeetingID = MeetingID()) -> LibraryOpenItem {
+        LibraryOpenItem(meetingID: meeting, meetingTitle: title, item: ActionItem(text: "Ship"))
+    }
+
+    func testMineHoldsYoursAndUnownedAndTeamHoldsTheRest() {
+        func source(owner: OpenItemSource.Voice? = nil, proposed: OpenItemSource.Voice? = nil) -> OpenItemSource {
+            OpenItemSource(saidBy: nil, time: nil, owner: owner, proposedOwner: proposed, dueAt: nil)
+        }
+        let items = (0..<5).map { item("\($0)") }
+        let sources = [
+            items[0].id: source(owner: me), items[1].id: source(proposed: me), items[2].id: source(),
+            items[3].id: source(owner: marta), items[4].id: source(proposed: unnamed),
+        ]
+        XCTAssertEqual(
+            HomeYoursToDo.filteredItems(items, sources: sources, filter: .mine).map(\.id), items[...2].map(\.id))
+        XCTAssertEqual(
+            HomeYoursToDo.filteredItems(items, sources: sources, filter: .team).map(\.id), items[3...].map(\.id))
+    }
+
+    func testTeamGivesWayToMineOnceItsLastToDoIsDone() {
+        XCTAssertEqual(HomeYoursToDo.activeFilter(.team, hasTeam: true), .team)
+        XCTAssertEqual(HomeYoursToDo.activeFilter(.team, hasTeam: false), .mine)
+    }
+
+    func testOnlyTitlesSharedByTwoMeetingsNeedADate() {
+        let standup = MeetingID()
+        XCTAssertEqual(HomeYoursToDo.sharedTitles([item("Standup", in: standup), item("Standup", in: standup)]), [])
+        XCTAssertEqual(HomeYoursToDo.sharedTitles([item("Standup"), item("Standup"), item("Demo")]), ["Standup"])
+    }
+
+    func testRadarCountsOnlyWhatNeitherOwnerListShows() {
+        XCTAssertEqual(HomeYoursToDo.hiddenCount(mine: 3, team: 4), 0)
+        XCTAssertEqual(HomeYoursToDo.hiddenCount(mine: 7, team: 6), 3)
+    }
+
     func testWhereSaidPairsTheMeetingWithTheMoment() {
         let open = LibraryOpenItem(
             meetingID: MeetingID(), meetingTitle: "2026-07-10 Sprint Demo · Zephyr", item: ActionItem(text: "Ship"))

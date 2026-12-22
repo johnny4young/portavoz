@@ -10,8 +10,7 @@ struct HomeYoursToDo: View {
         case team
     }
 
-    let items: ArraySlice<LibraryOpenItem>
-    let totalOpen: Int
+    let items: [LibraryOpenItem]
     let sources: [UUID: OpenItemSource]
     var meetingDates: [MeetingID: Date] = [:]
     /// Colours who said it as the rest of Today does.
@@ -35,17 +34,25 @@ struct HomeYoursToDo: View {
         Self.filteredItems(items, sources: sources, filter: .team)
     }
 
+    private var activeFilter: OwnerFilter {
+        Self.activeFilter(filter, hasTeam: !teamItems.isEmpty)
+    }
+
     private var visibleItems: ArraySlice<LibraryOpenItem> {
-        let active = filter == .mine ? mineItems : teamItems
+        let active = activeFilter == .mine ? mineItems : teamItems
         return active.prefix(TodayPickUp.maximumOpenItems)
     }
 
-    private var duplicatedTitles: Set<String> {
-        var counts: [String: Int] = [:]
-        for item in visibleItems {
-            counts[MeetingRowTitle.display(item.meetingTitle), default: 0] += 1
-        }
-        return Set(counts.filter { $0.value > 1 }.keys)
+    /// Titles more than one listed meeting shares, so their rows need a date.
+    nonisolated static func sharedTitles(_ items: some Sequence<LibraryOpenItem>) -> Set<String> {
+        let meetings = Dictionary(grouping: items) { MeetingRowTitle.display($0.meetingTitle) }
+            .mapValues { Set($0.map(\.meetingID)) }
+        return Set(meetings.filter { $0.value.count > 1 }.keys)
+    }
+
+    /// Open to-dos neither pill lists.
+    nonisolated static func hiddenCount(mine: Int, team: Int) -> Int {
+        [mine, team].reduce(0) { $0 + max(0, $1 - TodayPickUp.maximumOpenItems) }
     }
 
     var body: some View {
@@ -57,7 +64,7 @@ struct HomeYoursToDo: View {
                     }
                     if let radarLink = Self.radarLink(
                         suggestions: suggestionsToReview,
-                        hidden: max(0, totalOpen - visibleItems.count)) {
+                        hidden: Self.hiddenCount(mine: mineItems.count, team: teamItems.count)) {
                         Button(action: onOpenRadar) {
                             HStack(spacing: 3) {
                                 Text(radarLink)
@@ -75,7 +82,7 @@ struct HomeYoursToDo: View {
             }
             if visibleItems.isEmpty {
                 HomeSectionEmpty(
-                    key: filter == .mine && !teamItems.isEmpty
+                    key: !teamItems.isEmpty
                         ? "All caught up — nothing assigned to you."
                         : "All caught up — nothing open.")
             }
@@ -99,7 +106,7 @@ struct HomeYoursToDo: View {
     }
 
     private func filterPill(_ value: OwnerFilter, label: String, id: String) -> some View {
-        let selected = filter == value
+        let selected = activeFilter == value
         return Button {
             filter = value
         } label: {
@@ -115,10 +122,15 @@ struct HomeYoursToDo: View {
         .accessibilityIdentifier(id)
     }
 
+    /// The pills leave with the last Team to-do, so Team cannot stay selected.
+    nonisolated static func activeFilter(_ selected: OwnerFilter, hasTeam: Bool) -> OwnerFilter {
+        hasTeam ? selected : .mine
+    }
+
     /// Splits open to-dos into `Mine` (confirmed/proposed Me or unowned) vs
     /// `Team` (assigned or proposed to another speaker/person).
     nonisolated static func filteredItems(
-        _ items: ArraySlice<LibraryOpenItem>,
+        _ items: [LibraryOpenItem],
         sources: [UUID: OpenItemSource],
         filter: OwnerFilter
     ) -> [LibraryOpenItem] {
@@ -235,7 +247,7 @@ struct HomeYoursToDo: View {
     /// "● You said it · Sprint Demo · 02:18"; the title alone when nobody is known.
     private func provenance(_ open: LibraryOpenItem, source: OpenItemSource?) -> some View {
         let displayTitle = MeetingRowTitle.display(open.meetingTitle)
-        let includeDate = duplicatedTitles.contains(displayTitle)
+        let includeDate = Self.sharedTitles(visibleItems).contains(displayTitle)
         return HStack(spacing: 6) {
             if let saidBy = source?.saidBy {
                 VoiceDot(tint: page.tint(for: saidBy.speakerID, isMe: saidBy.isMe, in: open.meetingID))

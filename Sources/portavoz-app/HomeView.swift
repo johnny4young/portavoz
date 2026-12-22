@@ -67,7 +67,7 @@ struct HomeView: View {
             of: TodayWorkTrigger(
                 loadPhase: state.loadPhase,
                 revision: state.libraryRevision,
-                sourceStrips: state.shownOpenItems.map { state.voiceStrips[$0.meetingID] }),
+                sourceStrips: state.openItems.map { state.voiceStrips[$0.meetingID] }),
             initial: true
         ) { perform(.loadTodayWork) }
         // Re-read on library changes, so edits to the previous meeting show.
@@ -281,8 +281,7 @@ struct HomeView: View {
 
     private func yoursToDo(_ page: TodayPageCast) -> some View {
         HomeYoursToDo(
-            items: state.candidateOpenItems,
-            totalOpen: state.openItems.count,
+            items: state.openItems,
             sources: state.openItemSources,
             meetingDates: state.meetingDatesByID,
             page: page,

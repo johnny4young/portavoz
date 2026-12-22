@@ -7,23 +7,25 @@ import StorageKit
 import XCTest
 
 final class TodayAndSummaryClarityTests: XCTestCase {
-    func testCalendarDeduplicationPrefersLinkThenAttendeesThenNonDeclinedThenID() {
+    func testCalendarCopiesCollapseToTheBestOneTheUserHasNotDeclined() {
         let start = Date(timeIntervalSince1970: 1_790_000_000)
-        let end = start.addingTimeInterval(1_800)
-        let bare = UpcomingEvent(
-            id: "a-bare", title: "Weekly Sync", startDate: start, attendees: ["Ana"], endDate: end)
-        let linked = UpcomingEvent(
-            id: "z-linked", title: " weekly sync ", startDate: start, attendees: [], endDate: end,
-            platform: .googleMeet)
-        let declined = UpcomingEvent(
-            id: "b-declined", title: "Design Review", startDate: start, attendees: ["Ana"],
-            endDate: end, isDeclinedByUser: true)
-        let accepted = UpcomingEvent(
-            id: "c-accepted", title: "Design Review", startDate: start, attendees: ["Ana"],
-            endDate: end, isDeclinedByUser: false)
+        func event(
+            _ id: String, _ title: String, attendees: [String] = [], platform: MeetingPlatform? = nil,
+            declined: Bool = false
+        ) -> UpcomingEvent {
+            UpcomingEvent(
+                id: id, title: title, startDate: start, attendees: attendees,
+                endDate: start.addingTimeInterval(1_800), platform: platform, isDeclinedByUser: declined)
+        }
 
-        let deduped = CalendarAttendeeSource.deduplicate([bare, linked, declined, accepted])
-        XCTAssertEqual(deduped.map(\.id), ["z-linked", "c-accepted"])
+        let shown = CalendarAttendeeSource.deduplicate([
+            event("a-bare", "Weekly Sync", attendees: ["Ana"]),
+            event("z-linked", " weekly sync ", platform: .googleMeet),
+            event("a-declined", "Design Review", attendees: ["Ana", "Luis"], platform: .zoom, declined: true),
+            event("b-accepted", "Design Review"),
+            event("c-declined", "Retro", declined: true),
+        ])
+        XCTAssertEqual(shown.map(\.id), ["z-linked", "b-accepted"])
     }
 
     func testPromptInstructionsEnforceDirectionIsolationAndAliasConsolidation() {

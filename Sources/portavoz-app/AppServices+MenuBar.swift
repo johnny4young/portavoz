@@ -129,13 +129,13 @@ actor AppUpcomingEventSource: StandingPreMeetingBriefEventSource {
     func nextEvent() -> UpcomingEvent? {
         if usesTemporaryStore { return seededEvent }
         guard !CalendarAttendeeSource.accessUndetermined else { return nil }
-        return CalendarAttendeeSource().upcomingEvents().first { !$0.isDeclinedByUser }
+        return CalendarAttendeeSource().nextEvent()
     }
 
     func upcomingEvents() -> [UpcomingEvent] {
         if usesTemporaryStore { return seededEvent.map { [$0] } ?? [] }
         guard !CalendarAttendeeSource.accessUndetermined else { return [] }
-        return CalendarAttendeeSource().upcomingEvents().filter { !$0.isDeclinedByUser }
+        return CalendarAttendeeSource().upcomingEvents()
     }
 
     func upcomingEvent(matching identifier: String) throws -> UpcomingEvent? {
@@ -152,7 +152,7 @@ actor AppUpcomingEventSource: StandingPreMeetingBriefEventSource {
     func upcomingStandingBriefEvents() -> [UpcomingEvent] {
         if usesTemporaryStore { return seededEvent.map { [$0] } ?? [] }
         guard !CalendarAttendeeSource.accessUndetermined else { return [] }
-        return CalendarAttendeeSource().upcomingEvents().filter { !$0.isDeclinedByUser }
+        return CalendarAttendeeSource().upcomingEvents()
     }
 
     func standingBriefEventChanges() -> AsyncStream<Void> {

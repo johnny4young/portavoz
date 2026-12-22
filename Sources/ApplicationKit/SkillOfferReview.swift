@@ -44,11 +44,6 @@ public struct SkillOfferReviewSnapshot: Equatable, Sendable {
 public protocol SkillOfferReviewStore: SkillExecutionPolicyReading, Sendable {
     func proposedSkillOffers(
         limit: Int,
-        at now: Date
-    ) async throws -> [SkillOfferReviewRecord]
-
-    func proposedSkillOffers(
-        limit: Int,
         since: Date?,
         at now: Date
     ) async throws -> [SkillOfferReviewRecord]
@@ -63,43 +58,10 @@ public protocol SkillOfferReviewStore: SkillExecutionPolicyReading, Sendable {
         at now: Date
     ) async throws -> SkillOfferReviewDismissalOutcome
 
-    func dismissAllProposedSkillOffers(
-        since: Date?,
-        at now: Date
-    ) async throws -> Int
-
     func resolveProposedSkillOfferSubject(
         reviewID: UUID,
         at now: Date
     ) async throws -> SkillOfferReviewSubjectOutcome
-}
-
-public extension SkillOfferReviewStore {
-    func proposedSkillOffers(
-        limit: Int,
-        since _: Date?,
-        at now: Date
-    ) async throws -> [SkillOfferReviewRecord] {
-        try await proposedSkillOffers(limit: limit, at: now)
-    }
-
-    func proposedSkillOfferCount(
-        since: Date?,
-        at now: Date
-    ) async throws -> Int {
-        try await proposedSkillOffers(
-            limit: SkillOfferReviewSnapshot.maximumLimit,
-            since: since,
-            at: now
-        ).count
-    }
-
-    func dismissAllProposedSkillOffers(
-        since _: Date?,
-        at _: Date
-    ) async throws -> Int {
-        0
-    }
 }
 
 extension MeetingStore: SkillOfferReviewStore {}

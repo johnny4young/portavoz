@@ -303,6 +303,22 @@ final class LibraryModelTests: XCTestCase {
         XCTAssertEqual(model.state.playbackPositions?[id], position)
     }
 
+    func testEveryToDoTheOwnerFilterCanShowKeepsItsVoiceColour() async {
+        let fixture = LibraryModelFixture()
+        let client = LibraryModelClientFake(fixture: fixture)
+        let row = LibraryMeetingRow(
+            meeting: fixture.meeting, voiceStrip: fixture.voiceStrip, voiceSource: fixture.voiceSource)
+        let newer = (0..<TodayPickUp.maximumOpenItems).map { index in
+            LibraryOpenItem(meetingID: MeetingID(), meetingTitle: "Mine", item: ActionItem(text: "Mine \(index)"))
+        }
+        client.updates = [.meetings([row], failures: 0), .openItems(newer + [fixture.openItem]), .trash([])]
+        let model = LibraryModel(client: client, searchDelay: .zero)
+        _ = await model.send(.observeLibrary)
+
+        let page = model.state.pageCast(pickUp: [])
+        XCTAssertNotEqual(page.tint(for: fixture.marta, isMe: false, in: fixture.meeting.id), .grey)
+    }
+
     func testTodayWorkWaitsForTheLibrary() async {
         let fixture = LibraryModelFixture()
         let client = LibraryModelClientFake(fixture: fixture)

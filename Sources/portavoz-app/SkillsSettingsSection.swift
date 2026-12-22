@@ -534,16 +534,24 @@ private extension SkillsSettingsSection {
 
     @MainActor
     func dismissAllProposals() async {
-        guard let snapshot = proposalSnapshot,
-              !snapshot.offers.isEmpty,
+        guard let first = proposalSnapshot?.offers.first,
               !proposalsAreLoading,
               !isMutating,
               !auxiliaryMutationInFlight
         else { return }
-        proposalsAreLoading = true
-        defer { proposalsAreLoading = false }
-        _ = try? await services.dismissAllSkillOfferReviews()
-        await loadProposals()
+
+        proposalReview.clearFailure()
+        // The first row carries the progress and the failure of the whole batch.
+        proposalDismissal.begin(first.id)
+        defer { proposalDismissal.finish(first.id) }
+        do {
+            try await services.dismissAllSkillOfferReviews()
+            await loadProposals()
+        } catch is CancellationError {
+            return
+        } catch {
+            proposalDismissal.fail(first.id)
+        }
     }
 
     @MainActor

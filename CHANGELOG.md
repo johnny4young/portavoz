@@ -136,7 +136,11 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 22, 2026
 
-- **✨ Clearer Today & Meeting Detail, sharper summaries** — Today's **Yours to do** now separates **Mine** vs **Team**, fixes unlinked speaker attribution ("You asked" instead of "You said it") and shows dates on recurring meetings; birthday/declined/duplicate calendar events and empty Brief boxes stay out of the Hero; Automations shows the real recent count with one-click **Dismiss all**; **Pick up** surfaces today's unheard meetings first; Meeting Detail adds interactive checkboxes and `+N more` links in Executive Brief, labeled question/interruption counts, quick jump pills (**Summary · Transcript · Notes**), clearer translation failure reasons, and tighter summary prompt rules against role inversion and cross-turn blending.
+- **🙋 Yours to do, Mine or Team** — Today opens on your own to-dos and keeps everyone else's one click away, says "You asked" when you gave the task to someone, and dates to-dos from other days.
+- **📅 A calmer Today** — birthdays, declined meetings, duplicate invites and empty briefs stay out, and today's unheard recordings lead **Pick up where you left off**.
+- **🧹 Dismiss all** — clear every suggested automation at once; the count covers the last 14 days.
+- **🧭 Find your way in a meeting** — jump to Summary, Transcript or Notes, tick to-dos right in the summary, open what was cut with **+N more**, and see why a translation failed.
+- **🎯 To-dos for the right person** — summaries keep who promised what to whom, and list a misheard name only once.
 
 ## December 21, 2026
 

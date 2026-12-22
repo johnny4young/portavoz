@@ -61,6 +61,7 @@ struct MeetingTranscriptTranslationControls: View {
                 .foregroundStyle(PVDesign.caution)
                 .help("Apple Translation does not support translating this meeting's language pair.")
                 .accessibilityIdentifier("detail-transcript-translation-unsupported")
+            menu
         case .failed(reason: .temporary):
             Image(systemName: PVSymbol.error)
                 .foregroundStyle(PVDesign.caution)
@@ -89,6 +90,7 @@ struct MeetingTranscriptTranslationControls: View {
         Menu {
             ForEach(TranscriptTranslation.languages.sorted(), id: \.self) { code in
                 Button(Self.name(code)) { translate(code) }
+                    .disabled(code == state.unsupportedTarget)
                     .accessibilityIdentifier("detail-transcript-translate-\(code)")
             }
         } label: {

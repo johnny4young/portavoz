@@ -110,6 +110,20 @@ extension MeetingStore {
         }
     }
 
+    /// What the review lists, counts and dismisses together. Takes one argument:
+    /// the oldest `lastObservedAt` admitted.
+    private static let reviewableSkillOfferSQL = """
+        NOT EXISTS (
+            SELECT 1 FROM skillOfferDismissal
+            WHERE skillOfferDismissal.offerKey = skillOfferProposal.offerKey
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM skillDisablement
+            WHERE skillDisablement.skillID = skillOfferProposal.skillID
+        )
+        AND lastObservedAt >= ?
+        """
+
     /// Durably dismisses every active offer in the selected window in one transaction.
     public func dismissAllProposedSkillOffers(
         since: Date? = nil,
@@ -122,40 +136,20 @@ extension MeetingStore {
             try database.execute(
                 sql: "DELETE FROM skillOfferProposal WHERE expiresAt <= ?",
                 arguments: [timestamp])
-            let sinceClause = since == nil ? "" : " AND lastObservedAt >= ?"
-            var selectArgs: [any DatabaseValueConvertible] = []
-            if let since { selectArgs.append(since) }
-            let rows = try Row.fetchAll(
-                database,
+            try database.execute(
                 sql: """
-                    SELECT offerKey, skillID
+                    INSERT INTO skillOfferDismissal (offerKey, skillID, dismissedAt)
+                    SELECT offerKey, skillID, ?
                     FROM skillOfferProposal
-                    WHERE NOT EXISTS (
-                        SELECT 1 FROM skillOfferDismissal
-                        WHERE skillOfferDismissal.offerKey = skillOfferProposal.offerKey
-                    )
-                      AND NOT EXISTS (
-                        SELECT 1 FROM skillDisablement
-                        WHERE skillDisablement.skillID = skillOfferProposal.skillID
-                    )\(sinceClause)
+                    WHERE \(Self.reviewableSkillOfferSQL)
                     """,
-                arguments: StatementArguments(selectArgs))
-            for row in rows {
-                let offerKey: String = row["offerKey"]
-                let skillID: String = row["skillID"]
-                try database.execute(
-                    sql: """
-                        INSERT INTO skillOfferDismissal (
-                            offerKey, skillID, dismissedAt
-                        ) VALUES (?, ?, ?)
-                        ON CONFLICT(offerKey) DO NOTHING
-                        """,
-                    arguments: [offerKey, skillID, timestamp])
-                try database.execute(
-                    sql: "DELETE FROM skillOfferProposal WHERE offerKey = ?",
-                    arguments: [offerKey])
-            }
-            return rows.count
+                arguments: [timestamp, since ?? .distantPast])
+            let dismissed = database.changesCount
+            try database.execute(sql: """
+                DELETE FROM skillOfferProposal
+                WHERE offerKey IN (SELECT offerKey FROM skillOfferDismissal)
+                """)
+            return dismissed
         }
     }
 
@@ -219,25 +213,15 @@ extension MeetingStore {
     ) async throws -> Int {
         guard now.timeIntervalSinceReferenceDate.isFinite else { return 0 }
         return try await database.read { database in
-            let sinceClause = since == nil ? "" : " AND lastObservedAt >= ?"
-            var args: [any DatabaseValueConvertible] = [now]
-            if let since { args.append(since) }
-            return try Int.fetchOne(
+            try Int.fetchOne(
                 database,
                 sql: """
                     SELECT COUNT(*)
                     FROM skillOfferProposal
                     WHERE (expiresAt IS NULL OR expiresAt > ?)
-                      AND NOT EXISTS (
-                        SELECT 1 FROM skillOfferDismissal
-                        WHERE skillOfferDismissal.offerKey = skillOfferProposal.offerKey
-                      )
-                      AND NOT EXISTS (
-                        SELECT 1 FROM skillDisablement
-                        WHERE skillDisablement.skillID = skillOfferProposal.skillID
-                      )\(sinceClause)
+                      AND \(Self.reviewableSkillOfferSQL)
                     """,
-                arguments: StatementArguments(args)) ?? 0
+                arguments: [now, since ?? .distantPast]) ?? 0
         }
     }
 
@@ -246,14 +230,7 @@ extension MeetingStore {
     /// ahead of the LIMIT and turn the ordered index walk into a time cliff.
     public func proposedSkillOffers(
         limit: Int,
-        at now: Date = Date()
-    ) async throws -> [SkillOfferReviewRecord] {
-        try await proposedSkillOffers(limit: limit, since: nil, at: now)
-    }
-
-    public func proposedSkillOffers(
-        limit: Int,
-        since: Date?,
+        since: Date? = nil,
         at now: Date = Date()
     ) async throws -> [SkillOfferReviewRecord] {
         guard (1...Self.maximumSkillOfferReviewCount).contains(limit),
@@ -264,28 +241,17 @@ extension MeetingStore {
             try database.execute(
                 sql: "DELETE FROM skillOfferProposal WHERE expiresAt <= ?",
                 arguments: [now])
-            let sinceClause = since == nil ? "" : " AND lastObservedAt >= ?"
-            var args: [any DatabaseValueConvertible] = []
-            if let since { args.append(since) }
-            args.append(limit)
             let rows = try Row.fetchAll(
                 database,
                 sql: """
                     SELECT offerKey, reviewID, skillID, skillVersion, reason,
                            proposedAt, lastObservedAt
                     FROM skillOfferProposal INDEXED BY skillOfferProposal_on_review
-                    WHERE NOT EXISTS (
-                        SELECT 1 FROM skillOfferDismissal
-                        WHERE skillOfferDismissal.offerKey = skillOfferProposal.offerKey
-                    )
-                      AND NOT EXISTS (
-                        SELECT 1 FROM skillDisablement
-                        WHERE skillDisablement.skillID = skillOfferProposal.skillID
-                    )\(sinceClause)
+                    WHERE \(Self.reviewableSkillOfferSQL)
                     ORDER BY lastObservedAt DESC, offerKey ASC
                     LIMIT ?
                     """,
-                arguments: StatementArguments(args))
+                arguments: [since ?? .distantPast, limit])
             let keys = rows.map { $0["offerKey"] as String }
             let classes = try Self.skillOfferInputDataClasses(
                 offerKeys: keys,

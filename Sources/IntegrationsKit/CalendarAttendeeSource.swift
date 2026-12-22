@@ -70,9 +70,9 @@ public struct CalendarAttendeeSource: Sendable {
         return Self.deduplicate(raw)
     }
 
-    /// Collapses identical occurrences synced across multiple calendars while
-    /// keeping deterministic precedence: meeting link > more attendees >
-    /// non-declined > lexicographically smallest identifier.
+    /// Drops what the user declined, then keeps one copy of an occurrence synced
+    /// to several calendars: meeting link, then more attendees, then smallest id.
+    /// Declined copies go first, or one with a link would hide the accepted copy.
     public static func deduplicate(_ events: [UpcomingEvent]) -> [UpcomingEvent] {
         struct OccurrenceKey: Hashable {
             let title: String
@@ -81,7 +81,7 @@ public struct CalendarAttendeeSource: Sendable {
         }
         var bestByKey: [OccurrenceKey: UpcomingEvent] = [:]
         var order: [OccurrenceKey] = []
-        for event in events {
+        for event in events where !event.isDeclinedByUser {
             let key = OccurrenceKey(
                 title: event.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
                 startDate: event.startDate,
@@ -104,9 +104,6 @@ public struct CalendarAttendeeSource: Sendable {
         if candidateHasLink != existingHasLink { return candidateHasLink }
         if candidate.attendees.count != existing.attendees.count {
             return candidate.attendees.count > existing.attendees.count
-        }
-        if candidate.isDeclinedByUser != existing.isDeclinedByUser {
-            return !candidate.isDeclinedByUser
         }
         return candidate.id < existing.id
     }

@@ -138,7 +138,6 @@ extension AppServices: LibraryModelClient {
             return nil
         }
         let events = CalendarAttendeeSource().upcomingEvents()
-            .filter { !$0.isDeclinedByUser }
         let startOfTomorrow = Calendar.current.startOfDay(
             for: Date().addingTimeInterval(24 * 3_600))
         return LibraryModel.Agenda(
