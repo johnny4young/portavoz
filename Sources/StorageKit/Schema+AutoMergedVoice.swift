@@ -22,6 +22,14 @@ extension StorageSchema {
                 index: "idx_autoMergedVoice_intoID",
                 on: "autoMergedVoice",
                 columns: ["intoID"])
+            // Only the meeting is a foreign key: speakers and corrections get replaced
+            // by a Refine or a sync replay, and the app must still know its own edits.
+            try db.create(table: "autoMergeCorrection") { table in
+                table.primaryKey("correctionID", .text)
+                table.column("meetingID", .text).notNull()
+                    .indexed()
+                    .references("meeting", onDelete: .cascade)
+            }
         }
     }
 }

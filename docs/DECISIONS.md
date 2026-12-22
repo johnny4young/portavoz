@@ -24264,7 +24264,10 @@ merged in either direction.
    `<= 0.1 s` gaps. `portavoz-cli der` exposes the same pass opt-in via
    `--consolidate` directly over raw diarization turns (without a `captureReport`).
    Paired AMI Mix-Headset runs confirm `0` DER regression (`ES2004a` `23.3%`,
-   `IS1009a` `20.3%`, `TS3003a` `18.9%`, `islandsMerged = 0`).
+   `IS1009a` `20.3%`, `TS3003a` `18.9%`, `islandsMerged = 0`). Those runs cannot
+   exercise the pass: the pinned diarizer drops segments under `1.0 s`, and its
+   shortest turn there lasts `1.012 s`. Its confidence is no gate either: the score
+   grows as a turn gets shorter, and turns with the wrong voice score higher.
 2. Ambiguous multi-speaker merges remain tap-confirmed chips. For fragmented 1:1
    calls only, `NameSpeakersBeforeSummary` runs a narrow reversible collapse
    step before `applyVoiceMatches` (gated on D706's `autoNameByVoiceEnabled()`),
@@ -24273,9 +24276,11 @@ merged in either direction.
    no other guest known only by address, and no voice already named someone else,
    or `<= 0.35` with `>= 85%` primary remote speech dominance; failing closed
    whenever any voiceprint is missing, any speech duration is non-finite, or any
-   speaker-domain correction exists on any revision of the meeting, including a
-   prior `"Separate"` before Refine). Every fold and its provenance commit in one
-   transaction. Paired AMI `bench-voice-distances` runs
+   speaker-domain correction by the user exists on any revision of the meeting,
+   including a prior `"Separate"` before Refine). The corrections the fold itself
+   wrote do not count, so a merged 1:1 merges again after a Refine: `v75` keeps
+   their IDs in a device-local `autoMergeCorrection` table tied only to the meeting.
+   Folds, provenance and IDs commit in one transaction. Paired AMI `bench-voice-distances` runs
    confirm `0` false 1:1 collapses (including `TS3003a`, where `S1` holds `89.7%`
    primary share while distinct voices sit at `0.776` and `0.860`, > 2.2× above
    the `0.35` ceiling). Merges write ordinary `MergeMeetingVoices` corrections

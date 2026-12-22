@@ -303,11 +303,16 @@ final class MeetingSyncAggregateTests: XCTestCase {
         try await source.save([fragment])
         let destination = try MeetingStore.inMemory()
         _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))
-        try await destination.database.write { db in
-            try MeetingStore.recordAutoMergedVoice(
-                meetingID: seed.meeting.id, voiceID: fragment.id, intoID: seed.speaker.id,
-                at: Date(timeIntervalSince1970: 1_784_300_000), in: db)
-        }
+        let timestamp = Date(timeIntervalSince1970: 1_784_300_000)
+        let fold = TranscriptCorrectionEvent(
+            meetingID: seed.meeting.id, baseTranscriptRevision: seed.meeting.transcriptRevision,
+            targetSegmentIDs: [try XCTUnwrap(seed.segments.first).id], kind: .changeSpeaker(fragment.id),
+            sourceDeviceID: UUID(), createdAt: timestamp, updatedAt: timestamp)
+        try await destination.appendAutomaticVoiceMerge(
+            [fold], voiceIDs: [fragment.id], into: seed.speaker.id, at: timestamp)
+        try await acknowledgeAll(in: source)
+        _ = try await source.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: destination))
+        try await acknowledgeAll(in: destination)
 
         var renamed = seed.meeting
         renamed.title = "Title edited on peer"
@@ -316,6 +321,17 @@ final class MeetingSyncAggregateTests: XCTestCase {
 
         let targets = try await destination.autoMergedVoiceTargets(for: seed.meeting.id)
         XCTAssertEqual(targets, [fragment.id: seed.speaker.id])
+        let replayed = try await destination.detail(seed.meeting.id)
+        XCTAssertEqual(replayed?.meeting.title, renamed.title)
+        // The peer has the fold, but only this device knows the app wrote it.
+        for store in [source, destination] {
+            let history = try await store.transcriptCorrectionHistory(for: seed.meeting.id)
+            XCTAssertEqual(history.map(\.id), [fold.id])
+        }
+        let automatic = try await destination.automaticMergeCorrectionIDs(for: seed.meeting.id)
+        XCTAssertEqual(automatic, [fold.id])
+        let onPeer = try await source.automaticMergeCorrectionIDs(for: seed.meeting.id)
+        XCTAssertEqual(onPeer, [])
     }
 
     func testRemoteRenamePreservesLocalDismissalAndDeferral() async throws {

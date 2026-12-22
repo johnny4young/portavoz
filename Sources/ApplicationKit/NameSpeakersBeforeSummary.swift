@@ -28,6 +28,8 @@ public protocol MeetingVoiceAutoMerging: Sendable {
         speakerLabels: [String]
     ) async throws -> [String: Voiceprint]
     func transcriptCorrectionHistory(for meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent]
+    /// The corrections earlier automatic folds wrote.
+    func automaticMergeCorrectionIDs(for meetingID: MeetingID) async throws -> Set<UUID>
     /// Folds every voice or none, and returns how many it folded.
     func mergeVoices(_ voiceIDs: [SpeakerID], into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int
 }
@@ -261,7 +263,7 @@ private extension NameSpeakersBeforeSummary {
         guard let voiceMerger, autoNameByVoiceEnabled() else { return false }
         let active = Self.activeRemote(in: detail)
         guard active.count >= 2, Self.distinctNormalizedNames(in: active).count < 2 else { return false }
-        guard await canAutoMergeWithoutPriorSpeakerCorrections(
+        guard await canAutoMergeWithoutUserSpeakerCorrections(
             meetingID: detail.meeting.id, voiceMerger: voiceMerger, report: &report)
         else { return false }
 
@@ -309,7 +311,7 @@ private extension NameSpeakersBeforeSummary {
         guard freshActive.count >= 2, Self.distinctNormalizedNames(in: freshActive).count < 2 else {
             return
         }
-        guard await canAutoMergeWithoutPriorSpeakerCorrections(
+        guard await canAutoMergeWithoutUserSpeakerCorrections(
             meetingID: meetingID, voiceMerger: voiceMerger, report: &report)
         else { return }
 
@@ -335,14 +337,17 @@ private extension NameSpeakersBeforeSummary {
         }
     }
 
-    func canAutoMergeWithoutPriorSpeakerCorrections(
+    func canAutoMergeWithoutUserSpeakerCorrections(
         meetingID: MeetingID,
         voiceMerger: any MeetingVoiceAutoMerging,
         report: inout AutomaticSpeakerNamingReport
     ) async -> Bool {
         do {
             let fullHistory = try await voiceMerger.transcriptCorrectionHistory(for: meetingID)
-            return !MeetingVoiceMerges.hasAnySpeakerCorrection(in: fullHistory, meetingID: meetingID)
+            return !MeetingVoiceMerges.hasUserSpeakerCorrection(
+                in: fullHistory,
+                automaticIDs: try await voiceMerger.automaticMergeCorrectionIDs(for: meetingID),
+                meetingID: meetingID)
         } catch is CancellationError {
             return false
         } catch {

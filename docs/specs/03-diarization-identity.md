@@ -492,8 +492,9 @@ recording-scoped voiceprint future that seeded live diarization (D48/D49/D104).
 After that transaction and before the post-meeting action, the workflow awaits
 `PostCaptureSpeakerNaming` (D694, above). Before `applyVoiceMatches`,
 `NameSpeakersBeforeSummary` checks `VoiceMergeAdvisor.oneOnOneCollapsePlan`
-(gated on `autoNameByVoiceEnabled()`, D706, and skipped whenever any prior
-speaker-domain correction exists on any transcript revision; voiceprints are
+(gated on `autoNameByVoiceEnabled()`, D706, and skipped whenever the user made
+any speaker-domain correction on any transcript revision, not counting the ones
+an earlier automatic merge wrote; voiceprints are
 extracted only when a single calendar invitee (no unnamed guest, no voice
 already named someone else) or one voice's `>= 85%` speech
 share opens a 1:1 path, so other meetings go straight to Voice Memory) and folds
@@ -518,6 +519,10 @@ summary carry the revision storage checks.
 
 ## Known limits
 
+- `SpeakerTurnConsolidator` has nothing to absorb with the pinned diarizer, which
+  drops segments under 1.0 s. Its per-turn confidence is speaker activity across
+  the window divided by the turn's length, so short turns score high and it cannot
+  tell a glitch from a real reply.
 1. Formal DER for a real meeting pending (draft RTTM awaiting user correction in `~/Desktop/portavoz-verificacion/`).
 2. Sortformer (better for fast dialogue, according to humla) not evaluated; Argmax's SpeakerKit (same package as WhisperKit) is an alternative to benchmark.
 3. Attribution with long coalesced rows relies more on proportional distribution (acceptable, not measured separately).

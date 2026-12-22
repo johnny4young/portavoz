@@ -216,6 +216,10 @@ private struct AppPostCaptureVoiceAutoMerger: MeetingVoiceAutoMerging {
         try await store.transcriptCorrectionHistory(for: meetingID)
     }
 
+    func automaticMergeCorrectionIDs(for meetingID: MeetingID) async throws -> Set<UUID> {
+        try await store.automaticMergeCorrectionIDs(for: meetingID)
+    }
+
     func mergeVoices(_ voiceIDs: [SpeakerID], into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int {
         try await merger.execute(voiceIDs, into: intoID, in: meetingID)
     }

@@ -376,6 +376,58 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertTrue(report.applied.isEmpty)
     }
 
+    func testAfterARefineOnlyTheUsersOwnSpeakerEditsStopTheAutomaticMerge() async throws {
+        enum UserEdit { case none, separate, oneLine }
+        let prints = ["S1", "S2"].reduce(into: [:]) { $0[$1] = Voiceprint(embedding: [1, 0]) }
+        for (edit, folds) in [(UserEdit.none, 1), (.separate, 0), (.oneLine, 0)] {
+            let fixture = try await NamingFixture.make(remote: [nil, nil])
+            let store = fixture.store
+            let naming = fixture.naming(
+                voiceMerger: VoiceAutoMergerFake(store: store, prints: prints), events: [["Ana"]])
+            let first = await naming.execute(fixture.meeting.id)
+            XCTAssertEqual(first.autoMergedCount, 1)
+            let s1 = try await fixture.speaker("S1")
+            let s2 = try await fixture.speaker("S2")
+            let repo = StoreCorrectionRepo(store: store)
+            switch edit {
+            case .none: break
+            case .separate:
+                _ = try await MergeMeetingVoices(
+                    library: .local(store: store), repository: repo, sourceDeviceID: UUID()
+                ).execute(.init(meetingID: fixture.meeting.id, action: .separate(voice: s2.id, from: s1.id)))
+            case .oneLine:
+                let stored = try await QueryMeetingLibrary.local(store: store).detail(fixture.meeting.id)
+                let detail = try XCTUnwrap(stored)
+                let line = try XCTUnwrap(detail.segments.first { $0.speakerID == s1.id })
+                _ = try await store.appendTranscriptCorrections([TranscriptCorrectionEvent(
+                    meetingID: fixture.meeting.id, baseTranscriptRevision: detail.meeting.transcriptRevision,
+                    targetSegmentIDs: [line.id], kind: .changeSpeaker(s2.id),
+                    sourceDeviceID: UUID(), createdAt: Self.now, updatedAt: Self.now)])
+            }
+
+            let cast = ["S1", "S2"].map { Speaker(meetingID: fixture.meeting.id, label: $0) }
+            let before = try await QueryMeetingLibrary.local(store: store).detail(fixture.meeting.id)
+            try await store.applyRefinedCast(
+                for: fixture.meeting.id,
+                expectedTranscriptRevision: try XCTUnwrap(before).meeting.transcriptRevision,
+                language: "es", speakers: cast,
+                segments: cast.enumerated().map { index, speaker in
+                    TranscriptSegment(
+                        meetingID: fixture.meeting.id, speakerID: speaker.id, channel: .system,
+                        text: "Refined line \(index).", startTime: Double(index * 30),
+                        endTime: Double(index * 30 + 20), isFinal: true)
+                })
+            // Purging the replaced speakers cascades their provenance, never these IDs.
+            try await store.database.write {
+                try $0.execute(sql: "DELETE FROM speaker WHERE deletedAt IS NOT NULL")
+            }
+
+            let second = await naming.execute(fixture.meeting.id)
+
+            XCTAssertEqual(second.autoMergedCount, folds, "\(edit)")
+        }
+    }
+
     func testPriorSeparateCorrectionAcrossRevisionsBlocksReMergeAfterRefine() async throws {
         let fixture = try await NamingFixture.make(remote: [nil, nil])
         let s1 = try await fixture.speaker("S1")
@@ -535,6 +587,8 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertEqual(interrupted.autoMergedCount, 0)
         let history = try await fixture.store.transcriptCorrectionHistory(for: fixture.meeting.id)
         XCTAssertEqual(history, [])
+        let unwritten = try await fixture.store.automaticMergeCorrectionIDs(for: fixture.meeting.id)
+        XCTAssertEqual(unwritten, [])
 
         try await fixture.store.database.write { try $0.execute(sql: "DROP TRIGGER failSecondFold") }
         let resumed = await naming.execute(fixture.meeting.id)
@@ -878,6 +932,10 @@ private struct VoiceAutoMergerFake: MeetingVoiceAutoMerging {
 
     func transcriptCorrectionHistory(for meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent] {
         try await store.transcriptCorrectionHistory(for: meetingID)
+    }
+
+    func automaticMergeCorrectionIDs(for meetingID: MeetingID) async throws -> Set<UUID> {
+        try await store.automaticMergeCorrectionIDs(for: meetingID)
     }
 
     func mergeVoices(_ voiceIDs: [SpeakerID], into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int {

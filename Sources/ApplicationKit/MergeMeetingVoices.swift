@@ -199,18 +199,19 @@ public enum MeetingVoiceMerges {
         return result
     }
 
-    /// True if any non-deleted speaker-domain correction (including a prior
-    /// "Separate" restore) exists on any transcript revision of the meeting.
+    /// True if the user made any non-deleted speaker-domain correction (including
+    /// a prior "Separate" restore) on any transcript revision of the meeting.
     /// Fails closed (returns `true`) if correction history fails validation.
-    public static func hasAnySpeakerCorrection(
+    public static func hasUserSpeakerCorrection(
         in history: [TranscriptCorrectionEvent],
+        automaticIDs: Set<UUID>,
         meetingID: MeetingID
     ) -> Bool {
         guard !history.isEmpty else { return false }
         do {
             try TranscriptCorrectionPolicy.validateHistory(history, meetingID: meetingID)
             let index = TranscriptCorrectionDomainIndex(history: history)
-            for event in history where event.deletedAt == nil {
+            for event in history where event.deletedAt == nil && !automaticIDs.contains(event.id) {
                 if try index.domain(of: event) == .speaker {
                     return true
                 }

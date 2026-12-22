@@ -1684,8 +1684,10 @@ The current schema version is 75. Version 75 adds a device-local
 `autoMergedVoice` table (`PRIMARY KEY (meetingID, voiceID)`, `CHECK (voiceID <> intoID)`,
 `ON DELETE CASCADE` to `meeting` and `speaker`, indexed on `voiceID` and `intoID`)
 recording originating-device provenance for automatic 1:1 voice consolidation so
-Meeting Detail surfaces `"Merged automatically · Separate"`. The table is excluded
-from sync and bundles. Version 74 adds a device-local `segmentWords`
+Meeting Detail surfaces `"Merged automatically · Separate"`, and an
+`autoMergeCorrection` table (`correctionID` primary key, `ON DELETE CASCADE` to
+`meeting` only) that tells the app's own folds from the user's speaker edits.
+Both are excluded from sync and bundles. Version 74 adds a device-local `segmentWords`
 table (`segmentID` primary key with `ON DELETE CASCADE` to `segment(id)`, and
 a compact text-free binary `data` blob storing millisecond bounds, per-word
 UTF-8 lengths, relative deltas, and leading-space flags) for eligible

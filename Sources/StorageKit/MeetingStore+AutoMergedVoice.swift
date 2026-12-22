@@ -32,6 +32,17 @@ extension MeetingStore {
         }
     }
 
+    /// The corrections this device wrote on its own while folding a 1:1, on every
+    /// transcript revision. Any other speaker correction is the user's.
+    public func automaticMergeCorrectionIDs(for meetingID: MeetingID) async throws -> Set<UUID> {
+        let key = meetingID.rawValue.uuidString
+        return try await database.read { db in
+            Set(try String.fetchAll(
+                db, sql: "SELECT correctionID FROM autoMergeCorrection WHERE meetingID = ?", arguments: [key]
+            ).compactMap(UUID.init(uuidString:)))
+        }
+    }
+
     static func recordAutoMergedVoice(
         meetingID: MeetingID,
         voiceID: SpeakerID,

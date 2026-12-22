@@ -41,6 +41,11 @@ extension MeetingStore {
         guard let meetingID = events.first?.meetingID else { return }
         try await database.write { database in
             _ = try Self.appendCanonicalTranscriptCorrections(events, in: database)
+            for event in events {
+                try database.execute(
+                    sql: "INSERT INTO autoMergeCorrection (correctionID, meetingID) VALUES (?, ?)",
+                    arguments: [event.id.uuidString, meetingID.rawValue.uuidString])
+            }
             for voiceID in voiceIDs {
                 try Self.recordAutoMergedVoice(
                     meetingID: meetingID, voiceID: voiceID, intoID: intoID, at: timestamp, in: database)
