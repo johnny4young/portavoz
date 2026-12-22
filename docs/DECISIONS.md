@@ -24355,10 +24355,18 @@ voice or model step the resource governor held back past its deadline (a
 back-to-back capture) keeps the marker and suspends the summary job until
 capture ends; after three such passes it settles and the rest stay chips.
 
+Post-capture summaries, and the document the post-meeting Shortcut receives, read the
+transcript as corrected, like manual regeneration (D233), and cite accepted lines. That
+document keeps the corrections its summary was written from. A voice
+merged while the summary is pending or being written no longer cancels it for good: the
+same input fingerprint publishes the finished draft, and a different one replaces the job. A
+draft with tasks is written again when the voices those tasks were matched against changed.
+
 A summary written with names that changed meanwhile is replaced by the current
 cast's, which may revive a job an earlier cast already ran; that bypasses the
 fingerprint guard's one replacement per kind. Name-driven readmissions are
-therefore capped at three per meeting. Past the cap the renamed job ends
+therefore capped at three per meeting, counted since the last transcript correction: only a
+person corrects, so automatic names alone still stop at three. Past the cap the renamed job ends
 without a replacement, like an exhausted optional summary, and an Undo rewrites
 the summary text instead of queueing it.
 
@@ -25370,3 +25378,16 @@ Turbo/Compact than as a silent default replacement.
 4. Add `CleanOrphanAudioDirectories` (`ApplicationKit`) serialized through `RecordingStorageOperationMutex` (`.orphanCleanup`, preempting background maintenance), re-auditing references inside the mutex (anti-TOCTOU), reserving playback removal locks (`reserveForRemoval`) and per-meeting `MeetingAudioDirectoryLock.withLockIfAvailable`, and deleting through hardened `RecordingsLocation.removeAudioDirectory`. Surface a conditional confirmed action (`settings-recordings-clean-orphans` / `settings-recordings-clean-orphans-confirm` / `settings-recordings-clean-orphans-cancel`) in Settings › Data & privacy › Recordings whenever aged leftover folders exist and the custom root is mounted.
 
 **Rationale:** Reclaims unreferenced disk space safely with defense-in-depth (prefix protection, Trash/import coverage, 24 h recursive `mtime`, capture staging exclusion, symlink rejection, anti-TOCTOU re-audit) while preventing new leftover folders from forming.
+
+## D733 — Upgrade Sparkle to 2.11.0 and enforce package-update blocking, signed feeds, and feed bundle-identifier pinning (Dec 2026)
+
+**Context:** Sparkle `2.11.0` adds defense-in-depth protections against installer-package abuse (`GHSA-gcjm-h3jh-p2vc`) and unsigned or cross-app appcast feeds (`SUVerifyUpdateBeforeExtraction`, `SURequireSignedFeed`, `SURequireFeedBundleIdentifier`, trailing `<!-- sparkle-signatures -->` comments, and `<sparkle:bundleIdentifier>`). Portavoz ships exclusively as signed, notarized `.dmg` bundles using its dedicated `portavoz` Keychain EdDSA account (D23) and already enforces a fail-closed release appcast gate (D445).
+
+**Decision:**
+1. Upgrade the Sparkle dependency floor to `2.11.0` in both `Package.swift` and `project.yml` and pin `Package.resolved` to `2.11.0` stable.
+2. In `scripts/make-app.sh`, always write `SUAllowsPackageUpdates = false`. Trim `assets/sparkle-public-key`, fail closed (`exit 64`) on `--release` builds when missing or empty, and write `SUPublicEDKey`, `SUVerifyUpdateBeforeExtraction = true`, `SURequireSignedFeed = true`, and `SURequireFeedBundleIdentifier = true` strictly inside the non-empty key guard so Sparkle never aborts with `SUNoPublicDSAFoundError` or `SUInvalidUpdaterError` in keyless local dev builds. Keep `SUSignedFeedFailureExpirationInterval` (20 days) and `SUAllowsKeyRotationBeforeExtraction` (`true`) at Sparkle's defaults so Developer ID notarized-DMG key rotation remains a recovery failsafe if the EdDSA key is lost. Forbid every `SU*` key in the UI test host (`scripts/ui_host.mjs`).
+3. In `scripts/make-release.sh`, fail closed before the build if `generate_appcast` lacks `sparkle:bundleIdentifier` support (pre-2.11 binary) or if `assets/sparkle-public-key` is missing or not a base64 32-byte key, and pass `--public-key assets/sparkle-public-key` to `scripts/verify_release_appcast.mjs`.
+4. In `scripts/verify_release_appcast.mjs`, require `--public-key`, extract and cryptographically verify the trailing `<!-- sparkle-signatures -->` Ed25519 signature and exact signed byte length on raw bytes before UTF-8 decoding or XML parsing, require `<rss><channel>` with `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>`, and verify the enclosure signature against the DMG bytes.
+5. Preserve `make install`'s `app.portavoz.mac.dev` rewrite: because `SURequireFeedBundleIdentifier = true`, `Portavoz Dev.app` rejects validly signed production `app.portavoz.mac` feeds by design. Sparkle applies that check only after the feed signature validates, so it is skipped once signature failures have lasted the 20-day expiration (for example, while `latest` is still an unsigned release). Existing installed `<= 2.5.0` clients (Sparkle `2.10.1`) safely ignore the signature comments and `<sparkle:bundleIdentifier>`; once the first signed release ships, never revert `latest` to an unsigned release or hand-edit `appcast.xml`.
+
+**Rationale:** Closes `.pkg` installer escalation and unsigned/cross-app feed tampering end-to-end across both the client updater and the release pipeline without breaking backwards upgrades for existing users or losing Developer ID key-rotation recovery.

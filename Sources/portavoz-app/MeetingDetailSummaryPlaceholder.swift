@@ -34,9 +34,12 @@ struct MeetingDetailSummaryPlaceholder: View {
         }
     }
 
+    /// Nil while another summary is on its way: that one replaced the cancelled job.
     nonisolated static func latestCancelledSummary(in jobs: [ProcessingJob]) -> ProcessingJob? {
-        jobs
-            .filter { $0.kind == .summary && $0.state == .cancelled }
+        let summaries = jobs.filter { $0.kind == .summary }
+        guard !summaries.contains(where: { $0.state == .pending || $0.state == .running }) else { return nil }
+        return summaries
+            .filter { $0.state == .cancelled }
             .max { $0.updatedAt < $1.updatedAt }
     }
 

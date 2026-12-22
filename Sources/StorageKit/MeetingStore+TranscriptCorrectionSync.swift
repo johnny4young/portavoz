@@ -26,7 +26,7 @@ extension MeetingStore {
             meetingID: meetingID)
         guard merged != localEvents else { return false }
 
-        let previousProjection = try transcriptCorrectionRevision(
+        let previousProjection = try correctionProjectionSnapshot(
             meetingID: meetingID,
             in: database)
         try applyReplicaCorrectionMerge(
@@ -35,7 +35,7 @@ extension MeetingStore {
             meetingID: meetingID,
             acceptedRevision: meeting.transcriptRevision,
             in: database)
-        let currentProjection = try transcriptCorrectionRevision(
+        let currentProjection = try correctionProjectionSnapshot(
             meetingID: meetingID,
             in: database)
         try invalidateAcceptedOnlyDerivedWork(

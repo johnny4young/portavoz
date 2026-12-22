@@ -38,7 +38,7 @@ packages:
     path: "."
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    from: 2.0.0
+    from: 2.11.0
   secreteo:
     url: https://github.com/johnny4young/secreteo.git
     revision: 727fb6db75a30f173a387ef6b34be660cf0ecb7b
