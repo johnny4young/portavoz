@@ -94,6 +94,57 @@ final class RecoverInterruptedMeetingsUseCaseTests: XCTestCase {
         XCTAssertTrue(state.installedAssetBatches.isEmpty)
     }
 
+    func testShellIsHeldWhenTheDriveIsMissingAtEitherEndOfTheSearch() async {
+        for samples in [[true, false], [false, true], [true, true]] {
+            let fixture = RecoveryFixture()
+            let meeting = fixture.meeting(state: .recording)
+            let store = RecoveryStoreProbe(
+                candidates: [meeting],
+                assets: [meeting.id: [fixture.pendingAsset(for: meeting)]],
+                states: [meeting.id: fixture.state(meeting)],
+                discardResults: [meeting.id: true])
+
+            _ = await fixture.useCase(
+                store: store, files: RecoveryFilesProbe(rootUnavailable: samples)
+            ).execute(RecoverInterruptedMeetingsRequest())
+
+            let state = await store.probeState()
+            XCTAssertTrue(state.discardedMeetings.isEmpty, "\(samples)")
+            XCTAssertTrue(state.installedAssetBatches.isEmpty, "\(samples)")
+            XCTAssertEqual(state.markedCodes[meeting.id], ["capture.publication.failed"], "\(samples)")
+        }
+    }
+
+    func testPendingChannelStaysPendingWhileTheDriveIsMissingAndIsRecoveredLater() async throws {
+        let fixture = RecoveryFixture()
+        let store = try MeetingStore.inMemory()
+        let meeting = fixture.meeting(state: .recording)
+        let microphone = fixture.pendingAsset(for: meeting)
+        let system = AudioAsset.pendingCapture(
+            meetingID: meeting.id,
+            channel: .system,
+            relativePath: AudioCapturePath.stagingRelativePath(
+                directory: fixture.directory, channel: .system),
+            at: fixture.now)
+        try await store.beginRecording(meeting, assets: [microphone, system])
+        func recover(_ files: RecoveryFilesProbe) async throws -> [AudioChannel: AudioAssetHealthStatus] {
+            _ = await RecoverInterruptedMeetings(
+                store: store, files: files, activity: RecoveryActivityProbe(), now: { fixture.now }
+            ).execute(RecoverInterruptedMeetingsRequest())
+            let assets = try await store.audioAssets(for: meeting.id)
+            return Dictionary(uniqueKeysWithValues: assets.map { ($0.channel, $0.healthStatus) })
+        }
+
+        // The first launch publishes one channel; the second only has the pending one left.
+        for _ in 1...2 {
+            let held = try await recover(RecoveryFilesProbe(
+                publishedDurations: [system.id: 2], rootUnavailable: [true, true]))
+            XCTAssertEqual(held, [.microphone: .pending, .system: .healthy])
+        }
+        let recovered = try await recover(RecoveryFilesProbe(publishedDurations: [microphone.id: 2]))
+        XCTAssertEqual(recovered, [.microphone: .healthy, .system: .healthy])
+    }
+
     func testRetainedCaptureShellPersistsMissingEvidenceAndGuidance() async {
         let fixture = RecoveryFixture()
         let meeting = fixture.meeting(
@@ -531,16 +582,22 @@ private actor RecoveryActivityProbe: RecoverInterruptedMeetingsActivity {
 private actor RecoveryFilesProbe: RecoverInterruptedMeetingsFiles {
     private let publishedDurations: [AudioAssetID: TimeInterval]
     private let errors: [AudioAssetID: RecoverInterruptedMeetingError]
+    private var rootUnavailable: [Bool]
 
+    /// `rootUnavailable` answers one availability check each, then false.
     init(
         publishedDurations: [AudioAssetID: TimeInterval] = [:],
-        errors: [AudioAssetID: RecoverInterruptedMeetingError] = [:]
+        errors: [AudioAssetID: RecoverInterruptedMeetingError] = [:],
+        rootUnavailable: [Bool] = []
     ) {
+        self.rootUnavailable = rootUnavailable
         self.publishedDurations = publishedDurations
         self.errors = errors
     }
 
-    func captureRootIsUnavailable() async -> Bool { false }
+    func captureRootIsUnavailable() async -> Bool {
+        rootUnavailable.isEmpty ? false : rootUnavailable.removeFirst()
+    }
 
     func recoverPendingAsset(
         _ asset: AudioAsset,

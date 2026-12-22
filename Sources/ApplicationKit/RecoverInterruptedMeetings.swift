@@ -310,11 +310,13 @@ public struct RecoverInterruptedMeetings: ApplicationUseCase {
                 assets,
                 directory: meeting.audioDirectory,
                 timestamp: timestamp)
-            try await store.installRecoveryAssets(
-                recovered,
-                for: meeting.id,
-                at: timestamp)
-            changed = true
+            if !recovered.isEmpty {
+                try await store.installRecoveryAssets(
+                    recovered,
+                    for: meeting.id,
+                    at: timestamp)
+                changed = true
+            }
         }
         return try await reconcileInterruptedLifecycle(
             meeting.id,
@@ -361,6 +363,18 @@ public struct RecoverInterruptedMeetings: ApplicationUseCase {
         return true
     }
 
+    /// The capture may still be on the missing drive. The meeting stops being
+    /// live, and its pending assets bring it back here on the next launch.
+    private func holdForUnavailableRoot(_ meeting: Meeting, timestamp: Date) async throws -> Bool {
+        guard meeting.lifecycleState == .recording else { return false }
+        _ = try await store.markRecoveryNeedsAttention(
+            meeting.id,
+            errorCode: "capture.publication.failed",
+            endedAt: meeting.startedAt,
+            at: timestamp)
+        return true
+    }
+
     private func recoverCaptureShell(
         _ meeting: Meeting,
         assets: [AudioAsset],
@@ -373,13 +387,15 @@ public struct RecoverInterruptedMeetings: ApplicationUseCase {
             assets,
             directory: directory,
             timestamp: timestamp)
+        let pendingCount = assets.count { $0.healthStatus == .pending }
+        if recoveredPending.count < pendingCount,
+           !recoveredPending.contains(where: { isPublished($0.healthStatus) }) {
+            return try await holdForUnavailableRoot(meeting, timestamp: timestamp)
+        }
         let replacements = Dictionary(
             uniqueKeysWithValues: recoveredPending.map { ($0.id, $0) })
         let recoveredAssets = assets.map { replacements[$0.id] ?? $0 }
         guard recoveredAssets.contains(where: { isPublished($0.healthStatus) }) else {
-            // Audio on an unplugged drive is unknown, not missing: keep the row
-            // and its pending evidence for a launch that can see the drive.
-            if await files.captureRootIsUnavailable() { return false }
             return try await preserveMissingCapture(meeting, recoveredPending: recoveredPending, timestamp: timestamp)
         }
 
@@ -467,12 +483,16 @@ public struct RecoverInterruptedMeetings: ApplicationUseCase {
         return false
     }
 
+    /// Omits assets it could not find while the recordings root was missing:
+    /// they are unknown, so they stay pending. The root is sampled on both
+    /// sides of the search because a drive can mount in between.
     private func recoverPendingAssets(
         _ assets: [AudioAsset],
         directory: String?,
         timestamp: Date
     ) async throws -> [AudioAsset] {
         guard let directory else { throw RecoverInterruptedMeetingError.invalidState }
+        let wasUnavailable = await files.captureRootIsUnavailable()
         var recovered: [AudioAsset] = []
         for asset in assets where asset.healthStatus == .pending {
             recovered.append(try await files.recoverPendingAsset(
@@ -480,7 +500,9 @@ public struct RecoverInterruptedMeetings: ApplicationUseCase {
                 directory: directory,
                 at: timestamp))
         }
-        return recovered
+        let isUnavailable = await files.captureRootIsUnavailable()
+        guard wasUnavailable || isUnavailable else { return recovered }
+        return recovered.filter { $0.healthStatus != .missing }
     }
 
     private func recoveryCode(for error: Error) -> String {

@@ -296,8 +296,9 @@ UUID-named folders that hold nothing but finished meeting audio, are free of
 symlinks, and have been unchanged for 24 hours by modification and change time.
 They pause while the custom root is unavailable, and cleanup re-audits under
 `RecordingStorageOperationMutex` (`.orphanCleanup`, preempting maintenance)
-before moving the folders the user confirmed to the macOS Trash. Launch recovery likewise keeps
-an interrupted recording whose drive is unplugged until its audio can be seen. Discarded recording starts,
+before moving the folders the user confirmed to the macOS Trash. Launch recovery likewise
+keeps an interrupted recording whose drive is unplugged as `needsAttention`, with
+its unfound channels pending, and retries it on a launch that can see the drive. Discarded recording starts,
 unstarted stops, and discarded recovery shells remove their audio folder only
 when it is empty; failed import copies, cancelled bundle stages, and aborted
 folder relocations clean up what they staged. A disposable `-use-temp-store`

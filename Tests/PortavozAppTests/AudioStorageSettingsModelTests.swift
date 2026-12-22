@@ -565,15 +565,22 @@ struct AudioStorageSettingsModelTests {
             files: AppRecoverInterruptedMeetingsFiles(location: location),
             activity: IdleRecoveryActivity())
 
-        _ = await recovery.execute(RecoverInterruptedMeetingsRequest())
-        #expect(try await store.recoveryAssets(for: id).map(\.healthStatus) == [.pending])
+        for _ in 1...2 {
+            _ = await recovery.execute(RecoverInterruptedMeetingsRequest())
+            #expect(try await store.recoveryAssets(for: id).map(\.healthStatus) == [.pending])
+            let held = try await store.recoveryState(for: id)?.meeting
+            #expect(held?.lifecycleState == .needsAttention)
+            #expect(held?.endedAt != nil)
+        }
 
         let folder = drive.appendingPathComponent(directory, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try writeMonoCAF(to: folder.appendingPathComponent("system.caf"), seconds: 1)
         _ = await recovery.execute(RecoverInterruptedMeetingsRequest())
 
-        #expect(try await store.recoveryState(for: id)?.meeting.lifecycleState == .needsAttention)
+        let recovered = try #require(await store.recoveryState(for: id)?.meeting)
+        #expect(recovered.lastProcessingError == "transcription.empty")
+        #expect(recovered.endedAt.map { $0.timeIntervalSince(recovered.startedAt) } == 1)
         #expect(try await store.recoveryAssets(for: id).first?.durationSeconds == 1)
         #expect(try location.auditOrphanAudioDirectories(
             referencedDirectories: await store.referencedAudioDirectories(),
