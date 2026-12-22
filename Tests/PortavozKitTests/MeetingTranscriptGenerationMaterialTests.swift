@@ -106,6 +106,37 @@ final class MeetingTranscriptGenerationMaterialTests: XCTestCase {
         XCTAssertFalse(material.correctionRevision.isAccepted)
     }
 
+    func testWhoeverSaysACorrectedLineIsActive() throws {
+        let meeting = Meeting(title: "Split voice", startedAt: Date(timeIntervalSince1970: 1_000))
+        let cast = ["S1", "S2", "S3"].map { Speaker(meetingID: meeting.id, label: $0) }
+        // S1 says lines 1 and 2, S2 says line 3 and S3 was never given one.
+        let lines = [0, 0, 1].enumerated().map { index, voice in
+            segment(index + 1, meeting: meeting, speaker: cast[voice], text: "Line \(index).",
+                    start: Double(index) * 10, end: Double(index) * 10 + 5)
+        }
+        for (why, corrections, active) in [
+            ("as captured", [:], ["S1", "S2", "S3"]),
+            ("merged", [2: .changeSpeaker(cast[0].id)], ["S1", "S3"]),
+            ("merged, then given another line", [2: .changeSpeaker(cast[0].id), 1: .changeSpeaker(cast[1].id)],
+             ["S1", "S2", "S3"]),
+            ("its only line hidden", [2: .suppress], ["S1", "S3"]),
+        ] as [(String, [Int: TranscriptCorrectionKind], [String])] {
+            let history = corrections.map { line, kind in
+                TranscriptCorrectionEvent(
+                    meetingID: meeting.id, baseTranscriptRevision: meeting.transcriptRevision,
+                    targetSegmentIDs: [lines[line].id], kind: kind, sourceDeviceID: id(900),
+                    createdAt: Date(timeIntervalSince1970: 101))
+            }
+            let detail = MeetingLibraryDetail(
+                meeting: meeting, speakers: cast, segments: lines, corrections: history,
+                summary: nil, summaryVersion: nil)
+            let core = MeetingReviewCore(meeting: meeting, speakers: cast, segments: lines, corrections: history)
+
+            XCTAssertEqual(detail.activeSpeakers.map(\.label), active, why)
+            XCTAssertEqual(core.activeSpeakers.map(\.label), active, why)
+        }
+    }
+
     private func segment(
         _ value: Int,
         meeting: Meeting,

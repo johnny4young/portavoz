@@ -308,6 +308,68 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertEqual(requests.map { $0.segments.map(\.speakerID) }, [[s1.id, s1.id]])
     }
 
+    func testATaskBelongsToTheVoiceThatStillSpeaksAfterAMerge() async throws {
+        for (silent, owner, isLinked) in [("Ana", "Ana", true), ("Bob", "Bob", false)] {
+            let fixture = try await NamingFixture.make(remote: ["Ana", silent])
+            let provider = RecordingSummaryProvider(providerID: "spy")
+            let worker = fixture.worker(provider)
+            let lines = try await fixture.lines()
+            let s1 = try await fixture.speaker("S1")
+            _ = try await fixture.store.appendTranscriptCorrection(TranscriptCorrectionEvent(
+                meetingID: fixture.meeting.id, baseTranscriptRevision: fixture.meeting.transcriptRevision,
+                targetSegmentIDs: [try XCTUnwrap(lines.last).id], kind: .changeSpeaker(s1.id),
+                sourceDeviceID: UUID(), createdAt: Self.now))
+            _ = try await worker.requeueSummary(for: fixture.meeting.id)
+
+            _ = await worker.execute(.init(owner: "worker"))
+
+            let requests = await provider.requests()
+            let draft = StructuredSummary(
+                overview: "Turno.", sections: [], actionItems: [.init(text: "Send the report", owner: owner)]
+            ).draft(for: try XCTUnwrap(requests.first))
+            XCTAssertEqual(draft.actionItems.map(\.ownerSpeakerID), [isLinked ? s1.id : nil], silent)
+        }
+    }
+
+    func testAMeetingWithEveryLineHiddenAsksForNoSummary() async throws {
+        let fixture = try await NamingFixture.make(remote: ["Ana", "Bruno"])
+        let provider = RecordingSummaryProvider(providerID: "spy")
+        let worker = fixture.worker(provider)
+        _ = try await fixture.store.appendTranscriptCorrections(try await fixture.lines().map { line in
+            TranscriptCorrectionEvent(
+                meetingID: fixture.meeting.id, baseTranscriptRevision: fixture.meeting.transcriptRevision,
+                targetSegmentIDs: [line.id], kind: .suppress, sourceDeviceID: UUID(), createdAt: Self.now)
+        })
+
+        let queued = try await worker.requeueSummary(for: fixture.meeting.id)
+        _ = await worker.execute(.init(owner: "worker"))
+
+        XCTAssertFalse(queued)
+        let requests = await provider.requests()
+        XCTAssertTrue(requests.isEmpty)
+    }
+
+    /// Both halves of one split voice match Bruno; the half merged away is the closer one.
+    func testAMergedVoiceTakesNoRememberedNameFromTheVoiceItJoined() async throws {
+        for (autoNames, expected) in [(true, "Bruno"), (false, nil)] as [(Bool, String?)] {
+            let fixture = try await NamingFixture.make(remote: [nil, nil])
+            let s1 = try await fixture.speaker("S1")
+            try await fixture.store.save([TranscriptSegment(
+                meetingID: fixture.meeting.id, speakerID: s1.id, channel: .system, text: "Turno 3.",
+                startTime: 30, endTime: 38, isFinal: true)])
+            try await fixture.merge("S2", into: "S1")
+            let memory = ManageMeetingVoiceMemory(
+                library: .local(store: fixture.store), memory: OneRememberedVoice(name: "Bruno"),
+                extractor: TwoCloseVoices())
+
+            _ = await fixture.naming(voices: memory, autoNames: autoNames, events: [["Ana"]])
+                .execute(fixture.meeting.id)
+
+            let name = try await fixture.name(of: "S1")
+            XCTAssertEqual(name, expected, "voice naming on: \(autoNames)")
+        }
+    }
+
     func testAMergedVoiceIsNeitherNamedNorCounted() async throws {
         let fixture = try await NamingFixture.make(remote: [nil, nil])
         try await fixture.merge("S2", into: "S1")
@@ -338,7 +400,7 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
             let name: String?
         }
         func guest(_ name: String?, _ mail: String?, _ type: EKParticipantType = .person) -> Guest? {
-            Guest(address: mail.map { $0.hasPrefix("/") ? $0 : "mailto:\($0)" }, name: name, type: type)
+            Guest(address: mail.map { $0.contains("@") ? "mailto:\($0)" : $0 }, name: name, type: type)
         }
         func event(_ id: String?, _ guests: Guest?..., organizer: Guest? = nil) -> CalendarAttendeeGroups.Event {
             .init(
@@ -350,6 +412,9 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         let ana = guest("Ana", "ana@a.example")
         let bob = guest("Bob", "bob@a.example")
         let bareBob = guest(nil, "bob@a.example")
+        /// What EventKit gives everyone invited by name alone.
+        let noMail = "invalid:nomail"
+        let meByName = Guest(address: noMail, name: "Morgan Lee", type: .person, isCurrentUser: true)
 
         /// Exactly one other person, whom the calendar names Ana.
         func oneOnOne(_ why: String, _ copies: CalendarAttendeeGroups.Event...) -> Case {
@@ -385,6 +450,7 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
                 "a", me, ana, organizer: guest("Morgan Lee", "/1/", .unknown))),
             oneOnOne("a shared calendar organizes", event(
                 "a", me, ana, organizer: guest("Team", "x@group.calendar.google.com"))),
+            oneOnOne("everyone is invited by name alone", event("a", meByName, guest("Ana", noMail))),
             oneOnOne("no calendar marks the user", event("a", guest("morgan  lee", "me@home.example"), ana)),
 
             group("no event", 0),
@@ -406,6 +472,11 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
             group("another guest has no name", 2, event("a", me, ana, bareBob)),
             group("two nameless guests", 2, event("a", me, bareBob, guest(nil, "carla@a.example"))),
             group("a nameless guest without an address", 2, event("a", me, ana, guest(nil, nil))),
+            group("a nameless guest shares the placeholder address", 2, event(
+                "a", me, guest("Ana", noMail), guest(nil, noMail))),
+            group("the user shares the placeholder address", 2, event(
+                "a", meByName, guest("Ana", noMail), guest(nil, noMail))),
+            group("two guests have an empty address", 2, event("a", me, guest("Ana", "mailto:"), guest(nil, "mailto:"))),
             group("an unlisted organizer", 2, event("a", me, ana, organizer: bob)),
             group("an invited group", 3, event("a", me, ana, guest("Team", "team@a.example", .group))),
             group("only a group", 2, event("a", me, guest("Team", "team@a.example", .group))),
@@ -434,7 +505,8 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         for testCase in cases {
             let matched = CalendarAttendeeGroups.matched(
                 testCase.copies, ownerName: testCase.owner, accountName: testCase.account)
-            let calendar = CalendarFake(.init(events: matched.events, guestCount: matched.guestCount))
+            let calendar = CalendarFake(.init(
+                events: matched.events, guestCount: matched.guestCount, userNames: matched.userNames))
             XCTAssertEqual(matched.guestCount, testCase.guests, testCase.why)
 
             let single = try await NamingFixture.make(remote: [nil])
@@ -612,7 +684,8 @@ private struct NamingFixture {
     }
 
     func naming(
-        voices: VoiceMatchesFake? = nil,
+        voices: (any MeetingVoiceMatching)? = nil,
+        autoNames: Bool = true,
         events: [[String]] = [],
         calendar: CalendarFake? = nil,
         proposer: ProposerFake? = nil,
@@ -633,6 +706,7 @@ private struct NamingFixture {
             clock: clock.clock,
             now: { Date(timeIntervalSince1970: 1_784_337_600) },
             isDeferred: isDeferred,
+            autoNameByVoiceEnabled: { autoNames },
             excludedEntityNames: { excluded },
             onReport: { _ in })
     }
@@ -747,6 +821,22 @@ private actor ProposerFake: MeetingSpeakerNameProposing {
         calls += 1
         try await beforeReturning?()
         return proposals
+    }
+}
+
+private struct OneRememberedVoice: RememberedVoiceMemory {
+    let name: String
+
+    func rememberedVoices() async throws -> [RememberedVoice] { [RememberedVoice(name: name, embedding: [1, 0])] }
+    func rememberVoice(_ voice: RememberedVoice) async throws {}
+}
+
+private struct TwoCloseVoices: MeetingVoiceprintExtracting {
+    func extractVoiceprints(
+        from detail: MeetingLibraryDetail, speakerLabels: [String]
+    ) async throws -> [String: Voiceprint] {
+        ["S1": Voiceprint(embedding: [1, 0.1]), "S2": Voiceprint(embedding: [1, 0])]
+            .filter { speakerLabels.contains($0.key) }
     }
 }
 

@@ -50,4 +50,30 @@ final class PostMeetingMarkdownTests: XCTestCase {
             }
         }
     }
+
+    func testATaskKeepsTheOwnerWhoseLinesWentToSomeoneElse() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000))
+        let ana = Speaker(meetingID: meeting.id, label: "S1", displayName: "Ana")
+        let bob = Speaker(meetingID: meeting.id, label: "S2", displayName: "Bob")
+        let line = TranscriptSegment(
+            meetingID: meeting.id, speakerID: bob.id, channel: .system, text: "Line.",
+            startTime: 0, endTime: 5, isFinal: true)
+        try await store.save(meeting)
+        try await store.save([ana, bob])
+        try await store.save([line])
+        _ = try await store.saveSummary(SummaryDraft(
+            meetingID: meeting.id, recipeID: Recipe.general.id, language: "en", markdown: "Done.",
+            actionItems: [ActionItem(text: "Send the report", ownerSpeakerID: bob.id)]))
+        _ = try await store.appendTranscriptCorrection(TranscriptCorrectionEvent(
+            meetingID: meeting.id, baseTranscriptRevision: meeting.transcriptRevision,
+            targetSegmentIDs: [line.id], kind: .changeSpeaker(ana.id),
+            sourceDeviceID: UUID(), createdAt: Date(timeIntervalSince1970: 2_000)))
+
+        let written = try await AppPostCaptureProcessingCapabilities.postMeetingMarkdown(for: meeting.id, store: store)
+
+        let markdown = try XCTUnwrap(written)
+        XCTAssertTrue(markdown.contains("1 speaker(s)"), markdown)
+        XCTAssertTrue(markdown.contains("- [ ] Send the report — Bob"), markdown)
+    }
 }

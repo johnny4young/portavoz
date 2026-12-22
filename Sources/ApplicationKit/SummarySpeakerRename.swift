@@ -134,7 +134,7 @@ public enum SummarySpeakerRename {
         ownerName: String?
     ) async -> [String] {
         var names = detail.speakers.compactMap(\.displayName)
-        if let candidates { names += await candidates.candidates(around: detail.meeting.startedAt).names }
+        if let candidates { names += await candidates.candidates(around: detail.meeting.startedAt).allNames }
         if let ownerName { names.append(ownerName) }
         return names
     }

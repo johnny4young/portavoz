@@ -9,11 +9,14 @@ import PortavozCore
 public enum MeetingExporter {
     // MARK: - Markdown
 
+    /// `actionItemOwners` is for a cast in `speakers` that leaves out voices without a
+    /// line: a task can still belong to one of them.
     public static func markdown(
         meeting: Meeting,
         speakers: [Speaker],
         segments: [TranscriptSegment],
         summary: SummaryDraft? = nil,
+        actionItemOwners: [Speaker]? = nil,
         summaryVersion: Int? = nil,
         correctionProvenance: TranscriptCorrectionExportProvenance? = nil,
         translationLanguage: String? = nil
@@ -40,7 +43,7 @@ public enum MeetingExporter {
             if !summary.actionItems.isEmpty {
                 block += "\n\n### \(SummaryActionItemsHeading.text(for: summary.language))\n"
                 let labelsByID = Dictionary(
-                    uniqueKeysWithValues: speakers.map { ($0.id, displayName($0)) })
+                    uniqueKeysWithValues: (actionItemOwners ?? speakers).map { ($0.id, displayName($0)) })
                 for item in summary.actionItems {
                     let mark = item.isDone ? "x" : " "
                     let resolvedOwner = item.ownerSpeakerID.flatMap { labelsByID[$0] } ?? item.ownerHint

@@ -320,7 +320,10 @@ Field request: remember a participant's voice across meetings to autosuggest the
   from the attendees counts as a guest unless their address is already listed, or
   their name is and one of the two entries has no mail address. EventKit does not
   promise the organizer is an attendee. Its participant
-  URL is read optionally; a guest without one counts alone.
+  URL is read optionally; a guest without one counts alone, and so does one whose URL names nobody: EventKit gives
+  everyone invited by name only the same `invalid:nomail`, and an empty mail address a bare
+  `mailto:`. What the invites call the user is returned apart (`userNames`), so a
+  rename or an Undo still spares it inside the summary text.
 - **Defense in depth:** `NameSuggestionFilter` also verifies the concrete
   Foundation Models output before the app adapter maps it into the application
   contract. The model has fabricated names with fabricated evidence, so neither
@@ -390,7 +393,8 @@ are unchanged.
   the pass moves on: EventKit's `events(matching:)` is synchronous, and one
   voice's extraction runs to its end. The deadline therefore bounds the pass
   in the common case, not absolutely.
-  1. **Voice:** `ManageMeetingVoiceMemory` matches; only `isAutoAssignable`
+  1. **Voice:** `ManageMeetingVoiceMemory` matches the unnamed voices that still have a
+     line; only `isAutoAssignable`
      ones (D611 bar) are applied.
   2. **Calendar 1:1:** re-reads the cast and applies
      `SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion` only with
@@ -437,7 +441,7 @@ are unchanged.
   one transaction, so a crash never leaves the name in the summary with its
   Undo gone. An occurrence is left alone only inside a known longer name,
   another speaker's display name or a calendar invitee's full name in that
-  meeting ("Ana María" keeps "María"); "Thanks María" or "Según María" is
+  meeting, the user's own included ("Ana María" keeps "María"); "Thanks María" or "Según María" is
   replaced. When the name is part of such a longer name and a summary
   exists, the sparing rewrite still runs atomically in the undo transaction
   (removing standalone occurrences while preserving the longer name, whole or

@@ -366,7 +366,10 @@ private actor SpeakerNameLibraryReader: MeetingLibraryQueryReading {
 extension MeetingNameCandidates {
     /// Invites where every guest has a distinct name.
     init(events: [[String]]) {
-        self.init(events: events, guestCount: Set(events.joined().compactMap(PersonAliasNormalizer.normalize)).count)
+        self.init(
+            events: events,
+            guestCount: Set(events.joined().compactMap(PersonAliasNormalizer.normalize)).count,
+            userNames: [])
     }
 }
 

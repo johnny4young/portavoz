@@ -9,6 +9,8 @@ struct MeetingDetailHeaderValues {
     let kicker: String
     let titleSuggestion: String?
     let speakers: [Speaker]
+    /// Whether anyone who speaks in the transcript shown has no name yet.
+    let hasUnnamedVoice: Bool
     let voiceTable: MeetingVoiceTable
     let health: MeetingHealth
     /// Nil without audio.
@@ -116,18 +118,12 @@ struct MeetingDetailHeaderSection<Receipt: View>: View {
                     dismissVoiceSuggestion: actions.dismissVoiceSuggestion,
                     voiceMerges: actions.voiceMerges)
             ) {
-                if hasUnnamedVoice {
+                if values.hasUnnamedVoice {
                     suggestNamesControl
                 }
             }
             .padding(.top, 6)
         }
-    }
-
-    /// A merged voice speaks as the voice it joined, so it has no name to suggest.
-    private var hasUnnamedVoice: Bool {
-        let merged = Set(values.voiceMerges.merged.map(\.voiceID))
-        return values.speakers.contains { !$0.isMe && $0.displayName == nil && !merged.contains($0.id) }
     }
 
     @ViewBuilder

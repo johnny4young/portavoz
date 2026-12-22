@@ -64,6 +64,8 @@ public struct CalendarMatchedAttendees: Sendable {
     /// How many people other than the user were invited, by address across every
     /// copy. Two guests can share a name, so this never comes from `events`.
     public var guestCount = 0
+    /// What the invites call the user, left out of `events` and `guestCount`.
+    public var userNames: [String] = []
 }
 
 /// Collapses one meeting that shows up as several calendar events (the same
@@ -86,7 +88,7 @@ public enum CalendarAttendeeGroups {
         /// calendar that organizes the events created in it.
         public init?(address: String?, name: String?, type: EKParticipantType, isCurrentUser: Bool = false) {
             // Without an address nothing says two entries are one guest.
-            let address = address?.lowercased() ?? UUID().uuidString
+            let address = Self.identity(address) ?? UUID().uuidString
             guard type != .room, type != .resource, !address.hasSuffix("@group.calendar.google.com")
             else { return nil }
             self.address = address
@@ -94,6 +96,15 @@ public enum CalendarAttendeeGroups {
             people = type == .group ? 2 : 1
             title = name.flatMap { $0.isEmpty ? nil : $0.lowercased() }
             self.name = name.flatMap { type != .person || $0.isEmpty || $0.contains("@") ? nil : $0 }
+        }
+
+        /// EventKit gives everyone invited by name alone the same `invalid:nomail`, and
+        /// an empty mail address becomes a bare `mailto:`. Neither says who they are.
+        private static func identity(_ address: String?) -> String? {
+            guard let address = address?.lowercased(), !address.hasPrefix("invalid:"),
+                  !["", "mailto:", "tel:"].contains(address)
+            else { return nil }
+            return address
         }
     }
 
@@ -109,7 +120,9 @@ public enum CalendarAttendeeGroups {
             return others
         }
         return CalendarMatchedAttendees(
-            events: distinct(events), guestCount: guestCount(events.flatMap(\.guests)))
+            events: distinct(events),
+            guestCount: guestCount(events.flatMap(\.guests)),
+            userNames: Set(copies.flatMap(\.guests).filter { user.contains($0.address) }.compactMap(\.name)).sorted())
     }
 
     private static func guestCount(_ guests: [Guest]) -> Int {

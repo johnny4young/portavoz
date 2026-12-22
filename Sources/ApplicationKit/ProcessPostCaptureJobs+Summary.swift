@@ -50,18 +50,21 @@ extension ProcessPostCaptureJobs {
         guard let detail = try await store.postCaptureDetail(meetingID) else {
             throw PostCaptureProcessingError.meetingUnavailable
         }
-        guard !detail.segments.isEmpty else { throw PostCaptureProcessingError.emptyTranscript }
-        guard let selection = await summaries.postCaptureSummaryProvider() else {
-            throw PostCaptureProcessingError.summaryProviderUnavailable
-        }
         let material = try MeetingTranscriptGenerationMaterial.corrected(
             meeting: detail.meeting,
             segments: detail.segments,
             corrections: try await store.postCaptureTranscriptCorrections(meetingID))
+        guard !TranscriptContentPolicy.retainLexicalSegments(material.segments).isEmpty else {
+            throw PostCaptureProcessingError.emptyTranscript
+        }
+        guard let selection = await summaries.postCaptureSummaryProvider() else {
+            throw PostCaptureProcessingError.summaryProviderUnavailable
+        }
         let request = try await summaryRequest(
             meeting: detail.meeting,
             segments: material.segments,
-            speakers: detail.speakers,
+            speakers: detail.speakers.speaking(
+                in: material.segments.map(\.speakerID), accepted: detail.segments),
             spokenLanguage: detail.meeting.language)
         return SummaryInput(
             detail: detail,

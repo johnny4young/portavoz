@@ -88,11 +88,18 @@ public extension MeetingLibraryDetail {
         try .corrected(meeting: meeting, segments: segments, corrections: corrections)
     }
 
-    /// The cast without the voices that corrections, such as a merge, left with no line.
     var activeSpeakers: [Speaker] {
         guard let corrected = try? transcriptGenerationMaterial().segments else { return speakers }
-        let silenced = Set(segments.compactMap(\.speakerID)).subtracting(corrected.compactMap(\.speakerID))
-        return speakers.filter { !silenced.contains($0.id) }
+        return speakers.speaking(in: corrected.map(\.speakerID), accepted: segments)
+    }
+}
+
+extension [Speaker] {
+    /// The one definition of who speaks in a corrected transcript: the cast without
+    /// the voices that corrections, such as a merge, left with no line.
+    func speaking(in corrected: [SpeakerID?], accepted: [TranscriptSegment]) -> [Speaker] {
+        let silenced = Set(accepted.compactMap(\.speakerID)).subtracting(corrected.compactMap(\.self))
+        return filter { !silenced.contains($0.id) }
     }
 }
 

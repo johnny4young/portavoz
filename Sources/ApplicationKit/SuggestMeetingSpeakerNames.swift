@@ -47,11 +47,17 @@ public struct MeetingNameCandidates: Equatable, Sendable {
     public let events: [[String]]
     /// Distinct people other than the user invited across those events.
     public let guestCount: Int
+    /// What the calendar calls the user, who is in neither of the above.
+    public let userNames: [String]
 
-    public init(events: [[String]], guestCount: Int) {
+    public init(events: [[String]], guestCount: Int, userNames: [String]) {
         self.events = events
         self.guestCount = guestCount
+        self.userNames = userNames
     }
+
+    /// Every name the invites carry, to tell a longer name from a shorter one.
+    var allNames: [String] { names + userNames }
 
     /// Every attendee once across all matched events, first occurrence first.
     public var names: [String] {

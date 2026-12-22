@@ -155,7 +155,8 @@ final class AppPostCaptureProcessingCapabilities:
             meeting: detail.meeting,
             speakers: detail.activeSpeakers,
             segments: try detail.transcriptGenerationMaterial().segments,
-            summary: try await store.summary(meetingID)?.draft)
+            summary: try await store.summary(meetingID)?.draft,
+            actionItemOwners: detail.speakers)
     }
 
     func schedulePostCaptureIdleRelease() {
