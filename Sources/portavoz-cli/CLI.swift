@@ -168,7 +168,7 @@ public enum PortavozCLI {
               portavoz-cli voice <enroll --file <wav>|status|delete> [--models-dir <dir>]
               portavoz-cli bench-voice-distances --file <wav> [--models-dir <dir>]
               portavoz-cli der --file <wav> --reference <rttm> [--threshold t] [--collar s]
-                               [--consolidate] [--models-dir <dir>]
+                               [--models-dir <dir>]
               portavoz-cli mcp [--db <path>]     (register: claude mcp add portavoz -- portavoz-cli mcp)
               portavoz-cli models <download|verify|path> [--models-dir <dir>]
               portavoz-cli bench-m2 --batch-file <wav> [--seconds N] [--mic <name>] [--language es]

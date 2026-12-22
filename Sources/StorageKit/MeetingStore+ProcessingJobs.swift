@@ -653,8 +653,8 @@ extension MeetingStore {
         }
     }
 
-    /// Renames keep the transcript revision, so the revision fence alone would
-    /// publish a summary written with names the speakers no longer carry.
+    /// Renames and voice corrections keep the transcript revision, so the revision
+    /// fence alone would publish a summary of names or lines that changed since.
     private static func requireSummarySpeakerNames(
         _ artifact: SummaryArtifact,
         job: ProcessingJobRecord,
@@ -664,26 +664,11 @@ extension MeetingStore {
         guard let core = try Self.fetchMeetingReviewCore(artifact.draft.meetingID, in: db) else {
             throw StorageError.meetingNotFound(artifact.draft.meetingID)
         }
-        let composedSegments = try TranscriptCorrectionPolicy.applyingSpeakerCorrections(
-            to: core.segments,
-            corrections: core.corrections,
-            meetingID: core.meeting.id,
-            baseTranscriptRevision: core.meeting.transcriptRevision)
-        guard SummaryArtifact.speakerNames(of: core.speakers, in: composedSegments) == expected else {
-            throw StorageError.summarySpeakersChanged(try job.job.id)
-        }
-        switch artifact.generationRun.transcriptCorrectionSource {
-        case .legacyAccepted:
-            guard core.correctionRevision.isAccepted else {
-                throw StorageError.summarySpeakersChanged(try job.job.id)
-            }
-        case .revision(let expectedRevision):
-            guard expectedRevision == core.correctionRevision else {
-                throw StorageError.summarySpeakersChanged(try job.job.id)
-            }
-        case .invalid:
-            throw StorageError.summarySpeakersChanged(try job.job.id)
-        }
+        // The same corrections mean the same voices speak; only their names can differ.
+        let names = SummaryArtifact.speakerNames(of: core.speakers)
+        guard artifact.generationRun.transcriptCorrectionSource.matches(core.correctionRevision),
+              expected.allSatisfy({ names[$0.key] == $0.value })
+        else { throw StorageError.summarySpeakersChanged(try job.job.id) }
     }
 
     private static func requireSummaryOwners(

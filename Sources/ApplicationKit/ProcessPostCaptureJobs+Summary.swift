@@ -37,47 +37,82 @@ extension ProcessPostCaptureJobs {
         }
     }
 
-    func composedSegmentsAndRevision(
-        for detail: MeetingDetail
-    ) async throws -> (segments: [TranscriptSegment], correctionRevision: TranscriptCorrectionRevision) {
-        let corrections = try await store.postCaptureTranscriptCorrections(detail.meeting.id)
-        let textOrStructure = try TranscriptCorrectionRevision.currentTextOrStructure(
-            meetingID: detail.meeting.id,
-            baseTranscriptRevision: detail.meeting.transcriptRevision,
-            history: corrections)
-        // Post-capture summaries adopt speaker-lane merges only; text or structural
-        // edits must supersede accepted-only summary jobs rather than stamping a
-        // text-edited revision over unmodified segment text.
-        guard textOrStructure.isAccepted else {
-            throw PostCaptureProcessingError.inputSuperseded(replacement: nil)
-        }
-        let segments = try TranscriptCorrectionPolicy.applyingSpeakerCorrections(
-            to: detail.segments,
-            corrections: corrections,
-            meetingID: detail.meeting.id,
-            baseTranscriptRevision: detail.meeting.transcriptRevision)
-        let revision = try TranscriptCorrectionRevision.current(
-            meetingID: detail.meeting.id,
-            baseTranscriptRevision: detail.meeting.transcriptRevision,
-            history: corrections)
-        return (segments, revision)
+    /// Everything one summary attempt reads, from the transcript as corrected now.
+    struct SummaryInput {
+        let detail: MeetingDetail
+        let material: MeetingTranscriptGenerationMaterial
+        let selection: PostCaptureSummaryProviderSelection
+        let request: SummaryRequest
+        let fingerprint: String
     }
 
-    func currentSummaryRequest(for meetingID: MeetingID) async throws -> ProcessingJobRequest? {
-        guard let detail = try await store.postCaptureDetail(meetingID), !detail.segments.isEmpty,
-              let selection = await summaries.postCaptureSummaryProvider()
-        else { return nil }
-        let (segments, _) = try await composedSegmentsAndRevision(for: detail)
+    func summaryInput(for meetingID: MeetingID) async throws -> SummaryInput {
+        guard let detail = try await store.postCaptureDetail(meetingID) else {
+            throw PostCaptureProcessingError.meetingUnavailable
+        }
+        guard !detail.segments.isEmpty else { throw PostCaptureProcessingError.emptyTranscript }
+        guard let selection = await summaries.postCaptureSummaryProvider() else {
+            throw PostCaptureProcessingError.summaryProviderUnavailable
+        }
+        let material = try MeetingTranscriptGenerationMaterial.corrected(
+            meeting: detail.meeting,
+            segments: detail.segments,
+            corrections: try await store.postCaptureTranscriptCorrections(meetingID))
         let request = try await summaryRequest(
             meeting: detail.meeting,
-            segments: segments,
+            segments: material.segments,
             speakers: detail.speakers,
             spokenLanguage: detail.meeting.language)
-        return Self.summaryJobRequest(fingerprint: SummaryOperationFingerprint.compute(
+        return SummaryInput(
+            detail: detail,
+            material: material,
+            selection: selection,
             request: request,
-            providerID: selection.providerID,
-            transcriptRevision: detail.meeting.transcriptRevision))
+            fingerprint: SummaryOperationFingerprint.compute(
+                request: request,
+                providerID: selection.providerID,
+                transcriptRevision: detail.meeting.transcriptRevision))
     }
+
+    /// A correction or rename landing while the summary was written only costs
+    /// the draft when it changes what the prompt said: otherwise the same draft
+    /// is published again against the state it now describes.
+    func publishSummary(
+        _ generated: SummaryDraft,
+        from input: SummaryInput,
+        job: ProcessingJob,
+        owner: String,
+        startedAt: Date
+    ) async throws {
+        var current = input
+        for remaining in (0 ..< Self.summaryPublicationAttempts).reversed() {
+            let draft = current.material.projectingEvidence(in: generated)
+            do {
+                return try await store.publishPostCaptureSummary(
+                    job.id,
+                    owner: owner,
+                    artifact: SummaryArtifact(
+                        inputFingerprint: current.fingerprint,
+                        sourceTranscriptRevision: current.detail.meeting.transcriptRevision,
+                        draft: draft,
+                        generationRun: PostCaptureSummaryGenerationAttempt(
+                            job: job, input: current, startedAt: startedAt
+                        ).finish(outcome: .succeeded, draft: draft, at: now()),
+                        speakerNames: SummaryArtifact.speakerNames(
+                            of: current.detail.speakers, in: current.material.segments)),
+                    at: now())
+            } catch StorageError.summarySpeakersChanged where remaining > 0 {
+                current = try await summaryInput(for: job.meetingID)
+                guard current.fingerprint == job.inputFingerprint else {
+                    throw PostCaptureProcessingError.speakerNamesChanged(
+                        replacement: Self.summaryJobRequest(fingerprint: current.fingerprint))
+                }
+            }
+        }
+    }
+
+    /// Each extra attempt needs another edit between one read and its write.
+    private static let summaryPublicationAttempts = 3
 
     func summaryFollowUp(
         meeting: Meeting,
@@ -123,11 +158,10 @@ extension ProcessPostCaptureJobs {
 
     func summaryMismatchError(
         job: ProcessingJob,
-        detail: MeetingDetail,
-        selection: PostCaptureSummaryProviderSelection,
-        fingerprint: String
+        input: SummaryInput
     ) async throws -> PostCaptureProcessingError {
-        let replacement = Self.summaryJobRequest(fingerprint: fingerprint)
+        let detail = input.detail
+        let replacement = Self.summaryJobRequest(fingerprint: input.fingerprint)
         let prior = try await store.postCaptureSummaryJobs(job.meetingID)
         let unnamed = detail.speakers.map { speaker in
             guard !speaker.isMe else { return speaker }
@@ -142,7 +176,7 @@ extension ProcessPostCaptureJobs {
             spokenLanguage: detail.meeting.language)
         let unnamedFingerprint = SummaryOperationFingerprint.compute(
             request: unnamedRequest,
-            providerID: selection.providerID,
+            providerID: input.selection.providerID,
             transcriptRevision: detail.meeting.transcriptRevision)
         if unnamedFingerprint == job.inputFingerprint,
            !prior.contains(where: { $0.id != job.id }) {
@@ -150,7 +184,7 @@ extension ProcessPostCaptureJobs {
         }
         let hasPriorSummary = prior.contains {
             $0.id != job.id && (
-                $0.inputFingerprint == fingerprint
+                $0.inputFingerprint == input.fingerprint
                 || $0.errorCode == MeetingStore.summarySpeakersChangedCode
                 || $0.state == .succeeded
             )
@@ -158,14 +192,6 @@ extension ProcessPostCaptureJobs {
         return hasPriorSummary
             ? .speakerNamesChanged(replacement: replacement)
             : .inputSuperseded(replacement: replacement)
-    }
-
-    func renamedSpeakersFailure(_ error: any Error, job: ProcessingJob) async -> (any Error)? {
-        guard case .summarySpeakersChanged? = error as? StorageError else { return nil }
-        guard let replacement = try? await currentSummaryRequest(for: job.meetingID),
-              replacement.inputFingerprint != job.inputFingerprint
-        else { return PostCaptureProcessingError.inputSuperseded(replacement: nil) }
-        return PostCaptureProcessingError.speakerNamesChanged(replacement: replacement)
     }
 
     func recordSummaryFailure(
@@ -214,5 +240,17 @@ extension ProcessPostCaptureJobs {
             contextItems: try await store.postCaptureContextItems(meeting.id),
             detail: style?.detail ?? preferences.detail,
             meetingDate: meeting.startedAt)
+    }
+}
+
+extension PostCaptureSummaryGenerationAttempt {
+    init(job: ProcessingJob, input: ProcessPostCaptureJobs.SummaryInput, startedAt: Date) {
+        self.init(
+            job: job,
+            request: input.request,
+            selection: input.selection,
+            sourceTranscriptRevision: input.detail.meeting.transcriptRevision,
+            sourceCorrectionRevision: input.material.correctionRevision,
+            startedAt: startedAt)
     }
 }

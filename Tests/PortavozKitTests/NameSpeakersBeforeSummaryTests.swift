@@ -471,9 +471,8 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
             audio: InertPostCaptureAudio(),
             summaries: summaryConfig,
             actions: InertCompletionActions())
-        let fetchedInitial = try await worker.currentSummaryRequest(for: meeting.id)
-        let initialRequest = try XCTUnwrap(fetchedInitial)
-        _ = try await store.enqueueProcessingJobs(for: meeting.id, requests: [initialRequest])
+        let queued = try await worker.requeueSummary(for: meeting.id)
+        XCTAssertTrue(queued)
 
         // Path B merge-only pass (no calendar, no displayName change).
         let angle = acos(Float(1 - 0.30))
@@ -581,6 +580,94 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
 
             XCTAssertEqual(suggested.map(\.name), names)
             XCTAssertEqual(report.applied.map(\.name), names)
+        }
+    }
+
+    func testAnUnreadableCalendarNeverFoldsAndIsReportedOnce() async throws {
+        // Path B would fold these voices with no calendar event at all. The second
+        // fixture leaves one unnamed voice, so naming reads the calendar again.
+        for remote in [[nil, nil], ["Ana", nil]] as [[String?]] {
+            let fixture = try await NamingFixture.make(remote: remote, firstVoiceSeconds: 80)
+            let clock = AskManualClock()
+            let merger = VoiceAutoMergerFake(
+                store: fixture.store,
+                prints: ["S1", "S2"].reduce(into: [:]) { $0[$1] = Voiceprint(embedding: [1, 0]) })
+
+            let report = await fixture.naming(
+                voiceMerger: merger,
+                calendar: CalendarFake([["Ana", "Bob", "Carla"]]) { clock.advance(by: .seconds(5)) },
+                budget: .init(deterministic: .milliseconds(20), model: .seconds(1)),
+                clock: clock
+            ).execute(fixture.meeting.id)
+
+            XCTAssertEqual(report.autoMergedCount, 0)
+            XCTAssertEqual(report.skips, [.timedOut(.calendar)])
+        }
+    }
+
+    func testARequeuedSummaryReadsTextAndStructureAsCorrected() async throws {
+        for (correct, text) in [
+            ({ .replaceText(text: $0.text + " Corregido.", language: nil) }, ["Turno 1. Corregido.", "Turno 2."]),
+            ({ line in .split([
+                .init(text: "Una", speakerID: line.speakerID, language: nil, startTime: 0, endTime: 4),
+                .init(text: "Dos", speakerID: line.speakerID, language: nil, startTime: 4, endTime: 8),
+            ]) }, ["Una", "Dos", "Turno 2."]),
+            ({ _ in .suppress }, ["Turno 2."]),
+        ] as [((TranscriptSegment) -> TranscriptCorrectionKind, [String])] {
+            let fixture = try await NamingFixture.make(remote: ["Ana", "Bruno"])
+            let provider = RecordingSummaryProvider(providerID: "spy", citesEveryLine: true)
+            let worker = fixture.worker(provider)
+            let lines = try await fixture.lines()
+            let first = try XCTUnwrap(lines.first)
+            _ = try await fixture.store.appendTranscriptCorrection(TranscriptCorrectionEvent(
+                meetingID: fixture.meeting.id, baseTranscriptRevision: fixture.meeting.transcriptRevision,
+                targetSegmentIDs: [first.id], kind: correct(first), sourceDeviceID: UUID(), createdAt: Self.now))
+
+            let queued = try await worker.requeueSummary(for: fixture.meeting.id)
+            _ = await worker.execute(.init(owner: "worker"))
+
+            XCTAssertTrue(queued)
+            let requests = await provider.requests()
+            XCTAssertEqual(requests.map { $0.segments.map(\.text) }, [text])
+            let source = try await fixture.summaryCorrectionSource()
+            let current = try await fixture.correctionRevision()
+            XCTAssertEqual(source, .revision(current))
+            let summary = try await fixture.store.summary(fixture.meeting.id)
+            let cited = Set(summary?.draft.claims.flatMap(\.evidenceSegmentIDs) ?? [])
+            XCTAssertTrue(cited.isSubset(of: Set(lines.map(\.id))), "evidence stays on accepted lines")
+            XCTAssertFalse(cited.isEmpty)
+        }
+    }
+
+    func testAVoiceEditThatLeavesThePromptAloneKeepsTheFinishedSummary() async throws {
+        for actions in [
+            [{ .merge(voice: $1, into: $0) }],
+            [{ .merge(voice: $1, into: $0) }, { .separate(voice: $1, from: $0) }],
+        ] as [[@Sendable (SpeakerID, SpeakerID) -> MergeMeetingVoicesAction]] {
+            let fixture = try await NamingFixture.make(remote: ["Ana", "Ana"])
+            let s1 = try await fixture.speaker("S1")
+            let s2 = try await fixture.speaker("S2")
+            let store = fixture.store
+            let provider = RecordingSummaryProvider(providerID: "spy") { request in
+                let merge = MergeMeetingVoices(
+                    library: .local(store: store), repository: StoreCorrectionRepo(store: store),
+                    sourceDeviceID: UUID())
+                for action in actions {
+                    _ = try await merge.execute(.init(meetingID: request.meetingID, action: action(s1.id, s2.id)))
+                }
+            }
+            let worker = fixture.worker(provider)
+            _ = try await worker.requeueSummary(for: fixture.meeting.id)
+
+            _ = await worker.execute(.init(owner: "worker"))
+
+            let jobs = try await store.postCaptureSummaryJobs(fixture.meeting.id)
+            XCTAssertEqual(jobs.map(\.state), [.succeeded])
+            let requests = await provider.requests()
+            XCTAssertEqual(requests.count, 1, "the same prompt is not paid for twice")
+            let source = try await fixture.summaryCorrectionSource()
+            let current = try await fixture.correctionRevision()
+            XCTAssertEqual(source, .revision(current))
         }
     }
 
@@ -865,6 +952,31 @@ private struct NamingFixture {
             onReport: { _ in })
     }
 
+    func worker(_ provider: any SummaryProvider) -> ProcessPostCaptureJobs {
+        ProcessPostCaptureJobs(
+            store: store, audio: InertPostCaptureAudio(), summaries: StaticSummaryConfig(provider: provider),
+            actions: InertCompletionActions())
+    }
+
+    func lines() async throws -> [TranscriptSegment] {
+        let detail = try await store.postCaptureDetail(meeting.id)
+        return try XCTUnwrap(detail).segments
+    }
+
+    func correctionRevision() async throws -> TranscriptCorrectionRevision {
+        try TranscriptCorrectionRevision.current(
+            meetingID: meeting.id, baseTranscriptRevision: meeting.transcriptRevision,
+            history: try await store.transcriptCorrectionHistory(for: meeting.id))
+    }
+
+    /// The corrections the stored summary says it was written from.
+    func summaryCorrectionSource() async throws -> TranscriptCorrectionArtifactSource {
+        let summary = try await store.summary(meeting.id)
+        let run = try await store.generationRun(
+            forSummary: meeting.id, recipeID: Recipe.general.id, version: try XCTUnwrap(summary).version)
+        return try XCTUnwrap(run).transcriptCorrectionSource
+    }
+
     /// The marker a diarization publication leaves for its naming pass.
     func owePass() async throws {
         try await store.database.write { [meeting] db in
@@ -910,15 +1022,20 @@ private actor VoiceMatchesFake: MeetingVoiceMatching {
 private actor CalendarFake: MeetingNameCandidateProviding {
     private let events: [[String]]
     private let unnamedGuestCount: Int
+    private let beforeReturning: @Sendable () -> Void
     private(set) var calls = 0
 
-    init(_ events: [[String]], unnamedGuestCount: Int = 0) {
+    init(
+        _ events: [[String]], unnamedGuestCount: Int = 0, beforeReturning: @escaping @Sendable () -> Void = {}
+    ) {
         self.events = events
+        self.beforeReturning = beforeReturning
         self.unnamedGuestCount = unnamedGuestCount
     }
 
     func candidates(around date: Date) async -> MeetingNameCandidates {
         calls += 1
+        beforeReturning()
         return MeetingNameCandidates(events: events, unnamedGuestCount: unnamedGuestCount)
     }
 }
@@ -1016,7 +1133,7 @@ private actor SummarySpyProvider: SummaryProvider {
 }
 
 private struct StaticSummaryConfig: PostCaptureSummaryConfiguration {
-    let provider: SummarySpyProvider
+    let provider: any SummaryProvider
 
     func postCaptureSummaryProvider() async -> PostCaptureSummaryProviderSelection? {
         PostCaptureSummaryProviderSelection(

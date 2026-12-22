@@ -24254,29 +24254,16 @@ the cast, health, search and summaries follow the existing correction lineage
 time. Lines under a structural correction keep their speaker. "Me" is never
 merged in either direction.
 
-**Amendment (deterministic micro-island smoothing & reversible 1:1 auto-merge):**
-1. Batch diarization across post-capture, Refine, Import, and `AnalyzeAudioFile`
-   runs a pure zero-embedding `SpeakerTurnConsolidator.consolidate` pass after
-   `TranscriptDiscontinuitySplitter.split` (bumping `DiarizationOperationFingerprint`
-   to `diarization-v2`): isolated remote turns `<= 1.0 s` bracketed by the same
-   remote voice within `<= 0.4 s` gaps and `<= 0.05 s` boundary overlap (never
-   `"Me"`, never crossing a `captureReport` discontinuity) are absorbed into the
-   surrounding voice and only turns touching an absorbed island coalesce across
-   `<= 0.1 s` gaps. `portavoz-cli der` exposes the same pass opt-in via
-   `--consolidate` directly over raw diarization turns (without a `captureReport`).
-   Paired AMI Mix-Headset runs confirm `0` DER regression (`ES2004a` `23.3%`,
-   `IS1009a` `20.3%`, `TS3003a` `18.9%`, `islandsMerged = 0`). Those runs cannot
-   exercise the pass: the pinned diarizer drops segments under `1.0 s`, and its
-   shortest turn there lasts `1.012 s`. Its confidence is no gate either: the score
-   grows as a turn gets shorter, and turns with the wrong voice score higher.
-2. Ambiguous multi-speaker merges remain tap-confirmed chips. For fragmented 1:1
+**Amendment (reversible 1:1 auto-merge):**
+1. Ambiguous multi-speaker merges remain tap-confirmed chips. For fragmented 1:1
    calls only, `NameSpeakersBeforeSummary` runs a narrow reversible collapse
    step before `applyVoiceMatches` (gated on D706's `autoNameByVoiceEnabled()`),
    using the same calibrated `extractVoiceprints` metric across all pairwise
    distances (`<= 0.40` cosine distance with a single eligible calendar invitee,
    or `<= 0.35` with `>= 85%` primary remote speech dominance; failing closed
    whenever the calendar contradicts a 1:1 (several invitees, another guest without
-   a person's name, a group, or a voice already named someone else), the cast or
+   a person's name, a group, or a voice already named someone else) or can't be
+   read in time, the cast or
    transcript revision changed while voiceprints were extracted, any voiceprint is missing, any speech duration is non-finite, or any
    speaker-domain correction by the user exists on any revision of the meeting,
    including a prior `"Separate"` before Refine). The corrections the fold itself
@@ -24292,10 +24279,14 @@ merged in either direction.
    (synced across devices and always reversible via the speaker menu's
    `"Separate"`), record originating-device-local `autoMergedVoice` provenance
    (`v75`) so Meeting Detail displays `"Merged automatically · Separate"` on the
-   device that performed the merge, apply composed speaker merges in
-   `ProcessPostCaptureJobs.processSummary`, and classify both merge-only and
+   device that performed the merge, and classify both merge-only and
    merge-then-rename passes as `.initialSpeakersNamed` without consuming generic
    summary supersession.
+2. Post-capture summaries read the transcript as corrected, text and structure
+   included, like manual regeneration (D233), and cite accepted segments. One rule
+   settles a draft whose names or corrections changed while it was written: a
+   different input fingerprint replaces the job, and the same fingerprint publishes
+   the finished draft against the current corrections, because its prompt is unchanged.
 
 ## D692 — Retire the temporary FluidAudio fork and pin upstream `0.18.5`
 
@@ -24380,7 +24371,8 @@ summary written after capture still said "S1". Naming now runs inside
 post-capture processing, right after diarization publishes the cast and before
 the summary job reads it. `NameSpeakersBeforeSummary` applies only
 deterministic evidence: a remembered voice that clears the D611 bar, or the
-calendar one-to-one rule (exactly one matched event whose guests all carry a
+calendar one-to-one rule (exactly one matched event whose guests, an organizer
+missing from the attendees included, all carry a
 person's name, exactly one invitee left
 after removing the owner and names already taken, and exactly one unnamed
 remote voice). Names go through `applyAutomaticSpeakerName`, never overwrite a name

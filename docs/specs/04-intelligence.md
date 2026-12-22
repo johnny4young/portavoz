@@ -1051,9 +1051,15 @@ changes the speaker names inside the formatted transcript, so the predicted
 summary fingerprint no longer matches, the queued job is cancelled with
 `MeetingStore.summarySpeakersChangedCode` (preserving the generic supersession
 budget), and its replacement summarizes "Ana" instead of "S1". A rename
-that lands while the summary is being written is caught when it publishes
-(spec 05, scoped to speakers with lexical segments): the job is cancelled and the current cast's summary is admitted
-instead, so a summary never shows a name the speaker no longer carries. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
+or voice correction that lands while the summary is being written is caught when it publishes
+(spec 05, scoped to speakers with lexical segments): when it changes the input
+fingerprint, the job is cancelled and the current cast's summary is admitted
+instead, so a summary never shows a name the speaker no longer carries. When the
+fingerprint stays the same (two voices already sharing a name are merged), the
+finished draft is published against the current corrections instead of being
+generated again; after three tries it fails like any other attempt. The job reads the transcript
+as corrected (`MeetingTranscriptGenerationMaterial.corrected`), text and structure
+included, and cites accepted segments, so a corrected meeting can queue its summary again. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
 proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
 names, within a 90 s budget, and are stored for a tap, never applied (spec 03).
 A summary job for a meeting that already shows a summary (an Undo's requeue, a

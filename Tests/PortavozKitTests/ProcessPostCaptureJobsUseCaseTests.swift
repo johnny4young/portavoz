@@ -407,29 +407,6 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         XCTAssertEqual(attributionEvents[0].metrics.wordTimedCount, 1)
     }
 
-    func testAMidSentenceSpeakerFlipStaysOneVoiceAndOneLine() async throws {
-        let fixture = Fixture(now: now)
-        let store = try await realStoreAwaitingDiarization(fixture)
-        let capabilities = WorkflowCapabilitiesFake(turns: [
-            SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 0.3),
-            SpeakerTurn(voiceLabel: "S2", startTime: 0.3, endTime: 0.55),
-            SpeakerTurn(voiceLabel: "S1", startTime: 0.55, endTime: 2),
-        ])
-        let workflow = ProcessPostCaptureJobs(
-            store: store,
-            capabilities: capabilities,
-            heartbeatInterval: .seconds(3_600),
-            now: { processPostCaptureNow })
-
-        let result = await workflow.execute(.init(owner: "real-store-owner"))
-
-        XCTAssertTrue(result.issues.isEmpty)
-        let stored = try await store.detail(fixture.meeting.id)
-        let detail = try XCTUnwrap(stored)
-        XCTAssertEqual(detail.speakers.map(\.label), ["S1"])
-        XCTAssertEqual(detail.segments.map(\.text), ["Conserva el idioma hablado."])
-    }
-
     func testNamesLandBeforeTheSummaryIsBuiltAndTheSummarySeesThem() async throws {
         let fixture = Fixture(now: now)
         let store = try await realStoreAwaitingDiarization(fixture)
@@ -1794,11 +1771,17 @@ private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
 
 actor RecordingSummaryProvider: SummaryProvider {
     private let providerID: String
+    private let citesEveryLine: Bool
     private var recorded: [SummaryRequest] = []
     private var whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)?
 
-    init(providerID: String, whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)? = nil) {
+    init(
+        providerID: String,
+        citesEveryLine: Bool = false,
+        whileFirstRuns: (@Sendable (SummaryRequest) async throws -> Void)? = nil
+    ) {
         self.providerID = providerID
+        self.citesEveryLine = citesEveryLine
         self.whileFirstRuns = whileFirstRuns
     }
 
@@ -1818,7 +1801,9 @@ actor RecordingSummaryProvider: SummaryProvider {
             actionItems: [],
             fingerprint: SummaryFingerprint.compute(
                 request: request,
-                providerID: providerID))
+                providerID: providerID),
+            claims: citesEveryLine
+                ? [SummaryClaim(kind: .overview, evidenceSegmentIDs: request.segments.map(\.id))] : [])
     }
 
     func requests() -> [SummaryRequest] { recorded }

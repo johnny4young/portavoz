@@ -77,29 +77,42 @@ public struct MeetingTranscriptGenerationMaterial: Sendable {
 
 public extension MeetingReviewReadModel {
     func transcriptGenerationMaterial() -> MeetingTranscriptGenerationMaterial {
-        transcriptContent().generationMaterial(for: meeting, correctionRevision: correctionRevision)
+        MeetingTranscriptGenerationMaterial(
+            rows: transcriptContent().rows, meeting: meeting, correctionRevision: correctionRevision)
     }
 }
 
 public extension MeetingLibraryDetail {
     /// The same corrected rows, for work that runs outside Meeting Detail.
     func transcriptGenerationMaterial() throws -> MeetingTranscriptGenerationMaterial {
-        try ComposeTranscript().execute(
-            baseTranscriptRevision: meeting.transcriptRevision,
-            baseMaterial: isRefinedTranscript ? .refined : .raw,
-            segments: segments,
-            corrections: corrections.filter { $0.baseTranscriptRevision == meeting.transcriptRevision }
-        ).composed.generationMaterial(for: meeting, correctionRevision: correctionRevision)
+        try .corrected(meeting: meeting, segments: segments, corrections: corrections)
     }
 }
 
-private extension MeetingTranscriptContent {
-    func generationMaterial(
-        for meeting: Meeting,
-        correctionRevision: TranscriptCorrectionRevision
-    ) -> MeetingTranscriptGenerationMaterial {
-        MeetingTranscriptGenerationMaterial(
-            segments: generationSegments(meetingID: meeting.id),
+extension MeetingTranscriptGenerationMaterial {
+    /// Accepted rows pass through untouched, so an uncorrected meeting keeps the
+    /// fingerprint its earlier stages predicted.
+    static func corrected(
+        meeting: Meeting,
+        segments: [TranscriptSegment],
+        corrections: [TranscriptCorrectionEvent]
+    ) throws -> Self {
+        let revision = try TranscriptCorrectionRevision.current(
+            meetingID: meeting.id,
+            baseTranscriptRevision: meeting.transcriptRevision,
+            history: corrections)
+        let rows = revision.isAccepted
+            ? segments.map(TranscriptRow.init(segment:))
+            : try TranscriptRowComposition.compose(
+                baseTranscriptRevision: meeting.transcriptRevision,
+                segments: segments,
+                corrections: corrections.filter { $0.baseTranscriptRevision == meeting.transcriptRevision }).rows
+        return Self(rows: rows, meeting: meeting, correctionRevision: revision)
+    }
+
+    fileprivate init(rows: [TranscriptRow], meeting: Meeting, correctionRevision: TranscriptCorrectionRevision) {
+        self.init(
+            segments: rows.map { $0.generationSegment(meetingID: meeting.id) },
             sourceSegmentIDsByGeneratedID: Dictionary(
                 uniqueKeysWithValues: rows.map { ($0.id, $0.sourceSegmentIDs) }),
             baseTranscriptRevision: meeting.transcriptRevision,
@@ -112,18 +125,22 @@ public extension MeetingTranscriptContent {
     /// retain the reading's correction/fallback policy and immutable evidence;
     /// this mapping neither composes corrections nor changes accepted rows.
     func generationSegments(meetingID: MeetingID) -> [TranscriptSegment] {
-        rows.map { row in
-            TranscriptSegment(
-                id: row.id,
-                meetingID: meetingID,
-                speakerID: row.speakerID,
-                channel: row.channel,
-                text: row.text,
-                language: row.language,
-                startTime: row.startTime,
-                endTime: row.endTime,
-                confidence: row.confidence,
-                isFinal: row.isFinal)
-        }
+        rows.map { $0.generationSegment(meetingID: meetingID) }
+    }
+}
+
+private extension TranscriptRow {
+    func generationSegment(meetingID: MeetingID) -> TranscriptSegment {
+        TranscriptSegment(
+            id: id,
+            meetingID: meetingID,
+            speakerID: speakerID,
+            channel: channel,
+            text: text,
+            language: language,
+            startTime: startTime,
+            endTime: endTime,
+            confidence: confidence,
+            isFinal: isFinal)
     }
 }

@@ -130,7 +130,12 @@ public struct ProcessPostCaptureJobs: ApplicationUseCase {
            await summaries.postCaptureSummaryRecipe(id: style.recipeID) == nil {
             return false
         }
-        guard let request = try await currentSummaryRequest(for: meetingID) else { return false }
+        let request: ProcessingJobRequest
+        do {
+            request = Self.summaryJobRequest(fingerprint: try await summaryInput(for: meetingID).fingerprint)
+        } catch is PostCaptureProcessingError {
+            return false
+        }
         return try await store.requeuePostCaptureSummary(for: meetingID, request: request, at: now())
     }
 
@@ -407,10 +412,8 @@ private extension ProcessPostCaptureJobs {
         } else {
             [SpeakerTurn]()
         }
-        let splitTurns = TranscriptDiscontinuitySplitter.split(
+        let turns = TranscriptDiscontinuitySplitter.split(
             rawTurns, captureReport: detail.meeting.captureReport)
-        let turns = SpeakerTurnConsolidator.consolidate(
-            splitTurns, captureReport: detail.meeting.captureReport).turns
         let attribution = SpeakerAttributor.attribute(
             segments: detail.segments, turns: turns, meetingID: job.meetingID)
         diagnostics.recordSpeakerAttribution(
@@ -458,58 +461,24 @@ private extension ProcessPostCaptureJobs {
         namingDeferred: Bool
     ) async throws {
         try await ensureSpeakerNamingSettled(for: job.meetingID, namingDeferred: namingDeferred)
-        guard let detail = try await store.postCaptureDetail(job.meetingID) else {
-            throw PostCaptureProcessingError.meetingUnavailable
-        }
-        guard !detail.segments.isEmpty else {
-            throw PostCaptureProcessingError.emptyTranscript
-        }
-        guard let selection = await summaries.postCaptureSummaryProvider() else {
-            throw PostCaptureProcessingError.summaryProviderUnavailable
-        }
-        let (segments, correctionRevision) = try await composedSegmentsAndRevision(for: detail)
-        let request = try await summaryRequest(
-            meeting: detail.meeting, segments: segments,
-            speakers: detail.speakers, spokenLanguage: detail.meeting.language)
-        let fingerprint = SummaryOperationFingerprint.compute(
-            request: request,
-            providerID: selection.providerID,
-            transcriptRevision: detail.meeting.transcriptRevision)
-        guard fingerprint == job.inputFingerprint else {
-            throw try await summaryMismatchError(
-                job: job, detail: detail, selection: selection, fingerprint: fingerprint)
+        let input = try await summaryInput(for: job.meetingID)
+        guard input.fingerprint == job.inputFingerprint else {
+            throw try await summaryMismatchError(job: job, input: input)
         }
 
         let hadSummary = (try? await store.postCaptureCurrentSummaryStyle(job.meetingID)) != nil
-        let attempt = PostCaptureSummaryGenerationAttempt(
-            job: job,
-            request: request,
-            selection: selection,
-            sourceTranscriptRevision: detail.meeting.transcriptRevision,
-            sourceCorrectionRevision: correctionRevision,
-            startedAt: now())
+        let startedAt = now()
         var draft: SummaryDraft?
         do {
-            let generated = try await selection.provider.summarize(request)
+            let generated = try await input.selection.provider.summarize(input.request)
             draft = generated
-            try await store.publishPostCaptureSummary(
-                job.id,
-                owner: owner,
-                artifact: SummaryArtifact(
-                    inputFingerprint: fingerprint,
-                    sourceTranscriptRevision: detail.meeting.transcriptRevision,
-                    draft: generated,
-                    generationRun: attempt.finish(
-                        outcome: .succeeded,
-                        draft: generated,
-                        at: now()),
-                    speakerNames: SummaryArtifact.speakerNames(
-                        of: detail.speakers, in: segments)),
-                at: now())
+            try await publishSummary(generated, from: input, job: job, owner: owner, startedAt: startedAt)
         } catch {
-            let failure = await renamedSpeakersFailure(error, job: job) ?? error
-            await recordSummaryFailure(failure, draft: draft, attempt: attempt, detail: request.detail)
-            throw failure
+            await recordSummaryFailure(
+                error, draft: draft,
+                attempt: PostCaptureSummaryGenerationAttempt(job: job, input: input, startedAt: startedAt),
+                detail: input.request.detail)
+            throw error
         }
         if !hadSummary {
             await actions.runPostMeetingAction(for: job.meetingID)

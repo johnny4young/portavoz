@@ -57,6 +57,8 @@ final class MeetingVoiceMergeUITests: PortavozUITestCase {
 
         let chip = app.control(withIdentifier: "detail-voice-auto-merge-separate-S1")
         XCTAssertTrue(chip.waitForExistenceFast(timeout: 20), "an auto-merged voice surfaces one-click Separate")
+        XCTAssertFalse(
+            app.control(withIdentifier: "detail-suggest-names").exists, "a folded voice has no name to suggest")
         attachScreenshot(of: app, named: "pr-auto-merged-voice-chip")
         chip.click()
 

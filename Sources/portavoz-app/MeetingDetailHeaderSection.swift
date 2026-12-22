@@ -116,12 +116,18 @@ struct MeetingDetailHeaderSection<Receipt: View>: View {
                     dismissVoiceSuggestion: actions.dismissVoiceSuggestion,
                     voiceMerges: actions.voiceMerges)
             ) {
-                if values.speakers.contains(where: { !$0.isMe && $0.displayName == nil }) {
+                if hasUnnamedVoice {
                     suggestNamesControl
                 }
             }
             .padding(.top, 6)
         }
+    }
+
+    /// A folded voice speaks as the voice it joined, so it has no name to suggest.
+    private var hasUnnamedVoice: Bool {
+        let merged = Set(values.voiceMerges.merged.map(\.voiceID))
+        return values.speakers.contains { !$0.isMe && $0.displayName == nil && !merged.contains($0.id) }
     }
 
     @ViewBuilder

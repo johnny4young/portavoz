@@ -272,7 +272,14 @@ private extension NameSpeakersBeforeSummary {
             meetingID: detail.meeting.id, voiceMerger: voiceMerger, report: &report)
         else { return false }
 
-        let calendar = await calendarOneOnOneEvidence(detail, voices: active, pass: pass)
+        // An unread calendar can't rule out a group call, so nothing folds without it.
+        let calendar: CalendarOneOnOneEvidence
+        do {
+            calendar = try await calendarOneOnOneEvidence(detail, voices: active, pass: pass)
+        } catch {
+            report.skips.append(await skip(error, stage: .calendar))
+            return false
+        }
         guard !Task.isCancelled, calendar != .contradicts else { return false }
         let calendarExpectsSingleRemote = calendar == .singleInvitee
         let labels = active.map(\.label)
@@ -375,11 +382,11 @@ private extension NameSpeakersBeforeSummary {
         _ detail: MeetingLibraryDetail,
         voices: [Speaker],
         pass: Pass
-    ) async -> CalendarOneOnOneEvidence {
+    ) async throws -> CalendarOneOnOneEvidence {
         let candidates = candidates
-        guard let matched = try? await bounded(budget.deterministic, {
+        let matched = try await bounded(budget.deterministic) {
             await candidates.candidates(around: detail.meeting.startedAt)
-        }) else { return .none }
+        }
         // Exclude only the owner/`isMe` display name here, never already-named
         // remote speakers — otherwise a 3-person meeting with 1 named remote
         // would look like a 1:1 and a real 1:1 with S1 named would lose its boost.
@@ -441,7 +448,8 @@ private extension NameSpeakersBeforeSummary {
                 await candidates.candidates(around: detail.meeting.startedAt)
             }
         } catch {
-            report.skips.append(await skip(error, stage: .calendar))
+            let skipped = await skip(error, stage: .calendar)
+            if !report.skips.contains(skipped) { report.skips.append(skipped) }
             return
         }
         let takenNames = (detail.speakers.filter(\.isMe) + Self.activeRemote(in: detail))

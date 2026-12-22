@@ -302,11 +302,17 @@ Field request: remember a participant's voice across meetings to autosuggest the
   counts once). `attendees(around:)` is the flattened, deduplicated result. When exactly one remote speaker
   is unnamed and exactly ONE event matched, every guest on it carries a person's
   name (`unnamedGuestCount` counts address-only people, unknown participants and
-  groups, never rooms or resources), and that event names exactly one
+  groups, never rooms, resources or the shared Google calendar that organizes an
+  event), and that event names exactly one
   eligible attendee (not the owner, not taken, case/diacritic-deduplicated),
   the workflow returns it as a calendar-candidate suggestion without invoking a
   model. Overlapping bookings and nameless guests never take the shortcut: their merged attendees
-  go to the model and the normal verification.
+  go to the model and the normal verification. `CalendarAttendeeGroups.matched`
+  decides who the guests are over every matched copy at once: an address any
+  calendar marks as the user is the user in all of them, and an organizer missing
+  from the attendees counts as a guest unless their address or name is already
+  listed. EventKit does not promise the organizer is an attendee. Its participant
+  URL is read optionally; a guest without one counts alone.
 - **Defense in depth:** `NameSuggestionFilter` also verifies the concrete
   Foundation Models output before the app adapter maps it into the application
   contract. The model has fabricated names with fabricated evidence, so neither
@@ -500,22 +506,16 @@ an earlier automatic merge wrote; voiceprints are
 extracted only when a single calendar invitee or one voice's `>= 85%` speech
 share opens a 1:1 path. A calendar that contradicts a 1:1 closes both paths:
 several invitees, a nameless guest beyond the one expected, a group, or a voice
-already named someone else. The plan is dropped if the cast or transcript
+already named someone else. So does a calendar read that fails or times out, which
+the pass records as a calendar skip. The plan is dropped if the cast or transcript
 revision changed during extraction) and folds
 high-confidence fragmented 1:1 voices via reversible `MergeMeetingVoices`
 corrections, recording originating-device-local `autoMergedVoice` provenance
 (`v75`) so Meeting Detail surfaces `"Merged automatically · Separate"` on that
 device (on peer devices that receive the synced `.changeSpeaker` correction, the
-merge stays reversible via the speaker menu's `"Separate"` action). Batch
-diarization (`ProcessPostCaptureJobs`, `RefineMeeting`, `ImportMeeting`, and
-`AnalyzeAudioFile`) also runs `SpeakerTurnConsolidator` (absorbing `<= 1.0 s`
-remote glitches bracketed by the same speaker within `<= 0.4 s` gaps and
-`<= 0.05 s` overlap without crossing capture discontinuities, bumping
-`DiarizationOperationFingerprint` to `diarization-v2`); `portavoz-cli der`
-exposes the same consolidation pass opt-in via `--consolidate` directly over raw
-diarization turns without capture-discontinuity splitting. Either a merge or a
-name applied before summary changes the summary's input fingerprint (computed
-over speaker-corrected segments), so the enqueued summary job is cancelled with
+merge stays reversible via the speaker menu's `"Separate"` action). Either a merge or
+a name applied before summary changes the summary's input fingerprint (computed
+over the corrected transcript), so the enqueued summary job is cancelled with
 `MeetingStore.summarySpeakersChangedCode` and re-admitted against the unified,
 named cast. After a Refine, `ApplyRefinedMeeting` rereads the corrected
 transcript once that pass ends, so the Apuntador refresh and the regenerated
@@ -523,10 +523,6 @@ summary carry the revision storage checks.
 
 ## Known limits
 
-- `SpeakerTurnConsolidator` has nothing to absorb with the pinned diarizer, which
-  drops segments under 1.0 s. Its per-turn confidence is speaker activity across
-  the window divided by the turn's length, so short turns score high and it cannot
-  tell a glitch from a real reply.
 1. Formal DER for a real meeting pending (draft RTTM awaiting user correction in `~/Desktop/portavoz-verificacion/`).
 2. Sortformer (better for fast dialogue, according to humla) not evaluated; Argmax's SpeakerKit (same package as WhisperKit) is an alternative to benchmark.
 3. Attribution with long coalesced rows relies more on proportional distribution (acceptable, not measured separately).
