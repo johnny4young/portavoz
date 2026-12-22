@@ -331,6 +331,109 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         }
     }
 
+    /// An edited line cancels the first summary for good, as on every release; an Undo
+    /// queues another, and merging voices must not end that one too.
+    func testMergingVoicesKeepsASummaryQueuedAfterAnEditedLineCancelledTheFirst() async throws {
+        let fixture = try await NamingFixture.make(remote: ["Ana", "Bob"])
+        let provider = EditingSummaryProvider()
+        let worker = fixture.worker(provider)
+        _ = try await worker.requeueSummary(for: fixture.meeting.id)
+        try await fixture.correct(line: 0, .replaceText(text: "Turno 1, corregido.", language: nil))
+        _ = try await worker.requeueSummary(for: fixture.meeting.id)
+
+        try await fixture.merge("S2", into: "S1")
+        _ = await worker.execute(.init(owner: "worker"))
+
+        let requests = await provider.requests
+        XCTAssertEqual(requests.map { $0.speakers.map(\.label) }, [["Me", "S1"]])
+        let summary = try await fixture.store.summary(fixture.meeting.id)
+        XCTAssertNotNil(summary)
+    }
+
+    func testReassigningLinesWhileTheSummaryIsWrittenNeverEndsWithoutOne() async throws {
+        for edits in [3, 4] {
+            let fixture = try await NamingFixture.make(remote: ["Ana", "Bob", "Bob", "Bob", "Bob"])
+            let s1 = try await fixture.speaker("S1").id
+            let provider = EditingSummaryProvider { generation, _ in
+                guard generation <= edits else { return }
+                try await fixture.correct(line: generation, .changeSpeaker(s1))
+            }
+            let worker = fixture.worker(provider)
+            _ = try await worker.requeueSummary(for: fixture.meeting.id)
+
+            _ = await worker.execute(.init(owner: "worker"))
+
+            let requests = await provider.requests
+            XCTAssertEqual(requests.count, edits + 1)
+            let source = try await fixture.summaryCorrectionSource()
+            let current = try await fixture.correctionRevision()
+            XCTAssertEqual(source, .revision(current), "\(edits) edits")
+            let undone = try await worker.requeueSummary(for: fixture.meeting.id)
+            XCTAssertTrue(undone, "an Undo still queues a summary after \(edits) edits")
+        }
+    }
+
+    func testNamesThatKeepChangingStillStopAskingForSummariesOfACorrectedMeeting() async throws {
+        let fixture = try await NamingFixture.make(remote: ["Ana", "Bob"])
+        let store = fixture.store
+        let s1 = try await fixture.speaker("S1")
+        try await fixture.correct(line: 1, .changeSpeaker(s1.id))
+        let provider = EditingSummaryProvider { generation, _ in
+            var renamed = s1
+            renamed.displayName = "Ana \(generation)"
+            try await store.save([renamed])
+        }
+        let worker = fixture.worker(provider)
+        _ = try await worker.requeueSummary(for: fixture.meeting.id)
+
+        _ = await worker.execute(.init(owner: "worker"))
+
+        let requests = await provider.requests
+        XCTAssertEqual(requests.count, MeetingStore.maxSummaryNameReadmissions)
+        let jobs = try await store.postCaptureSummaryJobs(fixture.meeting.id)
+        XCTAssertTrue(jobs.allSatisfy { $0.state == .cancelled })
+    }
+
+    func testEachCorrectionStartsTheReadmissionCountOverOnce() async throws {
+        let fixture = try await NamingFixture.make(remote: ["Ana", "Bob"])
+        let s1 = try await fixture.speaker("S1").id
+        func admitted(_ round: String) async throws -> Int {
+            var count = 0
+            for index in 0 ... MeetingStore.maxSummaryNameReadmissions {
+                let job = try await fixture.store.requeueSummaryJob(
+                    for: fixture.meeting.id,
+                    request: ProcessingJobRequest(kind: .summary, inputFingerprint: "summary:\(round)-\(index)"))
+                count += job == nil ? 0 : 1
+            }
+            return count
+        }
+
+        let first = try await admitted("first")
+        try await fixture.correct(line: 1, .changeSpeaker(s1))
+        let second = try await admitted("second")
+
+        XCTAssertEqual([first, second], [3, 3])
+    }
+
+    func testATaskIsMatchedAgainWhenItsVoicesMergeWhileTheSummaryIsWritten() async throws {
+        for (owner, isLinked) in [("Ana", true), ("S2", false)] {
+            let fixture = try await NamingFixture.make(remote: ["Ana", "Ana"])
+            let s1 = try await fixture.speaker("S1").id
+            let provider = EditingSummaryProvider(taskOwner: owner) { generation, _ in
+                if generation == 1 { try await fixture.merge("S2", into: "S1") }
+            }
+            let worker = fixture.worker(provider)
+            _ = try await worker.requeueSummary(for: fixture.meeting.id)
+
+            _ = await worker.execute(.init(owner: "worker"))
+
+            let summary = try await fixture.store.summary(fixture.meeting.id)
+            XCTAssertEqual(summary?.draft.actionItems.map(\.ownerSpeakerID), [isLinked ? s1 : nil], owner)
+            let jobs = try await fixture.store.postCaptureSummaryJobs(fixture.meeting.id)
+            XCTAssertEqual(jobs.map(\.state), [.succeeded])
+        }
+    }
+
     func testAMeetingWithEveryLineHiddenAsksForNoSummary() async throws {
         let fixture = try await NamingFixture.make(remote: ["Ana", "Bruno"])
         let provider = RecordingSummaryProvider(providerID: "spy")
@@ -717,6 +820,14 @@ private struct NamingFixture {
             actions: InertCompletionActions())
     }
 
+    func correct(line index: Int, _ kind: TranscriptCorrectionKind) async throws {
+        let line = try await lines()[index]
+        _ = try await store.appendTranscriptCorrection(TranscriptCorrectionEvent(
+            meetingID: meeting.id, baseTranscriptRevision: meeting.transcriptRevision,
+            targetSegmentIDs: [line.id], kind: kind, sourceDeviceID: UUID(),
+            createdAt: Date(timeIntervalSince1970: 1_784_337_600)))
+    }
+
     func merge(_ voice: String, into other: String) async throws {
         let voices = [try await speaker(voice).id, try await speaker(other).id]
         _ = try await MergeMeetingVoices(
@@ -837,6 +948,34 @@ private struct TwoCloseVoices: MeetingVoiceprintExtracting {
     ) async throws -> [String: Voiceprint] {
         ["S1": Voiceprint(embedding: [1, 0.1]), "S2": Voiceprint(embedding: [1, 0])]
             .filter { speakerLabels.contains($0.key) }
+    }
+}
+
+/// Runs an edit inside every generation, and writes one task when it has an owner.
+private actor EditingSummaryProvider: SummaryProvider {
+    private let taskOwner: String?
+    private let edit: @Sendable (Int, SummaryRequest) async throws -> Void
+    private(set) var requests: [SummaryRequest] = []
+
+    init(
+        taskOwner: String? = nil,
+        edit: @escaping @Sendable (Int, SummaryRequest) async throws -> Void = { _, _ in }
+    ) {
+        self.taskOwner = taskOwner
+        self.edit = edit
+    }
+
+    func summarize(_ request: SummaryRequest) async throws -> SummaryDraft {
+        requests.append(request)
+        try await edit(requests.count, request)
+        let written = StructuredSummary(
+            overview: "Turno.", sections: [],
+            actionItems: taskOwner.map { [.init(text: "Send the report", owner: $0)] } ?? []
+        ).draft(for: request)
+        return SummaryDraft(
+            meetingID: written.meetingID, recipeID: written.recipeID, language: written.language,
+            markdown: written.markdown, actionItems: written.actionItems,
+            fingerprint: SummaryFingerprint.compute(request: request, providerID: "spy"))
     }
 }
 

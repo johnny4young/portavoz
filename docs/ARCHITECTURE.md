@@ -1725,7 +1725,7 @@ names undone or dismissed per meeting, which outlive re-diarized speaker IDs;
 naming pass finishes, so the summary job resumes only a pass a quit
 interrupted; and
 `summaryNameReadmission`, which caps the summaries a meeting gets back because
-its speakers' names changed. Version 67 adds optional action-item metadata
+its speakers' names changed since its last transcript correction. Version 67 adds optional action-item metadata
 (`ownerHint`, `deadlineText`, `suggestedDueDate`) and analytical section bullet
 evidence (`summarySectionEvidence`, `summarySectionEvidenceSegment`) without
 modifying existing rows or conflating analytical citations with typed decision

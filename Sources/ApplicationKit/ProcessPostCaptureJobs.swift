@@ -467,19 +467,7 @@ private extension ProcessPostCaptureJobs {
         }
 
         let hadSummary = (try? await store.postCaptureCurrentSummaryStyle(job.meetingID)) != nil
-        let startedAt = now()
-        var draft: SummaryDraft?
-        do {
-            let generated = try await input.selection.provider.summarize(input.request)
-            draft = generated
-            try await publishSummary(generated, from: input, job: job, owner: owner, startedAt: startedAt)
-        } catch {
-            await recordSummaryFailure(
-                error, draft: draft,
-                attempt: PostCaptureSummaryGenerationAttempt(job: job, input: input, startedAt: startedAt),
-                detail: input.request.detail)
-            throw error
-        }
+        try await writeSummary(from: input, job: job, owner: owner)
         if !hadSummary {
             await actions.runPostMeetingAction(for: job.meetingID)
         }

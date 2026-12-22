@@ -139,6 +139,8 @@ extension MeetingStore {
             meetingTimestamp,
             jobTimestamp,
             semanticSourceTimestamp)
+        try database.execute(
+            sql: "DELETE FROM summaryNameReadmission WHERE meetingID = ?", arguments: [key])
         // A summary reads the corrected voices itself; its own fence replaces it when they matter.
         let cancelsSummary = previous.textOrStructureRevision != current.textOrStructureRevision
         try database.execute(

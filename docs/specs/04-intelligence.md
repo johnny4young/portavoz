@@ -1057,7 +1057,11 @@ fingerprint, the job is cancelled and the current cast's summary is admitted
 instead, so a summary never shows a name the speaker no longer carries. When the
 fingerprint stays the same (two voices already sharing a name are merged), the
 finished draft is published against the current corrections instead of being
-generated again; after three tries it fails like any other attempt. The job reads the transcript
+generated again, unless it has tasks and different voices speak now: their owners were
+matched against the earlier cast, so it is generated again in the same job. After three
+tries it fails like any other attempt. A queued job whose fingerprint no longer matches is
+always replaced when the transcript was ever corrected; without corrections, drift from
+other causes keeps its single replacement. The job reads the transcript
 as corrected (`MeetingTranscriptGenerationMaterial.corrected`), text and structure
 included, and cites accepted segments, so a corrected meeting can queue its summary again.
 When the corrections don't compose, it reads the accepted rows Meeting Detail shows and keeps the current correction revision.
