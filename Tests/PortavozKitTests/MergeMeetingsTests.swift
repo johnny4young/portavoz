@@ -270,6 +270,13 @@ final class MergeMeetingsTests: XCTestCase {
             XCTAssertEqual(error, .overlappingMeetings)
         }
 
+        // Preflight summary queries every real SQLite table cleanly without errors.
+        let preflight = try await store.mergePreflightSummary(firstID: m2.id, secondID: m1.id)
+        XCTAssertEqual(preflight.targetID, m1.id)
+        XCTAssertEqual(preflight.sourceID, m2.id)
+        XCTAssertEqual(preflight.gapSeconds, 180, accuracy: 0.1)
+        XCTAssertFalse(preflight.hasWarnings)
+
         // Text-only merge succeeds using metadata duration (120s).
         let textOnlyResult = try await useCase.execute(
             MergeMeetingsRequest(firstMeetingID: m1.id, secondMeetingID: m2.id, enqueueSummaryRegeneration: false))

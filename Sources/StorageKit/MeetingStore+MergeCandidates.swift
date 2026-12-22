@@ -98,22 +98,22 @@ extension MeetingStore {
             sourceTitle: source.title,
             gapSeconds: gap,
             sourceHasEnhancedNotes: try count(
-                "SELECT COUNT(*) FROM enhancedNotes WHERE meetingID = ?", [sourceKey]) > 0,
+                "SELECT COUNT(*) FROM enhancedNote WHERE meetingID = ? AND deletedAt IS NULL", [sourceKey]) > 0,
             sourceCompletedActionItemCount: try count(
                 "SELECT COUNT(*) FROM actionItem WHERE meetingID = ? AND deletedAt IS NULL AND isDone = 1",
                 [sourceKey]),
             targetCorrectionCount: try count(
-                "SELECT COUNT(*) FROM transcriptCorrectionEvent WHERE meetingID = ? AND baseTranscriptRevision = ?",
+                "SELECT COUNT(*) FROM transcriptCorrection WHERE meetingID = ? AND baseTranscriptRevision = ?",
                 [targetKey, target.transcriptRevision]),
             sourceCorrectionCount: try count(
-                "SELECT COUNT(*) FROM transcriptCorrectionEvent WHERE meetingID = ? AND baseTranscriptRevision = ?",
+                "SELECT COUNT(*) FROM transcriptCorrection WHERE meetingID = ? AND baseTranscriptRevision = ?",
                 [sourceKey, source.transcriptRevision]),
             sourceExportedIssueLinkCount: try count(
                 "SELECT COUNT(*) FROM exportedIssueLink WHERE meetingID = ?", [sourceKey]),
             sourceConfirmedCommitmentCount: try count(
                 "SELECT COUNT(DISTINCT commitmentID) FROM commitmentEvent WHERE sourceMeetingID = ?", [sourceKey]),
             sourceConfirmedDecisionCount: try count(
-                "SELECT COUNT(DISTINCT decisionID) FROM decisionEvent WHERE sourceMeetingID = ?", [sourceKey]),
+                "SELECT COUNT(DISTINCT decisionID) FROM decisionContinuitySource WHERE meetingID = ?", [sourceKey]),
             sourceConfirmedQuestionCount: try count(
                 "SELECT COUNT(DISTINCT questionID) FROM meetingQuestionEvent WHERE sourceMeetingID = ?", [sourceKey]))
     }
