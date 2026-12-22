@@ -405,18 +405,7 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
                     sourceDeviceID: UUID(), createdAt: Self.now, updatedAt: Self.now)])
             }
 
-            let cast = ["S1", "S2"].map { Speaker(meetingID: fixture.meeting.id, label: $0) }
-            let before = try await QueryMeetingLibrary.local(store: store).detail(fixture.meeting.id)
-            try await store.applyRefinedCast(
-                for: fixture.meeting.id,
-                expectedTranscriptRevision: try XCTUnwrap(before).meeting.transcriptRevision,
-                language: "es", speakers: cast,
-                segments: cast.enumerated().map { index, speaker in
-                    TranscriptSegment(
-                        meetingID: fixture.meeting.id, speakerID: speaker.id, channel: .system,
-                        text: "Refined line \(index).", startTime: Double(index * 30),
-                        endTime: Double(index * 30 + 20), isFinal: true)
-                })
+            try await Self.installRefinedCast(["S1", "S2"], meetingID: fixture.meeting.id, in: store)
             // Purging the replaced speakers cascades their provenance, never these IDs.
             try await store.database.write {
                 try $0.execute(sql: "DELETE FROM speaker WHERE deletedAt IS NOT NULL")
@@ -540,32 +529,92 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
     func testTheCalendarOnlyProvesAOneOnOneWhenNobodyElseCouldHaveJoined() async throws {
         struct Case {
             let why: String
-            let remote: [String?]
-            let unnamedGuests: Int
-            let folds: Int
+            var remote: [String?] = [nil, nil]
+            var events = [["Ana"]]
+            var unnamedGuests = 0
+            let calendarFolds: Int
+            let acousticFolds: Int
         }
-        let angle = acos(Float(1 - 0.38))
         for testCase in [
-            Case(why: "one invitee, two unnamed voices", remote: [nil, nil], unnamedGuests: 0, folds: 1),
-            Case(why: "the named voice is the invitee", remote: ["ana", nil], unnamedGuests: 0, folds: 1),
-            Case(why: "a voice carries someone else's name", remote: ["Bob", nil], unnamedGuests: 0, folds: 0),
-            Case(why: "another guest has no display name", remote: [nil, nil], unnamedGuests: 1, folds: 0),
+            Case(why: "one invitee", calendarFolds: 1, acousticFolds: 1),
+            Case(why: "the named voice is the invitee", remote: ["ana", nil], calendarFolds: 1, acousticFolds: 1),
+            Case(why: "no event", events: [], calendarFolds: 0, acousticFolds: 1),
+            Case(why: "two overlapping 1:1s", events: [["Ana"], ["Bob"]], calendarFolds: 0, acousticFolds: 1),
+            Case(why: "the only guest has no name", events: [], unnamedGuests: 1, calendarFolds: 0, acousticFolds: 1),
+            Case(why: "a voice carries someone else's name", remote: ["Bob", nil], calendarFolds: 0, acousticFolds: 0),
+            Case(why: "another guest has no name", unnamedGuests: 1, calendarFolds: 0, acousticFolds: 0),
+            Case(why: "two nameless guests", events: [], unnamedGuests: 2, calendarFolds: 0, acousticFolds: 0),
+            Case(why: "a group call", events: [["Ana", "Bob", "Carla"]], calendarFolds: 0, acousticFolds: 0),
         ] {
-            let fixture = try await NamingFixture.make(remote: testCase.remote)
-            let merger = VoiceAutoMergerFake(
-                store: fixture.store,
-                prints: [
-                    "S1": Voiceprint(embedding: [1, 0]),
-                    "S2": Voiceprint(embedding: [cos(angle), sin(angle)]),
-                ])
+            // Equal shares 0.38 apart need the calendar; a 90% share 0.33 apart does not.
+            for (distance, firstSeconds, folds) in [
+                (0.38, 8.0, testCase.calendarFolds), (0.33, 80.0, testCase.acousticFolds),
+            ] {
+                let fixture = try await NamingFixture.make(remote: testCase.remote, firstVoiceSeconds: firstSeconds)
+                let angle = acos(Float(1 - distance))
+                let merger = VoiceAutoMergerFake(
+                    store: fixture.store,
+                    prints: [
+                        "S1": Voiceprint(embedding: [1, 0]),
+                        "S2": Voiceprint(embedding: [cos(angle), sin(angle)]),
+                    ])
 
-            let report = await fixture.naming(
-                voiceMerger: merger,
-                calendar: CalendarFake([["Ana"]], unnamedGuestCount: testCase.unnamedGuests)
-            ).execute(fixture.meeting.id)
+                let report = await fixture.naming(
+                    voiceMerger: merger,
+                    calendar: CalendarFake(testCase.events, unnamedGuestCount: testCase.unnamedGuests)
+                ).execute(fixture.meeting.id)
 
-            XCTAssertEqual(report.autoMergedCount, testCase.folds, testCase.why)
+                XCTAssertEqual(report.autoMergedCount, folds, "\(testCase.why), \(distance)")
+            }
         }
+    }
+
+    func testTheCalendarNamesNobodyWhileAnotherGuestHasNoName() async throws {
+        for (unnamedGuests, names) in [(0, ["Ana"]), (1, [])] {
+            let fixture = try await NamingFixture.make(remote: [nil])
+            let calendar = CalendarFake([["Ana"]], unnamedGuestCount: unnamedGuests)
+
+            let suggested = try await SuggestMeetingSpeakerNames(
+                library: .local(store: fixture.store), candidates: calendar, proposer: ProposerFake()
+            ).execute(.init(meetingID: fixture.meeting.id, allowsModel: false))
+            let report = await fixture.naming(calendar: calendar).execute(fixture.meeting.id)
+
+            XCTAssertEqual(suggested.map(\.name), names)
+            XCTAssertEqual(report.applied.map(\.name), names)
+        }
+    }
+
+    func testARefineDuringVoiceprintExtractionDropsThePlanForTheOldCast() async throws {
+        let fixture = try await NamingFixture.make(remote: [nil, nil])
+        let store = fixture.store
+        let meetingID = fixture.meeting.id
+        let merger = VoiceAutoMergerFake(
+            store: store,
+            prints: ["S1", "S2"].reduce(into: [:]) { $0[$1] = Voiceprint(embedding: [1, 0]) },
+            duringExtraction: { try await Self.installRefinedCast(["S1", "S2"], meetingID: meetingID, in: store) })
+
+        let report = await fixture.naming(voiceMerger: merger, events: [["Ana"]]).execute(meetingID)
+
+        XCTAssertEqual(report.autoMergedCount, 0)
+        let history = try await store.transcriptCorrectionHistory(for: meetingID)
+        XCTAssertEqual(history, [])
+    }
+
+    private static func installRefinedCast(
+        _ labels: [String], meetingID: MeetingID, in store: MeetingStore
+    ) async throws {
+        let stored = try await QueryMeetingLibrary.local(store: store).detail(meetingID)
+        let cast = labels.map { Speaker(meetingID: meetingID, label: $0) }
+        try await store.applyRefinedCast(
+            for: meetingID,
+            expectedTranscriptRevision: try XCTUnwrap(stored).meeting.transcriptRevision,
+            language: "es", speakers: cast,
+            segments: cast.enumerated().map { index, speaker in
+                TranscriptSegment(
+                    meetingID: meetingID, speakerID: speaker.id, channel: .system,
+                    text: "Refined line \(index).", startTime: Double(index * 30),
+                    endTime: Double(index * 30 + 20), isFinal: true)
+            })
     }
 
     func testAnInterruptedFoldLeavesNothingBehindAndTheNextPassFinishesIt() async throws {
@@ -767,7 +816,9 @@ private struct NamingFixture {
     let store: MeetingStore
     let meeting: Meeting
 
-    static func make(remote names: [String?], lines: [String: String] = [:]) async throws -> Self {
+    static func make(
+        remote names: [String?], lines: [String: String] = [:], firstVoiceSeconds: Double = 8
+    ) async throws -> Self {
         let store = try MeetingStore.inMemory()
         let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000), lifecycleState: .ready)
         try await store.save(meeting)
@@ -780,7 +831,8 @@ private struct NamingFixture {
             TranscriptSegment(
                 meetingID: meeting.id, speakerID: speaker.id, channel: .system,
                 text: lines[speaker.label] ?? "Turno \(index + 1).",
-                startTime: Double(index) * 10, endTime: Double(index) * 10 + 8, isFinal: true)
+                startTime: Double(index) * 100,
+                endTime: Double(index) * 100 + (index == 0 ? firstVoiceSeconds : 8), isFinal: true)
         })
         return Self(store: store, meeting: meeting)
     }
@@ -921,12 +973,14 @@ private struct VoiceAutoMergerFake: MeetingVoiceAutoMerging {
     let store: MeetingStore
     let prints: [String: Voiceprint]
     var extractionFails = false
+    var duringExtraction: (@Sendable () async throws -> Void)?
 
     func extractVoiceprints(
         from detail: MeetingLibraryDetail,
         speakerLabels: [String]
     ) async throws -> [String: Voiceprint] {
         if extractionFails { throw NamingFakeError.galleryLocked }
+        try await duringExtraction?()
         return prints.filter { speakerLabels.contains($0.key) }
     }
 

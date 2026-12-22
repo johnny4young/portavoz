@@ -1,3 +1,4 @@
+import Foundation
 import GRDB
 
 extension StorageSchema {
@@ -30,6 +31,22 @@ extension StorageSchema {
                     .indexed()
                     .references("meeting", onDelete: .cascade)
             }
+            try exemptAutomaticMergesInEvidenceTriggers(in: db)
+        }
+    }
+
+    /// The evidence triggers must accept what the queries accept.
+    private static func exemptAutomaticMergesInEvidenceTriggers(in db: Database) throws {
+        let old = MeetingStore.acceptedSegmentHasNoActiveCorrectionSQLBeforeV75
+        let triggers = try Row.fetchAll(
+            db, sql: "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND instr(sql, ?) > 0",
+            arguments: [old])
+        for trigger in triggers {
+            let name: String = trigger["name"]
+            let sql: String = trigger["sql"]
+            try db.execute(sql: "DROP TRIGGER \(name)")
+            try db.execute(sql: sql.replacingOccurrences(
+                of: old, with: MeetingStore.acceptedSegmentHasNoActiveCorrectionSQL))
         }
     }
 }

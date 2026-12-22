@@ -246,6 +246,59 @@ final class DecisionCommitmentBlockerStorageTests: XCTestCase {
         XCTAssertTrue(unchanged.events.isEmpty)
     }
 
+    func testEvidenceSurvivesAnAutomaticVoiceMergeButNotAUsersSpeakerEdit() async throws {
+        enum Author { case app, user, userOverApp }
+        for author in [Author.app, .user, .userOverApp] {
+            let fixture = try await seededFixture()
+            let store = fixture.store
+            let cited = fixture.segments[0].id
+            let voices = ["S1", "S2"].map { Speaker(meetingID: fixture.meeting.id, label: $0) }
+            try await store.save(voices)
+            func assign(_ voice: Speaker, superseding previous: UUID? = nil) -> TranscriptCorrectionEvent {
+                TranscriptCorrectionEvent(
+                    meetingID: fixture.meeting.id,
+                    baseTranscriptRevision: fixture.meeting.transcriptRevision,
+                    targetSegmentIDs: [cited], kind: .changeSpeaker(voice.id),
+                    sourceDeviceID: UUID(), createdAt: Self.baseDate.addingTimeInterval(previous == nil ? 5 : 6),
+                    supersedesCorrectionID: previous)
+            }
+            let first = assign(voices[0])
+            if author == .user {
+                _ = try await store.appendTranscriptCorrection(first)
+            } else {
+                try await store.appendAutomaticVoiceMerge(
+                    [first], voiceIDs: [voices[1].id], into: voices[0].id, at: Self.baseDate)
+            }
+            if author == .userOverApp {
+                _ = try await store.appendTranscriptCorrection(assign(voices[1], superseding: first.id))
+            }
+
+            let availability = try await store.database.read { database in
+                try MeetingStore.decisionEvidenceAvailability(
+                    meetingID: fixture.meeting.id.rawValue.uuidString,
+                    sourceTranscriptRevision: fixture.meeting.transcriptRevision,
+                    evidence: [DecisionEvidenceSegment(segmentID: cited, ordinal: 0)],
+                    in: database)
+            }
+            XCTAssertEqual(availability, author == .app ? .current : .unavailable)
+
+            // The store validates first; a trigger still refuses anything it let through.
+            let confirm = {
+                _ = try await store.confirmDecisionCommitmentBlocker(DecisionCommitmentBlockerConfirmation(
+                    decisionID: fixture.decisionID, commitmentID: fixture.commitmentID,
+                    evidence: fixture.evidence(segmentIDs: [cited])))
+                _ = try await store.applyCommitmentTransition(
+                    .complete, to: fixture.commitmentID,
+                    evidence: CommitmentEventEvidence(
+                        meetingID: fixture.meeting.id,
+                        sourceTranscriptRevision: fixture.meeting.transcriptRevision,
+                        segmentIDs: [cited]),
+                    at: Self.baseDate.addingTimeInterval(30))
+            }
+            if author == .app { try await confirm() } else { await assertBlockerThrows { try await confirm() } }
+        }
+    }
+
     func testReopenAndActiveServingRequireLiveConfirmedEndpoints() async throws {
         let fixture = try await seededFixture()
         let blockerID = DecisionCommitmentBlockerID()

@@ -52,6 +52,12 @@ public struct MeetingNameCandidates: Equatable, Sendable {
         self.unnamedGuestCount = unnamedGuestCount
     }
 
+    /// The one matched event whose guests all carry a name. Anything else cannot
+    /// say who the only other person was.
+    public var soleFullyNamedEvent: [String]? {
+        events.count == 1 && unnamedGuestCount == 0 ? events[0] : nil
+    }
+
     /// Every attendee once across all matched events, first occurrence first.
     public var names: [String] {
         var seen: Set<String> = []
@@ -150,12 +156,12 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         let matched = await candidates.candidates(around: detail.meeting.startedAt)
         let attendeeCandidates = matched.names
         let takenNames = activeSpeakers.compactMap(\.displayName)
-        // Overlapping bookings can't say which invitee joined, so only a
-        // single matched event may skip the model.
-        if matched.events.count == 1,
+        // Overlapping bookings and nameless guests can't say which invitee
+        // joined, so only one fully named event may skip the model.
+        if let event = matched.soleFullyNamedEvent,
            let oneOnOne = Self.deterministicOneOnOneSuggestion(
             unnamedLabels: unnamedLabels,
-            attendeeCandidates: matched.events[0],
+            attendeeCandidates: event,
             ownerName: request.ownerName,
             takenNames: takenNames,
             excludedEntityNames: request.excludedEntityNames) {
@@ -181,14 +187,13 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             excludedEntityNames: request.excludedEntityNames)
     }
 
-    /// Returns the sole eligible non-owner, non-taken invitee of a single
-    /// calendar event, or `nil` when zero or multiple invitees qualify.
-    public static func eligibleOneOnOneInvitee(
+    /// The non-owner, non-taken invitees of one calendar event, each once.
+    static func eligibleInvitees(
         attendeeCandidates: [String],
         ownerName: String? = nil,
         takenNames: [String] = [],
         excludedEntityNames: Set<String> = []
-    ) -> String? {
+    ) -> [String] {
         let taken = Set(takenNames.compactMap {
             PersonAliasNormalizer.displayName($0).map(nameKey)
         })
@@ -204,7 +209,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             else { continue }
             eligible.append(name)
         }
-        return eligible.count == 1 ? eligible[0] : nil
+        return eligible
     }
 
     /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is
@@ -219,13 +224,14 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         excludedEntityNames: Set<String> = []
     ) -> MeetingNameSuggestion? {
         guard unnamedLabels.count == 1,
-              let onlyLabel = unnamedLabels.first,
-              let onlyAttendee = eligibleOneOnOneInvitee(
-                attendeeCandidates: attendeeCandidates,
-                ownerName: ownerName,
-                takenNames: takenNames,
-                excludedEntityNames: excludedEntityNames)
+              let onlyLabel = unnamedLabels.first
         else { return nil }
+        let eligible = eligibleInvitees(
+            attendeeCandidates: attendeeCandidates,
+            ownerName: ownerName,
+            takenNames: takenNames,
+            excludedEntityNames: excludedEntityNames)
+        guard eligible.count == 1, let onlyAttendee = eligible.first else { return nil }
         return MeetingNameSuggestion(
             label: onlyLabel,
             name: onlyAttendee,

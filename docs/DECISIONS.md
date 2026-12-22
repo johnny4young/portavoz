@@ -10941,6 +10941,7 @@ ApplicationKit, which StorageKit must not import.
    search — that was a bug, since neither the text nor its embedding changed.
    Evidence and continuity lanes keep the stricter any-correction predicate:
    a speaker correction does change who said it, which those lanes cite.
+   (Since v75 an automatic 1:1 merge, listed in `autoMergeCorrection`, is exempt.)
 3. **Search unions the two lanes.** Accepted-text hits and corrected-text
    hits merge under one bm25 ordering; a segment can never serve from both
    because the projection row exists exactly when the predicate excludes the
@@ -24273,14 +24274,18 @@ merged in either direction.
    step before `applyVoiceMatches` (gated on D706's `autoNameByVoiceEnabled()`),
    using the same calibrated `extractVoiceprints` metric across all pairwise
    distances (`<= 0.40` cosine distance with a single eligible calendar invitee,
-   no other guest known only by address, and no voice already named someone else,
    or `<= 0.35` with `>= 85%` primary remote speech dominance; failing closed
-   whenever any voiceprint is missing, any speech duration is non-finite, or any
+   whenever the calendar contradicts a 1:1 (several invitees, another guest without
+   a person's name, a group, or a voice already named someone else), the cast or
+   transcript revision changed while voiceprints were extracted, any voiceprint is missing, any speech duration is non-finite, or any
    speaker-domain correction by the user exists on any revision of the meeting,
    including a prior `"Separate"` before Refine). The corrections the fold itself
    wrote do not count, so a merged 1:1 merges again after a Refine: `v75` keeps
    their IDs in a device-local `autoMergeCorrection` table tied only to the meeting.
-   Folds, provenance and IDs commit in one transaction. Paired AMI `bench-voice-distances` runs
+   Folds, provenance and IDs commit in one transaction. Decisions, commitments,
+   questions, blockers and topics keep evidence on a line the app folded, on the
+   device that folded it; any speaker edit by the user still invalidates it (D313).
+   Paired AMI `bench-voice-distances` runs
    confirm `0` false 1:1 collapses (including `TS3003a`, where `S1` holds `89.7%`
    primary share while distinct voices sit at `0.776` and `0.860`, > 2.2× above
    the `0.35` ceiling). Merges write ordinary `MergeMeetingVoices` corrections
@@ -24375,7 +24380,8 @@ summary written after capture still said "S1". Naming now runs inside
 post-capture processing, right after diarization publishes the cast and before
 the summary job reads it. `NameSpeakersBeforeSummary` applies only
 deterministic evidence: a remembered voice that clears the D611 bar, or the
-calendar one-to-one rule (exactly one matched event, exactly one invitee left
+calendar one-to-one rule (exactly one matched event whose guests all carry a
+person's name, exactly one invitee left
 after removing the owner and names already taken, and exactly one unnamed
 remote voice). Names go through `applyAutomaticSpeakerName`, never overwrite a name
 the user set, and are recorded with their source so Meeting Detail can show

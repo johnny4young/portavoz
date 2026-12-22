@@ -47,8 +47,8 @@ extension CalendarAttendeeSource {
 
     private static func guests(of event: EKEvent) -> [CalendarAttendeeGroups.Guest] {
         (event.attendees ?? [])
-            .filter { !$0.isCurrentUser && $0.participantType == .person }
-            .map { .init(address: $0.url.absoluteString, name: $0.name) }
+            .filter { !$0.isCurrentUser }
+            .compactMap { .init(address: $0.url.absoluteString, name: $0.name, type: $0.participantType) }
     }
 }
 
@@ -56,7 +56,8 @@ extension CalendarAttendeeSource {
 public struct CalendarMatchedAttendees: Sendable {
     /// Named attendees, one list per distinct event.
     public var events: [[String]] = []
-    /// Invited people whose entry has no name, only an address.
+    /// Other guests who may have joined without a person's name on the invite:
+    /// address-only people, groups and unknown participants.
     public var unnamedGuestCount = 0
 }
 
@@ -65,12 +66,18 @@ public struct CalendarMatchedAttendees: Sendable {
 public enum CalendarAttendeeGroups {
     public struct Guest: Sendable {
         let address: String
-        /// Nil when the calendar only knows an address: those aren't names.
+        /// Nil when the calendar doesn't name a person: an address isn't a name,
+        /// and neither is a group's title.
         let name: String?
+        /// A group stands for more than one person.
+        let people: Int
 
-        public init(address: String, name: String?) {
+        /// Nil for rooms and resources, which never speak.
+        public init?(address: String, name: String?, type: EKParticipantType) {
+            guard type != .room, type != .resource else { return nil }
             self.address = address.lowercased()
-            self.name = name.flatMap { $0.isEmpty || $0.contains("@") ? nil : $0 }
+            people = type == .group ? 2 : 1
+            self.name = name.flatMap { type != .person || $0.isEmpty || $0.contains("@") ? nil : $0 }
         }
     }
 
@@ -82,7 +89,8 @@ public enum CalendarAttendeeGroups {
     /// Counts a guest once across calendars, and not at all when any copy names them.
     public static func unnamedGuestCount(_ guests: [Guest]) -> Int {
         let named = Set(guests.filter { $0.name != nil }.map(\.address))
-        return Set(guests.map(\.address)).subtracting(named).count
+        let unnamed = guests.filter { !named.contains($0.address) }
+        return Dictionary(unnamed.map { ($0.address, $0.people) }, uniquingKeysWith: max).values.reduce(0, +)
     }
 
     public struct Event: Sendable {

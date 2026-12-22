@@ -1,3 +1,4 @@
+import EventKit
 import CoreGraphics
 import Foundation
 import PDFKit
@@ -722,14 +723,27 @@ final class CalendarAttendeeGroupsTests: XCTestCase {
     }
 
     func testAGuestKnownOnlyByAddressCountsOnceUnlessAnyCopyNamesThem() {
-        let guests: [CalendarAttendeeGroups.Guest] = [
-            .init(address: "mailto:ana@example.com", name: "Ana"),
-            .init(address: "mailto:bob@example.com", name: nil),
-            .init(address: "mailto:BOB@example.com", name: "bob@example.com"),
-            .init(address: "mailto:carla@example.com", name: nil),
-            .init(address: "mailto:carla@example.com", name: "Carla"),
+        let guests: [CalendarAttendeeGroups.Guest?] = [
+            .init(address: "mailto:ana@example.com", name: "Ana", type: .person),
+            .init(address: "mailto:bob@example.com", name: nil, type: .person),
+            .init(address: "mailto:BOB@example.com", name: "bob@example.com", type: .person),
+            .init(address: "mailto:carla@example.com", name: nil, type: .unknown),
+            .init(address: "mailto:carla@example.com", name: "Carla", type: .person),
         ]
-        XCTAssertEqual(CalendarAttendeeGroups.unnamedGuestCount(guests), 1)
+        XCTAssertEqual(CalendarAttendeeGroups.unnamedGuestCount(guests.compactMap(\.self)), 1)
+    }
+
+    func testGroupsAndUnknownGuestsMayBringPeopleButRoomsNever() {
+        for (type, unnamed) in [
+            (EKParticipantType.group, 2), (.unknown, 1), (.person, 0), (.room, 0), (.resource, 0),
+        ] {
+            let guests = [
+                CalendarAttendeeGroups.Guest(address: "mailto:ana@example.com", name: "Ana", type: .person),
+                CalendarAttendeeGroups.Guest(address: "mailto:team@example.com", name: "Team", type: type),
+            ].compactMap(\.self)
+            XCTAssertEqual(CalendarAttendeeGroups.unnamedGuestCount(guests), unnamed, "\(type.rawValue)")
+            XCTAssertEqual(CalendarAttendeeGroups.names(of: guests), type == .person ? ["Ana", "Team"] : ["Ana"])
+        }
     }
 
     func testSameSlotAndSamePeopleWithoutAnIDIsOneMeeting() {

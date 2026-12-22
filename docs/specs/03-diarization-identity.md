@@ -300,10 +300,12 @@ Field request: remember a participant's voice across meetings to autosuggest the
   events with no named attendee are dropped, and one invite seen in two
   calendars — same external identifier, or same start, end and attendees —
   counts once). `attendees(around:)` is the flattened, deduplicated result. When exactly one remote speaker
-  is unnamed and exactly ONE event matched, and that event names exactly one
+  is unnamed and exactly ONE event matched, every guest on it carries a person's
+  name (`unnamedGuestCount` counts address-only people, unknown participants and
+  groups, never rooms or resources), and that event names exactly one
   eligible attendee (not the owner, not taken, case/diacritic-deduplicated),
   the workflow returns it as a calendar-candidate suggestion without invoking a
-  model. Overlapping bookings never take the shortcut: their merged attendees
+  model. Overlapping bookings and nameless guests never take the shortcut: their merged attendees
   go to the model and the normal verification.
 - **Defense in depth:** `NameSuggestionFilter` also verifies the concrete
   Foundation Models output before the app adapter maps it into the application
@@ -378,7 +380,7 @@ are unchanged.
      ones (D611 bar) are applied.
   2. **Calendar 1:1:** re-reads the cast and applies
      `SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion` only with
-     exactly one unnamed remote voice, one matched event and one eligible
+     exactly one unnamed remote voice, one fully named event and one eligible
      invitee (owner from `RecordingController.companionOwnerName()` and taken
      names removed). Automatic passes read the calendar only with an existing
      grant and never prompt.
@@ -495,9 +497,11 @@ After that transaction and before the post-meeting action, the workflow awaits
 (gated on `autoNameByVoiceEnabled()`, D706, and skipped whenever the user made
 any speaker-domain correction on any transcript revision, not counting the ones
 an earlier automatic merge wrote; voiceprints are
-extracted only when a single calendar invitee (no unnamed guest, no voice
-already named someone else) or one voice's `>= 85%` speech
-share opens a 1:1 path, so other meetings go straight to Voice Memory) and folds
+extracted only when a single calendar invitee or one voice's `>= 85%` speech
+share opens a 1:1 path. A calendar that contradicts a 1:1 closes both paths:
+several invitees, a nameless guest beyond the one expected, a group, or a voice
+already named someone else. The plan is dropped if the cast or transcript
+revision changed during extraction) and folds
 high-confidence fragmented 1:1 voices via reversible `MergeMeetingVoices`
 corrections, recording originating-device-local `autoMergedVoice` provenance
 (`v75`) so Meeting Detail surfaces `"Merged automatically · Separate"` on that

@@ -253,6 +253,11 @@ private extension NameSpeakersBeforeSummary {
         let excludedEntities: Set<String>
     }
 
+    /// What the calendar says about a call being the owner and one other person.
+    enum CalendarOneOnOneEvidence {
+        case singleInvitee, none, contradicts
+    }
+
     /// Returns `true` when the voice subsystem already failed, timed out, or was
     /// deferred during 1:1 consolidation so `applyVoiceMatches` skips a redundant pass.
     func autoMergeOneOnOneIfSupported(
@@ -267,8 +272,9 @@ private extension NameSpeakersBeforeSummary {
             meetingID: detail.meeting.id, voiceMerger: voiceMerger, report: &report)
         else { return false }
 
-        let calendarExpectsSingleRemote = await hasSingleRemoteCalendarInvitee(detail, voices: active, pass: pass)
-        guard !Task.isCancelled else { return false }
+        let calendar = await calendarOneOnOneEvidence(detail, voices: active, pass: pass)
+        guard !Task.isCancelled, calendar != .contradicts else { return false }
+        let calendarExpectsSingleRemote = calendar == .singleInvitee
         let labels = active.map(\.label)
         let speech = ManageMeetingVoiceMemory.remoteSpeechSeconds(in: detail)
         guard VoiceMergeAdvisor.oneOnOneMaxDistance(
@@ -294,20 +300,25 @@ private extension NameSpeakersBeforeSummary {
         else { return false }
 
         await applyOneOnOneCollapsePlan(
-            plan, meetingID: detail.meeting.id, voiceMerger: voiceMerger, report: &report)
+            plan, comparedOn: detail, voiceMerger: voiceMerger, report: &report)
         return false
     }
 
     func applyOneOnOneCollapsePlan(
         _ plan: VoiceMergeAdvisor.OneOnOneCollapsePlan,
-        meetingID: MeetingID,
+        comparedOn compared: MeetingLibraryDetail,
         voiceMerger: any MeetingVoiceAutoMerging,
         report: inout AutomaticSpeakerNamingReport
     ) async {
         // Reload immediately before writing to close the TOCTOU window while
         // neural voiceprint extraction ran (user renames or manual speaker edits).
+        let meetingID = compared.meeting.id
         guard let fresh = await currentDetail(meetingID, report: &report) else { return }
         let freshActive = Self.activeRemote(in: fresh)
+        // A Refine reuses the labels for a new cast these distances say nothing about.
+        guard fresh.meeting.transcriptRevision == compared.meeting.transcriptRevision,
+              Set(freshActive.map(\.id)) == Set(Self.activeRemote(in: compared).map(\.id))
+        else { return }
         guard freshActive.count >= 2, Self.distinctNormalizedNames(in: freshActive).count < 2 else {
             return
         }
@@ -360,35 +371,35 @@ private extension NameSpeakersBeforeSummary {
         Set(speakers.compactMap { $0.displayName.flatMap(PersonAliasNormalizer.normalize) })
     }
 
-    func hasSingleRemoteCalendarInvitee(
+    func calendarOneOnOneEvidence(
         _ detail: MeetingLibraryDetail,
         voices: [Speaker],
         pass: Pass
-    ) async -> Bool {
-        do {
-            let candidates = candidates
-            let matched = try await bounded(budget.deterministic) {
-                await candidates.candidates(around: detail.meeting.startedAt)
-            }
-            // A guest without a usable name still joined: that is not a 1:1.
-            guard !Task.isCancelled, matched.events.count == 1, matched.unnamedGuestCount == 0
-            else { return false }
-            // Exclude only the owner/`isMe` display name here, never already-named
-            // remote speakers — otherwise a 3-person meeting with 1 named remote
-            // would look like a 1:1 and a real 1:1 with S1 named would lose its boost.
-            let ownerTakenNames = detail.speakers.filter(\.isMe).compactMap(\.displayName)
-            guard let invitee = SuggestMeetingSpeakerNames.eligibleOneOnOneInvitee(
-                attendeeCandidates: matched.events[0],
+    ) async -> CalendarOneOnOneEvidence {
+        let candidates = candidates
+        guard let matched = try? await bounded(budget.deterministic, {
+            await candidates.candidates(around: detail.meeting.startedAt)
+        }) else { return .none }
+        // Exclude only the owner/`isMe` display name here, never already-named
+        // remote speakers — otherwise a 3-person meeting with 1 named remote
+        // would look like a 1:1 and a real 1:1 with S1 named would lose its boost.
+        let ownerTakenNames = detail.speakers.filter(\.isMe).compactMap(\.displayName)
+        let invitees = matched.events.map {
+            SuggestMeetingSpeakerNames.eligibleInvitees(
+                attendeeCandidates: $0,
                 ownerName: pass.owner,
                 takenNames: ownerTakenNames,
                 excludedEntityNames: pass.excludedEntities)
-            else { return false }
-            // A voice already named someone else means a second person joined.
-            return Self.distinctNormalizedNames(in: voices)
-                .isSubset(of: [PersonAliasNormalizer.normalize(invitee)].compactMap(\.self))
-        } catch {
-            return false
         }
+        guard invitees.allSatisfy({ $0.count <= 1 }) else { return .contradicts }
+        let expected = Set(invitees.joined().compactMap(PersonAliasNormalizer.normalize))
+        // A guest without a usable name still joined; alone, they fit a 1:1.
+        guard matched.unnamedGuestCount == 0 || matched.unnamedGuestCount + expected.count == 1
+        else { return .contradicts }
+        guard !expected.isEmpty else { return .none }
+        // A voice already named someone else means a second person joined.
+        guard Self.distinctNormalizedNames(in: voices).isSubset(of: expected) else { return .contradicts }
+        return matched.events.count == 1 ? .singleInvitee : .none
     }
 
     func applyVoiceMatches(
@@ -414,7 +425,8 @@ private extension NameSpeakersBeforeSummary {
         }
     }
 
-    /// Exactly one matched event, one eligible invitee and one unnamed remote voice.
+    /// Exactly one matched event, with every guest named, one eligible invitee
+    /// and one unnamed remote voice.
     func applyCalendarOneOnOne(
         _ detail: MeetingLibraryDetail,
         pass: Pass,
@@ -434,10 +446,10 @@ private extension NameSpeakersBeforeSummary {
         }
         let takenNames = (detail.speakers.filter(\.isMe) + Self.activeRemote(in: detail))
             .compactMap(\.displayName)
-        guard matched.events.count == 1,
+        guard let event = matched.soleFullyNamedEvent,
               let suggestion = SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion(
                 unnamedLabels: [speaker.label],
-                attendeeCandidates: matched.events[0],
+                attendeeCandidates: event,
                 ownerName: pass.owner,
                 takenNames: takenNames,
                 excludedEntityNames: pass.excludedEntities)
