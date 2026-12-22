@@ -23277,22 +23277,22 @@
         }
       }
     },
-    "Move %d audio folders (%@) that no meeting uses to the macOS Trash? Your meetings, including Recently deleted, are not affected.": {
+    "Move %d audio folders (%@) that no meeting in this Mac's library uses to the macOS Trash? They can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Mover a la papelera de macOS %d carpetas de audio (%@) que ninguna reunión usa? Tus reuniones, incluidas las eliminadas recientemente, no se ven afectadas."
+            "value": "¿Mover a la papelera de macOS %d carpetas de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Pueden incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
           }
         }
       }
     },
-    "Move 1 audio folder (%@) that no meeting uses to the macOS Trash? Your meetings, including Recently deleted, are not affected.": {
+    "Move 1 audio folder (%@) that no meeting in this Mac's library uses to the macOS Trash? It can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Mover a la papelera de macOS 1 carpeta de audio (%@) que ninguna reunión usa? Tus reuniones, incluidas las eliminadas recientemente, no se ven afectadas."
+            "value": "¿Mover a la papelera de macOS 1 carpeta de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Puede incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
           }
         }
       }

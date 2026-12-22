@@ -2655,7 +2655,9 @@ playback removal locks, and moving each folder to the macOS Trash through
 place and is counted in `settings-recordings-orphans-status`, which also says
 that space is freed only once the Trash is emptied. The confirmation belongs to
 the section, not the conditional button, and is withdrawn when a refresh finds no
-leftovers or fails. Copy always says "macOS
+leftovers or fails. It says that no meeting in this Mac's library uses the
+folders and warns that recordings from another Mac sharing the root, or missing
+from a restored library, can be included. Copy always says "macOS
 Trash" because "Recently deleted" is the app's own. A `-use-temp-store` run moves
 folders to `scratch-trash` beside its redirected `Audio/` instead. Failed
 recording starts (`StartRecording`), unstarted stops (`StopRecording`),

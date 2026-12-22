@@ -337,12 +337,12 @@ struct SettingsRecordingsSection: View {
         if footprint.orphanDirectoryCount == 1 {
             return L10n.format(
                 // swiftlint:disable:next line_length
-                "Move 1 audio folder (%@) that no meeting uses to the macOS Trash? Your meetings, including Recently deleted, are not affected.",
+                "Move 1 audio folder (%@) that no meeting in this Mac's library uses to the macOS Trash? It can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.",
                 size)
         }
         return L10n.format(
             // swiftlint:disable:next line_length
-            "Move %d audio folders (%@) that no meeting uses to the macOS Trash? Your meetings, including Recently deleted, are not affected.",
+            "Move %d audio folders (%@) that no meeting in this Mac's library uses to the macOS Trash? They can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.",
             footprint.orphanDirectoryCount,
             size)
     }

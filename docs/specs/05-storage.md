@@ -2236,10 +2236,12 @@ symbolic links (checked with `lstat`) disqualify the folder, so a user's own
 folders the user confirmed to the macOS Trash (`trashAudioDirectory`); without a
 Trash, or when the move fails, the folder stays in place. Every active root is
 tried, and `AudioTrashOutcome` reports the copies moved, their bytes, and the
-copies kept. A cancelled audit stops walking. The app never audits the real
-library root from a disposable `-use-temp-store` database. Discarded starts,
-stops, and recovery shells use `removeEmptyAudioDirectory` instead: it removes
-only an empty folder and leaves any unexpected file in place.
+copies kept. The audit knows only this Mac's library, so audio from another Mac
+sharing the root, or missing from a restored library, can qualify. A cancelled
+audit stops walking. The app never audits the real library root from a
+disposable `-use-temp-store` database. Discarded starts, stops, and recovery
+shells use `removeEmptyAudioDirectory` instead: it removes only an empty folder
+and leaves any unexpected file in place.
 
 Trimming a silent tail (D607) uses the `ready`-only `isMeetingAudioSettled`
 admission through `canTrimMeetingAudio`. `trimMeetingTail` is one write fenced on the
