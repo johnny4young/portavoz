@@ -6,13 +6,15 @@ extension MeetingStore {
     /// SQL predicate shared by every accepted-only retrieval path. Corrected
     /// source rows fail closed until that consumer explicitly adopts composed
     /// transcript material; unaffected rows remain immediately searchable.
-    /// A fold this device made on its own is not a correction of the evidence.
+    /// A fold this device made on its own is not a correction of the evidence;
+    /// `TranscriptCorrectionRevision.currentUserCorrections` is the same rule for
+    /// whole-meeting artifacts.
     static let acceptedSegmentHasNoActiveCorrectionSQL =
         acceptedSegmentHasNoActiveCorrectionSQLBeforeV75.replacingOccurrences(
             of: "AND correction.kind <> 'restore'",
             with: """
                 AND correction.kind <> 'restore'
-                      AND correction.id NOT IN (SELECT correctionID FROM autoMergeCorrection)
+                      AND correction.id NOT IN (\(automaticMergeCorrectionIDsSQL))
                 """)
 
     /// Frozen: the triggers of earlier migrations embed exactly this text.

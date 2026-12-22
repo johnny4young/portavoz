@@ -1688,7 +1688,7 @@ Meeting Detail surfaces `"Merged automatically · Separate"`, and an
 `autoMergeCorrection` table (`correctionID` primary key, `ON DELETE CASCADE` to
 `meeting` only) that tells the app's own folds from the user's speaker edits.
 It also rebuilds the nine evidence triggers of versions 28 to 30, so those folds
-do not count as an active correction of cited evidence.
+do not count as an active correction of cited evidence, nor outdate Apuntador cards.
 Both are excluded from sync and bundles. Version 74 adds a device-local `segmentWords`
 table (`segmentID` primary key with `ON DELETE CASCADE` to `segment(id)`, and
 a compact text-free binary `data` blob storing millisecond bounds, per-word

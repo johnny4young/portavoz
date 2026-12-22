@@ -208,7 +208,7 @@ final class SuggestMeetingSpeakerNamesTests: XCTestCase {
         let proposer = SpeakerNameProposer(proposals: [], error: SpeakerNameTestError.generation)
         let useCase = SuggestMeetingSpeakerNames(
             library: QueryMeetingLibrary(reader: SpeakerNameLibraryReader(detail: detail)),
-            candidates: SpeakerNameCandidates(names: ["Johnny Young", "Reinaldo"]),
+            candidates: SpeakerNameCandidates(names: ["Reinaldo"]),
             proposer: proposer)
 
         let suggestions = try await useCase.execute(
@@ -361,6 +361,13 @@ private actor SpeakerNameLibraryReader: MeetingLibraryQueryReading {
     ) async throws -> [LibrarySearchHit] { [] }
 
     func meetingLibraryOpenItems(limit: Int) async throws -> [LibraryOpenItem] { [] }
+}
+
+extension MeetingNameCandidates {
+    /// Invites where every guest has a distinct name.
+    init(events: [[String]]) {
+        self.init(events: events, guestCount: Set(events.joined().compactMap(PersonAliasNormalizer.normalize)).count)
+    }
 }
 
 private actor SpeakerNameCandidates: MeetingNameCandidateProviding {

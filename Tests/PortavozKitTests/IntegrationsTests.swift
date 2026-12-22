@@ -730,12 +730,12 @@ final class CalendarAttendeeGroupsTests: XCTestCase {
     }
 
     private func assertMatched(
-        _ copies: [CalendarAttendeeGroups.Event], _ events: [[String]], unnamed: Int = 0,
+        _ copies: [CalendarAttendeeGroups.Event], _ events: [[String]], guests: Int,
         _ why: String = "", line: UInt = #line
     ) {
         let matched = CalendarAttendeeGroups.matched(copies)
         XCTAssertEqual(matched.events, events, why, line: line)
-        XCTAssertEqual(matched.unnamedGuestCount, unnamed, why, line: line)
+        XCTAssertEqual(matched.guestCount, guests, why, line: line)
     }
 
     func testOneInviteInTwoCalendarsIsOneMeeting() {
@@ -743,7 +743,7 @@ final class CalendarAttendeeGroupsTests: XCTestCase {
         assertMatched([
             event("invite-1", elena),
             event("invite-1", extraMinutes: 1, elena, guest("Bruno", "mailto:bruno@example.com")),
-        ], [["Elena", "Bruno"]])
+        ], [["Elena", "Bruno"]], guests: 2)
     }
 
     /// The personal calendar's copy doesn't know the work address is the user.
@@ -753,7 +753,7 @@ final class CalendarAttendeeGroupsTests: XCTestCase {
             assertMatched([
                 event("invite-1", guest(name, "mailto:me@work.example", isCurrentUser: true), ana),
                 event("invite-1", guest(name, "mailto:ME@work.example"), ana),
-            ], [["Ana"]], name ?? "nameless")
+            ], [["Ana"]], guests: 1, name ?? "nameless")
         }
     }
 
@@ -761,9 +761,9 @@ final class CalendarAttendeeGroupsTests: XCTestCase {
         let me = guest("Me", "mailto:me@example.com", isCurrentUser: true)
         let ana = guest("Ana", "mailto:ana@example.com")
         let boss = "mailto:boss@example.com"
-        assertMatched([event("a", me, ana, organizer: guest("Boss", boss))], [["Ana", "Boss"]])
-        assertMatched([event("a", me, ana, organizer: guest(nil, boss, type: .unknown))], [["Ana"]], unnamed: 1)
-        assertMatched([event("a", me, organizer: ana)], [["Ana"]])
+        assertMatched([event("a", me, ana, organizer: guest("Boss", boss))], [["Ana", "Boss"]], guests: 2)
+        assertMatched([event("a", me, ana, organizer: guest(nil, boss, type: .unknown))], [["Ana"]], guests: 2)
+        assertMatched([event("a", me, organizer: ana)], [["Ana"]], guests: 1)
     }
 
     func testAnOrganizerWhoAddsNobodyKeepsAOneOnOne() {
@@ -776,7 +776,7 @@ final class CalendarAttendeeGroupsTests: XCTestCase {
             ("the invitee under another address", guest("Ana", "/456/principal/", type: .unknown)),
             ("a shared calendar", guest("Team", "mailto:abc123@group.calendar.google.com")),
         ] {
-            assertMatched([event("a", me, ana, organizer: organizer)], [["Ana"]], why)
+            assertMatched([event("a", me, ana, organizer: organizer)], [["Ana"]], guests: 1, why)
         }
     }
 
@@ -788,26 +788,26 @@ final class CalendarAttendeeGroupsTests: XCTestCase {
         XCTAssertNil(CalendarAttendeeSource.address(of: participant))
         participant.url = NSURL(string: "mailto:ana@example.com")
         XCTAssertEqual(CalendarAttendeeSource.address(of: participant), "mailto:ana@example.com")
-        assertMatched([event("a", guest("Ana", nil), guest(nil, nil), guest(nil, nil))], [["Ana"]], unnamed: 2)
+        assertMatched([event("a", guest("Ana", nil), guest(nil, nil), guest(nil, nil))], [["Ana"]], guests: 3)
     }
 
-    func testAGuestKnownOnlyByAddressCountsOnceUnlessAnyCopyNamesThem() {
+    func testAGuestCountsOnceAcrossCopiesWhetherOrNotACopyNamesThem() {
         assertMatched([
             event(
                 "a", guest("Ana", "mailto:ana@example.com"), guest(nil, "mailto:bob@example.com"),
                 guest(nil, "mailto:carla@example.com", type: .unknown)),
             event(
                 "a", guest("bob@example.com", "mailto:BOB@example.com"), guest("Carla", "mailto:carla@example.com")),
-        ], [["Ana", "Carla"]], unnamed: 1)
+        ], [["Ana", "Carla"]], guests: 3)
     }
 
     func testGroupsAndUnknownGuestsMayBringPeopleButRoomsNever() {
-        for (type, unnamed) in [
-            (EKParticipantType.group, 2), (.unknown, 1), (.person, 0), (.room, 0), (.resource, 0),
+        for (type, guests) in [
+            (EKParticipantType.group, 3), (.unknown, 2), (.person, 2), (.room, 1), (.resource, 1),
         ] {
             assertMatched(
                 [event("a", guest("Ana", "mailto:ana@example.com"), guest("Team", "mailto:t@example.com", type: type))],
-                [type == .person ? ["Ana", "Team"] : ["Ana"]], unnamed: unnamed, "\(type.rawValue)")
+                [type == .person ? ["Ana", "Team"] : ["Ana"]], guests: guests, "\(type.rawValue)")
         }
     }
 
@@ -815,7 +815,7 @@ final class CalendarAttendeeGroupsTests: XCTestCase {
         assertMatched([
             event(nil, guest("Elena", "mailto:elena@example.com")),
             event("", guest("elena", "mailto:elena@example.com")),
-        ], [["Elena"]])
+        ], [["Elena"]], guests: 1)
     }
 
     func testOverlappingBookingsStayApartAndEmptyEventsDrop() {
@@ -823,6 +823,6 @@ final class CalendarAttendeeGroupsTests: XCTestCase {
             event("a", guest("Elena", "mailto:elena@example.com")),
             event("b", guest("Bruno", "mailto:bruno@example.com")),
             event("focus"),
-        ], [["Elena"], ["Bruno"]])
+        ], [["Elena"], ["Bruno"]], guests: 2)
     }
 }

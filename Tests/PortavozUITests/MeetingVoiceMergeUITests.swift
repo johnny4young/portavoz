@@ -60,6 +60,14 @@ final class MeetingVoiceMergeUITests: PortavozUITestCase {
         XCTAssertFalse(
             app.control(withIdentifier: "detail-suggest-names").exists, "a folded voice has no name to suggest")
         attachScreenshot(of: app, named: "pr-auto-merged-voice-chip")
+
+        let answers = app.buttons["detail-rail-tab-apuntador"]
+        XCTAssertTrue(answers.waitForHittable(timeout: 5))
+        answers.click()
+        XCTAssertTrue(app.control(withIdentifier: "apuntador-card-6").waitForExistenceFast(timeout: 5))
+        XCTAssertFalse(app.buttons["detail-apuntador-refresh"].exists, "the app's own merge outdates no answer")
+        app.buttons["detail-rail-tab-people"].click()
+        XCTAssertTrue(chip.waitForStableFrame(timeout: 5))
         chip.click()
 
         XCTAssertTrue(chip.waitForDisappearance(timeout: 10), "separating clears the auto-merged provenance chip")

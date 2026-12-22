@@ -40,22 +40,17 @@ public struct MeetingNameProposal: Equatable, Sendable {
     }
 }
 
-/// Attendee names of the calendar events matched around a meeting, one list
-/// per event, so policy can tell a single 1:1 from overlapping bookings.
+/// Who the calendar events matched around a meeting invited. `guestCount` alone
+/// says how many people that is; the names only say what to call them.
 public struct MeetingNameCandidates: Equatable, Sendable {
+    /// Attendee names, one list per event.
     public let events: [[String]]
-    /// Other people invited to those events whose invite carries no usable name.
-    public let unnamedGuestCount: Int
+    /// Distinct people other than the user invited across those events.
+    public let guestCount: Int
 
-    public init(events: [[String]], unnamedGuestCount: Int = 0) {
+    public init(events: [[String]], guestCount: Int) {
         self.events = events
-        self.unnamedGuestCount = unnamedGuestCount
-    }
-
-    /// The one matched event whose guests all carry a name. Anything else cannot
-    /// say who the only other person was.
-    public var soleFullyNamedEvent: [String]? {
-        events.count == 1 && unnamedGuestCount == 0 ? events[0] : nil
+        self.guestCount = guestCount
     }
 
     /// Every attendee once across all matched events, first occurrence first.
@@ -156,12 +151,10 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         let matched = await candidates.candidates(around: detail.meeting.startedAt)
         let attendeeCandidates = matched.names
         let takenNames = activeSpeakers.compactMap(\.displayName)
-        // Overlapping bookings and nameless guests can't say which invitee
-        // joined, so only one fully named event may skip the model.
-        if let event = matched.soleFullyNamedEvent,
-           let oneOnOne = Self.deterministicOneOnOneSuggestion(
+        if let oneOnOne = Self.calendarSuggestion(
+            matched,
             unnamedLabels: unnamedLabels,
-            attendeeCandidates: event,
+            namedVoices: activeSpeakers.filter { !$0.isMe }.compactMap(\.displayName),
             ownerName: request.ownerName,
             takenNames: takenNames,
             excludedEntityNames: request.excludedEntityNames) {
@@ -210,6 +203,29 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             eligible.append(name)
         }
         return eligible
+    }
+
+    /// Names the one unnamed voice after the one guest no voice is named after.
+    /// Overlapping bookings can't say which invitee joined, and every guest
+    /// counts, including those whose name can't be used or is the owner's.
+    static func calendarSuggestion(
+        _ matched: MeetingNameCandidates,
+        unnamedLabels: Set<String>,
+        namedVoices: [String],
+        ownerName: String?,
+        takenNames: [String],
+        excludedEntityNames: Set<String>
+    ) -> MeetingNameSuggestion? {
+        guard matched.events.count == 1 else { return nil }
+        let guestsWithAVoice = Set(namedVoices.compactMap(PersonAliasNormalizer.normalize))
+            .intersection(matched.names.compactMap(PersonAliasNormalizer.normalize))
+        guard matched.guestCount - guestsWithAVoice.count == 1 else { return nil }
+        return deterministicOneOnOneSuggestion(
+            unnamedLabels: unnamedLabels,
+            attendeeCandidates: matched.names,
+            ownerName: ownerName,
+            takenNames: takenNames,
+            excludedEntityNames: excludedEntityNames)
     }
 
     /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is

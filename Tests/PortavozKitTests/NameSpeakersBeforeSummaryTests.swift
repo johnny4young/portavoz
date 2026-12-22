@@ -1,5 +1,7 @@
 import DiarizationKit
+import EventKit
 import Foundation
+import IntegrationsKit
 import IntelligenceKit
 import PortavozCore
 import TranscriptionKit
@@ -60,8 +62,6 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         let cases = [
             Case(why: "two invitees", remote: [nil], events: [["Ana", "Bruno"]], owner: nil, expected: nil),
             Case(why: "two unnamed voices", remote: [nil, nil], events: [["Ana"]], owner: nil, expected: nil),
-            Case(why: "the owner drops out", remote: [nil], events: [["Morgan Lee", "Ana"]],
-                 owner: "Morgan Lee", expected: "Ana"),
             Case(why: "only the owner", remote: [nil], events: [["Morgan Lee"]], owner: "Morgan Lee", expected: nil),
             Case(why: "a taken name drops out", remote: [nil, "Bruno"], events: [["Bruno", "Ana"]],
                  owner: nil, expected: "Ana"),
@@ -525,27 +525,103 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertEqual(report.autoMergedCount, 0)
     }
 
-    func testTheCalendarOnlyProvesAOneOnOneWhenNobodyElseCouldHaveJoined() async throws {
+    /// Every invite shape that ever read as a 1:1 by mistake, or stopped reading as
+    /// one, from the calendar's entries to the fold and the name.
+    func testOnlyTheNumberOfGuestsProvesAOneOnOne() async throws {
+        typealias Guest = CalendarAttendeeGroups.Guest
         struct Case {
             let why: String
+            let copies: [CalendarAttendeeGroups.Event]
             var remote: [String?] = [nil, nil]
-            var events = [["Ana"]]
-            var unnamedGuests = 0
+            let guests: Int
+            /// Equal shares 0.38 apart need the calendar; a 90% share 0.33 apart does not.
             let calendarFolds: Int
             let acousticFolds: Int
+            /// What a single unnamed voice is called.
+            let name: String?
         }
-        for testCase in [
-            Case(why: "one invitee", calendarFolds: 1, acousticFolds: 1),
-            Case(why: "the named voice is the invitee", remote: ["ana", nil], calendarFolds: 1, acousticFolds: 1),
-            Case(why: "no event", events: [], calendarFolds: 0, acousticFolds: 1),
-            Case(why: "two overlapping 1:1s", events: [["Ana"], ["Bob"]], calendarFolds: 0, acousticFolds: 1),
-            Case(why: "the only guest has no name", events: [], unnamedGuests: 1, calendarFolds: 0, acousticFolds: 1),
-            Case(why: "a voice carries someone else's name", remote: ["Bob", nil], calendarFolds: 0, acousticFolds: 0),
-            Case(why: "another guest has no name", unnamedGuests: 1, calendarFolds: 0, acousticFolds: 0),
-            Case(why: "two nameless guests", events: [], unnamedGuests: 2, calendarFolds: 0, acousticFolds: 0),
-            Case(why: "a group call", events: [["Ana", "Bob", "Carla"]], calendarFolds: 0, acousticFolds: 0),
-        ] {
-            // Equal shares 0.38 apart need the calendar; a 90% share 0.33 apart does not.
+        func guest(_ name: String?, _ mail: String?, _ type: EKParticipantType = .person) -> Guest? {
+            Guest(address: mail.map { $0.hasPrefix("/") ? $0 : "mailto:\($0)" }, name: name, type: type)
+        }
+        func event(_ id: String?, _ guests: Guest?..., organizer: Guest? = nil) -> CalendarAttendeeGroups.Event {
+            .init(
+                externalID: id, start: Date(timeIntervalSince1970: 1_000), end: Date(timeIntervalSince1970: 2_800),
+                attendees: guests.compactMap(\.self), organizer: organizer)
+        }
+        let me = Guest(address: "mailto:me@home.example", name: "Morgan Lee", type: .person, isCurrentUser: true)
+        let work = Guest(address: "mailto:me@work.example", name: nil, type: .person, isCurrentUser: true)
+        let ana = guest("Ana", "ana@a.example")
+        let bob = guest("Bob", "bob@a.example")
+        let bareBob = guest(nil, "bob@a.example")
+
+        /// Exactly one other person, whom the calendar names Ana.
+        func oneOnOne(_ why: String, _ copies: CalendarAttendeeGroups.Event...) -> Case {
+            Case(why: why, copies: copies, guests: 1, calendarFolds: 1, acousticFolds: 1, name: "Ana")
+        }
+        /// More people than one voice, whatever their names look like.
+        func group(_ why: String, _ guests: Int = 2, _ copies: CalendarAttendeeGroups.Event...) -> Case {
+            Case(why: why, copies: copies, guests: guests, calendarFolds: 0, acousticFolds: 0, name: nil)
+        }
+        /// Says nothing the voices could contradict or lean on.
+        func silent(_ why: String, _ guests: Int, _ copies: CalendarAttendeeGroups.Event...) -> Case {
+            Case(why: why, copies: copies, guests: guests, calendarFolds: 0, acousticFolds: 1, name: nil)
+        }
+        let cases = [
+            oneOnOne("one invitee", event("a", me, ana)),
+            oneOnOne("the user isn't on the invite", event("a", ana)),
+            oneOnOne("a room and a projector", event(
+                "a", me, ana, guest("Room", "r@a.example", .room), guest("TV", "tv@a.example", .resource))),
+            oneOnOne("the same invite in two calendars", event("a", me, ana), event("a", me, ana)),
+            oneOnOne("two copies that share no identifier", event("a", me, ana), event("b", me, ana)),
+            oneOnOne("each calendar marks its own address", event("a", me, guest(nil, "me@work.example"), ana),
+                     event("a", guest("Morgan", "me@home.example"), work, ana)),
+            oneOnOne("only one copy names her", event("a", me, guest(nil, "ANA@a.example", .unknown)),
+                     event("a", me, ana)),
+            oneOnOne("the user organizes", event("a", ana, organizer: me)),
+            oneOnOne("the invitee organizes", event("a", me, organizer: ana)),
+            oneOnOne("the invitee organizes under a principal", event("a", me, ana, organizer: guest("Ana", "/4/", .unknown))),
+            oneOnOne("the user organizes under a principal", event(
+                "a", me, ana, organizer: guest("Morgan Lee", "/1/", .unknown))),
+            oneOnOne("a shared calendar organizes", event(
+                "a", me, ana, organizer: guest("Team", "x@group.calendar.google.com"))),
+            oneOnOne("no calendar marks the user", event("a", guest("morgan  lee", "me@home.example"), ana)),
+
+            silent("no event", 0),
+            silent("only the user", 0, event("a", me)),
+            silent("the only guest has no name", 1, event("a", me, bareBob)),
+            silent("the only guest shares the user's first name", 1, event("a", me, guest("Morgan Diaz", "m@a.example"))),
+
+            group("a group call", 2, event("a", me, ana, bob)),
+            group("a guest shares the user's first name", 2, event("a", me, ana, guest("Morgan Diaz", "m@a.example"))),
+            group("a guest shares it and nobody is marked", 2, event("a", ana, guest("Morgan Diaz", "m@a.example"))),
+            group("a guest has the user's full name", 2, event("a", me, ana, guest("Morgan Lee", "m@a.example"))),
+            group("two guests have it and nobody is marked", 3, event(
+                "a", ana, guest("Morgan Lee", "m@a.example"), guest("Morgan Lee", "m@b.example"))),
+            group("a guest is named like a glossary entry", 2, event("a", me, ana, guest("Acme", "acme@a.example"))),
+            group("a guest's name is blank", 2, event("a", me, ana, guest("  ", "blank@a.example"))),
+            group("two guests share a display name", 2, event(
+                "a", me, guest("Ana", "ana@a.example"), guest("Ana", "ana@b.example"))),
+            group("the organizer shares the invitee's name", 2, event(
+                "a", me, ana, organizer: guest("Ana", "ana@b.example"))),
+            group("another guest has no name", 2, event("a", me, ana, bareBob)),
+            group("two nameless guests", 2, event("a", me, bareBob, guest(nil, "carla@a.example"))),
+            group("a nameless guest without an address", 2, event("a", me, ana, guest(nil, nil))),
+            group("an unlisted organizer", 2, event("a", me, ana, organizer: bob)),
+            group("an invited group", 3, event("a", me, ana, guest("Team", "team@a.example", .group))),
+            group("only a group", 2, event("a", me, guest("Team", "team@a.example", .group))),
+            group("a second copy adds a guest", 2, event("a", me, ana), event("a", me, ana, bob)),
+            group("two overlapping 1:1s", 2, event("a", me, ana), event("b", me, bob)),
+
+            Case(why: "the named voice is the invitee", copies: [event("a", me, ana)], remote: ["ana", nil],
+                 guests: 1, calendarFolds: 1, acousticFolds: 1, name: "Ana"),
+            Case(why: "a voice carries someone else's name", copies: [event("a", me, ana)], remote: ["Bob", nil],
+                 guests: 1, calendarFolds: 0, acousticFolds: 0, name: "Ana"),
+        ]
+        for testCase in cases {
+            let matched = CalendarAttendeeGroups.matched(testCase.copies, ownerName: "Morgan Lee")
+            let calendar = CalendarFake(.init(events: matched.events, guestCount: matched.guestCount))
+            XCTAssertEqual(matched.guestCount, testCase.guests, testCase.why)
+
             for (distance, firstSeconds, folds) in [
                 (0.38, 8.0, testCase.calendarFolds), (0.33, 80.0, testCase.acousticFolds),
             ] {
@@ -559,27 +635,26 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
                     ])
 
                 let report = await fixture.naming(
-                    voiceMerger: merger,
-                    calendar: CalendarFake(testCase.events, unnamedGuestCount: testCase.unnamedGuests)
+                    voiceMerger: merger, calendar: calendar, owner: "Morgan Lee", excluded: ["acme"]
                 ).execute(fixture.meeting.id)
 
                 XCTAssertEqual(report.autoMergedCount, folds, "\(testCase.why), \(distance)")
             }
-        }
-    }
 
-    func testTheCalendarNamesNobodyWhileAnotherGuestHasNoName() async throws {
-        for (unnamedGuests, names) in [(0, ["Ana"]), (1, [])] {
-            let fixture = try await NamingFixture.make(remote: [nil])
-            let calendar = CalendarFake([["Ana"]], unnamedGuestCount: unnamedGuests)
-
+            let single = try await NamingFixture.make(remote: [nil])
+            var owner = try await single.speaker("Me")
+            owner.displayName = "Morgan Lee"
+            try await single.store.save([owner])
             let suggested = try await SuggestMeetingSpeakerNames(
-                library: .local(store: fixture.store), candidates: calendar, proposer: ProposerFake()
-            ).execute(.init(meetingID: fixture.meeting.id, allowsModel: false))
-            let report = await fixture.naming(calendar: calendar).execute(fixture.meeting.id)
-
-            XCTAssertEqual(suggested.map(\.name), names)
-            XCTAssertEqual(report.applied.map(\.name), names)
+                library: .local(store: single.store), candidates: calendar, proposer: ProposerFake()
+            ).execute(.init(
+                meetingID: single.meeting.id, ownerName: "Morgan Lee", allowsModel: false,
+                excludedEntityNames: ["acme"]))
+            _ = await single.naming(calendar: calendar, owner: "Morgan Lee", excluded: ["acme"])
+                .execute(single.meeting.id)
+            let applied = try await single.name(of: "S1")
+            XCTAssertEqual(suggested.map(\.name), [testCase.name].compactMap(\.self), testCase.why)
+            XCTAssertEqual(applied, testCase.name, testCase.why)
         }
     }
 
@@ -931,6 +1006,7 @@ private struct NamingFixture {
         calendar: CalendarFake? = nil,
         proposer: ProposerFake? = nil,
         owner: String? = nil,
+        excluded: Set<String> = [],
         budget: NameSpeakersBeforeSummary.Budget = .standard,
         clock: AskManualClock = AskManualClock(),
         isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false },
@@ -949,6 +1025,7 @@ private struct NamingFixture {
             now: { Date(timeIntervalSince1970: 1_784_337_600) },
             isDeferred: isDeferred,
             autoNameByVoiceEnabled: { autoNameByVoiceEnabled },
+            excludedEntityNames: { excluded },
             onReport: { _ in })
     }
 
@@ -1020,23 +1097,24 @@ private actor VoiceMatchesFake: MeetingVoiceMatching {
 }
 
 private actor CalendarFake: MeetingNameCandidateProviding {
-    private let events: [[String]]
-    private let unnamedGuestCount: Int
+    private let matched: MeetingNameCandidates
     private let beforeReturning: @Sendable () -> Void
     private(set) var calls = 0
 
-    init(
-        _ events: [[String]], unnamedGuestCount: Int = 0, beforeReturning: @escaping @Sendable () -> Void = {}
-    ) {
-        self.events = events
+    init(_ events: [[String]], beforeReturning: @escaping @Sendable () -> Void = {}) {
+        matched = MeetingNameCandidates(events: events)
         self.beforeReturning = beforeReturning
-        self.unnamedGuestCount = unnamedGuestCount
+    }
+
+    init(_ matched: MeetingNameCandidates) {
+        self.matched = matched
+        beforeReturning = {}
     }
 
     func candidates(around date: Date) async -> MeetingNameCandidates {
         calls += 1
         beforeReturning()
-        return MeetingNameCandidates(events: events, unnamedGuestCount: unnamedGuestCount)
+        return matched
     }
 }
 

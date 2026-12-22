@@ -85,6 +85,27 @@ final class MeetingTranscriptGenerationMaterialTests: XCTestCase {
             [first.id, second.id])
     }
 
+    func testMaterialKeepsTheAcceptedRowsAndTheRevisionWhenCorrectionsDoNotCompose() throws {
+        let meeting = Meeting(title: "Odd row", startedAt: Date(timeIntervalSince1970: 1_000), transcriptRevision: 4)
+        let speaker = Speaker(meetingID: meeting.id, label: "S1")
+        let first = segment(1, meeting: meeting, speaker: speaker, text: "First source", start: 0, end: 2)
+        var odd = segment(2, meeting: meeting, speaker: speaker, text: "Second source", start: 3, end: 5)
+        odd.confidence = 1.5
+        let edit = TranscriptCorrectionEvent(
+            id: id(101), meetingID: meeting.id, baseTranscriptRevision: meeting.transcriptRevision,
+            targetSegmentIDs: [first.id], kind: .replaceText(text: "Edited", language: "en"),
+            sourceDeviceID: id(900), createdAt: Date(timeIntervalSince1970: 101))
+        let detail = MeetingLibraryDetail(
+            meeting: meeting, speakers: [speaker], segments: [first, odd], corrections: [edit],
+            summary: nil, summaryVersion: nil)
+
+        let material = try detail.transcriptGenerationMaterial()
+
+        XCTAssertEqual(material.segments.map(\.text), ["First source", "Second source"])
+        XCTAssertEqual(material.correctionRevision, detail.correctionRevision)
+        XCTAssertFalse(material.correctionRevision.isAccepted)
+    }
+
     private func segment(
         _ value: Int,
         meeting: Meeting,

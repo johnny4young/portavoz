@@ -182,7 +182,8 @@ accepted-only. D232 adds explicit split, pairwise adjacent merge, hide-as-noise,
 hidden evidence review, and durable restore to that same value/action boundary.
 It does not let SwiftUI infer targets or mutate accepted transcript rows.
 D233 carries the effective correction revision through the same application
-snapshot. Meeting Detail marks older summaries and Apuntador cards stale,
+snapshot. Meeting Detail marks older summaries and Apuntador cards stale
+(cards only after a user edit, not after an automatic 1:1 merge),
 disables their evidence as current proof, clears generated chapter/title/recipe
 suggestions when the overlay changes, and offers an explicit summary Regenerate
 action. Regeneration composes corrected rows and maps evidence back to immutable

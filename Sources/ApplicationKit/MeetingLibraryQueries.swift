@@ -183,3 +183,16 @@ private struct LocalMeetingLibraryQueryReader: MeetingLibraryQueryReading {
         }
     }
 }
+
+extension MeetingReviewCore {
+    public init(_ stored: MeetingStore.MeetingReviewCore) {
+        self.init(
+            meeting: stored.meeting,
+            speakers: stored.speakers,
+            segments: stored.segments,
+            corrections: stored.corrections,
+            correctionRevision: stored.correctionRevision,
+            userCorrectionRevision: stored.userCorrectionRevision,
+            isRefinedTranscript: stored.isRefinedTranscript)
+    }
+}

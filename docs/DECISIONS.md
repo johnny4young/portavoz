@@ -24261,8 +24261,10 @@ merged in either direction.
    using the same calibrated `extractVoiceprints` metric across all pairwise
    distances (`<= 0.40` cosine distance with a single eligible calendar invitee,
    or `<= 0.35` with `>= 85%` primary remote speech dominance; failing closed
-   whenever the calendar contradicts a 1:1 (several invitees, another guest without
-   a person's name, a group, or a voice already named someone else) or can't be
+   whenever the calendar contradicts a 1:1 (more than one distinct guest address over
+   every matched event, overlapping bookings included, a group, or a voice already
+   named someone else; names say what to call the voice, never how many people were
+   invited) or can't be
    read in time, the cast or
    transcript revision changed while voiceprints were extracted, any voiceprint is missing, any speech duration is non-finite, or any
    speaker-domain correction by the user exists on any revision of the meeting,
@@ -24271,7 +24273,8 @@ merged in either direction.
    their IDs in a device-local `autoMergeCorrection` table tied only to the meeting.
    Folds, provenance and IDs commit in one transaction. Decisions, commitments,
    questions, blockers and topics keep evidence on a line the app folded, on the
-   device that folded it; any speaker edit by the user still invalidates it (D313).
+   device that folded it, and Apuntador cards stay current there; any speaker edit by
+   the user still invalidates both (D313, D233).
    Paired AMI `bench-voice-distances` runs
    confirm `0` false 1:1 collapses (including `TS3003a`, where `S1` holds `89.7%`
    primary share while distinct voices sit at `0.776` and `0.860`, > 2.2× above
@@ -24371,11 +24374,11 @@ summary written after capture still said "S1". Naming now runs inside
 post-capture processing, right after diarization publishes the cast and before
 the summary job reads it. `NameSpeakersBeforeSummary` applies only
 deterministic evidence: a remembered voice that clears the D611 bar, or the
-calendar one-to-one rule (exactly one matched event whose guests, an organizer
-missing from the attendees included, all carry a
-person's name, exactly one invitee left
-after removing the owner and names already taken, and exactly one unnamed
-remote voice). Names go through `applyAutomaticSpeakerName`, never overwrite a name
+calendar one-to-one rule (exactly one matched event, exactly one guest left after
+removing the user and the guests another voice is already named after, that guest's name
+usable, and exactly one unnamed remote voice; guests are counted by address, an
+organizer missing from the attendees included). Names go through
+`applyAutomaticSpeakerName`, never overwrite a name
 the user set, and are recorded with their source so Meeting Detail can show
 "Name · from your calendar" or "Name · by voice" with Undo and Keep. A rename
 changes the predicted summary fingerprint, so the enqueued summary is cancelled

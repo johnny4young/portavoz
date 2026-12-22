@@ -1059,7 +1059,8 @@ fingerprint stays the same (two voices already sharing a name are merged), the
 finished draft is published against the current corrections instead of being
 generated again; after three tries it fails like any other attempt. The job reads the transcript
 as corrected (`MeetingTranscriptGenerationMaterial.corrected`), text and structure
-included, and cites accepted segments, so a corrected meeting can queue its summary again. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
+included, and cites accepted segments, so a corrected meeting can queue its summary again.
+When the corrections don't compose, it reads the accepted rows Meeting Detail shows and keeps the current correction revision. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
 proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
 names, within a 90 s budget, and are stored for a tap, never applied (spec 03).
 A summary job for a meeting that already shows a summary (an Undo's requeue, a
@@ -2552,7 +2553,8 @@ D233 adds the effective correction revision to the Apuntador fingerprint and
 content-free run configuration. Storage admits a generated card only when both
 its accepted transcript revision and correction revision still match. Existing
 cards remain immutable and are presented as stale after a correction; their
-evidence is not navigable as current.
+evidence is not navigable as current. The folds an automatic 1:1 merge wrote on
+this device are not such a correction (`MeetingReviewCore.userCorrectionRevision`).
 
 ### Explicit correction-aware Apuntador refresh (D331)
 

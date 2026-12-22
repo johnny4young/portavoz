@@ -387,26 +387,17 @@ private extension NameSpeakersBeforeSummary {
         let matched = try await bounded(budget.deterministic) {
             await candidates.candidates(around: detail.meeting.startedAt)
         }
-        // Exclude only the owner/`isMe` display name here, never already-named
-        // remote speakers — otherwise a 3-person meeting with 1 named remote
-        // would look like a 1:1 and a real 1:1 with S1 named would lose its boost.
-        let ownerTakenNames = detail.speakers.filter(\.isMe).compactMap(\.displayName)
-        let invitees = matched.events.map {
-            SuggestMeetingSpeakerNames.eligibleInvitees(
-                attendeeCandidates: $0,
-                ownerName: pass.owner,
-                takenNames: ownerTakenNames,
-                excludedEntityNames: pass.excludedEntities)
-        }
-        guard invitees.allSatisfy({ $0.count <= 1 }) else { return .contradicts }
-        let expected = Set(invitees.joined().compactMap(PersonAliasNormalizer.normalize))
-        // A guest without a usable name still joined; alone, they fit a 1:1.
-        guard matched.unnamedGuestCount == 0 || matched.unnamedGuestCount + expected.count == 1
-        else { return .contradicts }
-        guard !expected.isEmpty else { return .none }
+        guard matched.guestCount <= 1 else { return .contradicts }
+        let invitee = Set(SuggestMeetingSpeakerNames.eligibleInvitees(
+            attendeeCandidates: matched.names,
+            ownerName: pass.owner,
+            takenNames: detail.speakers.filter(\.isMe).compactMap(\.displayName),
+            excludedEntityNames: pass.excludedEntities
+        ).compactMap(PersonAliasNormalizer.normalize))
+        // An address nobody can name may be a mailing list: the voices decide alone.
+        guard !invitee.isEmpty else { return .none }
         // A voice already named someone else means a second person joined.
-        guard Self.distinctNormalizedNames(in: voices).isSubset(of: expected) else { return .contradicts }
-        return matched.events.count == 1 ? .singleInvitee : .none
+        return Self.distinctNormalizedNames(in: voices).isSubset(of: invitee) ? .singleInvitee : .contradicts
     }
 
     func applyVoiceMatches(
@@ -432,8 +423,7 @@ private extension NameSpeakersBeforeSummary {
         }
     }
 
-    /// Exactly one matched event, with every guest named, one eligible invitee
-    /// and one unnamed remote voice.
+    /// Exactly one unnamed remote voice and one guest left to name it after.
     func applyCalendarOneOnOne(
         _ detail: MeetingLibraryDetail,
         pass: Pass,
@@ -452,15 +442,14 @@ private extension NameSpeakersBeforeSummary {
             if !report.skips.contains(skipped) { report.skips.append(skipped) }
             return
         }
-        let takenNames = (detail.speakers.filter(\.isMe) + Self.activeRemote(in: detail))
-            .compactMap(\.displayName)
-        guard let event = matched.soleFullyNamedEvent,
-              let suggestion = SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion(
-                unnamedLabels: [speaker.label],
-                attendeeCandidates: event,
-                ownerName: pass.owner,
-                takenNames: takenNames,
-                excludedEntityNames: pass.excludedEntities)
+        let namedVoices = Self.activeRemote(in: detail).compactMap(\.displayName)
+        guard let suggestion = SuggestMeetingSpeakerNames.calendarSuggestion(
+            matched,
+            unnamedLabels: [speaker.label],
+            namedVoices: namedVoices,
+            ownerName: pass.owner,
+            takenNames: detail.speakers.filter(\.isMe).compactMap(\.displayName) + namedVoices,
+            excludedEntityNames: pass.excludedEntities)
         else { return }
         if await voiceContradicts(suggestion.name, for: speaker, report: &report) {
             report.skips.append(.refused(.calendar))

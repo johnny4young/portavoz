@@ -8,7 +8,8 @@ extension CalendarAttendeeSource {
     /// bookings; an event with no named attendee (a focus block) is left out.
     public func attendeesByEvent(
         around date: Date,
-        window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup
+        window: CalendarEventMatchPolicy.Window = CalendarEventMatchPolicy.attendeeLookup,
+        ownerName: String? = nil
     ) async -> CalendarMatchedAttendees {
         guard await Self.requestAccess() else { return CalendarMatchedAttendees() }
         let store = EKEventStore()
@@ -40,7 +41,7 @@ extension CalendarAttendeeSource {
                 end: event.endDate ?? event.startDate,
                 attendees: (event.attendees ?? []).compactMap(Self.guest(_:)),
                 organizer: event.organizer.flatMap(Self.guest(_:)))
-        })
+        }, ownerName: ownerName)
     }
 
     private static func guest(_ participant: EKParticipant) -> CalendarAttendeeGroups.Guest? {
@@ -57,11 +58,11 @@ extension CalendarAttendeeSource {
 
 /// Who else was invited to the calendar events matched around a meeting.
 public struct CalendarMatchedAttendees: Sendable {
-    /// Named attendees, one list per distinct event.
+    /// What to call the named guests, one list per distinct event.
     public var events: [[String]] = []
-    /// Other guests who may have joined without a person's name on the invite:
-    /// address-only people, groups and unknown participants.
-    public var unnamedGuestCount = 0
+    /// How many people other than the user were invited, by address across every
+    /// copy. Two guests can share a name, so this never comes from `events`.
+    public var guestCount = 0
 }
 
 /// Collapses one meeting that shows up as several calendar events (the same
@@ -77,6 +78,8 @@ public enum CalendarAttendeeGroups {
         /// A group stands for more than one person.
         let people: Int
         let isCurrentUser: Bool
+        /// A calendar account path (`/123/principal/`) doesn't identify a mailbox.
+        fileprivate var hasMailAddress: Bool { address.hasPrefix("mailto:") }
 
         /// Nil for whoever never speaks: rooms, resources, and the shared Google
         /// calendar that organizes the events created in it.
@@ -95,22 +98,31 @@ public enum CalendarAttendeeGroups {
 
     /// The other people invited to the matched events. Each calendar marks only its
     /// own address as the user, so one mark excludes that address from every copy.
-    public static func matched(_ copies: [Event]) -> CalendarMatchedAttendees {
-        let user = Set(copies.flatMap(\.guests).filter(\.isCurrentUser).map(\.address))
+    public static func matched(_ copies: [Event], ownerName: String? = nil) -> CalendarMatchedAttendees {
+        let user = userAddresses(in: copies.flatMap(\.guests), ownerName: ownerName)
         let events = copies.map { copy in
             var others = copy
             others.guests.removeAll { user.contains($0.address) }
             return others
         }
         return CalendarMatchedAttendees(
-            events: distinct(events), unnamedGuestCount: unnamedGuestCount(events.flatMap(\.guests)))
+            events: distinct(events), guestCount: guestCount(events.flatMap(\.guests)))
     }
 
-    /// Counts a guest once across calendars, and not at all when any copy names them.
-    private static func unnamedGuestCount(_ guests: [Guest]) -> Int {
-        let named = Set(guests.filter { $0.name != nil }.map(\.address))
-        let unnamed = guests.filter { !named.contains($0.address) }
-        return Dictionary(unnamed.map { ($0.address, $0.people) }, uniquingKeysWith: max).values.reduce(0, +)
+    private static func guestCount(_ guests: [Guest]) -> Int {
+        Dictionary(guests.map { ($0.address, $0.people) }, uniquingKeysWith: max).values.reduce(0, +)
+    }
+
+    /// When no calendar marks the user, the only guest with their full name is the
+    /// user. A shared first name isn't enough: that may be someone else.
+    private static func userAddresses(in guests: [Guest], ownerName: String?) -> Set<String> {
+        let marked = Set(guests.filter(\.isCurrentUser).map(\.address))
+        guard marked.isEmpty, let owner = ownerName.flatMap(PersonAliasNormalizer.normalize), owner.contains(" ")
+        else { return marked }
+        let namesakes = Set(guests.filter {
+            $0.name.flatMap(PersonAliasNormalizer.normalize) == owner
+        }.map(\.address))
+        return namesakes.count == 1 ? namesakes : []
     }
 
     public struct Event: Sendable {
@@ -119,15 +131,19 @@ public enum CalendarAttendeeGroups {
         let end: Date
         fileprivate var guests: [Guest]
 
-        /// A calendar may leave the organizer out of the attendees.
+        /// A calendar may leave the organizer out of the attendees, or list them under
+        /// another address. Two mailboxes are two guests even when both share a title.
         public init(externalID: String?, start: Date, end: Date, attendees: [Guest], organizer: Guest? = nil) {
             self.externalID = externalID
             self.start = start
             self.end = end
-            let isListed = attendees.contains {
-                $0.address == organizer?.address || ($0.title != nil && $0.title == organizer?.title)
+            guests = attendees + [organizer].compactMap(\.self).filter { organizer in
+                !attendees.contains {
+                    $0.address == organizer.address
+                        || ($0.title != nil && $0.title == organizer.title
+                            && !($0.hasMailAddress && organizer.hasMailAddress))
+                }
             }
-            guests = attendees + (isListed ? [] : [organizer].compactMap(\.self))
         }
 
         fileprivate var names: [String] {

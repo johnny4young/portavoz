@@ -91,7 +91,8 @@ public extension MeetingLibraryDetail {
 
 extension MeetingTranscriptGenerationMaterial {
     /// Accepted rows pass through untouched, so an uncorrected meeting keeps the
-    /// fingerprint its earlier stages predicted.
+    /// fingerprint its earlier stages predicted. Corrected rows that don't compose
+    /// fall back to what Meeting Detail shows.
     static func corrected(
         meeting: Meeting,
         segments: [TranscriptSegment],
@@ -103,10 +104,11 @@ extension MeetingTranscriptGenerationMaterial {
             history: corrections)
         let rows = revision.isAccepted
             ? segments.map(TranscriptRow.init(segment:))
-            : try TranscriptRowComposition.compose(
+            : try TranscriptRowComposition.readableRows(
+                history: corrections,
+                meetingID: meeting.id,
                 baseTranscriptRevision: meeting.transcriptRevision,
-                segments: segments,
-                corrections: corrections.filter { $0.baseTranscriptRevision == meeting.transcriptRevision }).rows
+                segments: segments)
         return Self(rows: rows, meeting: meeting, correctionRevision: revision)
     }
 

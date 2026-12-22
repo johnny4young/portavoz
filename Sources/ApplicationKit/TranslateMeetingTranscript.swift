@@ -135,12 +135,7 @@ extension MeetingStore: TranscriptTranslationStore {
     public func transcriptTranslationReading(
         _ meetingID: MeetingID
     ) async throws -> ApplicationKit.MeetingReviewCore? {
-        try await transcriptTranslationSource(meetingID).map { core in
-            ApplicationKit.MeetingReviewCore(
-                meeting: core.meeting, speakers: core.speakers, segments: core.segments,
-                corrections: core.corrections, correctionRevision: core.correctionRevision,
-                isRefinedTranscript: core.isRefinedTranscript)
-        }
+        try await transcriptTranslationSource(meetingID).map(ApplicationKit.MeetingReviewCore.init)
     }
 
     public func publishTranscriptTranslation(

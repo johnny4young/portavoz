@@ -300,18 +300,23 @@ Field request: remember a participant's voice across meetings to autosuggest the
   events with no named attendee are dropped, and one invite seen in two
   calendars — same external identifier, or same start, end and attendees —
   counts once). `attendees(around:)` is the flattened, deduplicated result. When exactly one remote speaker
-  is unnamed and exactly ONE event matched, every guest on it carries a person's
-  name (`unnamedGuestCount` counts address-only people, unknown participants and
-  groups, never rooms, resources or the shared Google calendar that organizes an
-  event), and that event names exactly one
+  is unnamed, exactly ONE event matched, one guest is left once the guests a voice
+  is already named after are removed, and that event names exactly one
   eligible attendee (not the owner, not taken, case/diacritic-deduplicated),
   the workflow returns it as a calendar-candidate suggestion without invoking a
-  model. Overlapping bookings and nameless guests never take the shortcut: their merged attendees
+  model. `guestCount` is the number of distinct guest addresses over every matched
+  copy, the user excluded: nameless people and unknown participants count one, a group
+  two, and rooms, resources and the shared Google calendar that organizes an event
+  none. It never comes from names, so two guests called the same, or one whose name
+  can't be used (it starts like the owner's, or is a glossary entry), still count.
+  Overlapping bookings and nameless guests never take the shortcut: their merged attendees
   go to the model and the normal verification. `CalendarAttendeeGroups.matched`
   decides who the guests are over every matched copy at once: an address any
-  calendar marks as the user is the user in all of them, and an organizer missing
-  from the attendees counts as a guest unless their address or name is already
-  listed. EventKit does not promise the organizer is an attendee. Its participant
+  calendar marks as the user is the user in all of them (when none marks one, the
+  only guest with the user's full name is the user), and an organizer missing
+  from the attendees counts as a guest unless their address is already listed, or
+  their name is and one of the two entries has no mail address. EventKit does not
+  promise the organizer is an attendee. Its participant
   URL is read optionally; a guest without one counts alone.
 - **Defense in depth:** `NameSuggestionFilter` also verifies the concrete
   Foundation Models output before the app adapter maps it into the application
@@ -505,9 +510,10 @@ any speaker-domain correction on any transcript revision, not counting the ones
 an earlier automatic merge wrote; voiceprints are
 extracted only when a single calendar invitee or one voice's `>= 85%` speech
 share opens a 1:1 path. A calendar that contradicts a 1:1 closes both paths:
-several invitees, a nameless guest beyond the one expected, a group, or a voice
+a `guestCount` above one, overlapping bookings included, or a voice
 already named someone else. So does a calendar read that fails or times out, which
-the pass records as a calendar skip. The plan is dropped if the cast or transcript
+the pass records as a calendar skip. A sole guest without a usable name leaves only
+the acoustic path. The plan is dropped if the cast or transcript
 revision changed during extraction) and folds
 high-confidence fragmented 1:1 voices via reversible `MergeMeetingVoices`
 corrections, recording originating-device-local `autoMergedVoice` provenance
