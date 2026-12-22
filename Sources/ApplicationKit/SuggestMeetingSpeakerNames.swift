@@ -137,6 +137,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
 
         let matched = await candidates.candidates(around: detail.meeting.startedAt)
         let attendeeCandidates = matched.names
+        let takenNames = detail.speakers.compactMap(\.displayName)
         // Overlapping bookings can't say which invitee joined, so only a
         // single matched event may skip the model.
         if matched.events.count == 1,
@@ -144,11 +145,11 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             unnamedLabels: unnamedLabels,
             attendeeCandidates: matched.events[0],
             ownerName: request.ownerName,
-            takenNames: detail.speakers.compactMap(\.displayName),
+            takenNames: takenNames,
             excludedEntityNames: request.excludedEntityNames) {
             return [oneOnOne]
         }
-        // The calendar rule counts the whole cast; the model reads only who still speaks.
+        // Only the model's reading leaves out voices without a line.
         let activeSpeakers = detail.activeSpeakers
         let activeUnnamed = Self.unnamedLabels(activeSpeakers)
         guard request.allowsModel, !activeUnnamed.isEmpty else { return [] }
@@ -163,7 +164,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             unnamedLabels: activeUnnamed,
             attendeeCandidates: attendeeCandidates,
             ownerName: request.ownerName,
-            takenNames: activeSpeakers.compactMap(\.displayName),
+            takenNames: takenNames,
             excludedEntityNames: request.excludedEntityNames)
     }
 

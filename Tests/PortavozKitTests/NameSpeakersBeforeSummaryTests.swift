@@ -516,6 +516,21 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         }
     }
 
+    /// Meeting Detail drops a suggestion whose name anyone in the cast carries.
+    func testTheModelCannotSuggestTheNameOfAVoiceMergedAway() async throws {
+        for (name, isSuggested) in [("Ana", false), ("Bob", true)] {
+            let fixture = try await NamingFixture.make(remote: [nil, "Ana"])
+            try await fixture.merge("S2", into: "S1")
+
+            let suggested = try await SuggestMeetingSpeakerNames(
+                library: .local(store: fixture.store), candidates: CalendarFake([["Ana"], ["Bob"]]),
+                proposer: ProposerFake(MeetingNameProposal(label: "S1", name: name))
+            ).execute(.init(meetingID: fixture.meeting.id))
+
+            XCTAssertEqual(suggested.map(\.name), isSuggested ? [name] : [])
+        }
+    }
+
     func testSuggestNamesAsksTheModelOnlyAboutWhoStillSpeaks() async throws {
         let fixture = try await NamingFixture.make(remote: [nil, nil])
         try await fixture.merge("S2", into: "S1")

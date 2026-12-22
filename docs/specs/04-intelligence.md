@@ -1070,8 +1070,12 @@ One rule (`[Speaker].speaking(in:accepted:)`, read as `activeSpeakers`) leaves t
 corrections left without a line out of the summary's cast, so a task goes to the voice that
 still speaks (the user always stays, so a task can be theirs without a line), and out of the post-meeting Shortcut's Markdown, which is built from the same
 rows, the Suggest names button and what its model reads. The automatic naming pass,
-remembered-voice matching and the calendar's one-to-one rule still count the whole cast. The
-Shortcut's task owners resolve against the full cast. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
+remembered-voice matching, the calendar's one-to-one rule and the names a suggestion cannot
+repeat still count the whole cast. The
+Shortcut's task owners resolve against the full cast. Its transcript uses the corrections the
+summary was written from (`MeetingLibraryDetail.asSummarized`), so a correction landing
+between the summary and the hand-off cannot make them disagree; when that state is not in
+the history, the summary still goes out, with the current lines. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
 proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
 names, within a 90 s budget, and are stored for a tap, never applied (spec 03).
 A summary job for a meeting that already shows a summary (an Undo's requeue, a

@@ -88,6 +88,22 @@ public extension MeetingLibraryDetail {
         try .corrected(meeting: meeting, segments: segments, corrections: corrections)
     }
 
+    /// The meeting as its summary read it, so a document pairing both agrees on who
+    /// spoke. Undo appends events, so an earlier state is a prefix of the history;
+    /// unchanged without a summary, or when no earlier state is the one it read.
+    func asSummarized() -> MeetingLibraryDetail {
+        guard summary != nil, !summaryCorrectionSource.matches(correctionRevision) else { return self }
+        for count in corrections.indices.reversed() {
+            let earlier = MeetingLibraryDetail(
+                meeting: meeting, speakers: speakers, segments: segments,
+                corrections: Array(corrections.prefix(count)), isRefinedTranscript: isRefinedTranscript,
+                summary: summary, summaryVersion: summaryVersion,
+                summaryCorrectionSource: summaryCorrectionSource, translations: translations)
+            if summaryCorrectionSource.matches(earlier.correctionRevision) { return earlier }
+        }
+        return self
+    }
+
     var activeSpeakers: [Speaker] {
         guard let corrected = try? transcriptGenerationMaterial().segments else { return speakers }
         return speakers.speaking(in: corrected.map(\.speakerID), accepted: segments)

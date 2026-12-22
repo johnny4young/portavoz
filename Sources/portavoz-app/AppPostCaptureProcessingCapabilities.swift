@@ -148,14 +148,15 @@ final class AppPostCaptureProcessingCapabilities:
         }
     }
 
-    /// The corrected transcript, like the summary beside it.
+    /// The transcript with the corrections the summary beside it was written from.
     static func postMeetingMarkdown(for meetingID: MeetingID, store: MeetingStore) async throws -> String? {
-        guard let detail = try await QueryMeetingLibrary.local(store: store).detail(meetingID) else { return nil }
+        guard let detail = try await QueryMeetingLibrary.local(store: store).detail(meetingID)?.asSummarized()
+        else { return nil }
         return MeetingExporter.markdown(
             meeting: detail.meeting,
             speakers: detail.activeSpeakers,
             segments: try detail.transcriptGenerationMaterial().segments,
-            summary: try await store.summary(meetingID)?.draft,
+            summary: detail.summary,
             actionItemOwners: detail.speakers)
     }
 
