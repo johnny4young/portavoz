@@ -96,10 +96,11 @@ public extension MeetingLibraryDetail {
 
 extension [Speaker] {
     /// The one definition of who speaks in a corrected transcript: the cast without
-    /// the voices that corrections, such as a merge, left with no line.
+    /// the voices that corrections, such as a merge, left with no line. The user
+    /// stays: they were in the meeting, and a task can be theirs without a line.
     func speaking(in corrected: [SpeakerID?], accepted: [TranscriptSegment]) -> [Speaker] {
         let silenced = Set(accepted.compactMap(\.speakerID)).subtracting(corrected.compactMap(\.self))
-        return filter { !silenced.contains($0.id) }
+        return filter { $0.isMe || !silenced.contains($0.id) }
     }
 }
 

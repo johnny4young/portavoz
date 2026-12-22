@@ -432,6 +432,33 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         }
     }
 
+    func testTheUserKeepsTheirTaskWhenTheirOnlyLineWasSomeoneElses() async throws {
+        for whileWriting in [false, true] {
+            let fixture = try await NamingFixture.make(remote: ["Ana"])
+            var me = try await fixture.speaker("Me")
+            me.displayName = "Johnny"
+            try await fixture.store.save([me])
+            try await fixture.store.save([TranscriptSegment(
+                meetingID: fixture.meeting.id, speakerID: me.id, channel: .microphone,
+                text: "Johnny, send the report.", startTime: 60, endTime: 68, isFinal: true)])
+            let s1 = try await fixture.speaker("S1").id
+            let provider = EditingSummaryProvider(taskOwner: "Johnny") { generation, _ in
+                if whileWriting, generation == 1 { try await fixture.correct(line: 1, .changeSpeaker(s1)) }
+            }
+            let worker = fixture.worker(provider)
+            _ = try await worker.requeueSummary(for: fixture.meeting.id)
+            if !whileWriting { try await fixture.correct(line: 1, .changeSpeaker(s1)) }
+
+            _ = await worker.execute(.init(owner: "worker"))
+
+            let summary = try await fixture.store.summary(fixture.meeting.id)
+            XCTAssertEqual(summary?.draft.actionItems.map(\.ownerSpeakerID), [me.id], "while writing: \(whileWriting)")
+            let source = try await fixture.summaryCorrectionSource()
+            let current = try await fixture.correctionRevision()
+            XCTAssertEqual(source, .revision(current))
+        }
+    }
+
     func testAMeetingWithEveryLineHiddenAsksForNoSummary() async throws {
         let fixture = try await NamingFixture.make(remote: ["Ana", "Bruno"])
         let provider = RecordingSummaryProvider(providerID: "spy")

@@ -109,17 +109,19 @@ final class MeetingTranscriptGenerationMaterialTests: XCTestCase {
     func testWhoeverSaysACorrectedLineIsActive() throws {
         let meeting = Meeting(title: "Split voice", startedAt: Date(timeIntervalSince1970: 1_000))
         let cast = ["S1", "S2", "S3"].map { Speaker(meetingID: meeting.id, label: $0) }
-        // S1 says lines 1 and 2, S2 says line 3 and S3 was never given one.
-        let lines = [0, 0, 1].enumerated().map { index, voice in
+            + [Speaker(meetingID: meeting.id, label: "Me", isMe: true)]
+        // S1 says lines 1 and 2, S2 line 3, the user line 4, and S3 was never given one.
+        let lines = [0, 0, 1, 3].enumerated().map { index, voice in
             segment(index + 1, meeting: meeting, speaker: cast[voice], text: "Line \(index).",
                     start: Double(index) * 10, end: Double(index) * 10 + 5)
         }
         for (why, corrections, active) in [
-            ("as captured", [:], ["S1", "S2", "S3"]),
-            ("merged", [2: .changeSpeaker(cast[0].id)], ["S1", "S3"]),
+            ("as captured", [:], ["S1", "S2", "S3", "Me"]),
+            ("merged", [2: .changeSpeaker(cast[0].id)], ["S1", "S3", "Me"]),
             ("merged, then given another line", [2: .changeSpeaker(cast[0].id), 1: .changeSpeaker(cast[1].id)],
-             ["S1", "S2", "S3"]),
-            ("its only line hidden", [2: .suppress], ["S1", "S3"]),
+             ["S1", "S2", "S3", "Me"]),
+            ("its only line hidden", [2: .suppress], ["S1", "S3", "Me"]),
+            ("the user's only line given away", [3: .changeSpeaker(cast[0].id)], ["S1", "S2", "S3", "Me"]),
         ] as [(String, [Int: TranscriptCorrectionKind], [String])] {
             let history = corrections.map { line, kind in
                 TranscriptCorrectionEvent(

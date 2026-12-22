@@ -1068,7 +1068,7 @@ When the corrections don't compose, it reads the accepted rows Meeting Detail sh
 A meeting with no spoken line left after corrections (every one hidden) asks for no summary.
 One rule (`[Speaker].speaking(in:accepted:)`, read as `activeSpeakers`) leaves the voices that
 corrections left without a line out of the summary's cast, so a task goes to the voice that
-still speaks, and out of the post-meeting Shortcut's Markdown, which is built from the same
+still speaks (the user always stays, so a task can be theirs without a line), and out of the post-meeting Shortcut's Markdown, which is built from the same
 rows, the Suggest names button and what its model reads. The automatic naming pass,
 remembered-voice matching and the calendar's one-to-one rule still count the whole cast. The
 Shortcut's task owners resolve against the full cast. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name

@@ -482,7 +482,8 @@ D288 adds a fourth child on the same boundary. `MeetingDetailSummaryPlaceholder`
 receives the meeting's durable jobs plus one generation action and owns what a
 meeting without a summary offers. When the newest `summary` job ended
 `cancelled` it states why above **Generate summary** (`detail-summary-abandoned`),
-distinguishing a superseded input from an unavailable engine. This is the only
+distinguishing a superseded input from an unavailable engine, unless another
+summary is pending or running, as when merged voices replace the job. This is the only
 surface that can say so: a cancelled job is not a failure, so the meeting stays
 `ready`, `lastProcessingError` stays cleared, and neither the trust section nor
 the library row mentions it. `needsAttention` is deliberately not reused —
