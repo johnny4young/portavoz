@@ -150,13 +150,12 @@ extension AppServices {
                 model: ollamaModel,
                 gateway: dataEgressGateway)
         case .mlx:
-            guard let model = await installedLiveMLXSummaryModel() else { return nil }
-            let sizeBytes = UInt64(model.descriptor.totalSizeBytes)
-            guard await admitLiveLanguageInference(forModelBytes: sizeBytes) else { return nil }
+            guard let model = await installedLiveMLXSummaryModel(),
+                  await admitLiveLanguageInference(for: model.descriptor)
+            else { return nil }
             return makeMLXCompanionAnswerer(
                 modelDirectory: model.directory,
                 modelID: model.descriptor.id,
-                modelSizeBytes: sizeBytes,
                 priority: .interactive,
                 workloadClass: .liveInteractive)
         }
@@ -210,14 +209,22 @@ extension AppServices {
             !arguments.contains("-allow-live-summary-provider") {
             return nil
         }
-        guard let liveAdmission = await admitLiveSummaryEngine() else { return nil }
+        let mlxModel = summaryEngine == .mlx ? await installedLiveMLXSummaryModel() : nil
+        guard await admitLiveLanguageInference(for: mlxModel?.descriptor) else { return nil }
+
         let request = SummaryRequest(
-            meetingID: meetingID, segments: checkpoint.segments, speakers: speakers,
-            recipe: .general, targetLanguage: targetLanguage, glossary: glossary,
+            meetingID: meetingID,
+            segments: checkpoint.segments,
+            speakers: speakers,
+            recipe: .general,
+            targetLanguage: targetLanguage,
+            glossary: glossary,
             glossaryEntries: LearnedVocabularyStore.loadGlossaryEntries(),
             contextItems: contextItems)
         let descriptor = ResourceWorkloadDescriptor(
-            workloadClass: .liveInteractive, kind: .languageInference, operation: .execute)
+            workloadClass: .liveInteractive,
+            kind: .languageInference,
+            operation: .execute)
 
         switch summaryEngine {
         case .appleOnDevice:
@@ -247,11 +254,10 @@ extension AppServices {
                 }
             }
         case .mlx:
-            guard let model = liveAdmission.mlxModel else { return nil }
+            guard let model = mlxModel else { return nil }
             let provider = makeMLXSummaryProvider(
                 modelDirectory: model.directory,
                 modelID: model.descriptor.id,
-                modelSizeBytes: UInt64(model.descriptor.totalSizeBytes),
                 priority: .background,
                 workloadClass: .liveInteractive)
             return try await withLiveSummaryRefinementTimeout(.seconds(12)) {
@@ -260,16 +266,6 @@ extension AppServices {
                 }
             }
         }
-    }
-
-    private func admitLiveSummaryEngine() async -> (mlxModel: AppMLXSummaryModel?, Void)? {
-        if summaryEngine == .mlx {
-            guard let model = await installedLiveMLXSummaryModel() else { return nil }
-            let admitted = await admitLiveLanguageInference(
-                forModelBytes: UInt64(model.descriptor.totalSizeBytes))
-            return admitted ? (model, ()) : nil
-        }
-        return await admitLiveLanguageInference() ? (nil, ()) : nil
     }
 }
 

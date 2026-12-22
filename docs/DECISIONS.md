@@ -4277,8 +4277,8 @@ anyone kept talking.
 candidate gate (`TurnEndpointPolicy.isSpeculativeTurnEndCandidate`) that
 rejects short or dangling-tail EN/ES mid-sentence fragments while keeping
 `isTurnEndCandidate` intact for real row closes (`detectClosedRow()`). Live
-Apuntador answers also pass through `admitLiveLanguageInference(forModelBytes:)`
-so heavy MLX checkpoints (`> 4.5 GB`) never load during active capture.
+Apuntador answers also pass through `admitLiveLanguageInference(for:)`,
+so no MLX checkpoint above 4.5 GB starts loading during active capture.
 
 **The model this stage was researched around stays out, with a revisit
 trigger.** pipecat smart-turn v3 (8.7 MB int8, BSD-2, ~12 ms, 23 languages
@@ -5319,6 +5319,17 @@ Architecture ratchets prohibit verified model lifecycle, model stores,
 Whisper, MLX, and their release owners in `AudioCaptureKit`. Verified assets
 remain independent from loaded weights and are never deleted by capture
 admission.
+
+**2026-12 refinement:** two language-model rules join the pair rule. During
+capture, MLX weights above 4.5 GB (`liveCaptureMaxMLXWeightsBytes`) neither
+start loading nor accept a new inference, and an idle runtime above that size
+is released; a load or inference already running before Start still finishes.
+Post-capture language work of any size waits for capture to stop. Language loads also read
+real host pressure: at critical pressure a new load is refused and one in
+flight is cancelled. Post-capture jobs held back this way return to pending
+with their attempt refunded, and wake after 60 seconds or, for a capture
+conflict, when capture stops. Other families keep nominal pressure because an
+import has no such retry. The memory tier stays `.unknown`.
 
 **Rationale:** a categorical pairwise gate protects audio-first recording now
 without claiming unsupported hardware precision. Counting in-flight loads and

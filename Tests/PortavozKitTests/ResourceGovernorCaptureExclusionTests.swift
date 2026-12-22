@@ -39,25 +39,22 @@ final class ResourceGovernorCaptureExclusionTests: XCTestCase {
                 disposition: .defer(until: .captureStops)))
     }
 
-    func testStandardAndLargeHostsAlsoDeferHeavyPairDuringCapture() {
-        for tier in [ResourceMemoryTier.standard, .large] {
-            XCTAssertEqual(
-                policy.evaluate(
-                    request: captureRequest(
-                        workloadClass: .userInitiated,
-                        kind: .languageInference,
-                        operation: .load),
-                    snapshot: captureSnapshot(
-                        captureState: .active,
-                        memoryTier: tier,
-                        residentModels: [
-                            captureResident(.qualitySpeech, isIdle: false)
-                        ])
-                ),
-                ResourceGovernorDecision(
-                    disposition: .defer(until: .captureStops)),
-                "Heavy-pair capture protection must hold on \(tier)")
-        }
+    func testStandardHostAllowsHeavyPairDuringCapture() {
+        XCTAssertEqual(
+            policy.evaluate(
+                request: captureRequest(
+                    workloadClass: .userInitiated,
+                    kind: .languageInference,
+                    operation: .load),
+                snapshot: captureSnapshot(
+                    captureState: .active,
+                    memoryTier: .standard,
+                    residentModels: [
+                        captureResident(.qualitySpeech, isIdle: false)
+                    ])
+            ),
+            ResourceGovernorDecision(
+                disposition: .admitWithReducedConcurrency))
     }
 
     func testLargeHostDefersHeavyMLXAboveLiveCapDuringCaptureAndAdmitsCompact() {
@@ -140,16 +137,6 @@ final class ResourceGovernorCaptureExclusionTests: XCTestCase {
         ).evictIdleModels
 
         XCTAssertTrue(evictions.isEmpty)
-    }
-
-    func testMemoryTierClassificationFromPhysicalBytes() {
-        let gib: UInt64 = 1_024 * 1_024 * 1_024
-        XCTAssertEqual(ResourceMemoryTier.from(physicalMemoryBytes: 0), .unknown)
-        XCTAssertEqual(ResourceMemoryTier.from(physicalMemoryBytes: 8 * gib), .constrained)
-        XCTAssertEqual(ResourceMemoryTier.from(physicalMemoryBytes: 16 * gib), .standard)
-        XCTAssertEqual(ResourceMemoryTier.from(physicalMemoryBytes: 24 * gib), .standard)
-        XCTAssertEqual(ResourceMemoryTier.from(physicalMemoryBytes: 32 * gib), .large)
-        XCTAssertEqual(ResourceMemoryTier.from(physicalMemoryBytes: 36 * gib), .large)
     }
 
     func testProtectedCaptureReleaseEvictsIdleHeavyPairOnUnknownHost() {

@@ -88,12 +88,9 @@ private extension MeetingStore {
         meeting.language = install.language
         meeting.transcriptRevision += 1
         meeting.updatedAt = timestamp
-        if !install.segments.isEmpty {
-            try Self.clearRecoverableNeedsAttention(&meeting, meetingKey: key, at: timestamp, in: db)
-        }
         try meeting.update(db)
         if !install.segments.isEmpty {
-            try Self.reconcileProcessingLifecycle(for: install.meetingID, at: timestamp, in: db)
+            try Self.clearSupersededAttention(for: install.meetingID, at: timestamp, in: db)
         }
         // A refined cast is a new diarization: voices it did not carry a name to are owed a naming pass.
         try markSpeakerNamingPending(
@@ -112,56 +109,33 @@ private extension MeetingStore {
             arguments: [id.rawValue.uuidString]) ?? false
     }
 
-    private static func clearRecoverableNeedsAttention(
-        _ meeting: inout MeetingRecord,
-        meetingKey: String,
+    /// The refined cast replaces what a failed transcription or diarization
+    /// owed. Other failed jobs and pending capture assets keep their attention.
+    private static func clearSupersededAttention(
+        for meetingID: MeetingID,
         at timestamp: Date,
         in db: Database
     ) throws {
-        try cancelFailedTranscriptionJobs(for: meetingKey, at: timestamp, in: db)
-        let pendingCaptureCount = try AudioAssetRecord
-            .filter(Column("meetingID") == meetingKey)
-            .filter(Column("role") == AudioAssetRole.capture.rawValue)
-            .filter(Column("deletedAt") == nil)
-            .filter(Column("healthStatus") == AudioAssetHealthStatus.pending.rawValue)
-            .fetchCount(db)
-        guard meeting.lifecycleState == MeetingLifecycleState.needsAttention.rawValue,
-              pendingCaptureCount == 0,
-              isRecoverableTranscriptionError(meeting.lastProcessingError)
+        let key = meetingID.rawValue.uuidString
+        let superseded: [ProcessingJobKind] = [.transcription, .diarization, .refine]
+        try ProcessingJobRecord
+            .filter(Column("meetingID") == key)
+            .filter(Column("state") == ProcessingJobState.failed.rawValue)
+            .filter(superseded.map(\.rawValue).contains(Column("kind")))
+            .updateAll(
+                db,
+                Column("state").set(to: ProcessingJobState.cancelled.rawValue),
+                Column("updatedAt").set(to: timestamp))
+        guard var meeting = try MeetingRecord.fetchOne(db, key: key),
+              meeting.lifecycleState == MeetingLifecycleState.needsAttention.rawValue,
+              ["transcription.", "processing.", "refine."].contains(where: {
+                  meeting.lastProcessingError?.hasPrefix($0) ?? true
+              })
         else { return }
         meeting.lifecycleState = MeetingLifecycleState.ready.rawValue
         meeting.lastProcessingError = nil
-    }
-
-    private static func cancelFailedTranscriptionJobs(
-        for meetingKey: String,
-        at timestamp: Date,
-        in db: Database
-    ) throws {
-        try db.execute(
-            sql: """
-                UPDATE processingJob
-                SET state = ?, updatedAt = ?
-                WHERE meetingID = ?
-                  AND state = ?
-                  AND kind IN (?, ?)
-                """,
-            arguments: [
-                ProcessingJobState.cancelled.rawValue,
-                timestamp,
-                meetingKey,
-                ProcessingJobState.failed.rawValue,
-                ProcessingJobKind.transcription.rawValue,
-                ProcessingJobKind.refine.rawValue
-            ])
-    }
-
-    private static func isRecoverableTranscriptionError(_ code: String?) -> Bool {
-        guard let code else { return true }
-        return code == "transcription.empty"
-            || code.hasPrefix("transcription.")
-            || code.hasPrefix("processing.")
-            || code.hasPrefix("refine.")
+        try meeting.update(db)
+        try reconcileProcessingLifecycle(for: meetingID, at: timestamp, in: db)
     }
 
     static func tombstoneRefinedCast(

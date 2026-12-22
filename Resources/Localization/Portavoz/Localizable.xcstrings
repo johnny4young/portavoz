@@ -7023,12 +7023,12 @@
         }
       }
     },
-    "Downloaded · high memory use (post-capture only) · %@": {
+    "Downloaded · high memory use · %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Descargado · uso alto de memoria (solo al terminar) · %@"
+            "value": "Descargado · uso alto de memoria · %@"
           }
         }
       }
@@ -8764,12 +8764,12 @@
         }
       }
     },
-    "High memory use · post-capture only · %@": {
+    "High memory use · %@": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uso alto de memoria · solo al terminar · %@"
+            "value": "Uso alto de memoria · %@"
           }
         }
       }
@@ -20201,12 +20201,12 @@
         }
       }
     },
-    "This Mac is under high memory or thermal pressure. Portavoz will resume once it cools down.": {
+    "This Mac is low on memory or too hot for this model. Try again in a few minutes.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este Mac tiene alta presión de memoria o temperatura. Portavoz continuará cuando se enfríe."
+            "value": "Este Mac tiene poca memoria libre o está muy caliente para este modelo. Inténtalo de nuevo en unos minutos."
           }
         }
       }
@@ -22401,12 +22401,12 @@
         }
       }
     },
-    "Your active model uses high memory and runs post-capture only. Switch to %@ for smoother meetings.": {
+    "Your active model uses too much memory for this Mac. %@ fits better.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tu modelo activo usa mucha memoria y solo corre al terminar la reunión. Cambia a %@ para reuniones más fluidas."
+            "value": "Tu modelo activo usa demasiada memoria para este Mac. %@ se ajusta mejor."
           }
         }
       }

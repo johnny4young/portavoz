@@ -1183,11 +1183,11 @@ an already-ready meeting can validate exact evidence but cannot be downgraded
 or mutated. Publication-only recovery returns an aggregate with existing
 transcript content and no jobs to `ready`; usable audio without transcript is
 retained as `needsAttention` with `transcription.empty`. Accepting a non-empty
-refined cast (`MeetingStore.applyRefinedCast`) cancels failed
-`transcription`/`refine` jobs (never touching `audioImport`), clears
-transcription/processing `needsAttention` states (including recovered zero-job
-`transcription.empty` meetings when no pending capture assets remain), and runs
-`reconcileProcessingLifecycle` while preserving `capture.publication.failed`.
+refined cast (`MeetingStore.applyRefinedCast`) cancels the failed
+`transcription`, `diarization` and `refine` jobs it replaces, and clears a
+`transcription.*`, `processing.*` or `refine.*` attention state unless another
+failed job or a pending capture asset still needs it. `capture.*` errors,
+failed summaries and cancelled imports stay.
 For a stale content-bearing `recording` shell, ApplicationKit first performs the
 repeat-safe transition to `needsAttention` with
 `capture.publication.failed`, then invokes this same asset transaction in the

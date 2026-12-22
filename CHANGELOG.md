@@ -136,7 +136,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 22, 2026
 
-- **🛡️ Crash-safe live recording & smarter MLX model recommendations** — heavy local MLX models (> 4.5 GB) no longer load during live recording (reusing Compact 4B if installed or deferring to post-capture), MLX recommendations now pick Balanced (Qwen3.5 9B) on 16–36 GB Macs with clear high-memory warnings and one-click switching, Apuntador ignores mid-sentence fragments on silence pauses, and Re-transcribe clears post-crash "Needs attention" banners once a transcript succeeds.
+- **🛡️ Steadier recording with large local models** — MLX models above 4.5 GB no longer load while you record: an installed Compact answers live and your model writes the summary afterwards. Recommendations leave more memory free (Balanced on 16–47 GB Macs), Apuntador ignores unfinished sentences, and Re-transcribe clears "Needs attention".
 
 ## December 21, 2026
 

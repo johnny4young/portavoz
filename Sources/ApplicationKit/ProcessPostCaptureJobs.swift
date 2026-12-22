@@ -172,8 +172,9 @@ private extension ProcessPostCaptureJobs {
             return await suspendAfterPause(job, request: request)
         } catch PostCaptureProcessingError.speakerNamingDeferred {
             return await suspendAfterPause(job, request: request)
-        } catch let error as any PostCaptureDeferrableError where error.defersPostCaptureJob {
-            return await suspendAfterPause(job, request: request)
+        } catch let error as any PostCaptureDeferrableError {
+            return await suspendAfterPause(
+                job, request: request, notBefore: error.postCaptureRetryDelay.map(now().addingTimeInterval))
         } catch let error as StorageError where error.isPostCaptureLeaseLoss {
             await request.progress(.finished(
                 kind: job.kind,
@@ -198,9 +199,10 @@ private extension ProcessPostCaptureJobs {
 
     private func suspendAfterPause(
         _ job: ProcessingJob,
-        request: ProcessPostCaptureJobsRequest
+        request: ProcessPostCaptureJobsRequest,
+        notBefore: Date? = nil
     ) async -> StepExecution {
-        let suspension = await suspend(job, owner: request.owner)
+        let suspension = await suspend(job, owner: request.owner, notBefore: notBefore)
         await request.progress(.finished(
             kind: job.kind,
             attempt: job.attempt,
@@ -236,7 +238,8 @@ private extension ProcessPostCaptureJobs {
 
     private func suspend(
         _ job: ProcessingJob,
-        owner: String
+        owner: String,
+        notBefore: Date?
     ) async -> (
         outcome: PostCaptureProcessingOutcome,
         changed: Bool,
@@ -246,6 +249,7 @@ private extension ProcessPostCaptureJobs {
             try await store.suspendPostCaptureJob(
                 job.id,
                 owner: owner,
+                notBefore: notBefore,
                 at: now())
             return (.suspended, true, nil)
         } catch let error as StorageError where error.isPostCaptureLeaseLoss {
@@ -673,6 +677,7 @@ private extension ProcessPostCaptureJobs {
 internal extension Error {
     var isCancelledPostCaptureAttempt: Bool {
         self is CancellationError
+            || self is any PostCaptureDeferrableError
             || isSupersededPostCaptureInput
             || (self as? StorageError)?.isPostCaptureLeaseLoss == true
     }

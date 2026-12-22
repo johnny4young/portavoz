@@ -5,34 +5,13 @@ import PortavozCore
 
 @MainActor
 extension AppServices {
-    @MainActor
-    final class MLXRuntimeLoad {
+    struct MLXRuntimeLoad {
         let generation: UUID
         let directoryKey: String
-        let modelSizeBytes: UInt64?
         let workloadClass: ResourceWorkloadClass
+        let sizeBytes: UInt64?
         let ticket: ResourceModelLoadTicket
         let task: Task<ModelStore.ModelLease?, Error>
-        var waiters: [UUID: CheckedContinuation<MLXRuntimeLease, Error>] = [:]
-        var cancelledWaiterIDs: Set<UUID> = []
-        var cancelledForPressure = false
-        var isFinished = false
-
-        init(
-            generation: UUID,
-            directoryKey: String,
-            modelSizeBytes: UInt64?,
-            workloadClass: ResourceWorkloadClass,
-            ticket: ResourceModelLoadTicket,
-            task: Task<ModelStore.ModelLease?, Error>
-        ) {
-            self.generation = generation
-            self.directoryKey = directoryKey
-            self.modelSizeBytes = modelSizeBytes
-            self.workloadClass = workloadClass
-            self.ticket = ticket
-            self.task = task
-        }
     }
 
     struct MLXRuntimeLease {
@@ -52,17 +31,14 @@ extension AppServices {
     func makeMLXSummaryProvider(
         modelDirectory: URL,
         modelID: String? = nil,
-        modelSizeBytes: UInt64? = nil,
         priority: IntelligenceScheduler.Priority = .interactive,
         workloadClass: ResourceWorkloadClass = .userInitiated
     ) -> MLXSummaryProvider {
-        let resolvedModelID = modelID ?? selectedMLXDescriptor.id
-        let resolvedSize = modelSizeBytes ?? Self.catalogSizeBytes(forModelID: resolvedModelID)
-        return MLXSummaryProvider(
+        MLXSummaryProvider(
             modelDirectory: modelDirectory,
-            modelID: resolvedModelID,
+            modelID: modelID ?? selectedMLXDescriptor.id,
             priority: priority,
-            runtime: mlxRuntimeClient(workloadClass: workloadClass, modelSizeBytes: resolvedSize))
+            runtime: mlxRuntimeClient(workloadClass: workloadClass))
     }
 
     /// Reuses the exact process-owned MLX runtime and residency policy for
@@ -70,54 +46,44 @@ extension AppServices {
     /// deliberately impossible from application composition.
     func makeMLXRAGAnswerer(
         modelDirectory: URL,
-        modelSizeBytes: UInt64? = nil,
         priority: IntelligenceScheduler.Priority = .interactive,
         workloadClass: ResourceWorkloadClass = .userInitiated
     ) -> MLXRAGAnswerer {
-        let resolvedSize = modelSizeBytes ?? UInt64(selectedMLXDescriptor.totalSizeBytes)
-        return MLXRAGAnswerer(
+        MLXRAGAnswerer(
             modelDirectory: modelDirectory,
             priority: priority,
-            runtime: mlxRuntimeClient(workloadClass: workloadClass, modelSizeBytes: resolvedSize))
+            runtime: mlxRuntimeClient(workloadClass: workloadClass))
     }
 
     /// Reuses the single process-owned MLX runtime for Apuntador live answers.
     func makeMLXCompanionAnswerer(
         modelDirectory: URL,
-        modelID: String? = nil,
-        modelSizeBytes: UInt64? = nil,
+        modelID: String,
         priority: IntelligenceScheduler.Priority = .interactive,
         workloadClass: ResourceWorkloadClass = .liveInteractive
     ) -> MLXCompanionAnswerer {
-        let resolvedModelID = modelID ?? selectedMLXDescriptor.id
-        let resolvedSize = modelSizeBytes ?? Self.catalogSizeBytes(forModelID: resolvedModelID)
-        return MLXCompanionAnswerer(
+        MLXCompanionAnswerer(
             modelDirectory: modelDirectory,
-            modelID: resolvedModelID,
+            modelID: modelID,
             priority: priority,
-            runtime: mlxRuntimeClient(workloadClass: workloadClass, modelSizeBytes: resolvedSize))
+            runtime: mlxRuntimeClient(workloadClass: workloadClass))
     }
 
     /// Reuses the single process-owned MLX runtime for speaker-name suggestions.
     func makeMLXSpeakerNamer(
         modelDirectory: URL,
-        modelSizeBytes: UInt64? = nil,
         priority: IntelligenceScheduler.Priority = .interactive,
         workloadClass: ResourceWorkloadClass = .userInitiated
     ) -> MLXSpeakerNamer {
-        let resolvedSize = modelSizeBytes ?? UInt64(selectedMLXDescriptor.totalSizeBytes)
-        return MLXSpeakerNamer(
+        MLXSpeakerNamer(
             modelDirectory: modelDirectory,
             priority: priority,
-            runtime: mlxRuntimeClient(workloadClass: workloadClass, modelSizeBytes: resolvedSize))
+            runtime: mlxRuntimeClient(workloadClass: workloadClass))
     }
 
     /// The one client every MLX feature receives; generation tuning travels
     /// with each call so summary sampling never leaks into other features.
-    private func mlxRuntimeClient(
-        workloadClass: ResourceWorkloadClass,
-        modelSizeBytes: UInt64?
-    ) -> AppMLXSummaryRuntimeClient {
+    private func mlxRuntimeClient(workloadClass: ResourceWorkloadClass) -> AppMLXSummaryRuntimeClient {
         AppMLXSummaryRuntimeClient { [weak self] system, user, directory, tuning in
             guard let self else { throw MLXRuntimeError.servicesUnavailable }
             return try await self.respondWithMLXRuntime(
@@ -125,8 +91,7 @@ extension AppServices {
                 user: user,
                 directory: directory,
                 tuning: tuning,
-                workloadClass: workloadClass,
-                modelSizeBytes: modelSizeBytes)
+                workloadClass: workloadClass)
         }
     }
 
@@ -137,13 +102,11 @@ extension AppServices {
         user: String,
         directory: URL,
         tuning: MLXGenerationTuning,
-        workloadClass: ResourceWorkloadClass,
-        modelSizeBytes: UInt64?
+        workloadClass: ResourceWorkloadClass
     ) async throws -> String {
         let lease = try await acquireMLXRuntime(
             directory: directory,
-            workloadClass: workloadClass,
-            modelSizeBytes: modelSizeBytes)
+            workloadClass: workloadClass)
         do {
             try Task.checkCancellation()
             let response = try await mlxSummaryRuntime.respondPrepared(
@@ -163,8 +126,7 @@ extension AppServices {
 
     func acquireMLXRuntime(
         directory: URL,
-        workloadClass: ResourceWorkloadClass,
-        modelSizeBytes: UInt64? = nil
+        workloadClass: ResourceWorkloadClass
     ) async throws -> MLXRuntimeLease {
         modelIdleReleaseScheduler.cancel(.language)
         // An accepted release cannot be revoked; wait for it and load cold.
@@ -173,28 +135,29 @@ extension AppServices {
             try Task.checkCancellation()
         }
         let directoryKey = Self.mlxDirectoryKey(directory)
-        let resolvedSizeBytes = modelSizeBytes ?? Self.catalogSizeBytes(forDirectoryKey: directoryKey)
-        if mlxRuntimeDirectoryKey == directoryKey {
-            if resourceCaptureState.current != .inactive {
-                try await admitModelRuntimeLoad(
-                    .languageIntelligence,
-                    workloadClass: workloadClass,
-                    requestedFootprintBytes: resolvedSizeBytes)
-            }
-            if let runtime = try residentMLXRuntime(directoryKey: directoryKey) {
-                return runtime
-            }
+        let descriptor = await Self.installedMLXDescriptor(directoryKey: directoryKey, in: modelStore)
+        let sizeBytes = descriptor.map { UInt64($0.totalSizeBytes) }
+        // Capture also gates resident weights: running a heavy model starves
+        // the recording as much as loading it.
+        if mlxRuntimeDirectoryKey != directoryKey || resourceCaptureState.current != .inactive {
+            try await admitModelRuntimeLoad(
+                .languageIntelligence, workloadClass: workloadClass, requestedFootprintBytes: sizeBytes)
         }
-        try await admitModelRuntimeLoad(
-            .languageIntelligence,
-            workloadClass: workloadClass,
-            requestedFootprintBytes: resolvedSizeBytes)
+        if let runtime = try residentMLXRuntime(directoryKey: directoryKey) {
+            return runtime
+        }
 
+        if let active = mlxRuntimeLoad, active.task.isCancelled {
+            // Pressure cancelled this load and has cleared since: let it unwind, then start over.
+            if let late = try? await finishMLXRuntimeLoad(active) { finishMLXRuntime(late) }
+            try Task.checkCancellation()
+            return try await acquireMLXRuntime(directory: directory, workloadClass: workloadClass)
+        }
         if let active = mlxRuntimeLoad {
-            guard active.directoryKey == directoryKey, !active.cancelledForPressure else {
+            guard active.directoryKey == directoryKey else {
                 throw MLXRuntimeError.modelInUse
             }
-            return try await awaitMLXRuntimeLoad(active)
+            return try await finishMLXRuntimeLoad(active)
         }
         if mlxRuntimeDirectoryKey != nil,
            !(await releaseMLXRuntime()) {
@@ -202,69 +165,41 @@ extension AppServices {
         }
 
         guard let ticket = try await beginAdmittedModelRuntimeLoad(
-            .languageIntelligence,
-            workloadClass: workloadClass,
-            requestedFootprintBytes: resolvedSizeBytes
+            .languageIntelligence, workloadClass: workloadClass, requestedFootprintBytes: sizeBytes
         ) else {
             throw MLXRuntimeError.inconsistentResidency
         }
-        let load = startMLXRuntimeLoad(
-            directory: directory,
-            directoryKey: directoryKey,
-            modelSizeBytes: resolvedSizeBytes,
-            workloadClass: workloadClass,
-            ticket: ticket)
-        return try await awaitMLXRuntimeLoad(load)
-    }
-
-    private func startMLXRuntimeLoad(
-        directory: URL,
-        directoryKey: String,
-        modelSizeBytes: UInt64?,
-        workloadClass: ResourceWorkloadClass,
-        ticket: ResourceModelLoadTicket
-    ) -> MLXRuntimeLoad {
         let telemetry = workloadTelemetry
         let runtime = mlxSummaryRuntime
         let store = modelStore
         let task = Task<ModelStore.ModelLease?, Error> {
-            let installationLease = try await Self.acquireMLXModelLease(
-                for: directory,
-                directoryKey: directoryKey,
-                in: store)
-            try Task.checkCancellation()
+            var installationLease: ModelStore.ModelLease?
+            if let descriptor { installationLease = try await store.lease(descriptor) }
+            let source = installationLease?.directory ?? directory
             try await telemetry.measure(ResourceWorkloadDescriptor(
                 workloadClass: workloadClass,
                 kind: .languageInference,
                 operation: .load)
             ) {
-                try await runtime.prepare(installationLease?.directory ?? directory)
+                try await runtime.prepare(source)
             }
             return installationLease
         }
         let load = MLXRuntimeLoad(
             generation: UUID(),
             directoryKey: directoryKey,
-            modelSizeBytes: modelSizeBytes,
             workloadClass: workloadClass,
+            sizeBytes: sizeBytes,
             ticket: ticket,
             task: task)
         mlxRuntimeLoad = load
-        Task { @MainActor [weak self] in
-            await self?.completeMLXRuntimeLoad(load)
-        }
-        return load
+        return try await finishMLXRuntimeLoad(load)
     }
 
+    /// Only critical pressure cancels the shared load; a caller that gives up
+    /// leaves it running for the others.
     func cancelInFlightMLXLoadForPressure() {
-        guard let load = mlxRuntimeLoad, !load.isFinished else { return }
-        load.cancelledForPressure = true
-        load.task.cancel()
-        let waiters = load.waiters
-        load.waiters.removeAll()
-        for continuation in waiters.values {
-            continuation.resume(throwing: AppResourceGovernorAdmissionError.hostPressureDeferred)
-        }
+        mlxRuntimeLoad?.task.cancel()
     }
 
     @discardableResult
@@ -311,149 +246,68 @@ extension AppServices {
         }
     }
 
-    private func awaitMLXRuntimeLoad(
+    func finishMLXRuntimeLoad(
         _ load: MLXRuntimeLoad
     ) async throws -> MLXRuntimeLease {
-        let waiterID = UUID()
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                if Task.isCancelled || load.cancelledWaiterIDs.remove(waiterID) != nil {
-                    continuation.resume(throwing: CancellationError())
-                    return
-                }
-                if load.cancelledForPressure {
-                    continuation.resume(
-                        throwing: AppResourceGovernorAdmissionError.hostPressureDeferred)
-                    return
-                }
-                if load.isFinished {
-                    if let runtime = try? residentMLXRuntime(directoryKey: load.directoryKey) {
-                        continuation.resume(returning: runtime)
-                    } else {
-                        continuation.resume(throwing: CancellationError())
-                    }
-                    return
-                }
-                load.waiters[waiterID] = continuation
-            }
-        } onCancel: {
-            Task { @MainActor [weak self] in
-                self?.cancelMLXLoadWaiter(waiterID, on: load)
-            }
-        }
-    }
-
-    private func cancelMLXLoadWaiter(_ waiterID: UUID, on load: MLXRuntimeLoad) {
-        if let continuation = load.waiters.removeValue(forKey: waiterID) {
-            continuation.resume(throwing: CancellationError())
-        } else {
-            load.cancelledWaiterIDs.insert(waiterID)
-        }
-        // Only cancel the shared load when the last active waiter leaves.
-        if load.waiters.isEmpty, !load.isFinished {
-            load.task.cancel()
-        }
-    }
-
-    private func completeMLXRuntimeLoad(_ load: MLXRuntimeLoad) async {
-        let result = await load.task.result
-        load.isFinished = true
-        let activeWaiters = load.waiters
-        load.waiters.removeAll()
-
-        let shouldAbort = load.cancelledForPressure
-            || load.task.isCancelled
-            || activeWaiters.isEmpty
-            || mlxRuntimeLoad?.generation != load.generation
-
-        if shouldAbort {
-            let error: Error = load.cancelledForPressure
-                ? AppResourceGovernorAdmissionError.hostPressureDeferred
-                : CancellationError()
-            await abortMLXRuntimeLoad(load, waiters: activeWaiters, error: error)
-            return
-        }
-
         do {
-            let installationLease = try result.get()
+            let installationLease = try await load.task.value
+            guard mlxRuntimeLoad?.generation == load.generation else {
+                guard let runtime = try residentMLXRuntime(
+                    directoryKey: load.directoryKey)
+                else { throw CancellationError() }
+                return runtime
+            }
             try await admitModelRuntimeLoad(
-                .languageIntelligence,
-                workloadClass: load.workloadClass,
-                requestedFootprintBytes: load.modelSizeBytes)
-            guard !load.cancelledForPressure, mlxRuntimeLoad?.generation == load.generation else {
-                throw load.cancelledForPressure
-                    ? AppResourceGovernorAdmissionError.hostPressureDeferred
-                    : CancellationError()
+                .languageIntelligence, workloadClass: load.workloadClass, requestedFootprintBytes: load.sizeBytes)
+            guard mlxRuntimeLoad?.generation == load.generation else {
+                guard let runtime = try residentMLXRuntime(
+                    directoryKey: load.directoryKey)
+                else { throw CancellationError() }
+                return runtime
             }
             guard modelResidencyLedger.finishLoad(
                 load.ticket,
-                measuredFootprintBytes: load.modelSizeBytes)
+                measuredFootprintBytes: load.sizeBytes)
             else {
+                mlxRuntimeLoad = nil
+                mlxModelLease = nil
+                _ = modelResidencyLedger.failLoad(load.ticket)
+                await mlxSummaryRuntime.release()
                 throw MLXRuntimeError.inconsistentResidency
             }
             mlxRuntimeLoad = nil
             mlxModelLease = installationLease
             mlxRuntimeDirectoryKey = load.directoryKey
-            resumeMLXLoadWaiters(activeWaiters, directoryKey: load.directoryKey)
+            guard let runtime = try residentMLXRuntime(
+                directoryKey: load.directoryKey)
+            else {
+                _ = await releaseMLXRuntime()
+                throw MLXRuntimeError.inconsistentResidency
+            }
+            return runtime
         } catch {
-            await abortMLXRuntimeLoad(load, waiters: activeWaiters, error: error)
-        }
-    }
-
-    private func abortMLXRuntimeLoad(
-        _ load: MLXRuntimeLoad,
-        waiters: [UUID: CheckedContinuation<MLXRuntimeLease, Error>],
-        error: Error
-    ) async {
-        if mlxRuntimeLoad?.generation == load.generation {
-            mlxRuntimeLoad = nil
-            mlxModelLease = nil
-            _ = modelResidencyLedger.failLoad(load.ticket)
-            await mlxSummaryRuntime.release()
-        }
-        for continuation in waiters.values {
-            continuation.resume(throwing: error)
-        }
-    }
-
-    private func resumeMLXLoadWaiters(
-        _ waiters: [UUID: CheckedContinuation<MLXRuntimeLease, Error>],
-        directoryKey: String
-    ) {
-        for continuation in waiters.values {
-            do {
-                guard let runtime = try residentMLXRuntime(directoryKey: directoryKey)
-                else { throw MLXRuntimeError.inconsistentResidency }
-                continuation.resume(returning: runtime)
-            } catch {
-                continuation.resume(throwing: error)
+            if mlxRuntimeLoad?.generation == load.generation {
+                mlxRuntimeLoad = nil
+                mlxModelLease = nil
+                _ = modelResidencyLedger.failLoad(load.ticket)
+                await mlxSummaryRuntime.release()
             }
-        }
-    }
-
-    nonisolated private static func catalogSizeBytes(forModelID modelID: String) -> UInt64? {
-        ModelCatalog.mlxSummaryProfile(id: modelID).map { UInt64($0.totalSizeBytes) }
-    }
-
-    nonisolated private static func catalogSizeBytes(forDirectoryKey directoryKey: String) -> UInt64? {
-        for descriptor in ModelCatalog.all where descriptor.tasks.contains(.summarization) {
-            if directoryKey.contains(descriptor.folderName) {
-                return UInt64(descriptor.totalSizeBytes)
+            if error is CancellationError, load.task.isCancelled, !Task.isCancelled {
+                throw AppResourceGovernorAdmissionError.hostPressureDeferred
             }
+            throw error
         }
-        return nil
     }
 
-    nonisolated private static func acquireMLXModelLease(
-        for directory: URL,
+    nonisolated private static func installedMLXDescriptor(
         directoryKey: String,
         in store: ModelStore
-    ) async throws -> ModelStore.ModelLease? {
+    ) async -> ModelDescriptor? {
         for descriptor in ModelCatalog.all where descriptor.tasks.contains(.summarization) {
             guard let installed = await store.verifiedInstallation(descriptor),
                   mlxDirectoryKey(installed.directory) == directoryKey
             else { continue }
-            return try await store.lease(descriptor)
+            return descriptor
         }
         return nil
     }

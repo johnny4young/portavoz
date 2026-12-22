@@ -310,6 +310,10 @@ extension ArchitectureDependencyTests {
                 separatedBy: "withLiveSummaryRefinementTimeout(.seconds(12)").count - 1,
             3,
             "Every optional live-summary provider needs the same latency fence")
+        XCTAssertEqual(
+            appProviders.components(separatedBy: "await installedLiveMLXSummaryModel()").count - 1,
+            2,
+            "Apuntador and live refinement must both use the capture-capped model")
         XCTAssertTrue(appProviders.contains("-use-temp-store"))
         XCTAssertTrue(resourceGovernor.contains(
             "workloadClass: .liveInteractive"))

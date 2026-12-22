@@ -62,11 +62,15 @@ struct AppLocalSummaryProviderProbe: LocalSummaryProviderProbing {
     }
 
     private static func probeFreeDiskGB() -> Int? {
-        guard let free = try? URL(fileURLWithPath: NSHomeDirectory())
+        freeDiskGB(availableBytes: try? URL(fileURLWithPath: NSHomeDirectory())
             .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            .volumeAvailableCapacityForImportantUsage
-        else { return nil }
-        return Int(free / 1_000_000_000)
+            .volumeAvailableCapacityForImportantUsage)
+    }
+
+    /// Foundation reports 0 for volumes that cannot answer, so 0 is unknown.
+    static func freeDiskGB(availableBytes: Int64?) -> Int? {
+        guard let availableBytes, availableBytes > 0 else { return nil }
+        return Int(availableBytes / 1_000_000_000)
     }
 
     private static func probeOllama() async -> LocalOllamaAvailability {

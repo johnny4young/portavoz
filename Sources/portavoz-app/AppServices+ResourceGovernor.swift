@@ -1,13 +1,19 @@
 import ApplicationKit
 import Foundation
+import ModelStoreKit
 import PortavozCore
 
 enum AppResourceGovernorAdmissionError: Error, Equatable, LocalizedError, PostCaptureDeferrableError {
     case activeCaptureModelConflict
     case hostPressureDeferred
 
-    var defersPostCaptureJob: Bool {
-        true
+    /// The end of the recording resumes a capture conflict; pressure has no
+    /// such event, and the pause keeps a load that causes it from looping.
+    var postCaptureRetryDelay: TimeInterval? {
+        switch self {
+        case .activeCaptureModelConflict: nil
+        case .hostPressureDeferred: 60
+        }
     }
 
     var errorDescription: String? {
@@ -17,7 +23,7 @@ enum AppResourceGovernorAdmissionError: Error, Equatable, LocalizedError, PostCa
                 "Finish the recording before starting another large on-device AI task.")
         case .hostPressureDeferred:
             L10n.text(
-                "This Mac is under high memory or thermal pressure. Portavoz will resume once it cools down.")
+                "This Mac is low on memory or too hot for this model. Try again in a few minutes.")
         }
     }
 }
@@ -101,8 +107,6 @@ extension AppServices {
                 }
                 if pressure.requestsIdleModelRelease {
                     await self.reconcileModelPressure(pressure)
-                } else if self.resourceCaptureState.current == .inactive {
-                    self.kickPostCaptureProcessing()
                 }
             }
         }
@@ -150,10 +154,6 @@ extension AppServices {
         }
     }
 
-    var hostMemoryTier: ResourceMemoryTier {
-        ResourceMemoryTier.from(physicalMemoryBytes: modelMemoryPreferences.capacity.bytes)
-    }
-
     func admitModelRuntimeLoad(
         _ family: ResourceModelFamily,
         workloadClass: ResourceWorkloadClass = .userInitiated,
@@ -169,9 +169,7 @@ extension AppServices {
     /// Content-free admission for optional live language inference (live summary
     /// refinement and Apuntador). Enforces the live capture MLX footprint cap
     /// and real host pressure so large models never load during recording.
-    func admitLiveLanguageInference(
-        forModelBytes requestedFootprintBytes: UInt64? = nil
-    ) async -> Bool {
+    func admitLiveLanguageInference(for model: ModelDescriptor?) async -> Bool {
         let pressure = resourcePressureMonitor?.current ?? .nominal
         let decision = ResourceGovernorPolicy().evaluate(
             request: ResourceGovernorRequest(
@@ -180,12 +178,12 @@ extension AppServices {
                     kind: .languageInference,
                     operation: .execute),
                 phase: .admission,
-                requestedFootprintBytes: requestedFootprintBytes),
+                requestedFootprintBytes: model.map { UInt64($0.totalSizeBytes) }),
             snapshot: ResourceGovernorSnapshot(
                 capture: ResourceCaptureSnapshot(
                     state: resourceCaptureState.current,
                     sourceHealth: .healthy),
-                memoryTier: hostMemoryTier,
+                memoryTier: .unknown,
                 diskState: .unknown,
                 memoryPressure: pressure.memory,
                 thermalState: pressure.thermal,
@@ -223,13 +221,11 @@ extension AppServices {
         reservesLoad: Bool
     ) async throws -> ResourceModelLoadTicket? {
         let pressure = resourcePressureMonitor?.current ?? .nominal
-        let tier = hostMemoryTier
         var decision = AppResourceGovernorModelLoadPlan.decision(
             target: family,
             workloadClass: workloadClass,
             requestedFootprintBytes: requestedFootprintBytes,
             captureState: resourceCaptureState.current,
-            memoryTier: tier,
             pressure: pressure,
             residencyRecords: modelResidencyLedger.records)
         await releaseIdleModels(decision.evictIdleModels)
@@ -238,7 +234,6 @@ extension AppServices {
             workloadClass: workloadClass,
             requestedFootprintBytes: requestedFootprintBytes,
             captureState: resourceCaptureState.current,
-            memoryTier: tier,
             pressure: pressure,
             residencyRecords: modelResidencyLedger.records)
         if let admissionError = AppResourceGovernorModelLoadPlan.blockingError(
@@ -261,7 +256,6 @@ extension AppServices {
         let requested = AppResourceGovernorReleasePlan.families(
             pressure: pressure,
             captureState: resourceCaptureState.current,
-            memoryTier: hostMemoryTier,
             residentModels: modelResidencyLedger.residentModels)
         if pressure.requestsIdleModelRelease || resourceCaptureState.current != .inactive {
             store.releaseSemanticSearchCache()
@@ -309,10 +303,12 @@ enum AppResourceGovernorModelLoadPlan {
         workloadClass: ResourceWorkloadClass = .userInitiated,
         requestedFootprintBytes: UInt64? = nil,
         captureState: ResourceCaptureState,
-        memoryTier: ResourceMemoryTier = .unknown,
         pressure: AppResourcePressureSnapshot = .nominal,
         residencyRecords: [ResourceModelResidencyRecord]
     ) -> ResourceGovernorDecision {
+        // Only language loads recover from host pressure: post-capture work
+        // retries them, while an import held back here would fail for good.
+        let pressure = target == .languageIntelligence ? pressure : .nominal
         let request = ResourceGovernorRequest(
             descriptor: ResourceWorkloadDescriptor(
                 workloadClass: workloadClass,
@@ -324,7 +320,7 @@ enum AppResourceGovernorModelLoadPlan {
             capture: ResourceCaptureSnapshot(
                 state: captureState,
                 sourceHealth: .healthy),
-            memoryTier: memoryTier,
+            memoryTier: .unknown,
             diskState: .unknown,
             memoryPressure: pressure.memory,
             thermalState: pressure.thermal,
@@ -333,7 +329,7 @@ enum AppResourceGovernorModelLoadPlan {
             hasForegroundAction: workloadClass == .userInitiated,
             durableBacklog: .empty,
             powerSource: .unknown,
-            isLowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled)
+            isLowPowerModeEnabled: false)
         return ResourceGovernorPolicy().evaluate(
             request: request,
             snapshot: snapshot)
@@ -425,7 +421,6 @@ enum AppResourceGovernorReleasePlan {
     static func families(
         pressure: AppResourcePressureSnapshot,
         captureState: ResourceCaptureState,
-        memoryTier: ResourceMemoryTier = .unknown,
         residentModels: [ResourceResidentModel]
     ) -> [ResourceModelFamily] {
         let request = ResourceGovernorRequest(
@@ -438,7 +433,7 @@ enum AppResourceGovernorReleasePlan {
             capture: ResourceCaptureSnapshot(
                 state: captureState,
                 sourceHealth: .healthy),
-            memoryTier: memoryTier,
+            memoryTier: .unknown,
             diskState: .unknown,
             memoryPressure: pressure.memory,
             thermalState: pressure.thermal,

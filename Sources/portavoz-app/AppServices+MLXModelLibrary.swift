@@ -25,24 +25,15 @@ extension AppServices {
         return AppMLXSummaryModel(descriptor: descriptor, directory: installation.directory)
     }
 
-    /// The verified model allowed during active capture (<= 4.5 GB weights).
-    /// When the selected post-capture model exceeds the live cap, falls back to
-    /// an already-installed compact model without triggering any download.
+    /// The verified model allowed during active capture. A selected model above
+    /// the live cap gives way to an installed one that fits, never a download.
     func installedLiveMLXSummaryModel() async -> AppMLXSummaryModel? {
         await mlxModels.awaitLaunchCheck(timeout: Self.mlxLaunchCheckTimeout)
-        let selected = selectedMLXDescriptor
-        if UInt64(selected.totalSizeBytes) <= ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes {
-            guard let installation = await modelLifecycle.installation(for: selected) else {
-                return nil
-            }
-            return AppMLXSummaryModel(descriptor: selected, directory: installation.directory)
-        }
-        for profile in ModelCatalog.mlxSummaryProfiles
-        where UInt64(profile.totalSizeBytes) <= ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes {
-            if let installation = await modelLifecycle.installation(for: profile.descriptor) {
-                return AppMLXSummaryModel(
-                    descriptor: profile.descriptor,
-                    directory: installation.directory)
+        let candidates = [selectedMLXDescriptor] + ModelCatalog.mlxSummaryProfiles.map(\.descriptor)
+        for descriptor in candidates
+        where UInt64(descriptor.totalSizeBytes) <= ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes {
+            if let installation = await modelLifecycle.installation(for: descriptor) {
+                return AppMLXSummaryModel(descriptor: descriptor, directory: installation.directory)
             }
         }
         return nil
@@ -68,13 +59,14 @@ extension AppServices {
     }
 
     func makeMLXModelLibrary() -> MLXModelLibrary {
-        MLXModelLibrary(
+        let selection = MLXModelSelectionStore(
+            defaults: defaults,
+            temporary: usesTemporaryMeetingStore)
+        return MLXModelLibrary(
             client: enablesMLXDownloadUITestFixture
-                ? .uiTestFixture()
+                ? .uiTestFixture(selectedID: selection.activeID)
                 : makeMLXModelLibraryClient(),
-            selection: MLXModelSelectionStore(
-                defaults: defaults,
-                temporary: usesTemporaryMeetingStore),
+            selection: selection,
             // Automation must not inherit the host's RAM.
             capacity: usesTemporaryMeetingStore
                 ? .disposableAutomation
@@ -127,10 +119,11 @@ extension AppServices.MLXRuntimeError: LocalizedError {
 extension MLXModelLibraryClient {
     static let uiTestFixtureArgument = "-enable-mlx-download-fixture"
 
-    /// XCUITest-only: Compact is installed and any other download reports a
-    /// quarter of its bytes, then waits until paused or cancelled. No network.
-    static func uiTestFixture() -> MLXModelLibraryClient {
-        let state = UITestFixtureState(installed: [ModelCatalog.mlxQwen35.id])
+    /// XCUITest-only: Compact is installed, plus the model the launch selects,
+    /// and any other download reports a quarter of its bytes, then waits until
+    /// paused or cancelled. No network.
+    static func uiTestFixture(selectedID: String?) -> MLXModelLibraryClient {
+        let state = UITestFixtureState(installed: Set([ModelCatalog.mlxQwen35.id, selectedID].compactMap(\.self)))
         return MLXModelLibraryClient(
             verify: { descriptor, _ in state.contains(descriptor.id) },
             install: { descriptor, progress in

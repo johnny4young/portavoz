@@ -19,6 +19,13 @@ final class ModelMemoryGuidanceTests: XCTestCase {
         }
     }
 
+    func testUnansweredVolumeQueryIsUnknownDiskNotAFullOne() {
+        XCTAssertNil(AppLocalSummaryProviderProbe.freeDiskGB(availableBytes: nil))
+        XCTAssertNil(AppLocalSummaryProviderProbe.freeDiskGB(availableBytes: 0))
+        XCTAssertEqual(AppLocalSummaryProviderProbe.freeDiskGB(availableBytes: 900_000_000), 0)
+        XCTAssertEqual(AppLocalSummaryProviderProbe.freeDiskGB(availableBytes: 7_500_000_000), 7)
+    }
+
     func testDisposableProbeCannotObserveHostEvenWithInjectedValues() async {
         let probe = AppLocalSummaryProviderProbe(
             appleOnDeviceAvailable: true, usesTemporaryStore: true, capacity: .init(bytes: 1),

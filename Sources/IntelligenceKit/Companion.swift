@@ -124,10 +124,8 @@ public enum CompanionAnswer {
             "as an ai", "as a language model", "i cannot help with",
             "como ia", "como modelo de lenguaje", "no puedo ayudar con",
             "appears as a spoken segment", "spoken segment in the meeting",
-            "in the meeting log at", "i cannot accept", "i can't accept",
-            "physical items", "personal data from you",
-            "aparece como un segmento", "en el registro de la reunion",
-            "no puedo aceptar", "objetos fisicos", "datos personales"
+            "i cannot accept physical", "i can't accept physical",
+            "aparece como un segmento", "no puedo aceptar objetos"
         ]
         if hedges.contains(where: { low.contains($0) }) { return nil }
         if let question, isEchoOfQuestion(answer: low, question: question) {
@@ -136,21 +134,14 @@ public enum CompanionAnswer {
         return text
     }
 
-    private static func isEchoOfQuestion(answer lowAnswer: String, question: String) -> Bool {
-        let normalize: (String) -> String = { value in
-            value
-                .folding(options: .diacriticInsensitive, locale: nil)
-                .lowercased()
-                .components(separatedBy: CharacterSet.alphanumerics.inverted)
-                .filter { !$0.isEmpty }
-                .joined(separator: " ")
+    /// Only a whole repeat counts: a short answer often quotes one option of
+    /// the question ("Postgres or MySQL?" -> "Postgres").
+    private static func isEchoOfQuestion(answer: String, question: String) -> Bool {
+        func words(_ value: String) -> [Substring] {
+            value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+                .split { !$0.isLetter && !$0.isNumber }
         }
-        let cleanAnswer = normalize(lowAnswer)
-        let cleanQuestion = normalize(question)
-        guard !cleanAnswer.isEmpty, !cleanQuestion.isEmpty else { return false }
-        if cleanAnswer == cleanQuestion { return true }
-        let answerWords = cleanAnswer.split(separator: " ").count
-        return answerWords <= 5 && cleanQuestion.contains(cleanAnswer)
+        return words(answer) == words(question)
     }
 }
 

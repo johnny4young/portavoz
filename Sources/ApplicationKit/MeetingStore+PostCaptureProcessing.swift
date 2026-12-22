@@ -35,11 +35,13 @@ extension MeetingStore: PostCaptureProcessingStore {
     public func suspendPostCaptureJob(
         _ id: ProcessingJobID,
         owner: String,
+        notBefore: Date?,
         at timestamp: Date
     ) async throws {
         _ = try await suspendProcessingJob(
             id,
             owner: owner,
+            notBefore: notBefore,
             at: timestamp)
     }
 

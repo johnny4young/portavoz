@@ -17,22 +17,13 @@ public enum ResourceCaptureSourceHealth: String, CaseIterable, Sendable {
     case failed
 }
 
-/// Coarse hardware class derived from physical unified memory capacity.
+/// Coarse hardware class. Numeric thresholds remain outside policy until they
+/// are backed by accepted multi-host evidence.
 public enum ResourceMemoryTier: String, CaseIterable, Sendable {
     case unknown
     case constrained
     case standard
     case large
-
-    private static let constrainedCeilingBytes: UInt64 = 16 * 1_024 * 1_024 * 1_024
-    private static let largeFloorBytes: UInt64 = 32 * 1_024 * 1_024 * 1_024
-
-    public static func from(physicalMemoryBytes: UInt64) -> Self {
-        guard physicalMemoryBytes > 0 else { return .unknown }
-        if physicalMemoryBytes < constrainedCeilingBytes { return .constrained }
-        if physicalMemoryBytes < largeFloorBytes { return .standard }
-        return .large
-    }
 }
 
 public enum ResourceDiskState: String, CaseIterable, Sendable {
@@ -329,6 +320,7 @@ public struct ResourceGovernorPolicy: Sendable {
         }
 
         if descriptor.operation == .load,
+           snapshot.memoryTier.protectsCaptureHeavyPair,
            let peer = descriptor.modelFamily?.captureHeavyPeer,
            snapshot.residentModels.contains(where: {
                $0.family == peer && !$0.isIdle
@@ -435,7 +427,10 @@ public struct ResourceGovernorPolicy: Sendable {
                 && Self.exceedsLiveCaptureLanguageCap(resident.measuredFootprintBytes) {
                 requested.insert(.languageIntelligence)
             }
+        }
 
+        if snapshot.capture.state.protectsLiveCapture,
+           snapshot.memoryTier.protectsCaptureHeavyPair {
             let residentFamilies = Set(snapshot.residentModels.map(\.family))
             if operation == .load,
                let peer = target?.captureHeavyPeer,
@@ -494,6 +489,12 @@ private extension ResourceGovernorSnapshot {
 
     var hasSeverePressure: Bool {
         memoryPressure == .critical || thermalState == .critical
+    }
+}
+
+private extension ResourceMemoryTier {
+    var protectsCaptureHeavyPair: Bool {
+        self == .unknown || self == .constrained
     }
 }
 

@@ -39,7 +39,7 @@ struct MLXModelRow: View {
         HStack(alignment: .center, spacing: 10) {
             PVStatusIcon(.warning)
             Text(L10n.format(
-                "Your active model uses high memory and runs post-capture only. Switch to %@ for smoother meetings.",
+                "Your active model uses too much memory for this Mac. %@ fits better.",
                 library.recommendedProfile.modelLabel))
                 .font(.caption)
                 .foregroundStyle(PVDesign.ink2)
@@ -253,7 +253,7 @@ private struct MLXProfileRow: View {
                 return L10n.text("Verifying model integrity…")
             } else if installed {
                 if fit != .normal {
-                    return L10n.format("Downloaded · high memory use (post-capture only) · %@", sizeText)
+                    return L10n.format("Downloaded · high memory use · %@", sizeText)
                 }
                 return L10n.text("Downloaded · ") + sizeText
             } else if fit == .blocked {
@@ -261,7 +261,7 @@ private struct MLXProfileRow: View {
             } else if library.targetID == profile.id {
                 return L10n.format("Becomes active after download · %@", sizeText)
             } else if fit == .selectableWithWarning {
-                return L10n.format("High memory use · post-capture only · %@", sizeText)
+                return L10n.format("High memory use · %@", sizeText)
             } else {
                 return L10n.text("Not downloaded · ") + sizeText
             }

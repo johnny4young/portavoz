@@ -159,6 +159,7 @@ extension MeetingStore {
     public func suspendProcessingJob(
         _ id: ProcessingJobID,
         owner: String,
+        notBefore: Date? = nil,
         at timestamp: Date = Date()
     ) async throws -> ProcessingJob {
         try Self.validateOwner(owner)
@@ -171,7 +172,7 @@ extension MeetingStore {
             record.state = ProcessingJobState.pending.rawValue
             record.progress = 0
             record.attempt -= 1
-            record.notBefore = nil
+            record.notBefore = notBefore
             record.leaseOwner = nil
             record.leaseExpiresAt = nil
             record.errorCode = nil

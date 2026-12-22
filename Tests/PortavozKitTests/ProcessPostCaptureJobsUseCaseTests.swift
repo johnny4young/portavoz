@@ -1019,7 +1019,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
     }
 
     func testSummaryGenerationFailureRecordsItsCategoryAndReportsIt() async throws {
-        let (runs, reported) = await runFailingSummary(SummaryGenerationError.truncated)
+        let (runs, reported, _) = await runFailingSummary(SummaryGenerationError.truncated)
         XCTAssertEqual(runs.map(\.outcome), [.failed])
         XCTAssertEqual(runs.first?.metricsJSON, #"{"failureCategory":"truncated"}"#)
         XCTAssertEqual(reported, [SummaryGenerationFailureEvent(
@@ -1031,15 +1031,24 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
     }
 
     func testCancelledCategoryRecordsACancelledRun() async throws {
-        let (runs, reported) = await runFailingSummary(URLError(.cancelled))
+        let (runs, reported, _) = await runFailingSummary(URLError(.cancelled))
         XCTAssertEqual(runs.map(\.outcome), [.cancelled])
         XCTAssertEqual(runs.first?.metricsJSON, #"{"failureCategory":"cancelled"}"#)
         XCTAssertEqual(reported.map(\.category), [.cancelled])
     }
 
+    func testDeferredSummaryWaitsWithoutRecordingAFailure() async throws {
+        for delay in [60, nil] as [TimeInterval?] {
+            let (runs, _, store) = await runFailingSummary(DeferredLoadError(postCaptureRetryDelay: delay))
+            XCTAssertEqual(runs.map(\.outcome), [.cancelled])
+            let wakes = await store.suspensionWakeDates()
+            XCTAssertEqual(wakes, [delay.map(processPostCaptureNow.addingTimeInterval)])
+        }
+    }
+
     private func runFailingSummary(
         _ error: any Error & Sendable
-    ) async -> ([GenerationRun], [SummaryGenerationFailureEvent]) {
+    ) async -> ([GenerationRun], [SummaryGenerationFailureEvent], WorkflowStoreFake) {
         let fixture = Fixture(now: now)
         let segment = fixture.segment(
             channel: .system, text: "Current", language: "en", start: 0)
@@ -1072,7 +1081,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
 
         _ = await workflow.execute(.init(owner: "test-owner"))
 
-        return (await store.generationRuns(), reported.withLock { $0 })
+        return (await store.generationRuns(), reported.withLock { $0 }, store)
     }
 
     func testCancellationSuspendsOwnedJobInsteadOfWaitingForLeaseExpiry() async throws {
@@ -1450,6 +1459,7 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     private var failures: [FailureRecord] = []
     private var cancellations: [CancellationRecord] = []
     private var suspensions: [ProcessingJobID] = []
+    private var suspensionDates: [Date?] = []
     private var scheduledRequest: SchedulingRequest?
 
     init(
@@ -1494,9 +1504,11 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     func suspendPostCaptureJob(
         _ id: ProcessingJobID,
         owner: String,
+        notBefore: Date?,
         at timestamp: Date
     ) {
         suspensions.append(id)
+        suspensionDates.append(notBefore)
     }
 
     func postCaptureDetail(_ meetingID: MeetingID) -> MeetingDetail? {
@@ -1608,6 +1620,8 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     func failureRecords() -> [FailureRecord] { failures }
     func cancellationRecords() -> [CancellationRecord] { cancellations }
     func suspensionRecords() -> [ProcessingJobID] { suspensions }
+
+    func suspensionWakeDates() -> [Date?] { suspensionDates }
     func remainingJobIDs() -> [ProcessingJobID] { jobs.map(\.id) }
     func schedulingRequest() -> SchedulingRequest? { scheduledRequest }
 
@@ -1799,6 +1813,10 @@ actor RecordingSummaryProvider: SummaryProvider {
     }
 
     func requests() -> [SummaryRequest] { recorded }
+}
+
+private struct DeferredLoadError: PostCaptureDeferrableError {
+    let postCaptureRetryDelay: TimeInterval?
 }
 
 private struct ThrowingSummaryProvider: SummaryProvider {

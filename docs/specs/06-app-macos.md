@@ -1110,15 +1110,19 @@ not.
 The app submits only `.load` requests for the quality-speech and
 language-intelligence families. Its memory tier remains `.unknown` until
 accepted hardware evidence supports classification. On an unknown host during
-protected capture, the pure policy requests release of an idle peer and defers
-a second pair-member load if that peer is loading or still has an active lease.
+protected capture, the pure policy requests release of an idle peer and defers a
+second pair-member load if that peer is loading or still has an active lease.
 The adapter projects a loading ledger record as non-idle governor occupancy,
 without making it releasable, so concurrent cross-family acquisitions cannot
 both pass. Two tasks already active before Start are never interrupted; their
-final-use callbacks make each newly idle member eligible for reconciliation.
-The existing constrained policy remains stricter; standard and large tiers are
-unchanged. The adapter executes only the pair's release/defer contract and does
-not activate broader policy dispositions.
+final-use callbacks make each newly idle member eligible for reconciliation. The
+existing constrained policy remains stricter; standard and large tiers are
+unchanged. The adapter executes the pair's release/defer contract and two rules
+for language models: above 4.5 GB they neither start loading nor accept a new
+inference during capture, and critical host pressure refuses a new load
+(`hostPressureDeferred`) and cancels the one in flight. Post-capture jobs held
+back this way are suspended with their attempt refunded and wake after 60
+seconds, or when capture stops.
 
 Whisper checks before verified preparation, atomically rechecks and reserves
 its load ticket immediately before engine loading, and checks before publishing

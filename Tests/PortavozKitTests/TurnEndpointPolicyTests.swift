@@ -155,6 +155,17 @@ final class TurnEndpointPolicyTests: XCTestCase {
         XCTAssertNil(CompanionAnswer.usable(
             "Are we delivering today?",
             question: "Are we delivering today?"))
+        let answers = [
+            ("Should we use PostgreSQL or MySQL for this?", "PostgreSQL."),
+            ("¿El despliegue es el viernes o el lunes?", "El viernes."),
+            ("Do you know if S3 is strongly consistent?", "No."),
+            ("What does the anonymizer do?", "El anonimizador elimina los datos personales."),
+            ("What is the upload limit?", "The API cannot accept files over 10 MB."),
+            ("When is the launch?", "Según consta en el registro de la reunión, el viernes.")
+        ]
+        for (question, answer) in answers {
+            XCTAssertEqual(CompanionAnswer.usable(answer, question: question), answer)
+        }
         XCTAssertEqual(
             CompanionAnswer.usable(
                 "Deployment is scheduled for Friday after QA sign-off.",

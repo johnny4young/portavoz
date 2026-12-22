@@ -8,7 +8,8 @@ import TranscriptionKit
 /// Implemented by host-layer admission errors that should suspend a leased
 /// post-capture job without burning retry attempts or marking needsAttention.
 public protocol PostCaptureDeferrableError: Error {
-    var defersPostCaptureJob: Bool { get }
+    /// How long the job waits before it runs again; nil when another event resumes it.
+    var postCaptureRetryDelay: TimeInterval? { get }
 }
 
 /// Storage boundary for owner-leased post-capture work. Artifact publication
@@ -30,6 +31,7 @@ public protocol PostCaptureProcessingStore: Sendable {
     func suspendPostCaptureJob(
         _ id: ProcessingJobID,
         owner: String,
+        notBefore: Date?,
         at timestamp: Date
     ) async throws
     func postCaptureDetail(_ meetingID: MeetingID) async throws -> MeetingDetail?

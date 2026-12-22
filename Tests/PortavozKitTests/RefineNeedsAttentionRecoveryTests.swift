@@ -4,195 +4,98 @@ import StorageKit
 import XCTest
 
 final class RefineNeedsAttentionRecoveryTests: XCTestCase {
-    func testRefineClearsNeedsAttentionForRecoveredMeetingWithZeroProcessingJobs() async throws {
-        let store = try MeetingStore.inMemory()
-        let started = Date(timeIntervalSince1970: 1_766_330_000)
-        var meeting = Meeting(
-            title: "Recovered standup",
-            startedAt: started,
-            endedAt: started.addingTimeInterval(300),
-            lifecycleState: .needsAttention,
-            lastProcessingError: "transcription.empty")
-        try await store.save(meeting)
+    private let started = Date(timeIntervalSince1970: 1_766_330_000)
 
-        let speaker = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
-        let segment = TranscriptSegment(
-            meetingID: meeting.id,
-            speakerID: speaker.id,
-            channel: .microphone,
-            text: "Refined transcript line.",
-            startTime: 0,
-            endTime: 4,
-            confidence: 0.95,
-            isFinal: true)
-
-        try await store.applyRefinedCast(
-            for: meeting.id,
-            expectedTranscriptRevision: 0,
-            language: "en",
-            speakers: [speaker],
-            segments: [segment])
-
-        let fetched = try await store.detail(meeting.id)
-        let detail = try XCTUnwrap(fetched)
-        meeting = detail.meeting
-        XCTAssertEqual(meeting.lifecycleState, .ready)
-        XCTAssertNil(meeting.lastProcessingError)
-        XCTAssertEqual(meeting.transcriptRevision, 1)
+    func testRefineClearsARecoveredMeetingWithoutJobs() async throws {
+        let (store, meeting) = try await attention("transcription.empty")
+        let refined = try await refine(meeting, in: store)
+        XCTAssertEqual(refined.lifecycleState, .ready)
+        XCTAssertNil(refined.lastProcessingError)
     }
 
-    func testRefinePreservesCapturePublicationFailure() async throws {
-        let store = try MeetingStore.inMemory()
-        let started = Date(timeIntervalSince1970: 1_766_330_000)
-        let meeting = Meeting(
-            title: "Incomplete capture",
-            startedAt: started,
-            endedAt: started.addingTimeInterval(120),
-            lifecycleState: .needsAttention,
-            lastProcessingError: "capture.publication.failed")
-        try await store.save(meeting)
-
-        let speaker = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
-        let segment = TranscriptSegment(
-            meetingID: meeting.id,
-            speakerID: speaker.id,
-            channel: .microphone,
-            text: "Partial audio text.",
-            startTime: 0,
-            endTime: 3,
-            confidence: 0.9,
-            isFinal: true)
-
-        try await store.applyRefinedCast(
-            for: meeting.id,
-            expectedTranscriptRevision: 0,
-            language: "en",
-            speakers: [speaker],
-            segments: [segment])
-
-        let fetched = try await store.detail(meeting.id)
-        let detail = try XCTUnwrap(fetched)
-        XCTAssertEqual(detail.meeting.lifecycleState, .needsAttention)
-        XCTAssertEqual(detail.meeting.lastProcessingError, "capture.publication.failed")
+    func testRefineClearsTheFailedJobsItsCastReplaces() async throws {
+        for kind in [ProcessingJobKind.transcription, .diarization] {
+            let (store, meeting) = try await attention("processing.failed")
+            try await fail(kind, for: meeting, in: store)
+            let refined = try await refine(meeting, in: store)
+            XCTAssertEqual(refined.lifecycleState, .ready, kind.rawValue)
+            XCTAssertNil(refined.lastProcessingError, kind.rawValue)
+        }
     }
 
-    func testRefineCancelsFailedTranscriptionJobAndReconcilesToReady() async throws {
-        let store = try MeetingStore.inMemory()
-        let started = Date(timeIntervalSince1970: 1_766_330_000)
-        let meeting = Meeting(
-            title: "Failed initial transcription",
-            startedAt: started,
-            endedAt: started.addingTimeInterval(180),
-            lifecycleState: .needsAttention,
-            lastProcessingError: "transcription.failed")
-        try await store.save(meeting)
-
-        _ = try await store.enqueueProcessingJobs(
-            for: meeting.id,
-            requests: [
-                ProcessingJobRequest(
-                    kind: .transcription,
-                    inputFingerprint: "fp-transcribe-1",
-                    priority: 30,
-                    maxAttempts: 1)
-            ],
-            at: started)
-        let claimedJob = try await store.claimPostCaptureJob(
-            kinds: [.transcription],
-            owner: "worker-1",
-            leaseDuration: 60,
-            at: started)
-        let claimed = try XCTUnwrap(claimedJob)
-        try await store.failPostCaptureJob(
-            claimed.id,
-            owner: "worker-1",
-            failure: ProcessingJobFailure(code: "transcription.failed", message: "boom"),
-            retryAt: nil,
-            at: started.addingTimeInterval(5))
-
-        let beforeFetched = try await store.detail(meeting.id)
-        let before = try XCTUnwrap(beforeFetched)
-        XCTAssertEqual(before.meeting.lifecycleState, .needsAttention)
-
-        let speaker = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
-        let segment = TranscriptSegment(
-            meetingID: meeting.id,
-            speakerID: speaker.id,
-            channel: .microphone,
-            text: "Recovered via Whisper refine.",
-            startTime: 0,
-            endTime: 4,
-            confidence: 0.95,
-            isFinal: true)
-
-        try await store.applyRefinedCast(
-            for: meeting.id,
-            expectedTranscriptRevision: before.meeting.transcriptRevision,
-            language: "en",
-            speakers: [speaker],
-            segments: [segment])
-
-        let afterFetched = try await store.detail(meeting.id)
-        let after = try XCTUnwrap(afterFetched)
-        XCTAssertEqual(after.meeting.lifecycleState, .ready)
-        XCTAssertNil(after.meeting.lastProcessingError)
+    func testRefineKeepsAFailedSummary() async throws {
+        let (store, meeting) = try await attention("processing.failed")
+        try await fail(.summary, for: meeting, in: store)
+        let refined = try await refine(meeting, in: store)
+        XCTAssertEqual(refined.lifecycleState, .needsAttention)
+        XCTAssertEqual(refined.lastProcessingError, "processing.summary.failed")
     }
 
-    func testRefinePreservesCancelledAudioImportNeedsAttention() async throws {
-        let store = try MeetingStore.inMemory()
-        let started = Date(timeIntervalSince1970: 1_766_330_000)
-        let meeting = Meeting(
-            title: "Cancelled import",
-            startedAt: started,
-            endedAt: started.addingTimeInterval(180),
-            lifecycleState: .needsAttention,
-            lastProcessingError: "import.cancelled")
-        try await store.save(meeting)
+    func testRefineKeepsCaptureErrorsWithAndWithoutSettledJobs() async throws {
+        for hasJob in [false, true] {
+            let (store, meeting) = try await attention("capture.publication.failed")
+            if hasJob {
+                try await fail(.transcription, for: meeting, in: store)
+                try await store.save(meeting)
+            }
+            let refined = try await refine(meeting, in: store)
+            XCTAssertEqual(refined.lifecycleState, .needsAttention)
+            XCTAssertEqual(refined.lastProcessingError, "capture.publication.failed")
+        }
+    }
 
-        _ = try await store.enqueueProcessingJobs(
-            for: meeting.id,
-            requests: [
-                ProcessingJobRequest(
-                    kind: .audioImport,
-                    inputFingerprint: "fp-import-1",
-                    priority: 40,
-                    maxAttempts: 1)
-            ],
-            at: started)
-        let claimedJob = try await store.claimPostCaptureJob(
-            kinds: [.audioImport],
-            owner: "worker-1",
-            leaseDuration: 60,
-            at: started)
-        let claimed = try XCTUnwrap(claimedJob)
+    func testRefineKeepsACancelledImport() async throws {
+        let (store, meeting) = try await attention("import.cancelled")
+        let job = try await claim(.audioImport, for: meeting, in: store)
         _ = try await store.cancelPostCaptureJob(
-            claimed.id,
-            owner: "worker-1",
-            reason: ProcessingJobFailure(code: "import.cancelled", message: "user cancelled"),
-            enqueue: [],
-            at: started.addingTimeInterval(5))
+            job.id, owner: "worker", reason: ProcessingJobFailure(code: "import.cancelled"),
+            enqueue: [], at: started)
+        let refined = try await refine(meeting, in: store)
+        XCTAssertEqual(refined.lifecycleState, .needsAttention)
+        XCTAssertEqual(refined.lastProcessingError, "import.cancelled")
+    }
 
+    private func attention(_ code: String) async throws -> (MeetingStore, Meeting) {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(
+            title: "Standup", startedAt: started, endedAt: started.addingTimeInterval(300),
+            lifecycleState: .needsAttention, lastProcessingError: code)
+        try await store.save(meeting)
+        return (store, meeting)
+    }
+
+    private func claim(
+        _ kind: ProcessingJobKind, for meeting: Meeting, in store: MeetingStore
+    ) async throws -> ProcessingJob {
+        _ = try await store.enqueueProcessingJobs(
+            for: meeting.id,
+            requests: [ProcessingJobRequest(kind: kind, inputFingerprint: "input", priority: 30, maxAttempts: 1)],
+            at: started)
+        let job = try await store.claimPostCaptureJob(
+            kinds: [kind], owner: "worker", leaseDuration: 60, at: started)
+        return try XCTUnwrap(job)
+    }
+
+    private func fail(_ kind: ProcessingJobKind, for meeting: Meeting, in store: MeetingStore) async throws {
+        let job = try await claim(kind, for: meeting, in: store)
+        try await store.failPostCaptureJob(
+            job.id, owner: "worker",
+            failure: ProcessingJobFailure(code: "processing.\(kind.rawValue).failed"),
+            retryAt: nil, at: started)
+    }
+
+    private func refine(_ meeting: Meeting, in store: MeetingStore) async throws -> Meeting {
         let speaker = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
-        let segment = TranscriptSegment(
-            meetingID: meeting.id,
-            speakerID: speaker.id,
-            channel: .microphone,
-            text: "Some refined line.",
-            startTime: 0,
-            endTime: 4,
-            confidence: 0.95,
-            isFinal: true)
-
+        let current = try await store.detail(meeting.id)
         try await store.applyRefinedCast(
             for: meeting.id,
-            expectedTranscriptRevision: 0,
+            expectedTranscriptRevision: try XCTUnwrap(current).meeting.transcriptRevision,
             language: "en",
             speakers: [speaker],
-            segments: [segment])
-
-        let afterFetched = try await store.detail(meeting.id)
-        let after = try XCTUnwrap(afterFetched)
-        XCTAssertEqual(after.meeting.lifecycleState, .needsAttention)
-        XCTAssertEqual(after.meeting.lastProcessingError, "import.cancelled")
+            segments: [TranscriptSegment(
+                meetingID: meeting.id, speakerID: speaker.id, channel: .microphone,
+                text: "Refined transcript line.", startTime: 0, endTime: 4, confidence: 0.95, isFinal: true)])
+        let refined = try await store.detail(meeting.id)
+        return try XCTUnwrap(refined).meeting
     }
 }

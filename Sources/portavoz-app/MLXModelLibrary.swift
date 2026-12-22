@@ -618,12 +618,12 @@ extension MLXModelLibrary {
         profile.fitsMemory(physicalMemoryBytes: capacity.bytes)
     }
 
-    /// True when the active installed model exceeds comfortable RAM (> 45%)
-    /// and a lighter recommended profile exists for this Mac.
+    /// True when the active installed model exceeds comfortable RAM and the
+    /// recommended profile is not already chosen.
     var shouldSuggestRecommendedMigration: Bool {
         guard let active = activeProfile,
               installedIDs.contains(active.id),
-              active.id != recommendedProfile.id
+              ![active.id, targetID].contains(recommendedProfile.id)
         else { return false }
         return memoryFit(active) != .normal
     }

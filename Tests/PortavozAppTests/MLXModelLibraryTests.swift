@@ -369,6 +369,8 @@ final class MLXModelLibraryTests: XCTestCase {
         XCTAssertEqual(library36.memoryFit(profile(maximum)), .selectableWithWarning)
         XCTAssertTrue(library36.shouldSuggestRecommendedMigration)
         XCTAssertEqual(library36.recommendedProfile.id, balanced.id)
+        library36.applyRecommendation()
+        XCTAssertFalse(library36.shouldSuggestRecommendedMigration, "the pending row takes over once chosen")
 
         // Already-installed blocked model on 32 GiB stays selectable for post-capture
         // while prompting migration, and cannot be freshly downloaded when uninstalled.
