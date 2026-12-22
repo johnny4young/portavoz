@@ -68,8 +68,8 @@ if ! LC_ALL=C grep -aqF 'sparkle:bundleIdentifier' "$GENERATE_APPCAST"; then
   echo "A release requires Sparkle 2.11.0+ generate_appcast (with sparkle:bundleIdentifier support) at $GENERATE_APPCAST." >&2
   exit 64
 fi
-if [[ -L assets/sparkle-public-key || ! -f assets/sparkle-public-key || -z "$(tr -d '[:space:]' < assets/sparkle-public-key)" ]]; then
-  echo "A release requires a non-empty assets/sparkle-public-key." >&2
+if [[ -L assets/sparkle-public-key || ! -f assets/sparkle-public-key || ! "$(cat assets/sparkle-public-key)" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+  echo "A release requires a base64 32-byte Ed25519 key in assets/sparkle-public-key." >&2
   exit 64
 fi
 
