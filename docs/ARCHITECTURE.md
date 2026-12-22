@@ -289,6 +289,18 @@ paused on unavailable custom roots, disabled under `-use-temp-store`) across
 launch, wake, post-capture completion, capture end, policy change, and a
 6-hour interval, reusing `RecordingsLocation.removeAudioDirectory` (shared with
 `PurgeMeeting`, which keeps the tombstone when removal fails) and the single `audioSettledAnchorDate` clock in `StorageKit`.
+`InspectRecordingStorageFootprint` and `CleanOrphanAudioDirectories` audit
+both active roots against `MeetingStore.referencedAudioDirectories()` (live
+meetings, trashed meetings, import inputs, and audio assets) and offer only
+UUID-named folders that hold nothing but finished meeting audio, are free of
+symlinks, and have been unchanged for 24 hours by modification and change time.
+They pause while the custom root is unavailable, and cleanup re-audits under
+`RecordingStorageOperationMutex` (`.orphanCleanup`, preempting maintenance)
+before moving the folders the user confirmed to the macOS Trash. Discarded recording starts,
+unstarted stops, and discarded recovery shells remove their audio folder only
+when it is empty; failed import copies, cancelled bundle stages, and aborted
+folder relocations clean up what they staged. A disposable `-use-temp-store`
+database never audits the real library root.
 The directory-owner lookup uses a nonunique index while retaining the two-owner
 refusal. Permission reads remain awaited within the review observation consumer;
 they do not write storage or recreate the player.

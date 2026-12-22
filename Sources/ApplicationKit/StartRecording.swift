@@ -174,6 +174,11 @@ public protocol StartRecordingRuntime: Sendable {
 
 public protocol StartRecordingAudioFiles: Sendable {
     func captureFileExists(relativePath: String) async -> Bool
+    func removeEmptyAudioDirectory(_ relativePath: String) async
+}
+
+public extension StartRecordingAudioFiles {
+    func removeEmptyAudioDirectory(_ relativePath: String) async {}
 }
 
 /// Narrow persistence boundary for reservation and D37 reconciliation.
@@ -526,6 +531,9 @@ public struct StartRecording: ApplicationUseCase {
                     reservation: reservation,
                     libraryInvalidations: 1,
                     failure: .captureRecoveryFailed)
+            }
+            if let directory = reservation.meeting.audioDirectory {
+                await audioFiles.removeEmptyAudioDirectory(directory)
             }
             return StartRecordingReconciliation(
                 reservation: nil,

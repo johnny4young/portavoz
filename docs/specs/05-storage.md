@@ -2224,6 +2224,29 @@ an unread/unwritten synced field in v1; voice strip rebuilds
 (`buildVoiceStrips`) fall back to `endedAt - startedAt` when live `audioAsset`
 rows are tombstoned after retention.
 
+Orphan audio auditing (D735) uses `MeetingStore.referencedAudioDirectories()` to
+gather every `meeting.audioDirectory` across live and trashed meetings,
+`Audio/<meetingID>` for every `audioImportInput` row (decodable or not), and
+every `audioAsset` parent directory.
+`RecordingsLocation.auditOrphanAudioDirectories(referencedDirectories:now:graceInterval:)`
+pauses immediately when a configured custom root is unavailable. A folder counts
+as a leftover only when its `Audio/<name>` is a UUID that no reference uses
+(nested `Audio/<meeting>/Imports/<copy>` paths protect the meeting folder), it
+holds nothing but finished meeting audio (`<channel>.<known extension>`,
+`Imports/<uuid>/<channel>.<extension>`, `.DS_Store`), and every entry's later of
+`mtime` and `ctime` is at least 24 hours old. Other files, capture staging, and
+symbolic links (checked with `lstat`) disqualify the folder, so a user's own
+`Audio/` files in the chosen root are never offered. Cleanup moves only the
+folders the user confirmed to the macOS Trash (`trashAudioDirectory`); without a
+Trash, or when the move fails, the folder stays in place. Every active root is
+tried, and `AudioTrashOutcome` reports the copies moved, their bytes, and the
+copies kept. The audit knows only this Mac's library, so audio from another Mac
+sharing the root, or missing from a restored library, can qualify. A cancelled
+audit stops walking. The app never audits the real library root from a
+disposable `-use-temp-store` database. Discarded starts, stops, and recovery
+shells use `removeEmptyAudioDirectory` instead: it removes only an empty folder
+and leaves any unexpected file in place.
+
 Trimming a silent tail (D607) uses the `ready`-only `isMeetingAudioSettled`
 admission through `canTrimMeetingAudio`. `trimMeetingTail` is one write fenced on the
 expected transcript revision (`staleRefineDraft` on a mismatch). The same write
