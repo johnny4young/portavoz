@@ -1,4 +1,3 @@
-import ApplicationKit
 import Foundation
 import GRDB
 import PortavozCore
@@ -112,60 +111,6 @@ final class MeetingDetailObservationTests: XCTestCase {
             $0.first?.state == .failed
         }
         XCTAssertEqual(failed.first?.errorCode, "processing.transcription.failed")
-    }
-
-    /// Card freshness and the evidence predicate agree on whose corrections count.
-    func testOnlyUserEditsOutdateApuntadorCardsAndEvidence() async throws {
-        let store = try MeetingStore.inMemory()
-        let meeting = Meeting(title: "1:1", startedAt: Date(timeIntervalSince1970: 1_000))
-        let voices = ["S1", "S2"].map { Speaker(meetingID: meeting.id, label: $0) }
-        let line = TranscriptSegment(
-            meetingID: meeting.id, speakerID: voices[1].id, channel: .system,
-            text: "When do we ship?", startTime: 0, endTime: 2, isFinal: true)
-        try await store.save(meeting)
-        try await store.save(voices)
-        try await store.save([line])
-        let correction = { (kind: TranscriptCorrectionKind, second: TimeInterval) in
-            TranscriptCorrectionEvent(
-                meetingID: meeting.id, baseTranscriptRevision: meeting.transcriptRevision,
-                targetSegmentIDs: [line.id], kind: kind, sourceDeviceID: UUID(),
-                createdAt: Date(timeIntervalSince1970: second))
-        }
-        let card = CompanionCard(question: "Ship?", answer: "Friday.", kind: .context, source: "meeting", askedAt: 1)
-        /// Freshness of a card written while `source` was current, and whether the line still counts as evidence.
-        func state(_ source: TranscriptCorrectionRevision) async throws -> (DerivedArtifactFreshness, Bool) {
-            let stored = try await store.database.read { try MeetingStore.fetchMeetingReviewCore(meeting.id, in: $0) }
-            let evidence = try await store.database.read { db in
-                try Bool.fetchOne(db, sql: """
-                    SELECT \(MeetingStore.acceptedSegmentHasNoActiveCorrectionSQL) FROM segment
-                    """)
-            }
-            let review = MeetingReviewReadModel(
-                core: MeetingReviewCore(try XCTUnwrap(stored)), summary: nil, companionCards: [card],
-                companionCorrectionSources: [card.id: .revision(source)], privacyReceipt: nil, processingJobs: [])
-            return (review.companionFreshness(card), try XCTUnwrap(evidence))
-        }
-
-        try await store.appendAutomaticVoiceMerge(
-            [correction(.changeSpeaker(voices[0].id), 10)], voiceIDs: [voices[1].id], into: voices[0].id,
-            at: Date(timeIntervalSince1970: 10))
-        let folded = try await store.database.read {
-            try MeetingStore.currentCorrectionRevision(meetingID: meeting.id, transcriptRevision: 0, in: $0)
-        }
-        XCTAssertFalse(folded.isAccepted)
-        for source in [TranscriptCorrectionRevision.accepted, folded] {
-            let (freshness, isEvidence) = try await state(source)
-            XCTAssertEqual(freshness, .current)
-            XCTAssertTrue(isEvidence)
-        }
-
-        _ = try await store.appendTranscriptCorrection(
-            correction(.replaceText(text: "When do we launch?", language: "en"), 20))
-        for source in [TranscriptCorrectionRevision.accepted, folded] {
-            let (freshness, isEvidence) = try await state(source)
-            XCTAssertEqual(freshness, .stale)
-            XCTAssertFalse(isEvidence)
-        }
     }
 
     func testMeetingReviewObservationsTrackLifecycleAndIndependentContent() async throws {

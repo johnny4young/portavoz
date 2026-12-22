@@ -327,6 +327,25 @@ dropping spoken utterances (`exactTextMatch = false`, `1,429` word diffs on
 word timings carried through caption coalescing and an upstream WhisperKit
 release that computes word timestamps without mutating `seek`.
 
+### Merging a split voice still takes a tap, and some views ignore it
+
+A 1:1 whose other person is split into two voices reaches its first summary as two
+people until the merge suggestion is tapped (D691). Folding it automatically needs a
+different design from the merge correction: written as corrections nobody asked for, the
+fold blocks splitting or hiding its lines and changes the revision that evidence, cards
+and translations check. The follow-up computes it between speaker attribution and
+publication, and on a Refine draft before it is applied, so only one cast is ever
+published; a device-local record of which lines came from which voice backs "Separate".
+It needs a time limit that falls back to not folding, must not fold again after a
+"Separate", and amends D691. A wrong fold would sync as the accepted cast, without that
+undo on the other Mac.
+
+A manual merge has limits of its own. Merged lines cannot be split, hidden or joined, and
+"Separate" disappears once one of them is reassigned. A transcript translation queued
+before the merge is dropped without a notice. Meeting Detail and CLI Markdown exports still
+count the merged voice. The library Markdown backup, enhanced notes, `portavoz-cli` meeting
+output and Insights talk balance read the lines as first attributed.
+
 ### Call-ended thresholds need field evidence
 
 D604's quiet thresholds (about -50 dBFS remote, -40 dBFS microphone, 2 s

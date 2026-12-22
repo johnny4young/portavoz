@@ -88,13 +88,11 @@ public extension MeetingLibraryDetail {
         try .corrected(meeting: meeting, segments: segments, corrections: corrections)
     }
 
-    /// The cast without the voices folded into another, which speak no line.
+    /// The cast without the voices that corrections, such as a merge, left with no line.
     var activeSpeakers: [Speaker] {
-        let folded = Set(MeetingVoiceMerges.merged(
-            segments: segments, corrections: corrections,
-            meetingID: meeting.id, revision: meeting.transcriptRevision,
-            speakers: speakers).map(\.voiceID))
-        return speakers.filter { !folded.contains($0.id) }
+        guard let corrected = try? transcriptGenerationMaterial().segments else { return speakers }
+        let silenced = Set(segments.compactMap(\.speakerID)).subtracting(corrected.compactMap(\.speakerID))
+        return speakers.filter { !silenced.contains($0.id) }
     }
 }
 

@@ -133,19 +133,8 @@ extension AppServices: MeetingDetailModelClient {
         try await makeTranscriptRestructurer().execute(request)
     }
 
-    func meetingDetailAutoMergedVoiceTargets(_ meetingID: MeetingID) async throws -> [SpeakerID: SpeakerID] {
-        try await store.autoMergedVoiceTargets(for: meetingID)
-    }
-
     func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int {
-        let changed = try await makeVoiceMerger().execute(request)
-        if changed > 0 {
-            switch request.action {
-            case .separate(let voice, _), .merge(let voice, _):
-                try? await store.clearAutoMergedVoice(meetingID: request.meetingID, voiceID: voice)
-            }
-        }
-        return changed
+        try await makeVoiceMerger().execute(request)
     }
 
     func findMeetingDetailPeople(matchingAlias alias: String) async throws -> [Person] {
@@ -269,7 +258,7 @@ private func addMeetingContentReviewTasks(
             to: continuation,
             section: .core
         ) {
-            .core($0.map(MeetingReviewCore.init))
+            .core($0.map(makeApplicationMeetingReviewCore))
         }
     }
     group.addTask {
@@ -363,6 +352,18 @@ private func forwardMeetingReview<Input: Sendable>(
     } catch {
         continuation.yield(.failed(section))
     }
+}
+
+private func makeApplicationMeetingReviewCore(
+    _ core: MeetingStore.MeetingReviewCore
+) -> MeetingReviewCore {
+    MeetingReviewCore(
+        meeting: core.meeting,
+        speakers: core.speakers,
+        segments: core.segments,
+        corrections: core.corrections,
+        correctionRevision: core.correctionRevision,
+        isRefinedTranscript: core.isRefinedTranscript)
 }
 
 private extension AppServices {

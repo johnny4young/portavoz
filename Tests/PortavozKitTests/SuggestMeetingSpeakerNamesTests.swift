@@ -157,13 +157,13 @@ final class SuggestMeetingSpeakerNamesTests: XCTestCase {
     }
 
     func testOwnerNameAndItsShortFormsAreNeverSuggested() {
-        XCTAssertTrue(SuggestMeetingSpeakerNames.isOwnerAddressed("John", owner: "Johnny"))
-        XCTAssertTrue(SuggestMeetingSpeakerNames.isOwnerAddressed("Johnny", owner: "Johnny Young"))
-        XCTAssertTrue(SuggestMeetingSpeakerNames.isOwnerAddressed("johnny young", owner: "Johnny Young"))
-        XCTAssertFalse(SuggestMeetingSpeakerNames.isOwnerAddressed("Jon", owner: "Johnny"),
+        XCTAssertTrue(PersonAliasNormalizer.isOwnerAddressed("John", owner: "Johnny"))
+        XCTAssertTrue(PersonAliasNormalizer.isOwnerAddressed("Johnny", owner: "Johnny Young"))
+        XCTAssertTrue(PersonAliasNormalizer.isOwnerAddressed("johnny young", owner: "Johnny Young"))
+        XCTAssertFalse(PersonAliasNormalizer.isOwnerAddressed("Jon", owner: "Johnny"),
             "three letters is too weak to claim a short form")
-        XCTAssertFalse(SuggestMeetingSpeakerNames.isOwnerAddressed("Daniel", owner: "Johnny"))
-        XCTAssertFalse(SuggestMeetingSpeakerNames.isOwnerAddressed("Ana", owner: nil))
+        XCTAssertFalse(PersonAliasNormalizer.isOwnerAddressed("Daniel", owner: "Johnny"))
+        XCTAssertFalse(PersonAliasNormalizer.isOwnerAddressed("Ana", owner: nil))
 
         let verified = SuggestMeetingSpeakerNames.verified(
             [MeetingNameProposal(label: "S2", name: "John")],

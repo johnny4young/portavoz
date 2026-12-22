@@ -137,36 +137,32 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             throw SuggestMeetingSpeakerNamesError.meetingNotFound
         }
         let activeSpeakers = detail.activeSpeakers
-        let unnamedLabels = Set(activeSpeakers.lazy.filter {
-            !$0.isMe && $0.displayName == nil
-        }.map(\.label))
+        let voices = activeSpeakers.filter { !$0.isMe }
+        let unnamedLabels = Set(voices.lazy.filter { $0.displayName == nil }.map(\.label))
         guard !unnamedLabels.isEmpty else { return [] }
 
         let matched = await candidates.candidates(around: detail.meeting.startedAt)
         let attendeeCandidates = matched.names
-        let takenNames = activeSpeakers.compactMap(\.displayName)
+        let namedVoices = voices.compactMap(\.displayName)
+        let takenNames = detail.speakers.filter(\.isMe).compactMap(\.displayName) + namedVoices
         if let oneOnOne = Self.calendarSuggestion(
             matched,
             unnamedLabels: unnamedLabels,
-            namedVoices: activeSpeakers.filter { !$0.isMe }.compactMap(\.displayName),
+            namedVoices: namedVoices,
             ownerName: request.ownerName,
             takenNames: takenNames,
             excludedEntityNames: request.excludedEntityNames) {
             return [oneOnOne]
         }
         guard request.allowsModel else { return [] }
-        let composedSegments = try TranscriptCorrectionPolicy.applyingSpeakerCorrections(
-            to: detail.segments,
-            corrections: detail.corrections,
-            meetingID: detail.meeting.id,
-            baseTranscriptRevision: detail.meeting.transcriptRevision)
+        let segments = try detail.transcriptGenerationMaterial().segments
         let proposals = try await proposer.proposeNames(
-            segments: composedSegments,
+            segments: segments,
             speakers: activeSpeakers,
             attendeeCandidates: attendeeCandidates)
         return Self.verified(
             proposals,
-            transcriptLines: detail.segments.map(\.text),
+            transcriptLines: segments.map(\.text),
             unnamedLabels: unnamedLabels,
             attendeeCandidates: attendeeCandidates,
             ownerName: request.ownerName,
@@ -174,13 +170,20 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             excludedEntityNames: request.excludedEntityNames)
     }
 
-    /// The non-owner, non-taken invitees of one calendar event, each once.
-    static func eligibleInvitees(
+    /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is
+    /// unnamed and the one matched calendar event names exactly one eligible
+    /// non-owner, non-taken attendee, return it as a reviewable suggestion
+    /// without invoking any LLM.
+    public static func deterministicOneOnOneSuggestion(
+        unnamedLabels: Set<String>,
         attendeeCandidates: [String],
         ownerName: String? = nil,
         takenNames: [String] = [],
         excludedEntityNames: Set<String> = []
-    ) -> [String] {
+    ) -> MeetingNameSuggestion? {
+        guard unnamedLabels.count == 1, let onlyLabel = unnamedLabels.first else {
+            return nil
+        }
         let taken = Set(takenNames.compactMap {
             PersonAliasNormalizer.displayName($0).map(nameKey)
         })
@@ -191,12 +194,17 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             let key = nameKey(name)
             guard !taken.contains(key),
                   !isExcludedEntity(name, excluded: excludedEntityNames),
-                  !isOwnerAddressed(name, owner: ownerName),
+                  !PersonAliasNormalizer.isOwnerAddressed(name, owner: ownerName),
                   seenKeys.insert(key).inserted
             else { continue }
             eligible.append(name)
         }
-        return eligible
+        guard eligible.count == 1 else { return nil }
+        let onlyAttendee = eligible[0]
+        return MeetingNameSuggestion(
+            label: onlyLabel,
+            name: onlyAttendee,
+            evidence: .calendarCandidate(onlyAttendee))
     }
 
     /// Names the one unnamed voice after the one guest no voice is named after.
@@ -220,32 +228,6 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             ownerName: ownerName,
             takenNames: takenNames,
             excludedEntityNames: excludedEntityNames)
-    }
-
-    /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is
-    /// unnamed and the one matched calendar event names exactly one eligible
-    /// non-owner, non-taken attendee, return it as a reviewable suggestion
-    /// without invoking any LLM.
-    public static func deterministicOneOnOneSuggestion(
-        unnamedLabels: Set<String>,
-        attendeeCandidates: [String],
-        ownerName: String? = nil,
-        takenNames: [String] = [],
-        excludedEntityNames: Set<String> = []
-    ) -> MeetingNameSuggestion? {
-        guard unnamedLabels.count == 1,
-              let onlyLabel = unnamedLabels.first
-        else { return nil }
-        let eligible = eligibleInvitees(
-            attendeeCandidates: attendeeCandidates,
-            ownerName: ownerName,
-            takenNames: takenNames,
-            excludedEntityNames: excludedEntityNames)
-        guard eligible.count == 1, let onlyAttendee = eligible.first else { return nil }
-        return MeetingNameSuggestion(
-            label: onlyLabel,
-            name: onlyAttendee,
-            evidence: .calendarCandidate(onlyAttendee))
     }
 
     static func verified(
@@ -288,7 +270,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
                   !ambiguous.contains(nameKey(name)),
                   !taken.contains(nameKey(name)),
                   !isExcludedEntity(name, excluded: excludedEntityNames),
-                  !isOwnerAddressed(name, owner: ownerName)
+                  !PersonAliasNormalizer.isOwnerAddressed(name, owner: ownerName)
             else {
                 continue
             }
@@ -327,27 +309,5 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
     private static func nameKey(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .lowercased()
-    }
-
-    /// A proposal that matches the owner's name — or is a 4+ character short
-    /// form of its first token ("John" for "Johnny") — reads as participants
-    /// addressing the owner, not as another person's identity. A genuine
-    /// distinct participant sharing that prefix loses only the automatic
-    /// suggestion, never the manual rename.
-    static func isOwnerAddressed(_ name: String, owner: String?) -> Bool {
-        guard let owner,
-            let ownerNormalized = PersonAliasNormalizer.displayName(owner)
-        else { return false }
-        let proposalKey = nameKey(name)
-        let ownerKey = nameKey(ownerNormalized)
-        if proposalKey == ownerKey { return true }
-        guard
-            let proposalFirst = proposalKey
-                .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first,
-            let ownerFirst = ownerKey
-                .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first
-        else { return false }
-        if proposalFirst == ownerFirst { return true }
-        return proposalFirst.count >= 4 && ownerFirst.hasPrefix(proposalFirst)
     }
 }

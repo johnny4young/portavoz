@@ -124,7 +124,7 @@ struct MeetingDetailHeaderSection<Receipt: View>: View {
         }
     }
 
-    /// A folded voice speaks as the voice it joined, so it has no name to suggest.
+    /// A merged voice speaks as the voice it joined, so it has no name to suggest.
     private var hasUnnamedVoice: Bool {
         let merged = Set(values.voiceMerges.merged.map(\.voiceID))
         return values.speakers.contains { !$0.isMe && $0.displayName == nil && !merged.contains($0.id) }

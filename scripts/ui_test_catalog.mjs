@@ -135,7 +135,6 @@ export const FEATURE_TESTS = Object.freeze({
   'meeting-naming': Object.freeze([
     testId('MeetingDetailUITests', 'testAConfidentVoiceMatchNamesTheSpeakerAndCanBeUndone'),
     testId('MeetingVoiceMergeUITests', 'testASplitVoiceIsOfferedToMergeAndCanBeSeparatedAgain'),
-    testId('MeetingVoiceMergeUITests', 'testAnAutoMergedVoiceShowsSeparateChipAndRestoresIt'),
     testId('MeetingDetailUITests', 'testNamedSpeakerCanBeRememberedAsCanonicalPerson'),
     testId('MeetingDetailUITests', 'testFamilyControlsShapeCastSuggestionsTabsAndCommitmentCards'),
     testId('MeetingDetailUITests', 'testManyVoicesKeepSixInTheCastAndFoldTheRestIntoOthers'),

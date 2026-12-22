@@ -713,11 +713,13 @@ struct CLIDisabledRefineCompanion: RefineMeetingCompanion {
     func isRefreshAvailable() -> Bool { false }
 
     func refresh(
-        from material: MeetingTranscriptGenerationMaterial,
-        meetingID: MeetingID
+        segments: [TranscriptSegment],
+        meetingID: MeetingID,
+        transcriptRevision: Int
     ) -> RefineMeetingCompanionRefresh {
-        _ = material
+        _ = segments
         _ = meetingID
+        _ = transcriptRevision
         return RefineMeetingCompanionRefresh(cards: [], completed: false)
     }
 }

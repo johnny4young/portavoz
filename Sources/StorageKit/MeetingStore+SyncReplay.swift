@@ -16,7 +16,6 @@ struct MeetingSyncLocalState {
     let correctionsByID: [UUID: TranscriptCorrectionEvent]
     let reviewDecisions: [CommitmentReviewDecisionRecord]
     let speakerNameProposals: [SpeakerNameProposal]
-    let autoMergedVoices: [Row]
 }
 
 extension MeetingStore {
@@ -195,7 +194,6 @@ extension MeetingStore {
             local.speakerNameProposals,
             speakers: aggregate.speakers,
             in: db)
-        try restoreAutoMergedVoices(local.autoMergedVoices, speakers: aggregate.speakers, in: db)
         try insertRemoteSegments(aggregate.segments, local: local, in: db)
         try insertRemoteSummaries(aggregate.summaries, local: local, in: db)
         // These decisions are device-local, but replacing their FK parents
@@ -288,9 +286,7 @@ extension MeetingStore {
                     WHERE item.meetingID = ?
                     """,
                 arguments: [meetingKey]),
-            speakerNameProposals: fetchSpeakerNameProposals(meetingID: meetingID, in: db),
-            autoMergedVoices: Row.fetchAll(
-                db, sql: "SELECT * FROM autoMergedVoice WHERE meetingID = ?", arguments: [meetingKey]))
+            speakerNameProposals: fetchSpeakerNameProposals(meetingID: meetingID, in: db))
     }
 
     static func dictionary<Record: FetchableRecord & TableRecord>(

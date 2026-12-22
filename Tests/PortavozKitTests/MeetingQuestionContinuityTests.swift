@@ -260,45 +260,6 @@ final class MeetingQuestionContinuityStorageTests: XCTestCase {
         XCTAssertTrue(unchanged.events.isEmpty)
     }
 
-    func testAnAutomaticVoiceMergeLeavesQuestionEvidenceUsable() async throws {
-        let fixture = try await seededFixture()
-        let voices = ["S1", "S2"].map { Speaker(meetingID: fixture.meeting.id, label: $0) }
-        try await fixture.store.save(voices)
-        try await fixture.store.appendAutomaticVoiceMerge(
-            [TranscriptCorrectionEvent(
-                meetingID: fixture.meeting.id, baseTranscriptRevision: fixture.meeting.transcriptRevision,
-                targetSegmentIDs: [fixture.segments[0].id], kind: .changeSpeaker(voices[0].id),
-                sourceDeviceID: UUID(), createdAt: Self.baseDate)],
-            voiceIDs: [voices[1].id], into: voices[0].id, at: Self.baseDate)
-
-        let opened = try await fixture.store.confirmMeetingQuestion(MeetingQuestionConfirmation(
-            topicID: fixture.topic.id, text: "What remains open?",
-            evidence: MeetingQuestionEvidence(
-                meetingID: fixture.meeting.id, sourceTranscriptRevision: fixture.meeting.transcriptRevision,
-                segmentIDs: [fixture.segments[0].id])))
-
-        XCTAssertEqual(opened.question.status, .open)
-    }
-
-    func testEveryEvidenceTriggerExemptsAutomaticMerges() throws {
-        let database = try DatabaseQueue()
-        let predicate = MeetingStore.acceptedSegmentHasNoActiveCorrectionSQLBeforeV75
-        let guarded = { (db: Database, sql: String) in
-            try String.fetchSet(
-                db, sql: "SELECT name FROM sqlite_master WHERE type = 'trigger' AND instr(sql, ?) > 0", arguments: [sql])
-        }
-        try StorageSchema.migrator().migrate(database, upTo: "v74")
-        let before = try database.read { try guarded($0, predicate) }
-        XCTAssertEqual(before.count, 9)
-
-        try StorageSchema.migrator().migrate(database)
-
-        try database.read { db in
-            XCTAssertEqual(try guarded(db, predicate), [])
-            XCTAssertEqual(try guarded(db, MeetingStore.acceptedSegmentHasNoActiveCorrectionSQL), before)
-        }
-    }
-
     func testDatabaseTriggersRejectInvalidSourceAndKeepHistoryImmutable() async throws {
         let fixture = try await seededFixture()
         let questionID = MeetingQuestionID()

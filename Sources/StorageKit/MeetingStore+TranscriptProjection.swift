@@ -6,19 +6,7 @@ extension MeetingStore {
     /// SQL predicate shared by every accepted-only retrieval path. Corrected
     /// source rows fail closed until that consumer explicitly adopts composed
     /// transcript material; unaffected rows remain immediately searchable.
-    /// A fold this device made on its own is not a correction of the evidence;
-    /// `TranscriptCorrectionRevision.currentUserCorrections` is the same rule for
-    /// whole-meeting artifacts.
-    static let acceptedSegmentHasNoActiveCorrectionSQL =
-        acceptedSegmentHasNoActiveCorrectionSQLBeforeV75.replacingOccurrences(
-            of: "AND correction.kind <> 'restore'",
-            with: """
-                AND correction.kind <> 'restore'
-                      AND correction.id NOT IN (\(automaticMergeCorrectionIDsSQL))
-                """)
-
-    /// Frozen: the triggers of earlier migrations embed exactly this text.
-    static let acceptedSegmentHasNoActiveCorrectionSQLBeforeV75 = """
+    static let acceptedSegmentHasNoActiveCorrectionSQL = """
         NOT EXISTS (
             SELECT 1
             FROM transcriptCorrectionTarget AS correctionTarget
@@ -123,9 +111,8 @@ extension MeetingStore {
     }
 
     /// One correction transaction invalidates only accepted-only derivations.
-    /// Speaker-only `.changeSpeaker` merges do not cancel pending/running
-    /// summary jobs here: `ProcessPostCaptureJobs` reads composed speaker
-    /// assignments and re-admits summaries through `summarySpeakersChanged`.
+    /// The immutable correction tables remain the authority; source generation
+    /// advances so a restored row can be indexed later without polling.
     static func invalidateAcceptedOnlyDerivedWork(
         meetingID: MeetingID,
         previous: CorrectionProjectionSnapshot,
@@ -152,30 +139,31 @@ extension MeetingStore {
             meetingTimestamp,
             jobTimestamp,
             semanticSourceTimestamp)
-        var cancelledJobs = 0
-        if previous.textOrStructureRevision != current.textOrStructureRevision {
-            try database.execute(
-                sql: """
-                    UPDATE processingJob
-                    SET state = 'cancelled',
-                        notBefore = NULL,
-                        leaseOwner = NULL,
-                        leaseExpiresAt = NULL,
-                        errorCode = 'processing.input.superseded',
-                        errorMessage = 'Transcript corrections changed the derived input.',
-                        finishedAt = ?,
-                        updatedAt = ?
-                    WHERE meetingID = ?
-                      AND kind IN ('summary', 'index')
-                      AND state IN ('pending', 'running')
-                    """,
-                arguments: [
-                    maintenanceTimestamp,
-                    maintenanceTimestamp,
-                    key
-                ])
-            cancelledJobs = database.changesCount
-        }
+        // A summary reads the corrected voices itself; its own fence replaces it when they matter.
+        let cancelsSummary = previous.textOrStructureRevision != current.textOrStructureRevision
+        try database.execute(
+            sql: """
+                UPDATE processingJob
+                SET state = 'cancelled',
+                    notBefore = NULL,
+                    leaseOwner = NULL,
+                    leaseExpiresAt = NULL,
+                    errorCode = 'processing.input.superseded',
+                    errorMessage = 'Transcript corrections changed the derived input.',
+                    finishedAt = ?,
+                    updatedAt = ?
+                WHERE meetingID = ?
+                  AND kind IN ('summary', 'index')
+                  AND (kind = 'index' OR ?)
+                  AND state IN ('pending', 'running')
+                """,
+            arguments: [
+                maintenanceTimestamp,
+                maintenanceTimestamp,
+                key,
+                cancelsSummary
+            ])
+        let cancelledJobs = database.changesCount
         try database.execute(
             sql: """
                 UPDATE derivedMaintenanceSource

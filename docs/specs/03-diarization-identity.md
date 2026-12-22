@@ -314,7 +314,9 @@ Field request: remember a participant's voice across meetings to autosuggest the
   decides who the guests are over every matched copy at once: an address any
   calendar marks as the user is the user in all of them (when none marks one, the
   only guest with the user's full name is the user; a name the user set as one word
-  counts through the Mac account's full name when that starts with it), and an organizer missing
+  counts through the Mac account's full name when that starts with it; failing that, on one
+  invite of exactly two people, the guest `PersonAliasNormalizer.isOwnerAddressed` fits,
+  unless it fits both), and an organizer missing
   from the attendees counts as a guest unless their address is already listed, or
   their name is and one of the two entries has no mail address. EventKit does not
   promise the organizer is an attendee. Its participant
@@ -392,7 +394,7 @@ are unchanged.
      ones (D611 bar) are applied.
   2. **Calendar 1:1:** re-reads the cast and applies
      `SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion` only with
-     exactly one unnamed remote voice, one fully named event and one eligible
+     exactly one unnamed remote voice, one matched event and one eligible
      invitee (owner from `RecordingController.companionOwnerName()` and taken
      names removed). Automatic passes read the calendar only with an existing
      grant and never prompt.
@@ -504,29 +506,10 @@ pyannote loading, and inference. For normal capture,
 `StopRecording` admits it atomically with captured content, using the same
 recording-scoped voiceprint future that seeded live diarization (D48/D49/D104).
 After that transaction and before the post-meeting action, the workflow awaits
-`PostCaptureSpeakerNaming` (D694, above). Before `applyVoiceMatches`,
-`NameSpeakersBeforeSummary` checks `VoiceMergeAdvisor.oneOnOneCollapsePlan`
-(gated on `autoNameByVoiceEnabled()`, D706, and skipped whenever the user made
-any speaker-domain correction on any transcript revision, not counting the ones
-an earlier automatic merge wrote; voiceprints are
-extracted only when a single calendar invitee or one voice's `>= 85%` speech
-share opens a 1:1 path. A calendar that contradicts a 1:1 closes both paths:
-a `guestCount` above one, overlapping bookings included, or a voice
-already named someone else. So does a calendar read that fails or times out, which
-the pass records as a calendar skip. A sole guest without a usable name leaves only
-the acoustic path. The plan is dropped if the cast or transcript
-revision changed during extraction) and folds
-high-confidence fragmented 1:1 voices via reversible `MergeMeetingVoices`
-corrections, recording originating-device-local `autoMergedVoice` provenance
-(`v75`) so Meeting Detail surfaces `"Merged automatically · Separate"` on that
-device (on peer devices that receive the synced `.changeSpeaker` correction, the
-merge stays reversible via the speaker menu's `"Separate"` action). Either a merge or
-a name applied before summary changes the summary's input fingerprint (computed
-over the corrected transcript), so the enqueued summary job is cancelled with
-`MeetingStore.summarySpeakersChangedCode` and re-admitted against the unified,
-named cast. After a Refine, `ApplyRefinedMeeting` rereads the corrected
-transcript once that pass ends, so the Apuntador refresh and the regenerated
-summary carry the revision storage checks.
+`PostCaptureSpeakerNaming` (D694, above). A name it applies changes the
+summary's input fingerprint, so the enqueued summary job is cancelled with
+`MeetingStore.summarySpeakersChangedCode` and re-admitted against the named cast; the summary request
+therefore carries the names.
 
 ## Known limits
 

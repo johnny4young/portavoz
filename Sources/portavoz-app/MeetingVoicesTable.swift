@@ -93,10 +93,6 @@ struct MeetingVoicesTable<Trailing: View>: View {
             if let suggestion {
                 suggestionChip(suggestion)
             }
-            let autoMerged = autoMergedVoices(into: speaker)
-            if !autoMerged.isEmpty {
-                autoMergedChip(autoMerged, into: speaker)
-            }
             trailing
             Spacer(minLength: 0)
         }
@@ -187,10 +183,6 @@ struct MeetingVoicesTable<Trailing: View>: View {
                     } else if let suggestion = suggestions[speaker.label] {
                         suggestionChip(suggestion)
                     }
-                    let autoMerged = autoMergedVoices(into: speaker)
-                    if !autoMerged.isEmpty {
-                        autoMergedChip(autoMerged, into: speaker)
-                    }
                     if playback != nil && table.count > 1 {
                         onlyButton(row, speaker: speaker)
                     }
@@ -258,30 +250,6 @@ struct MeetingVoicesTable<Trailing: View>: View {
             },
             dismiss: { actions.voiceMerges.dismiss(suggestion.speakerLabel) })
             .help("Their voiceprints match")
-    }
-
-    private func autoMergedVoices(into speaker: Speaker) -> [MergedMeetingVoice] {
-        voiceMerges.merged.filter {
-            $0.intoID == speaker.id && voiceMerges.autoMergedTargets[$0.voiceID] == speaker.id
-        }
-    }
-
-    private func autoMergedChip(_ merged: [MergedMeetingVoice], into speaker: Speaker) -> some View {
-        Button {
-            actions.voiceMerges.separateAutoMerged(merged.map(\.voiceID), speaker.id)
-        } label: {
-            Text(L10n.text("Merged automatically · Separate"))
-                .font(.caption)
-                .foregroundStyle(PVDesign.ink2)
-                .lineLimit(1)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .overlay { Capsule().strokeBorder(PVDesign.line2, lineWidth: 1) }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help(L10n.text("Restore the separated voice"))
-        .accessibilityIdentifier("detail-voice-auto-merge-separate-\(speaker.label)")
     }
 
     private func turnsStrip(_ row: MeetingVoiceTable.Row) -> some View {

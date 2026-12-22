@@ -255,8 +255,9 @@ private final class AppRefineMeetingCompanion: RefineMeetingCompanion {
     }
 
     func refresh(
-        from material: MeetingTranscriptGenerationMaterial,
-        meetingID: MeetingID
+        segments: [TranscriptSegment],
+        meetingID: MeetingID,
+        transcriptRevision: Int
     ) async -> RefineMeetingCompanionRefresh {
         #if canImport(FoundationModels)
         guard #available(macOS 26.0, *) else {
@@ -266,7 +267,12 @@ private final class AppRefineMeetingCompanion: RefineMeetingCompanion {
             return RefineMeetingCompanionRefresh(cards: [], completed: false)
         }
         let result = await CompanionRefresh.regenerate(
-            from: material,
+            from: MeetingTranscriptGenerationMaterial(
+                segments: segments,
+                sourceSegmentIDsByGeneratedID: Dictionary(
+                    uniqueKeysWithValues: segments.map { ($0.id, [$0.id]) }),
+                baseTranscriptRevision: transcriptRevision,
+                correctionRevision: .accepted),
             meetingID: meetingID,
             workflow: .postRefine,
             byok: await services.companionBYOKClient())

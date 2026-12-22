@@ -1,11 +1,9 @@
 import ApplicationKit
-import DiarizationKit
 import Foundation
 import IntegrationsKit
 import IntelligenceKit
 import ModelStoreKit
 import PortavozCore
-import StorageKit
 
 extension AppServices {
     func meetingDetailNameSuggestions(
@@ -66,11 +64,6 @@ extension AppServices {
         return NameSpeakersBeforeSummary(
             library: .local(store: store),
             voices: AppPostCaptureVoiceMatching(memory: meetingVoiceMemory(for: .postCapture)),
-            voiceMerger: AppPostCaptureVoiceAutoMerger(
-                extractor: meetingVoiceprintExtractor(for: .postCapture),
-                store: store,
-                merger: AutoMergeMeetingVoices(
-                    store: store, sourceDeviceID: Self.persistentMeetingSyncDeviceID())),
             candidates: automaticNameCandidates,
             proposer: temporary ? nil : AppDeferredSpeakerNameProposer(services: self),
             proposals: store,
@@ -198,31 +191,6 @@ private struct AppPostCaptureVoiceMatching: MeetingVoiceMatching {
         let matches = try await memory.voiceMatches(for: meetingID)
         VoiceSuggestionLog.autoAssigned(matches.filter(\.isAutoAssignable))
         return matches
-    }
-}
-
-private struct AppPostCaptureVoiceAutoMerger: MeetingVoiceAutoMerging {
-    let extractor: any MeetingVoiceprintExtracting
-    let store: MeetingStore
-    let merger: AutoMergeMeetingVoices
-
-    func extractVoiceprints(
-        from detail: MeetingLibraryDetail,
-        speakerLabels: [String]
-    ) async throws -> [String: Voiceprint] {
-        try await extractor.extractVoiceprints(from: detail, speakerLabels: speakerLabels)
-    }
-
-    func transcriptCorrectionHistory(for meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent] {
-        try await store.transcriptCorrectionHistory(for: meetingID)
-    }
-
-    func automaticMergeCorrectionIDs(for meetingID: MeetingID) async throws -> Set<UUID> {
-        try await store.automaticMergeCorrectionIDs(for: meetingID)
-    }
-
-    func mergeVoices(_ voiceIDs: [SpeakerID], into intoID: SpeakerID, in meetingID: MeetingID) async throws -> Int {
-        try await merger.execute(voiceIDs, into: intoID, in: meetingID)
     }
 }
 

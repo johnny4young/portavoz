@@ -253,7 +253,7 @@ extension StorageSchema {
                   AND meeting.deletedAt IS NULL
                   AND segment.deletedAt IS NULL
                   AND segment.isFinal = 1
-                  AND \(MeetingStore.acceptedSegmentHasNoActiveCorrectionSQLBeforeV75)
+                  AND \(MeetingStore.acceptedSegmentHasNoActiveCorrectionSQL)
             )
             BEGIN
                 SELECT RAISE(ABORT, 'decision commitment blocker evidence is invalid');
@@ -292,7 +292,7 @@ extension StorageSchema {
           AND meeting.deletedAt IS NULL
           AND segment.deletedAt IS NULL
           AND segment.isFinal = 1
-          AND \(MeetingStore.acceptedSegmentHasNoActiveCorrectionSQLBeforeV75)
+          AND \(MeetingStore.acceptedSegmentHasNoActiveCorrectionSQL)
         """
     }
 }

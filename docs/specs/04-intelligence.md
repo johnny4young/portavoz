@@ -1061,7 +1061,8 @@ generated again; after three tries it fails like any other attempt. The job read
 as corrected (`MeetingTranscriptGenerationMaterial.corrected`), text and structure
 included, and cites accepted segments, so a corrected meeting can queue its summary again.
 When the corrections don't compose, it reads the accepted rows Meeting Detail shows and keeps the current correction revision.
-The post-meeting Shortcut gets Markdown built from the same rows, without the voices folded into another. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
+The post-meeting Shortcut gets Markdown built from the same rows and leaves out the voices
+that corrections left without a line (`MeetingLibraryDetail.activeSpeakers`), as Suggest names and the naming pass do. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
 proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
 names, within a 90 s budget, and are stored for a tap, never applied (spec 03).
 A summary job for a meeting that already shows a summary (an Undo's requeue, a
@@ -2554,8 +2555,7 @@ D233 adds the effective correction revision to the Apuntador fingerprint and
 content-free run configuration. Storage admits a generated card only when both
 its accepted transcript revision and correction revision still match. Existing
 cards remain immutable and are presented as stale after a correction; their
-evidence is not navigable as current. The folds an automatic 1:1 merge wrote on
-this device are not such a correction (`MeetingReviewCore.userCorrectionRevision`).
+evidence is not navigable as current.
 
 ### Explicit correction-aware Apuntador refresh (D331)
 

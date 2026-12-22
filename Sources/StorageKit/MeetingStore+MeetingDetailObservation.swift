@@ -10,8 +10,6 @@ extension MeetingStore {
         public let segments: [TranscriptSegment]
         public let corrections: [TranscriptCorrectionEvent]
         public let correctionRevision: TranscriptCorrectionRevision
-        /// The same revision without the folds this device made on its own.
-        public let userCorrectionRevision: TranscriptCorrectionRevision
         public let isRefinedTranscript: Bool
     }
 
@@ -35,8 +33,7 @@ extension MeetingStore {
             regions: [
                 Table("meeting"), Table("speaker"), Table("segment"),
                 Table("transcriptCorrection"), Table("transcriptCorrectionTarget"),
-                Table("transcriptCorrectionPayload"), Table("transcriptCorrectionPart"),
-                Table("autoMergeCorrection")
+                Table("transcriptCorrectionPayload"), Table("transcriptCorrectionPart")
             ],
             fetch: { database -> MeetingReviewCore? in
                 try Self.fetchMeetingReviewCore(id, in: database)
@@ -173,11 +170,6 @@ extension MeetingStore {
                 meetingID: id,
                 baseTranscriptRevision: meeting.transcriptRevision,
                 history: corrections),
-            userCorrectionRevision: try TranscriptCorrectionRevision.currentUserCorrections(
-                meetingID: id,
-                baseTranscriptRevision: meeting.transcriptRevision,
-                history: corrections,
-                automaticIDs: fetchAutomaticMergeCorrectionIDs(id, in: database)),
             isRefinedTranscript: segmentRecords.contains {
                 $0.generationRunID != nil
             })

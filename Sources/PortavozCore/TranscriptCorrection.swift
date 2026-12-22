@@ -196,46 +196,6 @@ public enum TranscriptCorrectionPolicy {
             .sorted(by: precedes)
     }
 
-    /// Applies active `.changeSpeaker` corrections for `baseTranscriptRevision`
-    /// to `segments`, skipping segments owned by an active structural edit.
-    /// Propagates validation errors so callers fail closed on corrupt history.
-    public static func applyingSpeakerCorrections(
-        to segments: [TranscriptSegment],
-        corrections: [TranscriptCorrectionEvent],
-        meetingID: MeetingID,
-        baseTranscriptRevision: Int
-    ) throws -> [TranscriptSegment] {
-        guard !corrections.isEmpty else { return segments }
-        let effective = try effectiveCorrections(
-            in: corrections,
-            meetingID: meetingID,
-            baseTranscriptRevision: baseTranscriptRevision)
-        guard !effective.isEmpty else { return segments }
-        var structurallyEdited: Set<UUID> = []
-        var speakerOverrides: [UUID: SpeakerID?] = [:]
-        for event in effective {
-            switch event.kind {
-            case .changeSpeaker(let target):
-                for segmentID in event.targetSegmentIDs {
-                    speakerOverrides[segmentID] = target
-                }
-            case .split, .merge, .suppress:
-                structurallyEdited.formUnion(event.targetSegmentIDs)
-            case .replaceText, .restore:
-                break
-            }
-        }
-        guard !speakerOverrides.isEmpty else { return segments }
-        return segments.map { segment in
-            guard !structurallyEdited.contains(segment.id),
-                  let override = speakerOverrides[segment.id]
-            else { return segment }
-            var copy = segment
-            copy.speakerID = override
-            return copy
-        }
-    }
-
     /// Describes a forbidden rewrite of immutable event material. Tombstone
     /// metadata is validated separately as a monotonic state transition.
     public static func immutableDifference(

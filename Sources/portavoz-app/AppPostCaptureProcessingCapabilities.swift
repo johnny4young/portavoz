@@ -148,8 +148,7 @@ final class AppPostCaptureProcessingCapabilities:
         }
     }
 
-    /// The corrected transcript, like the summary beside it: naming may have just
-    /// folded one voice into another.
+    /// The corrected transcript, like the summary beside it.
     static func postMeetingMarkdown(for meetingID: MeetingID, store: MeetingStore) async throws -> String? {
         guard let detail = try await QueryMeetingLibrary.local(store: store).detail(meetingID) else { return nil }
         return MeetingExporter.markdown(

@@ -5,14 +5,9 @@ import PortavozCore
 /// dismissed for the visit, and dropped once the voice is folded away.
 struct MeetingDetailVoiceMerges {
     private(set) var offered: [MeetingVoiceMergeSuggestion] = []
-    /// Mapping `voiceID -> intoID` for voices auto-merged on this device.
-    private(set) var autoMergedTargets: [SpeakerID: SpeakerID] = [:]
     private var evaluated = false
     private var dismissed: Set<String> = []
     private var folded: Set<String> = []
-    /// Voices separated or manually re-merged during this visit so an in-flight
-    /// provenance load cannot resurrect a cleared auto-merge chip.
-    private var clearedAutoMerged: Set<SpeakerID> = []
     /// One merge at a time: a second tap must not write overlapping corrections.
     var isMerging = false
 
@@ -44,35 +39,20 @@ struct MeetingDetailVoiceMerges {
         offered.removeAll { $0.speakerLabel == speakerLabel }
     }
 
-    mutating func receiveAutoMerged(_ targets: [SpeakerID: SpeakerID]) {
-        autoMergedTargets = targets.filter { !clearedAutoMerged.contains($0.key) }
-    }
-
-    mutating func didSeparate(_ voiceID: SpeakerID) {
-        clearedAutoMerged.insert(voiceID)
-        autoMergedTargets.removeValue(forKey: voiceID)
-    }
-
-    mutating func didMerge(_ speakerLabel: String, voiceID: SpeakerID? = nil) {
+    mutating func didMerge(_ speakerLabel: String) {
         dismissed.insert(speakerLabel)
         folded.insert(speakerLabel)
         offered.removeAll { $0.speakerLabel == speakerLabel || $0.intoLabel == speakerLabel }
-        if let voiceID {
-            clearedAutoMerged.insert(voiceID)
-            autoMergedTargets.removeValue(forKey: voiceID)
-        }
     }
 }
 
 struct MeetingVoiceMergeValues {
     let suggestions: [MeetingVoiceMergeSuggestion]
     let merged: [MergedMeetingVoice]
-    let autoMergedTargets: [SpeakerID: SpeakerID]
 }
 
 struct MeetingVoiceMergeActions {
     let merge: @MainActor (MergeMeetingVoicesAction) -> Void
-    let separateAutoMerged: @MainActor ([SpeakerID], SpeakerID) -> Void
     let dismiss: @MainActor (String) -> Void
 }
 
@@ -89,9 +69,7 @@ extension MeetingDetailModel {
             let changed = try await client.mergeMeetingDetailVoices(.init(meetingID: meetingID, action: action))
             if case .merge(let voice, _) = action,
                let label = state.readModel?.speakers.first(where: { $0.id == voice })?.label {
-                mutateVoiceMerges { $0.didMerge(label, voiceID: changed > 0 ? voice : nil) }
-            } else if case .separate(let voice, _) = action, changed > 0 {
-                mutateVoiceMerges { $0.didSeparate(voice) }
+                mutateVoiceMerges { $0.didMerge(label) }
             }
             if changed > 0 {
                 client.requestMeetingDetailSearchReindex()
@@ -109,39 +87,7 @@ extension MeetingDetailModel {
         }
     }
 
-    /// Restores every auto-merged fragment folded into `target` in one user tap.
-    func separateAutoMergedVoices(_ voices: [SpeakerID], from target: SpeakerID) async -> Effect? {
-        guard !voices.isEmpty, mutateVoiceMerges({ $0.beginMerge() }) else { return nil }
-        defer { mutateVoiceMerges { $0.isMerging = false } }
-        var totalChanged = 0
-        do {
-            for voice in voices {
-                let changed = try await client.mergeMeetingDetailVoices(
-                    .init(meetingID: meetingID, action: .separate(voice: voice, from: target)))
-                if changed > 0 {
-                    totalChanged += changed
-                    mutateVoiceMerges { $0.didSeparate(voice) }
-                }
-            }
-            if totalChanged > 0 {
-                client.requestMeetingDetailSearchReindex()
-            }
-            return nil
-        } catch {
-            if totalChanged > 0 {
-                client.requestMeetingDetailSearchReindex()
-            }
-            let detail = UseCaseErrorMessages.describe(error)
-            return .operationFailed(L10n.format("Could not separate these voices: %@", detail))
-        }
-    }
-
     func loadVoiceMergeSuggestions() async {
-        guard !Task.isCancelled else { return }
-        if let autoMerged = try? await client.meetingDetailAutoMergedVoiceTargets(meetingID),
-           !Task.isCancelled {
-            mutateVoiceMerges { $0.receiveAutoMerged(autoMerged) }
-        }
         guard !Task.isCancelled,
               let speakers = state.readModel?.speakers,
               mutateVoiceMerges({ $0.begin(speakers: speakers) })
@@ -179,10 +125,7 @@ extension MeetingDetailModel {
             }
             return true
         }
-        return MeetingVoiceMergeValues(
-            suggestions: validSuggestions,
-            merged: core.mergedVoices,
-            autoMergedTargets: state.voiceMerges.autoMergedTargets)
+        return MeetingVoiceMergeValues(suggestions: validSuggestions, merged: core.mergedVoices)
     }
 
     private static func normalizedVoiceName(_ raw: String?) -> String? {

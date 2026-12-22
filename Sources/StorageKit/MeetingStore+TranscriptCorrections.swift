@@ -23,51 +23,18 @@ extension MeetingStore {
         _ proposedEvents: [TranscriptCorrectionEvent]
     ) async throws -> [TranscriptCorrectionEvent] {
         guard !proposedEvents.isEmpty else { return [] }
-        let events = try Self.canonicalNewCorrections(proposedEvents)
-        return try await database.write {
-            try Self.appendCanonicalTranscriptCorrections(events, in: $0)
-        }
-    }
-
-    /// Publishes an automatic fold of `voiceIDs` into `intoID` together with the
-    /// device-local provenance its undo reads.
-    public func appendAutomaticVoiceMerge(
-        _ proposedEvents: [TranscriptCorrectionEvent],
-        voiceIDs: [SpeakerID],
-        into intoID: SpeakerID,
-        at timestamp: Date
-    ) async throws {
-        let events = try Self.canonicalNewCorrections(proposedEvents)
-        guard let meetingID = events.first?.meetingID else { return }
-        try await database.write { database in
-            _ = try Self.appendCanonicalTranscriptCorrections(events, in: database)
-            for event in events {
-                try database.execute(
-                    sql: "INSERT INTO autoMergeCorrection (correctionID, meetingID) VALUES (?, ?)",
-                    arguments: [event.id.uuidString, meetingID.rawValue.uuidString])
-            }
-            for voiceID in voiceIDs {
-                try Self.recordAutoMergedVoice(
-                    meetingID: meetingID, voiceID: voiceID, intoID: intoID, at: timestamp, in: database)
-            }
-        }
-    }
-
-    private static func canonicalNewCorrections(
-        _ proposedEvents: [TranscriptCorrectionEvent]
-    ) throws -> [TranscriptCorrectionEvent] {
         guard Set(proposedEvents.map(\.id)).count == proposedEvents.count else {
             throw StorageError.invalidTranscriptCorrection(
                 "one correction event appeared more than once in the append batch")
         }
-        return try proposedEvents.map { proposedEvent in
+        let events = try proposedEvents.map { proposedEvent in
             do {
                 try TranscriptCorrectionPolicy.validatePortable(proposedEvent)
             } catch {
                 throw StorageError.invalidTranscriptCorrection(
                     "portable event is invalid: \(error)")
             }
-            let event = canonicalCorrectionEvent(proposedEvent)
+            let event = Self.canonicalCorrectionEvent(proposedEvent)
             guard TranscriptCorrectionPolicy.samePersistedInstant(
                 event.createdAt,
                 event.updatedAt),
@@ -77,6 +44,10 @@ extension MeetingStore {
                     "new events must begin as immutable live records")
             }
             return event
+        }
+
+        return try await database.write {
+            try Self.appendCanonicalTranscriptCorrections(events, in: $0)
         }
     }
 

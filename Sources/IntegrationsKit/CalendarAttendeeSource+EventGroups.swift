@@ -102,8 +102,7 @@ public enum CalendarAttendeeGroups {
     public static func matched(
         _ copies: [Event], ownerName: String? = nil, accountName: String? = nil
     ) -> CalendarMatchedAttendees {
-        let user = userAddresses(
-            in: copies.flatMap(\.guests), fullName: fullName(ownerName: ownerName, accountName: accountName))
+        let user = userAddresses(in: copies, ownerName: ownerName, accountName: accountName)
         let events = copies.map { copy in
             var others = copy
             others.guests.removeAll { user.contains($0.address) }
@@ -118,14 +117,24 @@ public enum CalendarAttendeeGroups {
     }
 
     /// When no calendar marks the user, the only guest with their full name is the
-    /// user. A shared first name isn't enough: that may be someone else.
-    private static func userAddresses(in guests: [Guest], fullName: String?) -> Set<String> {
+    /// user. A shared first name may be someone else's, so it only counts between the
+    /// two people of one invite, when it fits exactly one of them.
+    private static func userAddresses(
+        in copies: [Event], ownerName: String?, accountName: String?
+    ) -> Set<String> {
+        let guests = copies.flatMap(\.guests)
         let marked = Set(guests.filter(\.isCurrentUser).map(\.address))
-        guard marked.isEmpty, let fullName else { return marked }
-        let namesakes = Set(guests.filter {
-            $0.name.flatMap(PersonAliasNormalizer.normalize) == fullName
-        }.map(\.address))
-        return namesakes.count == 1 ? namesakes : []
+        guard marked.isEmpty else { return marked }
+        func onlyGuest(named isUser: (String) -> Bool) -> Set<String>? {
+            let found = Set(guests.filter { $0.name.map(isUser) == true }.map(\.address))
+            return found.count == 1 ? found : nil
+        }
+        if let fullName = fullName(ownerName: ownerName, accountName: accountName),
+           let user = onlyGuest(named: { PersonAliasNormalizer.normalize($0) == fullName }) {
+            return user
+        }
+        guard guestCount(guests) == 2, distinct(copies).count == 1 else { return [] }
+        return onlyGuest(named: { PersonAliasNormalizer.isOwnerAddressed($0, owner: ownerName) }) ?? []
     }
 
     /// The name the user chose or, when that is one word, the Mac account's name

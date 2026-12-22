@@ -730,50 +730,6 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertNil(state.applied)
     }
 
-    func testARefineThatFoldsVoicesHandsTheFoldedTranscriptToTheApuntadorAndTheSummary() async throws {
-        let fixture = RefineFixture()
-        let store = try MeetingStore.inMemory()
-        try await fixture.seed(store)
-        let companion = RefineDependencies(
-            audio: fixture.audio,
-            systemTranscription: fixture.systemTranscription,
-            microphoneTranscription: fixture.microphoneTranscription,
-            turns: [],
-            companionAvailable: true)
-        let base = fixture.draft()
-        let s1 = base.speakers[0]
-        let s2 = Speaker(meetingID: fixture.meetingID, label: "S2")
-        let draft = RefineDraft(
-            sourceTranscriptRevision: base.sourceTranscriptRevision, language: base.language,
-            speakers: [s1, s2],
-            segments: base.segments + [TranscriptSegment(
-                meetingID: fixture.meetingID, speakerID: s2.id, channel: .system,
-                text: "La misma persona sigue hablando.", language: "es",
-                startTime: 10, endTime: 12, isFinal: true)],
-            oldSegmentCount: base.oldSegmentCount, oldSpeakerCount: base.oldSpeakerCount,
-            oldSpeechSeconds: base.oldSpeechSeconds, meetingSeconds: base.meetingSeconds,
-            generationRun: base.generationRun)
-        let naming = RecordingSpeakerNaming {
-            _ = try? await AutoMergeMeetingVoices(store: store, sourceDeviceID: UUID())
-                .execute([s2.id], into: s1.id, in: fixture.meetingID)
-        }
-
-        let result = try await ApplyRefinedMeeting(
-            store: store, companion: companion, naming: naming, reader: store
-        )(ApplyRefinedMeetingRequest(meetingID: fixture.meetingID, draft: draft))
-
-        // Storage refuses a card or summary stamped with any other revision.
-        let stored = try await QueryMeetingLibrary.local(store: store).detail(fixture.meetingID)
-        let current = try XCTUnwrap(stored).correctionRevision
-        XCTAssertFalse(current.isAccepted)
-        let refreshed = await companion.refreshedMaterial
-        for material in [result.material, try XCTUnwrap(refreshed)] {
-            XCTAssertEqual(material.correctionRevision, current)
-            XCTAssertEqual(material.baseTranscriptRevision, result.transcriptRevision)
-            XCTAssertEqual(material.segments.map(\.speakerID), [s1.id, s1.id])
-        }
-    }
-
     func testRealStoreApplyIsAtomicRevisionedAndPreservesImmutableSummary() async throws {
         let fixture = RefineFixture()
         let store = try MeetingStore.inMemory()
@@ -1345,7 +1301,6 @@ private actor RefineDependencies:
     private var releaseCount = 0
     private var applied: AppliedRefine?
     private var savedCompanionCards: [CompanionCard]?
-    private(set) var refreshedMaterial: MeetingTranscriptGenerationMaterial?
     private var standaloneRuns: [GenerationRun] = []
     private var transcriptionStarted = false
     private var transcriptionWaiters: [CheckedContinuation<Void, Never>] = []
@@ -1538,14 +1493,12 @@ private actor RefineDependencies:
 
     func isRefreshAvailable() -> Bool { companionAvailable }
 
-    func persistedGenerationMaterial(_ meetingID: MeetingID) -> MeetingTranscriptGenerationMaterial? { nil }
-
     func refresh(
-        from material: MeetingTranscriptGenerationMaterial,
-        meetingID: MeetingID
+        segments: [TranscriptSegment],
+        meetingID: MeetingID,
+        transcriptRevision: Int
     ) -> RefineMeetingCompanionRefresh {
         events.append("refresh-companion")
-        refreshedMaterial = material
         return companionRefresh
     }
 

@@ -32,19 +32,6 @@ public struct TranscriptCorrectionRevision: RawRepresentable, Hashable, Sendable
             including: { _ in true })
     }
 
-    /// Same digest without the folds the app wrote on its own, which correct
-    /// neither what was said nor any evidence drawn from it.
-    public static func currentUserCorrections(
-        meetingID: MeetingID,
-        baseTranscriptRevision: Int,
-        history: [TranscriptCorrectionEvent],
-        automaticIDs: Set<UUID>
-    ) throws -> TranscriptCorrectionRevision {
-        try digest(
-            meetingID: meetingID, baseTranscriptRevision: baseTranscriptRevision, history: history,
-            including: { !automaticIDs.contains($0.id) })
-    }
-
     /// Same digest restricted to text and structural edits (excluding speaker-only
     /// `.changeSpeaker` overrides).
     public static func currentTextOrStructure(

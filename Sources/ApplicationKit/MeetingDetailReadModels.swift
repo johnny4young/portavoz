@@ -9,8 +9,6 @@ public struct MeetingReviewCore: Sendable {
     public let segments: [TranscriptSegment]
     public let corrections: [TranscriptCorrectionEvent]
     public let correctionRevision: TranscriptCorrectionRevision
-    /// The same revision without the folds the app made on its own.
-    public let userCorrectionRevision: TranscriptCorrectionRevision
     public let isRefinedTranscript: Bool
     /// The rows the transcript shows; accepted rows when corrections do not compose.
     public let readableRows: [TranscriptRow]
@@ -29,18 +27,15 @@ public struct MeetingReviewCore: Sendable {
         segments: [TranscriptSegment],
         corrections: [TranscriptCorrectionEvent] = [],
         correctionRevision: TranscriptCorrectionRevision? = nil,
-        userCorrectionRevision: TranscriptCorrectionRevision? = nil,
         isRefinedTranscript: Bool = false
     ) {
         self.meeting = meeting
         self.speakers = speakers
         self.segments = segments
         self.corrections = corrections
-        let revision = correctionRevision ?? Self.derivedCorrectionRevision(
+        self.correctionRevision = correctionRevision ?? Self.derivedCorrectionRevision(
             meeting: meeting,
             corrections: corrections)
-        self.correctionRevision = revision
-        self.userCorrectionRevision = userCorrectionRevision ?? revision
         self.isRefinedTranscript = isRefinedTranscript
         let currentCorrections = corrections.filter {
             $0.baseTranscriptRevision == meeting.transcriptRevision
@@ -146,11 +141,9 @@ public struct MeetingReviewReadModel: Sendable {
         return summary.correctionSource.matches(correctionRevision) ? .current : .stale
     }
 
-    /// A card answers from what was said, so only the user's edits outdate it.
     public func companionFreshness(_ card: CompanionCard) -> DerivedArtifactFreshness {
         let source = companionCorrectionSources[card.id] ?? .legacyAccepted
-        return source.matches(correctionRevision) || source.matches(core.userCorrectionRevision)
-            ? .current : .stale
+        return source.matches(correctionRevision) ? .current : .stale
     }
 }
 

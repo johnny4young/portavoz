@@ -10941,7 +10941,6 @@ ApplicationKit, which StorageKit must not import.
    search — that was a bug, since neither the text nor its embedding changed.
    Evidence and continuity lanes keep the stricter any-correction predicate:
    a speaker correction does change who said it, which those lanes cite.
-   (Since v75 an automatic 1:1 merge, listed in `autoMergeCorrection`, is exempt.)
 3. **Search unions the two lanes.** Accepted-text hits and corrected-text
    hits merge under one bm25 ordering; a segment can never serve from both
    because the projection row exists exactly when the predicate excludes the
@@ -24254,44 +24253,6 @@ the cast, health, search and summaries follow the existing correction lineage
 time. Lines under a structural correction keep their speaker. "Me" is never
 merged in either direction.
 
-**Amendment (reversible 1:1 auto-merge):**
-1. Ambiguous multi-speaker merges remain tap-confirmed chips. For fragmented 1:1
-   calls only, `NameSpeakersBeforeSummary` runs a narrow reversible collapse
-   step before `applyVoiceMatches` (gated on D706's `autoNameByVoiceEnabled()`),
-   using the same calibrated `extractVoiceprints` metric across all pairwise
-   distances (`<= 0.40` cosine distance with a single eligible calendar invitee,
-   or `<= 0.35` with `>= 85%` primary remote speech dominance; failing closed
-   whenever the calendar contradicts a 1:1 (more than one distinct guest address over
-   every matched event, overlapping bookings included, a group, or a voice already
-   named someone else; names say what to call the voice, never how many people were
-   invited) or can't be
-   read in time, the cast or
-   transcript revision changed while voiceprints were extracted, any voiceprint is missing, any speech duration is non-finite, or any
-   speaker-domain correction by the user exists on any revision of the meeting,
-   including a prior `"Separate"` before Refine). The corrections the fold itself
-   wrote do not count, so on the device that folded it a merged 1:1 merges again after a Refine: `v75` keeps
-   their IDs in a device-local `autoMergeCorrection` table tied only to the meeting.
-   Folds, provenance and IDs commit in one transaction. Decisions, commitments,
-   questions, blockers and topics keep evidence on a line the app folded, on the
-   device that folded it, and Apuntador cards stay current there; any speaker edit by
-   the user still invalidates both (D313, D233).
-   Paired AMI `bench-voice-distances` runs
-   confirm `0` false 1:1 collapses (including `TS3003a`, where `S1` holds `89.7%`
-   primary share while distinct voices sit at `0.776` and `0.860`, > 2.2× above
-   the `0.35` ceiling). Merges write ordinary `MergeMeetingVoices` corrections
-   (synced across devices and always reversible via the speaker menu's
-   `"Separate"`), record originating-device-local `autoMergedVoice` provenance
-   (`v75`) so Meeting Detail displays `"Merged automatically · Separate"` on the
-   device that performed the merge, and classify both merge-only and
-   merge-then-rename passes as `.initialSpeakersNamed` without consuming generic
-   summary supersession.
-2. Post-capture summaries, and the document the post-meeting Shortcut receives, read
-   the transcript as corrected, text and structure included, like manual regeneration
-   (D233). Summaries cite accepted segments. One rule
-   settles a draft whose names or corrections changed while it was written: a
-   different input fingerprint replaces the job, and the same fingerprint publishes
-   the finished draft against the current corrections, because its prompt is unchanged.
-
 ## D692 — Retire the temporary FluidAudio fork and pin upstream `0.18.5`
 
 Both changes the temporary fork carried over upstream `main` in D642 have now
@@ -24378,7 +24339,9 @@ deterministic evidence: a remembered voice that clears the D611 bar, or the
 calendar one-to-one rule (exactly one matched event, exactly one guest left after
 removing the user and the guests another voice is already named after, that guest's name
 usable, and exactly one unnamed remote voice; guests are counted by address, an
-organizer missing from the attendees included). Names go through
+organizer missing from the attendees included; when no calendar marks the user and
+exactly two people share the invite, the one whose name fits the user's, short
+forms included, is the user). Names go through
 `applyAutomaticSpeakerName`, never overwrite a name
 the user set, and are recorded with their source so Meeting Detail can show
 "Name · from your calendar" or "Name · by voice" with Undo and Keep. A rename
@@ -24395,6 +24358,11 @@ marker, is never named by a retried summary and gets chips only. A pass whose
 voice or model step the resource governor held back past its deadline (a
 back-to-back capture) keeps the marker and suspends the summary job until
 capture ends; after three such passes it settles and the rest stay chips.
+
+Post-capture summaries, and the document the post-meeting Shortcut receives, read the
+transcript as corrected, like manual regeneration (D233), and cite accepted lines. A voice
+merged while the summary is pending or being written no longer cancels it for good: the
+same input fingerprint publishes the finished draft, and a different one replaces the job.
 
 A summary written with names that changed meanwhile is replaced by the current
 cast's, which may revive a job an earlier cast already ran; that bypasses the

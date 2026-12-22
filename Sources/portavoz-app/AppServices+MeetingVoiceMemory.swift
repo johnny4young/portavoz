@@ -46,18 +46,6 @@ extension AppServices {
         meetingVoiceMemory(for: .interactive)
     }
 
-    func meetingVoiceprintExtractor(
-        for workload: SpeakerNamingWorkload
-    ) -> any MeetingVoiceprintExtracting {
-        if usesTemporaryMeetingStore, ProcessInfo.processInfo.arguments.contains(MeetingVoiceMatchFixture.argument) {
-            return MeetingVoiceMatchFixture()
-        }
-        if usesTemporaryMeetingStore, ProcessInfo.processInfo.arguments.contains(MeetingVoiceFragmentFixture.argument) {
-            return MeetingVoiceFragmentFixture()
-        }
-        return AppMeetingVoiceprintExtractor(services: self, workload: workload)
-    }
-
     func meetingVoiceMemory(for workload: SpeakerNamingWorkload) -> ManageMeetingVoiceMemory {
         if usesTemporaryMeetingStore, ProcessInfo.processInfo.arguments.contains(MeetingVoiceMatchFixture.argument) {
             return ManageMeetingVoiceMemory(
@@ -76,7 +64,7 @@ extension AppServices {
             memory: AppRememberedVoiceMemory(
                 gallery: voiceGallery,
                 disabled: ProcessInfo.processInfo.arguments.contains("-use-temp-store")),
-            extractor: meetingVoiceprintExtractor(for: workload))
+            extractor: AppMeetingVoiceprintExtractor(services: self, workload: workload))
     }
 }
 

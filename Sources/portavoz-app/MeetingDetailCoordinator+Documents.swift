@@ -219,8 +219,9 @@ extension MeetingDetailCoordinator {
         recipe: Recipe? = nil,
         detail: MeetingReviewReadModel,
         summary: MeetingReviewSummary?,
-        material: MeetingTranscriptGenerationMaterial? = nil,
+        segments: [TranscriptSegment]? = nil,
         speakers: [Speaker]? = nil,
+        sourceTranscriptRevision: Int? = nil,
         summaryDetail: SummaryDetail? = nil
     ) {
         guard !flow.isRegenerating else { return }
@@ -231,7 +232,18 @@ extension MeetingDetailCoordinator {
             admitsQuietly: sceneActions.admitsProQuietly)
         else { return }
         model.dismissSuggestedRecipe()
-        let material = material ?? detail.transcriptGenerationMaterial()
+        let material: MeetingTranscriptGenerationMaterial
+        if let segments {
+            material = MeetingTranscriptGenerationMaterial(
+                segments: segments,
+                sourceSegmentIDsByGeneratedID: Dictionary(
+                    uniqueKeysWithValues: segments.map { ($0.id, [$0.id]) }),
+                baseTranscriptRevision: sourceTranscriptRevision
+                    ?? detail.meeting.transcriptRevision,
+                correctionRevision: .accepted)
+        } else {
+            material = detail.transcriptGenerationMaterial()
+        }
         let sourceSpeakers = speakers ?? detail.speakers
         flow.isRegenerating = true
         let level = summaryDetail ?? SummaryDetailPreference.current()
@@ -324,8 +336,9 @@ extension MeetingDetailCoordinator {
                         spokenLanguage: draft.language ?? detail.meeting.language),
                     detail: detail,
                     summary: summary,
-                    material: result.material,
-                    speakers: result.speakers)
+                    segments: draft.segments,
+                    speakers: result.speakers,
+                    sourceTranscriptRevision: result.transcriptRevision)
             } catch MeetingDetailRefineApplyError.staleDraft {
                 flow.operationError = L10n.text(
                     "The transcript changed while you reviewed this draft. Run refine again.")
