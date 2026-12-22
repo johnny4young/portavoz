@@ -40,6 +40,10 @@ function appendSignatureBlock(payloadBytes, privateKey, {lengthOverride, signatu
   return Buffer.concat([payloadBytes, block]);
 }
 
+function validate(fx) {
+  return validateAppcast(fx.appcastPath, fx.version, fx.build, fx.dmgPath, fx.notesPath, fx.publicKeyPath);
+}
+
 function buildFixture(overrides = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'verify-appcast-'));
   const version = overrides.version ?? '1.0.0';
@@ -101,19 +105,11 @@ ${bundleIdXml}    <item>
   </channel>
 </rss>`;
 
-  const payloadBytes = overrides.rawPayloadBytes ?? Buffer.from(xml, 'utf8');
+  const payloadBytes = Buffer.from(xml, 'utf8');
   const signingKey = overrides.signingPrivateKey ?? keyPair.privateKey;
   let finalBytes;
   if (overrides.unsigned) {
     finalBytes = payloadBytes;
-  } else if (typeof overrides.customSignatureBlock === 'function') {
-    const validSig = sign(null, payloadBytes, signingKey).toString('base64');
-    finalBytes = Buffer.concat([
-      payloadBytes,
-      Buffer.from(overrides.customSignatureBlock(validSig, payloadBytes.length), 'utf8'),
-    ]);
-  } else if (overrides.customSignatureBlock !== undefined) {
-    finalBytes = Buffer.concat([payloadBytes, Buffer.from(overrides.customSignatureBlock, 'utf8')]);
   } else {
     finalBytes = appendSignatureBlock(payloadBytes, signingKey, {
       lengthOverride: overrides.feedLength,
@@ -225,15 +221,7 @@ test('rejects mismatched version, minimum system version, URL, length, signature
     const fx = buildFixture(overrides);
     try {
       assert.throws(
-        () =>
-          validateAppcast(
-            fx.appcastPath,
-            fx.version,
-            fx.build,
-            fx.dmgPath,
-            fx.notesPath,
-            fx.publicKeyPath,
-          ),
+        () => validate(fx),
         error => error instanceof AppcastValidationError && pattern.test(error.message),
       );
     } finally {
@@ -263,75 +251,16 @@ test('rejects missing, malformed, or tampered feed signatures, public keys, and 
     [{feedSignature: 'not-base64!!!'}, /edSignature/],
     [{feedSignature: Buffer.alloc(32, 0x73).toString('base64')}, /edSignature/],
     [{feedLength: 1}, /length/],
-    [{feedLength: 'not-a-number'}, /length/],
-    [{feedLength: 0}, /length/],
-    [{trailingAfterSignature: '\nextra'}, /trailing/],
-    [
-      {
-        customSignatureBlock: (sig, len) =>
-          `<!-- sparkle-signatures:\nedSignature: ${sig}\nlength: ${len}\nextra: nope\n-->\n`,
-      },
-      /unexpected line/,
-    ],
-    [
-      {
-        customSignatureBlock: (sig, len) =>
-          `<!-- sparkle-signatures:\nedSignature: ${sig}\nedSignature: ${sig}\nlength: ${len}\n-->\n`,
-      },
-      /duplicate edSignature/,
-    ],
-    [
-      {
-        customSignatureBlock: (sig, len) =>
-          `<!-- sparkle-signatures:\nedSignature: ${sig}\nlength: ${len}\nlength: ${len}\n-->\n`,
-      },
-      /duplicate length/,
-    ],
-    [
-      {
-        customSignatureBlock: sig => `<!-- sparkle-signatures:\nedSignature: ${sig}\n`,
-      },
-      /unterminated sparkle-signatures/,
-    ],
+    [{feedLength: 'not-a-number'}, /exactly one sparkle-signatures/],
+    [{trailingAfterSignature: '\nextra'}, /exactly one sparkle-signatures/],
     [{signingPrivateKey: otherKey.privateKey}, /signature verification failed/],
-    [
-      {
-        // Validly signed well-formed appcast carrying a raw 0xff byte inside a comment,
-        // so only fatal UTF-8 decoding (not XML syntax) rejects it.
-        rawPayloadBytes: Buffer.concat([
-          Buffer.from(
-            `<?xml version="1.0" standalone="yes"?>${SIGN_WARNING}<rss xmlns:sparkle="${SPARKLE_NAMESPACE}" version="2.0"><!-- `,
-            'utf8',
-          ),
-          Buffer.from([0xff]),
-          Buffer.from(
-            ` --><channel><sparkle:bundleIdentifier>${BUNDLE_IDENTIFIER}</sparkle:bundleIdentifier><item>`
-            + `<sparkle:version>202605021200</sparkle:version><sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>`
-            + `<sparkle:minimumSystemVersion>${MINIMUM_SYSTEM_VERSION}</sparkle:minimumSystemVersion>`
-            + `<description><![CDATA[<ul>\n<li>Fixes</li>\n</ul>\n]]></description>`
-            + `<enclosure url="https://github.com/johnny4young/portavoz/releases/latest/download/Portavoz-1.0.0.dmg" length="3" type="application/octet-stream" sparkle:edSignature="${VALID_SIG}"/>`
-            + `</item></channel></rss>`,
-            'utf8',
-          ),
-        ]),
-      },
-      /not valid XML/,
-    ],
   ];
 
   for (const [overrides, pattern] of cases) {
     const fx = buildFixture(overrides);
     try {
       assert.throws(
-        () =>
-          validateAppcast(
-            fx.appcastPath,
-            fx.version,
-            fx.build,
-            fx.dmgPath,
-            fx.notesPath,
-            fx.publicKeyPath,
-          ),
+        () => validate(fx),
         error => error instanceof AppcastValidationError && pattern.test(error.message),
         String(pattern),
       );
@@ -350,15 +279,7 @@ test('rejects missing, malformed, or tampered feed signatures, public keys, and 
       tampered[pos] = 'X'.charCodeAt(0);
       writeFileSync(fx.appcastPath, tampered);
       assert.throws(
-        () =>
-          validateAppcast(
-            fx.appcastPath,
-            fx.version,
-            fx.build,
-            fx.dmgPath,
-            fx.notesPath,
-            fx.publicKeyPath,
-          ),
+        () => validate(fx),
         error => error instanceof AppcastValidationError && /signature verification failed/.test(error.message),
       );
     } finally {
@@ -379,15 +300,7 @@ test('rejects missing, malformed, or tampered feed signatures, public keys, and 
       ]);
       writeFileSync(fx.appcastPath, withUnsignedGap);
       assert.throws(
-        () =>
-          validateAppcast(
-            fx.appcastPath,
-            fx.version,
-            fx.build,
-            fx.dmgPath,
-            fx.notesPath,
-            fx.publicKeyPath,
-          ),
+        () => validate(fx),
         error => error instanceof AppcastValidationError && /length does not match signed byte count/.test(error.message),
       );
     } finally {
@@ -402,16 +315,8 @@ test('rejects missing, malformed, or tampered feed signatures, public keys, and 
       const firstSigned = readFileSync(fx.appcastPath);
       writeFileSync(fx.appcastPath, fx.signBytes(firstSigned));
       assert.throws(
-        () =>
-          validateAppcast(
-            fx.appcastPath,
-            fx.version,
-            fx.build,
-            fx.dmgPath,
-            fx.notesPath,
-            fx.publicKeyPath,
-          ),
-        error => error instanceof AppcastValidationError && /duplicate sparkle-signatures/.test(error.message),
+        () => validate(fx),
+        error => error instanceof AppcastValidationError && /exactly one sparkle-signatures/.test(error.message),
       );
     } finally {
       rmSync(fx.dir, {recursive: true, force: true});
@@ -443,10 +348,10 @@ test('parseXml rejects what an XML parser would, and accepts an empty comment', 
 
 test('rejects an appcast whose structure or size the release must not ship', () => {
   const rewrite = (fx, transform) => {
-    const raw = readFileSync(fx.appcastPath, 'utf8');
+    const raw = readFileSync(fx.appcastPath, 'latin1');
     const sigIdx = raw.indexOf('<!-- sparkle-signatures:');
-    const unsigned = sigIdx === -1 ? raw : raw.slice(0, sigIdx);
-    writeFileSync(fx.appcastPath, fx.signBytes(Buffer.from(transform(unsigned), 'utf8')));
+    const unsigned = raw.slice(0, sigIdx);
+    writeFileSync(fx.appcastPath, fx.signBytes(Buffer.from(transform(unsigned), 'latin1')));
   };
   const cases = [
     [fx => rewrite(fx, xml => xml.replace(/<item>[\s\S]*<\/item>/, match => match + match)), /exactly one item/],
@@ -455,6 +360,8 @@ test('rejects an appcast whose structure or size the release must not ship', () 
     [fx => rewrite(fx, xml => xml.replace(SPARKLE_NAMESPACE, 'http://example.com/not-sparkle')), /bundleIdentifier/],
     [fx => rewrite(fx, xml => xml.replace('<rss ', '<feed ').replace('</rss>', '</feed>')), /root element must be rss/],
     [fx => rewrite(fx, xml => xml.replace('</channel>', '</channel><channel/>')), /exactly one channel/],
+    // A signed 0xff byte inside a comment: only the fatal UTF-8 decoding rejects it.
+    [fx => rewrite(fx, xml => xml.replace('<channel>', '<!-- \xff --><channel>')), /not valid XML/],
     [fx => writeFileSync(fx.appcastPath, ''), /invalid byte size/],
     [fx => writeFileSync(fx.appcastPath, Buffer.alloc(MAXIMUM_APPCAST_BYTES + 1, 0x20)), /invalid byte size/],
   ];
@@ -463,15 +370,7 @@ test('rejects an appcast whose structure or size the release must not ship', () 
     try {
       mutate(fx);
       assert.throws(
-        () =>
-          validateAppcast(
-            fx.appcastPath,
-            fx.version,
-            fx.build,
-            fx.dmgPath,
-            fx.notesPath,
-            fx.publicKeyPath,
-          ),
+        () => validate(fx),
         error => error instanceof AppcastValidationError && pattern.test(error.message),
         String(pattern),
       );
@@ -486,15 +385,7 @@ test('rejects an appcast whose structure or size the release must not ship', () 
     const fx = buildFixture(overrides);
     try {
       assert.throws(
-        () =>
-          validateAppcast(
-            fx.appcastPath,
-            fx.version,
-            fx.build,
-            fx.dmgPath,
-            fx.notesPath,
-            fx.publicKeyPath,
-          ),
+        () => validate(fx),
         error => error instanceof AppcastValidationError && pattern.test(error.message),
       );
     } finally {

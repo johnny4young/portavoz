@@ -15,9 +15,9 @@ export const MAXIMUM_APPCAST_BYTES = 1_048_576;
 export const MINIMUM_SYSTEM_VERSION = "15.0";
 
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
-const SIGNATURE_BLOCK_PREFIX = Buffer.from('<!-- sparkle-signatures:', 'ascii');
-const SIGNATURE_BLOCK_HEADER = Buffer.from('<!-- sparkle-signatures:\n', 'ascii');
-const COMMENT_END = Buffer.from('-->', 'ascii');
+const SIGNATURE_MARKER = '<!-- sparkle-signatures:';
+// The exact block Sparkle's generate_appcast appends; anything else was edited by hand.
+const SIGNATURE_BLOCK = /<!-- sparkle-signatures:\nedSignature: (\S+)\nlength: (\d+)\n-->[ \t\r\n]*$/;
 
 export class AppcastValidationError extends Error {}
 
@@ -338,134 +338,34 @@ export function requireRegularFile(filePath, label) {
 }
 
 function loadEd25519PublicKey(publicKeyPath) {
-  if (typeof publicKeyPath !== 'string' || !publicKeyPath) {
-    throw new AppcastValidationError('Sparkle public key path is required');
-  }
-  const stat = requireRegularFile(publicKeyPath, 'Sparkle public key');
-  if (stat.size <= 0 || stat.size > 1024) {
-    throw new AppcastValidationError('Sparkle public key has an invalid byte size');
-  }
-  let rawText;
-  try {
-    const rawBytes = readFileSync(publicKeyPath);
-    if (rawBytes.length <= 0 || rawBytes.length > 1024) {
-      throw new AppcastValidationError('Sparkle public key has an invalid byte size');
-    }
-    rawText = new TextDecoder('utf-8', {fatal: true}).decode(rawBytes).trim();
-  } catch (error) {
-    if (error instanceof AppcastValidationError) throw error;
-    throw new AppcastValidationError('Sparkle public key cannot be read');
-  }
-  const rawKey = decodeStrictBase64(rawText);
-  if (!rawKey || rawKey.length !== 32) {
+  requireRegularFile(publicKeyPath, 'Sparkle public key');
+  const rawKey = decodeStrictBase64(readFileSync(publicKeyPath, 'latin1').trim());
+  if (rawKey?.length !== 32) {
     throw new AppcastValidationError('Sparkle public key must be a 32-byte base64 EdDSA key');
   }
-  try {
-    return createPublicKey({
-      key: Buffer.concat([ED25519_SPKI_PREFIX, rawKey]),
-      format: 'der',
-      type: 'spki',
-    });
-  } catch {
-    throw new AppcastValidationError('Sparkle public key could not be loaded');
-  }
+  return createPublicKey({key: Buffer.concat([ED25519_SPKI_PREFIX, rawKey]), format: 'der', type: 'spki'});
 }
 
-// Operates on raw bytes before UTF-8 decoding to match Sparkle's SPUExtractAppcastContent.
-export function extractSignedFeedMetadata(rawBytes) {
-  const markerIndex = rawBytes.indexOf(SIGNATURE_BLOCK_PREFIX);
-  if (markerIndex === -1) {
-    throw new AppcastValidationError(
-      'release appcast is missing a trailing sparkle-signatures block',
-    );
+function verifiedFeedContent(rawBytes, publicKey) {
+  // latin1 keeps one character per byte, so string offsets are byte offsets.
+  const text = rawBytes.toString('latin1');
+  const block = text.match(SIGNATURE_BLOCK);
+  if (!block || text.indexOf(SIGNATURE_MARKER) !== block.index) {
+    throw new AppcastValidationError('release appcast must end with exactly one sparkle-signatures block');
   }
-  if (rawBytes.indexOf(SIGNATURE_BLOCK_PREFIX, markerIndex + 1) !== -1) {
-    throw new AppcastValidationError(
-      'release appcast contains duplicate sparkle-signatures blocks',
-    );
+  const [, edSignature, length] = block;
+  if (Number(length) !== block.index) {
+    throw new AppcastValidationError('release appcast sparkle-signatures length does not match signed byte count');
   }
-  if (!rawBytes.subarray(markerIndex, markerIndex + SIGNATURE_BLOCK_HEADER.length).equals(SIGNATURE_BLOCK_HEADER)) {
-    throw new AppcastValidationError(
-      'release appcast has a malformed sparkle-signatures header',
-    );
+  const signature = decodeStrictBase64(edSignature);
+  if (signature?.length !== 64) {
+    throw new AppcastValidationError('release appcast sparkle-signatures edSignature is malformed');
   }
-  const bodyStart = markerIndex + SIGNATURE_BLOCK_HEADER.length;
-  const closeIndex = rawBytes.indexOf(COMMENT_END, bodyStart);
-  if (closeIndex === -1) {
-    throw new AppcastValidationError(
-      'release appcast has an unterminated sparkle-signatures block',
-    );
+  const content = rawBytes.subarray(0, block.index);
+  if (!verify(null, content, publicKey, signature)) {
+    throw new AppcastValidationError('release appcast EdDSA signature verification failed');
   }
-  for (let i = closeIndex + COMMENT_END.length; i < rawBytes.length; i += 1) {
-    const byte = rawBytes[i];
-    if (byte !== 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0d) {
-      throw new AppcastValidationError(
-        'release appcast has unexpected trailing bytes after sparkle-signatures block',
-      );
-    }
-  }
-  let body;
-  try {
-    body = new TextDecoder('utf-8', {fatal: true}).decode(rawBytes.subarray(bodyStart, closeIndex));
-  } catch {
-    throw new AppcastValidationError(
-      'release appcast sparkle-signatures block is not valid UTF-8',
-    );
-  }
-  if (body.includes('--') || body.endsWith('-')) {
-    throw new AppcastValidationError(
-      'release appcast sparkle-signatures block contains invalid XML comment syntax',
-    );
-  }
-  const trimmedBody = body.endsWith('\n') ? body.slice(0, -1) : body;
-  const lines = trimmedBody.split('\n');
-  let edSignature = null;
-  let declaredLength = null;
-  for (const line of lines) {
-    if (line.startsWith('edSignature: ')) {
-      if (edSignature !== null) {
-        throw new AppcastValidationError(
-          'release appcast sparkle-signatures block has duplicate edSignature lines',
-        );
-      }
-      edSignature = line.slice('edSignature: '.length);
-    } else if (line.startsWith('length: ')) {
-      if (declaredLength !== null) {
-        throw new AppcastValidationError(
-          'release appcast sparkle-signatures block has duplicate length lines',
-        );
-      }
-      declaredLength = line.slice('length: '.length);
-    } else {
-      throw new AppcastValidationError(
-        'release appcast sparkle-signatures block contains an unexpected line',
-      );
-    }
-  }
-  if (edSignature === null || declaredLength === null) {
-    throw new AppcastValidationError(
-      'release appcast sparkle-signatures block must declare edSignature and length',
-    );
-  }
-  const signatureBytes = decodeStrictBase64(edSignature);
-  if (!signatureBytes || signatureBytes.length !== 64) {
-    throw new AppcastValidationError(
-      'release appcast sparkle-signatures edSignature is malformed',
-    );
-  }
-  if (!/^[1-9]\d*$/.test(declaredLength)) {
-    throw new AppcastValidationError(
-      'release appcast sparkle-signatures length must be a positive integer',
-    );
-  }
-  const expectedLength = Number(declaredLength);
-  const signedContentBytes = rawBytes.subarray(0, markerIndex);
-  if (!Number.isSafeInteger(expectedLength) || expectedLength !== signedContentBytes.length) {
-    throw new AppcastValidationError(
-      'release appcast sparkle-signatures length does not match signed byte count',
-    );
-  }
-  return {signedContentBytes, signatureBytes};
+  return content;
 }
 
 export function validateAppcast(appcastPath, version, build, dmgPath, notesPath, publicKeyPath) {
@@ -479,23 +379,11 @@ export function validateAppcast(appcastPath, version, build, dmgPath, notesPath,
     throw new AppcastValidationError('release DMG is empty');
   }
 
-  let rawAppcastBytes;
-  try {
-    rawAppcastBytes = readFileSync(appcastPath);
-  } catch {
-    throw new AppcastValidationError('release appcast cannot be read');
-  }
-  if (rawAppcastBytes.length <= 0 || rawAppcastBytes.length > MAXIMUM_APPCAST_BYTES) {
-    throw new AppcastValidationError('release appcast has an invalid byte size');
-  }
-  const {signedContentBytes, signatureBytes} = extractSignedFeedMetadata(rawAppcastBytes);
-  if (!verify(null, signedContentBytes, publicKey, signatureBytes)) {
-    throw new AppcastValidationError('release appcast EdDSA signature verification failed');
-  }
+  const content = verifiedFeedContent(readFileSync(appcastPath), publicKey);
 
   let root;
   try {
-    const rawXml = new TextDecoder('utf-8', {fatal: true}).decode(signedContentBytes);
+    const rawXml = new TextDecoder('utf-8', {fatal: true}).decode(content);
     root = parseXml(rawXml);
   } catch {
     throw new AppcastValidationError('release appcast is not valid XML');
