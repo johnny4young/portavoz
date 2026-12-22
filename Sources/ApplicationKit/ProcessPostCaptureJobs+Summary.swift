@@ -121,9 +121,10 @@ extension ProcessPostCaptureJobs {
         owner: String,
         startedAt: Date
     ) async throws {
+        // The draft cites the rows it read; a later edit gives those rows new identities.
+        let draft = input.material.projectingEvidence(in: generated)
         var current = input
         for remaining in (0 ..< Self.summaryPublicationAttempts).reversed() {
-            let draft = current.material.projectingEvidence(in: generated)
             do {
                 return try await store.publishPostCaptureSummary(
                     job.id,

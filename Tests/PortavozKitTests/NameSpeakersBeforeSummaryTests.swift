@@ -610,6 +610,39 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         }
     }
 
+    /// A corrected row is cited by its latest correction, which the next edit replaces.
+    func testAFinishedSummaryKeepsItsCitationsWhenACorrectedLineChangesAgain() async throws {
+        for (why, startsMerged, owner, generations) in [
+            ("merge", false, nil, 1), ("separate", true, nil, 1), ("merge with a task", false, "Ana", 2),
+        ] as [(String, Bool, String?, Int)] {
+            let fixture = try await NamingFixture.make(remote: ["Ana", "Ana"])
+            let s1 = try await fixture.speaker("S1").id
+            let s2 = try await fixture.speaker("S2").id
+            if startsMerged {
+                try await fixture.merge("S2", into: "S1")
+            } else {
+                try await fixture.correct(line: 1, .replaceText(text: "Turno 2, corregido.", language: nil))
+            }
+            let provider = EditingSummaryProvider(taskOwner: owner) { generation, _ in
+                guard generation == 1 else { return }
+                try await fixture.editVoices(startsMerged ? .separate(voice: s2, from: s1) : .merge(voice: s2, into: s1))
+            }
+            let worker = fixture.worker(provider)
+            _ = try await worker.requeueSummary(for: fixture.meeting.id)
+
+            _ = await worker.execute(.init(owner: "worker"))
+
+            let jobs = try await fixture.store.postCaptureSummaryJobs(fixture.meeting.id)
+            XCTAssertEqual(jobs.map(\.state), [.succeeded], why)
+            let requests = await provider.requests
+            XCTAssertEqual(requests.count, generations, why)
+            let summary = try await fixture.store.summary(fixture.meeting.id)
+            let accepted = try await fixture.lines().map(\.id)
+            XCTAssertNotEqual(requests.first?.segments.map(\.id), accepted, why)
+            XCTAssertEqual(summary?.draft.claims.map(\.evidenceSegmentIDs), [accepted], why)
+        }
+    }
+
     func testSummaryPublicationFenceRejectsAcceptedSummaryWhenSpeakerEditLandsMidFlight() async throws {
         let store = try MeetingStore.inMemory()
         let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000), lifecycleState: .ready)
@@ -744,10 +777,13 @@ private struct NamingFixture {
     }
 
     func merge(_ voice: String, into other: String) async throws {
-        let voices = [try await speaker(voice).id, try await speaker(other).id]
+        try await editVoices(.merge(voice: try await speaker(voice).id, into: try await speaker(other).id))
+    }
+
+    func editVoices(_ action: MergeMeetingVoicesAction) async throws {
         _ = try await MergeMeetingVoices(
             library: .local(store: store), repository: StoreCorrectionRepo(store: store), sourceDeviceID: UUID()
-        ).execute(.init(meetingID: meeting.id, action: .merge(voice: voices[0], into: voices[1])))
+        ).execute(.init(meetingID: meeting.id, action: action))
     }
 
     func lines() async throws -> [TranscriptSegment] {
@@ -864,7 +900,8 @@ private struct TwoCloseVoices: MeetingVoiceprintExtracting {
     }
 }
 
-/// Runs an edit inside every generation, and writes one task when it has an owner.
+/// Runs an edit inside every generation, cites every line it read, and writes one task
+/// when it has an owner.
 private actor EditingSummaryProvider: SummaryProvider {
     private let taskOwner: String?
     private let edit: @Sendable (Int, SummaryRequest) async throws -> Void
@@ -888,7 +925,8 @@ private actor EditingSummaryProvider: SummaryProvider {
         return SummaryDraft(
             meetingID: written.meetingID, recipeID: written.recipeID, language: written.language,
             markdown: written.markdown, actionItems: written.actionItems,
-            fingerprint: SummaryFingerprint.compute(request: request, providerID: "spy"))
+            fingerprint: SummaryFingerprint.compute(request: request, providerID: "spy"),
+            claims: [SummaryClaim(kind: .overview, evidenceSegmentIDs: request.segments.map(\.id))])
     }
 }
 
