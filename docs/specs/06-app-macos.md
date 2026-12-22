@@ -3641,12 +3641,15 @@ Missing languages or an unsupported pair cancel the job with
 `translation.languages-missing` or `translation.unsupported`; a timed-out or failed
 line fails it for one retry. Meeting Detail observes translations as their own
 section; `MeetingTranscriptTranslationState` derives the activity from the latest
-translation job and swaps translated rows into the shown reading. The header
+translation job (mapping `ProcessingJob.errorCode` to a typed `FailureReason`: `.missingLanguages`, `.unsupported`, or `.temporary`) and swaps translated rows into the shown reading. The header
 shows `detail-transcript-language` (Original or a stored language),
 `detail-transcript-translation-stale` for an older reading,
 `detail-transcript-translation-cancel` while it runs,
-`detail-transcript-translation-settings` (Settings › Audio & transcription) for missing languages
-and `detail-transcript-translation-failure` otherwise. A requested translation is
+`detail-transcript-translation-settings` (Settings › Audio & transcription) for missing languages,
+`detail-transcript-translation-unsupported` (hiding Retry when the language pair is unsupported),
+and `detail-transcript-translation-failure` for retryable failures.
+
+**Meeting Detail clarity controls.** `MeetingDetailView` wraps the detail scroll in a `ScrollViewReader` with a compact top jump bar (`detail-section-jump-bar`, `detail-jump-summary`, `detail-jump-transcript`, `detail-jump-notes`) jumping to `detail-anchor-summary`, `detail-anchor-transcript`, and `detail-anchor-notes` (focusing the side Notes panel in wide layout). `MeetingExecutiveBriefView` wires real interactive `.pvCheckbox` toggles (`summary-brief-todo-toggle-<uuid>`) with `.accessibilityElement(children: .contain)` and renders explicit `"+N more"` / `"+N more sections"` buttons (`summary-brief-section-N-more`, `summary-brief-todos-more`, `summary-brief-more-sections`) whenever content is truncated. `MeetingVoicesTable` renders labeled counts (`"N questions"` / `"N interruptions"`) instead of bare icons, and `MeetingGeneratedDocumentSection` labels nil-speaker source chips as localized `"Other · 0:00"`. A requested translation is
 shown once it is current; a translated reading cannot be corrected. Translation
 jobs are left out of the trust section and labelled in the background work
 center. Disposable launches use `MeetingTranslationFixture`, which tags each line
@@ -3844,12 +3847,12 @@ named people share a hue only once all five are taken; with nothing recorded
 today the invitees seed the page. Sidebar strips keep each meeting's own cast. The **Later today** card stays beside
 the hero because it carries tomorrow and each event's Record and Brief buttons.
 Between the agenda and that section, a divider leads to **Yours to do**
-(`HomeYoursToDo`: the first five open action items with their checkbox, each
-saying who said it, "You said it" / "Marta said it" when the owner spoke the
+(`HomeYoursToDo`: defaults to `Mine` — confirmed/proposed `You` or unowned — with a compact `Mine` / `Team · N` pill (`home-todo-filter-mine`, `home-todo-filter-team`) when teammates have open items, showing up to five items per tab with their checkbox, each
+saying who said it, "You said it" / "Marta said it" when the effective owner spoke the
 evidence line and "You asked" / "Marta asked" when someone else did, beside
-that voice's dot, then the source meeting and the line's time; a chip names
-the owner (a confirmed commitment's assignee when Radar has one), amber when it
-is you, with the weekday of its due date (its date once past); the row opens the meeting at that line. A row whose
+that voice's dot, then the source meeting (including its short date on recurring titles or meetings from another day) and the line's time; a chip names
+the effective owner, amber when it
+is you, with the weekday of its due date (its date once past); the row opens the meeting at that line. Birthday calendars are excluded globally in `CalendarAttendeeSource`, identical occurrences across multiple calendars are deduplicated deterministically (meeting link > attendee count > non-declined > ID), declined events are filtered out of Today, reminders, and the menu bar, empty brief placeholders stay hidden even in wide layout, and the Automations toolbar button uses muted secondary styling with the real uncapped 14-day total count and a transactional **Dismiss all** control (`settings-skills-dismiss-all`). A row whose
 voice is an unnamed remote speaker adds a "Name S1" pill (`home-speaker-rename-<uuid>`) that opens a popover with
 the speaker's first substantial line (`home-speaker-rename-quote`), the name stored for it after capture first when
 one is still valid (`home-speaker-rename-suggestion`, D694; it is then left out of the candidates), up to six candidates (calendar attendees of the
@@ -3868,9 +3871,7 @@ fixed calendar and remembered names through the same prioritization; `-seed-spea
 for it. The header links to Radar
 with "N suggestions to review in Radar" when the review queue has any, else
 "N more in Radar" when to-dos did not fit) beside **Pick up where you left off**
-(`HomePickUp`: up to three finished meetings from `TodayPickUp.rows`, those
-stopped part way first with the most recently listened leading, then the never
-played ones newest first; a meeting heard to the end drops out. Each row shows
+(`HomePickUp`: up to three finished meetings from `TodayPickUp.rows`, ordering fresh unheard recordings from the last 48 hours alongside partially listened meetings by effective activity date `max(endedAt, playback.updatedAt)`, with older unheard meetings trailing newest first; a meeting heard to the end drops out. Each row shows
 a play glyph, the title, "Tue · 51 min" within the last week or "Tue 15 Sep ·
 51 min" before, the lifecycle badge, "stopped at 31:20" or "unheard", an
 "N open" chip, the full-width `VoiceStrip` at `.resume` size (8 pt, the

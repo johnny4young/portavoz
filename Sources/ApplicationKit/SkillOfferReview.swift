@@ -28,11 +28,16 @@ public struct SkillOfferReviewItem: Equatable, Sendable, Identifiable {
 public struct SkillOfferReviewSnapshot: Equatable, Sendable {
     public static let defaultLimit = 20
     public static let maximumLimit = 50
+    /// Shared 14-day relevance window for Today counts and Settings review.
+    public static let defaultRecencyWindowSeconds: TimeInterval = 14 * 24 * 3600
 
     public let offers: [SkillOfferReviewItem]
+    /// Uncapped total matching offers in the same window (never truncated at `defaultLimit`).
+    public let totalCount: Int
 
-    public init(offers: [SkillOfferReviewItem]) {
+    public init(offers: [SkillOfferReviewItem], totalCount: Int? = nil) {
         self.offers = offers
+        self.totalCount = max(offers.count, totalCount ?? offers.count)
     }
 }
 
@@ -42,10 +47,26 @@ public protocol SkillOfferReviewStore: SkillExecutionPolicyReading, Sendable {
         at now: Date
     ) async throws -> [SkillOfferReviewRecord]
 
+    func proposedSkillOffers(
+        limit: Int,
+        since: Date?,
+        at now: Date
+    ) async throws -> [SkillOfferReviewRecord]
+
+    func proposedSkillOfferCount(
+        since: Date?,
+        at now: Date
+    ) async throws -> Int
+
     func dismissProposedSkillOffer(
         reviewID: UUID,
         at now: Date
     ) async throws -> SkillOfferReviewDismissalOutcome
+
+    func dismissAllProposedSkillOffers(
+        since: Date?,
+        at now: Date
+    ) async throws -> Int
 
     func resolveProposedSkillOfferSubject(
         reviewID: UUID,
@@ -53,15 +74,48 @@ public protocol SkillOfferReviewStore: SkillExecutionPolicyReading, Sendable {
     ) async throws -> SkillOfferReviewSubjectOutcome
 }
 
+public extension SkillOfferReviewStore {
+    func proposedSkillOffers(
+        limit: Int,
+        since _: Date?,
+        at now: Date
+    ) async throws -> [SkillOfferReviewRecord] {
+        try await proposedSkillOffers(limit: limit, at: now)
+    }
+
+    func proposedSkillOfferCount(
+        since: Date?,
+        at now: Date
+    ) async throws -> Int {
+        try await proposedSkillOffers(
+            limit: SkillOfferReviewSnapshot.maximumLimit,
+            since: since,
+            at: now
+        ).count
+    }
+
+    func dismissAllProposedSkillOffers(
+        since _: Date?,
+        at _: Date
+    ) async throws -> Int {
+        0
+    }
+}
+
 extension MeetingStore: SkillOfferReviewStore {}
 
 public struct LoadSkillOfferReviewRequest: Equatable, Sendable {
     public let limit: Int
+    public let since: Date?
 
-    public init(limit: Int = SkillOfferReviewSnapshot.defaultLimit) {
+    public init(
+        limit: Int = SkillOfferReviewSnapshot.defaultLimit,
+        since: Date? = nil
+    ) {
         self.limit = min(
             max(limit, 1),
             SkillOfferReviewSnapshot.maximumLimit)
+        self.since = since
     }
 }
 
@@ -88,15 +142,22 @@ public struct LoadSkillOfferReview: ApplicationUseCase {
         async let policyRead = store.skillExecutionPolicy()
         async let offerRead = store.proposedSkillOffers(
             limit: request.limit,
+            since: request.since,
             at: timestamp)
-        let (policy, records) = try await (policyRead, offerRead)
+        async let totalCountRead = store.proposedSkillOfferCount(
+            since: request.since,
+            at: timestamp)
+        let (policy, records, rawTotalCount) = try await (policyRead, offerRead, totalCountRead)
         let validated = try records.map(Self.validate)
         guard !policy.isPaused else {
-            return SkillOfferReviewSnapshot(offers: [])
+            return SkillOfferReviewSnapshot(offers: [], totalCount: 0)
         }
-        return SkillOfferReviewSnapshot(offers: validated.filter {
+        let filtered = validated.filter {
             policy.isIndividuallyEnabled(skillID: $0.skillID)
-        })
+        }
+        return SkillOfferReviewSnapshot(
+            offers: filtered,
+            totalCount: filtered.count < validated.count ? filtered.count : rawTotalCount)
     }
 
     private static func validate(

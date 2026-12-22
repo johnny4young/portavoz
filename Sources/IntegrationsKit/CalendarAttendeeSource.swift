@@ -63,10 +63,52 @@ public struct CalendarAttendeeSource: Sendable {
             withStart: now.addingTimeInterval(-15 * 60),
             end: endOfTomorrow,
             calendars: nil)
-        return store.events(matching: predicate)
-            .filter { !$0.isAllDay && $0.endDate > now }
+        let raw = store.events(matching: predicate)
+            .filter { !$0.isAllDay && $0.endDate > now && $0.calendar.type != .birthday }
             .sorted { $0.startDate < $1.startDate }
             .compactMap(Self.upcoming(from:))
+        return Self.deduplicate(raw)
+    }
+
+    /// Collapses identical occurrences synced across multiple calendars while
+    /// keeping deterministic precedence: meeting link > more attendees >
+    /// non-declined > lexicographically smallest identifier.
+    public static func deduplicate(_ events: [UpcomingEvent]) -> [UpcomingEvent] {
+        struct OccurrenceKey: Hashable {
+            let title: String
+            let startDate: Date
+            let endDate: Date?
+        }
+        var bestByKey: [OccurrenceKey: UpcomingEvent] = [:]
+        var order: [OccurrenceKey] = []
+        for event in events {
+            let key = OccurrenceKey(
+                title: event.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                startDate: event.startDate,
+                endDate: event.endDate)
+            if let existing = bestByKey[key] {
+                if prefers(event, over: existing) {
+                    bestByKey[key] = event
+                }
+            } else {
+                bestByKey[key] = event
+                order.append(key)
+            }
+        }
+        return order.compactMap { bestByKey[$0] }
+    }
+
+    private static func prefers(_ candidate: UpcomingEvent, over existing: UpcomingEvent) -> Bool {
+        let candidateHasLink = candidate.platform != nil
+        let existingHasLink = existing.platform != nil
+        if candidateHasLink != existingHasLink { return candidateHasLink }
+        if candidate.attendees.count != existing.attendees.count {
+            return candidate.attendees.count > existing.attendees.count
+        }
+        if candidate.isDeclinedByUser != existing.isDeclinedByUser {
+            return !candidate.isDeclinedByUser
+        }
+        return candidate.id < existing.id
     }
 
     /// The next event, if any. Kept for callers that only need one.

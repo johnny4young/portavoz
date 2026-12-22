@@ -47,7 +47,7 @@ extension AppServices {
 private struct AppUpcomingMeetingListing: UpcomingMeetingListing {
     func upcomingMeetings() async throws -> [UpcomingEvent] {
         await Task.detached(priority: .utility) {
-            CalendarAttendeeSource().upcomingEvents()
+            CalendarAttendeeSource().upcomingEvents().filter { !$0.isDeclinedByUser }
         }.value
     }
 }

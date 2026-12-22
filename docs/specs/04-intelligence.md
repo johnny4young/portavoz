@@ -193,10 +193,7 @@ participants agreed on or settled (naming who decided when the material says
 so) and keeps proposals, suggestions and debates out of the decision sections.
 Only while they stay unresolved do they go under the section
 `Recipe.openQuestionSectionIndexes` names (General index 2, Design / ADR and
-Weekly Sync index 3); recipes without that section leave them out. A plan or
-commitment someone takes on stays an action item, never a decision or an open
-question. Custom structures get no rule, because their headings are never
-classified. The rule names no keywords, so it reads the same for any output
+Weekly Sync index 3); recipes without that section leave them out. A plan or commitment someone takes on stays an action item, never a decision or an open question. `PromptFactory.commitmentAttributionRules()` additionally instructs every provider to preserve speaker-to-listener pronoun direction (never assigning speaker `X` an action to contact `X`), isolate each action item's deliverables to the turn that states them unless explicitly referenced, and consolidate misheard term aliases under the clarified canonical name from the same conversation. Custom structures get no rule, because their headings are never classified. The rule names no keywords, so it reads the same for any output
 language. Map-phase notes for long meetings are unchanged (see GAPS). A provider result
 must contain exactly the recipe's section count, and a classified section must
 contain exactly one evidence array per bullet. `StructuredSummary` then maps

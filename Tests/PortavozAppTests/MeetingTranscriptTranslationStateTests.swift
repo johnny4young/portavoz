@@ -40,9 +40,14 @@ final class MeetingTranscriptTranslationStateTests: XCTestCase {
                 job(.running, at: 0),
                 job(.cancelled, code: TranscriptTranslationFailure.languagesMissing.code, at: 1)
             ])).activity,
-            .failed(missingLanguages: true))
+            .failed(reason: .missingLanguages))
+        XCTAssertEqual(
+            MeetingTranscriptTranslationState(detail(jobs: [
+                job(.cancelled, code: TranscriptTranslationFailure.unsupported.code)
+            ])).activity,
+            .failed(reason: .unsupported))
         XCTAssertEqual(MeetingTranscriptTranslationState(detail(jobs: [job(.failed)])).activity,
-                       .failed(missingLanguages: false))
+                       .failed(reason: .temporary))
         XCTAssertEqual(
             MeetingTranscriptTranslationState(detail(jobs: [job(.cancelled, code: "translation.cancelled")])).activity,
             .idle)

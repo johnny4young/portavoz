@@ -110,6 +110,55 @@ extension MeetingStore {
         }
     }
 
+    /// Durably dismisses every active offer in the selected window in one transaction.
+    public func dismissAllProposedSkillOffers(
+        since: Date? = nil,
+        at timestamp: Date = Date()
+    ) async throws -> Int {
+        guard timestamp.timeIntervalSinceReferenceDate.isFinite else {
+            throw StorageError.invalidSkillOffer("invalid dismissal timestamp")
+        }
+        return try await database.write { database in
+            try database.execute(
+                sql: "DELETE FROM skillOfferProposal WHERE expiresAt <= ?",
+                arguments: [timestamp])
+            let sinceClause = since == nil ? "" : " AND lastObservedAt >= ?"
+            var selectArgs: [any DatabaseValueConvertible] = []
+            if let since { selectArgs.append(since) }
+            let rows = try Row.fetchAll(
+                database,
+                sql: """
+                    SELECT offerKey, skillID
+                    FROM skillOfferProposal
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM skillOfferDismissal
+                        WHERE skillOfferDismissal.offerKey = skillOfferProposal.offerKey
+                    )
+                      AND NOT EXISTS (
+                        SELECT 1 FROM skillDisablement
+                        WHERE skillDisablement.skillID = skillOfferProposal.skillID
+                    )\(sinceClause)
+                    """,
+                arguments: StatementArguments(selectArgs))
+            for row in rows {
+                let offerKey: String = row["offerKey"]
+                let skillID: String = row["skillID"]
+                try database.execute(
+                    sql: """
+                        INSERT INTO skillOfferDismissal (
+                            offerKey, skillID, dismissedAt
+                        ) VALUES (?, ?, ?)
+                        ON CONFLICT(offerKey) DO NOTHING
+                        """,
+                    arguments: [offerKey, skillID, timestamp])
+                try database.execute(
+                    sql: "DELETE FROM skillOfferProposal WHERE offerKey = ?",
+                    arguments: [offerKey])
+            }
+            return rows.count
+        }
+    }
+
     /// Resolves one opaque review identity only after an explicit user action.
     /// The subject crosses this boundary transiently for navigation; the
     /// bounded review list remains subject-free and no effect is admitted.
@@ -162,11 +211,49 @@ extension MeetingStore {
         }
     }
 
+    /// Total count of active non-expired, non-dismissed, enabled offers in the
+    /// same window used by `proposedSkillOffers`, without page-size truncation.
+    public func proposedSkillOfferCount(
+        since: Date? = nil,
+        at now: Date = Date()
+    ) async throws -> Int {
+        guard now.timeIntervalSinceReferenceDate.isFinite else { return 0 }
+        return try await database.read { database in
+            let sinceClause = since == nil ? "" : " AND lastObservedAt >= ?"
+            var args: [any DatabaseValueConvertible] = [now]
+            if let since { args.append(since) }
+            return try Int.fetchOne(
+                database,
+                sql: """
+                    SELECT COUNT(*)
+                    FROM skillOfferProposal
+                    WHERE (expiresAt IS NULL OR expiresAt > ?)
+                      AND NOT EXISTS (
+                        SELECT 1 FROM skillOfferDismissal
+                        WHERE skillOfferDismissal.offerKey = skillOfferProposal.offerKey
+                      )
+                      AND NOT EXISTS (
+                        SELECT 1 FROM skillDisablement
+                        WHERE skillDisablement.skillID = skillOfferProposal.skillID
+                      )\(sinceClause)
+                    """,
+                arguments: StatementArguments(args)) ?? 0
+        }
+    }
+
     /// Newest active offers, bounded before materialization. Expired external
     /// subjects are pruned in the same transaction so they cannot accumulate
     /// ahead of the LIMIT and turn the ordered index walk into a time cliff.
     public func proposedSkillOffers(
         limit: Int,
+        at now: Date = Date()
+    ) async throws -> [SkillOfferReviewRecord] {
+        try await proposedSkillOffers(limit: limit, since: nil, at: now)
+    }
+
+    public func proposedSkillOffers(
+        limit: Int,
+        since: Date?,
         at now: Date = Date()
     ) async throws -> [SkillOfferReviewRecord] {
         guard (1...Self.maximumSkillOfferReviewCount).contains(limit),
@@ -177,6 +264,10 @@ extension MeetingStore {
             try database.execute(
                 sql: "DELETE FROM skillOfferProposal WHERE expiresAt <= ?",
                 arguments: [now])
+            let sinceClause = since == nil ? "" : " AND lastObservedAt >= ?"
+            var args: [any DatabaseValueConvertible] = []
+            if let since { args.append(since) }
+            args.append(limit)
             let rows = try Row.fetchAll(
                 database,
                 sql: """
@@ -190,11 +281,11 @@ extension MeetingStore {
                       AND NOT EXISTS (
                         SELECT 1 FROM skillDisablement
                         WHERE skillDisablement.skillID = skillOfferProposal.skillID
-                    )
+                    )\(sinceClause)
                     ORDER BY lastObservedAt DESC, offerKey ASC
                     LIMIT ?
                     """,
-                arguments: [limit])
+                arguments: StatementArguments(args))
             let keys = rows.map { $0["offerKey"] as String }
             let classes = try Self.skillOfferInputDataClasses(
                 offerKeys: keys,

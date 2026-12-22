@@ -5,9 +5,15 @@ import SwiftUI
 /// Open to-dos, each saying who said it, where and when, with its owner and
 /// due day. Checking one off is the same durable action as in Radar.
 struct HomeYoursToDo: View {
+    enum OwnerFilter: String, CaseIterable {
+        case mine
+        case team
+    }
+
     let items: ArraySlice<LibraryOpenItem>
     let totalOpen: Int
     let sources: [UUID: OpenItemSource]
+    var meetingDates: [MeetingID: Date] = [:]
     /// Colours who said it as the rest of Today does.
     let page: TodayPageCast
     let suggestionsToReview: Int
@@ -18,30 +24,111 @@ struct HomeYoursToDo: View {
     var onRenameSpeaker: ((TodaySpeakerRenameTarget, String) async -> TodaySpeakerRenameOutcome)?
     var renameStatus: [String: TodaySpeakerRenameStatus] = [:]
 
+    @State private var filter: OwnerFilter = .mine
     @State private var renamingRowID: UUID?
+
+    private var mineItems: [LibraryOpenItem] {
+        Self.filteredItems(items, sources: sources, filter: .mine)
+    }
+
+    private var teamItems: [LibraryOpenItem] {
+        Self.filteredItems(items, sources: sources, filter: .team)
+    }
+
+    private var visibleItems: ArraySlice<LibraryOpenItem> {
+        let active = filter == .mine ? mineItems : teamItems
+        return active.prefix(TodayPickUp.maximumOpenItems)
+    }
+
+    private var duplicatedTitles: Set<String> {
+        var counts: [String: Int] = [:]
+        for item in visibleItems {
+            counts[MeetingRowTitle.display(item.meetingTitle), default: 0] += 1
+        }
+        return Set(counts.filter { $0.value > 1 }.keys)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HomeSectionHeader(title: L10n.text("Yours to do")) {
-                if let radarLink = Self.radarLink(suggestions: suggestionsToReview, hidden: totalOpen - items.count) {
-                    Button(action: onOpenRadar) {
-                        HStack(spacing: 3) {
-                            Text(radarLink)
-                            Image(systemName: "chevron.right").imageScale(.small)
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(PVDesign.green)
-                        .contentShape(.rect)
+                HStack(spacing: 10) {
+                    if !teamItems.isEmpty {
+                        ownerFilterControl
                     }
-                    .buttonStyle(.plain)
-                    .help("Review what Portavoz suggested in Radar")
-                    .accessibilityIdentifier("home-radar-link")
+                    if let radarLink = Self.radarLink(
+                        suggestions: suggestionsToReview,
+                        hidden: max(0, totalOpen - visibleItems.count)) {
+                        Button(action: onOpenRadar) {
+                            HStack(spacing: 3) {
+                                Text(radarLink)
+                                Image(systemName: "chevron.right").imageScale(.small)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(PVDesign.green)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Review what Portavoz suggested in Radar")
+                        .accessibilityIdentifier("home-radar-link")
+                    }
                 }
             }
-            if items.isEmpty { HomeSectionEmpty(key: "All caught up — nothing open.") }
-            ForEach(items) { open in
+            if visibleItems.isEmpty {
+                HomeSectionEmpty(
+                    key: filter == .mine && !teamItems.isEmpty
+                        ? "All caught up — nothing assigned to you."
+                        : "All caught up — nothing open.")
+            }
+            ForEach(visibleItems) { open in
                 HomeSectionRule()
                 row(open)
+            }
+        }
+    }
+
+    private var ownerFilterControl: some View {
+        HStack(spacing: 2) {
+            filterPill(.mine, label: L10n.text("Mine"), id: "home-todo-filter-mine")
+            filterPill(
+                .team,
+                label: L10n.format("Team · %d", teamItems.count),
+                id: "home-todo-filter-team")
+        }
+        .padding(2)
+        .background(PVDesign.line.opacity(0.6), in: Capsule())
+    }
+
+    private func filterPill(_ value: OwnerFilter, label: String, id: String) -> some View {
+        let selected = filter == value
+        return Button {
+            filter = value
+        } label: {
+            Text(verbatim: label)
+                .font(.caption2.weight(selected ? .semibold : .medium))
+                .foregroundStyle(selected ? PVDesign.ink : PVDesign.ink3)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(selected ? PVDesign.paper : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(id)
+    }
+
+    /// Splits open to-dos into `Mine` (confirmed/proposed Me or unowned) vs
+    /// `Team` (assigned or proposed to another speaker/person).
+    nonisolated static func filteredItems(
+        _ items: ArraySlice<LibraryOpenItem>,
+        sources: [UUID: OpenItemSource],
+        filter: OwnerFilter
+    ) -> [LibraryOpenItem] {
+        items.filter { open in
+            let owner = sources[open.id]?.effectiveOwner
+            switch filter {
+            case .mine:
+                return owner == nil || owner?.isMe == true
+            case .team:
+                return owner != nil && owner?.isMe == false
             }
         }
     }
@@ -74,7 +161,7 @@ struct HomeYoursToDo: View {
                         provenance(open, source: source)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if let owner = source?.owner {
+                    if let owner = source?.effectiveOwner {
                         HomeChip(text: Self.ownerChip(owner, due: source?.dueAt), isYou: owner.isMe)
                     }
                 }
@@ -135,7 +222,7 @@ struct HomeYoursToDo: View {
     /// Returns the first unnamed remote voice (e.g. `S1`) attached to a to-do,
     /// preferring who said it and falling back to its owner.
     nonisolated static func unnamedSpeaker(in source: OpenItemSource?) -> OpenItemSource.Voice? {
-        for voice in [source?.saidBy, source?.owner].compactMap({ $0 }) {
+        for voice in [source?.saidBy, source?.owner, source?.proposedOwner].compactMap({ $0 }) {
             guard !voice.isMe, voice.speakerID != nil else { continue }
             let trimmed = voice.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if trimmed.isEmpty {
@@ -147,15 +234,22 @@ struct HomeYoursToDo: View {
 
     /// "● You said it · Sprint Demo · 02:18"; the title alone when nobody is known.
     private func provenance(_ open: LibraryOpenItem, source: OpenItemSource?) -> some View {
-        HStack(spacing: 6) {
+        let displayTitle = MeetingRowTitle.display(open.meetingTitle)
+        let includeDate = duplicatedTitles.contains(displayTitle)
+        return HStack(spacing: 6) {
             if let saidBy = source?.saidBy {
                 VoiceDot(tint: page.tint(for: saidBy.speakerID, isMe: saidBy.isMe, in: open.meetingID))
-                Text(Self.whoSaid(saidBy, ownerSaidIt: source?.ownerSaidIt ?? true))
+                Text(Self.whoSaid(saidBy, ownerSaidIt: source?.effectiveOwnerSaidIt ?? true))
                     .fontWeight(.semibold)
                     .foregroundStyle(PVDesign.ink2)
             }
             Text(PVFont.timeCoded(
-                Self.whereSaid(open, time: source?.time, led: source?.saidBy != nil),
+                Self.whereSaid(
+                    open,
+                    time: source?.time,
+                    led: source?.saidBy != nil,
+                    meetingDate: meetingDates[open.meetingID],
+                    forceDate: includeDate),
                 time: source?.time.map(Self.clock)))
         }
         .font(.caption)
@@ -176,8 +270,19 @@ struct HomeYoursToDo: View {
         }
     }
 
-    nonisolated static func whereSaid(_ open: LibraryOpenItem, time: TimeInterval?, led: Bool) -> String {
+    nonisolated static func whereSaid(
+        _ open: LibraryOpenItem,
+        time: TimeInterval?,
+        led: Bool,
+        meetingDate: Date? = nil,
+        forceDate: Bool = false,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String {
         var parts = [MeetingRowTitle.display(open.meetingTitle)]
+        if let meetingDate, forceDate || !calendar.isDate(meetingDate, inSameDayAs: now) {
+            parts.append(meetingDate.formatted(Meeting.dayStyle))
+        }
         if let time { parts.append(clock(time)) }
         return (led ? "· " : "") + parts.joined(separator: " · ")
     }

@@ -22,14 +22,28 @@ struct MeetingExecutiveBriefView: View {
     let values: MeetingGeneratedDocumentValues
     let sections: [MeetingGeneratedDocumentPresentation.Section]
     let selectTab: @MainActor (Int) -> Void
+    let onToggleActionItem: @MainActor (ActionItem, Bool) -> Void
     let todosTab: Int
 
     var body: some View {
         let items = values.summary.draft.actionItems
+        let shownSections = Array(sections.prefix(3))
+        let hiddenSections = max(0, sections.count - shownSections.count)
         if !sections.isEmpty || !items.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(sections.prefix(3).enumerated()), id: \.offset) { index, section in
+                ForEach(Array(shownSections.enumerated()), id: \.offset) { index, section in
                     sectionBlock(section, index: index)
+                }
+                if hiddenSections > 0 {
+                    Button {
+                        selectTab(shownSections.count + 1)
+                    } label: {
+                        Text(L10n.format("+%d more sections", hiddenSections))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(PVDesign.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("summary-brief-more-sections")
                 }
                 if !items.isEmpty {
                     todosBlock(items)
@@ -79,12 +93,27 @@ struct MeetingExecutiveBriefView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                let hiddenBullets = max(0, section.bulletCount - previewBullets.count)
+                if hiddenBullets > 0 {
+                    Button {
+                        selectTab(index + 1)
+                    } label: {
+                        Text(L10n.format("+%d more", hiddenBullets))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(PVDesign.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, 12)
+                    .accessibilityIdentifier("summary-brief-section-\(index + 1)-more")
+                }
             }
         }
     }
 
     private func todosBlock(_ items: [ActionItem]) -> some View {
         let doneCount = items.filter(\.isDone).count
+        let shownItems = Array(items.prefix(4))
+        let hiddenItems = max(0, items.count - shownItems.count)
         return VStack(alignment: .leading, spacing: 6) {
             Button {
                 selectTab(todosTab)
@@ -104,8 +133,20 @@ struct MeetingExecutiveBriefView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(L10n.format("To-dos · %d/%d", doneCount, items.count))
             .accessibilityIdentifier("summary-brief-todos")
-            ForEach(Array(items.prefix(4))) { item in
+            ForEach(shownItems) { item in
                 briefActionRow(item)
+            }
+            if hiddenItems > 0 {
+                Button {
+                    selectTab(todosTab)
+                } label: {
+                    Text(L10n.format("+%d more", hiddenItems))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(PVDesign.accent)
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 18)
+                .accessibilityIdentifier("summary-brief-todos-more")
             }
         }
     }
@@ -113,17 +154,19 @@ struct MeetingExecutiveBriefView: View {
     private func briefActionRow(_ item: ActionItem) -> some View {
         let owner = values.speakerDisplayName(for: item.ownerSpeakerID) ?? item.ownerHint
         let due = values.dueLabel(for: item)
-        let status = item.isDone ? L10n.text("Done") : L10n.text("Pending")
-        var spokenParts = [item.text, status]
-        if let owner, !owner.isEmpty { spokenParts.append("\(L10n.text("Owner")): \(owner)") }
-        if let due { spokenParts.append("\(L10n.text("Due")): \(due)") }
 
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: item.isDone ? PVSymbol.success : "circle")
-                    .font(.caption2)
-                    .foregroundStyle(item.isDone ? PVDesign.accent : PVDesign.ink3)
-                    .accessibilityHidden(true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Toggle(isOn: Binding(
+                    get: { item.isDone },
+                    set: { onToggleActionItem(item, $0) }
+                )) {
+                    EmptyView()
+                }
+                .toggleStyle(.pvCheckbox)
+                .labelsHidden()
+                .accessibilityLabel(Text(item.text))
+                .accessibilityIdentifier("summary-brief-todo-toggle-\(item.id.uuidString)")
                 Text(item.text)
                     .font(.callout)
                     .strikethrough(item.isDone)
@@ -145,11 +188,10 @@ struct MeetingExecutiveBriefView: View {
                             .help(item.deadlineText ?? due)
                     }
                 }
-                .padding(.leading, 18)
+                .padding(.leading, 22)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenParts.joined(separator: ", "))
+        .accessibilityElement(children: .contain)
     }
 
     private func plainBriefBullet(_ line: String) -> String {

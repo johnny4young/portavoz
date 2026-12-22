@@ -329,6 +329,7 @@ struct MeetingGeneratedDocumentSection: View {
                     values: values,
                     sections: document.sections,
                     selectTab: { tabSelection = $0 },
+                    onToggleActionItem: actions.setActionItem,
                     todosTab: Self.todosTab)
             }
         }
@@ -663,20 +664,18 @@ struct MeetingEvidenceSources: View {
                 ForEach(Array(resolution.segments.enumerated()), id: \.element.id) { index, segment in
                     let formattedClock = clock(segment.startTime)
                     let rawSpeaker = speakerName?(segment)
-                    let speaker = rawSpeaker.flatMap { $0.isEmpty ? nil : $0 }
-                    let accessibilityText = speaker.map { "\($0), \(formattedClock)" } ?? formattedClock
+                    let speaker = rawSpeaker.flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Other")
+                    let accessibilityText = "\(speaker), \(formattedClock)"
                     Button {
                         focus(segment)
                     } label: {
                         HStack(spacing: 4) {
-                            if let speaker, !speaker.isEmpty {
-                                Text(speaker)
-                                    .font(.caption2.weight(.medium))
-                                Text(verbatim: "·")
-                                    .font(.caption2)
-                                    .foregroundStyle(.ink3)
-                                    .accessibilityHidden(true)
-                            }
+                            Text(speaker)
+                                .font(.caption2.weight(.medium))
+                            Text(verbatim: "·")
+                                .font(.caption2)
+                                .foregroundStyle(.ink3)
+                                .accessibilityHidden(true)
                             Text(formattedClock).font(PVFont.timeCode(.caption2))
                         }
                     }

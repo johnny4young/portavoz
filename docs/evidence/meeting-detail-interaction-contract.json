@@ -30,6 +30,7 @@
     "Sources/portavoz-app/MeetingDetailRailSection.swift",
     "Sources/portavoz-app/MeetingDetailRefineReviewSheet.swift",
     "Sources/portavoz-app/MeetingDetailScene.swift",
+    "Sources/portavoz-app/MeetingDetailSectionJumpBar.swift",
     "Sources/portavoz-app/MeetingDetailSummaryPlaceholder.swift",
     "Sources/portavoz-app/MeetingDetailTrustSection.swift",
     "Sources/portavoz-app/MeetingDetailView.swift",
@@ -1860,6 +1861,24 @@
       "occurrences": 1
     },
     {
+      "path": "Sources/portavoz-app/MeetingDetailSectionJumpBar.swift",
+      "category": "control",
+      "source": "Button(action: action) {",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailSectionJumpBar.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-section-jump-bar\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingDetailSectionJumpBar.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(id)",
+      "occurrences": 1
+    },
+    {
       "path": "Sources/portavoz-app/MeetingDetailSummaryPlaceholder.swift",
       "category": "control",
       "source": "Button(action: generate) {",
@@ -2817,6 +2836,12 @@
       "path": "Sources/portavoz-app/MeetingTranscriptTranslationControls.swift",
       "category": "identifier",
       "source": ".accessibilityIdentifier(\"detail-transcript-translation-stale\")",
+      "occurrences": 1
+    },
+    {
+      "path": "Sources/portavoz-app/MeetingTranscriptTranslationControls.swift",
+      "category": "identifier",
+      "source": ".accessibilityIdentifier(\"detail-transcript-translation-unsupported\")",
       "occurrences": 1
     },
     {

@@ -52,6 +52,7 @@ struct SkillProposalSection: View {
     let dismissalFailedOfferID: UUID?
     let review: (SkillOfferReviewItem) -> Void
     let dismiss: (SkillOfferReviewItem) -> Void
+    var dismissAll: (() -> Void)?
     let retry: () -> Void
     let refresh: () -> Void
 
@@ -127,11 +128,28 @@ struct SkillProposalSection: View {
             .accessibilityIdentifier(
                 "settings-skills-proposals-refreshing")
         } else {
-            Button(action: refresh) {
-                Label("Refresh suggested actions", systemImage: PVSymbol.retry)
+            HStack(spacing: 10) {
+                Button(action: refresh) {
+                    Label("Refresh suggested actions", systemImage: PVSymbol.retry)
+                }
+                .accessibilityIdentifier("settings-skills-proposals-refresh")
+                .disabled(isMutating)
+
+                if let dismissAll, let snapshot, !snapshot.offers.isEmpty {
+                    Spacer(minLength: 8)
+                    if snapshot.totalCount > snapshot.offers.count {
+                        Text(L10n.format(
+                            "Showing %d of %d",
+                            snapshot.offers.count,
+                            snapshot.totalCount))
+                            .font(.caption)
+                            .foregroundStyle(.ink3)
+                    }
+                    Button("Dismiss all", action: dismissAll)
+                        .accessibilityIdentifier("settings-skills-dismiss-all")
+                        .disabled(isMutating)
+                }
             }
-            .accessibilityIdentifier("settings-skills-proposals-refresh")
-            .disabled(isMutating)
         }
     }
 

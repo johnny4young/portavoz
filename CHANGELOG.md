@@ -134,6 +134,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 22, 2026
+
+- **✨ Clearer Today & Meeting Detail, sharper summaries** — Today's **Yours to do** now separates **Mine** vs **Team**, fixes unlinked speaker attribution ("You asked" instead of "You said it") and shows dates on recurring meetings; birthday/declined/duplicate calendar events and empty Brief boxes stay out of the Hero; Automations shows the real recent count with one-click **Dismiss all**; **Pick up** surfaces today's unheard meetings first; Meeting Detail adds interactive checkboxes and `+N more` links in Executive Brief, labeled question/interruption counts, quick jump pills (**Summary · Transcript · Notes**), clearer translation failure reasons, and tighter summary prompt rules against role inversion and cross-turn blending.
+
 ## December 21, 2026
 
 - **🗓️ Automatic audio compression & day-based retention** — Settings › Data & privacy › Recordings now lets you automatically compress older meetings after 7 or 30 days and optionally delete old audio after 30, 90, 180, or 365 days while keeping every transcript, summary, voice strip, note, and search result intact (always asking for confirmation with the exact meeting count before enabling or shortening deletion).

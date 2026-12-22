@@ -124,17 +124,23 @@ struct MeetingVoicesTable<Trailing: View>: View {
     private func healthSummary(_ health: MeetingHealth) -> some View {
         HStack(spacing: 6) {
             if health.questionsTotal > 0 {
+                let label = health.questionsTotal == 1
+                    ? L10n.text("1 question")
+                    : L10n.format("%d questions", health.questionsTotal)
                 healthChip(
                     PVSymbol.apuntador,
-                    "\(health.questionsTotal)",
-                    accessibilityLabel: L10n.format("%d questions", health.questionsTotal))
+                    label,
+                    accessibilityLabel: label)
                     .help("Counts the questions asked in this meeting")
             }
             if health.interruptionsTotal > 0 {
+                let label = health.interruptionsTotal == 1
+                    ? L10n.text("1 interruption")
+                    : L10n.format("%d interruptions", health.interruptionsTotal)
                 healthChip(
                     "exclamationmark.bubble",
-                    "\(health.interruptionsTotal)",
-                    accessibilityLabel: L10n.format("%d interruptions", health.interruptionsTotal))
+                    label,
+                    accessibilityLabel: label)
                     .help("Counts how often someone talked over someone else")
             }
             if health.questionsTotal == 0 && health.interruptionsTotal == 0 {

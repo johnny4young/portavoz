@@ -89,4 +89,34 @@ final class OpenItemAttributionTests: XCTestCase {
         XCTAssertNil(bare.time)
         XCTAssertNil(bare.owner)
     }
+
+    func testProposedOwnerPreservesD687OwnerWhileFixingTodayAttributionAndFiltering() {
+        let anonymous = Speaker(meetingID: meetingID, label: "S3")
+        var extendedVoices = voices
+        extendedVoices[anonymous.id] = OpenItemSource.Voice(anonymous)
+
+        // Me said the line, unlinked voiceprint-named speaker (Luis) is proposed owner.
+        let askedGuest = OpenItemSource.attributing(
+            proposedOwner: guest.id, line: line(me), confirmation: nil, voices: extendedVoices)
+        XCTAssertNil(askedGuest.owner, "D687: unlinked proposal still preloads Unassigned in Radar")
+        XCTAssertEqual(askedGuest.proposedOwner?.displayName, "Luis")
+        XCTAssertEqual(askedGuest.effectiveOwner?.displayName, "Luis")
+        XCTAssertFalse(askedGuest.effectiveOwnerSaidIt, "Me asked Luis -> 'You asked', not 'You said it'")
+
+        // Anonymous remote S3 proposed owner stays distinct from Mine.
+        let anonymousTask = OpenItemSource.attributing(
+            proposedOwner: anonymous.id, line: line(anonymous), confirmation: nil, voices: extendedVoices)
+        XCTAssertNil(anonymousTask.owner)
+        XCTAssertEqual(anonymousTask.proposedOwner?.label, "S3")
+        XCTAssertEqual(anonymousTask.effectiveOwner?.isMe, false)
+        XCTAssertTrue(anonymousTask.effectiveOwnerSaidIt)
+
+        // Proposed Me owner surfaces in Mine.
+        let myProposed = OpenItemSource.attributing(
+            proposedOwner: me.id, line: line(me), confirmation: nil, voices: extendedVoices)
+        XCTAssertNil(myProposed.owner)
+        XCTAssertEqual(myProposed.proposedOwner?.isMe, true)
+        XCTAssertEqual(myProposed.effectiveOwner?.isMe, true)
+        XCTAssertTrue(myProposed.effectiveOwnerSaidIt)
+    }
 }

@@ -94,7 +94,7 @@ final class PublicShowcaseUITests: PortavozUITestCase {
             app.descendants(matching: .any)
                 .matching(NSPredicate(
                     format: "identifier BEGINSWITH 'home-todo-toggle-' AND label == %@",
-                    "Review the Aurora Suite English docs draft"))
+                    "Migrar los dashboards de Kepler antes del viernes"))
                 .firstMatch.waitForExistenceFast(timeout: 10),
             "the agenda and open-work observation publish independently")
         XCTAssertTrue(

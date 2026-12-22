@@ -73,6 +73,9 @@ struct SkillsSettingsSection: View {
                         dismiss: { offer in
                             Task { await dismissProposal(offer) }
                         },
+                        dismissAll: {
+                            Task { await dismissAllProposals() }
+                        },
                         retry: { Task { await loadProposals() } },
                         refresh: { Task { await refreshProposals() } })
                 }
@@ -527,6 +530,20 @@ private extension SkillsSettingsSection {
 
     var auxiliaryMutationInFlight: Bool {
         proposalMutationInFlight || standingMutationInFlight
+    }
+
+    @MainActor
+    func dismissAllProposals() async {
+        guard let snapshot = proposalSnapshot,
+              !snapshot.offers.isEmpty,
+              !proposalsAreLoading,
+              !isMutating,
+              !auxiliaryMutationInFlight
+        else { return }
+        proposalsAreLoading = true
+        defer { proposalsAreLoading = false }
+        _ = try? await services.dismissAllSkillOfferReviews()
+        await loadProposals()
     }
 
     @MainActor

@@ -55,14 +55,21 @@ extension AppServices {
                "-simulate-skill-proposal-unavailable") {
             throw SimulatedSkillProposalFailure()
         }
+        let since = Date().addingTimeInterval(-SkillOfferReviewSnapshot.defaultRecencyWindowSeconds)
         return try await LoadSkillOfferReview(store: store).execute(
-            LoadSkillOfferReviewRequest())
+            LoadSkillOfferReviewRequest(since: since))
     }
 
     func dismissSkillOfferReview(
         _ reviewID: UUID
     ) async throws -> SkillOfferReviewDismissalOutcome {
         return try await DismissSkillOfferReview(store: store).execute(reviewID)
+    }
+
+    @discardableResult
+    func dismissAllSkillOfferReviews() async throws -> Int {
+        let since = Date().addingTimeInterval(-SkillOfferReviewSnapshot.defaultRecencyWindowSeconds)
+        return try await store.dismissAllProposedSkillOffers(since: since, at: Date())
     }
 
     func resolveSkillOfferReviewDestination(

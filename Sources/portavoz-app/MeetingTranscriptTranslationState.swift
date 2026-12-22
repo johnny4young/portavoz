@@ -3,10 +3,16 @@ import PortavozCore
 
 /// What the transcript header shows and offers for translation, from one read model.
 struct MeetingTranscriptTranslationState: Equatable {
+    enum FailureReason: Equatable {
+        case missingLanguages
+        case unsupported
+        case temporary
+    }
+
     enum Activity: Equatable {
         case idle
         case translating
-        case failed(missingLanguages: Bool)
+        case failed(reason: FailureReason)
     }
 
     let translations: [TranscriptTranslation]
@@ -50,17 +56,23 @@ struct MeetingTranscriptTranslationState: Equatable {
             chapters: content.chapters, lineage: content.lineage)
     }
 
-    private static func activity(of jobs: [ProcessingJob]) -> Activity {
+    static func activity(of jobs: [ProcessingJob]) -> Activity {
         guard let latest = jobs.max(by: { $0.updatedAt < $1.updatedAt }) else { return .idle }
         switch latest.state {
         case .pending, .running:
             return .translating
         case .failed:
-            return .failed(missingLanguages: false)
+            if latest.errorCode == TranscriptTranslationFailure.languagesMissing.code {
+                return .failed(reason: .missingLanguages)
+            }
+            if latest.errorCode == TranscriptTranslationFailure.unsupported.code {
+                return .failed(reason: .unsupported)
+            }
+            return .failed(reason: .temporary)
         case .cancelled where latest.errorCode == TranscriptTranslationFailure.languagesMissing.code:
-            return .failed(missingLanguages: true)
+            return .failed(reason: .missingLanguages)
         case .cancelled where latest.errorCode == TranscriptTranslationFailure.unsupported.code:
-            return .failed(missingLanguages: false)
+            return .failed(reason: .unsupported)
         case .cancelled, .succeeded:
             return .idle
         }

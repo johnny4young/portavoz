@@ -28,11 +28,7 @@ struct MeetingDetailView: View {
     private var playbackTaskID: String? { detail?.meeting.audioDirectory }
     private var coordinator: MeetingDetailCoordinator {
         MeetingDetailCoordinator(
-            meetingID: meetingID,
-            model: model,
-            flow: flow,
-            sceneValues: sceneValues,
-            sceneActions: sceneActions)
+            meetingID: meetingID, model: model, flow: flow, sceneValues: sceneValues, sceneActions: sceneActions)
     }
     private var refine: MeetingDetailRefinePresentation { MeetingDetailRefinePresentation(sceneValues.refinePhase) }
     var body: some View {
@@ -92,34 +88,36 @@ private extension MeetingDetailView {
         let marginNotes = model.state.marginNotes
         return VStack(spacing: 0) {
             MeetingDetailViewportLayout {
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        headerSection(detail, title: title, transcript: transcript)
-                        if let report = detail.meeting.captureReport, report.requiresAttention {
-                            CaptureReportNotice(report: report)
-                        }
-                        MeetingDetailOperationStatus(
-                            progress: refine.status ?? flow.applyingStatus,
-                            error: refine.error ?? flow.operationError ?? model.state.lastActionError)
-                        MeetingDetailPageLayout {
-                            VStack(alignment: .leading, spacing: 10) {
-                                summaryOrGenerate(detail)
-                                if !showingSummaryTodos {
-                                    commitmentInboxSection(detail, margin: marginNotes)
-                                }
+                ScrollViewReader { scrollProxy in
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            headerSection(detail, title: title, transcript: transcript)
+                            MeetingDetailSectionJumpBar(
+                                transcriptCount: transcript.rows.count, scrollProxy: scrollProxy
+                            ) { railTab = .marginalia }
+                            if let report = detail.meeting.captureReport, report.requiresAttention {
+                                CaptureReportNotice(report: report)
                             }
-                            detailRail(detail, transcript: transcript)
-                            transcriptSection(
-                                detail, content: transcript, structureProjection: structureProjection,
-                                marginNotes: marginNotes)
-                                .layoutValue(
+                            MeetingDetailOperationStatus(
+                                progress: refine.status ?? flow.applyingStatus,
+                                error: refine.error ?? flow.operationError ?? model.state.lastActionError)
+                            MeetingDetailPageLayout {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    summaryOrGenerate(detail)
+                                    if !showingSummaryTodos { commitmentInboxSection(detail, margin: marginNotes) }
+                                }.id("detail-anchor-summary")
+                                detailRail(detail, transcript: transcript).id("detail-anchor-notes")
+                                transcriptSection(
+                                    detail, content: transcript, structureProjection: structureProjection,
+                                    marginNotes: marginNotes
+                                ).id("detail-anchor-transcript").layoutValue(
                                     key: MeetingTranscriptHoldsMarginNotes.self, value: !marginNotes.byRow.isEmpty)
+                            }
                         }
+                        .padding(.vertical, 16).meetingPageColumn()
                     }
-                    .padding(.vertical, 16)
-                    .meetingPageColumn()
+                    .accessibilityIdentifier("detail-page-scroll")
                 }
-                .accessibilityIdentifier("detail-page-scroll")
             }
             playerSection(transcript: transcript)
         }

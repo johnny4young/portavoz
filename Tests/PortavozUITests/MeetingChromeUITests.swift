@@ -22,6 +22,20 @@ final class MeetingChromeUITests: PortavozUITestCase {
         XCTAssertLessThan(
             background.saturation, 0.12, "the clicked row is the raised paper card, never the system accent fill")
         XCTAssertGreaterThan(background.brightness, 0.9, "a graphite accent fill is grey, not the white card")
+        XCTAssertTrue(app.buttons["detail-jump-summary"].waitForExistenceFast(timeout: 5), "quick jump bar exposes Summary")
+        XCTAssertTrue(app.buttons["detail-jump-transcript"].exists, "quick jump bar exposes Transcript")
+        XCTAssertTrue(app.buttons["detail-jump-notes"].exists, "quick jump bar exposes Notes")
+        let briefToggle = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'summary-brief-todo-toggle-'"))
+            .firstMatch
+        if briefToggle.waitForExistenceFast(timeout: 5) {
+            let initialValue = briefToggle.value as? Int
+            briefToggle.click()
+            XCTAssertTrue(
+                waitForUITestCondition(timeout: 5) { (briefToggle.value as? Int) != initialValue },
+                "Executive Brief checkboxes toggle interactively")
+            briefToggle.click()
+        }
         attachScreenshot(of: app, named: "pr-meeting-chrome")
 
         let other = app.descendants(matching: .any).matching(NSPredicate(

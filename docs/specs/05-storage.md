@@ -2569,10 +2569,20 @@ for a commitment done, dismissed or not confirmed). The owner comes from
 cards share (D687): the confirmed commitment's assignee when there is one (you,
 a person by preferred name whether or not they spoke, or nobody when confirmed
 unassigned or the person was removed), else the proposal's owner speaker only
-when that voice is linked to a person, which is what confirming preloads; an
-owner that was the evidence line's stored speaker follows a speaker fix on that
-line, since it was read off the same diarization. Speakers come back
-with `isMe`, label and display name; a deleted speaker reads as unknown. It is a
+when that voice is linked to a person, which is what confirming preloads; an owner that was the evidence line's stored speaker follows a speaker fix on that
+line, since it was read off the same diarization. `OpenItemSource` also carries
+`proposedOwner` (the unconfirmed proposal's voice, including `isMe` and unnamed
+remote speakers) and `effectiveOwner` (`owner ?? proposedOwner`) for Today's
+`Mine`/`Team` split without altering `owner` (D687). Speakers come back
+with `isMe`, label and display name; a deleted speaker reads as unknown.
+
+### Skill offer recency window and bulk dismissal
+
+`proposedSkillOffers(limit:since:at:)`, `proposedSkillOfferCount(since:at:)`,
+and `dismissAllProposedSkillOffers(since:at:)` share the same optional
+`since` recency bound (14 days by default in `SkillOfferReviewSnapshot.defaultRecencyWindowSeconds`)
+so the toolbar count reflects the real uncapped total while the review sheet
+stays bounded (`defaultLimit = 20`) and offers transactional bulk dismissal. It is a
 read on demand for the few rows Today shows, never observed: attribution needs
 the whole corrected transcript, which an observation would rebuild on every
 caption.

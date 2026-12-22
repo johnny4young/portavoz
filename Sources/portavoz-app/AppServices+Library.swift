@@ -138,6 +138,7 @@ extension AppServices: LibraryModelClient {
             return nil
         }
         let events = CalendarAttendeeSource().upcomingEvents()
+            .filter { !$0.isDeclinedByUser }
         let startOfTomorrow = Calendar.current.startOfDay(
             for: Date().addingTimeInterval(24 * 3_600))
         return LibraryModel.Agenda(
@@ -180,7 +181,7 @@ extension AppServices: LibraryModelClient {
     }
 
     func pendingLibraryAutomations() async -> Int {
-        (try? await loadSkillOfferReview())?.offers.count ?? 0
+        (try? await loadSkillOfferReview())?.totalCount ?? 0
     }
 
     func librarySpeakerRenameContext(

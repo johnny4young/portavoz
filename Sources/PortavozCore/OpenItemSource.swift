@@ -32,20 +32,42 @@ public struct OpenItemSource: Sendable, Equatable {
     public let saidBy: Voice?
     /// Start of that line in the meeting.
     public let time: TimeInterval?
+    /// Confirmed assignee, or a proposed voice linked to a Person (D687).
     public let owner: Voice?
+    /// Unconfirmed speaker proposed as owner (including `Me`, voiceprint-named
+    /// speakers without a linked `Person`, and unnamed remote voices like `S1`).
+    public let proposedOwner: Voice?
     /// Due date of the confirmed commitment the item became.
     public let dueAt: Date?
 
-    public init(saidBy: Voice?, time: TimeInterval?, owner: Voice?, dueAt: Date?) {
+    public init(
+        saidBy: Voice?,
+        time: TimeInterval?,
+        owner: Voice?,
+        proposedOwner: Voice? = nil,
+        dueAt: Date?
+    ) {
         self.saidBy = saidBy
         self.time = time
         self.owner = owner
+        self.proposedOwner = proposedOwner
         self.dueAt = dueAt
+    }
+
+    /// Best owner for presentation and Mine/Team filtering without altering D687.
+    public var effectiveOwner: Voice? {
+        owner ?? proposedOwner
     }
 
     /// The owner asked for it when someone else said it.
     public var ownerSaidIt: Bool {
         guard let saidBy, let owner else { return true }
         return saidBy.isSamePerson(as: owner)
+    }
+
+    /// Same check using the effective owner (`owner ?? proposedOwner`).
+    public var effectiveOwnerSaidIt: Bool {
+        guard let saidBy, let assignee = effectiveOwner else { return true }
+        return saidBy.isSamePerson(as: assignee)
     }
 }
