@@ -1069,7 +1069,8 @@ A meeting with no spoken line left after corrections (every one hidden) asks for
 One rule (`[Speaker].speaking(in:accepted:)`, read as `activeSpeakers`) leaves the voices that
 corrections left without a line out of the summary's cast, so a task goes to the voice that
 still speaks, and out of the post-meeting Shortcut's Markdown, which is built from the same
-rows, Suggest names and its button, the naming pass and remembered-voice matching. The
+rows, the Suggest names button and what its model reads. The automatic naming pass,
+remembered-voice matching and the calendar's one-to-one rule still count the whole cast. The
 Shortcut's task owners resolve against the full cast. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
 proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
 names, within a 90 s budget, and are stored for a tap, never applied (spec 03).

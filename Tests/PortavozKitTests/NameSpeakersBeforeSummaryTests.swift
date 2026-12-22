@@ -450,40 +450,56 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertTrue(requests.isEmpty)
     }
 
-    /// Both halves of one split voice match Bruno; the half merged away is the closer one.
-    func testAMergedVoiceTakesNoRememberedNameFromTheVoiceItJoined() async throws {
-        for (autoNames, expected) in [(true, "Bruno"), (false, nil)] as [(Bool, String?)] {
-            let fixture = try await NamingFixture.make(remote: [nil, nil])
-            let s1 = try await fixture.speaker("S1")
+    /// The one-to-one rule reads the whole cast: a voice merged into S1 still counts as
+    /// unnamed, keeps its name taken, and takes the remembered name it matches best.
+    func testTheCalendarStillCountsAVoiceMergedAway() async throws {
+        struct Case {
+            let remote: [String?]
+            let invite: [String]
+            var remembered: String?
+            let suggested: [String]
+            let names: [String?]
+        }
+        for testCase in [
+            Case(remote: [nil, nil], invite: ["Ana"], suggested: [], names: [nil, nil]),
+            Case(remote: [nil, "Ana"], invite: ["Ana"], suggested: [], names: [nil, "Ana"]),
+            Case(remote: ["Bob", nil], invite: ["Bob", "Ana"], suggested: ["S2"], names: ["Bob", "Ana"]),
+            Case(remote: [nil, nil], invite: ["Ana"], remembered: "Bruno", suggested: [], names: ["Ana", "Bruno"]),
+        ] {
+            let fixture = try await NamingFixture.make(remote: testCase.remote)
+            // Enough speech for a remembered voice to be applied.
             try await fixture.store.save([TranscriptSegment(
-                meetingID: fixture.meeting.id, speakerID: s1.id, channel: .system, text: "Turno 3.",
-                startTime: 30, endTime: 38, isFinal: true)])
+                meetingID: fixture.meeting.id, speakerID: try await fixture.speaker("S2").id, channel: .system,
+                text: "Turno 3.", startTime: 30, endTime: 38, isFinal: true)])
             try await fixture.merge("S2", into: "S1")
-            let memory = ManageMeetingVoiceMemory(
-                library: .local(store: fixture.store), memory: OneRememberedVoice(name: "Bruno"),
-                extractor: TwoCloseVoices())
+            let library = QueryMeetingLibrary.local(store: fixture.store)
+            let voices = testCase.remembered.map {
+                ManageMeetingVoiceMemory(
+                    library: library, memory: OneRememberedVoice(name: $0), extractor: TwoCloseVoices())
+            }
 
-            _ = await fixture.naming(voices: memory, autoNames: autoNames, events: [["Ana"]])
-                .execute(fixture.meeting.id)
+            let suggested = try await SuggestMeetingSpeakerNames(
+                library: library, candidates: CalendarFake([testCase.invite]), proposer: ProposerFake()
+            ).execute(.init(meetingID: fixture.meeting.id, allowsModel: false))
+            _ = await fixture.naming(voices: voices, events: [testCase.invite]).execute(fixture.meeting.id)
 
-            let name = try await fixture.name(of: "S1")
-            XCTAssertEqual(name, expected, "voice naming on: \(autoNames)")
+            XCTAssertEqual(suggested.map(\.label), testCase.suggested, "\(testCase)")
+            let names = [try await fixture.name(of: "S1"), try await fixture.name(of: "S2")]
+            XCTAssertEqual(names, testCase.names, "\(testCase)")
         }
     }
 
-    func testAMergedVoiceIsNeitherNamedNorCounted() async throws {
+    func testSuggestNamesAsksTheModelOnlyAboutWhoStillSpeaks() async throws {
         let fixture = try await NamingFixture.make(remote: [nil, nil])
         try await fixture.merge("S2", into: "S1")
-        let calendar = CalendarFake([["Ana"]])
+        let proposer = ProposerFake()
 
-        let suggested = try await SuggestMeetingSpeakerNames(
-            library: .local(store: fixture.store), candidates: calendar, proposer: ProposerFake()
-        ).execute(.init(meetingID: fixture.meeting.id, allowsModel: false))
-        _ = await fixture.naming(calendar: calendar).execute(fixture.meeting.id)
+        _ = try await SuggestMeetingSpeakerNames(
+            library: .local(store: fixture.store), candidates: CalendarFake([]), proposer: proposer
+        ).execute(.init(meetingID: fixture.meeting.id))
 
-        XCTAssertEqual(suggested.map(\.label), ["S1"])
-        let names = [try await fixture.name(of: "S1"), try await fixture.name(of: "S2")]
-        XCTAssertEqual(names, ["Ana", nil])
+        let asked = await proposer.askedAbout
+        XCTAssertEqual(asked, [["Me", "S1"]])
     }
 
     func testARequeuedSummaryReadsTextAndStructureAsCorrected() async throws {
@@ -771,6 +787,7 @@ private actor ProposerFake: MeetingSpeakerNameProposing {
     private let proposals: [MeetingNameProposal]
     private let beforeReturning: (@Sendable () async throws -> Void)?
     private(set) var calls = 0
+    private(set) var askedAbout: [[String]] = []
 
     init(_ proposals: MeetingNameProposal..., beforeReturning: (@Sendable () async throws -> Void)? = nil) {
         self.proposals = proposals
@@ -783,6 +800,7 @@ private actor ProposerFake: MeetingSpeakerNameProposing {
         attendeeCandidates: [String]
     ) async throws -> [MeetingNameProposal] {
         calls += 1
+        askedAbout.append(speakers.map(\.label))
         try await beforeReturning?()
         return proposals
     }

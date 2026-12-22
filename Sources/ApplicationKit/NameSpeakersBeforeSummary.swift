@@ -186,7 +186,7 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         var report = AutomaticSpeakerNamingReport()
         let owed = try? await proposals.pendingSpeakerNamingRevision(for: meetingID)
         guard let initial = await currentDetail(meetingID, report: &report) else { return report }
-        guard !Self.unnamedRemote(in: initial).isEmpty else {
+        guard !Self.unnamedRemote(initial.speakers).isEmpty else {
             report.hadNothingToName = true
             await finish(meetingID, owed: owed, report: &report)
             return report
@@ -224,7 +224,7 @@ private extension NameSpeakersBeforeSummary {
         report: inout AutomaticSpeakerNamingReport
     ) async {
         guard let voices, autoNameByVoiceEnabled() else { return }
-        let unnamed = Self.unnamedRemote(in: detail)
+        let unnamed = Self.unnamedRemote(detail.speakers)
         let matches: [MeetingVoiceSuggestion]
         do {
             matches = try await bounded(budget.voice(unnamedVoices: unnamed.count)) {
@@ -246,7 +246,7 @@ private extension NameSpeakersBeforeSummary {
         pass: Pass,
         report: inout AutomaticSpeakerNamingReport
     ) async {
-        let unnamed = Self.unnamedRemote(in: detail)
+        let unnamed = Self.unnamedRemote(detail.speakers)
         guard unnamed.count == 1, let speaker = unnamed.first else { return }
         let matched: MeetingNameCandidates
         do {
@@ -263,7 +263,7 @@ private extension NameSpeakersBeforeSummary {
                 unnamedLabels: [speaker.label],
                 attendeeCandidates: matched.events[0],
                 ownerName: pass.owner,
-                takenNames: detail.activeSpeakers.compactMap(\.displayName),
+                takenNames: detail.speakers.compactMap(\.displayName),
                 excludedEntityNames: pass.excludedEntities)
         else { return }
         if await voiceContradicts(suggestion.name, for: speaker, report: &report) {
@@ -302,7 +302,7 @@ private extension NameSpeakersBeforeSummary {
         report: inout AutomaticSpeakerNamingReport
     ) async {
         guard let detail = await currentDetail(meetingID, report: &report) else { return }
-        let unnamed = Self.unnamedRemote(in: detail)
+        let unnamed = Self.unnamedRemote(detail.speakers)
         guard !unnamed.isEmpty, let proposer else {
             // Nothing left to name: stale suggestions must not outlive the cast.
             if unnamed.isEmpty { await replaceSuggestions([], meetingID: meetingID, report: &report) }
@@ -430,14 +430,8 @@ private extension NameSpeakersBeforeSummary {
         return await isDeferred(stage) ? .deferred(stage) : .timedOut(stage)
     }
 
-    static func activeRemote(in detail: MeetingLibraryDetail) -> [Speaker] {
-        detail.activeSpeakers.filter { !$0.isMe }
-    }
-
-    static func unnamedRemote(in detail: MeetingLibraryDetail) -> [Speaker] {
-        activeRemote(in: detail).filter {
-            $0.displayName.flatMap(PersonAliasNormalizer.displayName) == nil
-        }
+    static func unnamedRemote(_ speakers: [Speaker]) -> [Speaker] {
+        speakers.filter { !$0.isMe && $0.displayName.flatMap(PersonAliasNormalizer.displayName) == nil }
     }
 }
 

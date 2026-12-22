@@ -155,7 +155,7 @@ private extension ManageMeetingVoiceMemory {
         guard let detail = try await library.detail(meetingID) else {
             throw ManageMeetingVoiceMemoryError.meetingNotFound
         }
-        let targets = detail.activeSpeakers.filter {
+        let targets = detail.speakers.filter {
             !$0.isMe && $0.displayName == nil
         }
         guard !targets.isEmpty,

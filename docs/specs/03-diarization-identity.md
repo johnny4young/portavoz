@@ -374,8 +374,7 @@ are unchanged.
   the pass moves on: EventKit's `events(matching:)` is synchronous, and one
   voice's extraction runs to its end. The deadline therefore bounds the pass
   in the common case, not absolutely.
-  1. **Voice:** `ManageMeetingVoiceMemory` matches the unnamed voices that still have a
-     line; only `isAutoAssignable`
+  1. **Voice:** `ManageMeetingVoiceMemory` matches; only `isAutoAssignable`
      ones (D611 bar) are applied.
   2. **Calendar 1:1:** re-reads the cast and applies
      `SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion` only with

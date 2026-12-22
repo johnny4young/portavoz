@@ -132,15 +132,11 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         guard let detail = try await library.detail(request.meetingID) else {
             throw SuggestMeetingSpeakerNamesError.meetingNotFound
         }
-        let activeSpeakers = detail.activeSpeakers
-        let unnamedLabels = Set(activeSpeakers.lazy.filter {
-            !$0.isMe && $0.displayName == nil
-        }.map(\.label))
+        let unnamedLabels = Self.unnamedLabels(detail.speakers)
         guard !unnamedLabels.isEmpty else { return [] }
 
         let matched = await candidates.candidates(around: detail.meeting.startedAt)
         let attendeeCandidates = matched.names
-        let takenNames = activeSpeakers.compactMap(\.displayName)
         // Overlapping bookings can't say which invitee joined, so only a
         // single matched event may skip the model.
         if matched.events.count == 1,
@@ -148,11 +144,14 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             unnamedLabels: unnamedLabels,
             attendeeCandidates: matched.events[0],
             ownerName: request.ownerName,
-            takenNames: takenNames,
+            takenNames: detail.speakers.compactMap(\.displayName),
             excludedEntityNames: request.excludedEntityNames) {
             return [oneOnOne]
         }
-        guard request.allowsModel else { return [] }
+        // The calendar rule counts the whole cast; the model reads only who still speaks.
+        let activeSpeakers = detail.activeSpeakers
+        let activeUnnamed = Self.unnamedLabels(activeSpeakers)
+        guard request.allowsModel, !activeUnnamed.isEmpty else { return [] }
         let segments = try detail.transcriptGenerationMaterial().segments
         let proposals = try await proposer.proposeNames(
             segments: segments,
@@ -161,11 +160,15 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         return Self.verified(
             proposals,
             transcriptLines: segments.map(\.text),
-            unnamedLabels: unnamedLabels,
+            unnamedLabels: activeUnnamed,
             attendeeCandidates: attendeeCandidates,
             ownerName: request.ownerName,
-            takenNames: takenNames,
+            takenNames: activeSpeakers.compactMap(\.displayName),
             excludedEntityNames: request.excludedEntityNames)
+    }
+
+    private static func unnamedLabels(_ speakers: [Speaker]) -> Set<String> {
+        Set(speakers.lazy.filter { !$0.isMe && $0.displayName == nil }.map(\.label))
     }
 
     /// Deterministic 1:1 calendar shortcut: when exactly one remote speaker is
