@@ -60,6 +60,57 @@ final class MeetingSpeakerNamingUITests: PortavozUITestCase {
     }
 
     @MainActor
+    func testCalendarLinkPickerLinksChangesUnlinksAndRefreshesCandidates() throws {
+        let app = try launchOnSeededMeeting("-seed-unnamed-speaker", "-seed-calendar-link")
+        defer { finishUITestApplication(app) }
+
+        let linkButton = app.control(withIdentifier: "detail-calendar-link")
+        XCTAssertTrue(linkButton.waitForExistenceFast(timeout: 10), "unlinked meeting offers Link event")
+        attachScreenshot(of: app, named: "pr-calendar-link-unlinked")
+
+        linkButton.click()
+        let firstEvent = app.control(withIdentifier: "detail-calendar-event-0")
+        XCTAssertTrue(firstEvent.waitForExistenceFast(timeout: 5), "picker lists nearby events")
+        XCTAssertTrue(app.control(withIdentifier: "detail-calendar-event-1").exists)
+        firstEvent.click()
+
+        let linkedMenu = app.control(withIdentifier: "detail-calendar-menu")
+        XCTAssertTrue(linkedMenu.waitForExistenceFast(timeout: 10), "linking replaces Link event with event pill")
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
+            renderedText(of: linkedMenu).contains("Design sync with Elena")
+        })
+        attachScreenshot(of: app, named: "pr-calendar-link-linked")
+
+        // Opening the speaker rename sheet prioritizes the linked event's attendee first.
+        let speaker = app.control(withIdentifier: "cast-speaker-S1")
+        XCTAssertTrue(speaker.waitForHittable(timeout: 5))
+        speaker.click()
+        let firstCandidate = app.control(withIdentifier: "speaker-name-candidate-0")
+        XCTAssertTrue(firstCandidate.waitForExistenceFast(timeout: 5))
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
+            renderedText(of: firstCandidate).contains("Elena Vargas")
+        })
+        app.buttons["speaker-rename-cancel"].click()
+        XCTAssertTrue(app.textFields["speaker-name-field"].waitForDisappearance(timeout: 5))
+
+        // Change linked event to the second nearby event.
+        linkedMenu.click()
+        let secondEvent = app.control(withIdentifier: "detail-calendar-event-1")
+        XCTAssertTrue(secondEvent.waitForExistenceFast(timeout: 5))
+        secondEvent.click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) {
+            renderedText(of: linkedMenu).contains("Architecture review")
+        })
+
+        // Unlink restores the Link event button.
+        linkedMenu.click()
+        let unlink = app.control(withIdentifier: "detail-calendar-unlink")
+        XCTAssertTrue(unlink.waitForExistenceFast(timeout: 5))
+        unlink.click()
+        XCTAssertTrue(linkButton.waitForExistenceFast(timeout: 10), "unlinking restores Link event")
+    }
+
+    @MainActor
     private func launchOnSeededMeeting(_ arguments: String...) throws -> XCUIApplication {
         let app = try XCUIApplication.portavoz(seedDemo: true)
         app.launchArguments += arguments

@@ -141,6 +141,7 @@ export const FEATURE_TESTS = Object.freeze({
     testId('MeetingDetailUITests', 'testVoiceStripsRunUpToTheirRowControls'),
     testId('MeetingSpeakerNamingUITests', 'testClickingAVoiceNamesItFromKnownNamesAndCatchesATypo'),
     testId('MeetingSpeakerNamingUITests', 'testVoiceStripPlaysTheTurnYouClick'),
+    testId('MeetingSpeakerNamingUITests', 'testCalendarLinkPickerLinksChangesUnlinksAndRefreshesCandidates'),
   ]),
   'meeting-processing': Object.freeze([
     testId('MeetingDetailUITests', 'testFailedDurableProcessingOffersOneRecoveryAction'),

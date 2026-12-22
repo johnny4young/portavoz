@@ -493,7 +493,17 @@ After that transaction and before the post-meeting action, the workflow awaits
 `PostCaptureSpeakerNaming` (D694, above). A name it applies changes the
 summary's input fingerprint, so the enqueued summary job is cancelled with
 `MeetingStore.summarySpeakersChangedCode` and re-admitted against the named cast; the summary request
-therefore carries the names.
+therefore carries the names. All five calendar-backed naming call sites
+(`SuggestMeetingSpeakerNames`, `NameSpeakersBeforeSummary`,
+`ListSpeakerNameCandidates`, `ResolveAutomaticSpeakerName`, and
+`SummarySpeakerRename.knownNames`) query `MeetingNameCandidateProviding.candidates(for:around:)`
+so an explicitly linked `meeting.calendarEventID` (resolved to the nearest
+recurring occurrence via `CalendarAttendeeSource.event(matching:around:)`, D734)
+exclusively breaks overlapping-booking ties before falling back to time-window
+matching. Model-backed speaker naming also receives up to 12 pre-filtered
+`knownNameHints` (confirmed People and remembered Voice Memory names whose token
+appears in the transcript) in a separate spelling-hint prompt section while
+keeping verification strictly `.transcript`-only for those hints.
 
 ## Known limits
 

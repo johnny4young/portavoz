@@ -233,7 +233,7 @@ public struct ResolveAutomaticSpeakerName: ApplicationUseCase {
     ) async -> [String] {
         var names = detail.speakers.filter { $0.id != applied.speakerID }.compactMap(\.displayName)
         if let candidates {
-            names += await candidates.candidates(around: detail.meeting.startedAt).names
+            names += await candidates.candidates(for: detail.meeting.id, around: detail.meeting.startedAt).names
         }
         if let owner = await ownerName() {
             names.append(owner)

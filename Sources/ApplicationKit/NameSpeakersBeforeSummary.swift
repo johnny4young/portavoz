@@ -98,6 +98,8 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     private let proposer: (any MeetingSpeakerNameProposing)?
     private let proposals: any SpeakerNameProposalStore
     private let ownerName: @Sendable () async -> String?
+    private let knownNames: (any KnownSpeakerNameReading)?
+    private let rememberedVoiceNames: (@Sendable () async -> [String])?
     private let budget: Budget
     private let clock: AskAnswerClock
     private let now: @Sendable () -> Date
@@ -113,6 +115,8 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         proposer: (any MeetingSpeakerNameProposing)?,
         proposals: any SpeakerNameProposalStore,
         ownerName: @escaping @Sendable () async -> String?,
+        knownNames: (any KnownSpeakerNameReading)? = nil,
+        rememberedVoiceNames: (@Sendable () async -> [String])? = nil,
         budget: Budget = .standard,
         now: @escaping @Sendable () -> Date = { Date() },
         isDeferred: @escaping @Sendable (AutomaticSpeakerNamingReport.Stage) async -> Bool = { _ in false },
@@ -122,7 +126,8 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
     ) {
         self.init(
             library: library, voices: voices, candidates: candidates, proposer: proposer,
-            proposals: proposals, ownerName: ownerName, budget: budget,
+            proposals: proposals, ownerName: ownerName, knownNames: knownNames,
+            rememberedVoiceNames: rememberedVoiceNames, budget: budget,
             clock: .continuous, now: now, isDeferred: isDeferred,
             autoNameByVoiceEnabled: autoNameByVoiceEnabled,
             excludedEntityNames: excludedEntityNames,
@@ -136,6 +141,8 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         proposer: (any MeetingSpeakerNameProposing)?,
         proposals: any SpeakerNameProposalStore,
         ownerName: @escaping @Sendable () async -> String?,
+        knownNames: (any KnownSpeakerNameReading)? = nil,
+        rememberedVoiceNames: (@Sendable () async -> [String])? = nil,
         budget: Budget,
         clock: AskAnswerClock,
         now: @escaping @Sendable () -> Date,
@@ -150,6 +157,8 @@ public struct NameSpeakersBeforeSummary: ApplicationUseCase, PostCaptureSpeakerN
         self.proposer = proposer
         self.proposals = proposals
         self.ownerName = ownerName
+        self.knownNames = knownNames
+        self.rememberedVoiceNames = rememberedVoiceNames
         self.budget = budget
         self.clock = clock
         self.now = now
@@ -252,7 +261,7 @@ private extension NameSpeakersBeforeSummary {
         do {
             let candidates = candidates
             matched = try await bounded(budget.deterministic) {
-                await candidates.candidates(around: detail.meeting.startedAt)
+                await candidates.candidates(for: detail.meeting.id, around: detail.meeting.startedAt)
             }
         } catch {
             report.skips.append(await skip(error, stage: .calendar))
@@ -308,7 +317,12 @@ private extension NameSpeakersBeforeSummary {
             if unnamed.isEmpty { await replaceSuggestions([], meetingID: meetingID, report: &report) }
             return
         }
-        let suggester = SuggestMeetingSpeakerNames(library: library, candidates: candidates, proposer: proposer)
+        let suggester = SuggestMeetingSpeakerNames(
+            library: library,
+            candidates: candidates,
+            proposer: proposer,
+            knownNames: knownNames,
+            rememberedVoiceNames: rememberedVoiceNames)
         let suggestions: [MeetingNameSuggestion]
         do {
             suggestions = try await bounded(budget.model) {

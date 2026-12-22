@@ -93,6 +93,47 @@ extension MeetingDetailCoordinator {
         MeetingVoiceMergeActions(merge: mergeVoices, dismiss: { self.model.dismissVoiceMerge(speakerLabel: $0) })
     }
 
+    var calendarLinkValues: MeetingDetailCalendarLinkValues {
+        MeetingDetailCalendarLinkValues(
+            linkedEventID: model.state.calendarLink.linkedEventID,
+            linkedEventTitle: model.state.calendarLink.linkedEventTitle,
+            canLink: model.state.calendarLink.canLink,
+            nearbyEvents: model.state.calendarLink.nearbyEvents,
+            isLoading: model.state.calendarLink.isLoadingNearby,
+            isUpdating: model.state.calendarLink.isUpdating,
+            isPresented: flow.isCalendarPickerPresented)
+    }
+
+    var calendarLinkActions: MeetingDetailCalendarLinkActions {
+        MeetingDetailCalendarLinkActions(
+            setPresented: { self.flow.isCalendarPickerPresented = $0 },
+            requestPicker: requestCalendarLinkPicker,
+            select: selectCalendarEvent,
+            unlink: unlinkCalendarEvent)
+    }
+
+    func requestCalendarLinkPicker() {
+        Task { @MainActor in
+            await model.loadNearbyCalendarEvents()
+        }
+    }
+
+    func selectCalendarEvent(_ event: UpcomingEvent) {
+        Task { @MainActor in
+            if case .operationFailed(let message) = await model.updateCalendarLink(to: event) {
+                flow.alert = .failure(message)
+            }
+        }
+    }
+
+    func unlinkCalendarEvent() {
+        Task { @MainActor in
+            if case .operationFailed(let message) = await model.updateCalendarLink(to: nil) {
+                flow.alert = .failure(message)
+            }
+        }
+    }
+
     func undoAutomaticName(_ name: SpeakerNameProposal) {
         Task {
             switch await model.send(.undoAutomaticName(name.speakerID)) {

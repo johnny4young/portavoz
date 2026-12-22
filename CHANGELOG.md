@@ -134,6 +134,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 22, 2026
+
+- **📅 Link, change, or unlink calendar events after a call** — attach any recorded meeting to a nearby calendar event right from its header (or switch/unlink it later) so overlapping invites stop blocking 1:1 speaker naming, and let Suggest names spell people from your library accurately when their names come up in the transcript.
+
 ## December 21, 2026
 
 - **🧹 Clean up leftover audio folders** — Settings › Data & privacy › Recordings now finds meeting audio that no meeting in this Mac's library uses and moves it to the macOS Trash once you confirm; other files and anything from the last 24 hours stay put. If another Mac shares the folder, its recordings can be included.

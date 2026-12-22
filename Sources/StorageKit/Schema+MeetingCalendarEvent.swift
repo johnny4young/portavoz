@@ -39,4 +39,28 @@ extension StorageSchema {
                 """)
         }
     }
+
+    /// Invalidates cached pre-meeting brief sources whenever a meeting's local
+    /// `calendarEventID` link changes (link, change, or unlink), clearing both
+    /// the old event's lineage and any cached brief for the newly linked event.
+    static func registerMeetingCalendarEventInvalidationMigration(in migrator: inout DatabaseMigrator) {
+        migrator.registerMigration("v75") { db in
+            try db.execute(sql: """
+                CREATE TRIGGER meetingBriefLine_after_meeting_calendarEventID
+                AFTER UPDATE OF calendarEventID ON meeting
+                WHEN OLD.calendarEventID IS NOT NEW.calendarEventID
+                BEGIN
+                    DELETE FROM meetingBriefLine WHERE sourceID IN (
+                        SELECT id FROM meetingBriefSource
+                        WHERE sourceMeetingID = NEW.id
+                           OR (OLD.calendarEventID IS NOT NULL AND eventID = OLD.calendarEventID)
+                           OR (NEW.calendarEventID IS NOT NULL AND eventID = NEW.calendarEventID));
+                    DELETE FROM meetingBriefSource
+                    WHERE sourceMeetingID = NEW.id
+                       OR (OLD.calendarEventID IS NOT NULL AND eventID = OLD.calendarEventID)
+                       OR (NEW.calendarEventID IS NOT NULL AND eventID = NEW.calendarEventID);
+                END;
+                """)
+        }
+    }
 }
