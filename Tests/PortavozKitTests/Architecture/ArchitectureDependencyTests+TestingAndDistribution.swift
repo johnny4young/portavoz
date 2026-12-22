@@ -1019,6 +1019,32 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(verifier.contains("--commit \"$SOURCE_COMMIT\""))
         XCTAssertTrue(packager.contains(
             "plutil -insert PortavozSourceCommit -string \"$SOURCE_COMMIT\""))
+        let sparkleKeyGuardStart = try XCTUnwrap(packager.range(
+            of: "if [[ -n \"$SPARKLE_PUBLIC_KEY\" ]]; then"))
+        let afterSparkleKeyGuardStart = packager[sparkleKeyGuardStart.upperBound...]
+        let sparkleKeyGuardEnd = try XCTUnwrap(afterSparkleKeyGuardStart.range(of: "\nfi\n"))
+        let sparkleKeyGuardedBlock = String(
+            packager[sparkleKeyGuardStart.lowerBound..<sparkleKeyGuardEnd.upperBound])
+        XCTAssertFalse(sparkleKeyGuardedBlock.contains("\nelse"))
+        XCTAssertFalse(sparkleKeyGuardedBlock.contains("\nelif"))
+        let packagerOutsideKeyGuard = packager.replacingOccurrences(
+            of: sparkleKeyGuardedBlock,
+            with: "")
+        for (key, plutilCommand) in [
+            ("SUPublicEDKey", "plutil -insert SUPublicEDKey -string \"$SPARKLE_PUBLIC_KEY\""),
+            ("SUVerifyUpdateBeforeExtraction", "plutil -insert SUVerifyUpdateBeforeExtraction -bool true"),
+            ("SURequireSignedFeed", "plutil -insert SURequireSignedFeed -bool true"),
+            ("SURequireFeedBundleIdentifier", "plutil -insert SURequireFeedBundleIdentifier -bool true"),
+        ] {
+            XCTAssertTrue(
+                sparkleKeyGuardedBlock.contains(plutilCommand),
+                "\(plutilCommand) must be written inside the SPARKLE_PUBLIC_KEY guard")
+            XCTAssertFalse(
+                packagerOutsideKeyGuard.contains(key),
+                "\(key) must appear only inside the SPARKLE_PUBLIC_KEY guard")
+        }
+        XCTAssertTrue(packagerOutsideKeyGuard.contains("plutil -insert SUAllowsPackageUpdates -bool false"))
+        XCTAssertFalse(sparkleKeyGuardedBlock.contains("SUAllowsPackageUpdates"))
         XCTAssertTrue(releaseScript.contains(
             "SOURCE_COMMIT=\"${PORTAVOZ_RELEASE_COMMIT:?"))
         XCTAssertTrue(releaseScript.contains(
@@ -1027,9 +1053,16 @@ extension ArchitectureDependencyTests {
             "PORTAVOZ_RELEASE_COMMIT=\"$SOURCE_COMMIT\""))
         let signerPreflight = try XCTUnwrap(releaseScript.range(
             of: "if [[ ! -x \"$GENERATE_APPCAST\" ]]"))
+        let signerVersionPreflight = try XCTUnwrap(releaseScript.range(
+            of: "if ! LC_ALL=C grep -aqF 'sparkle:bundleIdentifier' \"$GENERATE_APPCAST\"; then"))
+        let publicKeyPreflight = try XCTUnwrap(releaseScript.range(
+            of: "if [[ -L assets/sparkle-public-key || ! -f assets/sparkle-public-key"))
         let appBuild = try XCTUnwrap(releaseScript.range(
             of: "scripts/make-app.sh --release"))
         XCTAssertLessThan(signerPreflight.lowerBound, appBuild.lowerBound)
+        XCTAssertLessThan(signerVersionPreflight.lowerBound, appBuild.lowerBound)
+        XCTAssertLessThan(publicKeyPreflight.lowerBound, appBuild.lowerBound)
+        XCTAssertTrue(releaseScript.contains("--public-key assets/sparkle-public-key"))
         let appcastGeneration = try XCTUnwrap(releaseScript.range(
             of: "\"$GENERATE_APPCAST\" --account portavoz"))
         let appcastVerification = try XCTUnwrap(releaseScript.range(
@@ -1039,6 +1072,9 @@ extension ArchitectureDependencyTests {
         XCTAssertLessThan(appcastGeneration.lowerBound, appcastVerification.lowerBound)
         XCTAssertLessThan(appcastVerification.lowerBound, caskRendering.lowerBound)
         XCTAssertTrue(appcastVerifier.contains("SPARKLE_NAMESPACE"))
+        XCTAssertTrue(appcastVerifier.contains("BUNDLE_IDENTIFIER"))
+        XCTAssertTrue(appcastVerifier.contains("sparkle-signatures"))
+        XCTAssertTrue(appcastVerifier.contains("--public-key"))
         XCTAssertTrue(appcastVerifier.contains("actualVersion !== version"))
         XCTAssertTrue(appcastVerifier.contains("actualBuild !== build"))
         XCTAssertTrue(appcastVerifier.contains("enclosure.attributes.get('url')"))
@@ -1068,6 +1104,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(decisions.contains("## D395"))
         XCTAssertTrue(decisions.contains("## D402"))
         XCTAssertTrue(decisions.contains("## D445"))
+        XCTAssertTrue(decisions.contains("## D733"))
     }
 
     func testCandidateAutomationOwnsEightSpecializedProofs() throws {

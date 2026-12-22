@@ -15,6 +15,8 @@ public struct MeetingReviewCore: Sendable {
     /// Who keeps a colour, computed once per load rather than per view.
     public let voiceCast: VoiceCast
     public let voiceTable: MeetingVoiceTable
+    /// The speakers who say at least one readable row, or never had a line.
+    public let activeSpeakers: [Speaker]
     public let health: MeetingHealth
     /// Voices folded into another through speaker corrections.
     public let mergedVoices: [MergedMeetingVoice]
@@ -50,6 +52,7 @@ public struct MeetingReviewCore: Sendable {
         voiceTable = MeetingVoiceTable(
             cast: voiceCast, lines: readableRows,
             meetingLength: meeting.endedAt.map { $0.timeIntervalSince(meeting.startedAt) } ?? 0)
+        activeSpeakers = speakers.speaking(in: readableRows.map(\.speakerID), accepted: segments)
         health = MeetingHealth.compute(lines: readableRows)
         mergedVoices = MeetingVoiceMerges.merged(
             segments: segments, corrections: currentCorrections,

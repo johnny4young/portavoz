@@ -66,6 +66,11 @@ public struct StopRecordingCapture: Sendable {
 /// Filesystem evidence needed only for unpublished reservation fallbacks.
 public protocol StopRecordingAudioFiles: Sendable {
     func captureFileExists(relativePath: String) async -> Bool
+    func removeEmptyAudioDirectory(_ relativePath: String) async
+}
+
+public extension StopRecordingAudioFiles {
+    func removeEmptyAudioDirectory(_ relativePath: String) async {}
 }
 
 /// Narrow storage boundary for the D43 captured aggregate handoff.
@@ -550,6 +555,9 @@ private extension StopRecording {
         do {
             guard try await store.discardUnstartedRecording(meeting.id) else {
                 return .localStateUnavailable(.localStateUnavailable)
+            }
+            if let directory = meeting.audioDirectory {
+                await audioFiles.removeEmptyAudioDirectory(directory)
             }
             return .noAudioCaptured
         } catch {

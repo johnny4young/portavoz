@@ -43,6 +43,12 @@ enum UseCaseErrorMessages {
                 path)
         case CompressMeetingLibraryBatchError.recordingInProgress:
             L10n.text("Finish the current recording before compressing recordings.")
+        case CleanOrphanAudioError.customRootUnavailable(let path):
+            L10n.format(
+                "Reconnect your custom recordings folder (%@) before cleaning up leftover audio folders.",
+                path)
+        case CleanOrphanAudioError.recordingInProgress:
+            L10n.text("Finish the current recording before cleaning up leftover audio folders.")
         case RecordingStorageOperationError.busy:
             L10n.text("Another recording storage operation is already running.")
         case ManageRecordingStorageError.storageBusy:

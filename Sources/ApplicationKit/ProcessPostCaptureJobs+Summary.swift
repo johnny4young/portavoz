@@ -37,20 +37,124 @@ extension ProcessPostCaptureJobs {
         }
     }
 
-    func currentSummaryRequest(for meetingID: MeetingID) async throws -> ProcessingJobRequest? {
-        guard let detail = try await store.postCaptureDetail(meetingID), !detail.segments.isEmpty,
-              let selection = await summaries.postCaptureSummaryProvider()
-        else { return nil }
-        let request = try await summaryRequest(
+    /// Everything one summary attempt reads, from the transcript as corrected now.
+    struct SummaryInput {
+        let detail: MeetingDetail
+        /// Whether the user ever corrected this transcript, undone corrections included.
+        let wasCorrected: Bool
+        let material: MeetingTranscriptGenerationMaterial
+        let selection: PostCaptureSummaryProviderSelection
+        let request: SummaryRequest
+        let fingerprint: String
+    }
+
+    func summaryInput(for meetingID: MeetingID) async throws -> SummaryInput {
+        guard let detail = try await store.postCaptureDetail(meetingID) else {
+            throw PostCaptureProcessingError.meetingUnavailable
+        }
+        let corrections = try await store.postCaptureTranscriptCorrections(meetingID)
+        let material = try MeetingTranscriptGenerationMaterial.corrected(
             meeting: detail.meeting,
             segments: detail.segments,
-            speakers: detail.speakers,
+            corrections: corrections)
+        guard !TranscriptContentPolicy.retainLexicalSegments(material.segments).isEmpty else {
+            throw PostCaptureProcessingError.emptyTranscript
+        }
+        guard let selection = await summaries.postCaptureSummaryProvider() else {
+            throw PostCaptureProcessingError.summaryProviderUnavailable
+        }
+        let request = try await summaryRequest(
+            meeting: detail.meeting,
+            segments: material.segments,
+            speakers: detail.speakers.speaking(
+                in: material.segments.map(\.speakerID), accepted: detail.segments),
             spokenLanguage: detail.meeting.language)
-        return Self.summaryJobRequest(fingerprint: SummaryOperationFingerprint.compute(
+        return SummaryInput(
+            detail: detail,
+            wasCorrected: corrections.contains {
+                $0.baseTranscriptRevision == detail.meeting.transcriptRevision
+            },
+            material: material,
+            selection: selection,
             request: request,
-            providerID: selection.providerID,
-            transcriptRevision: detail.meeting.transcriptRevision))
+            fingerprint: SummaryOperationFingerprint.compute(
+                request: request,
+                providerID: selection.providerID,
+                transcriptRevision: detail.meeting.transcriptRevision))
     }
+
+    /// The prompt still holds, but the voices its tasks were matched against do not.
+    struct SummaryCastChanged: LocalizedError {
+        let current: SummaryInput
+        var errorDescription: String? { "Voices changed while the summary was being written." }
+    }
+
+    /// Generates and publishes one summary, again when the voices its tasks belong to
+    /// changed meanwhile. Each round needs another correction, and rounds are capped.
+    func writeSummary(from first: SummaryInput, job: ProcessingJob, owner: String) async throws {
+        var input = first
+        for remaining in (0 ..< Self.summaryPublicationAttempts).reversed() {
+            let startedAt = now()
+            var draft: SummaryDraft?
+            do {
+                let generated = try await input.selection.provider.summarize(input.request)
+                draft = generated
+                return try await publishSummary(generated, from: input, job: job, owner: owner, startedAt: startedAt)
+            } catch {
+                await recordSummaryFailure(
+                    error, draft: draft,
+                    attempt: PostCaptureSummaryGenerationAttempt(job: job, input: input, startedAt: startedAt),
+                    detail: input.request.detail)
+                guard remaining > 0, let changed = error as? SummaryCastChanged else { throw error }
+                input = changed.current
+            }
+        }
+    }
+
+    /// A correction or rename landing while the summary was written only costs
+    /// the draft when it changes what the prompt said: otherwise the same draft
+    /// is published again against the state it now describes.
+    func publishSummary(
+        _ generated: SummaryDraft,
+        from input: SummaryInput,
+        job: ProcessingJob,
+        owner: String,
+        startedAt: Date
+    ) async throws {
+        // The draft cites the rows it read; a later edit gives those rows new identities.
+        let draft = input.material.projectingEvidence(in: generated)
+        var current = input
+        for remaining in (0 ..< Self.summaryPublicationAttempts).reversed() {
+            do {
+                return try await store.publishPostCaptureSummary(
+                    job.id,
+                    owner: owner,
+                    artifact: SummaryArtifact(
+                        inputFingerprint: current.fingerprint,
+                        sourceTranscriptRevision: current.detail.meeting.transcriptRevision,
+                        draft: draft,
+                        generationRun: PostCaptureSummaryGenerationAttempt(
+                            job: job, input: current, startedAt: startedAt
+                        ).finish(outcome: .succeeded, draft: draft, at: now()),
+                        speakerNames: SummaryArtifact.speakerNames(
+                            of: current.detail.speakers, in: current.material.segments)),
+                    at: now())
+            } catch StorageError.summarySpeakersChanged where remaining > 0 {
+                current = try await summaryInput(for: job.meetingID)
+                guard current.fingerprint == job.inputFingerprint else {
+                    throw PostCaptureProcessingError.speakerNamesChanged(
+                        replacement: Self.summaryJobRequest(fingerprint: current.fingerprint))
+                }
+                // Merging two voices called "Ana" leaves the prompt alone, not who owns a task.
+                guard generated.actionItems.isEmpty
+                    || Set(current.request.speakers.map(\.id)) == Set(input.request.speakers.map(\.id))
+                else { throw SummaryCastChanged(current: current) }
+            }
+        }
+    }
+
+    /// Each extra attempt needs another edit between one read and its write.
+    private static let summaryPublicationAttempts = 3
 
     func summaryFollowUp(
         meeting: Meeting,
@@ -96,11 +200,10 @@ extension ProcessPostCaptureJobs {
 
     func summaryMismatchError(
         job: ProcessingJob,
-        detail: MeetingDetail,
-        selection: PostCaptureSummaryProviderSelection,
-        fingerprint: String
+        input: SummaryInput
     ) async throws -> PostCaptureProcessingError {
-        let replacement = Self.summaryJobRequest(fingerprint: fingerprint)
+        let detail = input.detail
+        let replacement = Self.summaryJobRequest(fingerprint: input.fingerprint)
         let prior = try await store.postCaptureSummaryJobs(job.meetingID)
         let unnamed = detail.speakers.map { speaker in
             guard !speaker.isMe else { return speaker }
@@ -115,30 +218,23 @@ extension ProcessPostCaptureJobs {
             spokenLanguage: detail.meeting.language)
         let unnamedFingerprint = SummaryOperationFingerprint.compute(
             request: unnamedRequest,
-            providerID: selection.providerID,
+            providerID: input.selection.providerID,
             transcriptRevision: detail.meeting.transcriptRevision)
         if unnamedFingerprint == job.inputFingerprint,
            !prior.contains(where: { $0.id != job.id }) {
             return .initialSpeakersNamed(replacement: replacement)
         }
-        let hasPriorSummary = prior.contains {
+        // A correction may have caused the mismatch, so it is never dropped as a repeated drift.
+        let followsTheUser = input.wasCorrected || prior.contains {
             $0.id != job.id && (
-                $0.inputFingerprint == fingerprint
+                $0.inputFingerprint == input.fingerprint
                 || $0.errorCode == MeetingStore.summarySpeakersChangedCode
                 || $0.state == .succeeded
             )
         }
-        return hasPriorSummary
+        return followsTheUser
             ? .speakerNamesChanged(replacement: replacement)
             : .inputSuperseded(replacement: replacement)
-    }
-
-    func renamedSpeakersFailure(_ error: any Error, job: ProcessingJob) async -> (any Error)? {
-        guard case .summarySpeakersChanged? = error as? StorageError else { return nil }
-        guard let replacement = try? await currentSummaryRequest(for: job.meetingID),
-              replacement.inputFingerprint != job.inputFingerprint
-        else { return PostCaptureProcessingError.inputSuperseded(replacement: nil) }
-        return PostCaptureProcessingError.speakerNamesChanged(replacement: replacement)
     }
 
     func recordSummaryFailure(
@@ -187,5 +283,17 @@ extension ProcessPostCaptureJobs {
             contextItems: try await store.postCaptureContextItems(meeting.id),
             detail: style?.detail ?? preferences.detail,
             meetingDate: meeting.startedAt)
+    }
+}
+
+extension PostCaptureSummaryGenerationAttempt {
+    init(job: ProcessingJob, input: ProcessPostCaptureJobs.SummaryInput, startedAt: Date) {
+        self.init(
+            job: job,
+            request: input.request,
+            selection: input.selection,
+            sourceTranscriptRevision: input.detail.meeting.transcriptRevision,
+            sourceCorrectionRevision: input.material.correctionRevision,
+            startedAt: startedAt)
     }
 }

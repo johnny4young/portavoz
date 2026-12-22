@@ -332,6 +332,7 @@ private extension MeetingDetailView {
                 language: detail.meeting.language),
             titleSuggestion: model.state.suggestedTitle,
             speakers: detail.speakers,
+            hasUnnamedVoice: detail.core.activeSpeakers.contains { !$0.isMe && $0.displayName == nil },
             voiceTable: detail.core.voiceTable,
             health: detail.core.health,
             playback: player.map { MeetingVoicesPlayback(focus: $0.voiceFocus, timeline: $0.timeline) },

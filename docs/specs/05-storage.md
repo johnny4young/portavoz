@@ -255,7 +255,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `meetingPlaybackPosition` (v63) | meetingID (TEXT PK, FK cascade), positionSeconds (≥ 0), heardAt (nullable: first time playback reached the end), updatedAt; where listening stopped, see Playback position (D653) |
 | `speakerNameProposal` (v68) | meetingID FK cascade, speakerID FK cascade (indexed), primary key meeting + speaker; speakerLabel, name, source (`voice`, `calendar`, `transcript`), evidence (nullable), state (`applied`, `suggested`), createdAt; CHECK that `applied` comes only from `voice` or `calendar`. Names found after capture, see Speaker name proposals (D694) |
 | `speakerNamingPending` (v68) | meetingID primary key FK cascade; transcriptRevision (>= 0), deferrals (>= 0, passes the resource governor held back), createdAt. Written in the transaction that publishes a diarization and deleted when its naming pass finishes, so a pass lost to a quit is resumed and a meeting without one is never named automatically |
-| `summaryNameReadmission` (v68) | meetingID primary key FK cascade; readmissions (>= 0), updatedAt. How many summaries a meeting got back because its speakers' names changed, capped by `MeetingStore.maxSummaryNameReadmissions` |
+| `summaryNameReadmission` (v68) | meetingID primary key FK cascade; readmissions (>= 0), updatedAt. How many summaries a meeting got back because its speakers' names or voices changed, capped by `MeetingStore.maxSummaryNameReadmissions` and deleted by each transcript correction |
 | `speakerNameDeclined` (v68) | meetingID FK cascade, nameKey (folded name), primary key meeting + nameKey; name, source, declinedAt. Names undone or dismissed in a meeting, whichever speaker carried them |
 | `exportedIssueLink` (v69) | id primary key, meetingID FK cascade (indexed), actionItemID (indexed), commitmentID FK setNull (indexed), provider (`github`, `linear`), externalRef, issueURL (`https://...`), remoteState (`open`, `closed`, `completed`, `canceled`, `unknown`), remoteStateCheckedAt (nullable), exportedAt, updatedAt; UNIQUE `(actionItemID, provider, issueURL)` with upsert preserving cached remote state. `v69` also expands `dataEgressEvent` CHECK constraints for `check-github-issue-status` / `check-linear-issue-status` receipts |
 | `transcriptStructuralSearchRow` (v38) | resultID (TEXT PK), indexed meetingID/correctionID FK cascade, baseTranscriptRevision, checked split/merge kind, non-empty text, optional language, start/end time, updatedAt, optional embedding BLOB and embeddingFingerprint; disposable current structural retrieval units keyed by split-part UUID or merge-correction UUID (D334) |
@@ -1298,15 +1298,19 @@ fingerprint matches the job. `completeSummaryJob` validates that run and inserts
 it with the immutable summary/actions, job success, and lifecycle
 reconciliation inside the same lease/revision-fenced transaction. A rename
 keeps the transcript revision, so an artifact also carries the names the
-summary was written with (`SummaryArtifact.speakerNames`, label when unnamed);
-when the live cast shows other names the write throws
-`summarySpeakersChanged`. `supersedeRenamedSummaryJob` then cancels the job and
-admits the current cast's summary in one transaction, and `requeueSummaryJob`
+summary was written with (`SummaryArtifact.speakerNames`, label when unnamed)
+and its run names the correction revision it read;
+when the live cast shows other names, or the corrections changed, the write throws
+`summarySpeakersChanged`. The workflow publishes the same draft again, or writes it
+again for the voices that speak now, when its input fingerprint still holds (spec 04); otherwise `supersedeRenamedSummaryJob`
+cancels the job and admits the current cast's summary in one transaction, and `requeueSummaryJob`
 admits one for a live meeting. Both revive a finished job with the same
 identity instead of skipping it, because a rename can return to a cast an
 earlier job already saw. That bypasses the one-replacement-per-kind guard, so
 both count new work in `summaryNameReadmission` and stop at
-`MeetingStore.maxSummaryNameReadmissions` (3) per meeting: past it the renamed
+`MeetingStore.maxSummaryNameReadmissions` (3) per meeting. The transaction that
+changes the meeting's corrections deletes the count, so voices corrected one line
+at a time never use up the summary; only a person writes corrections. Past the cap the renamed
 job is cancelled without a replacement and `requeueSummaryJob` returns nil, so
 no automatic renamer keeps the summary chasing names. A job already pending or
 running with the same identity is returned without counting. Storage
@@ -2215,6 +2219,29 @@ and tombstones live `audioAsset` rows. Per-meeting `meeting.retention` remains
 an unread/unwritten synced field in v1; voice strip rebuilds
 (`buildVoiceStrips`) fall back to `endedAt - startedAt` when live `audioAsset`
 rows are tombstoned after retention.
+
+Orphan audio auditing (D735) uses `MeetingStore.referencedAudioDirectories()` to
+gather every `meeting.audioDirectory` across live and trashed meetings,
+`Audio/<meetingID>` for every `audioImportInput` row (decodable or not), and
+every `audioAsset` parent directory.
+`RecordingsLocation.auditOrphanAudioDirectories(referencedDirectories:now:graceInterval:)`
+pauses immediately when a configured custom root is unavailable. A folder counts
+as a leftover only when its `Audio/<name>` is a UUID that no reference uses
+(nested `Audio/<meeting>/Imports/<copy>` paths protect the meeting folder), it
+holds nothing but finished meeting audio (`<channel>.<known extension>`,
+`Imports/<uuid>/<channel>.<extension>`, `.DS_Store`), and every entry's later of
+`mtime` and `ctime` is at least 24 hours old. Other files, capture staging, and
+symbolic links (checked with `lstat`) disqualify the folder, so a user's own
+`Audio/` files in the chosen root are never offered. Cleanup moves only the
+folders the user confirmed to the macOS Trash (`trashAudioDirectory`); without a
+Trash, or when the move fails, the folder stays in place. Every active root is
+tried, and `AudioTrashOutcome` reports the copies moved, their bytes, and the
+copies kept. The audit knows only this Mac's library, so audio from another Mac
+sharing the root, or missing from a restored library, can qualify. A cancelled
+audit stops walking. The app never audits the real library root from a
+disposable `-use-temp-store` database. Discarded starts, stops, and recovery
+shells use `removeEmptyAudioDirectory` instead: it removes only an empty folder
+and leaves any unexpected file in place.
 
 Trimming a silent tail (D607) uses the `ready`-only `isMeetingAudioSettled`
 admission through `canTrimMeetingAudio`. `trimMeetingTail` is one write fenced on the

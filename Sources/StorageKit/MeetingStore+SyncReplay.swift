@@ -170,7 +170,7 @@ extension MeetingStore {
         let meetingID = aggregate.meeting.value.id
         let key = meetingID.rawValue.uuidString
         let previousProjection = try MeetingRecord.fetchOne(db, key: key).map { record in
-            try currentCorrectionRevision(
+            try currentCorrectionProjectionSnapshot(
                 meetingID: meetingID,
                 transcriptRevision: record.transcriptRevision,
                 in: db)
@@ -217,7 +217,7 @@ extension MeetingStore {
                 in: db)
         }
         if let previousProjection {
-            let currentProjection = try transcriptCorrectionRevision(
+            let currentProjection = try correctionProjectionSnapshot(
                 meetingID: meetingID,
                 in: db)
             try invalidateAcceptedOnlyDerivedWork(
