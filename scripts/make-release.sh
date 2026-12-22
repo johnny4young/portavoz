@@ -64,10 +64,6 @@ if [[ ! -x "$GENERATE_APPCAST" ]]; then
   echo "A release requires an executable generate_appcast at $GENERATE_APPCAST." >&2
   exit 64
 fi
-if [[ ! -f "$GENERATE_APPCAST" ]]; then
-  echo "A release requires an executable generate_appcast file at $GENERATE_APPCAST." >&2
-  exit 64
-fi
 if ! LC_ALL=C grep -aqF 'sparkle:bundleIdentifier' "$GENERATE_APPCAST"; then
   echo "A release requires Sparkle 2.11.0+ generate_appcast (with sparkle:bundleIdentifier support) at $GENERATE_APPCAST." >&2
   exit 64
