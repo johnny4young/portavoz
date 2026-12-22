@@ -29,7 +29,7 @@ private struct AppRecoverInterruptedMeetingsActivity:
     }
 }
 
-struct AppRecoverInterruptedMeetingsFiles:
+private struct AppRecoverInterruptedMeetingsFiles:
     RecoverInterruptedMeetingsFiles {
     let location: RecordingsLocation
 
@@ -46,10 +46,6 @@ struct AppRecoverInterruptedMeetingsFiles:
                 location: location,
                 timestamp: timestamp)
         }.value
-    }
-
-    func captureRootIsUnavailable() async -> Bool {
-        location.unavailableConfiguredRoot() != nil
     }
 
     func removeEmptyAudioDirectory(_ relativePath: String) async {

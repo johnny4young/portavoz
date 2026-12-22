@@ -205,11 +205,7 @@ configured recordings root and the default fallback. Staging-only CAFs are
 reopened, remeasured from persisted PCM, hashed, classified, and published;
 final-only CAFs receive the same full validation. File inspection runs off the
 main actor because meeting-length hashing and signal measurement must not block
-launch. Missing files remain explicit missing evidence, except while the
-configured recordings root is unavailable before or after the search: a channel
-not found then stays pending, its row is never discarded, and a `recording` shell
-with nothing published moves to `needsAttention`/`capture.publication.failed`
-until a launch with the drive connected retries it (D735). Staging plus final, or
+launch. Missing files remain explicit missing evidence. Staging plus final, or
 duplicate candidates across roots, is `capture.recovery.ambiguous`: every copy
 is preserved and Portavoz neither overwrites nor guesses (D40/D50).
 If a stale `recording` shell already contains transcript or other recovered

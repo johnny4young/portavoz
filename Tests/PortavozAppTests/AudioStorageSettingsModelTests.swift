@@ -538,56 +538,6 @@ struct AudioStorageSettingsModelTests {
     }
 
     @Test
-    func aCaptureOnAnUnpluggedDriveIsRecoveredOnceTheDriveReturns() async throws {
-        let base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("pv-unplugged-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: base) }
-        let drive = base.appendingPathComponent("drive", isDirectory: true)
-        let home = base.appendingPathComponent("home", isDirectory: true)
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        let location = RecordingsLocation(
-            defaultRoot: home, markerURL: home.appendingPathComponent("recordings-root.txt"))
-        try location.setRoot(drive)
-
-        let store = try MeetingStore.inMemory()
-        let id = MeetingID()
-        let directory = "Audio/\(id.rawValue.uuidString)"
-        try await store.beginRecording(
-            Meeting(
-                id: id, title: "Unplugged", startedAt: Date(), endedAt: nil,
-                audioDirectory: directory, lifecycleState: .recording),
-            assets: [AudioAsset.pendingCapture(
-                meetingID: id, channel: .system,
-                relativePath: AudioCapturePath.stagingRelativePath(directory: directory, channel: .system),
-                at: Date())])
-        let recovery = RecoverInterruptedMeetings(
-            store: store,
-            files: AppRecoverInterruptedMeetingsFiles(location: location),
-            activity: IdleRecoveryActivity())
-
-        for _ in 1...2 {
-            _ = await recovery.execute(RecoverInterruptedMeetingsRequest())
-            #expect(try await store.recoveryAssets(for: id).map(\.healthStatus) == [.pending])
-            let held = try await store.recoveryState(for: id)?.meeting
-            #expect(held?.lifecycleState == .needsAttention)
-            #expect(held?.endedAt != nil)
-        }
-
-        let folder = drive.appendingPathComponent(directory, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try writeMonoCAF(to: folder.appendingPathComponent("system.caf"), seconds: 1)
-        _ = await recovery.execute(RecoverInterruptedMeetingsRequest())
-
-        let recovered = try #require(await store.recoveryState(for: id)?.meeting)
-        #expect(recovered.lastProcessingError == "transcription.empty")
-        #expect(recovered.endedAt.map { $0.timeIntervalSince(recovered.startedAt) } == 1)
-        #expect(try await store.recoveryAssets(for: id).first?.durationSeconds == 1)
-        #expect(try location.auditOrphanAudioDirectories(
-            referencedDirectories: await store.referencedAudioDirectories(),
-            now: Date().addingTimeInterval(72 * 3_600)).orphans.isEmpty)
-    }
-
-    @Test
     func aCancelledBundleImportStillRemovesItsExtractedAudio() async throws {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("pv-bundle-cancel-\(UUID().uuidString)", isDirectory: true)
@@ -678,10 +628,6 @@ struct AudioStorageSettingsModelTests {
         ])
         try file.write(from: buffer)
     }
-}
-
-private struct IdleRecoveryActivity: RecoverInterruptedMeetingsActivity {
-    func recordingPipelineIsActive() async -> Bool { false }
 }
 
 @MainActor

@@ -137,7 +137,6 @@ catchy entry for every user-visible change — feature name + what it gives you.
 ## December 21, 2026
 
 - **🧹 Clean up leftover audio folders** — Settings › Data & privacy › Recordings now finds meeting audio that no meeting uses anymore and moves it to the macOS Trash once you confirm; your meetings, Recently deleted, other files, and anything from the last 24 hours stay untouched.
-- **🔌 Interrupted recordings wait for their drive** — if Portavoz reopens after a crash while your recordings drive is unplugged, the recording stays in your library, marked as needing attention, and is recovered the next time you open Portavoz with the drive connected.
 - **🗣️ Summaries that follow your corrected voices** — merging two voices while the summary is still being written now gives you one with the merged speakers instead of none, and your post-meeting Shortcut gets the same corrected transcript.
 - **🗓️ Automatic audio compression & day-based retention** — Settings › Data & privacy › Recordings now lets you automatically compress older meetings after 7 or 30 days and optionally delete old audio after 30, 90, 180, or 365 days while keeping every transcript, summary, voice strip, note, and search result intact (always asking for confirmation with the exact meeting count before enabling or shortening deletion).
 - **🗑️ Permanent delete never leaves audio behind** — if a meeting's audio can't be removed, the meeting stays in Recently deleted and tells you so, instead of vanishing while its recordings stay on disk.

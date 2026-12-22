@@ -4004,8 +4004,7 @@ hierarchy. It seeds only the temp-store UI fixture and enters
 filters non-ready meetings, rechecks live-capture activity per candidate, and
 owns recovered-asset/lifecycle/failure policy. The private app filesystem
 adapter scans configured and fallback roots and revalidates staging-only or
-final-only CAF evidence off the main actor. Missing files are explicit, and stay
-pending while the configured root is unavailable (D735);
+final-only CAF evidence off the main actor. Missing files are explicit;
 staging plus final or duplicate-root evidence is preserved as
 `capture.recovery.ambiguous` without overwrite or deletion. The coordinator
 also repairs a stale content-bearing `recording` shell in one pass: it marks the
