@@ -359,6 +359,26 @@
         }
       }
     },
+    "%d completed to-dos on the second meeting will not carry over.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d pendientes completados de la segunda reunión no se trasladarán."
+          }
+        }
+      }
+    },
+    "%d confirmed Radar items from the second meeting will stay preserved.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d elementos confirmados en Radar de la segunda reunión seguirán intactos."
+          }
+        }
+      }
+    },
     "%d conflicts": {
       "localizations": {
         "es": {
@@ -375,6 +395,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d cambios anteriores no mostrados"
+          }
+        }
+      }
+    },
+    "%d exported issue links on the second meeting will remain archived.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d enlaces de issues exportados de la segunda reunión quedarán archivados."
           }
         }
       }
@@ -2560,6 +2590,16 @@
         }
       }
     },
+    "Audio and transcript from “%@” will be appended to “%@”, and a new summary will be generated.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio y la transcripción de «%@» se anexarán a «%@» y se generará un nuevo resumen."
+          }
+        }
+      }
+    },
     "Audio capture could not start and Portavoz could not verify its local recovery state. Open support diagnostics before quitting.": {
       "localizations": {
         "es": {
@@ -2646,6 +2686,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Importaciones de audio · %lld sin terminar"
+          }
+        }
+      }
+    },
+    "Audio is currently in use. Stop playback or export and try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio está en uso. Detén la reproducción o exportación e inténtalo de nuevo."
           }
         }
       }
@@ -3778,6 +3828,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Elige archivos de audio M4A, CAF, WAV, MP3, AAC, AIFF o M4B para importar."
+          }
+        }
+      }
+    },
+    "Choose a different meeting to merge.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una reunión diferente para unir."
           }
         }
       }
@@ -7467,6 +7527,16 @@
         }
       }
     },
+    "Enhanced notes on the second meeting are not merged automatically.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notas mejoradas de la segunda reunión no se combinan automáticamente."
+          }
+        }
+      }
+    },
     "Enhancing didn't work this time. Try again in a moment.": {
       "localizations": {
         "es": {
@@ -10802,6 +10872,16 @@
         }
       }
     },
+    "Meetings that overlap in time cannot be merged.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pueden unir reuniones que se solapan en el tiempo."
+          }
+        }
+      }
+    },
     "Memory graph": {
       "localizations": {
         "es": {
@@ -10862,12 +10942,32 @@
         }
       }
     },
+    "Merge meetings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unir reuniones"
+          }
+        }
+      }
+    },
     "Merge these two lines?": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "¿Combinar estas dos líneas?"
+          }
+        }
+      }
+    },
+    "Merge with another meeting…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unir con otra reunión…"
           }
         }
       }
@@ -10888,6 +10988,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Combinar con la línea anterior…"
+          }
+        }
+      }
+    },
+    "Merging…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uniendo…"
           }
         }
       }
@@ -11997,6 +12107,16 @@
         }
       }
     },
+    "No other meetings are available to merge.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay otras reuniones disponibles para unir."
+          }
+        }
+      }
+    },
     "No owner suggested": {
       "localizations": {
         "es": {
@@ -12757,6 +12877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Un momento…"
+          }
+        }
+      }
+    },
+    "One of the selected meetings no longer exists.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una de las reuniones seleccionadas ya no existe."
           }
         }
       }
@@ -14448,6 +14578,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anterior"
+          }
+        }
+      }
+    },
+    "Previous transcript edits will be retired when the merged timeline is created.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las ediciones previas de la transcripción quedarán retiradas al crear la línea de tiempo combinada."
           }
         }
       }
@@ -16858,6 +16998,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Corre un Atajo cuando termina una reunión"
+          }
+        }
+      }
+    },
+    "Same event as “%@” (%@ apart)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mismo evento que «%@» (con %@ de diferencia)"
           }
         }
       }
@@ -20081,6 +20231,16 @@
         }
       }
     },
+    "These meetings share the same audio folder and cannot be merged.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas reuniones comparten la misma carpeta de audio y no pueden unirse."
+          }
+        }
+      }
+    },
     "They asked you": {
       "localizations": {
         "es": {
@@ -21763,6 +21923,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Espera a que termine el procesamiento antes de quitar el silencio."
+          }
+        }
+      }
+    },
+    "Wait for recording and background processing to finish before merging.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espera a que terminen la grabación y el procesamiento en segundo plano antes de unir."
           }
         }
       }

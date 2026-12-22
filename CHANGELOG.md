@@ -4,6 +4,12 @@ Public releases are summarized first; the dated ledger keeps every
 user-visible change in the order it landed. Contributors: add one short,
 catchy entry for every user-visible change — feature name + what it gives you.
 
+## Unreleased
+
+### 2026-12-22
+
+- **🔗 Merge split meetings** — combine two recordings from the same event into one continuous meeting with synchronized dual-channel audio, shifted timestamps, preserved confirmed Radar items, and automatic summary regeneration; Portavoz also suggests merges when a meeting resumes within 30 minutes.
+
 ## 2.5.0 — December 17, 2026
 
 **Local-first Pro, encrypted sync, and privacy controls.**

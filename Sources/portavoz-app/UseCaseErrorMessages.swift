@@ -54,7 +54,26 @@ enum UseCaseErrorMessages {
             L10n.text("There is no long silence at the end to remove.")
         case TrimMeetingAudioTailError.unavailable:
             L10n.text("Wait for processing to finish before removing silence.")
+        case let mergeError as MergeMeetingsError:
+            describeMergeError(mergeError)
         default: nil
+        }
+    }
+
+    private static func describeMergeError(_ error: MergeMeetingsError) -> String {
+        switch error {
+        case .identicalMeetings:
+            L10n.text("Choose a different meeting to merge.")
+        case .overlappingMeetings:
+            L10n.text("Meetings that overlap in time cannot be merged.")
+        case .audioInUse:
+            L10n.text("Audio is currently in use. Stop playback or export and try again.")
+        case .sharedAudioDirectory:
+            L10n.text("These meetings share the same audio folder and cannot be merged.")
+        case .meetingNotFound:
+            L10n.text("One of the selected meetings no longer exists.")
+        case .unavailable:
+            L10n.text("Wait for recording and background processing to finish before merging.")
         }
     }
 

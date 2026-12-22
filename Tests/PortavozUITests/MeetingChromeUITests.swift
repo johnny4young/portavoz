@@ -87,6 +87,15 @@ final class MeetingChromeUITests: PortavozUITestCase {
         app.control(withIdentifier: "rename-meeting-cancel").click()
         XCTAssertTrue(renameField.waitForDisappearance(timeout: 5), "Cancel leaves the title as it was")
 
+        more.click()
+        let mergeItem = app.menuItems["detail-action-merge"]
+        XCTAssertTrue(mergeItem.waitForExistenceFast(timeout: 5), "More menu exposes Merge with another meeting…")
+        mergeItem.click()
+        let mergeSheet = app.control(withIdentifier: "merge-meeting-sheet")
+        XCTAssertTrue(mergeSheet.waitForExistenceFast(timeout: 5), "Merge opens its picker sheet")
+        app.buttons["merge-meeting-cancel"].click()
+        XCTAssertTrue(mergeSheet.waitForDisappearance(timeout: 5))
+
         let origin = app.buttons["detail-breadcrumb-origin"]
         XCTAssertTrue(origin.waitForStableFrame(timeout: 5))
         origin.click()

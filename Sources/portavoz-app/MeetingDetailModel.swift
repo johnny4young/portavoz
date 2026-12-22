@@ -36,8 +36,10 @@ final class MeetingDetailModel {
         fileprivate(set) var playback: PreparedMeetingPlayback?
         fileprivate(set) var isCompressingAudio = false
         fileprivate(set) var audioCompressionMessage: String?
-        fileprivate(set) var isTrimmingAudio = false
-        fileprivate(set) var audioTrimMessage: String?
+        var isTrimmingAudio = false
+        var audioTrimMessage: String?
+        var mergeCandidate: MeetingMergeCandidate?
+        var isMergingMeeting = false
         fileprivate(set) var revision = 0
         fileprivate(set) var lastActionError: String?
         fileprivate(set) var decisionConfirmations:
@@ -47,7 +49,7 @@ final class MeetingDetailModel {
         fileprivate(set) var skillReceipts: [MeetingSkillReceipt] = []
     }
 
-    private(set) var state = State()
+    var state = State()
     let meetingID: MeetingID
 
     let client: any MeetingDetailModelClient
@@ -257,6 +259,14 @@ final class MeetingDetailModel {
             return await compressAudio()
         case .trimTrailingSilence:
             return await trimTrailingSilence()
+        case .loadMergeCandidate:
+            await loadMergeCandidate()
+            return nil
+        case .dismissMergeCandidate:
+            await dismissMergeCandidate()
+            return nil
+        case .mergeWithMeeting(let otherID):
+            return await mergeWithMeeting(otherID)
         case .exportAudioClip(let range, let destination):
             return await exportAudioClip(range, to: destination)
         case .checkVoiceMemoryOffer(let name):

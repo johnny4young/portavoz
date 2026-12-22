@@ -80,6 +80,47 @@ extension AppServices {
             resolver: AppMeetingAudioChannelResolver(),
             telemetry: workloadTelemetry).execute(request)
     }
+
+    func meetingDetailMergeCandidate(_ meetingID: MeetingID) async throws -> MeetingMergeCandidate? {
+        guard let inputs = try await store.mergeCandidateInputs(around: meetingID) else { return nil }
+        return MeetingMergeCandidatePolicy.suggestedCandidate(
+            for: inputs.subject,
+            from: inputs.peers,
+            dismissedPairKeys: inputs.dismissedPairKeys)
+    }
+
+    func meetingDetailMergePeers(_ meetingID: MeetingID) async throws -> [MeetingMergeCandidateInput] {
+        guard let inputs = try await store.mergeCandidateInputs(around: meetingID) else { return [] }
+        return inputs.peers.filter {
+            $0.lifecycleState == .ready || $0.lifecycleState == .needsAttention
+        }
+    }
+
+    func dismissMeetingDetailMergeSuggestion(firstID: MeetingID, secondID: MeetingID) async throws {
+        try await store.dismissMergeSuggestion(between: firstID, and: secondID)
+    }
+
+    func meetingDetailMergePreflight(
+        firstID: MeetingID,
+        secondID: MeetingID
+    ) async throws -> MeetingMergePreflightSummary {
+        try await store.mergePreflightSummary(firstID: firstID, secondID: secondID)
+    }
+
+    func mergeMeetings(
+        firstID: MeetingID,
+        secondID: MeetingID
+    ) async throws -> MeetingMergeResult {
+        try await MergeMeetings(
+            store: store,
+            resolver: AppMeetingAudioChannelResolver(),
+            audioRoot: RecordingsLocationMergeAudioRoot(),
+            compressor: AudioTranscoderMeetingCompressor(),
+            assetStore: store,
+            playbackLeases: audioPlaybackLeases,
+            storageMutex: recordingStorageMutex
+        ).execute(MergeMeetingsRequest(firstMeetingID: firstID, secondMeetingID: secondID))
+    }
 }
 
 struct AppMeetingAudioChannelResolver: MeetingAudioChannelResolving {

@@ -28,11 +28,7 @@ struct MeetingDetailView: View {
     private var playbackTaskID: String? { detail?.meeting.audioDirectory }
     private var coordinator: MeetingDetailCoordinator {
         MeetingDetailCoordinator(
-            meetingID: meetingID,
-            model: model,
-            flow: flow,
-            sceneValues: sceneValues,
-            sceneActions: sceneActions)
+            meetingID: meetingID, model: model, flow: flow, sceneValues: sceneValues, sceneActions: sceneActions)
     }
     private var refine: MeetingDetailRefinePresentation { MeetingDetailRefinePresentation(sceneValues.refinePhase) }
     var body: some View {
@@ -95,6 +91,12 @@ private extension MeetingDetailView {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 12) {
                         headerSection(detail, title: title, transcript: transcript)
+                        if let candidate = model.state.mergeCandidate {
+                            MeetingMergeBanner(
+                                candidate: candidate, isMerging: model.state.isMergingMeeting,
+                                onMerge: { flow.presentMergeMeeting(preselectedPeerID: candidate.otherMeetingID) },
+                                onDismiss: coordinator.dismissMergeCandidate)
+                        }
                         if let report = detail.meeting.captureReport, report.requiresAttention {
                             CaptureReportNotice(report: report)
                         }
@@ -104,20 +106,16 @@ private extension MeetingDetailView {
                         MeetingDetailPageLayout {
                             VStack(alignment: .leading, spacing: 10) {
                                 summaryOrGenerate(detail)
-                                if !showingSummaryTodos {
-                                    commitmentInboxSection(detail, margin: marginNotes)
-                                }
+                                if !showingSummaryTodos { commitmentInboxSection(detail, margin: marginNotes) }
                             }
                             detailRail(detail, transcript: transcript)
                             transcriptSection(
                                 detail, content: transcript, structureProjection: structureProjection,
-                                marginNotes: marginNotes)
-                                .layoutValue(
-                                    key: MeetingTranscriptHoldsMarginNotes.self, value: !marginNotes.byRow.isEmpty)
+                                marginNotes: marginNotes
+                            ).layoutValue(
+                                key: MeetingTranscriptHoldsMarginNotes.self, value: !marginNotes.byRow.isEmpty)
                         }
-                    }
-                    .padding(.vertical, 16)
-                    .meetingPageColumn()
+                    }.padding(.vertical, 16).meetingPageColumn()
                 }
                 .accessibilityIdentifier("detail-page-scroll")
             }
@@ -366,6 +364,7 @@ private extension MeetingDetailView {
                 renameMeeting: { flow.presentRenameMeeting(title: detail.meeting.title) },
                 toggleSpotlightExclusion: { coordinator.toggleSpotlightExclusion(detail.meeting) },
                 askToTrimSilence: { flow.dialog = .trimSilence },
+                askToMergeMeeting: { flow.presentMergeMeeting() },
                 compressAudio: { changeAudio(coordinator.compressAudio) },
                 deleteMeeting: { Task { await deleteMeeting() } },
                 openSkillOffer: { coordinator.openSkillOffer($0, detail: detail) },
@@ -433,7 +432,10 @@ private extension MeetingDetailView {
             prepareLinearIssue: coordinator.prepareLinearIssueSkill,
             confirmLinearIssue: coordinator.confirmLinearIssueSkill,
             correctTranscript: coordinator.correctTranscript,
-            restructureTranscript: coordinator.restructureTranscript)
+            restructureTranscript: coordinator.restructureTranscript,
+            loadMergePeers: coordinator.loadMergePeers,
+            loadMergePreflight: coordinator.loadMergePreflight,
+            confirmMerge: coordinator.mergeWithMeeting)
     }
 
     private func summaryLanguage(_ stored: String? = nil, in detail: MeetingReviewReadModel) -> LanguageCode {

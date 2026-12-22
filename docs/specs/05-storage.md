@@ -2609,3 +2609,37 @@ not rewritten when the cast changes; ApplicationKit's
 `SpeakerNameProposalPolicy` discards stale ones when they are read. Proposals
 stay device-local (neither synced nor exported), and remote `MeetingSyncAggregate`
 replays restore local proposals that still match the replayed cast.
+
+### Meeting merge and audio directory holds (schema v75)
+
+Migration `v75` (`Schema+MeetingMerge.swift`) adds two local, unsynced tables:
+
+- `meetingMergeDismissal(pairKey TEXT PRIMARY KEY, dismissedAt DATETIME)` stores
+  dismissed same-event merge pairs keyed canonically as `min(a,b):max(a,b)`.
+- `audioDirectoryHold(relativeDirectory TEXT PRIMARY KEY, expiresAt DATETIME)`
+  retains a merged meeting's superseded `Audio/<uuid>` directory for a bounded
+  recovery window (7 days by default). `MeetingStore.referencedAudioDirectories(at:)`
+  unions live/tombstoned `meeting.audioDirectory`, live `audioAsset` parent
+  directories, and unexpired holds; once `expiresAt <= now`, `RunAudioStorageMaintenance`
+  reclaims the directory and deletes the hold row.
+
+`MeetingStore.mergeMeeting(_:)` (`MeetingStore+Merge.swift`) executes inside one
+revision-fenced SQLite transaction:
+
+- Orders chronologically (`earlier -> target`, `later -> source`), refusing
+  active recordings, pending/running processing jobs, or overlapping sessions.
+- Copies `source` rows into `target` with **fresh UUIDs** (never reparenting rows
+  in-place) so CloudKit `MeetingStore+SyncReplay` never encounters primary-key
+  collisions regardless of whether `target` or tombstoned `source` arrives first.
+- Unifies `isMe == 1` and matching `personID` speakers, mints sequential labels
+  for anonymous speakers, shifts copied `segment`, `SegmentWordsCodec` word
+  timings, `contextItem` (plus a continuity gap note), and `companionCard` /
+  `companionCardEvidence` timestamps by `+delta`.
+- Preserves all confirmed user records (`commitment`, `decisionContinuity`,
+  `meetingQuestion`, `blockerGraph`, `topicContinuity`), invalidates only derived
+  projections (`voiceColumns`, `meetingBriefSource`, `speakerNameProposal`,
+  `skillOfferProposal`, `meetingMemoryGraph*` edges, corrected search projection),
+  replaces `target`'s `audioAsset` rows atomically with the new sibling
+  `"Audio/<uuid>"` directory, increments `target.transcriptRevision`, recovers
+  transcription-error `needsAttention` back to `.ready`, and tombstones `source`
+  (`deletedAt = timestamp`).

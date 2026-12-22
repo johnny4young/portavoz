@@ -10,6 +10,8 @@ public enum StorageError: Error, LocalizedError {
     case invalidRefinedMeeting(String)
     case invalidTrimCutoff(TimeInterval)
     case audioTrimUnavailable(MeetingID)
+    case meetingMergeUnavailable(String)
+    case staleMergeRevision(meetingID: MeetingID, expected: Int, actual: Int)
     case invalidSemanticEmbedding(String)
     case invalidDerivedMaintenanceJob(String)
     case invalidTranscriptCorrection(String)
@@ -58,6 +60,11 @@ public enum StorageError: Error, LocalizedError {
             return "invalid audio trim point: \(cutoff)"
         case .audioTrimUnavailable:
             return "audio can only be trimmed when the meeting is ready and has no active processing jobs"
+        case .meetingMergeUnavailable(let reason):
+            return "meetings cannot be merged: \(reason)"
+        case .staleMergeRevision(let meetingID, let expected, let actual):
+            return "merge for \(meetingID.rawValue.uuidString) expected transcript revision "
+                + "\(expected), current revision is \(actual)"
         case .invalidSemanticEmbedding(let reason):
             return "invalid semantic embedding publication: \(reason)"
         case .invalidDerivedMaintenanceJob(let reason):

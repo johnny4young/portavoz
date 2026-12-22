@@ -5427,3 +5427,23 @@ only after the pasteboard write succeeds.
 ### Markdown table rendering
 
 `PortavozCore.MarkdownDocument` parses block-level Markdown including GitHub-flavored pipe tables (left/center/right alignment markers, escaped `\|` cells, uneven rows, optional outer pipes, and `<br>` normalization outside code spans). `MarkdownText`, `MarkdownTableView` (`markdown-table`), and `MarkdownInlineRenderer` render tables with header fills, 1 pt dividers, zebra body rows, wrapped cell typography, `[n]` citation substitution inside formatted runs without breaking surrounding emphasis, and bounded horizontal scrolling on narrow panes in Light and Dark appearances. They power meeting summaries (including evidence-backed sections via `MeetingGeneratedEvidenceBody`), Ask responses (completed and streaming), and the Command Palette.
+
+### Merge meetings (`MeetingMergeBanner` & `MeetingMergeSheet`)
+
+When `MeetingMergeCandidatePolicy` finds an undismissed same-event peer within
+30 minutes (matching local `meeting.calendarEventID` or normalized title),
+`MeetingDetailView` renders `MeetingMergeBanner` (`detail-merge-banner`,
+`detail-merge-banner-confirm`, `detail-merge-banner-dismiss`) with a bordered
+surface and no leading accent bar. The `…` More menu in `MeetingDetailActionSection`
+also offers **Merge with another meeting…** (`detail-action-merge`), opening
+`MeetingMergeSheet` (`merge-meeting-sheet`, `merge-meeting-peer-<uuid>`,
+`merge-meeting-confirm`, `merge-meeting-cancel`) with a live
+`MeetingMergePreflightSummary` showing chronological order and warnings for
+affected source notes, completed to-dos, retired transcript edits, archived
+issue links, and preserved confirmed Radar items. `MeetingDetailModel.mergeWithMeeting`
+releases the active playback lease synchronously before invoking `MergeMeetings`
+(which reserves both directories, acquires `MeetingAudioDirectoryLock` in
+lexicographic order, acquires `.audioMerge` exclusive storage access, pads both
+channels to exact `delta` via `AudioChannelConcatenator`, commits atomically,
+and queues summary regeneration), navigating to `target` when started from `source`
+or restoring playback on failure.

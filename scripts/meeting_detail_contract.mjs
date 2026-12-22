@@ -60,6 +60,7 @@ export const INTERACTION_SOURCE_PATHS = Object.freeze([
   'Sources/portavoz-app/TranscriptStructuralCorrectionEditor.swift',
   'Sources/portavoz-app/MeetingVoicesTable.swift',
   'Sources/portavoz-app/MeetingMarginNotesView.swift',
+  'Sources/portavoz-app/MeetingMergeViews.swift',
   'Sources/portavoz-app/MeetingDetailPeopleSection.swift',
   'Sources/portavoz-app/CommitmentReviewLaterMenu.swift',
   'Sources/portavoz-app/AutomaticSpeakerNamePresentation.swift',
