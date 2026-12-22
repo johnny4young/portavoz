@@ -1,7 +1,5 @@
 import DiarizationKit
-import EventKit
 import Foundation
-import IntegrationsKit
 import IntelligenceKit
 import PortavozCore
 import TranscriptionKit
@@ -488,147 +486,6 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertEqual(names, ["Ana", nil])
     }
 
-    /// Every invite shape that ever read as a 1:1 by mistake, or stopped reading as
-    /// one, from the calendar's entries to the name.
-    func testOnlyTheNumberOfGuestsProvesAOneOnOne() async throws {
-        typealias Guest = CalendarAttendeeGroups.Guest
-        struct Case {
-            let why: String
-            let copies: [CalendarAttendeeGroups.Event]
-            /// The name the user chose, and the Mac account's.
-            var owner = "Morgan Lee"
-            var account = "Morgan Lee"
-            let guests: Int
-            /// What a single unnamed voice is called.
-            let name: String?
-        }
-        func guest(_ name: String?, _ mail: String?, _ type: EKParticipantType = .person) -> Guest? {
-            Guest(address: mail.map { $0.contains("@") ? "mailto:\($0)" : $0 }, name: name, type: type)
-        }
-        func event(_ id: String?, _ guests: Guest?..., organizer: Guest? = nil) -> CalendarAttendeeGroups.Event {
-            .init(
-                externalID: id, start: Date(timeIntervalSince1970: 1_000), end: Date(timeIntervalSince1970: 2_800),
-                attendees: guests.compactMap(\.self), organizer: organizer)
-        }
-        let me = Guest(address: "mailto:me@home.example", name: "Morgan Lee", type: .person, isCurrentUser: true)
-        let work = Guest(address: "mailto:me@work.example", name: nil, type: .person, isCurrentUser: true)
-        let ana = guest("Ana", "ana@a.example")
-        let bob = guest("Bob", "bob@a.example")
-        let bareBob = guest(nil, "bob@a.example")
-        /// What EventKit gives everyone invited by name alone.
-        let noMail = "invalid:nomail"
-        let meByName = Guest(address: noMail, name: "Morgan Lee", type: .person, isCurrentUser: true)
-
-        /// Exactly one other person, whom the calendar names Ana.
-        func oneOnOne(_ why: String, _ copies: CalendarAttendeeGroups.Event...) -> Case {
-            Case(why: why, copies: copies, guests: 1, name: "Ana")
-        }
-        /// More people than one voice, whatever their names look like.
-        func group(_ why: String, _ guests: Int = 2, _ copies: CalendarAttendeeGroups.Event...) -> Case {
-            Case(why: why, copies: copies, guests: guests, name: nil)
-        }
-        /// What the short name fits when no calendar marks the user.
-        func unmarked(
-            _ why: String, owner: String, account: String = "John Young", guests: Int, name: String?,
-            _ copies: CalendarAttendeeGroups.Event...
-        ) -> Case {
-            Case(why: why, copies: copies, owner: owner, account: account, guests: guests, name: name)
-        }
-        let johnYoung = guest("John Young", "jy@a.example")
-        let cases = [
-            oneOnOne("one invitee", event("a", me, ana)),
-            oneOnOne("the user isn't on the invite", event("a", ana)),
-            oneOnOne("a room and a projector", event(
-                "a", me, ana, guest("Room", "r@a.example", .room), guest("TV", "tv@a.example", .resource))),
-            oneOnOne("the same invite in two calendars", event("a", me, ana), event("a", me, ana)),
-            oneOnOne("two copies that share no identifier", event("a", me, ana), event("b", me, ana)),
-            oneOnOne("each calendar marks its own address", event("a", me, guest(nil, "me@work.example"), ana),
-                     event("a", guest("Morgan", "me@home.example"), work, ana)),
-            oneOnOne("only one copy names her", event("a", me, guest(nil, "ANA@a.example", .unknown)),
-                     event("a", me, ana)),
-            oneOnOne("the user organizes", event("a", ana, organizer: me)),
-            oneOnOne("the invitee organizes", event("a", me, organizer: ana)),
-            oneOnOne("the invitee organizes under a principal", event("a", me, ana, organizer: guest("Ana", "/4/", .unknown))),
-            oneOnOne("the user organizes under a principal", event(
-                "a", me, ana, organizer: guest("Morgan Lee", "/1/", .unknown))),
-            oneOnOne("a shared calendar organizes", event(
-                "a", me, ana, organizer: guest("Team", "x@group.calendar.google.com"))),
-            oneOnOne("everyone is invited by name alone", event("a", meByName, guest("Ana", noMail))),
-            oneOnOne("no calendar marks the user", event("a", guest("morgan  lee", "me@home.example"), ana)),
-
-            group("no event", 0),
-            group("only the user", 0, event("a", me)),
-            group("the only guest has no name", 1, event("a", me, bareBob)),
-            group("the only guest shares the user's first name", 1, event("a", me, guest("Morgan Diaz", "m@a.example"))),
-
-            group("a group call", 2, event("a", me, ana, bob)),
-            group("a guest shares the user's first name", 2, event("a", me, ana, guest("Morgan Diaz", "m@a.example"))),
-            group("a guest has the user's full name", 2, event("a", me, ana, guest("Morgan Lee", "m@a.example"))),
-            group("two guests have it and nobody is marked", 3, event(
-                "a", ana, guest("Morgan Lee", "m@a.example"), guest("Morgan Lee", "m@b.example"))),
-            group("a guest is named like a glossary entry", 2, event("a", me, ana, guest("Acme", "acme@a.example"))),
-            group("a guest's name is blank", 2, event("a", me, ana, guest("  ", "blank@a.example"))),
-            group("two guests share a display name", 2, event(
-                "a", me, guest("Ana", "ana@a.example"), guest("Ana", "ana@b.example"))),
-            group("the organizer shares the invitee's name", 2, event(
-                "a", me, ana, organizer: guest("Ana", "ana@b.example"))),
-            group("another guest has no name", 2, event("a", me, ana, bareBob)),
-            group("two nameless guests", 2, event("a", me, bareBob, guest(nil, "carla@a.example"))),
-            group("a nameless guest without an address", 2, event("a", me, ana, guest(nil, nil))),
-            group("a nameless guest shares the placeholder address", 2, event(
-                "a", me, guest("Ana", noMail), guest(nil, noMail))),
-            group("the user shares the placeholder address", 2, event(
-                "a", meByName, guest("Ana", noMail), guest(nil, noMail))),
-            group("two guests have an empty address", 2, event("a", me, guest("Ana", "mailto:"), guest(nil, "mailto:"))),
-            group("an unlisted organizer", 2, event("a", me, ana, organizer: bob)),
-            group("an invited group", 3, event("a", me, ana, guest("Team", "team@a.example", .group))),
-            group("only a group", 2, event("a", me, guest("Team", "team@a.example", .group))),
-            group("a second copy adds a guest", 2, event("a", me, ana), event("a", me, ana, bob)),
-            group("two overlapping 1:1s", 2, event("a", me, ana), event("b", me, bob)),
-
-            unmarked("the user chose another form of their name", owner: "Johnny", guests: 1, name: "Ana",
-                     event("a", johnYoung, ana)),
-            unmarked("in both calendars", owner: "Johnny", guests: 1, name: "Ana",
-                     event("a", johnYoung, ana), event("a", johnYoung, ana)),
-            unmarked("a guest shares the user's first name", owner: "Morgan Lee", guests: 1, name: "Ana",
-                     event("a", guest("Morgan Diaz", "m@a.example"), ana)),
-            unmarked("a guest has a short form of it", owner: "Johnny", guests: 1, name: "Ana",
-                     event("a", guest("John", "j@a.example"), ana)),
-            unmarked("it fits both guests", owner: "Johnny", guests: 2, name: nil,
-                     event("a", guest("John", "j@a.example"), guest("Johnny", "johnny@a.example"))),
-            unmarked("it fits neither guest", owner: "Kim", guests: 2, name: nil, event("a", johnYoung, ana)),
-            unmarked("a third person is invited", owner: "Johnny", guests: 3, name: nil,
-                     event("a", johnYoung, ana, bob)),
-            unmarked("two bookings of one person each", owner: "Johnny", guests: 2, name: nil,
-                     event("a", johnYoung), event("b", ana)),
-            unmarked("the user chose one word and the Mac says which guest", owner: "Morgan", account: "Morgan Lee",
-                     guests: 2, name: nil,
-                     event("a", guest("Morgan Lee", "me@alias.example"), guest("Morgan Diaz", "m@a.example"), ana)),
-        ]
-        for testCase in cases {
-            let matched = CalendarAttendeeGroups.matched(
-                testCase.copies, ownerName: testCase.owner, accountName: testCase.account)
-            let calendar = CalendarFake(.init(
-                events: matched.events, guestCount: matched.guestCount, userNames: matched.userNames))
-            XCTAssertEqual(matched.guestCount, testCase.guests, testCase.why)
-
-            let single = try await NamingFixture.make(remote: [nil])
-            var owner = try await single.speaker("Me")
-            owner.displayName = "Morgan Lee"
-            try await single.store.save([owner])
-            let suggested = try await SuggestMeetingSpeakerNames(
-                library: .local(store: single.store), candidates: calendar, proposer: ProposerFake()
-            ).execute(.init(
-                meetingID: single.meeting.id, ownerName: testCase.owner, allowsModel: false,
-                excludedEntityNames: ["acme"]))
-            _ = await single.naming(calendar: calendar, owner: testCase.owner, excluded: ["acme"])
-                .execute(single.meeting.id)
-            let applied = try await single.name(of: "S1")
-            XCTAssertEqual(suggested.map(\.name), [testCase.name].compactMap(\.self), testCase.why)
-            XCTAssertEqual(applied, testCase.name, testCase.why)
-        }
-    }
-
     func testARequeuedSummaryReadsTextAndStructureAsCorrected() async throws {
         for (correct, text) in [
             ({ .replaceText(text: $0.text + " Corregido.", language: nil) }, ["Turno 1. Corregido.", "Turno 2."]),
@@ -902,10 +759,6 @@ private actor CalendarFake: MeetingNameCandidateProviding {
 
     init(_ events: [[String]]) {
         matched = MeetingNameCandidates(events: events)
-    }
-
-    init(_ matched: MeetingNameCandidates) {
-        self.matched = matched
     }
 
     func candidates(around date: Date) async -> MeetingNameCandidates {

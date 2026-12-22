@@ -240,7 +240,7 @@ private extension NameSpeakersBeforeSummary {
         }
     }
 
-    /// Exactly one unnamed remote voice and one guest left to name it after.
+    /// Exactly one matched event, one eligible invitee and one unnamed remote voice.
     func applyCalendarOneOnOne(
         _ detail: MeetingLibraryDetail,
         pass: Pass,
@@ -258,14 +258,13 @@ private extension NameSpeakersBeforeSummary {
             report.skips.append(await skip(error, stage: .calendar))
             return
         }
-        let namedVoices = Self.activeRemote(in: detail).compactMap(\.displayName)
-        guard let suggestion = SuggestMeetingSpeakerNames.calendarSuggestion(
-            matched,
-            unnamedLabels: [speaker.label],
-            namedVoices: namedVoices,
-            ownerName: pass.owner,
-            takenNames: detail.speakers.filter(\.isMe).compactMap(\.displayName) + namedVoices,
-            excludedEntityNames: pass.excludedEntities)
+        guard matched.events.count == 1,
+              let suggestion = SuggestMeetingSpeakerNames.deterministicOneOnOneSuggestion(
+                unnamedLabels: [speaker.label],
+                attendeeCandidates: matched.events[0],
+                ownerName: pass.owner,
+                takenNames: detail.activeSpeakers.compactMap(\.displayName),
+                excludedEntityNames: pass.excludedEntities)
         else { return }
         if await voiceContradicts(suggestion.name, for: speaker, report: &report) {
             report.skips.append(.refused(.calendar))

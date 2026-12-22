@@ -300,30 +300,11 @@ Field request: remember a participant's voice across meetings to autosuggest the
   events with no named attendee are dropped, and one invite seen in two
   calendars — same external identifier, or same start, end and attendees —
   counts once). `attendees(around:)` is the flattened, deduplicated result. When exactly one remote speaker
-  is unnamed, exactly ONE event matched, one guest is left once the guests a voice
-  is already named after are removed, and that event names exactly one
+  is unnamed and exactly ONE event matched, and that event names exactly one
   eligible attendee (not the owner, not taken, case/diacritic-deduplicated),
   the workflow returns it as a calendar-candidate suggestion without invoking a
-  model. `guestCount` is the number of distinct guest addresses over every matched
-  copy, the user excluded: nameless people and unknown participants count one, a group
-  two, and rooms, resources and the shared Google calendar that organizes an event
-  none. It never comes from names, so two guests called the same, or one whose name
-  can't be used (it starts like the owner's, or is a glossary entry), still count.
-  Overlapping bookings and nameless guests never take the shortcut: their merged attendees
-  go to the model and the normal verification. `CalendarAttendeeGroups.matched`
-  decides who the guests are over every matched copy at once: an address any
-  calendar marks as the user is the user in all of them (when none marks one, the
-  only guest with the user's full name is the user; a name the user set as one word
-  counts through the Mac account's full name when that starts with it; failing that, on one
-  invite of exactly two people, the guest `PersonAliasNormalizer.isOwnerAddressed` fits,
-  unless it fits both), and an organizer missing
-  from the attendees counts as a guest unless their address is already listed, or
-  their name is and one of the two entries has no mail address. EventKit does not
-  promise the organizer is an attendee. Its participant
-  URL is read optionally; a guest without one counts alone, and so does one whose URL names nobody: EventKit gives
-  everyone invited by name only the same `invalid:nomail`, and an empty mail address a bare
-  `mailto:`. What the invites call the user is returned apart (`userNames`), so a
-  rename or an Undo still spares it inside the summary text.
+  model. Overlapping bookings never take the shortcut: their merged attendees
+  go to the model and the normal verification.
 - **Defense in depth:** `NameSuggestionFilter` also verifies the concrete
   Foundation Models output before the app adapter maps it into the application
   contract. The model has fabricated names with fabricated evidence, so neither
@@ -441,7 +422,7 @@ are unchanged.
   one transaction, so a crash never leaves the name in the summary with its
   Undo gone. An occurrence is left alone only inside a known longer name,
   another speaker's display name or a calendar invitee's full name in that
-  meeting, the user's own included ("Ana María" keeps "María"); "Thanks María" or "Según María" is
+  meeting ("Ana María" keeps "María"); "Thanks María" or "Según María" is
   replaced. When the name is part of such a longer name and a summary
   exists, the sparing rewrite still runs atomically in the undo transaction
   (removing standalone occurrences while preserving the longer name, whole or

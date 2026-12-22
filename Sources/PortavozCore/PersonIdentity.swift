@@ -75,22 +75,6 @@ public enum PersonAliasNormalizer {
                 locale: locale)
             .lowercased(with: locale)
     }
-
-    /// A name that matches the owner's — or is a 4+ character short form of its
-    /// first token ("John" for "Johnny") — reads as participants addressing the
-    /// owner, not as another person's identity. A genuine distinct participant
-    /// sharing that prefix loses only the automatic suggestion, never the manual
-    /// rename.
-    public static func isOwnerAddressed(_ name: String, owner: String?) -> Bool {
-        guard let ownerKey = owner.flatMap(normalize), let nameKey = normalize(name) else { return false }
-        if nameKey == ownerKey { return true }
-        guard
-            let nameFirst = nameKey.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first,
-            let ownerFirst = ownerKey.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first
-        else { return false }
-        if nameFirst == ownerFirst { return true }
-        return nameFirst.count >= 4 && ownerFirst.hasPrefix(nameFirst)
-    }
 }
 
 /// Deterministic lexical admission for a proposed human name. Matching uses

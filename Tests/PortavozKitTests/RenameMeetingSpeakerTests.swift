@@ -1,6 +1,5 @@
 import ApplicationKit
 import Foundation
-import IntegrationsKit
 import PortavozCore
 import StorageKit
 import XCTest
@@ -136,26 +135,6 @@ final class RenameMeetingSpeakerTests: XCTestCase {
         XCTAssertEqual(detail?.summary?.markdown, "Ana Gómez shared the plan with Ana María.")
     }
 
-    func testRenamingAShortNameLeavesTheNameTheInviteGivesTheUserWhole() async throws {
-        let fixture = try await makeFixture(summary: "John shared the plan with John Young.")
-        let john = Speaker(meetingID: meetingID, label: "S3", displayName: "John")
-        try await fixture.store.save([john])
-        let guests = [("John Young", "jy@a.example"), ("Ana", "ana@a.example")].compactMap {
-            CalendarAttendeeGroups.Guest(address: "mailto:\($0.1)", name: $0.0, type: .person)
-        }
-        let invite = CalendarAttendeeGroups.matched(
-            [.init(externalID: "a", start: .distantPast, end: .distantFuture, attendees: guests)], ownerName: "Johnny")
-        XCTAssertEqual(invite.events, [["Ana"]])
-
-        let result = try await RenameMeetingSpeaker.local(
-            store: fixture.store, candidates: InviteesFake(names: ["Ana"], userNames: invite.userNames)
-        ).execute(request(john, name: "Jon", owner: "Johnny", shown: "John"))
-
-        guard case .updated = result.summary else { return XCTFail("\(result.summary)") }
-        let detail = try await QueryMeetingLibrary.local(store: fixture.store).detail(meetingID)
-        XCTAssertEqual(detail?.summary?.markdown, "Jon shared the plan with John Young.")
-    }
-
     func testRenamingAShortNameLeavesTheOwnersLongerNameWhole() async throws {
         let fixture = try await makeFixture(summary: "Ana shared the plan with Ana Sofía.")
         let ana = Speaker(meetingID: meetingID, label: "S3", displayName: "Ana")
@@ -247,11 +226,9 @@ private struct FailingSummaryRewriteStore: SummaryRewriteStore {
 }
 
 private struct InviteesFake: MeetingNameCandidateProviding {
-    var names: [String] = []
-    /// What the invite calls the user.
-    var userNames: [String] = []
+    let names: [String]
 
     func candidates(around date: Date) async -> MeetingNameCandidates {
-        MeetingNameCandidates(events: names.isEmpty ? [] : [names], guestCount: names.count, userNames: userNames)
+        MeetingNameCandidates(events: names.isEmpty ? [] : [names])
     }
 }

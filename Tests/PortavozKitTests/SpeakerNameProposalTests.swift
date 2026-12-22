@@ -195,11 +195,9 @@ final class SpeakerNameProposalTests: XCTestCase {
     }
 
     func testUndoingANameInsideAnotherNameRewritesAtomicallyAndRequeuesSummary() async throws {
-        let cases: [(other: String?, invite: InviteesFake, original: String, expected: String)] = [
-            ("Ana María", InviteesFake(), "Ana María and María agreed.", "Ana María and S1 agreed."),
-            (nil, InviteesFake(names: ["María López"]), "María López and María agreed.", "María López and S1 agreed."),
-            (nil, InviteesFake(userNames: ["María López"]), "María López and María agreed.",
-             "María López and S1 agreed."),
+        let cases: [(other: String?, invitees: [String], original: String, expected: String)] = [
+            ("Ana María", [], "Ana María and María agreed.", "Ana María and S1 agreed."),
+            (nil, ["María López"], "María López and María agreed.", "María López and S1 agreed."),
         ]
         for testCase in cases {
             let fixture = try await ProposalFixture.make(summary: testCase.original)
@@ -214,10 +212,10 @@ final class SpeakerNameProposalTests: XCTestCase {
 
             let outcome = try await ResolveAutomaticSpeakerName(
                 library: .local(store: fixture.store), proposals: fixture.store,
-                candidates: testCase.invite, regeneration: regeneration
+                candidates: InviteesFake(names: testCase.invitees), regeneration: regeneration
             ).execute(.init(meetingID: fixture.meetingID, speakerID: s1.id, action: .undo))
 
-            XCTAssertEqual(outcome, .regenerating, "\(testCase.invite)")
+            XCTAssertEqual(outcome, .regenerating, "\(testCase.invitees)")
             let requeued = await regeneration.meetings
             XCTAssertEqual(requeued, [fixture.meetingID])
             let detail = try await fixture.detail()
@@ -435,11 +433,9 @@ private actor RegenerationFake: SummaryRegenerationQueueing {
 }
 
 private struct InviteesFake: MeetingNameCandidateProviding {
-    var names: [String] = []
-    /// What the invite calls the user.
-    var userNames: [String] = []
+    let names: [String]
 
     func candidates(around date: Date) async -> MeetingNameCandidates {
-        MeetingNameCandidates(events: names.isEmpty ? [] : [names], guestCount: names.count, userNames: userNames)
+        MeetingNameCandidates(events: names.isEmpty ? [] : [names])
     }
 }

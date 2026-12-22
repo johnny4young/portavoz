@@ -139,7 +139,7 @@ public struct CalendarAttendeeSource: Sendable {
     ) async -> [String] {
         var seen = Set<String>()
         return await attendeesByEvent(around: date, window: window)
-            .events.flatMap(\.self)
+            .flatMap(\.self)
             .filter { seen.insert($0.lowercased()).inserted }
     }
 }

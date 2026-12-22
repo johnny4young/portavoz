@@ -24336,13 +24336,9 @@ summary written after capture still said "S1". Naming now runs inside
 post-capture processing, right after diarization publishes the cast and before
 the summary job reads it. `NameSpeakersBeforeSummary` applies only
 deterministic evidence: a remembered voice that clears the D611 bar, or the
-calendar one-to-one rule (exactly one matched event, exactly one guest left after
-removing the user and the guests another voice is already named after, that guest's name
-usable, and exactly one unnamed remote voice; guests are counted by address, an
-organizer missing from the attendees included; when no calendar marks the user and
-exactly two people share the invite, the one whose name fits the user's, short
-forms included, is the user). Names go through
-`applyAutomaticSpeakerName`, never overwrite a name
+calendar one-to-one rule (exactly one matched event, exactly one invitee left
+after removing the owner and names already taken, and exactly one unnamed
+remote voice). Names go through `applyAutomaticSpeakerName`, never overwrite a name
 the user set, and are recorded with their source so Meeting Detail can show
 "Name · from your calendar" or "Name · by voice" with Undo and Keep. A rename
 changes the predicted summary fingerprint, so the enqueued summary is cancelled

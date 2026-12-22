@@ -138,12 +138,9 @@ private struct AppCalendarMeetingNameCandidates: MeetingNameCandidateProviding {
 
     func candidates(around date: Date) async -> MeetingNameCandidates {
         guard !disabled, promptsForAccess || CalendarAttendeeSource.hasAccess else {
-            return MeetingNameCandidates(events: [], guestCount: 0, userNames: [])
+            return MeetingNameCandidates(events: [])
         }
-        let matched = await CalendarAttendeeSource().attendeesByEvent(
-            around: date, ownerName: RecordingController.companionOwnerName(), accountName: NSFullUserName())
-        return MeetingNameCandidates(
-            events: matched.events, guestCount: matched.guestCount, userNames: matched.userNames)
+        return MeetingNameCandidates(events: await CalendarAttendeeSource().attendeesByEvent(around: date))
     }
 }
 

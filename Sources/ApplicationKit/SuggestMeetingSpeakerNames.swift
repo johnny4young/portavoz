@@ -40,24 +40,14 @@ public struct MeetingNameProposal: Equatable, Sendable {
     }
 }
 
-/// Who the calendar events matched around a meeting invited. `guestCount` alone
-/// says how many people that is; the names only say what to call them.
+/// Attendee names of the calendar events matched around a meeting, one list
+/// per event, so policy can tell a single 1:1 from overlapping bookings.
 public struct MeetingNameCandidates: Equatable, Sendable {
-    /// Attendee names, one list per event.
     public let events: [[String]]
-    /// Distinct people other than the user invited across those events.
-    public let guestCount: Int
-    /// What the calendar calls the user, who is in neither of the above.
-    public let userNames: [String]
 
-    public init(events: [[String]], guestCount: Int, userNames: [String]) {
+    public init(events: [[String]]) {
         self.events = events
-        self.guestCount = guestCount
-        self.userNames = userNames
     }
-
-    /// Every name the invites carry, to tell a longer name from a shorter one.
-    var allNames: [String] { names + userNames }
 
     /// Every attendee once across all matched events, first occurrence first.
     public var names: [String] {
@@ -143,18 +133,20 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             throw SuggestMeetingSpeakerNamesError.meetingNotFound
         }
         let activeSpeakers = detail.activeSpeakers
-        let voices = activeSpeakers.filter { !$0.isMe }
-        let unnamedLabels = Set(voices.lazy.filter { $0.displayName == nil }.map(\.label))
+        let unnamedLabels = Set(activeSpeakers.lazy.filter {
+            !$0.isMe && $0.displayName == nil
+        }.map(\.label))
         guard !unnamedLabels.isEmpty else { return [] }
 
         let matched = await candidates.candidates(around: detail.meeting.startedAt)
         let attendeeCandidates = matched.names
-        let namedVoices = voices.compactMap(\.displayName)
-        let takenNames = detail.speakers.filter(\.isMe).compactMap(\.displayName) + namedVoices
-        if let oneOnOne = Self.calendarSuggestion(
-            matched,
+        let takenNames = activeSpeakers.compactMap(\.displayName)
+        // Overlapping bookings can't say which invitee joined, so only a
+        // single matched event may skip the model.
+        if matched.events.count == 1,
+           let oneOnOne = Self.deterministicOneOnOneSuggestion(
             unnamedLabels: unnamedLabels,
-            namedVoices: namedVoices,
+            attendeeCandidates: matched.events[0],
             ownerName: request.ownerName,
             takenNames: takenNames,
             excludedEntityNames: request.excludedEntityNames) {
@@ -200,7 +192,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             let key = nameKey(name)
             guard !taken.contains(key),
                   !isExcludedEntity(name, excluded: excludedEntityNames),
-                  !PersonAliasNormalizer.isOwnerAddressed(name, owner: ownerName),
+                  !isOwnerAddressed(name, owner: ownerName),
                   seenKeys.insert(key).inserted
             else { continue }
             eligible.append(name)
@@ -211,29 +203,6 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             label: onlyLabel,
             name: onlyAttendee,
             evidence: .calendarCandidate(onlyAttendee))
-    }
-
-    /// Names the one unnamed voice after the one guest no voice is named after.
-    /// Overlapping bookings can't say which invitee joined, and every guest
-    /// counts, including those whose name can't be used or is the owner's.
-    static func calendarSuggestion(
-        _ matched: MeetingNameCandidates,
-        unnamedLabels: Set<String>,
-        namedVoices: [String],
-        ownerName: String?,
-        takenNames: [String],
-        excludedEntityNames: Set<String>
-    ) -> MeetingNameSuggestion? {
-        guard matched.events.count == 1 else { return nil }
-        let guestsWithAVoice = Set(namedVoices.compactMap(PersonAliasNormalizer.normalize))
-            .intersection(matched.names.compactMap(PersonAliasNormalizer.normalize))
-        guard matched.guestCount - guestsWithAVoice.count == 1 else { return nil }
-        return deterministicOneOnOneSuggestion(
-            unnamedLabels: unnamedLabels,
-            attendeeCandidates: matched.names,
-            ownerName: ownerName,
-            takenNames: takenNames,
-            excludedEntityNames: excludedEntityNames)
     }
 
     static func verified(
@@ -276,7 +245,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
                   !ambiguous.contains(nameKey(name)),
                   !taken.contains(nameKey(name)),
                   !isExcludedEntity(name, excluded: excludedEntityNames),
-                  !PersonAliasNormalizer.isOwnerAddressed(name, owner: ownerName)
+                  !isOwnerAddressed(name, owner: ownerName)
             else {
                 continue
             }
@@ -315,5 +284,27 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
     private static func nameKey(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .lowercased()
+    }
+
+    /// A proposal that matches the owner's name — or is a 4+ character short
+    /// form of its first token ("John" for "Johnny") — reads as participants
+    /// addressing the owner, not as another person's identity. A genuine
+    /// distinct participant sharing that prefix loses only the automatic
+    /// suggestion, never the manual rename.
+    static func isOwnerAddressed(_ name: String, owner: String?) -> Bool {
+        guard let owner,
+            let ownerNormalized = PersonAliasNormalizer.displayName(owner)
+        else { return false }
+        let proposalKey = nameKey(name)
+        let ownerKey = nameKey(ownerNormalized)
+        if proposalKey == ownerKey { return true }
+        guard
+            let proposalFirst = proposalKey
+                .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first,
+            let ownerFirst = ownerKey
+                .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).first
+        else { return false }
+        if proposalFirst == ownerFirst { return true }
+        return proposalFirst.count >= 4 && ownerFirst.hasPrefix(proposalFirst)
     }
 }
