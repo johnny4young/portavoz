@@ -104,4 +104,61 @@ final class TurnEndpointPolicyTests: XCTestCase {
             TurnEndpointPolicy.silenceSeconds, 3.0,
             "much beyond this and the endpointer stops being an improvement")
     }
+
+    // MARK: - Speculative silence gate (EN/ES mid-sentence fragment rejection)
+
+    func testSpeculativeGateRejectsEnglishAndSpanishMidSentenceFragments() {
+        let fragments = [
+            "are we delivering for",
+            "far? Vehicle be on the other",
+            "Alex, where we can",
+            "give you something? I",
+            "vamos a entregar para",
+            "Alex, donde podemos"
+        ]
+        for text in fragments {
+            XCTAssertFalse(
+                TurnEndpointPolicy.isSpeculativeTurnEndCandidate(
+                    channel: .system,
+                    text: text,
+                    confidence: 0.9,
+                    ownerName: "Alex Rivera"),
+                "Mid-sentence fragment should not trigger speculative inference: \(text)")
+        }
+    }
+
+    func testSpeculativeGateAdmitsCompleteQuestionsAndOwnerPrompts() {
+        let valid = [
+            "What did we decide about the rollout date?",
+            "Alex, share the deployment timeline",
+            "¿Cuál es la fecha límite para la entrega?",
+            "Oye Alex, ¿cómo quedó el despliegue hoy?"
+        ]
+        for text in valid {
+            XCTAssertTrue(
+                TurnEndpointPolicy.isSpeculativeTurnEndCandidate(
+                    channel: .system,
+                    text: text,
+                    confidence: 0.9,
+                    ownerName: "Alex Rivera"),
+                "Complete prompt should remain eligible on silence: \(text)")
+        }
+    }
+
+    func testCompanionAnswerFilterRejectsMetaCommentaryRefusalsAndEchoes() {
+        XCTAssertNil(CompanionAnswer.usable(
+            "The phrase 'where we can' appears as a spoken segment in the meeting log at 05:50."))
+        XCTAssertNil(CompanionAnswer.usable(
+            "I cannot accept physical items or personal data from you."))
+        XCTAssertNil(CompanionAnswer.usable(
+            "La frase aparece como un segmento en el registro de la reunión."))
+        XCTAssertNil(CompanionAnswer.usable(
+            "Are we delivering today?",
+            question: "Are we delivering today?"))
+        XCTAssertEqual(
+            CompanionAnswer.usable(
+                "Deployment is scheduled for Friday after QA sign-off.",
+                question: "When is the deployment?"),
+            "Deployment is scheduled for Friday after QA sign-off.")
+    }
 }

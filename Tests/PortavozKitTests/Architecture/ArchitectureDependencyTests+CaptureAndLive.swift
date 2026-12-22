@@ -314,7 +314,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(resourceGovernor.contains(
             "workloadClass: .liveInteractive"))
         XCTAssertTrue(resourceGovernor.contains(
-            "func admitLiveLanguageInference() async -> Bool"))
+            "func admitLiveLanguageInference("))
         XCTAssertTrue(resourceGovernor.contains(
             "case .admitNow:\n            return true"))
         XCTAssertTrue(resourceGovernor.contains(

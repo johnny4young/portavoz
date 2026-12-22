@@ -2,14 +2,22 @@ import ApplicationKit
 import Foundation
 import PortavozCore
 
-enum AppResourceGovernorAdmissionError: Error, Equatable, LocalizedError {
+enum AppResourceGovernorAdmissionError: Error, Equatable, LocalizedError, PostCaptureDeferrableError {
     case activeCaptureModelConflict
+    case hostPressureDeferred
+
+    var defersPostCaptureJob: Bool {
+        true
+    }
 
     var errorDescription: String? {
         switch self {
         case .activeCaptureModelConflict:
             L10n.text(
                 "Finish the recording before starting another large on-device AI task.")
+        case .hostPressureDeferred:
+            L10n.text(
+                "This Mac is under high memory or thermal pressure. Portavoz will resume once it cools down.")
         }
     }
 }
@@ -86,9 +94,16 @@ extension AppServices {
         else { return }
 
         let monitor = AppResourcePressureMonitor { [weak self] pressure in
-            guard pressure.requestsIdleModelRelease else { return }
             Task { @MainActor [weak self] in
-                await self?.reconcileModelPressure(pressure)
+                guard let self else { return }
+                if pressure.memory == .critical || pressure.thermal == .critical {
+                    self.cancelInFlightMLXLoadForPressure()
+                }
+                if pressure.requestsIdleModelRelease {
+                    await self.reconcileModelPressure(pressure)
+                } else if self.resourceCaptureState.current == .inactive {
+                    self.kickPostCaptureProcessing()
+                }
             }
         }
         resourcePressureMonitor = monitor
@@ -135,18 +150,28 @@ extension AppServices {
         }
     }
 
+    var hostMemoryTier: ResourceMemoryTier {
+        ResourceMemoryTier.from(physicalMemoryBytes: modelMemoryPreferences.capacity.bytes)
+    }
+
     func admitModelRuntimeLoad(
-        _ family: ResourceModelFamily
+        _ family: ResourceModelFamily,
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        requestedFootprintBytes: UInt64? = nil
     ) async throws {
         _ = try await reconcileModelRuntimeLoadAdmission(
             family,
+            workloadClass: workloadClass,
+            requestedFootprintBytes: requestedFootprintBytes,
             reservesLoad: false)
     }
 
-    /// Content-free admission for optional live-summary refinement. The
-    /// extractive checkpoint has already published before this runs, so any
-    /// deferral simply skips refinement and can never stall recording.
-    func admitLiveLanguageInference() async -> Bool {
+    /// Content-free admission for optional live language inference (live summary
+    /// refinement and Apuntador). Enforces the live capture MLX footprint cap
+    /// and real host pressure so large models never load during recording.
+    func admitLiveLanguageInference(
+        forModelBytes requestedFootprintBytes: UInt64? = nil
+    ) async -> Bool {
         let pressure = resourcePressureMonitor?.current ?? .nominal
         let decision = ResourceGovernorPolicy().evaluate(
             request: ResourceGovernorRequest(
@@ -154,12 +179,13 @@ extension AppServices {
                     workloadClass: .liveInteractive,
                     kind: .languageInference,
                     operation: .execute),
-                phase: .admission),
+                phase: .admission,
+                requestedFootprintBytes: requestedFootprintBytes),
             snapshot: ResourceGovernorSnapshot(
                 capture: ResourceCaptureSnapshot(
                     state: resourceCaptureState.current,
                     sourceHealth: .healthy),
-                memoryTier: .unknown,
+                memoryTier: hostMemoryTier,
                 diskState: .unknown,
                 memoryPressure: pressure.memory,
                 thermalState: pressure.thermal,
@@ -179,32 +205,46 @@ extension AppServices {
     }
 
     func beginAdmittedModelRuntimeLoad(
-        _ family: ResourceModelFamily
+        _ family: ResourceModelFamily,
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        requestedFootprintBytes: UInt64? = nil
     ) async throws -> ResourceModelLoadTicket? {
         try await reconcileModelRuntimeLoadAdmission(
             family,
+            workloadClass: workloadClass,
+            requestedFootprintBytes: requestedFootprintBytes,
             reservesLoad: true)
     }
 
     private func reconcileModelRuntimeLoadAdmission(
         _ family: ResourceModelFamily,
+        workloadClass: ResourceWorkloadClass,
+        requestedFootprintBytes: UInt64?,
         reservesLoad: Bool
     ) async throws -> ResourceModelLoadTicket? {
+        let pressure = resourcePressureMonitor?.current ?? .nominal
+        let tier = hostMemoryTier
         var decision = AppResourceGovernorModelLoadPlan.decision(
             target: family,
+            workloadClass: workloadClass,
+            requestedFootprintBytes: requestedFootprintBytes,
             captureState: resourceCaptureState.current,
+            memoryTier: tier,
+            pressure: pressure,
             residencyRecords: modelResidencyLedger.records)
         await releaseIdleModels(decision.evictIdleModels)
         decision = AppResourceGovernorModelLoadPlan.decision(
             target: family,
+            workloadClass: workloadClass,
+            requestedFootprintBytes: requestedFootprintBytes,
             captureState: resourceCaptureState.current,
+            memoryTier: tier,
+            pressure: pressure,
             residencyRecords: modelResidencyLedger.records)
-        guard !AppResourceGovernorModelLoadPlan.blocks(
+        if let admissionError = AppResourceGovernorModelLoadPlan.blockingError(
             decision: decision,
-            target: family)
-        else {
-            throw AppResourceGovernorAdmissionError
-                .activeCaptureModelConflict
+            target: family) {
+            throw admissionError
         }
         // Keep the final decision and ledger transition in one MainActor turn.
         // Returning to the caller first would let two cross-family tasks both
@@ -221,6 +261,7 @@ extension AppServices {
         let requested = AppResourceGovernorReleasePlan.families(
             pressure: pressure,
             captureState: resourceCaptureState.current,
+            memoryTier: hostMemoryTier,
             residentModels: modelResidencyLedger.residentModels)
         if pressure.requestsIdleModelRelease || resourceCaptureState.current != .inactive {
             store.releaseSemanticSearchCache()
@@ -265,29 +306,34 @@ extension AppServices {
 enum AppResourceGovernorModelLoadPlan {
     static func decision(
         target: ResourceModelFamily,
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        requestedFootprintBytes: UInt64? = nil,
         captureState: ResourceCaptureState,
+        memoryTier: ResourceMemoryTier = .unknown,
+        pressure: AppResourcePressureSnapshot = .nominal,
         residencyRecords: [ResourceModelResidencyRecord]
     ) -> ResourceGovernorDecision {
         let request = ResourceGovernorRequest(
             descriptor: ResourceWorkloadDescriptor(
-                workloadClass: .userInitiated,
+                workloadClass: workloadClass,
                 kind: workloadKind(for: target),
                 operation: .load),
-            phase: .admission)
+            phase: .admission,
+            requestedFootprintBytes: requestedFootprintBytes)
         let snapshot = ResourceGovernorSnapshot(
             capture: ResourceCaptureSnapshot(
                 state: captureState,
                 sourceHealth: .healthy),
-            memoryTier: .unknown,
+            memoryTier: memoryTier,
             diskState: .unknown,
-            memoryPressure: .nominal,
-            thermalState: .nominal,
+            memoryPressure: pressure.memory,
+            thermalState: pressure.thermal,
             residentModels: governorOccupancy(
                 from: residencyRecords),
-            hasForegroundAction: true,
+            hasForegroundAction: workloadClass == .userInitiated,
             durableBacklog: .empty,
             powerSource: .unknown,
-            isLowPowerModeEnabled: false)
+            isLowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled)
         return ResourceGovernorPolicy().evaluate(
             request: request,
             snapshot: snapshot)
@@ -297,11 +343,34 @@ enum AppResourceGovernorModelLoadPlan {
         decision: ResourceGovernorDecision,
         target: ResourceModelFamily
     ) -> Bool {
-        if case .defer(until: .captureStops) = decision.disposition {
-            return true
+        blockingError(decision: decision, target: target) != nil
+    }
+
+    static func blockingError(
+        decision: ResourceGovernorDecision,
+        target: ResourceModelFamily
+    ) -> AppResourceGovernorAdmissionError? {
+        switch decision.disposition {
+        case .defer(let condition):
+            switch condition {
+            case .hostRecovers:
+                return .hostPressureDeferred
+            case .captureStops, .storageAvailable, .externalPower, .lowPowerModeDisabled:
+                return .activeCaptureModelConflict
+            }
+        case .reject(let recovery):
+            return recovery == .waitForSystemToRecover
+                ? .hostPressureDeferred
+                : .activeCaptureModelConflict
+        case .pauseAfterCheckpoint:
+            return .hostPressureDeferred
+        case .admitNow, .admitWithReducedConcurrency:
+            break
         }
-        guard let peer = peer(for: target) else { return false }
+        guard let peer = peer(for: target) else { return nil }
         return decision.evictIdleModels.contains(peer)
+            ? .activeCaptureModelConflict
+            : nil
     }
 
     private static func workloadKind(
@@ -356,6 +425,7 @@ enum AppResourceGovernorReleasePlan {
     static func families(
         pressure: AppResourcePressureSnapshot,
         captureState: ResourceCaptureState,
+        memoryTier: ResourceMemoryTier = .unknown,
         residentModels: [ResourceResidentModel]
     ) -> [ResourceModelFamily] {
         let request = ResourceGovernorRequest(
@@ -368,7 +438,7 @@ enum AppResourceGovernorReleasePlan {
             capture: ResourceCaptureSnapshot(
                 state: captureState,
                 sourceHealth: .healthy),
-            memoryTier: .unknown,
+            memoryTier: memoryTier,
             diskState: .unknown,
             memoryPressure: pressure.memory,
             thermalState: pressure.thermal,

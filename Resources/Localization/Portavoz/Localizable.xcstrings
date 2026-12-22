@@ -7023,6 +7023,16 @@
         }
       }
     },
+    "Downloaded · high memory use (post-capture only) · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargado · uso alto de memoria (solo al terminar) · %@"
+          }
+        }
+      }
+    },
     "Downloading Whisper %@… %lld%%": {
       "localizations": {
         "es": {
@@ -8754,6 +8764,16 @@
         }
       }
     },
+    "High memory use · post-capture only · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uso alto de memoria · solo al terminar · %@"
+          }
+        }
+      }
+    },
     "Highlights": {
       "extractionState": "manual",
       "localizations": {
@@ -9498,13 +9518,13 @@
         }
       }
     },
-    "Large (24 GB+)": {
+    "Large (48 GB+)": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grande (24 GB+)"
+            "value": "Grande (48 GB+)"
           }
         }
       }
@@ -10641,13 +10661,13 @@
         }
       }
     },
-    "Maximum (32 GB+)": {
+    "Maximum (64 GB+)": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Máximo (32 GB+)"
+            "value": "Máximo (64 GB+)"
           }
         }
       }
@@ -18903,6 +18923,16 @@
         }
       }
     },
+    "Switch to Recommended": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar al recomendado"
+          }
+        }
+      }
+    },
     "Sync": {
       "localizations": {
         "es": {
@@ -20167,6 +20197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este Mac tiene menos memoria de la recomendada; el rendimiento puede ser más lento."
+          }
+        }
+      }
+    },
+    "This Mac is under high memory or thermal pressure. Portavoz will resume once it cools down.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este Mac tiene alta presión de memoria o temperatura. Portavoz continuará cuando se enfríe."
           }
         }
       }
@@ -22357,6 +22397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu Mac puede usar el modelo integrado tras una única descarga verificada de %@, todo en el dispositivo."
+          }
+        }
+      }
+    },
+    "Your active model uses high memory and runs post-capture only. Switch to %@ for smoother meetings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu modelo activo usa mucha memoria y solo corre al terminar la reunión. Cambia a %@ para reuniones más fluidas."
           }
         }
       }

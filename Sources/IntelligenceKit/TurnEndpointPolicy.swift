@@ -44,6 +44,66 @@ public enum TurnEndpointPolicy {
             || ownerName.map { QuestionHeuristic.mentions($0, in: trimmed) } == true
     }
 
+    /// Stricter gate reserved for the 2-second speculative silence deadline so
+    /// mid-sentence fragments never trigger live LLM inference while real row
+    /// closes keep full recall for short punctuation-free questions.
+    public static func isSpeculativeTurnEndCandidate(
+        channel: AudioChannel,
+        text: String,
+        confidence: Double?,
+        ownerName: String?
+    ) -> Bool {
+        guard isTurnEndCandidate(
+            channel: channel,
+            text: text,
+            confidence: confidence,
+            ownerName: ownerName)
+        else { return false }
+
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let endsWithQuestionMark = trimmed.hasSuffix("?")
+        if !endsWithQuestionMark, endsWithDanglingFragment(trimmed) {
+            return false
+        }
+
+        let wordCount = trimmed.split(whereSeparator: \.isWhitespace).count
+        let mentionsOwner = ownerName.map { QuestionHeuristic.mentions($0, in: trimmed) } == true
+        if mentionsOwner {
+            return wordCount >= 3
+        }
+        if endsWithQuestionMark {
+            return wordCount >= 4
+        }
+        return trimmed.count >= 24 && wordCount >= 5
+    }
+
+    private static let danglingTailWords: Set<String> = [
+        // English dangling prepositions, conjunctions, articles, pronouns, auxiliaries
+        "a", "about", "an", "and", "are", "at", "because", "but", "by", "can",
+        "could", "for", "from", "he", "i", "if", "in", "into", "is", "it",
+        "my", "of", "on", "or", "other", "our", "she", "should", "that", "the",
+        "their", "these", "they", "this", "those", "to", "was", "we", "were",
+        "when", "where", "which", "will", "with", "would", "you", "your",
+        // Spanish dangling prepositions, conjunctions, articles, pronouns, auxiliaries
+        "al", "con", "cuando", "cual", "de", "del", "donde", "el", "ellos",
+        "en", "entre", "esta", "estas", "este", "estos", "hacia", "la", "las",
+        "los", "mi", "nosotros", "o", "otra", "otro", "para", "pero", "podemos",
+        "por", "porque", "puede", "puedo", "que", "si", "sin", "sobre", "su",
+        "tu", "un", "una", "unas", "unos", "vamos", "voy", "y", "yo"
+    ]
+
+    private static func endsWithDanglingFragment(_ trimmed: String) -> Bool {
+        let stripped = trimmed
+            .trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines))
+        guard let last = stripped.split(whereSeparator: \.isWhitespace).last else {
+            return true
+        }
+        let folded = String(last)
+            .folding(options: .diacriticInsensitive, locale: nil)
+            .lowercased()
+        return danglingTailWords.contains(folded)
+    }
+
     /// One detection per (row, text length). The row stays OPEN after a
     /// speculative detection — presentation is untouched, and a late delta
     /// can still extend it. When the row later closes for real with the

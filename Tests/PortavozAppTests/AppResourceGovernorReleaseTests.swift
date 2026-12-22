@@ -241,6 +241,87 @@ final class AppResourceGovernorReleaseTests: XCTestCase {
                 activeUseCount: 0)])
     }
 
+    func testCriticalPressureDefersPostCaptureMLXLoadAndConformsToDeferrableError() {
+        let decision = AppResourceGovernorModelLoadPlan.decision(
+            target: .languageIntelligence,
+            workloadClass: .postCapture,
+            requestedFootprintBytes: 20_418_621_150,
+            captureState: .inactive,
+            memoryTier: .large,
+            pressure: AppResourcePressureSnapshot(memory: .critical, thermal: .nominal),
+            residencyRecords: [])
+
+        XCTAssertEqual(decision.disposition, .defer(until: .hostRecovers))
+        let error = AppResourceGovernorModelLoadPlan.blockingError(
+            decision: decision,
+            target: .languageIntelligence)
+        XCTAssertEqual(error, .hostPressureDeferred)
+        let deferrable: (any PostCaptureDeferrableError)? = error
+        XCTAssertTrue(deferrable?.defersPostCaptureJob == true)
+    }
+
+    func testCriticalPressureRejectsForegroundLoadWithHostPressureDeferred() {
+        let decision = AppResourceGovernorModelLoadPlan.decision(
+            target: .languageIntelligence,
+            workloadClass: .userInitiated,
+            requestedFootprintBytes: 20_418_621_150,
+            captureState: .inactive,
+            memoryTier: .large,
+            pressure: AppResourcePressureSnapshot(memory: .critical, thermal: .nominal),
+            residencyRecords: [])
+
+        XCTAssertEqual(decision.disposition, .reject(recovery: .waitForSystemToRecover))
+        XCTAssertEqual(
+            AppResourceGovernorModelLoadPlan.blockingError(
+                decision: decision,
+                target: .languageIntelligence),
+            .hostPressureDeferred)
+    }
+
+    func testLargeHostBlocksHeavyMLXLoadDuringCaptureAndAdmitsCompact() {
+        let heavyDecision = AppResourceGovernorModelLoadPlan.decision(
+            target: .languageIntelligence,
+            workloadClass: .liveInteractive,
+            requestedFootprintBytes: 20_418_621_150,
+            captureState: .active,
+            memoryTier: .large,
+            pressure: .nominal,
+            residencyRecords: [])
+        XCTAssertEqual(heavyDecision.disposition, .defer(until: .captureStops))
+        XCTAssertEqual(
+            AppResourceGovernorModelLoadPlan.blockingError(
+                decision: heavyDecision,
+                target: .languageIntelligence),
+            .activeCaptureModelConflict)
+
+        let compactDecision = AppResourceGovernorModelLoadPlan.decision(
+            target: .languageIntelligence,
+            workloadClass: .liveInteractive,
+            requestedFootprintBytes: 3_030_000_000,
+            captureState: .active,
+            memoryTier: .large,
+            pressure: .nominal,
+            residencyRecords: [])
+        XCTAssertNil(
+            AppResourceGovernorModelLoadPlan.blockingError(
+                decision: compactDecision,
+                target: .languageIntelligence))
+    }
+
+    func testReleasePlanEvictsIdleHeavyMLXOnStartingCaptureForLargeHost() {
+        let families = AppResourceGovernorReleasePlan.families(
+            pressure: .nominal,
+            captureState: .starting,
+            memoryTier: .large,
+            residentModels: [
+                ResourceResidentModel(
+                    family: .languageIntelligence,
+                    measuredFootprintBytes: 20_418_621_150,
+                    isIdle: true)
+            ])
+        XCTAssertEqual(families, [.languageIntelligence])
+    }
+
     private func resident(
         _ family: ResourceModelFamily,
         isIdle: Bool = true

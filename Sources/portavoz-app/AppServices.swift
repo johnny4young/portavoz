@@ -595,14 +595,22 @@ extension AppServices {
     }
 
     /// Whether Apuntador can draft answers, not only show questions: Apple
-    /// Intelligence, a configured local Ollama/MLX engine, or a BYOK provider
-    /// that would actually build a client (never the consent flag alone).
+    /// Intelligence, a configured local Ollama/live-eligible MLX engine, or a
+    /// BYOK provider that would actually build a client. Pure availability check
+    /// with no governor eviction side effects.
     func companionAnswersAvailable() async -> Bool {
         if appleSummaryAvailable { return true }
         // The disposable UI-test store never reaches the Keychain or host
         // runtimes, keeping journeys deterministic and prompt-free.
         if usesTemporaryMeetingStore { return false }
-        if await localCompanionAnswerer() != nil { return true }
+        switch summaryEngine {
+        case .appleOnDevice:
+            break
+        case .ollama:
+            if ollamaModel != nil, await OllamaService.isRunning() { return true }
+        case .mlx:
+            if await installedLiveMLXSummaryModel() != nil { return true }
+        }
         return await companionBYOKClient() != nil
     }
 

@@ -9,6 +9,9 @@ struct MLXModelRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if library.shouldSuggestRecommendedMigration {
+                migrationBanner
+            }
             ForEach(ModelCatalog.mlxSummaryProfiles) { profile in
                 MLXProfileRow(library: library, profile: profile)
                     .task { await library.refresh(profile.descriptor) }
@@ -30,6 +33,33 @@ struct MLXModelRow: View {
                 await library.refresh(legacy)
             }
         }
+    }
+
+    private var migrationBanner: some View {
+        HStack(alignment: .center, spacing: 10) {
+            PVStatusIcon(.warning)
+            Text(L10n.format(
+                "Your active model uses high memory and runs post-capture only. Switch to %@ for smoother meetings.",
+                library.recommendedProfile.modelLabel))
+                .font(.caption)
+                .foregroundStyle(PVDesign.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("Switch to Recommended") {
+                library.applyRecommendation()
+            }
+            .controlSize(.small)
+            .accessibilityIdentifier("settings-mlx-switch-recommended")
+        }
+        .padding(10)
+        .background(
+            PVDesign.caution.opacity(0.08),
+            in: RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: PVDesign.radiusSmall, style: .continuous)
+                .strokeBorder(PVDesign.caution.opacity(0.25), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings-mlx-migration-banner")
     }
 
     private func retiredRow(_ legacy: ModelDescriptor) -> some View {
@@ -218,14 +248,20 @@ private struct MLXProfileRow: View {
         case .failed(let message):
             return message
         case .idle:
+            let fit = library.memoryFit(profile)
             if !checked {
                 return L10n.text("Verifying model integrity…")
             } else if installed {
+                if fit != .normal {
+                    return L10n.format("Downloaded · high memory use (post-capture only) · %@", sizeText)
+                }
                 return L10n.text("Downloaded · ") + sizeText
-            } else if !library.fitsMemory(profile) {
+            } else if fit == .blocked {
                 return L10n.format("Needs more memory than this Mac has · %@", sizeText)
             } else if library.targetID == profile.id {
                 return L10n.format("Becomes active after download · %@", sizeText)
+            } else if fit == .selectableWithWarning {
+                return L10n.format("High memory use · post-capture only · %@", sizeText)
             } else {
                 return L10n.text("Not downloaded · ") + sizeText
             }

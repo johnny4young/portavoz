@@ -23,7 +23,8 @@ extension AppServices {
         AppLocalSummaryProviderProbe(
             appleOnDeviceAvailable: foundationModelsCapability.isAvailable,
             usesTemporaryStore: usesTemporaryMeetingStore,
-            capacity: modelMemoryPreferences.capacity)
+            capacity: modelMemoryPreferences.capacity,
+            hasInstalledBuiltInModel: !mlxModels.installedIDs.isEmpty)
     }
 }
 

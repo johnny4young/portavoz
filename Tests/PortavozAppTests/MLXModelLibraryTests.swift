@@ -79,7 +79,7 @@ final class MLXModelLibraryTests: XCTestCase {
 
     func testAnEarlierUndownloadedChoiceStaysPendingWhileTheInstalledModelSummarizes() async {
         let fake = FakeMLXModelStore(installed: [compact.id])
-        let (library, _) = makeLibrary(fake, memoryGiB: 32, active: maximum.id)
+        let (library, _) = makeLibrary(fake, memoryGiB: 36, active: maximum.id)
 
         await library.reconcileActiveIfNeeded()
 
@@ -117,7 +117,7 @@ final class MLXModelLibraryTests: XCTestCase {
 
         library.applyRecommendation()
 
-        XCTAssertEqual(library.targetID, large.id)
+        XCTAssertEqual(library.targetID, balanced.id)
         XCTAssertEqual(library.activeID, compact.id)
     }
 
@@ -332,17 +332,17 @@ final class MLXModelLibraryTests: XCTestCase {
 
     func testDownloadGuardAndRecommendationFollowPhysicalMemory() async {
         let gib = AppModelMemoryCapacity.gibibyte
-        // RAM -> (recommended, profiles whose weights fit)
+        // RAM -> (recommended, profiles whose weights are <= 55% of RAM)
         let expectations: [(UInt64, ModelDescriptor, [ModelDescriptor])] = [
             (8 * gib - 1, compact, [compact]),
             (8 * gib, compact, [compact]),
             (16 * gib, balanced, [compact, balanced]),
             (18 * gib, balanced, [compact, balanced]),
-            (23 * gib, balanced, [compact, balanced, large]),
-            (24 * gib, large, [compact, balanced, large]),
-            (31 * gib, large, [compact, balanced, large, maximum]),
-            (32 * gib, maximum, [compact, balanced, large, maximum]),
-            (36 * gib, maximum, [compact, balanced, large, maximum])
+            (24 * gib, balanced, [compact, balanced]),
+            (32 * gib, balanced, [compact, balanced, large]),
+            (36 * gib, balanced, [compact, balanced, large, maximum]),
+            (48 * gib, large, [compact, balanced, large, maximum]),
+            (64 * gib, maximum, [compact, balanced, large, maximum])
         ]
         for (bytes, recommended, fitting) in expectations {
             let library = MLXModelLibrary(
@@ -359,6 +359,29 @@ final class MLXModelLibraryTests: XCTestCase {
                 XCTAssertFalse(library.canStartDownload(profile), "\(bytes) \(profile.id)")
             }
         }
+    }
+
+    func testHighMemoryActiveModelSuggestsMigrationWhileBlockedInstalledRemainsUsable() async {
+        let fake36 = FakeMLXModelStore(installed: [maximum.id])
+        let (library36, _) = makeLibrary(fake36, memoryGiB: 36, active: maximum.id)
+        await library36.reconcileActiveIfNeeded()
+
+        XCTAssertEqual(library36.memoryFit(profile(maximum)), .selectableWithWarning)
+        XCTAssertTrue(library36.shouldSuggestRecommendedMigration)
+        XCTAssertEqual(library36.recommendedProfile.id, balanced.id)
+
+        // Already-installed blocked model on 32 GiB stays selectable for post-capture
+        // while prompting migration, and cannot be freshly downloaded when uninstalled.
+        let fake32Installed = FakeMLXModelStore(installed: [maximum.id])
+        let (library32Installed, _) = makeLibrary(fake32Installed, memoryGiB: 32, active: maximum.id)
+        await library32Installed.reconcileActiveIfNeeded()
+        XCTAssertEqual(library32Installed.memoryFit(profile(maximum)), .blocked)
+        XCTAssertEqual(library32Installed.activeID, maximum.id)
+        XCTAssertTrue(library32Installed.shouldSuggestRecommendedMigration)
+
+        let fake32Fresh = FakeMLXModelStore(installed: [])
+        let (library32Fresh, _) = makeLibrary(fake32Fresh, memoryGiB: 32)
+        XCTAssertFalse(library32Fresh.canStartDownload(profile(maximum)))
     }
 
     // MARK: - Persistence and presentation

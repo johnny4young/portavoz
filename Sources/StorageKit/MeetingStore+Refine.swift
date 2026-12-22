@@ -88,7 +88,13 @@ private extension MeetingStore {
         meeting.language = install.language
         meeting.transcriptRevision += 1
         meeting.updatedAt = timestamp
+        if !install.segments.isEmpty {
+            try Self.clearRecoverableNeedsAttention(&meeting, meetingKey: key, at: timestamp, in: db)
+        }
         try meeting.update(db)
+        if !install.segments.isEmpty {
+            try Self.reconcileProcessingLifecycle(for: install.meetingID, at: timestamp, in: db)
+        }
         // A refined cast is a new diarization: voices it did not carry a name to are owed a naming pass.
         try markSpeakerNamingPending(
             install.meetingID, transcriptRevision: meeting.transcriptRevision, at: timestamp, in: db)
@@ -104,6 +110,58 @@ private extension MeetingStore {
             db,
             sql: "SELECT EXISTS(SELECT 1 FROM person WHERE id = ? AND deletedAt IS NULL)",
             arguments: [id.rawValue.uuidString]) ?? false
+    }
+
+    private static func clearRecoverableNeedsAttention(
+        _ meeting: inout MeetingRecord,
+        meetingKey: String,
+        at timestamp: Date,
+        in db: Database
+    ) throws {
+        try cancelFailedTranscriptionJobs(for: meetingKey, at: timestamp, in: db)
+        let pendingCaptureCount = try AudioAssetRecord
+            .filter(Column("meetingID") == meetingKey)
+            .filter(Column("role") == AudioAssetRole.capture.rawValue)
+            .filter(Column("deletedAt") == nil)
+            .filter(Column("healthStatus") == AudioAssetHealthStatus.pending.rawValue)
+            .fetchCount(db)
+        guard meeting.lifecycleState == MeetingLifecycleState.needsAttention.rawValue,
+              pendingCaptureCount == 0,
+              isRecoverableTranscriptionError(meeting.lastProcessingError)
+        else { return }
+        meeting.lifecycleState = MeetingLifecycleState.ready.rawValue
+        meeting.lastProcessingError = nil
+    }
+
+    private static func cancelFailedTranscriptionJobs(
+        for meetingKey: String,
+        at timestamp: Date,
+        in db: Database
+    ) throws {
+        try db.execute(
+            sql: """
+                UPDATE processingJob
+                SET state = ?, updatedAt = ?
+                WHERE meetingID = ?
+                  AND state = ?
+                  AND kind IN (?, ?)
+                """,
+            arguments: [
+                ProcessingJobState.cancelled.rawValue,
+                timestamp,
+                meetingKey,
+                ProcessingJobState.failed.rawValue,
+                ProcessingJobKind.transcription.rawValue,
+                ProcessingJobKind.refine.rawValue
+            ])
+    }
+
+    private static func isRecoverableTranscriptionError(_ code: String?) -> Bool {
+        guard let code else { return true }
+        return code == "transcription.empty"
+            || code.hasPrefix("transcription.")
+            || code.hasPrefix("processing.")
+            || code.hasPrefix("refine.")
     }
 
     static func tombstoneRefinedCast(

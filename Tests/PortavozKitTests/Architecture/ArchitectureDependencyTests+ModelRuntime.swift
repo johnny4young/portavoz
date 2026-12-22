@@ -254,7 +254,7 @@ extension ArchitectureDependencyTests {
             "func admitModelRuntimeLoad(",
             "func beginAdmittedModelRuntimeLoad(",
             "reservesLoad: true",
-            "memoryTier: .unknown",
+            "var hostMemoryTier: ResourceMemoryTier",
             "await releaseIdleModels(decision.evictIdleModels)",
             "AppResourceGovernorAdmissionError"
         ] {
@@ -283,12 +283,12 @@ extension ArchitectureDependencyTests {
             ).count - 1,
             1,
             "Whisper load admission and ticket reservation must be atomic")
-        XCTAssertEqual(
+        XCTAssertGreaterThanOrEqual(
             mlx.components(
-                separatedBy: "admitModelRuntimeLoad(.languageIntelligence)"
+                separatedBy: "admitModelRuntimeLoad("
             ).count - 1,
             2,
-            "MLX must check before preparation and publication")
+            "MLX must check admission before preparation and publication")
         XCTAssertEqual(
             mlx.components(
                 separatedBy: "beginAdmittedModelRuntimeLoad("
@@ -550,7 +550,7 @@ extension ArchitectureDependencyTests {
             "modelResidencyLedger.finishUse(",
             "modelResidencyLedger.beginRelease(",
             "modelResidencyLedger.finishRelease(",
-            "struct MLXRuntimeLoad",
+            "final class MLXRuntimeLoad",
             "struct MLXRuntimeLease",
             "mlxSummaryRuntime.respondPrepared(",
             "modelIdleReleaseScheduler.schedule(.language",

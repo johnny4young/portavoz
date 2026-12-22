@@ -134,6 +134,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 22, 2026
+
+- **🛡️ Crash-safe live recording & smarter MLX model recommendations** — heavy local MLX models (> 4.5 GB) no longer load during live recording (reusing Compact 4B if installed or deferring to post-capture), MLX recommendations now pick Balanced (Qwen3.5 9B) on 16–36 GB Macs with clear high-memory warnings and one-click switching, Apuntador ignores mid-sentence fragments on silence pauses, and Re-transcribe clears post-crash "Needs attention" banners once a transcript succeeds.
+
 ## December 21, 2026
 
 - **🗓️ Automatic audio compression & day-based retention** — Settings › Data & privacy › Recordings now lets you automatically compress older meetings after 7 or 30 days and optionally delete old audio after 30, 90, 180, or 365 days while keeping every transcript, summary, voice strip, note, and search result intact (always asking for confirmation with the exact meeting count before enabling or shortening deletion).

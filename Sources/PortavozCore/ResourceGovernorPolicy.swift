@@ -17,13 +17,22 @@ public enum ResourceCaptureSourceHealth: String, CaseIterable, Sendable {
     case failed
 }
 
-/// Coarse hardware class. Numeric thresholds remain outside policy until they
-/// are backed by accepted multi-host evidence.
+/// Coarse hardware class derived from physical unified memory capacity.
 public enum ResourceMemoryTier: String, CaseIterable, Sendable {
     case unknown
     case constrained
     case standard
     case large
+
+    private static let constrainedCeilingBytes: UInt64 = 16 * 1_024 * 1_024 * 1_024
+    private static let largeFloorBytes: UInt64 = 32 * 1_024 * 1_024 * 1_024
+
+    public static func from(physicalMemoryBytes: UInt64) -> Self {
+        guard physicalMemoryBytes > 0 else { return .unknown }
+        if physicalMemoryBytes < constrainedCeilingBytes { return .constrained }
+        if physicalMemoryBytes < largeFloorBytes { return .standard }
+        return .large
+    }
 }
 
 public enum ResourceDiskState: String, CaseIterable, Sendable {
@@ -145,13 +154,17 @@ public enum ResourceGovernorEvaluationPhase: String, CaseIterable, Sendable {
 public struct ResourceGovernorRequest: Equatable, Sendable {
     public let descriptor: ResourceWorkloadDescriptor
     public let phase: ResourceGovernorEvaluationPhase
+    /// Optional weight footprint for the target model load or execution.
+    public let requestedFootprintBytes: UInt64?
 
     public init(
         descriptor: ResourceWorkloadDescriptor,
-        phase: ResourceGovernorEvaluationPhase
+        phase: ResourceGovernorEvaluationPhase,
+        requestedFootprintBytes: UInt64? = nil
     ) {
         self.descriptor = descriptor
         self.phase = phase
+        self.requestedFootprintBytes = requestedFootprintBytes
     }
 }
 
@@ -195,6 +208,10 @@ public struct ResourceGovernorDecision: Equatable, Sendable {
 /// Pure GOV-1 policy. It performs no I/O, scheduling, model loading, or
 /// eviction; application adapters execute the returned decision.
 public struct ResourceGovernorPolicy: Sendable {
+    /// Largest local MLX weight footprint admitted during active capture.
+    /// Keeps compact (~3 GB) models eligible while deferring 9B+ models to post-capture.
+    public static let liveCaptureMaxMLXWeightsBytes: UInt64 = 4_500_000_000
+
     public init() {}
 
     public func evaluate(
@@ -302,8 +319,16 @@ public struct ResourceGovernorPolicy: Sendable {
     ) -> ResourceGovernorDecision {
         let descriptor = request.descriptor
 
+        if descriptor.kind == .languageInference,
+           exceedsLiveCaptureLanguageCap(request: request, snapshot: snapshot) {
+            return ResourceGovernorDecision(
+                disposition: request.phase == .checkpoint
+                    ? .pauseAfterCheckpoint
+                    : .defer(until: .captureStops),
+                evictIdleModels: evictions)
+        }
+
         if descriptor.operation == .load,
-           snapshot.memoryTier.protectsCaptureHeavyPair,
            let peer = descriptor.modelFamily?.captureHeavyPeer,
            snapshot.residentModels.contains(where: {
                $0.family == peer && !$0.isIdle
@@ -404,8 +429,13 @@ public struct ResourceGovernorPolicy: Sendable {
             requested.formUnion(idleFamilies)
         }
 
-        if snapshot.capture.state.protectsLiveCapture,
-           snapshot.memoryTier.protectsCaptureHeavyPair {
+        if snapshot.capture.state.protectsLiveCapture {
+            for resident in snapshot.residentModels where resident.isIdle
+                && resident.family == .languageIntelligence
+                && Self.exceedsLiveCaptureLanguageCap(resident.measuredFootprintBytes) {
+                requested.insert(.languageIntelligence)
+            }
+
             let residentFamilies = Set(snapshot.residentModels.map(\.family))
             if operation == .load,
                let peer = target?.captureHeavyPeer,
@@ -424,6 +454,24 @@ public struct ResourceGovernorPolicy: Sendable {
         return ResourceModelFamily.allCases.filter {
             requested.contains($0) && $0 != target
         }
+    }
+
+    private func exceedsLiveCaptureLanguageCap(
+        request: ResourceGovernorRequest,
+        snapshot: ResourceGovernorSnapshot
+    ) -> Bool {
+        if let requested = request.requestedFootprintBytes {
+            return Self.exceedsLiveCaptureLanguageCap(requested)
+        }
+        return snapshot.residentModels.contains {
+            $0.family == .languageIntelligence
+                && Self.exceedsLiveCaptureLanguageCap($0.measuredFootprintBytes)
+        }
+    }
+
+    private static func exceedsLiveCaptureLanguageCap(_ bytes: UInt64?) -> Bool {
+        guard let bytes else { return false }
+        return bytes > liveCaptureMaxMLXWeightsBytes
     }
 }
 
@@ -446,12 +494,6 @@ private extension ResourceGovernorSnapshot {
 
     var hasSeverePressure: Bool {
         memoryPressure == .critical || thermalState == .critical
-    }
-}
-
-private extension ResourceMemoryTier {
-    var protectsCaptureHeavyPair: Bool {
-        self == .unknown || self == .constrained
     }
 }
 

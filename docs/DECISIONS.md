@@ -4273,6 +4273,13 @@ context), so two seconds of delta silence implies the speaker stopped at
 least 0.6 s ago — the same sentence pause that would have closed the row had
 anyone kept talking.
 
+**2026-12 refinement:** `fireTurnEndpoint()` now applies a stricter speculative
+candidate gate (`TurnEndpointPolicy.isSpeculativeTurnEndCandidate`) that
+rejects short or dangling-tail EN/ES mid-sentence fragments while keeping
+`isTurnEndCandidate` intact for real row closes (`detectClosedRow()`). Live
+Apuntador answers also pass through `admitLiveLanguageInference(forModelBytes:)`
+so heavy MLX checkpoints (`> 4.5 GB`) never load during active capture.
+
 **The model this stage was researched around stays out, with a revisit
 trigger.** pipecat smart-turn v3 (8.7 MB int8, BSD-2, ~12 ms, 23 languages
 incl. ES, sha256-pinnable from HF) is a real candidate for the cases a

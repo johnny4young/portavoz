@@ -195,10 +195,6 @@ final class MLXModelLibrary {
 
     func state(for id: String) -> MLXDownloadState { downloads[id] ?? .idle }
 
-    func fitsMemory(_ profile: MLXSummaryProfile) -> Bool {
-        profile.fitsMemory(physicalMemoryBytes: capacity.bytes)
-    }
-
     /// False while this model's previous run is still unwinding, so a new
     /// install can never race the cleanup of a cancelled one.
     func isBusy(_ id: String) -> Bool { runIntents[id] != nil || deletingIDs.contains(id) }
@@ -611,4 +607,24 @@ private final class MLXDownloadProgressRecorder: Sendable {
     }
 
     var snapshot: MLXDownloadProgressTracker { tracker.withLock { $0 } }
+}
+
+extension MLXModelLibrary {
+    func memoryFit(_ profile: MLXSummaryProfile) -> MLXMemoryFit {
+        profile.memoryFit(physicalMemoryBytes: capacity.bytes)
+    }
+
+    func fitsMemory(_ profile: MLXSummaryProfile) -> Bool {
+        profile.fitsMemory(physicalMemoryBytes: capacity.bytes)
+    }
+
+    /// True when the active installed model exceeds comfortable RAM (> 45%)
+    /// and a lighter recommended profile exists for this Mac.
+    var shouldSuggestRecommendedMigration: Bool {
+        guard let active = activeProfile,
+              installedIDs.contains(active.id),
+              active.id != recommendedProfile.id
+        else { return false }
+        return memoryFit(active) != .normal
+    }
 }

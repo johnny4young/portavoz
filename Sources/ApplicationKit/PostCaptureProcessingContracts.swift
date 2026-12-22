@@ -5,6 +5,12 @@ import PortavozCore
 import StorageKit
 import TranscriptionKit
 
+/// Implemented by host-layer admission errors that should suspend a leased
+/// post-capture job without burning retry attempts or marking needsAttention.
+public protocol PostCaptureDeferrableError: Error {
+    var defersPostCaptureJob: Bool { get }
+}
+
 /// Storage boundary for owner-leased post-capture work. Artifact publication
 /// remains atomic in StorageKit; this workflow owns ordering and policy.
 public protocol PostCaptureProcessingStore: Sendable {

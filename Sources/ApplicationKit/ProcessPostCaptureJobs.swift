@@ -172,6 +172,8 @@ private extension ProcessPostCaptureJobs {
             return await suspendAfterPause(job, request: request)
         } catch PostCaptureProcessingError.speakerNamingDeferred {
             return await suspendAfterPause(job, request: request)
+        } catch let error as any PostCaptureDeferrableError where error.defersPostCaptureJob {
+            return await suspendAfterPause(job, request: request)
         } catch let error as StorageError where error.isPostCaptureLeaseLoss {
             await request.progress(.finished(
                 kind: job.kind,

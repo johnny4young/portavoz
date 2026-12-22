@@ -80,7 +80,7 @@ extension RecordingController {
         else { return }
         // Mark only what actually dispatched: if opt-out or lifecycle state
         // declined the deadline, the eventual real close remains eligible.
-        guard dispatchCompanionDetection(for: open) else { return }
+        guard dispatchCompanionDetection(for: open, isSpeculative: true) else { return }
         speculativeTurnMark = SpeculativeTurnMark(
             rowID: open.id, textCount: open.text.count)
     }
@@ -88,17 +88,26 @@ extension RecordingController {
     /// Returns whether a detection actually left for the scheduler, so the
     /// speculative path records its mark only on real work.
     @discardableResult
-    private func dispatchCompanionDetection(for row: TranscriptSegment) -> Bool {
+    private func dispatchCompanionDetection(
+        for row: TranscriptSegment,
+        isSpeculative: Bool = false
+    ) -> Bool {
         guard companionEnabled, phase == .recording else { return false }
         // "Asked you" (D26): a mention of your name opens the gate
         // even when the sentence does not look like a question ("Johnny, tell us about the deploy").
         let ownerName = Self.companionOwnerName()
-        guard TurnEndpointPolicy.isTurnEndCandidate(
-            channel: row.channel,
-            text: row.text,
-            confidence: row.confidence,
-            ownerName: ownerName
-        ) else { return false }
+        let isCandidate = isSpeculative
+            ? TurnEndpointPolicy.isSpeculativeTurnEndCandidate(
+                channel: row.channel,
+                text: row.text,
+                confidence: row.confidence,
+                ownerName: ownerName)
+            : TurnEndpointPolicy.isTurnEndCandidate(
+                channel: row.channel,
+                text: row.text,
+                confidence: row.confidence,
+                ownerName: ownerName)
+        guard isCandidate else { return false }
         let closed = row
 
         let passages = recentPassages()

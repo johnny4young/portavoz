@@ -1,7 +1,17 @@
 import Foundation
 
+/// How safely an embedded MLX profile fits a Mac's unified memory.
+public enum MLXMemoryFit: Equatable, Sendable {
+    /// Comfortable memory headroom (<= 45% of physical RAM).
+    case normal
+    /// High memory usage (45%..55% of physical RAM); selectable with warning, post-capture only.
+    case selectableWithWarning
+    /// Exceeds safe unified memory budget (> 55% of physical RAM); blocks new downloads.
+    case blocked
+}
+
 /// One user-selectable embedded MLX summary profile, ordered from compact
-/// (8 GB+) to large MoE (32 GB+). All profiles share the exact same
+/// (8 GB+) to large MoE (64 GB+). All profiles share the exact same
 /// `MLXSummaryProvider` prompt, sampling, and JSON contract.
 public struct MLXSummaryProfile: Identifiable, Equatable, Sendable {
     public let descriptor: ModelDescriptor
@@ -15,13 +25,21 @@ public struct MLXSummaryProfile: Identifiable, Equatable, Sendable {
     public var minimumRAMGB: Int { descriptor.minimumRAMGB }
     public var totalSizeBytes: Int { descriptor.totalSizeBytes }
 
-    /// Weights above two thirds of physical memory leave too little for
-    /// macOS, capture and the KV cache. Unknown memory (0) never blocks.
-    public static let maximumWeightsShareOfMemory = 2.0 / 3.0
+    /// Weights above 45% of unified memory carry a high-RAM warning; weights
+    /// above 55% block new downloads so macOS, Metal, and video calls retain headroom.
+    public static let maximumNormalShareOfMemory = 0.45
+    public static let maximumSelectableShareOfMemory = 0.55
+
+    public func memoryFit(physicalMemoryBytes: UInt64) -> MLXMemoryFit {
+        guard physicalMemoryBytes > 0 else { return .normal }
+        let share = Double(totalSizeBytes) / Double(physicalMemoryBytes)
+        if share <= Self.maximumNormalShareOfMemory { return .normal }
+        if share <= Self.maximumSelectableShareOfMemory { return .selectableWithWarning }
+        return .blocked
+    }
 
     public func fitsMemory(physicalMemoryBytes: UInt64) -> Bool {
-        guard physicalMemoryBytes > 0 else { return true }
-        return Double(totalSizeBytes) <= Double(physicalMemoryBytes) * Self.maximumWeightsShareOfMemory
+        memoryFit(physicalMemoryBytes: physicalMemoryBytes) != .blocked
     }
 
     public init(
@@ -45,7 +63,7 @@ public struct MLXSummaryProfile: Identifiable, Equatable, Sendable {
 extension ModelCatalog {
     // A new architecture's precompiled Metal kernels belong in REQUIRED_KERNELS
     // (scripts/build-mlx-metallib.sh), which fails a release that lacks them.
-    /// Four user-selectable embedded MLX summary profiles covering 8 GB to 32+ GB Macs.
+    /// Four user-selectable embedded MLX summary profiles covering 8 GB to 64+ GB Macs.
     public static let mlxSummaryProfiles: [MLXSummaryProfile] = [
         MLXSummaryProfile(
             descriptor: mlxQwen35,
@@ -60,12 +78,12 @@ extension ModelCatalog {
         MLXSummaryProfile(
             descriptor: mlxGemma4TwentySixB,
             accessibilitySuffix: "pro-24",
-            titleKey: "Large (24 GB+)",
+            titleKey: "Large (48 GB+)",
             modelLabel: "Gemma 4 26B MoE"),
         MLXSummaryProfile(
             descriptor: mlxQwen35ThirtyFiveB,
             accessibilitySuffix: "pro-max",
-            titleKey: "Maximum (32 GB+)",
+            titleKey: "Maximum (64 GB+)",
             modelLabel: "Qwen3.5 35B MoE")
     ]
 
@@ -139,7 +157,7 @@ extension ModelCatalog {
             ModelArtifact(path: "tokenizer.json", sha256: "cc8d3a0ce36466ccc1278bf987df5f71db1719b9ca6b4118264f45cb627bfe0f", sizeBytes: 32169626),
             ModelArtifact(path: "tokenizer_config.json", sha256: "080d9e1aff284e2f6043889cd05367966f7c7b80e025fbc0b06745e218158656", sizeBytes: 2740)
         ],
-        minimumRAMGB: 24,
+        minimumRAMGB: 48,
         license: "Apache-2.0")
 
     /// mlx-community/Qwen3.5-35B-A3B-4bit — Apache-2.0.
@@ -170,7 +188,7 @@ extension ModelCatalog {
             ModelArtifact(path: "video_preprocessor_config.json", sha256: "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13", sizeBytes: 385),
             ModelArtifact(path: "vocab.json", sha256: "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003", sizeBytes: 6722759)
         ],
-        minimumRAMGB: 32,
+        minimumRAMGB: 64,
         license: "Apache-2.0")
 }
 // swiftlint:enable line_length

@@ -1,5 +1,6 @@
 import Foundation
 import ModelStoreKit
+import PortavozCore
 import Synchronization
 
 @MainActor
@@ -22,6 +23,29 @@ extension AppServices {
             return nil
         }
         return AppMLXSummaryModel(descriptor: descriptor, directory: installation.directory)
+    }
+
+    /// The verified model allowed during active capture (<= 4.5 GB weights).
+    /// When the selected post-capture model exceeds the live cap, falls back to
+    /// an already-installed compact model without triggering any download.
+    func installedLiveMLXSummaryModel() async -> AppMLXSummaryModel? {
+        await mlxModels.awaitLaunchCheck(timeout: Self.mlxLaunchCheckTimeout)
+        let selected = selectedMLXDescriptor
+        if UInt64(selected.totalSizeBytes) <= ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes {
+            guard let installation = await modelLifecycle.installation(for: selected) else {
+                return nil
+            }
+            return AppMLXSummaryModel(descriptor: selected, directory: installation.directory)
+        }
+        for profile in ModelCatalog.mlxSummaryProfiles
+        where UInt64(profile.totalSizeBytes) <= ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes {
+            if let installation = await modelLifecycle.installation(for: profile.descriptor) {
+                return AppMLXSummaryModel(
+                    descriptor: profile.descriptor,
+                    directory: installation.directory)
+            }
+        }
+        return nil
     }
 
     static let mlxLaunchCheckTimeout: Duration = .seconds(30)

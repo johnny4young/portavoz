@@ -170,7 +170,7 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                         meetingID: request.meetingID,
                         consentSource: egressConsentSource))
                 trace.externalTransferSucceeded = true
-                if let answer = CompanionAnswer.usable(raw) {
+                if let answer = CompanionAnswer.usable(raw, question: detection.question) {
                     return (
                         CompanionCard(
                             question: detection.question,
@@ -218,7 +218,7 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                     detection.question,
                     instructions: Self.knowledgeInstructions,
                     meetingID: request.meetingID)
-                guard let answer = CompanionAnswer.usable(raw) else { return nil }
+                guard let answer = CompanionAnswer.usable(raw, question: detection.question) else { return nil }
                 trace.answerProviderID = localAnswerer.providerID
                 trace.answerModelID = localAnswerer.modelID
                 return (
@@ -232,7 +232,10 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                     []
                 )
             case .context:
-                guard !request.recentTranscript.isEmpty else { return nil }
+                let totalContextChars = request.recentTranscript.reduce(0) {
+                    $0 + $1.text.trimmingCharacters(in: .whitespacesAndNewlines).count
+                }
+                guard !request.recentTranscript.isEmpty, totalContextChars >= 20 else { return nil }
                 let raw = try await localAnswerer.answerContext(
                     detection.question,
                     passages: request.recentTranscript,
@@ -241,7 +244,9 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                     raw,
                     passageCount: request.recentTranscript.count)
                 // Grounded context answers must cite at least one retrieved passage.
-                guard !evidence.isEmpty, let answer = CompanionAnswer.usable(raw) else { return nil }
+                guard !evidence.isEmpty,
+                      let answer = CompanionAnswer.usable(raw, question: detection.question)
+                else { return nil }
                 trace.answerProviderID = localAnswerer.providerID
                 trace.answerModelID = localAnswerer.modelID
                 return (
