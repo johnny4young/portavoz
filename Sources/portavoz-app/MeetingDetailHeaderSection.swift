@@ -103,7 +103,7 @@ struct MeetingDetailHeaderSection<Receipt: View>: View {
                 .popover(
                     isPresented: Binding(
                         get: { values.calendarLink.isPresented },
-                        set: actions.calendarLink.setPresented),
+                        set: { actions.calendarLink.setPresented($0) }),
                     arrowEdge: .bottom
                 ) {
                     calendarPickerPopover
