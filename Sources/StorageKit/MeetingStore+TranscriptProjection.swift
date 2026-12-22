@@ -58,19 +58,43 @@ extension MeetingStore {
         )
         """
 
-    static func transcriptCorrectionRevision(
+    struct CorrectionProjectionSnapshot: Equatable {
+        let revision: TranscriptCorrectionRevision
+        let textOrStructureRevision: TranscriptCorrectionRevision
+    }
+
+    static func correctionProjectionSnapshot(
         meetingID: MeetingID,
         in database: Database
-    ) throws -> TranscriptCorrectionRevision {
+    ) throws -> CorrectionProjectionSnapshot {
         guard let record = try MeetingRecord.fetchOne(
             database,
             key: meetingID.rawValue.uuidString)
         else { throw StorageError.meetingNotFound(meetingID) }
         let meeting = try record.meeting
-        return try currentCorrectionRevision(
+        return try currentCorrectionProjectionSnapshot(
             meetingID: meetingID,
             transcriptRevision: meeting.transcriptRevision,
             in: database)
+    }
+
+    static func currentCorrectionProjectionSnapshot(
+        meetingID: MeetingID,
+        transcriptRevision: Int,
+        in database: Database
+    ) throws -> CorrectionProjectionSnapshot {
+        let history = try fetchTranscriptCorrectionHistory(
+            meetingID: meetingID,
+            in: database)
+        return try CorrectionProjectionSnapshot(
+            revision: TranscriptCorrectionRevision.current(
+                meetingID: meetingID,
+                baseTranscriptRevision: transcriptRevision,
+                history: history),
+            textOrStructureRevision: TranscriptCorrectionRevision.currentTextOrStructure(
+                meetingID: meetingID,
+                baseTranscriptRevision: transcriptRevision,
+                history: history))
     }
 
     static func currentCorrectionRevision(
@@ -91,8 +115,8 @@ extension MeetingStore {
     /// advances so a restored row can be indexed later without polling.
     static func invalidateAcceptedOnlyDerivedWork(
         meetingID: MeetingID,
-        previous: TranscriptCorrectionRevision,
-        current: TranscriptCorrectionRevision,
+        previous: CorrectionProjectionSnapshot,
+        current: CorrectionProjectionSnapshot,
         at timestamp: Date,
         in database: Database
     ) throws {
@@ -116,6 +140,10 @@ extension MeetingStore {
             jobTimestamp,
             semanticSourceTimestamp)
         try database.execute(
+            sql: "DELETE FROM summaryNameReadmission WHERE meetingID = ?", arguments: [key])
+        // A summary reads the corrected voices itself; its own fence replaces it when they matter.
+        let cancelsSummary = previous.textOrStructureRevision != current.textOrStructureRevision
+        try database.execute(
             sql: """
                 UPDATE processingJob
                 SET state = 'cancelled',
@@ -128,12 +156,14 @@ extension MeetingStore {
                     updatedAt = ?
                 WHERE meetingID = ?
                   AND kind IN ('summary', 'index')
+                  AND (kind = 'index' OR ?)
                   AND state IN ('pending', 'running')
                 """,
             arguments: [
                 maintenanceTimestamp,
                 maintenanceTimestamp,
-                key
+                key,
+                cancelsSummary
             ])
         let cancelledJobs = database.changesCount
         try database.execute(

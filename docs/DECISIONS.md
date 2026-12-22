@@ -24355,10 +24355,18 @@ voice or model step the resource governor held back past its deadline (a
 back-to-back capture) keeps the marker and suspends the summary job until
 capture ends; after three such passes it settles and the rest stay chips.
 
+Post-capture summaries, and the document the post-meeting Shortcut receives, read the
+transcript as corrected, like manual regeneration (D233), and cite accepted lines. That
+document keeps the corrections its summary was written from. A voice
+merged while the summary is pending or being written no longer cancels it for good: the
+same input fingerprint publishes the finished draft, and a different one replaces the job. A
+draft with tasks is written again when the voices those tasks were matched against changed.
+
 A summary written with names that changed meanwhile is replaced by the current
 cast's, which may revive a job an earlier cast already ran; that bypasses the
 fingerprint guard's one replacement per kind. Name-driven readmissions are
-therefore capped at three per meeting. Past the cap the renamed job ends
+therefore capped at three per meeting, counted since the last transcript correction: only a
+person corrects, so automatic names alone still stop at three. Past the cap the renamed job ends
 without a replacement, like an exhausted optional summary, and an Undo rewrites
 the summary text instead of queueing it.
 

@@ -1051,9 +1051,31 @@ changes the speaker names inside the formatted transcript, so the predicted
 summary fingerprint no longer matches, the queued job is cancelled with
 `MeetingStore.summarySpeakersChangedCode` (preserving the generic supersession
 budget), and its replacement summarizes "Ana" instead of "S1". A rename
-that lands while the summary is being written is caught when it publishes
-(spec 05, scoped to speakers with lexical segments): the job is cancelled and the current cast's summary is admitted
-instead, so a summary never shows a name the speaker no longer carries. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
+or voice correction that lands while the summary is being written is caught when it publishes
+(spec 05, scoped to speakers with lexical segments): when it changes the input
+fingerprint, the job is cancelled and the current cast's summary is admitted
+instead, so a summary never shows a name the speaker no longer carries. When the
+fingerprint stays the same (two voices already sharing a name are merged), the
+finished draft is published against the current corrections instead of being
+generated again, unless it has tasks and different voices speak now: their owners were
+matched against the earlier cast, so it is generated again in the same job. After three
+tries it fails like any other attempt. A queued job whose fingerprint no longer matches is
+always replaced when the transcript was ever corrected; without corrections, drift from
+other causes keeps its single replacement. The job reads the transcript
+as corrected (`MeetingTranscriptGenerationMaterial.corrected`), text and structure
+included, and cites accepted segments, so a corrected meeting can queue its summary again.
+When the corrections don't compose, it reads the accepted rows Meeting Detail shows and keeps the current correction revision.
+A meeting with no spoken line left after corrections (every one hidden) asks for no summary.
+One rule (`[Speaker].speaking(in:accepted:)`, read as `activeSpeakers`) leaves the voices that
+corrections left without a line out of the summary's cast, so a task goes to the voice that
+still speaks (the user always stays, so a task can be theirs without a line), and out of the post-meeting Shortcut's Markdown, which is built from the same
+rows, the Suggest names button and what its model reads. The automatic naming pass,
+remembered-voice matching, the calendar's one-to-one rule and the names a suggestion cannot
+repeat still count the whole cast. The
+Shortcut's task owners resolve against the full cast. Its transcript uses the corrections the
+summary was written from (`MeetingLibraryDetail.asSummarized`), so a correction landing
+between the summary and the hand-off cannot make them disagree; when that state is not in
+the history, the summary still goes out, with the current lines. Secondary summary runs for a meeting that already had a summary do not re-fire the post-meeting action. Model name
 proposals from that pass use the same `SpeakerNamingRouter` engine as Suggest
 names, within a 90 s budget, and are stored for a tap, never applied (spec 03).
 A summary job for a meeting that already shows a summary (an Undo's requeue, a
