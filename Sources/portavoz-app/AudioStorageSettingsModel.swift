@@ -255,6 +255,15 @@ final class AudioStorageSettingsModel {
             footprint = nil
             footprintFailed = true
         }
+        withdrawStaleOrphanOffer()
+    }
+
+    /// An open confirmation must not outlive the leftovers it describes, nor
+    /// come back later with the old offer.
+    private func withdrawStaleOrphanOffer() {
+        if let footprint, !footprint.isCustomRootUnavailable, footprint.orphanDirectoryCount > 0 { return }
+        isShowingOrphanCleanupConfirmation = false
+        orphanCleanupOffer = nil
     }
 
     private func performBatchCompression() async {

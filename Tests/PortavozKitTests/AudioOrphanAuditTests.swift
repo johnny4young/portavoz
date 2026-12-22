@@ -330,6 +330,45 @@ struct AudioOrphanAuditTests {
                 .appendingPathComponent("system.caf").path))
     }
 
+    @Test(arguments: [true, false])
+    func aCopyThatCannotMoveDoesNotHideTheOtherRoot(customRootFails: Bool) async throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pv-orphan-two-roots-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let custom = base.appendingPathComponent("custom", isDirectory: true)
+        let fallback = base.appendingPathComponent("default", isDirectory: true)
+        try makeAgedAudioFolder(under: custom, name: Self.orphanA, file: "system.caf", size: 10, mtime: Date())
+        try makeAgedAudioFolder(under: fallback, name: Self.orphanA, file: "system.caf", size: 7, mtime: Date())
+        let marker = base.appendingPathComponent("recordings-root.txt")
+        try custom.path.write(to: marker, atomically: true, encoding: .utf8)
+        let location = RecordingsLocation(defaultRoot: fallback, markerURL: marker)
+        #expect(location.activeRoots().map(\.lastPathComponent) == ["custom", "default"])
+
+        let failing = customRootFails ? custom : fallback
+        let moving = customRootFails ? fallback : custom
+        let failingPrefix = failing.path + "/"
+        let result = try await CleanOrphanAudioDirectories(
+            referencedDirectories: try MeetingStore.inMemory(),
+            files: LocalOrphanFiles(location: location, trash: { folder in
+                if folder.path.hasPrefix(failingPrefix) { throw CocoaError(.featureUnsupported) }
+                try LocalOrphanFiles.moveToTestTrash(folder)
+            }),
+            directoryLock: MeetingAudioDirectoryLock(),
+            playbackLeases: MeetingAudioPlaybackLeaseRegistry(),
+            storageMutex: RecordingStorageOperationMutex()
+        ).execute(CleanOrphanAudioRequest(
+            confirmedDirectories: ["Audio/\(Self.orphanA)"], now: Self.auditDate))
+
+        #expect(result == CleanOrphanAudioResult(
+            trashedCount: 1, trashedBytes: customRootFails ? 7 : 10, failedCount: 1))
+        let file = "Audio/\(Self.orphanA)/system.caf"
+        #expect(FileManager.default.fileExists(atPath: failing.appendingPathComponent(file).path))
+        #expect(!FileManager.default.fileExists(atPath: moving.appendingPathComponent(file).path))
+        #expect(FileManager.default.fileExists(
+            atPath: LocalOrphanFiles.trashed(Self.orphanA, beside: moving)
+                .appendingPathComponent("system.caf").path))
+    }
+
     @Test
     func aCancelledAuditStopsWalking() async throws {
         let base = FileManager.default.temporaryDirectory
@@ -466,7 +505,7 @@ private struct LocalOrphanFiles: OrphanAudioFiles {
     }
 
     /// `<root>/Audio/<name>` moves to `<root>/test-trash/<name>`.
-    private static let moveToTestTrash: @Sendable (URL) throws -> Void = { folder in
+    static let moveToTestTrash: @Sendable (URL) throws -> Void = { folder in
         let root = folder.deletingLastPathComponent().deletingLastPathComponent()
         let target = trashed(folder.lastPathComponent, beside: root)
         try FileManager.default.createDirectory(
@@ -489,7 +528,7 @@ private struct LocalOrphanFiles: OrphanAudioFiles {
             graceInterval: graceInterval)
     }
 
-    func moveAudioDirectoryToTrash(_ relativePath: String) async throws {
+    func moveAudioDirectoryToTrash(_ relativePath: String) async throws -> AudioTrashOutcome {
         try location.trashAudioDirectory(relativePath, using: trash)
     }
 }

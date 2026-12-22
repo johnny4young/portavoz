@@ -18,8 +18,8 @@ public protocol OrphanAudioFiles: Sendable {
         now: Date,
         graceInterval: TimeInterval
     ) async throws -> OrphanAudioAudit
-    /// Throws and leaves the folder in place when it cannot reach the Trash.
-    func moveAudioDirectoryToTrash(_ relativePath: String) async throws
+    /// Tries the folder's copy in every root; one that cannot move stays in place.
+    func moveAudioDirectoryToTrash(_ relativePath: String) async throws -> AudioTrashOutcome
 }
 
 public enum CleanOrphanAudioError: Error, Equatable, LocalizedError, Sendable {
@@ -53,6 +53,7 @@ public struct CleanOrphanAudioRequest: Equatable, Sendable {
     }
 }
 
+/// A folder with one copy moved and another kept counts as trashed and failed.
 public struct CleanOrphanAudioResult: Equatable, Sendable {
     public let trashedCount: Int
     public let trashedBytes: Int64
@@ -148,14 +149,16 @@ public struct CleanOrphanAudioDirectories: ApplicationUseCase {
             defer { playbackLeases.endRemoval(path) }
 
             do {
-                let trashed: Bool? = try await directoryLock.withLockIfAvailable(path) {
+                let outcome = try await directoryLock.withLockIfAvailable(path) {
                     try await files.moveAudioDirectoryToTrash(path)
-                    return true
-                }
-                if trashed == true {
+                } ?? AudioTrashOutcome()
+                if outcome.movedCopies > 0 {
                     trashedCount += 1
-                    trashedBytes += max(0, orphan.byteCount)
-                } else {
+                    trashedBytes += outcome.movedBytes
+                }
+                if outcome.keptCopies > 0 {
+                    failedCount += 1
+                } else if outcome.movedCopies == 0 {
                     skippedCount += 1
                 }
             } catch is CancellationError {

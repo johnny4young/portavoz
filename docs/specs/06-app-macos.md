@@ -2653,7 +2653,9 @@ inside the mutex, acting only on the folders the dialog offered, reserving
 playback removal locks, and moving each folder to the macOS Trash through
 `RecordingsLocation.trashAudioDirectory`. A folder that cannot be moved stays in
 place and is counted in `settings-recordings-orphans-status`, which also says
-that space is freed only once the Trash is emptied. Copy always says "macOS
+that space is freed only once the Trash is emptied. The confirmation belongs to
+the section, not the conditional button, and is withdrawn when a refresh finds no
+leftovers or fails. Copy always says "macOS
 Trash" because "Recently deleted" is the app's own. A `-use-temp-store` run moves
 folders to `scratch-trash` beside its redirected `Audio/` instead. Failed
 recording starts (`StartRecording`), unstarted stops (`StopRecording`),

@@ -611,6 +611,44 @@ struct AudioStorageSettingsModelTests {
         #expect(client.storageChangedNotifications == 1)
     }
 
+    @Test(arguments: [true, false])
+    func anOpenOrphanOfferIsWithdrawnOnceNothingBacksIt(footprintFails: Bool) async {
+        func footprint(_ orphans: Set<String>) -> RecordingStorageFootprint {
+            RecordingStorageFootprint(
+                totalAudioBytes: 0, compressibleMeetingCount: 0, compressibleRawBytes: 0,
+                estimatedReclaimableBytes: 0, orphanDirectories: orphans)
+        }
+        let client = StubAudioStorageClient(
+            initialFootprint: footprint(["Audio/old-1"]),
+            postBatchFootprint: footprint([]),
+            batchHandler: { _ in
+                AudioBatchCompressionResult(
+                    compressedCount: 0, skippedCount: 0, failedCount: 0,
+                    totalCandidates: 0, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false)
+            })
+        let model = AudioStorageSettingsModel(client: client)
+        await model.refresh()
+        model.requestOrphanCleanup()
+
+        if footprintFails {
+            client.footprintFailure = CocoaError(.fileReadNoPermission)
+        } else {
+            client.footprintOverride = footprint([])
+        }
+        await model.refresh()
+        #expect(!model.isShowingOrphanCleanupConfirmation)
+        #expect(model.orphanCleanupOffer == nil)
+
+        client.footprintFailure = nil
+        client.footprintOverride = nil
+        await model.refresh()
+        #expect(model.footprint?.orphanDirectoryCount == 1)
+        #expect(!model.isShowingOrphanCleanupConfirmation)
+        model.confirmOrphanCleanup()
+        await model.waitForOrphanCleanup()
+        #expect(client.orphanCleanupCalls == 0)
+    }
+
     private func writeMonoCAF(to url: URL, seconds: Double) throws {
         let rate = 16_000.0
         let format = try #require(AVAudioFormat(

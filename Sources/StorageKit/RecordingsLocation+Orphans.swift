@@ -122,7 +122,7 @@ extension RecordingsLocation {
         var latestModifiedAt: Date
     }
 
-    private enum CandidateInspection {
+    enum CandidateInspection {
         case disqualified
         case eligible(byteCount: Int64, maxModifiedAt: Date)
     }
@@ -134,7 +134,7 @@ extension RecordingsLocation {
         case other
     }
 
-    private static func inspectCandidateDirectory(at directory: URL) throws -> CandidateInspection {
+    static func inspectCandidateDirectory(at directory: URL) throws -> CandidateInspection {
         guard let rootMeta = statEntry(atPath: directory.path), rootMeta.kind == .directory else {
             return .disqualified
         }

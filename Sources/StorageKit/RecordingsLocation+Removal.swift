@@ -25,6 +25,19 @@ public enum AudioDirectoryRemovalError: Error, LocalizedError, Equatable, Sendab
     }
 }
 
+/// What happened to the copies of one audio folder across the active roots.
+public struct AudioTrashOutcome: Equatable, Sendable {
+    public var movedCopies: Int
+    public var movedBytes: Int64
+    public var keptCopies: Int
+
+    public init(movedCopies: Int = 0, movedBytes: Int64 = 0, keptCopies: Int = 0) {
+        self.movedCopies = movedCopies
+        self.movedBytes = movedBytes
+        self.keptCopies = keptCopies
+    }
+}
+
 extension RecordingsLocation {
     /// Removes a validated `Audio/...` directory across every active root,
     /// rejecting symlinks at every path component and pruning empty parent
@@ -106,17 +119,32 @@ extension RecordingsLocation {
     }
 
     /// Hands a validated `Audio/...` directory in each active root to `trash`.
-    /// A failed move throws and leaves the directory in place; nothing here
-    /// ever deletes it.
-    public func trashAudioDirectory(_ relativePath: String, using trash: (URL) throws -> Void) throws {
+    /// A copy that cannot be moved stays in place, never deleted, and does not
+    /// stop the other root's copy from being tried.
+    public func trashAudioDirectory(
+        _ relativePath: String,
+        using trash: (URL) throws -> Void
+    ) throws -> AudioTrashOutcome {
         let segments = try Self.validatedAudioDirectorySegments(relativePath)
         if let unavailable = unavailableConfiguredRoot() {
             throw AudioDirectoryRemovalError.rootUnavailable(unavailable.path)
         }
+        var outcome = AudioTrashOutcome()
         for root in activeRoots() {
-            guard let directory = try Self.existingDirectory(segments: segments, in: root) else { continue }
-            try trash(directory)
+            do {
+                guard let directory = try Self.existingDirectory(segments: segments, in: root) else { continue }
+                guard case .eligible(let byteCount, _) = try Self.inspectCandidateDirectory(at: directory) else {
+                    outcome.keptCopies += 1
+                    continue
+                }
+                try trash(directory)
+                outcome.movedCopies += 1
+                outcome.movedBytes += byteCount
+            } catch {
+                outcome.keptCopies += 1
+            }
         }
+        return outcome
     }
 
     /// Nil when missing; refuses a symlink or non-directory at any component.

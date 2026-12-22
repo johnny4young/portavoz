@@ -115,11 +115,11 @@ struct AppOrphanAudioFiles: OrphanAudioFiles {
         }
     }
 
-    func moveAudioDirectoryToTrash(_ relativePath: String) async throws {
+    func moveAudioDirectoryToTrash(_ relativePath: String) async throws -> AudioTrashOutcome {
         try Task.checkCancellation()
         let currentLocation = location
         let trash = trash
-        try await Task.detached(priority: .utility) {
+        return try await Task.detached(priority: .utility) {
             try currentLocation.trashAudioDirectory(relativePath, using: trash)
         }.value
     }

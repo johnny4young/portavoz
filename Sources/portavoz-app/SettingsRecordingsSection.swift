@@ -66,6 +66,25 @@ struct SettingsRecordingsSection: View {
         } message: { request in
             Text(Self.retentionConfirmationMessage(for: request))
         }
+        .confirmationDialog(
+            L10n.text("Clean up leftover audio folders?"),
+            isPresented: Binding(
+                get: { model.isShowingOrphanCleanupConfirmation },
+                set: { if !$0 { model.cancelOrphanCleanupConfirmation() } }),
+            titleVisibility: .visible,
+            presenting: model.orphanCleanupOffer
+        ) { _ in
+            Button("Move to macOS Trash", role: .destructive) {
+                model.confirmOrphanCleanup()
+            }
+            .accessibilityIdentifier("settings-recordings-clean-orphans-confirm")
+            Button("Cancel", role: .cancel) {
+                model.cancelOrphanCleanupConfirmation()
+            }
+            .accessibilityIdentifier("settings-recordings-clean-orphans-cancel")
+        } message: { offer in
+            Text(Self.cleanOrphansConfirmationMessage(for: offer))
+        }
         .task {
             await model.refresh()
         }
@@ -168,24 +187,6 @@ struct SettingsRecordingsSection: View {
             }
             .disabled(model.isBusy)
             .accessibilityIdentifier("settings-recordings-clean-orphans")
-            .confirmationDialog(
-                L10n.text("Clean up leftover audio folders?"),
-                isPresented: Binding(
-                    get: { model.isShowingOrphanCleanupConfirmation },
-                    set: { if !$0 { model.cancelOrphanCleanupConfirmation() } }),
-                titleVisibility: .visible
-            ) {
-                Button("Move to macOS Trash", role: .destructive) {
-                    model.confirmOrphanCleanup()
-                }
-                .accessibilityIdentifier("settings-recordings-clean-orphans-confirm")
-                Button("Cancel", role: .cancel) {
-                    model.cancelOrphanCleanupConfirmation()
-                }
-                .accessibilityIdentifier("settings-recordings-clean-orphans-cancel")
-            } message: {
-                Text(Self.cleanOrphansConfirmationMessage(for: model.orphanCleanupOffer ?? footprint))
-            }
         }
     }
 
