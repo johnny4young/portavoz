@@ -36,6 +36,16 @@ struct MeetingDetailSpeakerNames {
         reconcileSources()
     }
 
+    /// Replaces calendar-backed suggestion chips after the meeting's linked
+    /// calendar event changes, leaving transcript-backed suggestions untouched.
+    mutating func replaceCalendarSuggestions(_ incoming: [MeetingNameSuggestion], speakers: [Speaker]) {
+        suggestions.removeAll {
+            if case .calendarCandidate = $0.evidence { return true }
+            return false
+        }
+        merge(incoming, speakers: speakers)
+    }
+
     /// Voice evidence outranks a text proposal for the same speaker: the
     /// voiceprint match is deterministic, thresholded, and cross-meeting,
     /// while the text path crossed a language model. Two chips proposing

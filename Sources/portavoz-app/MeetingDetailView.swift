@@ -315,13 +315,12 @@ private extension MeetingDetailView {
                 toggleOnly: { player?.toggleFocus(on: $0.speakerID, turns: $0.turns) },
                 suggestNames: coordinator.suggestNames,
                 acceptVoiceSuggestion: { coordinator.acceptVoiceSuggestion($0, in: detail) },
-                dismissVoiceSuggestion: coordinator.dismissVoiceSuggestion, voiceMerges: coordinator.voiceMergeActions),
+                dismissVoiceSuggestion: coordinator.dismissVoiceSuggestion,
+                voiceMerges: coordinator.voiceMergeActions, calendarLink: coordinator.calendarLinkActions),
             receipt: {
                 MeetingDetailActivityLine(values: MeetingDetailActivityValues(
-                    privacyReceipt: detail.privacyReceipt,
-                    skillReceipts: model.state.skillReceipts,
-                    presentation: presentation,
-                    excludeFromSystemIndex: detail.meeting.excludeFromSystemIndex))
+                    privacyReceipt: detail.privacyReceipt, skillReceipts: model.state.skillReceipts,
+                    presentation: presentation, excludeFromSystemIndex: detail.meeting.excludeFromSystemIndex))
             })
     }
 
@@ -340,7 +339,8 @@ private extension MeetingDetailView {
             playback: player.map { MeetingVoicesPlayback(focus: $0.voiceFocus, timeline: $0.timeline) },
             isSuggestingNames: model.state.isSuggestingNames,
             hasNameSuggestions: !model.state.nameSuggestions.isEmpty,
-            voiceSuggestions: model.state.voiceSuggestions, voiceMerges: model.voiceMergeValues(detail.core))
+            voiceSuggestions: model.state.voiceSuggestions, voiceMerges: model.voiceMergeValues(detail.core),
+            calendarLink: coordinator.calendarLinkValues)
     }
 
     private func actionToolbar(_ detail: MeetingReviewReadModel) -> some View {

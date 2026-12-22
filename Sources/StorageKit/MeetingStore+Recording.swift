@@ -64,10 +64,48 @@ extension MeetingStore {
         }
     }
 
-    /// Links a live meeting to the calendar event it continues.
+    /// Links a live meeting to the calendar event it continues. Invalid event
+    /// identifiers are ignored rather than failing recording startup.
     public func linkCalendarEvent(_ eventID: String, to meetingID: MeetingID) async throws {
-        try await database.write { db in
-            try Self.linkCalendarEvent(eventID, to: meetingID.rawValue.uuidString, in: db)
+        guard UpcomingEvent.isValidIdentity(eventID) else { return }
+        _ = try await setCalendarEventID(eventID, for: meetingID)
+    }
+
+    /// Reads the device-local calendar event identifier linked to a live meeting.
+    public func calendarEventID(for meetingID: MeetingID) async throws -> String? {
+        let key = meetingID.rawValue.uuidString
+        return try await database.read { db in
+            try String.fetchOne(
+                db,
+                sql: "SELECT calendarEventID FROM meeting WHERE id = ? AND deletedAt IS NULL",
+                arguments: [key])
+        }
+    }
+
+    /// Sets, changes, or clears (`nil`) the device-local calendar event link on
+    /// a live meeting. Returns `false` if the meeting is missing or tombstoned,
+    /// and skips writing when the link is already identical (preserving cached briefs).
+    @discardableResult
+    public func setCalendarEventID(
+        _ eventID: String?,
+        for meetingID: MeetingID
+    ) async throws -> Bool {
+        if let eventID, !UpcomingEvent.isValidIdentity(eventID) {
+            throw StorageError.invalidCalendarEventID
+        }
+        let key = meetingID.rawValue.uuidString
+        return try await database.write { db in
+            guard let row = try Row.fetchOne(
+                db,
+                sql: "SELECT calendarEventID FROM meeting WHERE id = ? AND deletedAt IS NULL",
+                arguments: [key])
+            else { return false }
+            let existing: String? = row["calendarEventID"]
+            guard existing != eventID else { return true }
+            try db.execute(
+                sql: "UPDATE meeting SET calendarEventID = ? WHERE id = ? AND deletedAt IS NULL",
+                arguments: [eventID, key])
+            return true
         }
     }
 

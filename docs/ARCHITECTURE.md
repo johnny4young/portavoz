@@ -1680,7 +1680,12 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 74. Version 74 adds a device-local `segmentWords`
+The current schema version is 75. Version 75 adds the
+`meetingBriefLine_after_meeting_calendarEventID` trigger so linking, changing,
+or unlinking a meeting's device-local `calendarEventID` clears cached
+`meetingBriefLine` and `meetingBriefSource` rows for both the old event's
+lineage and the newly linked event (skipping no-op writes via
+`WHEN OLD.calendarEventID IS NOT NEW.calendarEventID`). Version 74 adds a device-local `segmentWords`
 table (`segmentID` primary key with `ON DELETE CASCADE` to `segment(id)`, and
 a compact text-free binary `data` blob storing millisecond bounds, per-word
 UTF-8 lengths, relative deltas, and leading-space flags) for eligible

@@ -83,6 +83,11 @@ public enum PersonAliasNormalizer {
 /// as "analysis". This proves only that a source contains the proposed name;
 /// it never proves that the source belongs to a particular speaker.
 public enum PersonNameEvidenceMatcher {
+    private static let ignoredNameParticles: Set<String> = [
+        "del", "los", "las", "van", "der", "von", "dos", "das", "den", "san",
+        "the", "and", "for", "con", "por", "una", "uno"
+    ]
+
     public static func contains(_ proposedName: String, in source: String) -> Bool {
         let proposedTokens = tokens(in: proposedName)
         let sourceTokens = tokens(in: source)
@@ -94,6 +99,17 @@ public enum PersonNameEvidenceMatcher {
 
         return (0...(sourceTokens.count - proposedTokens.count)).contains { start in
             Array(sourceTokens[start..<(start + proposedTokens.count)]) == proposedTokens
+        }
+    }
+
+    /// Significant normalized tokens (`count > 2`, excluding common EN/ES/European
+    /// surname particles and stopwords) used to pre-filter mention lines and known-name hints.
+    public static func significantNameTokens(in value: String) -> [String] {
+        var seen: Set<String> = []
+        return tokens(in: value).filter { token in
+            token.count > 2
+                && !ignoredNameParticles.contains(token)
+                && seen.insert(token).inserted
         }
     }
 

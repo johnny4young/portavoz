@@ -60,6 +60,13 @@ public struct MeetingNameCandidates: Equatable, Sendable {
 /// concrete calendar framework or its authorization state.
 public protocol MeetingNameCandidateProviding: Sendable {
     func candidates(around date: Date) async -> MeetingNameCandidates
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates
+}
+
+public extension MeetingNameCandidateProviding {
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
+        await candidates(around: date)
+    }
 }
 
 /// Produces untrusted name proposals. The application workflow verifies every
@@ -70,6 +77,27 @@ public protocol MeetingSpeakerNameProposing: Sendable {
         speakers: [Speaker],
         attendeeCandidates: [String]
     ) async throws -> [MeetingNameProposal]
+
+    func proposeNames(
+        segments: [TranscriptSegment],
+        speakers: [Speaker],
+        attendeeCandidates: [String],
+        knownNameHints: [String]
+    ) async throws -> [MeetingNameProposal]
+}
+
+public extension MeetingSpeakerNameProposing {
+    func proposeNames(
+        segments: [TranscriptSegment],
+        speakers: [Speaker],
+        attendeeCandidates: [String],
+        knownNameHints: [String]
+    ) async throws -> [MeetingNameProposal] {
+        try await proposeNames(
+            segments: segments,
+            speakers: speakers,
+            attendeeCandidates: attendeeCandidates)
+    }
 }
 
 public struct SuggestMeetingSpeakerNamesRequest: Sendable {
@@ -112,18 +140,26 @@ public enum SuggestMeetingSpeakerNamesError: Error, Equatable, LocalizedError, S
 /// and never-trust verification. It only proposes: whatever applies a name
 /// automatically does so from deterministic evidence alone, undoably.
 public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
+    public static let knownNameHintLimit = 12
+
     private let library: QueryMeetingLibrary
     private let candidates: any MeetingNameCandidateProviding
     private let proposer: any MeetingSpeakerNameProposing
+    private let knownNames: (any KnownSpeakerNameReading)?
+    private let rememberedVoiceNames: (@Sendable () async -> [String])?
 
     public init(
         library: QueryMeetingLibrary,
         candidates: any MeetingNameCandidateProviding,
-        proposer: any MeetingSpeakerNameProposing
+        proposer: any MeetingSpeakerNameProposing,
+        knownNames: (any KnownSpeakerNameReading)? = nil,
+        rememberedVoiceNames: (@Sendable () async -> [String])? = nil
     ) {
         self.library = library
         self.candidates = candidates
         self.proposer = proposer
+        self.knownNames = knownNames
+        self.rememberedVoiceNames = rememberedVoiceNames
     }
 
     public func execute(
@@ -135,7 +171,7 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         let unnamedLabels = Self.unnamedLabels(detail.speakers)
         guard !unnamedLabels.isEmpty else { return [] }
 
-        let matched = await candidates.candidates(around: detail.meeting.startedAt)
+        let matched = await candidates.candidates(for: detail.meeting.id, around: detail.meeting.startedAt)
         let attendeeCandidates = matched.names
         let takenNames = detail.speakers.compactMap(\.displayName)
         // Overlapping bookings can't say which invitee joined, so only a
@@ -154,10 +190,17 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
         let activeUnnamed = Self.unnamedLabels(activeSpeakers)
         guard request.allowsModel, !activeUnnamed.isEmpty else { return [] }
         let segments = try detail.transcriptGenerationMaterial().segments
+        let knownHints = try await resolveKnownNameHints(
+            meetingID: detail.meeting.id,
+            segments: segments,
+            attendeeCandidates: attendeeCandidates,
+            takenNames: takenNames,
+            request: request)
         let proposals = try await proposer.proposeNames(
             segments: segments,
             speakers: activeSpeakers,
-            attendeeCandidates: attendeeCandidates)
+            attendeeCandidates: attendeeCandidates,
+            knownNameHints: knownHints)
         return Self.verified(
             proposals,
             transcriptLines: segments.map(\.text),
@@ -166,6 +209,106 @@ public struct SuggestMeetingSpeakerNames: ApplicationUseCase {
             ownerName: request.ownerName,
             takenNames: takenNames,
             excludedEntityNames: request.excludedEntityNames)
+    }
+
+    private func resolveKnownNameHints(
+        meetingID: MeetingID,
+        segments: [TranscriptSegment],
+        attendeeCandidates: [String],
+        takenNames: [String],
+        request: SuggestMeetingSpeakerNamesRequest
+    ) async throws -> [String] {
+        try Task.checkCancellation()
+        var rawNames: [String] = []
+        if let knownNames {
+            do {
+                if let known = try await knownNames.knownSpeakerNames(
+                    for: meetingID, recentLimit: ListSpeakerNameCandidates.recentLimit) {
+                    rawNames.append(contentsOf: known.people)
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // Non-cancellation read failures stay best-effort; naming continues without hints.
+            }
+        }
+        try Task.checkCancellation()
+        if let rememberedVoiceNames {
+            rawNames.append(contentsOf: await rememberedVoiceNames())
+        }
+        try Task.checkCancellation()
+        guard !rawNames.isEmpty else { return [] }
+        return Self.filteredKnownNameHints(
+            rawNames,
+            in: segments,
+            excluding: KnownNameExclusions(
+                ownerName: request.ownerName,
+                takenNames: takenNames,
+                attendeeCandidates: attendeeCandidates,
+                excludedEntityNames: request.excludedEntityNames),
+            limit: Self.knownNameHintLimit)
+    }
+
+    public struct KnownNameExclusions: Sendable {
+        public let ownerName: String?
+        public let takenNames: [String]
+        public let attendeeCandidates: [String]
+        public let excludedEntityNames: Set<String>
+
+        public init(
+            ownerName: String? = nil,
+            takenNames: [String] = [],
+            attendeeCandidates: [String] = [],
+            excludedEntityNames: Set<String> = []
+        ) {
+            self.ownerName = ownerName
+            self.takenNames = takenNames
+            self.attendeeCandidates = attendeeCandidates
+            self.excludedEntityNames = excludedEntityNames
+        }
+    }
+
+    /// Pre-filters confirmed people and remembered voice names to only those
+    /// whose normalized token (`count > 2`) actually appears in `segments`,
+    /// preserving order and capping at `limit` so the model's 4096-token budget
+    /// stays bounded. Hints never widen `verified(_:)` calendar evidence.
+    public static func filteredKnownNameHints(
+        _ rawNames: [String],
+        in segments: [TranscriptSegment],
+        excluding exclusions: KnownNameExclusions = KnownNameExclusions(),
+        limit: Int = knownNameHintLimit
+    ) -> [String] {
+        guard limit > 0, !rawNames.isEmpty, !segments.isEmpty else { return [] }
+        let blocked = Set(
+            (exclusions.takenNames + exclusions.attendeeCandidates).compactMap {
+                PersonAliasNormalizer.displayName($0).map(nameKey)
+            })
+        let texts = segments.map(\.text)
+        var tokenPresent: [String: Bool] = [:]
+        var seen: Set<String> = []
+        var admitted: [String] = []
+        admitted.reserveCapacity(min(limit, rawNames.count))
+        for raw in rawNames {
+            if admitted.count >= limit { break }
+            guard let name = PersonAliasNormalizer.displayName(raw) else { continue }
+            let key = nameKey(name)
+            guard !blocked.contains(key),
+                  !isExcludedEntity(name, excluded: exclusions.excludedEntityNames),
+                  !isOwnerAddressed(name, owner: exclusions.ownerName),
+                  seen.insert(key).inserted
+            else { continue }
+            let tokens = PersonNameEvidenceMatcher.significantNameTokens(in: name)
+            guard !tokens.isEmpty,
+                  tokens.contains(where: { token in
+                      if let cached = tokenPresent[token] { return cached }
+                      let found = texts.contains { PersonNameEvidenceMatcher.contains(token, in: $0) }
+                      tokenPresent[token] = found
+                      return found
+                  })
+            else { continue }
+            admitted.append(name)
+        }
+        return admitted
     }
 
     private static func unnamedLabels(_ speakers: [Speaker]) -> Set<String> {

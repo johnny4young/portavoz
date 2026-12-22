@@ -1,4 +1,5 @@
 import Foundation
+import IntegrationsKit
 import PortavozCore
 import XCTest
 
@@ -147,5 +148,70 @@ final class CalendarEventMatchPolicyTests: XCTestCase {
         let window = Policy.Window(leadGrace: -1, trailGrace: -1, handoffGrace: -1)
         XCTAssertEqual(window, Policy.Window(leadGrace: 0, trailGrace: 0, handoffGrace: 0))
         XCTAssertTrue(match([event("A", from: 1, to: 30)], atMinute: 0, window).isEmpty)
+    }
+
+    func testRecurringEventLookupSelectsOccurrenceClosestToMeetingAndMatchesCalendarItemID() {
+        let first = UpcomingEvent(
+            id: "rec-id",
+            title: "Weekly 1:1",
+            startDate: base.addingTimeInterval(-7 * 86_400),
+            attendees: ["Old Guest"],
+            endDate: base.addingTimeInterval(-7 * 86_400 + 1800))
+        let current = UpcomingEvent(
+            id: "rec-id",
+            title: "Weekly 1:1",
+            startDate: base.addingTimeInterval(120),
+            attendees: ["Current Guest"],
+            endDate: base.addingTimeInterval(1920))
+        let candidates = [
+            CalendarAttendeeSource.MatchingOccurrenceCandidate(
+                eventIdentifier: "rec-id", calendarItemIdentifier: "item-1", upcoming: first),
+            CalendarAttendeeSource.MatchingOccurrenceCandidate(
+                eventIdentifier: "rec-id", calendarItemIdentifier: "item-2", upcoming: current),
+        ]
+
+        let resolvedByEventID = CalendarAttendeeSource.selectMatchingOccurrence(
+            identifier: "rec-id", around: base, from: candidates)
+        XCTAssertEqual(resolvedByEventID?.attendees, ["Current Guest"])
+
+        let resolvedByItemID = CalendarAttendeeSource.selectMatchingOccurrence(
+            identifier: "item-2", around: base, from: candidates)
+        XCTAssertEqual(resolvedByItemID?.attendees, ["Current Guest"])
+
+        // Exact eventIdentifier match wins over a closer calendarItemIdentifier collision.
+        let exact = UpcomingEvent(
+            id: "shared-id", title: "Exact", startDate: base.addingTimeInterval(600),
+            attendees: ["Exact Guest"], endDate: base.addingTimeInterval(2400))
+        let itemCollision = UpcomingEvent(
+            id: "other-id", title: "Collision", startDate: base.addingTimeInterval(60),
+            attendees: ["Wrong Guest"], endDate: base.addingTimeInterval(1860))
+        let collisionCandidates = [
+            CalendarAttendeeSource.MatchingOccurrenceCandidate(
+                eventIdentifier: "other-id", calendarItemIdentifier: "shared-id", upcoming: itemCollision),
+            CalendarAttendeeSource.MatchingOccurrenceCandidate(
+                eventIdentifier: "shared-id", calendarItemIdentifier: "item-x", upcoming: exact)
+        ]
+        let preferred = CalendarAttendeeSource.selectMatchingOccurrence(
+            identifier: "shared-id", around: base, from: collisionCandidates)
+        XCTAssertEqual(preferred?.attendees, ["Exact Guest"])
+    }
+
+    func testNearbyEventsFilterDeclinedDeduplicateAndOrderByProximity() {
+        let farRecurring = UpcomingEvent(
+            id: "ev-close", title: "Standup Far", startDate: base.addingTimeInterval(10 * 3600),
+            attendees: ["B"], endDate: base.addingTimeInterval(10 * 3600 + 1800))
+        let far = UpcomingEvent(
+            id: "ev-far", title: "Far", startDate: base.addingTimeInterval(3600),
+            attendees: ["A"], endDate: base.addingTimeInterval(5400))
+        let close = UpcomingEvent(
+            id: "ev-close", title: "Standup Close", startDate: base.addingTimeInterval(-300),
+            attendees: ["B"], endDate: base.addingTimeInterval(1500))
+        let declined = UpcomingEvent(
+            id: "ev-declined", title: "Declined", startDate: base,
+            attendees: ["C"], endDate: base.addingTimeInterval(1800), isDeclinedByUser: true)
+
+        let ordered = CalendarAttendeeSource.orderNearbyEvents([farRecurring, far, close, declined], around: base)
+        XCTAssertEqual(ordered.map(\.id), ["ev-close", "ev-far"])
+        XCTAssertEqual(ordered.first?.title, "Standup Close", "recurring dedupe must keep the closest occurrence")
     }
 }

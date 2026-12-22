@@ -208,6 +208,7 @@ final class MeetingDetailFlowState {
     /// Accepting or dismissing the thin-summary chip retires it for this visit.
     var thinSummarySuggestionSpent = false
     var isRefreshingCompanion = false
+    var isCalendarPickerPresented = false
     var isEnhancingNotes = false
     var notesNotice: String?
     var applyingStatus: String?

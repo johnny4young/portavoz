@@ -133,6 +133,12 @@ protocol MeetingDetailModelClient: AnyObject {
         _ meetingID: MeetingID
     ) async throws -> [MeetingVoiceMergeSuggestion]
     func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int
+    func meetingDetailCalendarLink(
+        _ meetingID: MeetingID,
+        around date: Date
+    ) async -> MeetingDetailCalendarLinkInfo
+    func meetingDetailNearbyCalendarEvents(around date: Date) async -> MeetingDetailNearbyCalendarResult
+    func updateMeetingDetailCalendarLink(meetingID: MeetingID, eventID: String?) async throws
     func meetingDetailMetadataSuggestions(
         _ request: SuggestMeetingReviewMetadataRequest
     ) async throws -> MeetingReviewMetadataSuggestions
@@ -171,6 +177,17 @@ extension MeetingDetailModelClient {
     ) async throws -> [MeetingVoiceMergeSuggestion] { [] }
 
     func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int { 0 }
+
+    func meetingDetailCalendarLink(
+        _ meetingID: MeetingID,
+        around date: Date
+    ) async -> MeetingDetailCalendarLinkInfo { .unavailable }
+
+    func meetingDetailNearbyCalendarEvents(around date: Date) async -> MeetingDetailNearbyCalendarResult {
+        .loaded([])
+    }
+
+    func updateMeetingDetailCalendarLink(meetingID: MeetingID, eventID: String?) async throws {}
 
     func acquireMeetingAudioPlaybackLease(
         relativeAudioDirectory: String

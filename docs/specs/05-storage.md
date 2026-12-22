@@ -1245,8 +1245,12 @@ idempotently. Neither case reads or copies the user's real library.
 
 Recording durability APIs are `beginRecording(_:assets:calendarEventID:)`
 (atomic shell plus reservations, and the calendar event a recording was started
-from when its identifier is valid; `linkCalendarEvent(_:to:)` sets it on a live
-meeting outside a recording), `audioAssets(for:)` (strict, live-rooted read), and
+from when its identifier is valid; `linkCalendarEvent(_:to:)`,
+`calendarEventID(for:)`, and `setCalendarEventID(_:for:)` read, link, change, or
+clear `meeting.calendarEventID` on a live meeting, with `v75`'s
+`meetingBriefLine_after_meeting_calendarEventID` trigger invalidating cached
+`meetingBriefLine` and `meetingBriefSource` rows for both the old event lineage
+and the newly linked event while skipping no-op writes), `audioAssets(for:)` (strict, live-rooted read), and
 `discardUnstartedRecording(_:)` (D37-guarded no-data rollback).
 `MeetingStore` implements `StartRecordingStore` by adapting same-day sequence
 counting, `beginRecording`, guarded discard, and canonical

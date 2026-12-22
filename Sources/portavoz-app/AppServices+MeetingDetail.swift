@@ -1,5 +1,6 @@
 import ApplicationKit
 import Foundation
+import IntegrationsKit
 import OSLog
 import PortavozCore
 import StorageKit
@@ -135,6 +136,47 @@ extension AppServices: MeetingDetailModelClient {
 
     func mergeMeetingDetailVoices(_ request: MergeMeetingVoicesRequest) async throws -> Int {
         try await makeVoiceMerger().execute(request)
+    }
+
+    func meetingDetailCalendarLink(
+        _ meetingID: MeetingID,
+        around date: Date
+    ) async -> MeetingDetailCalendarLinkInfo {
+        if CalendarLinkUITestFixture.isEnabled {
+            let linkedID = try? await store.calendarEventID(for: meetingID)
+            let title = linkedID.flatMap { CalendarLinkUITestFixture.event(matching: $0, around: date)?.title }
+            return MeetingDetailCalendarLinkInfo(eventID: linkedID, title: title, canLink: true)
+        }
+        guard !usesTemporaryMeetingStore else { return .unavailable }
+        let linkedID = try? await store.calendarEventID(for: meetingID)
+        let hasAccess = CalendarAttendeeSource.hasAccess
+        let title: String?
+        if let linkedID, hasAccess {
+            title = await Task.detached(priority: .userInitiated) {
+                CalendarAttendeeSource().event(matching: linkedID, around: date)?.title
+            }.value
+        } else {
+            title = nil
+        }
+        let canLink = hasAccess || CalendarAttendeeSource.accessUndetermined
+        return MeetingDetailCalendarLinkInfo(eventID: linkedID, title: title, canLink: canLink)
+    }
+
+    func meetingDetailNearbyCalendarEvents(around date: Date) async -> MeetingDetailNearbyCalendarResult {
+        if CalendarLinkUITestFixture.isEnabled {
+            return .loaded(CalendarLinkUITestFixture.nearbyEvents(around: date))
+        }
+        guard !usesTemporaryMeetingStore else { return .loaded([]) }
+        guard await CalendarAttendeeSource.requestAccess() else { return .accessDenied }
+        let events = await Task.detached(priority: .userInitiated) {
+            CalendarAttendeeSource().events(around: date)
+        }.value
+        return .loaded(events)
+    }
+
+    func updateMeetingDetailCalendarLink(meetingID: MeetingID, eventID: String?) async throws {
+        _ = try await UpdateMeetingCalendarLink(store: store)
+            .execute(.init(meetingID: meetingID, eventID: eventID))
     }
 
     func findMeetingDetailPeople(matchingAlias alias: String) async throws -> [Person] {

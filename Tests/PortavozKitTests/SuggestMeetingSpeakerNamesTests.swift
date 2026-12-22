@@ -1,5 +1,7 @@
 import Foundation
+import IntelligenceKit
 import PortavozCore
+import StorageKit
 import XCTest
 
 @testable import ApplicationKit
@@ -304,6 +306,162 @@ final class SuggestMeetingSpeakerNamesTests: XCTestCase {
                 ownerName: "Johnny",
                 takenNames: ["Ana"]))
     }
+
+    func testLinkedEventBreaksOverlappingBookingTieAcrossAllFiveCallSites() async throws {
+        let store = try MeetingStore.inMemory()
+        let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000), lifecycleState: .ready)
+        try await store.save(meeting)
+        let s1 = Speaker(meetingID: meeting.id, label: "S1")
+        try await store.save([s1])
+        try await store.save([
+            TranscriptSegment(
+                meetingID: meeting.id, speakerID: s1.id, channel: .system,
+                text: "Let us review the architecture.", startTime: 0, endTime: 5, isFinal: true)
+        ])
+
+        let calendar = MeetingScopedCalendarFake(
+            byMeeting: [meeting.id: MeetingNameCandidates(events: [["Elena Vargas"]])],
+            fallback: MeetingNameCandidates(events: [["Elena Vargas"], ["Carlos Mendez", "Sofia Ruiz"]]))
+
+        // 1. SuggestMeetingSpeakerNames
+        let proposer = SpeakerNameProposer(proposals: [])
+        let suggestions = try await SuggestMeetingSpeakerNames(
+            library: .local(store: store),
+            candidates: calendar,
+            proposer: proposer
+        ).execute(.init(meetingID: meeting.id, allowsModel: false))
+        XCTAssertEqual(suggestions.map(\.name), ["Elena Vargas"])
+
+        // 2. ListSpeakerNameCandidates
+        let listed = try await ListSpeakerNameCandidates(
+            names: store,
+            calendar: calendar,
+            ownerName: { nil }
+        ).execute(meeting.id)
+        XCTAssertEqual(listed.map(\.name), ["Elena Vargas"])
+
+        // 3. SummarySpeakerRename.knownNames
+        let fetched = try await QueryMeetingLibrary.local(store: store).detail(meeting.id)
+        let detail = try XCTUnwrap(fetched)
+        let summaryKnown = await SummarySpeakerRename.knownNames(
+            in: detail, candidates: calendar, ownerName: nil)
+        XCTAssertEqual(summaryKnown, ["Elena Vargas"])
+
+        // 4. NameSpeakersBeforeSummary
+        let report = await NameSpeakersBeforeSummary(
+            library: .local(store: store),
+            voices: nil,
+            candidates: calendar,
+            proposer: nil,
+            proposals: store,
+            ownerName: { nil }
+        ).execute(meeting.id)
+        XCTAssertEqual(report.applied.map(\.name), ["Elena Vargas"])
+
+        // 5. ResolveAutomaticSpeakerName (longerNames uses candidates(for:around:))
+        _ = try await ResolveAutomaticSpeakerName(
+            library: .local(store: store),
+            proposals: store,
+            candidates: calendar,
+            ownerName: { nil }
+        ).execute(.init(meetingID: meeting.id, speakerID: s1.id, action: .undo))
+
+        let requestedIDs = await calendar.requestedMeetingIDs
+        XCTAssertEqual(requestedIDs.filter { $0 == meeting.id }.count, 5)
+    }
+
+    func testKnownPeoplePreFilterCapsAtTwelveAndNeverBypassesTranscriptEvidence() async throws {
+        let meeting = Meeting(title: "Design", startedAt: Date(timeIntervalSince1970: 1_000))
+        let me = Speaker(meetingID: meeting.id, label: "Me", isMe: true)
+        let s1 = Speaker(meetingID: meeting.id, label: "S1")
+        let s2 = Speaker(meetingID: meeting.id, label: "S2")
+        // Mention 15 distinct known names in the transcript + 200 unmentioned names.
+        let mentionedNames = (1...15).map { "Person\($0) Alvarez" }
+        let unmentionedNames = (16...220).map { "Unmentioned\($0) Gomez" }
+        let transcriptLine = mentionedNames.map { "Thanks \($0)." }.joined(separator: " ")
+        let segment = TranscriptSegment(
+            meetingID: meeting.id, speakerID: s1.id, channel: .system,
+            text: transcriptLine, startTime: 0, endTime: 10, isFinal: true)
+        let detail = MeetingLibraryDetail(
+            meeting: meeting, speakers: [me, s1, s2], segments: [segment], summary: nil, summaryVersion: nil)
+
+        let knownStore = KnownNamesFake(
+            startedAt: meeting.startedAt,
+            people: unmentionedNames + mentionedNames)
+        let proposer = SpeakerNameProposer(proposals: [
+            // S1 matches a known hint that IS in the transcript -> admitted as .transcript.
+            .init(label: "S1", name: "Person1 Alvarez"),
+            // S2 matches a known person NOT in the transcript -> MUST NOT be admitted via .calendarCandidate.
+            .init(label: "S2", name: "Unmentioned20 Gomez"),
+        ])
+
+        let suggestions = try await SuggestMeetingSpeakerNames(
+            library: QueryMeetingLibrary(reader: SpeakerNameLibraryReader(detail: detail)),
+            candidates: SpeakerNameCandidates(names: []),
+            proposer: proposer,
+            knownNames: knownStore,
+            rememberedVoiceNames: { ["UnmentionedVoice"] }
+        ).execute(.init(meetingID: meeting.id))
+
+        let calls = await proposer.calls
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertEqual(calls[0].knownNameHints.count, 12, "hints must stay capped at 12 for 4096-token budget")
+        XCTAssertEqual(calls[0].knownNameHints, Array(mentionedNames.prefix(12)))
+
+        // Never-trust boundary: S1 verified via .transcript; S2 rejected (never admitted via .calendarCandidate).
+        XCTAssertEqual(suggestions.map(\.label), ["S1"])
+        XCTAssertEqual(suggestions.map(\.name), ["Person1 Alvarez"])
+        if case .transcript = suggestions.first?.evidence {
+            // expected
+        } else {
+            XCTFail("known person hint must require transcript evidence, never calendarCandidate")
+        }
+
+        // Verify prompt codec renders known hints in a separate transcript-evidence-only section.
+        let prompt = SpeakerNamePromptCodec.prompt(
+            segments: [segment],
+            speakers: [me, s1, s2],
+            attendeeCandidates: [],
+            knownNameHints: calls[0].knownNameHints)
+        XCTAssertTrue(prompt.user.contains("Known people mentioned in transcript"))
+        XCTAssertTrue(prompt.user.contains("Person1 Alvarez"))
+        XCTAssertFalse(prompt.user.contains("Calendar attendees"))
+    }
+
+    func testKnownNameHintsExcludeCommonParticlesAndMatchHyphenatedNamesInExcerpt() {
+        let meeting = Meeting(title: "Sync", startedAt: Date(timeIntervalSince1970: 1_000))
+        let s1 = Speaker(meetingID: meeting.id, label: "S1")
+        let spanishLine = TranscriptSegment(
+            meetingID: meeting.id, speakerID: s1.id, channel: .system,
+            text: "Los temas del proyecto con las metas por cerrar van bien.",
+            startTime: 0, endTime: 5, isFinal: true)
+        let hyphenLine = TranscriptSegment(
+            meetingID: meeting.id, speakerID: s1.id, channel: .system,
+            text: "Thanks Jean for reviewing the patch.",
+            startTime: 60, endTime: 65, isFinal: true)
+
+        let filtered = SuggestMeetingSpeakerNames.filteredKnownNameHints(
+            ["Carlos del Río", "María de los Ángeles", "Lukas van der Berg", "Jean-Luc Picard"],
+            in: [spanishLine, hyphenLine])
+        XCTAssertEqual(filtered, ["Jean-Luc Picard"])
+
+        let excerpt = NamingExcerpt.build(
+            segments: [spanishLine, hyphenLine],
+            speakers: [s1],
+            attendeeCandidates: [],
+            knownNameHints: ["Jean-Luc Picard"],
+            perSpeaker: 1)
+        XCTAssertTrue(excerpt.contains("Thanks Jean for reviewing the patch."))
+
+        // Prompt codec sanitizes control characters and respects the 240-char hint budget.
+        let longHints = (1...12).map { "VeryLongGivenName\($0)\nVeryLongFamilyName\($0)" }
+        let prompt = SpeakerNamePromptCodec.prompt(
+            segments: [hyphenLine],
+            speakers: [s1],
+            knownNameHints: longHints)
+        XCTAssertFalse(prompt.user.contains("VeryLongGivenName1\n"))
+        XCTAssertFalse(prompt.user.contains("VeryLongGivenName12"))
+    }
 }
 
 private struct SpeakerNameFixture {
@@ -387,6 +545,7 @@ private actor SpeakerNameProposer: MeetingSpeakerNameProposing {
         let segments: [TranscriptSegment]
         let speakers: [Speaker]
         let attendees: [String]
+        let knownNameHints: [String]
     }
 
     let proposals: [MeetingNameProposal]
@@ -406,12 +565,55 @@ private actor SpeakerNameProposer: MeetingSpeakerNameProposing {
         speakers: [Speaker],
         attendeeCandidates: [String]
     ) async throws -> [MeetingNameProposal] {
+        try await proposeNames(
+            segments: segments,
+            speakers: speakers,
+            attendeeCandidates: attendeeCandidates,
+            knownNameHints: [])
+    }
+
+    func proposeNames(
+        segments: [TranscriptSegment],
+        speakers: [Speaker],
+        attendeeCandidates: [String],
+        knownNameHints: [String]
+    ) async throws -> [MeetingNameProposal] {
         calls.append(Call(
             segments: segments,
             speakers: speakers,
-            attendees: attendeeCandidates))
+            attendees: attendeeCandidates,
+            knownNameHints: knownNameHints))
         if let error { throw error }
         return proposals
+    }
+}
+
+private actor MeetingScopedCalendarFake: MeetingNameCandidateProviding {
+    let byMeeting: [MeetingID: MeetingNameCandidates]
+    let fallback: MeetingNameCandidates
+    private(set) var requestedMeetingIDs: [MeetingID] = []
+
+    init(byMeeting: [MeetingID: MeetingNameCandidates], fallback: MeetingNameCandidates) {
+        self.byMeeting = byMeeting
+        self.fallback = fallback
+    }
+
+    func candidates(around date: Date) async -> MeetingNameCandidates {
+        fallback
+    }
+
+    func candidates(for meetingID: MeetingID, around date: Date) async -> MeetingNameCandidates {
+        requestedMeetingIDs.append(meetingID)
+        return byMeeting[meetingID] ?? fallback
+    }
+}
+
+private struct KnownNamesFake: KnownSpeakerNameReading {
+    let startedAt: Date
+    let people: [String]
+
+    func knownSpeakerNames(for meetingID: MeetingID, recentLimit: Int) async throws -> KnownSpeakerNames? {
+        KnownSpeakerNames(meetingStartedAt: startedAt, previousCast: [], people: people, recent: [])
     }
 }
 

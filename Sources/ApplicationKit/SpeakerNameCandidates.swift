@@ -178,7 +178,7 @@ public struct ListSpeakerNameCandidates: ApplicationUseCase {
     public func execute(_ meetingID: MeetingID) async throws -> [SpeakerNameCandidate] {
         guard let known = try await names.knownSpeakerNames(for: meetingID, recentLimit: Self.recentLimit)
         else { return [] }
-        let invitees = await calendar.candidates(around: known.meetingStartedAt).names
+        let invitees = await calendar.candidates(for: meetingID, around: known.meetingStartedAt).names
         return SpeakerNameCandidates.merge(
             invitees: invitees, rememberedVoices: await rememberedVoices(), known: known,
             ownerName: await ownerName())
