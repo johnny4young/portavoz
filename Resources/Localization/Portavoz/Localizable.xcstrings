@@ -389,6 +389,26 @@
         }
       }
     },
+    "%d folder(s) couldn't be moved to the macOS Trash and stay where they were.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron mover %d carpeta(s) a la papelera de macOS y siguen en su lugar."
+          }
+        }
+      }
+    },
+    "%d folder(s) skipped.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitieron %d carpeta(s)."
+          }
+        }
+      }
+    },
     "%d h %d min": {
       "localizations": {
         "es": {
@@ -3952,6 +3972,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Limpio"
+          }
+        }
+      }
+    },
+    "Clean up %d leftover audio folders (%@)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpiar %d carpetas de audio sobrantes (%@)"
+          }
+        }
+      }
+    },
+    "Clean up 1 leftover audio folder (%@)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpiar 1 carpeta de audio sobrante (%@)"
+          }
+        }
+      }
+    },
+    "Clean up leftover audio folders?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Limpiar carpetas de audio sobrantes?"
+          }
+        }
+      }
+    },
+    "Cleaning up leftover audio folders…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpiando carpetas de audio sobrantes…"
           }
         }
       }
@@ -8064,6 +8124,16 @@
         }
       }
     },
+    "Finish the current recording before cleaning up leftover audio folders.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Termina la grabación actual antes de limpiar las carpetas de audio sobrantes."
+          }
+        }
+      }
+    },
     "Finish the current recording before compressing recordings.": {
       "localizations": {
         "es": {
@@ -11917,6 +11987,16 @@
         }
       }
     },
+    "No leftover audio folders to clean up.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No quedan carpetas de audio sobrantes por limpiar."
+          }
+        }
+      }
+    },
     "No local meetings are available.": {
       "localizations": {
         "es": {
@@ -15213,6 +15293,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Memoria recomendada: %d GB o más."
+          }
+        }
+      }
+    },
+    "Reconnect your custom recordings folder (%@) before cleaning up leftover audio folders.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a conectar tu carpeta personalizada de grabaciones (%@) antes de limpiar las carpetas de audio sobrantes."
           }
         }
       }
@@ -23183,6 +23273,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "mensual"
+          }
+        }
+      }
+    },
+    "Move %d audio folders (%@) that no meeting in this Mac's library uses to the macOS Trash? They can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover a la papelera de macOS %d carpetas de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Pueden incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
+          }
+        }
+      }
+    },
+    "Move 1 audio folder (%@) that no meeting in this Mac's library uses to the macOS Trash? It can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover a la papelera de macOS 1 carpeta de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Puede incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
+          }
+        }
+      }
+    },
+    "Move to macOS Trash": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover a la papelera de macOS"
+          }
+        }
+      }
+    },
+    "Moved %d leftover audio folders (%@) to the macOS Trash. Empty it to free the space.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se movieron %d carpetas de audio sobrantes (%@) a la papelera de macOS. Vacíala para liberar el espacio."
+          }
+        }
+      }
+    },
+    "Moved 1 leftover audio folder (%@) to the macOS Trash. Empty it to free the space.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se movió 1 carpeta de audio sobrante (%@) a la papelera de macOS. Vacíala para liberar el espacio."
           }
         }
       }

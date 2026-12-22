@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Where meeting audio lives. The database only ever stores paths RELATIVE
@@ -197,8 +198,11 @@ public struct RecordingsLocation: Sendable {
             }
             try commitRoot()
         } catch {
-            throw restore(movedNames, from: targetAudio,
-                          to: sourceAudio, after: error, using: manager)
+            let rollbackError = restore(movedNames, from: targetAudio,
+                                        to: sourceAudio, after: error, using: manager)
+            // Remove an empty destination `Audio/` shell created for an aborted move.
+            _ = rmdir(targetAudio.path)
+            throw rollbackError
         }
         // A pre-existing destination is not owned by this transaction. Keep
         // its original even after commit: matching bytes do not fence later

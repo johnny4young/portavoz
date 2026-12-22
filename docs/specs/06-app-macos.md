@@ -2639,9 +2639,33 @@ Settings never cancels an active batch compression or folder relocation.
 `InspectRecordingStorageFootprint` walks both deduplicated `activeRoots()`
 (skipping symlinks), surfaces `settings-recordings-audio-usage` (*Audio on
 disk*) with duration-based reclaimable savings computed from
-`AudioTranscoder.admittedBitrate`, and warns via
+`AudioTranscoder.admittedBitrate`, audits aged unreferenced `Audio/` folders
+past the 24-hour grace window when the custom root is mounted
+(D735), and warns via
 `settings-recordings-root-unavailable` when the configured custom recordings
-folder is unmounted. Two device-local `UserDefaults` pickers —
+folder is unmounted. When aged unreferenced folders are found, Settings renders
+a conditional cleanup action (`settings-recordings-clean-orphans`) requiring
+explicit confirmation (`settings-recordings-clean-orphans-confirm` /
+`settings-recordings-clean-orphans-cancel`) that runs
+`CleanOrphanAudioDirectories` under `RecordingStorageOperationMutex`
+(`.orphanCleanup`, preempting background maintenance), re-auditing references
+inside the mutex, acting only on the folders the dialog offered, reserving
+playback removal locks, and moving each folder to the macOS Trash through
+`RecordingsLocation.trashAudioDirectory`. A folder that cannot be moved stays in
+place and is counted in `settings-recordings-orphans-status`, which also says
+that space is freed only once the Trash is emptied. The confirmation belongs to
+the section, not the conditional button, and is withdrawn when a refresh finds no
+leftovers or fails. It says that no meeting in this Mac's library uses the
+folders and warns that recordings from another Mac sharing the root, or missing
+from a restored library, can be included. Copy always says "macOS
+Trash" because "Recently deleted" is the app's own. A `-use-temp-store` run moves
+folders to `scratch-trash` beside its redirected `Audio/` instead. Failed
+recording starts (`StartRecording`), unstarted stops (`StopRecording`),
+discarded recovery shells (`RecoverInterruptedMeetings`), failed or cancelled
+audio import acquisitions (`LocalAudioImportFiles`), cancelled or rolled-back
+bundle audio stages (`AppImportMeetingBundleFiles`), and aborted folder
+relocations (`RecordingsLocation.performMigration`) clean up their empty or
+staged directories so new orphans do not accumulate. Two device-local `UserDefaults` pickers —
 `settings-recordings-auto-compress` (`AudioAutoCompressionSetting`: `.manual`
 default, `.after7Days`, `.after30Days`) and `settings-recordings-retention`
 (`AudioRetentionSetting`: `.keep` default, `.after30Days`, `.after90Days`,

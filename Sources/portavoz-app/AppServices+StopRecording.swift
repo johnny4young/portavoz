@@ -2,6 +2,7 @@ import ApplicationKit
 import AudioCaptureKit
 import Foundation
 import PortavozCore
+import StorageKit
 
 extension AppServices {
     /// Final capture handoff composed from narrow storage, filesystem, and
@@ -49,6 +50,13 @@ struct AppRecordingAudioFiles: StartRecordingAudioFiles, StopRecordingAudioFiles
         let fileURL = root.appendingPathComponent(relativePath)
         return await Task.detached(priority: .utility) {
             FileManager.default.fileExists(atPath: fileURL.path)
+        }.value
+    }
+
+    func removeEmptyAudioDirectory(_ relativePath: String) async {
+        let roots = [root, RecordingsLocation.shared.defaultRoot]
+        await Task.detached(priority: .utility) {
+            RecordingsLocation.removeEmptyAudioDirectory(relativePath, in: roots)
         }.value
     }
 }

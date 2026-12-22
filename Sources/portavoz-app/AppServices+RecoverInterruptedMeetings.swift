@@ -48,6 +48,13 @@ private struct AppRecoverInterruptedMeetingsFiles:
         }.value
     }
 
+    func removeEmptyAudioDirectory(_ relativePath: String) async {
+        let location = location
+        await Task.detached(priority: .utility) {
+            RecordingsLocation.removeEmptyAudioDirectory(relativePath, in: location.activeRoots())
+        }.value
+    }
+
     private static func recover(
         _ reservation: AudioAsset,
         directory: String,
