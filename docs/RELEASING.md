@@ -114,7 +114,7 @@ These must exist before a release; verify them (§2) rather than re-creating:
 | **Developer ID Application cert** | in the login keychain, for codesigning |
 | **Developer ID provisioning profile** | macOS Direct Distribution profile for App ID `app.portavoz.mac`, authorizing CloudKit container `iCloud.app.portavoz.mac` and Push Notifications; supplied as `PORTAVOZ_PROVISIONING_PROFILE` and embedded in the app |
 | **`portavoz-notary` notarytool profile** | `xcrun notarytool store-credentials portavoz-notary` (Apple ID + app-specific password + team id) |
-| **`generate_appcast`** at `~/.local/bin/generate_appcast` | from the Sparkle release; signs the appcast with the **`portavoz`** EdDSA key in the keychain (`--account portavoz`) |
+| **`generate_appcast`** at `~/.local/bin/generate_appcast` | Sparkle 2.11.0+ binary copied from `.build/artifacts/sparkle/Sparkle/bin/generate_appcast` (fetched by SwiftPM at the pinned Sparkle version); emits `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>` and a trailing `<!-- sparkle-signatures -->` block signed with the **`portavoz`** EdDSA key in the keychain (`--account portavoz`). Older pre-2.11 binaries fail closed before the build in `make-release.sh`. |
 | **`gh`** authenticated | `gh auth status` |
 
 The Apple Developer portal is the source of truth for the restricted profile:
@@ -343,8 +343,9 @@ silent overwrite.
 security find-identity -v -p codesigning | grep 8C8B5B1453BB7E3CC48D78FE2D4A47AC6EBB9D17
 # Notary profile works:
 xcrun notarytool history --keychain-profile portavoz-notary | head -3
-# Appcast signer present:
+# Appcast signer present and supports Sparkle 2.11.0+ signed feeds (update from .build/artifacts/sparkle/Sparkle/bin/generate_appcast if missing):
 ls -l ~/.local/bin/generate_appcast
+LC_ALL=C grep -aqF 'sparkle:bundleIdentifier' ~/.local/bin/generate_appcast
 # Restricted-capability profile exists and decodes:
 export PORTAVOZ_PROVISIONING_PROFILE="/absolute/path/to/Portavoz.provisionprofile"
 test -f "$PORTAVOZ_PROVISIONING_PROFILE"
@@ -367,20 +368,22 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
 ```
 
 `scripts/make-release.sh` (see its header) does, in order:
-1. Requires the configured `generate_appcast` executable and a
+1. Requires an executable Sparkle 2.11.0+ `generate_appcast` (with `sparkle:bundleIdentifier` support), a non-empty `assets/sparkle-public-key`, and a
    `## <version> — <date>` section in `CHANGELOG.md` before starting the expensive
-   build. A warning or manually omitted feed is not a release mode.
+   build. A warning, stale pre-2.11 signer, or manually omitted feed is not a release mode.
 2. `make-app.sh --release --version <v> --build <YYYYMMDDHHMM>` — requires the exported release commit to match a clean `HEAD` before and after the app build, stamps it as `PortavozSourceCommit`, version-stamps, embeds the supplied Developer ID profile, signs the `.app` with the exact production CloudKit/APNs entitlements, and rejects a missing, expired, or mismatched profile. Before signing it writes `dist/Portavoz.app.dSYM`, stops if that dSYM has no debug info, and strips local and debug symbols from the executable (about half its size).
 3. `make-dmg.sh --skip-build` — archives and notarizes the signed app, staples
    and verifies it, packages that app into the DMG, then independently
    notarizes/staples the DMG. It mounts the result and verifies a copied-out
    app exactly as Homebrew will consume it.
-4. Generates the **EdDSA-signed `appcast.xml`** (`generate_appcast --account portavoz`), then fails closed unless one regular XML item has the exact version,
+4. Generates the **EdDSA-signed `appcast.xml`** (`generate_appcast --account portavoz`), then verifies the trailing `<!-- sparkle-signatures -->` Ed25519 feed signature against `assets/sparkle-public-key` before XML parsing and fails closed unless `<rss><channel>` declares `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>` and one regular XML item has the exact version,
    build, GitHub DMG URL, DMG byte length, a valid-base64 64-byte EdDSA
-   signature, and `sparkle:minimumSystemVersion` 15.0, so Sparkle never offers
-   the update to a Mac that cannot open it (D722). The item must also embed that
+   enclosure signature, and `sparkle:minimumSystemVersion` 15.0, so Sparkle never offers
+   the update to a Mac that cannot open it (D722, D733). The item must also embed that
    changelog section, rendered by `scripts/release_notes.mjs`, as its description.
 5. Renders the Homebrew **cask** with the real version + sha256.
+
+> **Rollback note (D733):** Once the first Sparkle 2.11.0 signed-feed release ships, never restore an older unsigned release as `latest` or hand-edit `appcast.xml` (doing so invalidates the trailing feed signature). Recover from a bad release by publishing a newer signed release.
 
 Output lands in **`dist/release/`**: `Portavoz-<version>.dmg`, `appcast.xml`, `portavoz.rb`, and `Portavoz-<version>.html`, the notes `appcast.xml` already embeds, which is not attached to the release.
 
@@ -403,7 +406,8 @@ node scripts/verify_release_appcast.mjs \
   --version "$PORTAVOZ_RELEASE_VERSION" \
   --build "$PORTAVOZ_RELEASE_BUILD" \
   --dmg "dist/release/Portavoz-$PORTAVOZ_RELEASE_VERSION.dmg" \
-  --notes "dist/release/Portavoz-$PORTAVOZ_RELEASE_VERSION.html"
+  --notes "dist/release/Portavoz-$PORTAVOZ_RELEASE_VERSION.html" \
+  --public-key assets/sparkle-public-key
 grep -E 'version |sha256 ' dist/release/portavoz.rb            # match the DMG
 ```
 

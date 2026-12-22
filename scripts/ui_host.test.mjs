@@ -172,6 +172,18 @@ test('a runner with the app target or a package is refused', () => {
 });
 
 test('a host key that acts like the shipping app is refused', () => {
+  for (const key of [
+    'CFBundleDocumentTypes',
+    'SUFeedURL',
+    'SUEnableAutomaticChecks',
+    'SUPublicEDKey',
+    'SUAllowsPackageUpdates',
+    'SUVerifyUpdateBeforeExtraction',
+    'SURequireSignedFeed',
+    'SURequireFeedBundleIdentifier',
+  ]) {
+    assert.ok(FORBIDDEN_HOST_KEYS.includes(key), `FORBIDDEN_HOST_KEYS must include ${key}`);
+  }
   for (const key of FORBIDDEN_HOST_KEYS) {
     const [project, runner] = specs();
     project.targets.Portavoz.info.properties[key] = 'x';

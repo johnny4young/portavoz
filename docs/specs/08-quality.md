@@ -8080,22 +8080,30 @@ refusing a missing or empty section and Markdown it cannot show, and `make-relea
 `verify_release_appcast.mjs` refuses an appcast whose description is absent or differs from the rendered notes.
 `scripts/release_notes.test.mjs` and `test_make_release` run in hygiene.
 
-**D445 fail-closed release appcast.** A retained red orchestration test ran the
+**D445/D733 fail-closed signed release appcast.** A retained red orchestration test ran the
 real release shell owner inside an isolated repository with deterministic Git,
 build, DMG, cask, and signer stubs. Before the fix, a missing signer still
 invoked the expensive build, rendered a cask, printed the readiness message,
-and exited zero. The repaired owner rejects that prerequisite before build and
-passes the generated XML through `verify_release_appcast.mjs` before cask
-rendering. The bounded parser requires one regular feed item with exact release
-version/build, exact GitHub DMG URL and byte length, and one valid-base64
-64-byte EdDSA enclosure signature. Nine isolated cases cover missing signer,
-zero-exit missing output, symlinked output, malformed signature, stale version,
-wrong build, wrong URL, wrong length, and exact success. Repository hygiene runs
-those cases and syntax-checks the shell owner. This deterministic boundary does
-not sign, notarize, publish, access the Sparkle Keychain key, exercise a real
-updater, or certify a physical Sequoia/Tahoe installation.
+and exited zero. The repaired owner rejects a missing or pre-2.11 signer
+(lacking `sparkle:bundleIdentifier` support) and a missing or empty
+`assets/sparkle-public-key` before build, then passes the generated XML and
+`--public-key assets/sparkle-public-key` through `verify_release_appcast.mjs`
+before cask rendering. The bounded verifier extracts and cryptographically
+verifies the trailing `<!-- sparkle-signatures -->` Ed25519 feed signature and
+exact signed byte length on raw bytes before UTF-8 decoding or XML parsing, then
+requires `<rss><channel>` with `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>`
+and one regular feed item with exact release version/build, exact GitHub DMG URL
+and byte length, embedded release notes, and one valid-base64 64-byte EdDSA
+enclosure signature. Isolated cases cover missing/stale signer, missing/empty
+public key, zero-exit missing output, symlinked output, unsigned feed, wrong
+signing key, malformed feed or enclosure signature, missing or wrong bundle
+identifier, stale version, wrong build, wrong URL, wrong length, and exact
+success. Repository hygiene runs those cases and syntax-checks the shell owner.
+This deterministic boundary does not sign, notarize, publish, access the Sparkle
+Keychain key, exercise a real updater, or certify a physical Sequoia/Tahoe
+installation.
 
-Final local closure passed all nine focused release-orchestration cases in
+D445 final local closure passed all nine focused release-orchestration cases in
 8.080 seconds, the complete 780-case Tooling suite in 39.797 seconds, repository
 hygiene, shell/Python syntax checks, the focused release architecture ratchet,
 and the documentation/source-language gate. The unchanged production tree also

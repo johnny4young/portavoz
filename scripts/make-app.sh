@@ -368,8 +368,20 @@ node scripts/export-localizations.mjs "$APP/Contents/Resources"
 # the app just never finds updates (fine in dev).
 plutil -insert SUFeedURL -string "https://github.com/johnny4young/portavoz/releases/latest/download/appcast.xml" "$APP/Contents/Info.plist"
 plutil -insert SUEnableAutomaticChecks -bool true "$APP/Contents/Info.plist"
-if [[ -f assets/sparkle-public-key ]]; then
-  plutil -insert SUPublicEDKey -string "$(cat assets/sparkle-public-key)" "$APP/Contents/Info.plist"
+plutil -insert SUAllowsPackageUpdates -bool false "$APP/Contents/Info.plist"
+SPARKLE_PUBLIC_KEY=""
+if [[ -f assets/sparkle-public-key && ! -L assets/sparkle-public-key ]]; then
+  SPARKLE_PUBLIC_KEY="$(tr -d '[:space:]' < assets/sparkle-public-key)"
+fi
+if [[ -z "$SPARKLE_PUBLIC_KEY" && "$CONFIG" == release ]]; then
+  echo "A release build requires a non-empty assets/sparkle-public-key." >&2
+  exit 64
+fi
+if [[ -n "$SPARKLE_PUBLIC_KEY" ]]; then
+  plutil -insert SUPublicEDKey -string "$SPARKLE_PUBLIC_KEY" "$APP/Contents/Info.plist"
+  plutil -insert SUVerifyUpdateBeforeExtraction -bool true "$APP/Contents/Info.plist"
+  plutil -insert SURequireSignedFeed -bool true "$APP/Contents/Info.plist"
+  plutil -insert SURequireFeedBundleIdentifier -bool true "$APP/Contents/Info.plist"
 fi
 
 cp "$BIN" "$APP/Contents/MacOS/portavoz-app"

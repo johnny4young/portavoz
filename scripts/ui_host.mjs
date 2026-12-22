@@ -18,6 +18,10 @@ export const FORBIDDEN_HOST_KEYS = Object.freeze([
   'SUFeedURL',
   'SUEnableAutomaticChecks',
   'SUPublicEDKey',
+  'SUAllowsPackageUpdates',
+  'SUVerifyUpdateBeforeExtraction',
+  'SURequireSignedFeed',
+  'SURequireFeedBundleIdentifier',
 ]);
 export const HOST_IN_TEST_ROOT = '__TESTROOT__/Debug/Portavoz.app';
 // xcodebuild maps __TESTROOT__ here inside an xctestproducts bundle.

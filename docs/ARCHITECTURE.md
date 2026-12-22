@@ -6577,8 +6577,13 @@ After those checks succeed, it can atomically emit the signed-build receipt
 consumed by the reliability ledger; it never emits a receipt for a
 partially verified artifact.
 The one-command release owner also fails before the signed build when Sparkle's
-appcast signer is unavailable. After signing, a separate bounded parser requires
-one regular XML feed item whose short version, build, enclosure URL, and byte
+appcast signer is unavailable, predates Sparkle 2.11.0 (lacking `sparkle:bundleIdentifier`
+support), or `assets/sparkle-public-key` is missing or empty. After signing, a
+separate bounded verifier cryptographically checks the trailing
+`<!-- sparkle-signatures -->` Ed25519 feed signature and exact signed byte length
+against `assets/sparkle-public-key` before decoding/parsing XML, then requires
+`<rss><channel>` to declare `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>`
+and one regular XML feed item whose short version, build, enclosure URL, and byte
 length match the exact DMG and whose enclosure carries a valid-base64 64-byte
 EdDSA signature. Cask rendering and the final readiness message occur
 only after that contract passes; signer exit status or a merely present XML

@@ -1,5 +1,6 @@
 import base64
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -27,6 +28,34 @@ class MakeReleaseTests(unittest.TestCase):
             self.assertIn("generate_appcast", result.stderr)
             self.assertFalse((repository / "build-called").exists())
 
+    def test_stale_generate_appcast_fails_before_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            stale_signer = repository / "tools" / "generate_appcast"
+            self.write_executable(stale_signer, "#!/bin/bash\nexit 0\n")
+
+            result = self.run_release(repository, stale_signer)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("sparkle:bundleIdentifier", result.stderr)
+            self.assertFalse((repository / "build-called").exists())
+
+    def test_missing_sparkle_public_key_fails_before_build(self):
+        for case, contents in (("missing", None), ("empty", "   \n")):
+            with self.subTest(case), tempfile.TemporaryDirectory() as directory:
+                repository = self.make_repository(Path(directory))
+                key_path = repository / "assets" / "sparkle-public-key"
+                if contents is None:
+                    key_path.unlink()
+                else:
+                    key_path.write_text(contents, encoding="utf-8")
+
+                result = self.run_release(repository, self.make_signer(repository))
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("sparkle-public-key", result.stderr)
+                self.assertFalse((repository / "build-called").exists())
+
     def test_missing_polar_pin_fails_before_build(self):
         with tempfile.TemporaryDirectory() as directory:
             repository = self.make_repository(Path(directory))
@@ -43,7 +72,7 @@ class MakeReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             repository = self.make_repository(Path(directory))
             signer = repository / "tools" / "generate_appcast"
-            self.write_executable(signer, "#!/bin/bash\nexit 0\n")
+            self.write_executable(signer, "#!/bin/bash\n# sparkle:bundleIdentifier\nexit 0\n")
 
             result = self.run_release(repository, signer)
 
@@ -95,6 +124,52 @@ class MakeReleaseTests(unittest.TestCase):
 
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("version/build does not match", result.stderr)
+            self.assertNotIn("Release 1.0.0 ready", result.stdout)
+
+    def test_appcast_without_bundle_identifier_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            signer = self.make_signer(repository, include_bundle_identifier=False)
+
+            result = self.run_release(repository, signer)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("bundleIdentifier", result.stderr)
+            self.assertNotIn("Release 1.0.0 ready", result.stdout)
+
+    def test_appcast_with_wrong_bundle_identifier_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            signer = self.make_signer(repository, bundle_identifier="com.other.app")
+
+            result = self.run_release(repository, signer)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("bundleIdentifier", result.stderr)
+            self.assertNotIn("Release 1.0.0 ready", result.stdout)
+
+    def test_unsigned_feed_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            signer = self.make_signer(repository, sign_feed=False)
+
+            result = self.run_release(repository, signer)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("sparkle-signatures", result.stderr)
+            self.assertNotIn("Release 1.0.0 ready", result.stdout)
+
+    def test_wrong_public_key_feed_signature_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = self.make_repository(Path(directory))
+            wrong_key_path = Path(directory) / "other-private-key.pem"
+            self.generate_keypair(repository / "tools" / "node", wrong_key_path)
+            signer = self.make_signer(repository, private_key_path=wrong_key_path)
+
+            result = self.run_release(repository, signer)
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("signature verification failed", result.stderr)
             self.assertNotIn("Release 1.0.0 ready", result.stdout)
 
     def test_wrong_enclosure_url_fails_closed(self):
@@ -214,13 +289,32 @@ class MakeReleaseTests(unittest.TestCase):
             self.assertIn(f"Crash symbols: dist/dsym/{kept.name}", result.stdout)
             self.assertEqual(list((repository / "dist" / "release").rglob("*.dSYM")), [])
 
+    @staticmethod
+    def generate_keypair(node_binary: Path, private_key_path: Path) -> str:
+        script = (
+            "const {generateKeyPairSync} = require('node:crypto');"
+            "const {writeFileSync} = require('node:fs');"
+            "const {privateKey, publicKey} = generateKeyPairSync('ed25519');"
+            "writeFileSync(process.argv[1], privateKey.export({format: 'pem', type: 'pkcs8'}), 'utf8');"
+            "process.stdout.write(publicKey.export({format: 'der', type: 'spki'}).subarray(-32).toString('base64'));"
+        )
+        result = subprocess.run(
+            [str(node_binary), "-e", script, str(private_key_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return result.stdout.strip()
+
     def make_repository(self, root: Path) -> Path:
         repository = root / "repository"
         scripts = repository / "scripts"
         tools = repository / "tools"
+        assets = repository / "assets"
         casks = repository / "packaging" / "Casks"
         scripts.mkdir(parents=True)
         tools.mkdir()
+        assets.mkdir()
         casks.mkdir(parents=True)
 
         (repository / "CHANGELOG.md").write_text(
@@ -239,6 +333,8 @@ class MakeReleaseTests(unittest.TestCase):
         if node_binary is None:
             raise AssertionError("node is required on PATH to run release tests")
         os.symlink(node_binary, tools / "node")
+        public_key = self.generate_keypair(tools / "node", root / "sparkle-private-key.pem")
+        (assets / "sparkle-public-key").write_text(f"{public_key}\n", encoding="utf-8")
         self.write_executable(
             tools / "git",
             f"""#!/bin/bash
@@ -286,6 +382,10 @@ printf 'dmg' > 'dist/Portavoz-{self.version}.dmg'
         symlink_appcast: bool = False,
         description: str | None = None,
         corrupts_notes: bool = False,
+        include_bundle_identifier: bool = True,
+        bundle_identifier: str = "app.portavoz.mac",
+        sign_feed: bool = True,
+        private_key_path: Path | None = None,
     ) -> Path:
         signer = repository / "tools" / "generate_appcast"
         resolved_version = self.version if version is None else version
@@ -314,10 +414,32 @@ printf 'dmg' > 'dist/Portavoz-{self.version}.dmg'
             if description is None
             else description
         )
+        bundle_identifier_line = (
+            f"    <sparkle:bundleIdentifier>{bundle_identifier}</sparkle:bundleIdentifier>\n"
+            if include_bundle_identifier
+            else ""
+        )
+        resolved_private_key = (
+            repository.parent / "sparkle-private-key.pem"
+            if private_key_path is None
+            else private_key_path
+        )
+        sign_step = ""
+        if sign_feed:
+            sign_step = (
+                f"node -e \""
+                "const fs=require('node:fs'),c=require('node:crypto');"
+                "const p=process.argv[1],k=c.createPrivateKey(fs.readFileSync(process.argv[2],'utf8'));"
+                "const b=fs.readFileSync(p);"
+                "const s=c.sign(null,b,k).toString('base64');"
+                "fs.writeFileSync(p,Buffer.concat([b,Buffer.from('<!-- sparkle-signatures:\\nedSignature: '+s+'\\nlength: '+b.length+'\\n-->\\n','utf8')]));"
+                f"\" {appcast_destination} {shlex.quote(str(resolved_private_key))}"
+            )
         corrupt_notes = f"""printf '\\377' > "$release_dir/Portavoz-{self.version}.html\"""" if corrupts_notes else ""
         self.write_executable(
             signer,
             f"""#!/bin/bash
+# Sparkle 2.11.0+ capability marker: sparkle:bundleIdentifier
 set -euo pipefail
 printf '%s\\n' "$*" > signer-arguments
 release_dir="${{!#}}"
@@ -325,7 +447,7 @@ cat > {appcast_destination} <<XML
 <?xml version="1.0" standalone="yes"?>
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
-    <item>
+{bundle_identifier_line}    <item>
       <sparkle:version>{resolved_build}</sparkle:version>
       <sparkle:shortVersionString>{resolved_version}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>{minimum_system}</sparkle:minimumSystemVersion>
@@ -335,6 +457,7 @@ cat > {appcast_destination} <<XML
   </channel>
 </rss>
 XML
+{sign_step}
 {link_appcast}
 {corrupt_notes}
 """,
