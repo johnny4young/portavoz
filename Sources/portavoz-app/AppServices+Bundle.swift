@@ -285,10 +285,10 @@ private struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
     }
 
     func discardBundleAudio(_ audio: ImportedMeetingBundleAudio) async throws {
-        let roots = [root, RecordingsLocation.shared.defaultRoot]
+        let root = root
         let relativeDirectory = audio.relativeDirectory
         try await Task.detached(priority: .utility) {
-            try RecordingsLocation.removeAudioDirectory(relativeDirectory, in: roots)
+            try RecordingsLocation.removeAudioDirectory(relativeDirectory, in: [root])
         }.value
     }
 }

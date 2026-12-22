@@ -3,43 +3,19 @@ import GRDB
 import PortavozCore
 
 extension MeetingStore {
-    /// Collects every relative audio directory referenced anywhere in SQLite:
-    /// live meetings, trashed meetings (`deletedAt != nil`), durable import
-    /// inputs (`copyDirectory` and `copiedAudioDirectory`), and audio asset
-    /// rows. Used as the single authority for orphan-directory auditing.
+    /// Every relative audio directory SQLite still references: live and trashed
+    /// meetings, import inputs, and audio assets. Import copies always live
+    /// under `Audio/<meetingID>`, so the row protects it without decoding.
     public func referencedAudioDirectories() async throws -> Set<String> {
         try await database.read { db in
-            var referenced: Set<String> = []
-
-            let meetingDirectories = try String.fetchAll(
+            var referenced = Set(try String.fetchAll(
                 db,
-                sql: "SELECT audioDirectory FROM meeting WHERE audioDirectory IS NOT NULL")
-            for dir in meetingDirectories where !dir.isEmpty {
-                referenced.insert(dir)
-            }
-
-            let importRows = try AudioImportInputRecord.fetchAll(db)
-            for row in importRows {
-                if let request = try? row.decoded() {
-                    referenced.insert(request.copyDirectory)
-                    if let copied = request.copiedAudioDirectory, !copied.isEmpty {
-                        referenced.insert(copied)
-                    }
-                } else if !row.meetingID.isEmpty {
-                    // A corrupt import row must fail safe: protect the meeting's Audio folder.
-                    referenced.insert("Audio/\(row.meetingID)")
-                }
-            }
-
-            let assetPaths = try String.fetchAll(
-                db,
-                sql: "SELECT relativePath FROM audioAsset WHERE relativePath IS NOT NULL")
-            for relativePath in assetPaths where !relativePath.isEmpty {
-                if let parent = Self.parentAudioDirectory(ofAssetPath: relativePath) {
-                    referenced.insert(parent)
-                }
-            }
-
+                sql: """
+                    SELECT audioDirectory FROM meeting WHERE audioDirectory IS NOT NULL
+                    UNION SELECT 'Audio/' || meetingID FROM audioImportInput
+                    """))
+            let assetPaths = try String.fetchAll(db, sql: "SELECT relativePath FROM audioAsset")
+            referenced.formUnion(assetPaths.compactMap(Self.parentAudioDirectory(ofAssetPath:)))
             return referenced
         }
     }

@@ -502,6 +502,42 @@ struct AudioStorageSettingsModelTests {
     }
 
     @Test
+    func aTemporaryLibraryNeverAuditsTheRealAudioRoot() {
+        let library = MeetingStore.defaultDatabaseURL.deletingLastPathComponent()
+        let real = RecordingsLocation(
+            defaultRoot: library, markerURL: library.appendingPathComponent("recordings-root.txt"))
+        let scratch = FileManager.default.temporaryDirectory
+        let redirected = RecordingsLocation(
+            defaultRoot: scratch, markerURL: scratch.appendingPathComponent("recordings-root.txt"))
+
+        #expect(!AppOrphanAudioFiles.canAudit(usesTemporaryStore: true, location: real))
+        #expect(AppOrphanAudioFiles.canAudit(usesTemporaryStore: true, location: redirected))
+        #expect(AppOrphanAudioFiles.canAudit(usesTemporaryStore: false, location: real))
+    }
+
+    @Test
+    func discardingARecordingRemovesOnlyAnEmptyAudioFolder() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pv-discard-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let empty = "Audio/\(UUID().uuidString)"
+        let occupied = "Audio/\(UUID().uuidString)"
+        for directory in [empty, occupied] {
+            try FileManager.default.createDirectory(
+                at: root.appendingPathComponent(directory), withIntermediateDirectories: true)
+        }
+        let capture = root.appendingPathComponent("\(occupied)/system.partial.caf")
+        try Data([1]).write(to: capture)
+
+        let files = AppRecordingAudioFiles(root: root)
+        await files.removeEmptyAudioDirectory(empty)
+        await files.removeEmptyAudioDirectory(occupied)
+
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(empty).path))
+        #expect(FileManager.default.fileExists(atPath: capture.path))
+    }
+
+    @Test
     func orphanCleanupRequiresConfirmationRefreshesFootprintAndNotifiesLedger() async {
         let client = StubAudioStorageClient(
             initialFootprint: RecordingStorageFootprint(
@@ -510,16 +546,14 @@ struct AudioStorageSettingsModelTests {
                 compressibleRawBytes: 0,
                 estimatedReclaimableBytes: 0,
                 orphanDirectoryCount: 2,
-                orphanBytes: 12_000_000,
-                orphanDirectories: ["Audio/old-1", "Audio/old-2"]),
+                orphanBytes: 12_000_000),
             postBatchFootprint: RecordingStorageFootprint(
                 totalAudioBytes: 38_000_000,
                 compressibleMeetingCount: 0,
                 compressibleRawBytes: 0,
                 estimatedReclaimableBytes: 0,
                 orphanDirectoryCount: 0,
-                orphanBytes: 0,
-                orphanDirectories: []),
+                orphanBytes: 0),
             batchHandler: { _ in
                 AudioBatchCompressionResult(
                     compressedCount: 0, skippedCount: 0, failedCount: 0,

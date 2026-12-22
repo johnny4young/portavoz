@@ -2641,7 +2641,7 @@ Settings never cancels an active batch compression or folder relocation.
 disk*) with duration-based reclaimable savings computed from
 `AudioTranscoder.admittedBitrate`, audits aged unreferenced `Audio/` folders
 past the 24-hour recursive `mtime` grace window when the custom root is mounted
-(D732), and warns via
+(D735), and warns via
 `settings-recordings-root-unavailable` when the configured custom recordings
 folder is unmounted. When aged unreferenced folders are found, Settings renders
 a conditional cleanup action (`settings-recordings-clean-orphans`) requiring

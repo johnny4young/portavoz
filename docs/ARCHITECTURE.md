@@ -297,9 +297,10 @@ and symlinks, enforcing a 24-hour recursive `mtime` grace window, pausing when
 the custom root is unavailable, and re-auditing under
 `RecordingStorageOperationMutex` (`.orphanCleanup`, preempting maintenance)
 before removing confirmed leftover folders. Discarded recording starts,
-unstarted stops, discarded recovery shells, failed import copies, cancelled
-bundle stages, and aborted folder relocations clean up their empty or staged
-audio folders immediately.
+unstarted stops, and discarded recovery shells remove their audio folder only
+when it is empty; failed import copies, cancelled bundle stages, and aborted
+folder relocations clean up what they staged. A disposable `-use-temp-store`
+database never audits the real library root.
 The directory-owner lookup uses a nonunique index while retaining the two-owner
 refusal. Permission reads remain awaited within the review observation consumer;
 they do not write storage or recreate the player.

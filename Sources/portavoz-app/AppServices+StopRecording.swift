@@ -56,7 +56,7 @@ struct AppRecordingAudioFiles: StartRecordingAudioFiles, StopRecordingAudioFiles
     func removeEmptyAudioDirectory(_ relativePath: String) async {
         let roots = [root, RecordingsLocation.shared.defaultRoot]
         await Task.detached(priority: .utility) {
-            try? RecordingsLocation.removeAudioDirectory(relativePath, in: roots)
+            RecordingsLocation.removeEmptyAudioDirectory(relativePath, in: roots)
         }.value
     }
 }

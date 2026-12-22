@@ -67,6 +67,14 @@ struct AppOrphanAudioFiles: OrphanAudioFiles {
         self.location = location
     }
 
+    /// A disposable database references none of the real library's audio, so
+    /// every recording there would look like a leftover.
+    static func canAudit(usesTemporaryStore: Bool, location: RecordingsLocation = .shared) -> Bool {
+        let libraryRoot = MeetingStore.defaultDatabaseURL.deletingLastPathComponent()
+        return !usesTemporaryStore
+            || location.defaultRoot.standardizedFileURL.path != libraryRoot.standardizedFileURL.path
+    }
+
     func unavailableCustomRootPath() async -> String? {
         location.unavailableConfiguredRoot()?.path
     }
@@ -116,12 +124,16 @@ extension AppServices {
             candidates: store,
             scanner: AppRecordingStorageFootprintScanner(),
             referencedDirectories: store,
-            orphanFiles: AppOrphanAudioFiles()
+            orphanFiles: AppOrphanAudioFiles.canAudit(usesTemporaryStore: usesTemporaryMeetingStore)
+                ? AppOrphanAudioFiles() : nil
         ).execute(())
     }
 
     func cleanOrphanAudioDirectories() async throws -> CleanOrphanAudioResult {
-        try await CleanOrphanAudioDirectories(
+        guard AppOrphanAudioFiles.canAudit(usesTemporaryStore: usesTemporaryMeetingStore) else {
+            return CleanOrphanAudioResult()
+        }
+        return try await CleanOrphanAudioDirectories(
             referencedDirectories: store,
             files: AppOrphanAudioFiles(),
             activity: AppRecordingStorageActivity(recording: recording),

@@ -2220,10 +2220,10 @@ an unread/unwritten synced field in v1; voice strip rebuilds
 (`buildVoiceStrips`) fall back to `endedAt - startedAt` when live `audioAsset`
 rows are tombstoned after retention.
 
-Orphan audio auditing (D732) uses `MeetingStore.referencedAudioDirectories()` to
-gather every `meeting.audioDirectory` across live and trashed meetings, every
-`audioImportInput` `copyDirectory`/`copiedAudioDirectory` (failing safe to
-`Audio/<meetingID>` on decode failure), and every `audioAsset` parent directory.
+Orphan audio auditing (D735) uses `MeetingStore.referencedAudioDirectories()` to
+gather every `meeting.audioDirectory` across live and trashed meetings,
+`Audio/<meetingID>` for every `audioImportInput` row (decodable or not), and
+every `audioAsset` parent directory.
 `RecordingsLocation.auditOrphanAudioDirectories(referencedDirectories:now:graceInterval:)`
 pauses immediately when a configured custom root is unavailable, prefix-matches
 top-level `Audio/<seg>` entries against all referenced paths (so nested
@@ -2231,7 +2231,10 @@ top-level `Audio/<seg>` entries against all referenced paths (so nested
 entries, explicitly excludes any directory containing capture staging
 `<channel>.partial.caf`, rejects symbolic links at every level via `lstat`, and
 requires a recursive maximum `mtime` at least 24 hours old across both active
-roots before classifying a directory as a leftover orphan.
+roots before classifying a directory as a leftover orphan. The app never audits
+the real library root from a disposable `-use-temp-store` database. Discarded
+starts, stops, and recovery shells use `removeEmptyAudioDirectory` instead: it
+removes only an empty folder and leaves any unexpected file in place.
 
 Trimming a silent tail (D607) uses the `ready`-only `isMeetingAudioSettled`
 admission through `canTrimMeetingAudio`. `trimMeetingTail` is one write fenced on the

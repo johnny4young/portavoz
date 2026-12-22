@@ -65,6 +65,15 @@ extension RecordingsLocation {
         if let firstError { throw firstError }
     }
 
+    /// Removes `Audio/...` from each root only when it holds nothing, so a
+    /// discard that missed a capture file can never delete it.
+    public static func removeEmptyAudioDirectory(_ relativePath: String, in roots: [URL]) {
+        guard let segments = try? validatedAudioDirectorySegments(relativePath) else { return }
+        for root in deduplicated(roots) {
+            _ = rmdir(segments.reduce(root) { $0.appendingPathComponent($1) }.path)
+        }
+    }
+
     static func validatedAudioDirectorySegments(_ relativePath: String) throws -> [String] {
         guard !relativePath.isEmpty,
               !relativePath.hasPrefix("/"),
@@ -84,7 +93,7 @@ extension RecordingsLocation {
         return segments
     }
 
-    private static func deduplicated(_ roots: [URL]) -> [URL] {
+    static func deduplicated(_ roots: [URL]) -> [URL] {
         var seen: Set<String> = []
         var result: [URL] = []
         for root in roots {
@@ -126,7 +135,7 @@ extension RecordingsLocation {
         }
     }
 
-    private enum LinkStatus: Equatable {
+    enum LinkStatus: Equatable {
         case missing
         case directory
         case symlink
@@ -134,7 +143,7 @@ extension RecordingsLocation {
     }
 
     /// Only ENOENT means missing; any other `lstat` failure must not pass as removed.
-    private static func linkStatus(atPath path: String) throws -> LinkStatus {
+    static func linkStatus(atPath path: String) throws -> LinkStatus {
         var info = stat()
         guard lstat(path, &info) == 0 else {
             if errno == ENOENT { return .missing }

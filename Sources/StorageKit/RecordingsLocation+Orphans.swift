@@ -73,9 +73,9 @@ extension RecordingsLocation {
         var candidatesByRelative: [String: OrphanAggregate] = [:]
         var disqualified: Set<String> = []
 
-        for root in deduplicatedRoots(roots) {
+        for root in deduplicated(roots) {
             let audioRoot = root.appendingPathComponent("Audio", isDirectory: true)
-            guard directoryEntryType(atPath: audioRoot.path) == .directory else { continue }
+            guard (try? linkStatus(atPath: audioRoot.path)) == .directory else { continue }
             guard let names = try? FileManager.default.contentsOfDirectory(atPath: audioRoot.path) else {
                 continue
             }
@@ -132,7 +132,6 @@ extension RecordingsLocation {
     }
 
     private enum EntryKind {
-        case missing
         case directory
         case regular
         case symlink
@@ -169,7 +168,7 @@ extension RecordingsLocation {
                         return .disqualified
                     }
                     totalBytes += meta.byteCount
-                case .missing, .other:
+                case .other:
                     return .disqualified
                 }
             }
@@ -181,22 +180,6 @@ extension RecordingsLocation {
     /// compression's hidden `.<channel>.<uuid>.partial.m4a`).
     private static func isCaptureStagingFilename(_ filename: String) -> Bool {
         !filename.hasPrefix(".") && filename.lowercased().hasSuffix(".partial.caf")
-    }
-
-    private static func deduplicatedRoots(_ roots: [URL]) -> [URL] {
-        var seen: Set<String> = []
-        var result: [URL] = []
-        for root in roots {
-            let key = root.standardizedFileURL.path
-            if seen.insert(key).inserted {
-                result.append(root)
-            }
-        }
-        return result
-    }
-
-    private static func directoryEntryType(atPath path: String) -> EntryKind {
-        statEntry(atPath: path)?.kind ?? .missing
     }
 
     private static func statEntry(atPath path: String) -> (kind: EntryKind, byteCount: Int64, modifiedAt: Date)? {
