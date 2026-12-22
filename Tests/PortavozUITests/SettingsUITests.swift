@@ -1151,6 +1151,7 @@ final class SettingsUITests: PortavozUITestCase {
     @MainActor
     func testRecordingsPaneAuditsAndCleansUpOldOrphanAudioFolder() throws {
         let app = try XCUIApplication.portavoz(seedDemo: true)
+        app.launchArguments.append("-age-leftover-audio")
         let audioRoot = URL(
             fileURLWithPath: try XCTUnwrap(app.launchEnvironment["PORTAVOZ_AUDIO_ROOT"]))
         app.launchPortavoz()
@@ -1161,22 +1162,20 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
 
         let agedOrphanDir = audioRoot.appendingPathComponent(
-            "Audio/orphaned-leftover-meeting", isDirectory: true)
+            "Audio/\(UUID().uuidString)", isDirectory: true)
         let freshUnreferencedDir = audioRoot.appendingPathComponent(
-            "Audio/recent-unreferenced-meeting", isDirectory: true)
+            "Audio/\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: agedOrphanDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: freshUnreferencedDir, withIntermediateDirectories: true)
 
         let agedFile = agedOrphanDir.appendingPathComponent("system.caf")
         try Data(repeating: 0x0B, count: 256_000).write(to: agedFile)
-        let fortyEightHoursAgo = Date().addingTimeInterval(-48 * 3_600)
-        try FileManager.default.setAttributes(
-            [.modificationDate: fortyEightHoursAgo], ofItemAtPath: agedFile.path)
-        try FileManager.default.setAttributes(
-            [.modificationDate: fortyEightHoursAgo], ofItemAtPath: agedOrphanDir.path)
 
         let freshFile = freshUnreferencedDir.appendingPathComponent("system.caf")
         try Data(repeating: 0x0C, count: 64_000).write(to: freshFile)
+        // The app audits two days ahead, so a recent file is dated there too.
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date().addingTimeInterval(48 * 3_600)], ofItemAtPath: freshFile.path)
 
         XCTAssertTrue(app.openSettingsWindow())
         openCategory(
@@ -1216,7 +1215,12 @@ final class SettingsUITests: PortavozUITestCase {
 
         XCTAssertFalse(
             FileManager.default.fileExists(atPath: agedOrphanDir.path),
-            "confirmed cleanup must remove the aged orphan folder")
+            "confirmed cleanup must move the aged orphan folder out of Audio")
+        let trashed = audioRoot.appendingPathComponent(
+            "scratch-trash/\(agedOrphanDir.lastPathComponent)/system.caf")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: trashed.path),
+            "cleanup must keep the audio in the Trash instead of deleting it")
         XCTAssertTrue(
             FileManager.default.fileExists(atPath: freshFile.path),
             "folders modified within the 24-hour grace window must remain untouched")

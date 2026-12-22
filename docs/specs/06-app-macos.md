@@ -2640,7 +2640,7 @@ Settings never cancels an active batch compression or folder relocation.
 (skipping symlinks), surfaces `settings-recordings-audio-usage` (*Audio on
 disk*) with duration-based reclaimable savings computed from
 `AudioTranscoder.admittedBitrate`, audits aged unreferenced `Audio/` folders
-past the 24-hour recursive `mtime` grace window when the custom root is mounted
+past the 24-hour grace window when the custom root is mounted
 (D735), and warns via
 `settings-recordings-root-unavailable` when the configured custom recordings
 folder is unmounted. When aged unreferenced folders are found, Settings renders
@@ -2649,8 +2649,13 @@ explicit confirmation (`settings-recordings-clean-orphans-confirm` /
 `settings-recordings-clean-orphans-cancel`) that runs
 `CleanOrphanAudioDirectories` under `RecordingStorageOperationMutex`
 (`.orphanCleanup`, preempting background maintenance), re-auditing references
-inside the mutex (anti-TOCTOU), reserving playback removal locks, and removing
-folders through hardened `RecordingsLocation.removeAudioDirectory`. Failed
+inside the mutex, acting only on the folders the dialog offered, reserving
+playback removal locks, and moving each folder to the macOS Trash through
+`RecordingsLocation.trashAudioDirectory`. A folder that cannot be moved stays in
+place and is counted in `settings-recordings-orphans-status`, which also says
+that space is freed only once the Trash is emptied. Copy always says "macOS
+Trash" because "Recently deleted" is the app's own. A `-use-temp-store` run moves
+folders to `scratch-trash` beside its redirected `Audio/` instead. Failed
 recording starts (`StartRecording`), unstarted stops (`StopRecording`),
 discarded recovery shells (`RecoverInterruptedMeetings`), failed or cancelled
 audio import acquisitions (`LocalAudioImportFiles`), cancelled or rolled-back

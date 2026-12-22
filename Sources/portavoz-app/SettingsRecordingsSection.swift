@@ -175,7 +175,7 @@ struct SettingsRecordingsSection: View {
                     set: { if !$0 { model.cancelOrphanCleanupConfirmation() } }),
                 titleVisibility: .visible
             ) {
-                Button("Clean up", role: .destructive) {
+                Button("Move to macOS Trash", role: .destructive) {
                     model.confirmOrphanCleanup()
                 }
                 .accessibilityIdentifier("settings-recordings-clean-orphans-confirm")
@@ -184,7 +184,7 @@ struct SettingsRecordingsSection: View {
                 }
                 .accessibilityIdentifier("settings-recordings-clean-orphans-cancel")
             } message: {
-                Text(Self.cleanOrphansConfirmationMessage(for: footprint))
+                Text(Self.cleanOrphansConfirmationMessage(for: model.orphanCleanupOffer ?? footprint))
             }
         }
     }
@@ -336,12 +336,12 @@ struct SettingsRecordingsSection: View {
         if footprint.orphanDirectoryCount == 1 {
             return L10n.format(
                 // swiftlint:disable:next line_length
-                "Remove 1 unreferenced audio folder (%@) older than 24 hours? No meetings in your library or Trash will be affected.",
+                "Move 1 audio folder (%@) that no meeting uses to the macOS Trash? Your meetings, including Recently deleted, are not affected.",
                 size)
         }
         return L10n.format(
             // swiftlint:disable:next line_length
-            "Remove %d unreferenced audio folders (%@) older than 24 hours? No meetings in your library or Trash will be affected.",
+            "Move %d audio folders (%@) that no meeting uses to the macOS Trash? Your meetings, including Recently deleted, are not affected.",
             footprint.orphanDirectoryCount,
             size)
     }

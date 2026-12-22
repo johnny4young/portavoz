@@ -14,7 +14,7 @@ protocol AudioStorageSettingsClient: Sendable {
     func compressBatch(
         progress: @escaping @MainActor (AudioBatchCompressionProgress) -> Void
     ) async throws -> AudioBatchCompressionResult
-    func cleanOrphanAudioDirectories() async throws -> CleanOrphanAudioResult
+    func cleanOrphanAudioDirectories(_ confirmed: Set<String>) async throws -> CleanOrphanAudioResult
     func loadAutoCompression() -> AudioAutoCompressionSetting
     func saveAutoCompression(_ setting: AudioAutoCompressionSetting)
     func loadRetention() -> AudioRetentionSetting
@@ -53,6 +53,8 @@ final class AudioStorageSettingsModel {
     private(set) var retentionStatus: String?
     private(set) var isCleaningOrphans = false
     private(set) var isShowingOrphanCleanupConfirmation = false
+    /// What the dialog showed; a refresh behind it must not widen the deletion.
+    private(set) var orphanCleanupOffer: RecordingStorageFootprint?
     private(set) var orphanCleanupStatus: String?
 
     @ObservationIgnored private let client: any AudioStorageSettingsClient
@@ -192,6 +194,7 @@ final class AudioStorageSettingsModel {
               footprint.orphanDirectoryCount > 0
         else { return }
         orphanCleanupStatus = nil
+        orphanCleanupOffer = footprint
         isShowingOrphanCleanupConfirmation = true
     }
 
@@ -201,14 +204,15 @@ final class AudioStorageSettingsModel {
 
     func confirmOrphanCleanup() {
         isShowingOrphanCleanupConfirmation = false
-        guard !isBusy else { return }
+        guard !isBusy, let offer = orphanCleanupOffer else { return }
+        orphanCleanupOffer = nil
         if footprint?.isCustomRootUnavailable == true { return }
         isCleaningOrphans = true
         orphanCleanupStatus = nil
 
         orphanCleanupTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.performOrphanCleanup()
+            await self.performOrphanCleanup(offer.orphanDirectories)
         }
     }
 
@@ -274,13 +278,13 @@ final class AudioStorageSettingsModel {
         }
     }
 
-    private func performOrphanCleanup() async {
+    private func performOrphanCleanup(_ confirmed: Set<String>) async {
         defer {
             isCleaningOrphans = false
             orphanCleanupTask = nil
         }
         do {
-            let result = try await client.cleanOrphanAudioDirectories()
+            let result = try await client.cleanOrphanAudioDirectories(confirmed)
             orphanCleanupStatus = Self.formatOrphanCleanupResult(result)
             client.notifyStorageChanged()
             await refreshAfterChange()
@@ -293,20 +297,23 @@ final class AudioStorageSettingsModel {
 
     static func formatOrphanCleanupResult(_ result: CleanOrphanAudioResult) -> String {
         var parts: [String] = []
-        let freed = ByteCountFormatter.string(fromByteCount: result.bytesFreed, countStyle: .file)
-        if result.removedCount == 1 {
-            parts.append(L10n.format("Removed 1 leftover audio folder — %@ freed.", freed))
-        } else if result.removedCount > 1 {
+        let size = ByteCountFormatter.string(fromByteCount: result.trashedBytes, countStyle: .file)
+        if result.trashedCount == 1 {
             parts.append(L10n.format(
-                "Removed %d leftover audio folders — %@ freed.",
-                result.removedCount,
-                freed))
+                "Moved 1 leftover audio folder (%@) to the macOS Trash. Empty it to free the space.", size))
+        } else if result.trashedCount > 1 {
+            parts.append(L10n.format(
+                "Moved %d leftover audio folders (%@) to the macOS Trash. Empty it to free the space.",
+                result.trashedCount,
+                size))
         }
         if result.skippedCount > 0 {
             parts.append(L10n.format("%d folder(s) skipped.", result.skippedCount))
         }
         if result.failedCount > 0 {
-            parts.append(L10n.format("%d folder(s) couldn't be removed.", result.failedCount))
+            parts.append(L10n.format(
+                "%d folder(s) couldn't be moved to the macOS Trash and stay where they were.",
+                result.failedCount))
         }
         return parts.isEmpty
             ? L10n.text("No leftover audio folders to clean up.")

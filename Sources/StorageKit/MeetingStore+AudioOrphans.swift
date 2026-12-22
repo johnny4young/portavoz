@@ -20,22 +20,14 @@ extension MeetingStore {
         }
     }
 
-    /// Extracts every top-level folder name `<seg>` referenced under `Audio/<seg>`
-    /// (including nested paths such as `Audio/<meeting>/Imports/<copy>`).
-    /// Under a referenced top-level folder nothing is classified as an orphan.
-    public static func referencedTopLevelAudioDirectoryNames(
-        from referencedDirectories: Set<String>
-    ) -> Set<String> {
-        var names: Set<String> = []
-        for path in referencedDirectories {
-            let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
-            let parts = trimmed.split(separator: "/", omittingEmptySubsequences: false)
-            guard parts.count >= 2, parts[0] == "Audio" else { continue }
-            let topLevel = String(parts[1])
-            guard !topLevel.isEmpty, topLevel != ".", topLevel != ".." else { continue }
-            names.insert(topLevel)
-        }
-        return names
+    /// Owner IDs of every referenced `Audio/<uuid>/...` path. Nothing under a
+    /// referenced top-level folder is an orphan, including nested import copies.
+    static func referencedAudioFolderIDs(from referencedDirectories: Set<String>) -> Set<UUID> {
+        Set(referencedDirectories.compactMap { path in
+            let parts = path.split(separator: "/")
+            guard parts.count >= 2, parts[0] == "Audio" else { return nil }
+            return UUID(uuidString: String(parts[1]))
+        })
     }
 
     private static func parentAudioDirectory(ofAssetPath relativePath: String) -> String? {

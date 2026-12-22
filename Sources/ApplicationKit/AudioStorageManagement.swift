@@ -90,8 +90,10 @@ public struct RecordingStorageFootprint: Equatable, Sendable {
     public let estimatedReclaimableBytes: Int64
     public let unavailableCustomRootPath: String?
     public let compressibleDirectories: [String]
-    public let orphanDirectoryCount: Int
+    public let orphanDirectories: Set<String>
     public let orphanBytes: Int64
+
+    public var orphanDirectoryCount: Int { orphanDirectories.count }
 
     public var isCustomRootUnavailable: Bool {
         unavailableCustomRootPath != nil
@@ -104,7 +106,7 @@ public struct RecordingStorageFootprint: Equatable, Sendable {
         estimatedReclaimableBytes: Int64,
         unavailableCustomRootPath: String? = nil,
         compressibleDirectories: [String] = [],
-        orphanDirectoryCount: Int = 0,
+        orphanDirectories: Set<String> = [],
         orphanBytes: Int64 = 0
     ) {
         self.totalAudioBytes = totalAudioBytes
@@ -113,7 +115,7 @@ public struct RecordingStorageFootprint: Equatable, Sendable {
         self.estimatedReclaimableBytes = estimatedReclaimableBytes
         self.unavailableCustomRootPath = unavailableCustomRootPath
         self.compressibleDirectories = compressibleDirectories
-        self.orphanDirectoryCount = orphanDirectoryCount
+        self.orphanDirectories = orphanDirectories
         self.orphanBytes = orphanBytes
     }
 }
@@ -181,7 +183,7 @@ public struct InspectRecordingStorageFootprint: ApplicationUseCase {
             estimatedReclaimableBytes: max(0, totalRawBytes - totalEstimatedCompressedBytes),
             unavailableCustomRootPath: raw.unavailableCustomRootPath,
             compressibleDirectories: compressibleDirectories,
-            orphanDirectoryCount: orphanAudit.count,
+            orphanDirectories: Set(orphanAudit.orphans.map(\.relativePath)),
             orphanBytes: orphanAudit.totalOrphanBytes)
     }
 

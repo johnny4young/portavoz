@@ -291,12 +291,13 @@ launch, wake, post-capture completion, capture end, policy change, and a
 `PurgeMeeting`, which keeps the tombstone when removal fails) and the single `audioSettledAnchorDate` clock in `StorageKit`.
 `InspectRecordingStorageFootprint` and `CleanOrphanAudioDirectories` audit
 both active roots against `MeetingStore.referencedAudioDirectories()` (live
-meetings, trashed meetings, import inputs, and audio assets) using top-level
-`Audio/<seg>` prefix matching, excluding `<channel>.partial.caf` capture staging
-and symlinks, enforcing a 24-hour recursive `mtime` grace window, pausing when
-the custom root is unavailable, and re-auditing under
+meetings, trashed meetings, import inputs, and audio assets) and offer only
+UUID-named folders that hold nothing but finished meeting audio, are free of
+symlinks, and have been unchanged for 24 hours by modification and change time.
+They pause while the custom root is unavailable, and cleanup re-audits under
 `RecordingStorageOperationMutex` (`.orphanCleanup`, preempting maintenance)
-before removing confirmed leftover folders. Discarded recording starts,
+before moving the folders the user confirmed to the macOS Trash. Launch recovery likewise keeps
+an interrupted recording whose drive is unplugged until its audio can be seen. Discarded recording starts,
 unstarted stops, and discarded recovery shells remove their audio folder only
 when it is empty; failed import copies, cancelled bundle stages, and aborted
 folder relocations clean up what they staged. A disposable `-use-temp-store`

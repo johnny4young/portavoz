@@ -389,12 +389,12 @@
         }
       }
     },
-    "%d folder(s) couldn't be removed.": {
+    "%d folder(s) couldn't be moved to the macOS Trash and stay where they were.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudieron eliminar %d carpeta(s)."
+            "value": "No se pudieron mover %d carpeta(s) a la papelera de macOS y siguen en su lugar."
           }
         }
       }
@@ -3972,16 +3972,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Limpio"
-          }
-        }
-      }
-    },
-    "Clean up": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limpiar"
           }
         }
       }
@@ -16094,26 +16084,6 @@
         }
       }
     },
-    "Remove %d unreferenced audio folders (%@) older than 24 hours? No meetings in your library or Trash will be affected.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Eliminar %d carpetas de audio sin referencia (%@) con más de 24 horas? No afectará ninguna reunión en tu biblioteca ni en la papelera."
-          }
-        }
-      }
-    },
-    "Remove 1 unreferenced audio folder (%@) older than 24 hours? No meetings in your library or Trash will be affected.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Eliminar 1 carpeta de audio sin referencia (%@) con más de 24 horas? No afectará ninguna reunión en tu biblioteca ni en la papelera."
-          }
-        }
-      }
-    },
     "Remove card": {
       "localizations": {
         "es": {
@@ -16227,26 +16197,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Se quitaron %@ de silencio."
-          }
-        }
-      }
-    },
-    "Removed %d leftover audio folders — %@ freed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se eliminaron %d carpetas de audio sobrantes — %@ liberados."
-          }
-        }
-      }
-    },
-    "Removed 1 leftover audio folder — %@ freed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se eliminó 1 carpeta de audio sobrante — %@ liberados."
           }
         }
       }
@@ -23323,6 +23273,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "mensual"
+          }
+        }
+      }
+    },
+    "Move %d audio folders (%@) that no meeting uses to the macOS Trash? Your meetings, including Recently deleted, are not affected.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover a la papelera de macOS %d carpetas de audio (%@) que ninguna reunión usa? Tus reuniones, incluidas las eliminadas recientemente, no se ven afectadas."
+          }
+        }
+      }
+    },
+    "Move 1 audio folder (%@) that no meeting uses to the macOS Trash? Your meetings, including Recently deleted, are not affected.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover a la papelera de macOS 1 carpeta de audio (%@) que ninguna reunión usa? Tus reuniones, incluidas las eliminadas recientemente, no se ven afectadas."
+          }
+        }
+      }
+    },
+    "Move to macOS Trash": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover a la papelera de macOS"
+          }
+        }
+      }
+    },
+    "Moved %d leftover audio folders (%@) to the macOS Trash. Empty it to free the space.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se movieron %d carpetas de audio sobrantes (%@) a la papelera de macOS. Vacíala para liberar el espacio."
+          }
+        }
+      }
+    },
+    "Moved 1 leftover audio folder (%@) to the macOS Trash. Empty it to free the space.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se movió 1 carpeta de audio sobrante (%@) a la papelera de macOS. Vacíala para liberar el espacio."
           }
         }
       }

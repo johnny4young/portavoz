@@ -538,6 +538,70 @@ struct AudioStorageSettingsModelTests {
     }
 
     @Test
+    func aCaptureOnAnUnpluggedDriveIsRecoveredOnceTheDriveReturns() async throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pv-unplugged-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let drive = base.appendingPathComponent("drive", isDirectory: true)
+        let home = base.appendingPathComponent("home", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let location = RecordingsLocation(
+            defaultRoot: home, markerURL: home.appendingPathComponent("recordings-root.txt"))
+        try location.setRoot(drive)
+
+        let store = try MeetingStore.inMemory()
+        let id = MeetingID()
+        let directory = "Audio/\(id.rawValue.uuidString)"
+        try await store.beginRecording(
+            Meeting(
+                id: id, title: "Unplugged", startedAt: Date(), endedAt: nil,
+                audioDirectory: directory, lifecycleState: .recording),
+            assets: [AudioAsset.pendingCapture(
+                meetingID: id, channel: .system,
+                relativePath: AudioCapturePath.stagingRelativePath(directory: directory, channel: .system),
+                at: Date())])
+        let recovery = RecoverInterruptedMeetings(
+            store: store,
+            files: AppRecoverInterruptedMeetingsFiles(location: location),
+            activity: IdleRecoveryActivity())
+
+        _ = await recovery.execute(RecoverInterruptedMeetingsRequest())
+        #expect(try await store.recoveryAssets(for: id).map(\.healthStatus) == [.pending])
+
+        let folder = drive.appendingPathComponent(directory, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try writeMonoCAF(to: folder.appendingPathComponent("system.caf"), seconds: 1)
+        _ = await recovery.execute(RecoverInterruptedMeetingsRequest())
+
+        #expect(try await store.recoveryState(for: id)?.meeting.lifecycleState == .needsAttention)
+        #expect(try await store.recoveryAssets(for: id).first?.durationSeconds == 1)
+        #expect(try location.auditOrphanAudioDirectories(
+            referencedDirectories: await store.referencedAudioDirectories(),
+            now: Date().addingTimeInterval(72 * 3_600)).orphans.isEmpty)
+    }
+
+    @Test
+    func aCancelledBundleImportStillRemovesItsExtractedAudio() async throws {
+        let base = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pv-bundle-cancel-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let stage = base.appendingPathComponent("stage", isDirectory: true)
+        try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
+        let staged = stage.appendingPathComponent("system.caf")
+        try Data([1]).write(to: staged)
+        let attachment = try ImportedMeetingBundleAttachment(
+            name: "system", fileExtension: "caf", data: Data(), stagedFileURL: staged)
+        let files = AppImportMeetingBundleFiles(root: base.appendingPathComponent("root", isDirectory: true))
+
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await files.stageBundleAudio([attachment], meetingID: MeetingID())
+        }
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+        #expect(!FileManager.default.fileExists(atPath: stage.path))
+    }
+
+    @Test
     func orphanCleanupRequiresConfirmationRefreshesFootprintAndNotifiesLedger() async {
         let client = StubAudioStorageClient(
             initialFootprint: RecordingStorageFootprint(
@@ -545,14 +609,13 @@ struct AudioStorageSettingsModelTests {
                 compressibleMeetingCount: 0,
                 compressibleRawBytes: 0,
                 estimatedReclaimableBytes: 0,
-                orphanDirectoryCount: 2,
+                orphanDirectories: ["Audio/old-1", "Audio/old-2"],
                 orphanBytes: 12_000_000),
             postBatchFootprint: RecordingStorageFootprint(
                 totalAudioBytes: 38_000_000,
                 compressibleMeetingCount: 0,
                 compressibleRawBytes: 0,
                 estimatedReclaimableBytes: 0,
-                orphanDirectoryCount: 0,
                 orphanBytes: 0),
             batchHandler: { _ in
                 AudioBatchCompressionResult(
@@ -560,7 +623,7 @@ struct AudioStorageSettingsModelTests {
                     totalCandidates: 0, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false)
             })
         client.orphanCleanupResult = CleanOrphanAudioResult(
-            removedCount: 2, bytesFreed: 12_000_000, skippedCount: 0, failedCount: 0)
+            trashedCount: 2, trashedBytes: 12_000_000, skippedCount: 0, failedCount: 0)
         let model = AudioStorageSettingsModel(client: client)
         await model.refresh()
         #expect(model.footprint?.orphanDirectoryCount == 2)
@@ -574,12 +637,20 @@ struct AudioStorageSettingsModelTests {
         #expect(client.orphanCleanupCalls == 0)
 
         model.requestOrphanCleanup()
+        // A folder that ages in while the dialog is open was never confirmed.
+        client.footprintOverride = RecordingStorageFootprint(
+            totalAudioBytes: 50_000_000, compressibleMeetingCount: 0, compressibleRawBytes: 0,
+            estimatedReclaimableBytes: 0, orphanDirectories: ["Audio/old-1", "Audio/old-2", "Audio/old-3"])
+        await model.refresh()
+        client.footprintOverride = nil
         model.confirmOrphanCleanup()
         await model.waitForOrphanCleanup()
 
         #expect(client.orphanCleanupCalls == 1)
+        #expect(client.confirmedOrphans == ["Audio/old-1", "Audio/old-2"])
         #expect(model.footprint?.orphanDirectoryCount == 0)
         #expect(model.orphanCleanupStatus?.contains("2") == true)
+        #expect(model.orphanCleanupStatus?.contains("macOS") == true)
         #expect(client.storageChangedNotifications == 1)
     }
 
@@ -602,6 +673,10 @@ struct AudioStorageSettingsModelTests {
     }
 }
 
+private struct IdleRecoveryActivity: RecoverInterruptedMeetingsActivity {
+    func recordingPipelineIsActive() async -> Bool { false }
+}
+
 @MainActor
 private final class StubAudioStorageClient: AudioStorageSettingsClient {
     let initialFootprint: RecordingStorageFootprint
@@ -610,6 +685,7 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     private(set) var completedBatch = false
     private(set) var footprintLoadStarted = false
     var footprintFailure: (any Error)?
+    var footprintOverride: RecordingStorageFootprint?
     var footprintGate: ContinuationGate?
     private(set) var storageChangedNotifications = 0
     var savedAutoCompression: AudioAutoCompressionSetting = .manual
@@ -617,6 +693,7 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
     var affectedRetentionCount = 0
     var orphanCleanupResult = CleanOrphanAudioResult()
     private(set) var orphanCleanupCalls = 0
+    private(set) var confirmedOrphans: Set<String> = []
     private(set) var maintenanceSchedules = 0
 
     init(
@@ -639,7 +716,7 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
         try Task.checkCancellation()
         if let footprintFailure { throw footprintFailure }
         // The scan reads the library before any slow work, as the real scanner does.
-        let snapshot = completedBatch ? postBatchFootprint : initialFootprint
+        let snapshot = footprintOverride ?? (completedBatch ? postBatchFootprint : initialFootprint)
         footprintLoadStarted = true
         if let gate = footprintGate {
             footprintGate = nil
@@ -663,7 +740,8 @@ private final class StubAudioStorageClient: AudioStorageSettingsClient {
         return result
     }
 
-    func cleanOrphanAudioDirectories() async throws -> CleanOrphanAudioResult {
+    func cleanOrphanAudioDirectories(_ confirmed: Set<String>) async throws -> CleanOrphanAudioResult {
+        confirmedOrphans = confirmed
         orphanCleanupCalls += 1
         completedBatch = true
         return orphanCleanupResult

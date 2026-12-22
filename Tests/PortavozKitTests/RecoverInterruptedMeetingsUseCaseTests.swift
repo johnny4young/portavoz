@@ -540,6 +540,8 @@ private actor RecoveryFilesProbe: RecoverInterruptedMeetingsFiles {
         self.errors = errors
     }
 
+    func captureRootIsUnavailable() async -> Bool { false }
+
     func recoverPendingAsset(
         _ asset: AudioAsset,
         directory: String,

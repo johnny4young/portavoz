@@ -226,7 +226,7 @@ private struct AppImportMeetingBundleDocuments: ImportMeetingBundleDocuments {
     }
 }
 
-private struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
+struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
     let root: URL
 
     func stageBundleAudio(
@@ -234,7 +234,6 @@ private struct AppImportMeetingBundleFiles: ImportMeetingBundleFiles {
         meetingID: MeetingID
     ) async throws -> ImportedMeetingBundleAudio {
         let root = root
-        try Task.checkCancellation()
         let task = Task.detached(priority: .utility) {
             let relativeDirectory = "Audio/\(meetingID.rawValue.uuidString)"
             let directory = root.appendingPathComponent(

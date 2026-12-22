@@ -10,7 +10,7 @@ public protocol AudioReferencedDirectoryListing: Sendable {
 
 extension MeetingStore: AudioReferencedDirectoryListing {}
 
-/// Outer audio directory audit and removal port for orphan cleanup.
+/// Outer audio directory audit and Trash port for orphan cleanup.
 public protocol OrphanAudioFiles: Sendable {
     func unavailableCustomRootPath() async -> String?
     func auditOrphanAudioDirectories(
@@ -18,7 +18,8 @@ public protocol OrphanAudioFiles: Sendable {
         now: Date,
         graceInterval: TimeInterval
     ) async throws -> OrphanAudioAudit
-    func removeAudioDirectory(_ relativePath: String) async throws
+    /// Throws and leaves the folder in place when it cannot reach the Trash.
+    func moveAudioDirectoryToTrash(_ relativePath: String) async throws
 }
 
 public enum CleanOrphanAudioError: Error, Equatable, LocalizedError, Sendable {
@@ -36,40 +37,44 @@ public enum CleanOrphanAudioError: Error, Equatable, LocalizedError, Sendable {
 }
 
 public struct CleanOrphanAudioRequest: Equatable, Sendable {
+    /// Folders the user confirmed. The re-audit may drop some, never add any.
+    public let confirmedDirectories: Set<String>
     public let now: Date
     public let graceInterval: TimeInterval
 
     public init(
+        confirmedDirectories: Set<String>,
         now: Date = Date(),
         graceInterval: TimeInterval = RecordingsLocation.defaultOrphanGraceInterval
     ) {
+        self.confirmedDirectories = confirmedDirectories
         self.now = now
         self.graceInterval = graceInterval
     }
 }
 
 public struct CleanOrphanAudioResult: Equatable, Sendable {
-    public let removedCount: Int
-    public let bytesFreed: Int64
+    public let trashedCount: Int
+    public let trashedBytes: Int64
     public let skippedCount: Int
     public let failedCount: Int
 
     public init(
-        removedCount: Int = 0,
-        bytesFreed: Int64 = 0,
+        trashedCount: Int = 0,
+        trashedBytes: Int64 = 0,
         skippedCount: Int = 0,
         failedCount: Int = 0
     ) {
-        self.removedCount = removedCount
-        self.bytesFreed = bytesFreed
+        self.trashedCount = trashedCount
+        self.trashedBytes = trashedBytes
         self.skippedCount = skippedCount
         self.failedCount = failedCount
     }
 }
 
 /// Re-audits unreferenced audio directories under the shared storage mutex and
-/// removes only directories that remain unreferenced, unleased, and past the
-/// grace window.
+/// moves to the Trash only confirmed directories that remain unreferenced,
+/// unleased, and past the grace window.
 public struct CleanOrphanAudioDirectories: ApplicationUseCase {
     private let referencedDirectories: any AudioReferencedDirectoryListing
     private let files: any OrphanAudioFiles
@@ -95,7 +100,7 @@ public struct CleanOrphanAudioDirectories: ApplicationUseCase {
     }
 
     public func execute(
-        _ request: CleanOrphanAudioRequest = .init()
+        _ request: CleanOrphanAudioRequest
     ) async throws -> CleanOrphanAudioResult {
         if let unavailable = await files.unavailableCustomRootPath() {
             throw CleanOrphanAudioError.customRootUnavailable(unavailable)
@@ -104,11 +109,11 @@ public struct CleanOrphanAudioDirectories: ApplicationUseCase {
             throw CleanOrphanAudioError.recordingInProgress
         }
         return try await storageMutex.withExclusiveAccess(.orphanCleanup) {
-            try await removeAuditedOrphans(request: request)
+            try await trashAuditedOrphans(request: request)
         }
     }
 
-    private func removeAuditedOrphans(
+    private func trashAuditedOrphans(
         request: CleanOrphanAudioRequest
     ) async throws -> CleanOrphanAudioResult {
         if let unavailable = await files.unavailableCustomRootPath() {
@@ -124,12 +129,12 @@ public struct CleanOrphanAudioDirectories: ApplicationUseCase {
             throw CleanOrphanAudioError.customRootUnavailable(path)
         }
 
-        var removedCount = 0
-        var bytesFreed: Int64 = 0
+        var trashedCount = 0
+        var trashedBytes: Int64 = 0
         var skippedCount = 0
         var failedCount = 0
 
-        for orphan in audit.orphans {
+        for orphan in audit.orphans where request.confirmedDirectories.contains(orphan.relativePath) {
             try Task.checkCancellation()
             if await activity?.recordingStorageIsBusy() == true {
                 skippedCount += 1
@@ -143,13 +148,13 @@ public struct CleanOrphanAudioDirectories: ApplicationUseCase {
             defer { playbackLeases.endRemoval(path) }
 
             do {
-                let removed: Bool? = try await directoryLock.withLockIfAvailable(path) {
-                    try await files.removeAudioDirectory(path)
+                let trashed: Bool? = try await directoryLock.withLockIfAvailable(path) {
+                    try await files.moveAudioDirectoryToTrash(path)
                     return true
                 }
-                if removed == true {
-                    removedCount += 1
-                    bytesFreed += max(0, orphan.byteCount)
+                if trashed == true {
+                    trashedCount += 1
+                    trashedBytes += max(0, orphan.byteCount)
                 } else {
                     skippedCount += 1
                 }
@@ -161,8 +166,8 @@ public struct CleanOrphanAudioDirectories: ApplicationUseCase {
         }
 
         return CleanOrphanAudioResult(
-            removedCount: removedCount,
-            bytesFreed: bytesFreed,
+            trashedCount: trashedCount,
+            trashedBytes: trashedBytes,
             skippedCount: skippedCount,
             failedCount: failedCount)
     }

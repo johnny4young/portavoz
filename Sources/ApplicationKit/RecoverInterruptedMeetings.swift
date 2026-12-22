@@ -107,6 +107,10 @@ public protocol RecoverInterruptedMeetingsFiles: Sendable {
         at timestamp: Date
     ) async throws -> AudioAsset
 
+    /// True while the configured recordings folder, such as an unplugged drive,
+    /// cannot be searched for capture evidence.
+    func captureRootIsUnavailable() async -> Bool
+
     func removeEmptyAudioDirectory(_ relativePath: String) async
 }
 
@@ -373,6 +377,9 @@ public struct RecoverInterruptedMeetings: ApplicationUseCase {
             uniqueKeysWithValues: recoveredPending.map { ($0.id, $0) })
         let recoveredAssets = assets.map { replacements[$0.id] ?? $0 }
         guard recoveredAssets.contains(where: { isPublished($0.healthStatus) }) else {
+            // Audio on an unplugged drive is unknown, not missing: keep the row
+            // and its pending evidence for a launch that can see the drive.
+            if await files.captureRootIsUnavailable() { return false }
             return try await preserveMissingCapture(meeting, recoveredPending: recoveredPending, timestamp: timestamp)
         }
 

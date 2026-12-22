@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import PortavozCore
 
 /// One top-level `Audio/<name>` directory that is unreferenced by the database,
 /// free of capture staging files and symlinks, and past the safety grace window.
@@ -37,15 +38,13 @@ public struct OrphanAudioAudit: Equatable, Sendable {
 extension RecordingsLocation {
     public static let defaultOrphanGraceInterval: TimeInterval = 86_400
 
-    /// Audits every active recording root for unreferenced `Audio/<name>` folders
-    /// older than `graceInterval` (by recursive maximum `mtime`).
+    /// Audits every active recording root for unreferenced `Audio/<uuid>` folders
+    /// older than `graceInterval`.
     ///
-    /// Safety invariants:
-    /// - Pauses immediately when a configured custom root is unavailable.
-    /// - Prefix-matches every referenced `Audio/<seg>` or `Audio/<seg>/...` path.
-    /// - Excludes dot-prefixed entries (`.DS_Store`, `.superseded-*`, `.partial-*`).
-    /// - Excludes any folder containing capture staging `<channel>.partial.caf`.
-    /// - Rejects and never follows symbolic links anywhere under `Audio/`.
+    /// The chosen root may hold the user's own `Audio/` files, so a folder
+    /// qualifies only when it is named like a meeting and contains nothing but
+    /// finished meeting audio: capture staging, symlinks, and unknown files
+    /// disqualify it. Pauses while a configured custom root is unavailable.
     public func auditOrphanAudioDirectories(
         referencedDirectories: Set<String>,
         now: Date = Date(),
@@ -54,7 +53,7 @@ extension RecordingsLocation {
         if unavailableConfiguredRoot() != nil {
             return OrphanAudioAudit(pausedForUnavailableRoot: true)
         }
-        return Self.auditOrphanAudioDirectories(
+        return try Self.auditOrphanAudioDirectories(
             in: activeRoots(),
             referencedDirectories: referencedDirectories,
             now: now,
@@ -66,9 +65,8 @@ extension RecordingsLocation {
         referencedDirectories: Set<String>,
         now: Date = Date(),
         graceInterval: TimeInterval = defaultOrphanGraceInterval
-    ) -> OrphanAudioAudit {
-        let referencedTopLevel = MeetingStore.referencedTopLevelAudioDirectoryNames(
-            from: referencedDirectories)
+    ) throws -> OrphanAudioAudit {
+        let referencedIDs = MeetingStore.referencedAudioFolderIDs(from: referencedDirectories)
 
         var candidatesByRelative: [String: OrphanAggregate] = [:]
         var disqualified: Set<String> = []
@@ -80,15 +78,13 @@ extension RecordingsLocation {
                 continue
             }
             for name in names {
-                guard !name.isEmpty, !name.hasPrefix("."), name != "..", !name.contains("/") else {
-                    continue
-                }
-                guard !referencedTopLevel.contains(name) else { continue }
+                try Task.checkCancellation()
+                guard let id = UUID(uuidString: name), !referencedIDs.contains(id) else { continue }
                 let relative = "Audio/\(name)"
                 if disqualified.contains(relative) { continue }
 
                 let folderURL = audioRoot.appendingPathComponent(name, isDirectory: true)
-                switch inspectCandidateDirectory(at: folderURL) {
+                switch try inspectCandidateDirectory(at: folderURL) {
                 case .disqualified:
                     disqualified.insert(relative)
                     candidatesByRelative.removeValue(forKey: relative)
@@ -138,19 +134,20 @@ extension RecordingsLocation {
         case other
     }
 
-    private static func inspectCandidateDirectory(at directory: URL) -> CandidateInspection {
+    private static func inspectCandidateDirectory(at directory: URL) throws -> CandidateInspection {
         guard let rootMeta = statEntry(atPath: directory.path), rootMeta.kind == .directory else {
             return .disqualified
         }
         var totalBytes: Int64 = 0
         var maxModifiedAt = rootMeta.modifiedAt
-        var stack: [URL] = [directory]
+        var stack: [(url: URL, path: [String])] = [(directory, [])]
 
-        while let current = stack.popLast() {
+        while let (current, path) = stack.popLast() {
             guard let children = try? FileManager.default.contentsOfDirectory(atPath: current.path) else {
                 return .disqualified
             }
             for childName in children {
+                try Task.checkCancellation()
                 let childURL = current.appendingPathComponent(childName)
                 guard let meta = statEntry(atPath: childURL.path) else {
                     return .disqualified
@@ -162,11 +159,10 @@ extension RecordingsLocation {
                 case .symlink:
                     return .disqualified
                 case .directory:
-                    stack.append(childURL)
+                    guard isMeetingAudioSubfolder(childName, in: path) else { return .disqualified }
+                    stack.append((childURL, path + [childName]))
                 case .regular:
-                    if isCaptureStagingFilename(childName) {
-                        return .disqualified
-                    }
+                    guard isMeetingAudioFile(childName, in: path) else { return .disqualified }
                     totalBytes += meta.byteCount
                 case .other:
                     return .disqualified
@@ -176,10 +172,20 @@ extension RecordingsLocation {
         return .eligible(byteCount: totalBytes, maxModifiedAt: maxModifiedAt)
     }
 
-    /// Capture staging uses non-hidden `<channel>.partial.caf` (distinct from
-    /// compression's hidden `.<channel>.<uuid>.partial.m4a`).
-    private static func isCaptureStagingFilename(_ filename: String) -> Bool {
-        !filename.hasPrefix(".") && filename.lowercased().hasSuffix(".partial.caf")
+    /// `Imports/<copy uuid>` is the only nesting Portavoz creates.
+    private static func isMeetingAudioSubfolder(_ name: String, in path: [String]) -> Bool {
+        path.isEmpty ? name == "Imports" : path.count == 1 && UUID(uuidString: name) != nil
+    }
+
+    private static func isMeetingAudioFile(_ name: String, in path: [String]) -> Bool {
+        if name == ".DS_Store" { return true }
+        guard path.count != 1 else { return false }
+        let parts = name.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2, AudioChannel(rawValue: parts[0]) != nil else { return false }
+        // An import keeps the extension of whatever audio the user selected.
+        return path.isEmpty
+            ? MeetingAudioLayout.channelExtensions.contains(parts[1])
+            : AudioImportRequest.isSafeFileExtension(parts[1])
     }
 
     private static func statEntry(atPath path: String) -> (kind: EntryKind, byteCount: Int64, modifiedAt: Date)? {
@@ -196,8 +202,10 @@ extension RecordingsLocation {
         } else {
             kind = .other
         }
-        let seconds = TimeInterval(info.st_mtimespec.tv_sec)
-            + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000
-        return (kind, Int64(max(0, info.st_size)), Date(timeIntervalSince1970: seconds))
+        // A date-preserving copy keeps an old mtime; its change time is still new.
+        let seconds = [info.st_mtimespec, info.st_ctimespec].map {
+            TimeInterval($0.tv_sec) + TimeInterval($0.tv_nsec) / 1_000_000_000
+        }
+        return (kind, Int64(max(0, info.st_size)), Date(timeIntervalSince1970: max(seconds[0], seconds[1])))
     }
 }

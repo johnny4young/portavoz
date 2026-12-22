@@ -105,14 +105,29 @@ extension RecordingsLocation {
         return result
     }
 
-    private static func removeAudioDirectory(segments: [String], in root: URL) throws {
+    /// Hands a validated `Audio/...` directory in each active root to `trash`.
+    /// A failed move throws and leaves the directory in place; nothing here
+    /// ever deletes it.
+    public func trashAudioDirectory(_ relativePath: String, using trash: (URL) throws -> Void) throws {
+        let segments = try Self.validatedAudioDirectorySegments(relativePath)
+        if let unavailable = unavailableConfiguredRoot() {
+            throw AudioDirectoryRemovalError.rootUnavailable(unavailable.path)
+        }
+        for root in activeRoots() {
+            guard let directory = try Self.existingDirectory(segments: segments, in: root) else { continue }
+            try trash(directory)
+        }
+    }
+
+    /// Nil when missing; refuses a symlink or non-directory at any component.
+    private static func existingDirectory(segments: [String], in root: URL) throws -> URL? {
         var cursor = root
         for segment in segments {
             cursor = cursor.appendingPathComponent(segment, isDirectory: true)
             let status = try linkStatus(atPath: cursor.path)
             switch status {
             case .missing:
-                return
+                return nil
             case .symlink:
                 throw AudioDirectoryRemovalError.symlinkRejected(cursor.path)
             case .directory:
@@ -122,6 +137,11 @@ extension RecordingsLocation {
             }
         }
 
+        return cursor
+    }
+
+    private static func removeAudioDirectory(segments: [String], in root: URL) throws {
+        guard let cursor = try existingDirectory(segments: segments, in: root) else { return }
         try FileManager.default.removeItem(at: cursor)
 
         // Prune empty intermediate parents (e.g. Imports/ and <meeting>/)
