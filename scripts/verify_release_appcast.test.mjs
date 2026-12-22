@@ -18,7 +18,6 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const SCRIPT = join(ROOT, 'scripts', 'verify_release_appcast.mjs');
-const VALID_SIG = Buffer.alloc(64, 0x73).toString('base64');
 const SIGN_WARNING =
   '<!-- sparkle-sign-warning:\n'
   + 'IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.\n'
@@ -55,12 +54,14 @@ function buildFixture(overrides = {}) {
     overrides.url ??
     `https://github.com/johnny4young/portavoz/releases/latest/download/${dmgName}`;
   const length = overrides.length ?? String(dmgBytes.length);
-  const signature = overrides.signature === undefined ? VALID_SIG : overrides.signature;
   const minSys = overrides.minimumSystem ?? MINIMUM_SYSTEM_VERSION;
   const prefix = overrides.prefix ?? 'sparkle';
   const description =
     overrides.description ?? `<description><![CDATA[${notesText}]]></description>`;
   const keyPair = overrides.keyPair ?? createEd25519KeyPair();
+  const signature = overrides.signature === undefined
+    ? sign(null, dmgBytes, keyPair.privateKey).toString('base64')
+    : overrides.signature;
 
   const dmgPath = join(dir, dmgName);
   const notesPath = join(dir, `Portavoz-${version}.html`);
@@ -362,6 +363,7 @@ test('rejects an appcast whose structure or size the release must not ship', () 
     [fx => rewrite(fx, xml => xml.replace('</channel>', '</channel><channel/>')), /exactly one channel/],
     // A signed 0xff byte inside a comment: only the fatal UTF-8 decoding rejects it.
     [fx => rewrite(fx, xml => xml.replace('<channel>', '<!-- \xff --><channel>')), /not valid XML/],
+    [fx => writeFileSync(fx.dmgPath, 'dmh'), /does not match the release DMG/],
     [fx => writeFileSync(fx.appcastPath, ''), /invalid byte size/],
     [fx => writeFileSync(fx.appcastPath, Buffer.alloc(MAXIMUM_APPCAST_BYTES + 1, 0x20)), /invalid byte size/],
   ];

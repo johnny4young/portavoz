@@ -8085,7 +8085,7 @@ real release shell owner inside an isolated repository with deterministic Git,
 build, DMG, cask, and signer stubs. Before the fix, a missing signer still
 invoked the expensive build, rendered a cask, printed the readiness message,
 and exited zero. The repaired owner rejects a missing or pre-2.11 signer
-(lacking `sparkle:bundleIdentifier` support) and a missing or empty
+(lacking `sparkle:bundleIdentifier` support) and a missing or malformed
 `assets/sparkle-public-key` before build, then passes the generated XML and
 `--public-key assets/sparkle-public-key` through `verify_release_appcast.mjs`
 before cask rendering. The bounded verifier extracts and cryptographically
@@ -8093,10 +8093,10 @@ verifies the trailing `<!-- sparkle-signatures -->` Ed25519 feed signature and
 exact signed byte length on raw bytes before UTF-8 decoding or XML parsing, then
 requires `<rss><channel>` with `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>`
 and one regular feed item with exact release version/build, exact GitHub DMG URL
-and byte length, embedded release notes, and one valid-base64 64-byte EdDSA
-enclosure signature. Isolated cases cover missing/stale signer, missing/empty
+and byte length, embedded release notes, and one EdDSA enclosure
+signature that verifies against the DMG bytes. Isolated cases cover missing/stale signer, missing/malformed
 public key, zero-exit missing output, symlinked output, unsigned feed, wrong
-signing key, malformed feed or enclosure signature, missing or wrong bundle
+signing key, malformed feed or enclosure signature, a DMG changed after signing, missing or wrong bundle
 identifier, stale version, wrong build, wrong URL, wrong length, and exact
 success. Repository hygiene runs those cases and syntax-checks the shell owner.
 This deterministic boundary does not sign, notarize, publish, access the Sparkle

@@ -40,8 +40,9 @@ class MakeReleaseTests(unittest.TestCase):
             self.assertIn("sparkle:bundleIdentifier", result.stderr)
             self.assertFalse((repository / "build-called").exists())
 
-    def test_missing_sparkle_public_key_fails_before_build(self):
-        for case, contents in (("missing", None), ("empty", "   \n")):
+    def test_unusable_sparkle_public_key_fails_before_build(self):
+        truncated = base64.b64encode(b"k" * 31).decode() + "\n"
+        for case, contents in (("missing", None), ("empty", "   \n"), ("truncated", truncated)):
             with self.subTest(case), tempfile.TemporaryDirectory() as directory:
                 repository = self.make_repository(Path(directory))
                 key_path = repository / "assets" / "sparkle-public-key"
@@ -306,6 +307,20 @@ class MakeReleaseTests(unittest.TestCase):
         )
         return result.stdout.strip()
 
+    @staticmethod
+    def sign_dmg(node_binary: Path, private_key_path: Path) -> str:
+        script = (
+            "const {createPrivateKey, sign} = require('node:crypto');"
+            "const key = createPrivateKey(require('node:fs').readFileSync(process.argv[1], 'utf8'));"
+            "process.stdout.write(sign(null, Buffer.from('dmg'), key).toString('base64'));"
+        )
+        return subprocess.run(
+            [str(node_binary), "-e", script, str(private_key_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+
     def make_repository(self, root: Path) -> Path:
         repository = root / "repository"
         scripts = repository / "scripts"
@@ -390,11 +405,6 @@ printf 'dmg' > 'dist/Portavoz-{self.version}.dmg'
         signer = repository / "tools" / "generate_appcast"
         resolved_version = self.version if version is None else version
         resolved_build = self.build if build is None else build
-        resolved_signature = (
-            base64.b64encode(b"s" * 64).decode()
-            if signature is None
-            else signature
-        )
         resolved_url = url or (
             "https://github.com/johnny4young/portavoz/releases/latest/download/"
             f"Portavoz-{self.version}.dmg"
@@ -423,6 +433,11 @@ printf 'dmg' > 'dist/Portavoz-{self.version}.dmg'
             repository.parent / "sparkle-private-key.pem"
             if private_key_path is None
             else private_key_path
+        )
+        resolved_signature = (
+            self.sign_dmg(repository / "tools" / "node", resolved_private_key)
+            if signature is None
+            else signature
         )
         sign_step = ""
         if sign_feed:

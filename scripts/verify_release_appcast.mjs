@@ -467,6 +467,9 @@ export function validateAppcast(appcastPath, version, build, dmgPath, notesPath,
       'release appcast enclosure has a malformed EdDSA signature',
     );
   }
+  if (!verify(null, readFileSync(dmgPath), publicKey, decodedSignature)) {
+    throw new AppcastValidationError('release appcast enclosure signature does not match the release DMG');
+  }
 }
 
 export function parseArgs(argv) {

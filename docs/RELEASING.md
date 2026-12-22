@@ -368,7 +368,7 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
 ```
 
 `scripts/make-release.sh` (see its header) does, in order:
-1. Requires an executable Sparkle 2.11.0+ `generate_appcast` (with `sparkle:bundleIdentifier` support), a non-empty `assets/sparkle-public-key`, and a
+1. Requires an executable Sparkle 2.11.0+ `generate_appcast` (with `sparkle:bundleIdentifier` support), a base64 32-byte key in `assets/sparkle-public-key`, and a
    `## <version> — <date>` section in `CHANGELOG.md` before starting the expensive
    build. A warning, stale pre-2.11 signer, or manually omitted feed is not a release mode.
 2. `make-app.sh --release --version <v> --build <YYYYMMDDHHMM>` — requires the exported release commit to match a clean `HEAD` before and after the app build, stamps it as `PortavozSourceCommit`, version-stamps, embeds the supplied Developer ID profile, signs the `.app` with the exact production CloudKit/APNs entitlements, and rejects a missing, expired, or mismatched profile. Before signing it writes `dist/Portavoz.app.dSYM`, stops if that dSYM has no debug info, and strips local and debug symbols from the executable (about half its size).
@@ -377,8 +377,8 @@ scripts/make-release.sh "$PORTAVOZ_RELEASE_VERSION"
    notarizes/staples the DMG. It mounts the result and verifies a copied-out
    app exactly as Homebrew will consume it.
 4. Generates the **EdDSA-signed `appcast.xml`** (`generate_appcast --account portavoz`), then verifies the trailing `<!-- sparkle-signatures -->` Ed25519 feed signature against `assets/sparkle-public-key` before XML parsing and fails closed unless `<rss><channel>` declares `<sparkle:bundleIdentifier>app.portavoz.mac</sparkle:bundleIdentifier>` and one regular XML item has the exact version,
-   build, GitHub DMG URL, DMG byte length, a valid-base64 64-byte EdDSA
-   enclosure signature, and `sparkle:minimumSystemVersion` 15.0, so Sparkle never offers
+   build, GitHub DMG URL, DMG byte length, an EdDSA enclosure signature that
+   verifies against the DMG bytes, and `sparkle:minimumSystemVersion` 15.0, so Sparkle never offers
    the update to a Mac that cannot open it (D722, D733). The item must also embed that
    changelog section, rendered by `scripts/release_notes.mjs`, as its description.
 5. Renders the Homebrew **cask** with the real version + sha256.
