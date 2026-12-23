@@ -933,6 +933,16 @@
         }
       }
     },
+    "+%d more sections": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d secciones más"
+          }
+        }
+      }
+    },
     "1 automation": {
       "localizations": {
         "es": {
@@ -989,6 +999,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 enlace de issue exportado de la segunda reunión quedará archivado."
+          }
+        }
+      }
+    },
+    "1 interruption": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 interrupción"
           }
         }
       }
@@ -1076,6 +1096,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 pendiente abierto de la segunda reunión no se trasladará."
+          }
+        }
+      }
+    },
+    "1 question": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pregunta"
           }
         }
       }
@@ -1770,6 +1800,16 @@
         }
       }
     },
+    "All caught up — nothing assigned to you.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo al día — nada asignado a ti."
+          }
+        }
+      }
+    },
     "All caught up — nothing open.": {
       "localizations": {
         "es": {
@@ -2196,6 +2236,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La función Traducción de Apple no admite este par de idiomas en este Mac."
+          }
+        }
+      }
+    },
+    "Apple Translation does not support translating this meeting's language pair.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Translation no es compatible con la traducción del par de idiomas de esta reunión."
           }
         }
       }
@@ -6870,6 +6920,36 @@
         }
       }
     },
+    "Dismiss 1 suggestion?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Descartar 1 sugerencia?"
+          }
+        }
+      }
+    },
+    "Dismiss %d suggestions?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Descartar %d sugerencias?"
+          }
+        }
+      }
+    },
+    "Dismiss all": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar todas"
+          }
+        }
+      }
+    },
     "Dismiss brief suggestion": {
       "localizations": {
         "es": {
@@ -6993,6 +7073,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descartado"
+          }
+        }
+      }
+    },
+    "Dismissed suggestions don't come back.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las sugerencias descartadas no vuelven a aparecer."
           }
         }
       }
@@ -13578,6 +13668,16 @@
         }
       }
     },
+    "Other": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otro"
+          }
+        }
+      }
+    },
     "Other MCP clients (JSON)": {
       "localizations": {
         "es": {
@@ -18038,6 +18138,16 @@
         }
       }
     },
+    "Showing %d of %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrando %d de %d"
+          }
+        }
+      }
+    },
     "Showing %d of %d excerpts": {
       "localizations": {
         "es": {
@@ -19380,6 +19490,16 @@
         }
       }
     },
+    "Team · %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equipo · %d"
+          }
+        }
+      }
+    },
     "Template": {
       "localizations": {
         "es": {
@@ -19980,12 +20100,22 @@
         }
       }
     },
-    "The last translation failed. Try again.": {
+    "The last translation failed due to a temporary error. Try again.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La última traducción falló. Inténtalo de nuevo."
+            "value": "La última traducción falló por un error temporal. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "The latest to-dos are all for other people.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los pendientes más recientes son todos de otras personas."
           }
         }
       }
@@ -21548,6 +21678,16 @@
         }
       }
     },
+    "Transcript · %d": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcripción · %d"
+          }
+        }
+      }
+    },
     "Transcript: “%@”": {
       "localizations": {
         "es": {
@@ -21641,6 +21781,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Traducción desactualizada"
+          }
+        }
+      }
+    },
+    "Translation unsupported for this language pair": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traducción no compatible para este par de idiomas"
           }
         }
       }
@@ -23763,6 +23913,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "pendientes abiertos"
+          }
+        }
+      }
+    },
+    "Open to-dos": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendientes abiertos"
           }
         }
       }

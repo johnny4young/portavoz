@@ -134,6 +134,14 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 23, 2026
+
+- **🙋 Yours to do, Mine or Team** — Today opens on your own to-dos and keeps everyone else's one click away, says "You asked" when you gave the task to someone, and dates to-dos from other days.
+- **📅 A calmer Today** — birthdays, declined meetings, duplicate invites and empty briefs stay out, and today's unheard recordings lead **Pick up where you left off**.
+- **🧹 Dismiss all** — clear every suggested automation from the last 14 days at once, after confirming exactly how many.
+- **🧭 Find your way in a meeting** — jump to Summary, Transcript or Notes from a bar that stays in view, tick to-dos right in the summary, open what was cut with **+N more**, and see why a translation failed.
+- **🎯 To-dos for the right person** — summaries keep who promised what to whom, and list a misheard name only once.
+
 ## December 22, 2026
 
 - **🔗 Merge split meetings** — a call that dropped or crashed becomes one meeting again: audio, transcript and notes joined in order, with a fresh summary. Portavoz offers it when the same meeting resumes within 30 minutes.

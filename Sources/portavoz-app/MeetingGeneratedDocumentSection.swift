@@ -329,6 +329,7 @@ struct MeetingGeneratedDocumentSection: View {
                     values: values,
                     sections: document.sections,
                     selectTab: { tabSelection = $0 },
+                    onToggleActionItem: actions.setActionItem,
                     todosTab: Self.todosTab)
             }
         }
@@ -662,14 +663,13 @@ struct MeetingEvidenceSources: View {
                     .foregroundStyle(.ink3)
                 ForEach(Array(resolution.segments.enumerated()), id: \.element.id) { index, segment in
                     let formattedClock = clock(segment.startTime)
-                    let rawSpeaker = speakerName?(segment)
-                    let speaker = rawSpeaker.flatMap { $0.isEmpty ? nil : $0 }
+                    let speaker = Self.speakerLabel(segment, name: speakerName)
                     let accessibilityText = speaker.map { "\($0), \(formattedClock)" } ?? formattedClock
                     Button {
                         focus(segment)
                     } label: {
                         HStack(spacing: 4) {
-                            if let speaker, !speaker.isEmpty {
+                            if let speaker {
                                 Text(speaker)
                                     .font(.caption2.weight(.medium))
                                 Text(verbatim: "·")
@@ -703,6 +703,14 @@ struct MeetingEvidenceSources: View {
                 .foregroundStyle(.ink3)
                 .accessibilityIdentifier(unavailableIdentifier)
         }
+    }
+
+    /// "Other" says the line has no known speaker, so only a surface that
+    /// looked one up may show it; the rest show the time alone.
+    static func speakerLabel(
+        _ segment: TranscriptSegment, name: (@MainActor (TranscriptSegment) -> String?)?
+    ) -> String? {
+        name.map { find in find(segment).flatMap { $0.isEmpty ? nil : $0 } ?? L10n.text("Other") }
     }
 }
 

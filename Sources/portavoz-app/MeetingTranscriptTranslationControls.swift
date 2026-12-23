@@ -47,16 +47,25 @@ struct MeetingTranscriptTranslationControls: View {
             Button("Cancel") { cancel() }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("detail-transcript-translation-cancel")
-        case .failed(missingLanguages: true):
+        case .failed(reason: .missingLanguages):
             Button("Download languages") { openSettings() }
                 .buttonStyle(.borderless)
                 .help("Translation needs Apple's English and Spanish languages on this Mac.")
                 .accessibilityIdentifier("detail-transcript-translation-settings")
             menu
-        case .failed(missingLanguages: false):
+        case .failed(reason: .unsupported):
+            Label(
+                "Translation unsupported for this language pair",
+                systemImage: PVSymbol.warning)
+                .font(.caption)
+                .foregroundStyle(PVDesign.caution)
+                .help("Apple Translation does not support translating this meeting's language pair.")
+                .accessibilityIdentifier("detail-transcript-translation-unsupported")
+            menu
+        case .failed(reason: .temporary):
             Image(systemName: PVSymbol.error)
                 .foregroundStyle(PVDesign.caution)
-                .help("The last translation failed. Try again.")
+                .help("The last translation failed due to a temporary error. Try again.")
                 .accessibilityLabel("Translation failed")
                 .accessibilityIdentifier("detail-transcript-translation-failure")
             menu
@@ -81,6 +90,7 @@ struct MeetingTranscriptTranslationControls: View {
         Menu {
             ForEach(TranscriptTranslation.languages.sorted(), id: \.self) { code in
                 Button(Self.name(code)) { translate(code) }
+                    .disabled(code == state.unsupportedTarget)
                     .accessibilityIdentifier("detail-transcript-translate-\(code)")
             }
         } label: {

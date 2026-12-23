@@ -52,8 +52,11 @@ struct SkillProposalSection: View {
     let dismissalFailedOfferID: UUID?
     let review: (SkillOfferReviewItem) -> Void
     let dismiss: (SkillOfferReviewItem) -> Void
+    var dismissAll: ((SkillOfferReviewSnapshot) -> Void)?
     let retry: () -> Void
     let refresh: () -> Void
+    /// The snapshot the open confirmation counted, so later arrivals stay out.
+    @State private var confirmingDismissAll: SkillOfferReviewSnapshot?
 
     var body: some View {
         if presentationState.allowsExplicitRefresh {
@@ -127,12 +130,50 @@ struct SkillProposalSection: View {
             .accessibilityIdentifier(
                 "settings-skills-proposals-refreshing")
         } else {
-            Button(action: refresh) {
-                Label("Refresh suggested actions", systemImage: PVSymbol.retry)
+            HStack(spacing: 10) {
+                Button(action: refresh) {
+                    Label("Refresh suggested actions", systemImage: PVSymbol.retry)
+                }
+                .accessibilityIdentifier("settings-skills-proposals-refresh")
+                .disabled(isMutating)
+
+                if let dismissAll, let snapshot, !snapshot.offers.isEmpty {
+                    Spacer(minLength: 8)
+                    if snapshot.totalCount > snapshot.offers.count {
+                        Text(L10n.format(
+                            "Showing %d of %d",
+                            snapshot.offers.count,
+                            snapshot.totalCount))
+                            .font(.caption)
+                            .foregroundStyle(.ink3)
+                    }
+                    Button("Dismiss all") { confirmingDismissAll = snapshot }
+                        .accessibilityIdentifier("settings-skills-dismiss-all")
+                        .disabled(isMutating)
+                        .confirmationDialog(
+                            Self.dismissAllTitle(count: confirmingDismissAll?.totalCount ?? 0),
+                            isPresented: Binding(
+                                get: { confirmingDismissAll != nil },
+                                set: { if !$0 { confirmingDismissAll = nil } }),
+                            titleVisibility: .visible,
+                            presenting: confirmingDismissAll
+                        ) { reviewed in
+                            Button("Dismiss all", role: .destructive) { dismissAll(reviewed) }
+                                .accessibilityIdentifier("settings-skills-dismiss-all-confirm")
+                            Button("Cancel", role: .cancel) {}
+                                .accessibilityIdentifier("settings-skills-dismiss-all-cancel")
+                        } message: { _ in
+                            Text("Dismissed suggestions don't come back.")
+                        }
+                }
             }
-            .accessibilityIdentifier("settings-skills-proposals-refresh")
-            .disabled(isMutating)
         }
+    }
+
+    nonisolated static func dismissAllTitle(count: Int) -> String {
+        count == 1
+            ? L10n.text("Dismiss 1 suggestion?")
+            : L10n.format("Dismiss %d suggestions?", count)
     }
 
     private var presentationState: SkillProposalPresentationState {

@@ -5,12 +5,17 @@ import SwiftUI
 /// Open to-dos, each saying who said it, where and when, with its owner and
 /// due day. Checking one off is the same durable action as in Radar.
 struct HomeYoursToDo: View {
-    let items: ArraySlice<LibraryOpenItem>
-    let totalOpen: Int
+    typealias OwnerFilter = LibraryModel.TodoOwnerFilter
+
+    let items: [LibraryOpenItem]
     let sources: [UUID: OpenItemSource]
+    var meetingDates: [MeetingID: Date] = [:]
     /// Colours who said it as the rest of Today does.
     let page: TodayPageCast
+    /// The name meetings call you by, so a to-do for you by name stays yours.
+    let userName: String?
     let suggestionsToReview: Int
+    @Binding var filter: OwnerFilter
     let onToggle: (UUID, Bool) -> Void
     let onOpen: (MeetingID, TimeInterval?) -> Void
     let onOpenRadar: () -> Void
@@ -20,30 +25,158 @@ struct HomeYoursToDo: View {
 
     @State private var renamingRowID: UUID?
 
+    private var mineItems: [LibraryOpenItem] {
+        Self.filteredItems(items, sources: sources, userName: userName, filter: .mine)
+    }
+
+    private var teamItems: [LibraryOpenItem] {
+        Self.filteredItems(items, sources: sources, userName: userName, filter: .team)
+    }
+
+    private var activeFilter: OwnerFilter {
+        Self.activeFilter(filter, hasTeam: !teamItems.isEmpty)
+    }
+
+    private var isAttributed: Bool { Self.isAttributed(items, sources: sources) }
+
+    private var visibleItems: ArraySlice<LibraryOpenItem> {
+        let split = activeFilter == .mine ? mineItems : teamItems
+        return (isAttributed ? split : items).prefix(TodayPickUp.maximumOpenItems)
+    }
+
+    /// Owners load after the to-dos and may fail to; until each one is known the
+    /// list claims nobody's: one list, no pills.
+    nonisolated static func isAttributed(_ items: [LibraryOpenItem], sources: [UUID: OpenItemSource]) -> Bool {
+        items.allSatisfy { sources[$0.id] != nil }
+    }
+
+    /// Titles more than one listed meeting shares, so their rows need a date.
+    nonisolated static func sharedTitles(_ items: some Sequence<LibraryOpenItem>) -> Set<String> {
+        let meetings = Dictionary(grouping: items) { MeetingRowTitle.display($0.meetingTitle) }
+            .mapValues { Set($0.map(\.meetingID)) }
+        return Set(meetings.filter { $0.value.count > 1 }.keys)
+    }
+
+    /// Open to-dos neither pill lists.
+    nonisolated static func hiddenCount(mine: Int, team: Int) -> Int {
+        [mine, team].reduce(0) { $0 + max(0, $1 - TodayPickUp.maximumOpenItems) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HomeSectionHeader(title: L10n.text("Yours to do")) {
-                if let radarLink = Self.radarLink(suggestions: suggestionsToReview, hidden: totalOpen - items.count) {
-                    Button(action: onOpenRadar) {
-                        HStack(spacing: 3) {
-                            Text(radarLink)
-                            Image(systemName: "chevron.right").imageScale(.small)
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(PVDesign.green)
-                        .contentShape(.rect)
+            HomeSectionHeader(title: isAttributed ? L10n.text("Yours to do") : L10n.text("Open to-dos")) {
+                HStack(spacing: 10) {
+                    if isAttributed, !teamItems.isEmpty {
+                        ownerFilterControl
                     }
-                    .buttonStyle(.plain)
-                    .help("Review what Portavoz suggested in Radar")
-                    .accessibilityIdentifier("home-radar-link")
+                    if let radarLink = Self.radarLink(
+                        suggestions: suggestionsToReview,
+                        hidden: isAttributed
+                            ? Self.hiddenCount(mine: mineItems.count, team: teamItems.count)
+                            : Self.hiddenCount(mine: items.count, team: 0)) {
+                        Button(action: onOpenRadar) {
+                            HStack(spacing: 3) {
+                                Text(radarLink)
+                                Image(systemName: "chevron.right").imageScale(.small)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(PVDesign.green)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Review what Portavoz suggested in Radar")
+                        .accessibilityIdentifier("home-radar-link")
+                    }
                 }
             }
-            if items.isEmpty { HomeSectionEmpty(key: "All caught up — nothing open.") }
-            ForEach(items) { open in
+            if visibleItems.isEmpty {
+                HomeSectionEmpty(key: Self.emptyKey(listed: items.count))
+            }
+            ForEach(visibleItems) { open in
                 HomeSectionRule()
                 row(open)
             }
         }
+        // The choice outlives this view, so a later Team to-do must not switch the list by itself.
+        .onChange(of: isAttributed && teamItems.isEmpty, initial: true) { _, teamIsGone in
+            if teamIsGone, filter == .team { filter = .mine }
+        }
+    }
+
+    private var ownerFilterControl: some View {
+        HStack(spacing: 2) {
+            filterPill(.mine, label: L10n.text("Mine"), id: "home-todo-filter-mine")
+            filterPill(
+                .team,
+                label: L10n.format("Team · %d", teamItems.count),
+                id: "home-todo-filter-team")
+        }
+        .padding(2)
+        .background(PVDesign.line.opacity(0.6), in: Capsule())
+    }
+
+    private func filterPill(_ value: OwnerFilter, label: String, id: String) -> some View {
+        let selected = activeFilter == value
+        return Button {
+            filter = value
+        } label: {
+            Text(verbatim: label)
+                .font(.caption2.weight(selected ? .semibold : .medium))
+                .foregroundStyle(selected ? PVDesign.ink : PVDesign.ink3)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(selected ? PVDesign.paper : Color.clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(id)
+    }
+
+    /// The pills leave with the last Team to-do, so Team cannot stay selected.
+    nonisolated static func activeFilter(_ selected: OwnerFilter, hasTeam: Bool) -> OwnerFilter {
+        hasTeam ? selected : .mine
+    }
+
+    /// Mine is only empty when every listed to-do is someone else's. A full read
+    /// may leave out older ones, so it cannot say that none is yours.
+    nonisolated static func emptyKey(listed: Int) -> LocalizedStringKey {
+        if listed == 0 { return "All caught up — nothing open." }
+        return listed < TodayPickUp.openItemReadLimit
+            ? "All caught up — nothing assigned to you."
+            : "The latest to-dos are all for other people."
+    }
+
+    /// Splits open to-dos into `Mine` (yours or unowned) and `Team` (another
+    /// voice's, or named for someone who never spoke). One whose owner has not
+    /// loaded is in neither.
+    nonisolated static func filteredItems(
+        _ items: [LibraryOpenItem],
+        sources: [UUID: OpenItemSource],
+        userName: String?,
+        filter: OwnerFilter
+    ) -> [LibraryOpenItem] {
+        items.filter { open in
+            guard let source = sources[open.id] else { return false }
+            return isForTeam(open.item, source: source, userName: userName) == (filter == .team)
+        }
+    }
+
+    nonisolated private static func isForTeam(
+        _ item: ActionItem, source: OpenItemSource, userName: String?
+    ) -> Bool {
+        if let owner = source.effectiveOwner { return !owner.isMe }
+        guard !source.isConfirmed,
+              let hint = item.ownerHint.flatMap(PersonAliasNormalizer.displayName)
+        else { return false }
+        guard let userName else { return true }
+        // "Marta" and "Marta Ruiz" may both be you; a doubt never hides your own to-do.
+        return !PersonNameEvidenceMatcher.contains(hint, in: userName)
+            && !PersonNameEvidenceMatcher.contains(userName, in: hint)
+    }
+
+    /// Only an owner D687 lets a surface name.
+    nonisolated static func shownOwner(_ source: OpenItemSource?) -> OpenItemSource.Voice? {
+        source?.owner
     }
 
     /// Suggestions waiting lead; otherwise the to-dos that did not fit.
@@ -74,7 +207,7 @@ struct HomeYoursToDo: View {
                         provenance(open, source: source)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if let owner = source?.owner {
+                    if let owner = Self.shownOwner(source) {
                         HomeChip(text: Self.ownerChip(owner, due: source?.dueAt), isYou: owner.isMe)
                     }
                 }
@@ -147,15 +280,22 @@ struct HomeYoursToDo: View {
 
     /// "● You said it · Sprint Demo · 02:18"; the title alone when nobody is known.
     private func provenance(_ open: LibraryOpenItem, source: OpenItemSource?) -> some View {
-        HStack(spacing: 6) {
+        let displayTitle = MeetingRowTitle.display(open.meetingTitle)
+        let includeDate = Self.sharedTitles(visibleItems).contains(displayTitle)
+        return HStack(spacing: 6) {
             if let saidBy = source?.saidBy {
                 VoiceDot(tint: page.tint(for: saidBy.speakerID, isMe: saidBy.isMe, in: open.meetingID))
-                Text(Self.whoSaid(saidBy, ownerSaidIt: source?.ownerSaidIt ?? true))
+                Text(Self.whoSaid(saidBy, ownerSaidIt: source?.effectiveOwnerSaidIt ?? true))
                     .fontWeight(.semibold)
                     .foregroundStyle(PVDesign.ink2)
             }
             Text(PVFont.timeCoded(
-                Self.whereSaid(open, time: source?.time, led: source?.saidBy != nil),
+                Self.whereSaid(
+                    open,
+                    time: source?.time,
+                    led: source?.saidBy != nil,
+                    meetingDate: meetingDates[open.meetingID],
+                    forceDate: includeDate),
                 time: source?.time.map(Self.clock)))
         }
         .font(.caption)
@@ -176,8 +316,19 @@ struct HomeYoursToDo: View {
         }
     }
 
-    nonisolated static func whereSaid(_ open: LibraryOpenItem, time: TimeInterval?, led: Bool) -> String {
+    nonisolated static func whereSaid(
+        _ open: LibraryOpenItem,
+        time: TimeInterval?,
+        led: Bool,
+        meetingDate: Date? = nil,
+        forceDate: Bool = false,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String {
         var parts = [MeetingRowTitle.display(open.meetingTitle)]
+        if let meetingDate, forceDate || !calendar.isDate(meetingDate, inSameDayAs: now) {
+            parts.append(meetingDate.formatted(Meeting.dayStyle))
+        }
         if let time { parts.append(clock(time)) }
         return (led ? "· " : "") + parts.joined(separator: " · ")
     }

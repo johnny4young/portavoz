@@ -36,6 +36,13 @@ struct MeetingDetailCoordinator {
         await model.send(.review(.audio(.loadMergeCandidate)))
     }
 
+    func loadMirrorAverageIfNeeded() async {
+        guard sceneValues.mirrorAfterMeeting, sceneValues.justRecorded == meetingID,
+              flow.mirrorAverageLoadedFor != meetingID else { return }
+        flow.mirrorAverageLoadedFor = meetingID
+        flow.mirrorAverageShare = await sceneActions.averageMyShare()
+    }
+
     func loadPlayback() async {
         await model.send(.loadPlayback)
     }
