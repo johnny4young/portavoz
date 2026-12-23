@@ -69,6 +69,7 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertTrue(close.waitForStableFrame(timeout: 5))
         close.click()
 
+        XCTAssertTrue(app.buttons["home-todo-filter-team"].isSelected, "Today keeps the Team filter after a visit")
         // Checking a to-do is the same durable action as in Radar: the open
         // row leaves Today once the Library observation confirms it.
         let toggle = app.descendants(matching: .any)
@@ -281,7 +282,9 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertTrue(
             waitForUITestCondition(timeout: 10) { todo.label.contains("Ana said it") },
             "the to-do names who said it: \(todo.label)")
-        XCTAssertTrue(todo.label.contains("Test meeting · 00:03"), todo.label)
+        // The meeting is from another day, so its date sits between the title and the moment.
+        XCTAssertNotNil(
+            todo.label.range(of: #"Test meeting · [^·]*\d+[^·]* · 00:03"#, options: .regularExpression), todo.label)
         let recent = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'home-recent-'"))
             .firstMatch
@@ -439,7 +442,8 @@ final class HomeUITests: PortavozUITestCase {
         defer { finishUITestApplication(app) }
 
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
-        XCTAssertFalse(app.buttons["home-todo-filter-team"].exists, "nobody owns this to-do, so it stays in Mine")
+        // The unnamed voice is the proposed owner, so the to-do is someone else's.
+        showTeamToDos(in: app)
         let todo = app.descendants(matching: .any)
             .matching(NSPredicate(
                 format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-' AND NOT identifier BEGINSWITH 'home-todo-filter-'"))

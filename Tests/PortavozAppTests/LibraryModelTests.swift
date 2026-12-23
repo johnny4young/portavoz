@@ -277,6 +277,15 @@ final class LibraryModelTests: XCTestCase {
         XCTAssertEqual(model.state.todayVoices, loaded, "a failed re-read keeps what is shown")
     }
 
+    func testTheOwnerFilterOutlivesTheViewAndEveryReload() async {
+        let model = LibraryModel(client: LibraryModelClientFake(fixture: LibraryModelFixture()), searchDelay: .zero)
+        XCTAssertEqual(model.state.todoOwnerFilter, .mine, "Today opens on your own to-dos")
+        _ = await model.send(.showTodos(.team))
+        _ = await model.send(.observeLibrary)
+        _ = await model.send(.loadTodayWork)
+        XCTAssertEqual(model.state.todoOwnerFilter, .team)
+    }
+
     func testTodayWorkReadsShownRowsAndKeepsWhatFailed() async {
         let fixture = LibraryModelFixture()
         let client = LibraryModelClientFake(fixture: fixture)

@@ -175,6 +175,8 @@ final class LibraryModel {
         fileprivate(set) var playbackPositions: [MeetingID: MeetingPlaybackPosition]?
         /// Who said each shown to-do, by item.
         fileprivate(set) var openItemSources: [UUID: OpenItemSource] = [:]
+        /// Kept here so neither a resize nor a visit to a to-do's meeting resets it.
+        fileprivate(set) var todoOwnerFilter = TodoOwnerFilter.mine
         /// Generated suggestions waiting in Radar's review queue.
         fileprivate(set) var suggestionsToReview = 0
 
@@ -253,6 +255,13 @@ final class LibraryModel {
         case refreshAutomations
         case refreshSuggestions
         case loadTodayWork
+        case showTodos(TodoOwnerFilter)
+    }
+
+    /// Whose open to-dos Today lists.
+    enum TodoOwnerFilter {
+        case mine
+        case team
     }
 
     enum Effect: Equatable {
@@ -441,6 +450,8 @@ private extension LibraryModel {
             await refreshSuggestions()
         case .loadTodayWork:
             await loadTodayWork()
+        case .showTodos(let owner):
+            state.todoOwnerFilter = owner
         default:
             break
         }

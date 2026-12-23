@@ -108,17 +108,6 @@ final class HomeWorkRowsTests: XCTestCase {
         XCTAssertEqual(MeetingEvidenceSources.speakerLabel(line) { _ in "Marta" }, "Marta")
     }
 
-    func testTheOwnerFilterLivesAboveTheLayoutThatRebuildsTheSection() throws {
-        let sources = URL(filePath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/portavoz-app")
-        let home = try String(contentsOf: sources.appending(path: "HomeView.swift"), encoding: .utf8)
-        let section = try String(contentsOf: sources.appending(path: "HomeYoursToDo.swift"), encoding: .utf8)
-        let scope = try XCTUnwrap(home.range(of: "HomeOwnerFilterScope {"))
-        let layouts = try XCTUnwrap(home.range(of: "ViewThatFits("))
-        XCTAssertLessThan(scope.lowerBound, layouts.lowerBound)
-        XCTAssertTrue(section.contains("@Binding var filter"))
-    }
-
     func testTeamGivesWayToMineOnceItsLastToDoIsDone() {
         XCTAssertEqual(HomeYoursToDo.activeFilter(.team, hasTeam: true), .team)
         XCTAssertEqual(HomeYoursToDo.activeFilter(.team, hasTeam: false), .mine)

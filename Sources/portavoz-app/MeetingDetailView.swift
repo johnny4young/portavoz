@@ -88,10 +88,6 @@ private extension MeetingDetailView {
         let marginNotes = model.state.marginNotes
         return ScrollViewReader { scrollProxy in
             VStack(spacing: 0) {
-                MeetingDetailSectionJumpBar(transcriptCount: transcript.rows.count, scrollProxy: scrollProxy) {
-                    railTab = .marginalia
-                }
-                .padding(.vertical, 8).meetingPageColumn()
                 MeetingDetailViewportLayout {
                     ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: 12) {
@@ -118,6 +114,13 @@ private extension MeetingDetailView {
                         .padding(.vertical, 16).meetingPageColumn()
                     }
                     .accessibilityIdentifier("detail-page-scroll")
+                    // An inset, not a row above: always-visible scroll bars then keep the page on the player's column.
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        MeetingDetailSectionJumpBar(transcriptCount: transcript.rows.count, scrollProxy: scrollProxy) {
+                            railTab = .marginalia
+                        }
+                        .padding(.vertical, 8).meetingPageColumn().background(PVDesign.paper)
+                    }
                 }
                 playerSection(transcript: transcript)
             }

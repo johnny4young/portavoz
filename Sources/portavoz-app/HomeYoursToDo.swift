@@ -2,22 +2,10 @@ import ApplicationKit
 import PortavozCore
 import SwiftUI
 
-/// Holds the Mine/Team choice above the page's `ViewThatFits`, which builds the
-/// section once per layout and would reset it on resize.
-struct HomeOwnerFilterScope<Content: View>: View {
-    @ViewBuilder let content: (Binding<HomeYoursToDo.OwnerFilter>) -> Content
-    @State private var filter = HomeYoursToDo.OwnerFilter.mine
-
-    var body: some View { content($filter) }
-}
-
 /// Open to-dos, each saying who said it, where and when, with its owner and
 /// due day. Checking one off is the same durable action as in Radar.
 struct HomeYoursToDo: View {
-    enum OwnerFilter: String, CaseIterable {
-        case mine
-        case team
-    }
+    typealias OwnerFilter = LibraryModel.TodoOwnerFilter
 
     let items: [LibraryOpenItem]
     let sources: [UUID: OpenItemSource]
