@@ -56,9 +56,11 @@ final class HomeWorkRowsTests: XCTestCase {
             item("blank", hint: "  "), item("nobody", hint: "Luis"),
         ]
         let settled = OpenItemSource(saidBy: nil, time: nil, owner: nil, dueAt: nil, isConfirmed: true)
+        let unowned = OpenItemSource(saidBy: nil, time: nil, owner: nil, dueAt: nil)
+        let sources = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.id == items[4].id ? settled : unowned) })
         func titles(_ filter: HomeYoursToDo.OwnerFilter, userName: String?) -> [String] {
             HomeYoursToDo.filteredItems(
-                items, sources: [items[4].id: settled], userName: userName, filter: filter).map(\.meetingTitle)
+                items, sources: sources, userName: userName, filter: filter).map(\.meetingTitle)
         }
         XCTAssertEqual(titles(.team, userName: "Morgan Lee"), ["other"])
         XCTAssertEqual(titles(.mine, userName: "Morgan Lee"), ["me", "full", "blank", "nobody"])
@@ -84,6 +86,37 @@ final class HomeWorkRowsTests: XCTestCase {
         XCTAssertEqual(
             HomeYoursToDo.emptyKey(listed: TodayPickUp.openItemReadLimit),
             "The latest to-dos are all for other people.")
+    }
+
+    func testAToDoWhoseOwnerHasNotLoadedIsNobodysYet() {
+        let items = [item("known"), item("loading")]
+        let sources = [items[0].id: OpenItemSource(saidBy: nil, time: nil, owner: nil, dueAt: nil)]
+        XCTAssertFalse(HomeYoursToDo.isAttributed(items, sources: sources))
+        XCTAssertTrue(HomeYoursToDo.isAttributed([items[0]], sources: sources))
+        XCTAssertEqual(
+            HomeYoursToDo.filteredItems(items, sources: sources, userName: nil, filter: .mine).map(\.id), [items[0].id])
+        XCTAssertEqual(
+            HomeYoursToDo.filteredItems(items, sources: sources, userName: nil, filter: .team).map(\.id), [])
+    }
+
+    @MainActor
+    func testASourceChipSaysOtherOnlyWhenASpeakerWasLookedUp() async {
+        let line = TranscriptSegment(
+            meetingID: MeetingID(), channel: .microphone, text: "Ship it", startTime: 42, endTime: 44)
+        XCTAssertNil(MeetingEvidenceSources.speakerLabel(line, name: nil))
+        XCTAssertEqual(MeetingEvidenceSources.speakerLabel(line) { _ in nil }, L10n.text("Other"))
+        XCTAssertEqual(MeetingEvidenceSources.speakerLabel(line) { _ in "Marta" }, "Marta")
+    }
+
+    func testTheOwnerFilterLivesAboveTheLayoutThatRebuildsTheSection() throws {
+        let sources = URL(filePath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/portavoz-app")
+        let home = try String(contentsOf: sources.appending(path: "HomeView.swift"), encoding: .utf8)
+        let section = try String(contentsOf: sources.appending(path: "HomeYoursToDo.swift"), encoding: .utf8)
+        let scope = try XCTUnwrap(home.range(of: "HomeOwnerFilterScope {"))
+        let layouts = try XCTUnwrap(home.range(of: "ViewThatFits("))
+        XCTAssertLessThan(scope.lowerBound, layouts.lowerBound)
+        XCTAssertTrue(section.contains("@Binding var filter"))
     }
 
     func testTeamGivesWayToMineOnceItsLastToDoIsDone() {

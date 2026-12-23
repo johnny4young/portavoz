@@ -23397,6 +23397,16 @@
         }
       }
     },
+    "Open to-dos": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendientes abiertos"
+          }
+        }
+      }
+    },
     "open, due %@": {
       "localizations": {
         "es": {

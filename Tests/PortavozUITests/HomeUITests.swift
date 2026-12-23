@@ -300,6 +300,7 @@ final class HomeUITests: PortavozUITestCase {
         let scroll = app.scrollViews["home-scroll"]
         XCTAssertTrue(recent.revealVertically(in: scroll))
         XCTAssertTrue(recent.waitForStableFrame(timeout: 5))
+        XCTAssertTrue(app.buttons["home-todo-filter-team"].isSelected, "a wider page keeps the Team filter")
         attachScreenshot(of: app, named: "pr-home-pick-up-and-todos")
         app.setSidebar(visible: true)
 

@@ -66,36 +66,53 @@ public struct CalendarAttendeeSource: Sendable {
         let raw = store.events(matching: predicate)
             .filter { !$0.isAllDay && $0.endDate > now && $0.calendar.type != .birthday }
             .sorted { $0.startDate < $1.startDate }
-            .compactMap(Self.upcoming(from:))
+            .compactMap { event in
+                Self.upcoming(from: event).map { (event: $0, externalID: event.calendarItemExternalIdentifier) }
+            }
         return Self.deduplicate(raw)
     }
 
     /// Drops what the user declined, then keeps one copy of an occurrence synced
     /// to several calendars: meeting link, then more attendees, then smallest id.
     /// Declined copies go first, or one with a link would hide the accepted copy.
-    public static func deduplicate(_ events: [UpcomingEvent]) -> [UpcomingEvent] {
-        struct OccurrenceKey: Hashable {
-            let title: String
-            let startDate: Date
-            let endDate: Date?
-        }
-        var bestByKey: [OccurrenceKey: UpcomingEvent] = [:]
-        var order: [OccurrenceKey] = []
-        for event in events where !event.isDeclinedByUser {
-            let key = OccurrenceKey(
-                title: event.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-                startDate: event.startDate,
-                endDate: event.endDate)
-            if let existing = bestByKey[key] {
-                if prefers(event, over: existing) {
-                    bestByKey[key] = event
-                }
+    public static func deduplicate(
+        _ copies: [(event: UpcomingEvent, externalID: String?)]
+    ) -> [UpcomingEvent] {
+        var occurrences: [Occurrence] = []
+        for copy in copies where !copy.event.isDeclinedByUser {
+            let identity = CalendarAttendeeGroups.Event(
+                externalID: copy.externalID,
+                start: copy.event.startDate,
+                end: copy.event.endDate ?? copy.event.startDate,
+                names: copy.event.attendees)
+            if let index = occurrences.firstIndex(where: { $0.includes(copy.event, as: identity) }) {
+                occurrences[index].copies.append(identity)
+                if prefers(copy.event, over: occurrences[index].best) { occurrences[index].best = copy.event }
             } else {
-                bestByKey[key] = event
-                order.append(key)
+                occurrences.append(Occurrence(best: copy.event, copies: [identity]))
             }
         }
-        return order.compactMap { bestByKey[$0] }
+        return occurrences.map(\.best)
+    }
+
+    private struct Occurrence {
+        var best: UpcomingEvent
+        var copies: [CalendarAttendeeGroups.Event]
+
+        /// A synced copy can lack names (a feed that omits guests, or guests known
+        /// only by address), so an empty list never sets two copies apart.
+        func includes(_ event: UpcomingEvent, as identity: CalendarAttendeeGroups.Event) -> Bool {
+            guard Self.title(event) == Self.title(best),
+                  event.startDate == best.startDate, event.endDate == best.endDate
+            else { return false }
+            return identity.names.isEmpty
+                || copies.allSatisfy(\.names.isEmpty)
+                || copies.contains { $0.isSameMeeting(as: identity) }
+        }
+
+        private static func title(_ event: UpcomingEvent) -> String {
+            event.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
     }
 
     private static func prefers(_ candidate: UpcomingEvent, over existing: UpcomingEvent) -> Bool {

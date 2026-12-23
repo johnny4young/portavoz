@@ -90,14 +90,16 @@ struct HomeView: View {
         return VStack(alignment: .leading, spacing: PVDesign.space4) {
             agendaSection(page)
             Divider()
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 44) {
-                    yoursToDo(page).frame(maxWidth: .infinity, alignment: .topLeading)
-                    pickUp(rows, page: page).frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-                VStack(alignment: .leading, spacing: PVDesign.space4) {
-                    yoursToDo(page)
-                    pickUp(rows, page: page)
+            HomeOwnerFilterScope { filter in
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 44) {
+                        yoursToDo(page, filter: filter).frame(maxWidth: .infinity, alignment: .topLeading)
+                        pickUp(rows, page: page).frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                    VStack(alignment: .leading, spacing: PVDesign.space4) {
+                        yoursToDo(page, filter: filter)
+                        pickUp(rows, page: page)
+                    }
                 }
             }
             // Below the work rows: the day's talk time must never cost the fold.
@@ -279,7 +281,9 @@ struct HomeView: View {
 
     // MARK: - Work
 
-    private func yoursToDo(_ page: TodayPageCast) -> some View {
+    private func yoursToDo(
+        _ page: TodayPageCast, filter: Binding<HomeYoursToDo.OwnerFilter>
+    ) -> some View {
         HomeYoursToDo(
             items: state.openItems,
             sources: state.openItemSources,
@@ -287,6 +291,7 @@ struct HomeView: View {
             page: page,
             userName: RecordingController.companionOwnerName(),
             suggestionsToReview: state.suggestionsToReview,
+            filter: filter,
             onToggle: { perform(.setActionItem($0, done: $1)) },
             onOpen: onOpenMeeting,
             onOpenRadar: { route = .commitments(nil) },

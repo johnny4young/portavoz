@@ -2,6 +2,15 @@ import ApplicationKit
 import PortavozCore
 import SwiftUI
 
+/// Holds the Mine/Team choice above the page's `ViewThatFits`, which builds the
+/// section once per layout and would reset it on resize.
+struct HomeOwnerFilterScope<Content: View>: View {
+    @ViewBuilder let content: (Binding<HomeYoursToDo.OwnerFilter>) -> Content
+    @State private var filter = HomeYoursToDo.OwnerFilter.mine
+
+    var body: some View { content($filter) }
+}
+
 /// Open to-dos, each saying who said it, where and when, with its owner and
 /// due day. Checking one off is the same durable action as in Radar.
 struct HomeYoursToDo: View {
@@ -18,6 +27,7 @@ struct HomeYoursToDo: View {
     /// The name meetings call you by, so a to-do for you by name stays yours.
     let userName: String?
     let suggestionsToReview: Int
+    @Binding var filter: OwnerFilter
     let onToggle: (UUID, Bool) -> Void
     let onOpen: (MeetingID, TimeInterval?) -> Void
     let onOpenRadar: () -> Void
@@ -25,7 +35,6 @@ struct HomeYoursToDo: View {
     var onRenameSpeaker: ((TodaySpeakerRenameTarget, String) async -> TodaySpeakerRenameOutcome)?
     var renameStatus: [String: TodaySpeakerRenameStatus] = [:]
 
-    @State private var filter: OwnerFilter = .mine
     @State private var renamingRowID: UUID?
 
     private var mineItems: [LibraryOpenItem] {
@@ -40,9 +49,17 @@ struct HomeYoursToDo: View {
         Self.activeFilter(filter, hasTeam: !teamItems.isEmpty)
     }
 
+    private var isAttributed: Bool { Self.isAttributed(items, sources: sources) }
+
     private var visibleItems: ArraySlice<LibraryOpenItem> {
-        let active = activeFilter == .mine ? mineItems : teamItems
-        return active.prefix(TodayPickUp.maximumOpenItems)
+        let split = activeFilter == .mine ? mineItems : teamItems
+        return (isAttributed ? split : items).prefix(TodayPickUp.maximumOpenItems)
+    }
+
+    /// Owners load after the to-dos and may fail to; until each one is known the
+    /// list claims nobody's: one list, no pills.
+    nonisolated static func isAttributed(_ items: [LibraryOpenItem], sources: [UUID: OpenItemSource]) -> Bool {
+        items.allSatisfy { sources[$0.id] != nil }
     }
 
     /// Titles more than one listed meeting shares, so their rows need a date.
@@ -59,14 +76,16 @@ struct HomeYoursToDo: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HomeSectionHeader(title: L10n.text("Yours to do")) {
+            HomeSectionHeader(title: isAttributed ? L10n.text("Yours to do") : L10n.text("Open to-dos")) {
                 HStack(spacing: 10) {
-                    if !teamItems.isEmpty {
+                    if isAttributed, !teamItems.isEmpty {
                         ownerFilterControl
                     }
                     if let radarLink = Self.radarLink(
                         suggestions: suggestionsToReview,
-                        hidden: Self.hiddenCount(mine: mineItems.count, team: teamItems.count)) {
+                        hidden: isAttributed
+                            ? Self.hiddenCount(mine: mineItems.count, team: teamItems.count)
+                            : Self.hiddenCount(mine: items.count, team: 0)) {
                         Button(action: onOpenRadar) {
                             HStack(spacing: 3) {
                                 Text(radarLink)
@@ -136,7 +155,8 @@ struct HomeYoursToDo: View {
     }
 
     /// Splits open to-dos into `Mine` (yours or unowned) and `Team` (another
-    /// voice's, or named for someone who never spoke).
+    /// voice's, or named for someone who never spoke). One whose owner has not
+    /// loaded is in neither.
     nonisolated static func filteredItems(
         _ items: [LibraryOpenItem],
         sources: [UUID: OpenItemSource],
@@ -144,15 +164,16 @@ struct HomeYoursToDo: View {
         filter: OwnerFilter
     ) -> [LibraryOpenItem] {
         items.filter { open in
-            isForTeam(open.item, source: sources[open.id], userName: userName) == (filter == .team)
+            guard let source = sources[open.id] else { return false }
+            return isForTeam(open.item, source: source, userName: userName) == (filter == .team)
         }
     }
 
     nonisolated private static func isForTeam(
-        _ item: ActionItem, source: OpenItemSource?, userName: String?
+        _ item: ActionItem, source: OpenItemSource, userName: String?
     ) -> Bool {
-        if let owner = source?.effectiveOwner { return !owner.isMe }
-        guard source?.isConfirmed != true,
+        if let owner = source.effectiveOwner { return !owner.isMe }
+        guard !source.isConfirmed,
               let hint = item.ownerHint.flatMap(PersonAliasNormalizer.displayName)
         else { return false }
         guard let userName else { return true }

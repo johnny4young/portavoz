@@ -24,8 +24,28 @@ final class TodayAndSummaryClarityTests: XCTestCase {
             event("a-declined", "Design Review", attendees: ["Ana", "Luis"], platform: .zoom, declined: true),
             event("b-accepted", "Design Review"),
             event("c-declined", "Retro", declined: true),
-        ])
+        ].map { ($0, nil) })
         XCTAssertEqual(shown.map(\.id), ["z-linked", "b-accepted"])
+    }
+
+    func testTwoMeetingsSharingTitleAndTimeStayApart() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        func copy(
+            _ id: String, _ attendees: [String], invite: String? = nil, platform: MeetingPlatform? = nil
+        ) -> (event: UpcomingEvent, externalID: String?) {
+            (UpcomingEvent(
+                id: id, title: "1:1", startDate: start, attendees: attendees,
+                endDate: start.addingTimeInterval(1_800), platform: platform), invite)
+        }
+        func shown(_ copies: (event: UpcomingEvent, externalID: String?)...) -> [String] {
+            CalendarAttendeeSource.deduplicate(copies).map(\.id)
+        }
+        XCTAssertEqual(shown(copy("a", ["Ana"], invite: "1"), copy("b", ["Luis"], invite: "2")), ["a", "b"])
+        XCTAssertEqual(shown(copy("a", ["Ana"], invite: "1"), copy("b", ["Ana", "Luis"], invite: "1")), ["b"])
+        XCTAssertEqual(shown(copy("a", ["Ana"]), copy("b", ["ana"])), ["a"])
+        XCTAssertEqual(
+            shown(copy("a", ["Ana"]), copy("bare", [], platform: .zoom), copy("b", ["Luis"])), ["bare", "b"],
+            "a copy without names joins one meeting and never bridges two")
     }
 
     func testPromptInstructionsEnforceDirectionIsolationAndAliasConsolidation() {
