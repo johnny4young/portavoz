@@ -51,7 +51,58 @@ final class AudioImportBatchIntegrationTests: XCTestCase {
     }
 
     @MainActor
-    func testASettledImportWakesTheSummaryItOwes() async throws {
+    func testEveryWayAnImportComesBackWakesTheSummaryItOwes() async throws {
+        let wakes: [(String, @MainActor (AppServices, MeetingID) async throws -> Void)] = [
+            ("settled", { $0.audioImportCompleted($1) }),
+            ("drained", { services, _ in services.audioImportWorkFinished() }),
+            ("restored", { services, id in
+                try await services.store.delete(id)
+                try await services.restoreLibraryMeeting(id)
+            })
+        ]
+        for (name, wake) in wakes { try await assertWakesSummary(name, wake) }
+    }
+
+    @MainActor
+    func testAWaitingImportResumesWhenTheRecordingOrTheOtherModelEnds() async throws {
+        for modelEnds in [false, true] {
+            let fixture = try ImportQueueFixture()
+            defer { fixture.remove() }
+            let services = try AppServices(arguments: ["-use-temp-store"], environment: [:])
+            defer { services.recordingPhaseDidChange(.idle) }
+            services.startResourcePressureMonitoring()
+            services.recordingPhaseDidChange(.recording)
+            let ledger = services.modelResidencyLedger
+            let load = try XCTUnwrap(ledger.beginLoad(.languageIntelligence))
+            XCTAssertTrue(ledger.finishLoad(load, measuredFootprintBytes: nil))
+            let use = try XCTUnwrap(ledger.beginUse(.languageIntelligence))
+            services.audioImports.showPage(0)
+            try FileManager.default.removeItem(at: fixture.source)
+            let input = AudioImportRequest(
+                meetingID: MeetingID(), copyID: UUID(), title: "Waiting", fileExtension: "wav",
+                sourceByteCount: 1_024, sourceModifiedAt: Date(), sourceBookmark: Data([1]),
+                preferences: .init(
+                    transcriptLanguage: .automatic, summaryLanguage: .followSpokenLanguage,
+                    summaryFallbackLanguage: .english, vocabulary: []))
+            _ = try await services.store.enqueueAudioImports([input])
+            let shown = await TestPolling.until { services.audioImports.page.unfinished == 1 }
+            XCTAssertTrue(shown)
+
+            if modelEnds { ledger.finishUse(use) } else { services.recordingPhaseDidChange(.idle) }
+
+            // The file is gone, so being claimed at all ends the wait as a failure.
+            let claimed = await TestPolling.untilAsync {
+                (try? await services.store.processingJobs(for: input.meetingID).map(\.state)) == [.failed]
+            }
+            XCTAssertTrue(claimed, "model ended: \(modelEnds)")
+            await services.audioImports.suspend()
+        }
+    }
+
+    @MainActor
+    private func assertWakesSummary(
+        _ name: String, _ wake: @MainActor (AppServices, MeetingID) async throws -> Void
+    ) async throws {
         let services = try AppServices(arguments: ["-use-temp-store"], environment: [:])
         let meeting = Meeting(title: "Imported", startedAt: Date(), endedAt: Date(), lifecycleState: .captured)
         try await services.store.save(meeting)
@@ -60,12 +111,12 @@ final class AudioImportBatchIntegrationTests: XCTestCase {
             for: meeting.id,
             requests: [ProcessingJobRequest(kind: .summary, inputFingerprint: "owed", maxAttempts: 3)])
 
-        services.audioImportCompleted(meeting.id)
+        try await wake(services, meeting.id)
 
         let attempted = await TestPolling.untilAsync {
             (try? await services.store.processingJobs(for: meeting.id).map(\.attempt)) == [1]
         }
-        XCTAssertTrue(attempted)
+        XCTAssertTrue(attempted, name)
     }
 
     private func makeAudioSelection(in directory: URL) throws -> [URL] {

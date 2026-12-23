@@ -35,12 +35,8 @@ struct OwnedImportStore: ImportMeetingStore {
         try Task.checkCancellation()
         guard let end = meeting.endedAt else { throw AudioImportFileError.invalidOwnedCopy }
         let duration = end.timeIntervalSince(meeting.startedAt)
-        // Planned from the order the summary worker reads back, or its
-        // fingerprint would not match.
         let summary = duration > 0 && !TranscriptContentPolicy.retainLexicalSegments(segments).isEmpty
-            ? try await summaries.importedSummaryJobs(
-                meeting: meeting, speakers: speakers, segments: TranscriptSegmentOrder.canonical(segments),
-                transcriptRevision: meeting.transcriptRevision + 1)
+            ? try await owedSummary(meeting, speakers: speakers, segments: segments)
             : []
         _ = try await store.completeAudioImport(
             job.id, owner: owner,
@@ -48,5 +44,23 @@ struct OwnedImportStore: ImportMeetingStore {
                 meetingID: meeting.id, inputFingerprint: job.inputFingerprint, sourceTranscriptRevision: 0,
                 language: meeting.language, speakers: speakers, segments: segments),
             audioDuration: duration, audioDigest: copy.digest, enqueue: summary, at: now())
+    }
+
+    private func owedSummary(
+        _ meeting: Meeting, speakers: [Speaker], segments: [TranscriptSegment]
+    ) async throws -> [ProcessingJobRequest] {
+        do {
+            // Planned from the order the summary worker reads back, or its
+            // fingerprint would not match.
+            return try await summaries.importedSummaryJobs(
+                meeting: meeting, speakers: speakers, segments: TranscriptSegmentOrder.canonical(segments),
+                transcriptRevision: meeting.transcriptRevision + 1)
+        } catch {
+            try Task.checkCancellation()
+            // The transcript outranks its summary. The worker replaces a job whose
+            // fingerprint is not the summary's with the one it computes itself.
+            return [ProcessPostCaptureJobs.summaryJobRequest(
+                fingerprint: job.inputFingerprint, priority: ProcessPostCaptureJobs.importedSummaryPriority)]
+        }
     }
 }

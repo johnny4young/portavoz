@@ -68,8 +68,15 @@ extension MeetingStore {
 
     /// What the user had set when choosing this file; nil when it was not imported.
     public func audioImportPreferences(for meetingID: MeetingID) async throws -> ImportMeetingPreferencesSnapshot? {
-        try await database.read { db in
-            try AudioImportInputRecord.fetchOne(db, key: meetingID.rawValue.uuidString)?.decoded().preferences
+        let key = meetingID.rawValue.uuidString
+        return try await database.read { db in
+            if let input = try AudioImportInputRecord.fetchOne(db, key: key) { return try input.decoded().preferences }
+            let kept = try String.fetchOne(
+                db, sql: "SELECT payloadJSON FROM outboxEvent WHERE aggregateID = ? AND kind = ?",
+                arguments: [key, Self.importCompletedEvent])
+            return try kept.map {
+                try JSONDecoder().decode(ImportMeetingPreferencesSnapshot.self, from: Data($0.utf8))
+            }
         }
     }
 

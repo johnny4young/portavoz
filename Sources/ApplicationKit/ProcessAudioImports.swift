@@ -73,6 +73,11 @@ public struct ProcessAudioImports: ApplicationUseCase {
                 }
                 try await retirement.value
                 throw CancellationError()
+            } catch let error as any PostCaptureDeferrableError where error.postCaptureRetryDelay == nil {
+                // The recording that refused this file's model refuses the next
+                // one too. Keep the attempts; the owner wakes the queue later.
+                try await suspendIfOwned(job, owner: owner)
+                break
             } catch {
                 try await failIfOwned(job, owner: owner, error: error)
             }

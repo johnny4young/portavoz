@@ -3,10 +3,10 @@ import DiarizationKit
 import Foundation
 import IntelligenceKit
 import PortavozCore
-import StorageKit
 import TranscriptionKit
 import XCTest
 @testable import PortavozTestSupport
+@testable import StorageKit
 
 /// An import hands its summary to the post-capture queue, so it waits, retries
 /// and gives up as the summary of a recording does.
@@ -149,6 +149,150 @@ final class ImportSummaryRetryTests: XCTestCase {
         XCTAssertNotNil(summary)
     }
 
+    func testAPlanningFailureKeepsTheTranscriptAndStillOwesItsSummary() async throws {
+        let queue = try SummaryQueue()
+        defer { queue.fixture.remove() }
+        let input = try await queue.fixture.admit(summary: .fixed(.spanish))
+        try await queue.importAll(at: start, planner: FailingPlanner())
+
+        let imported = try await queue.fixture.store.detail(input.meetingID)
+        XCTAssertEqual(imported?.segments.count, 1)
+        let planned = try await queue.summaryJobs(input.meetingID)
+        XCTAssertEqual(planned.map(\.state), [.pending])
+
+        _ = await queue.drain(at: start)
+        let summary = try await queue.fixture.store.summary(input.meetingID)
+        XCTAssertEqual(summary?.draft.language, "es")
+        let jobs = try await queue.summaryJobs(input.meetingID)
+        XCTAssertEqual(jobs.last?.state, .succeeded)
+        XCTAssertEqual(jobs.last?.priority, jobs.first?.priority, "a replacement keeps its place in the queue")
+        let ready = try await queue.meeting(input.meetingID)
+        XCTAssertEqual(ready?.lifecycleState, .ready)
+    }
+
+    func testARecordedMeetingGoesBeforeABatchOfImports() async throws {
+        let queue = try SummaryQueue()
+        defer { queue.fixture.remove() }
+        _ = try await queue.fixture.admit()
+        _ = try await queue.fixture.admit()
+        try await queue.importAll(at: start)
+        let store = queue.fixture.store
+        let recorded = try await queue.saveRecordedMeeting(at: start)
+        let later = start.addingTimeInterval(60)
+        let queued = try await queue.workflow(at: later, store: store).requeueSummary(for: recorded.id)
+        XCTAssertTrue(queued)
+
+        _ = await queue.drain(at: later)
+
+        let requests = await queue.provider.requests()
+        XCTAssertEqual(requests.count, 3)
+        XCTAssertEqual(requests.first?.meetingID, recorded.id)
+    }
+
+    func testARenameWhileWritingKeepsTheReplacementBehindRecordedMeetings() async throws {
+        let queue = try SummaryQueue()
+        defer { queue.fixture.remove() }
+        let input = try await queue.fixture.admit()
+        try await queue.importAll(at: start, processor: TiedTurnsProcessor())
+        let store = queue.fixture.store
+        let host = queue.host
+        host.whileWriting {
+            host.allow()
+            var renamed = try await store.detail(input.meetingID)?.speakers.filter { !$0.isMe } ?? []
+            for index in renamed.indices { renamed[index].displayName = "Guest \(index)" }
+            try await store.save(renamed)
+        }
+        _ = await queue.drain(at: start)
+
+        let jobs = try await queue.summaryJobs(input.meetingID)
+        XCTAssertEqual(jobs.map(\.state), [.cancelled, .succeeded])
+        XCTAssertEqual(jobs.map(\.priority), [5, 5])
+    }
+
+    func testASummaryWrittenByHandReplacesTheOneStillWaiting() async throws {
+        let queue = try SummaryQueue()
+        defer { queue.fixture.remove() }
+        let input = try await queue.fixture.admit()
+        try await queue.importAll(at: start)
+        let store = queue.fixture.store
+        let byHand = start.addingTimeInterval(30)
+        try await store.saveRegeneratedSummary(
+            SummaryDraft(
+                meetingID: input.meetingID, recipeID: "general", language: "en",
+                markdown: "By hand", actionItems: [], fingerprint: "by-hand"),
+            generationRun: GenerationRun(
+                meetingID: input.meetingID, kind: .summary, providerID: "test", modelID: "model",
+                inputFingerprint: "by-hand", configJSON: #"{"sourceTranscriptRevision":1}"#, outputLanguage: "en",
+                startedAt: byHand, finishedAt: byHand, outcome: .succeeded))
+
+        _ = await queue.drain(at: start.addingTimeInterval(60))
+
+        let summary = try await store.summary(input.meetingID)
+        XCTAssertEqual(summary?.draft.markdown, "By hand")
+        let jobs = try await queue.summaryJobs(input.meetingID)
+        XCTAssertEqual(jobs.map(\.state), [.cancelled])
+        let ready = try await queue.meeting(input.meetingID)
+        XCTAssertEqual(ready?.lifecycleState, .ready)
+    }
+
+    func testAMergedImportKeepsItsLanguageAndStillRunsNoAction() async throws {
+        let queue = try SummaryQueue()
+        defer { queue.fixture.remove() }
+        let input = try await queue.fixture.admit(summary: .fixed(.spanish))
+        try await queue.importAll(at: start, planner: NoImportSummary())
+        let store = queue.fixture.store
+        // A merge drops the import job, and its input row with it.
+        try await store.database.write { db in
+            try db.execute(
+                sql: "DELETE FROM processingJob WHERE meetingID = ? AND kind = 'audio-import'",
+                arguments: [input.meetingID.rawValue.uuidString])
+        }
+        let queued = try await queue.workflow(at: start, store: store).requeueSummary(for: input.meetingID)
+        XCTAssertTrue(queued)
+        let priorities = try await queue.summaryJobs(input.meetingID).map(\.priority)
+        XCTAssertEqual(priorities, [5])
+        _ = await queue.drain(at: start)
+
+        let request = await queue.provider.requests().first
+        XCTAssertEqual(request?.targetLanguage, "es")
+        XCTAssertEqual(request?.glossary, ["C++", "café"])
+        let actions = await queue.capabilities.actionMeetingIDs()
+        XCTAssertTrue(actions.isEmpty)
+
+        try await store.delete(input.meetingID)
+        try await store.purge(input.meetingID)
+        let kept = try await store.audioImportPreferences(for: input.meetingID)
+        XCTAssertNil(kept, "purging the meeting erases the vocabulary stored for it")
+    }
+
+    func testAnImportFromBeforeTheClaimRunsNoAction() async throws {
+        let queue = try SummaryQueue()
+        defer { queue.fixture.remove() }
+        let input = try await queue.fixture.admit()
+        try await queue.importAll(at: start)
+        try await queue.fixture.store.database.write { db in try db.execute(sql: "DELETE FROM outboxEvent") }
+        _ = await queue.drain(at: start)
+        let summary = try await queue.fixture.store.summary(input.meetingID)
+        XCTAssertNotNil(summary)
+        let actions = await queue.capabilities.actionMeetingIDs()
+        XCTAssertTrue(actions.isEmpty)
+    }
+
+    func testAFailedClaimRunsNoAction() async throws {
+        let queue = try SummaryQueue()
+        defer { queue.fixture.remove() }
+        let input = try await queue.fixture.admit()
+        try await queue.importAll(at: start)
+        try await queue.fixture.store.database.write { db in
+            try db.execute(sql: "ALTER TABLE outboxEvent RENAME TO unreadable")
+        }
+        _ = await queue.drain(at: start)
+        let summary = try await queue.fixture.store.summary(input.meetingID)
+        XCTAssertNotNil(summary)
+        let actions = await queue.capabilities.actionMeetingIDs()
+        XCTAssertTrue(actions.isEmpty)
+    }
+
     func testCancellingTheImportOwesNoSummary() async throws {
         let queue = try SummaryQueue()
         defer { queue.fixture.remove() }
@@ -230,10 +374,13 @@ private struct SummaryQueue {
                 outputLanguage: "en", vocabulary: ["changed later"], detail: .detailed))
     }
 
-    func importAll(at date: Date, processor: any ImportMeetingProcessor = ImportQueueProcessor()) async throws {
+    func importAll(
+        at date: Date, processor: any ImportMeetingProcessor = ImportQueueProcessor(),
+        planner: (any ImportSummaryPlanning)? = nil
+    ) async throws {
         _ = try await ProcessAudioImports(
             store: fixture.store, files: fixture.files, makeProcessor: { processor },
-            summaries: workflow(at: date, store: fixture.store), heartbeatInterval: .milliseconds(10), now: { date }
+            summaries: planner ?? workflow(at: date, store: fixture.store), heartbeatInterval: .milliseconds(10), now: { date }
         ).execute(.init())
     }
 
@@ -249,7 +396,16 @@ private struct SummaryQueue {
         try await fixture.store.detail(id)?.meeting
     }
 
-    private func workflow(at date: Date, store: MeetingStore) -> ProcessPostCaptureJobs {
+    func saveRecordedMeeting(at date: Date) async throws -> Meeting {
+        let meeting = Meeting(title: "Recorded", startedAt: date, endedAt: date, language: "en")
+        try await fixture.store.save(meeting)
+        try await fixture.store.save([TranscriptSegment(
+            meetingID: meeting.id, channel: .microphone, text: "We ship on Friday.", language: "en",
+            startTime: 0, endTime: 4, isFinal: true)])
+        return meeting
+    }
+
+    func workflow(at date: Date, store: MeetingStore) -> ProcessPostCaptureJobs {
         ProcessPostCaptureJobs(store: store, capabilities: capabilities, now: { date })
     }
 }
@@ -292,6 +448,12 @@ private struct HostedSummaryProvider: SummaryProvider {
     }
 }
 
+private struct FailingPlanner: ImportSummaryPlanning {
+    func importedSummaryJobs(
+        meeting: Meeting, speakers: [Speaker], segments: [TranscriptSegment], transcriptRevision: Int
+    ) throws -> [ProcessingJobRequest] { throw StorageError.invalidProcessingJob("injected planning failure") }
+}
+
 /// Two voices whose first turns start together, in the order storage reverses.
 private struct TiedTurnsProcessor: ImportMeetingProcessor {
     func prepareTranscriber(progress: @escaping ImportMeetingProgressHandler) {}
@@ -313,6 +475,20 @@ private struct TiedTurnsProcessor: ImportMeetingProcessor {
     func diarize(audio: ImportedMeetingAudio) -> [SpeakerTurn] {
         [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 5), SpeakerTurn(voiceLabel: "S2", startTime: 5, endTime: 9)]
     }
+    func scheduleIdleRelease() {}
+}
+
+/// Refuses its model while a recording and another model hold the Mac.
+struct RefusedImportProcessor: ImportMeetingProcessor {
+    func prepareTranscriber(progress: @escaping ImportMeetingProgressHandler) throws {
+        throw HostRefusal(postCaptureRetryDelay: nil)
+    }
+    func prepareDiarizer() {}
+    func transcribe(audio: ImportedMeetingAudio, meetingID: MeetingID,
+                    languageHint: String?, vocabulary: [String]) -> FileTranscription {
+        FileTranscription(text: "", segments: [], audioDuration: 0, processingTime: 0)
+    }
+    func diarize(audio: ImportedMeetingAudio) -> [SpeakerTurn] { [] }
     func scheduleIdleRelease() {}
 }
 

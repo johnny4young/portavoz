@@ -2773,7 +2773,10 @@ recognition and shares the attribution failure boundary. A missing speaker model
 cannot prevent transcript publication; cancellation remains terminal (D532).
 The summary is a durable post-capture job committed with the transcript (D64), so
 the queue row reads **Ready** while the meeting shows **Processing on this Mac**
-until it is written. Each settled import also wakes the post-capture worker. Audio
+until it is written. Each settled import, the end of a drain and restoring a
+deleted meeting wake the post-capture worker. A file whose model is refused
+because of a recording returns to waiting with its attempts and stops the drain;
+`resumeHeldImports` wakes it when the recording or the MLX use ends. Audio
 selection now uses the durable queue described below. A single `.portavoz`
 bundle still uses its existing progress and automatic result navigation.
 

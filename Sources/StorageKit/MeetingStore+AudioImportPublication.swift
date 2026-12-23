@@ -76,6 +76,7 @@ extension MeetingStore {
             owned.meeting.startedAt = start
             owned.meeting.endedAt = end
             try Self.writeTranscriptArtifact(transcript, meeting: &owned.meeting, at: timestamp, in: db)
+            try Self.recordCompletedImport(input, at: timestamp, in: db)
             let enqueued = try Self.enqueueFollowUps(followUps, after: owned.job, at: timestamp, in: db)
             let completed = try Self.succeed(&owned.job, at: timestamp, in: db)
             try Self.reconcileProcessingLifecycle(for: input.meetingID, at: timestamp, in: db)

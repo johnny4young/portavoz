@@ -57,7 +57,11 @@ extension AppServices: AudioImportQueueClient {
         _ = try await store.cancelAudioImport(for: id)
     }
     func retryAudioImport(_ id: MeetingID) async throws { _ = try await store.retryAudioImport(for: id) }
-    func audioImportWorkFinished() { requestSearchReconciliation() }
+    /// Cancelling can end a drain right after its file was published.
+    func audioImportWorkFinished() {
+        requestSearchReconciliation()
+        kickPostCaptureProcessing()
+    }
     func audioImportCompleted(_ id: MeetingID) {
         requestSearchReconciliation()
         kickPostCaptureProcessing()

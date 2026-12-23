@@ -143,7 +143,8 @@ extension ProcessPostCaptureJobs {
                 current = try await summaryInput(for: job.meetingID)
                 guard current.fingerprint == job.inputFingerprint else {
                     throw PostCaptureProcessingError.speakerNamesChanged(
-                        replacement: Self.summaryJobRequest(fingerprint: current.fingerprint))
+                        replacement: Self.summaryJobRequest(
+                            fingerprint: current.fingerprint, priority: job.priority))
                 }
                 // Merging two voices called "Ana" leaves the prompt alone, not who owns a task.
                 guard generated.actionItems.isEmpty
@@ -161,7 +162,8 @@ extension ProcessPostCaptureJobs {
         segments: [TranscriptSegment],
         speakers: [Speaker],
         spokenLanguage: String?,
-        transcriptRevision: Int
+        transcriptRevision: Int,
+        priority: Int = Self.recordedSummaryPriority
     ) async throws -> [ProcessingJobRequest] {
         guard let selection = await summaries.postCaptureSummaryProvider() else {
             return []
@@ -175,14 +177,21 @@ extension ProcessPostCaptureJobs {
             fingerprint: SummaryOperationFingerprint.compute(
                 request: request,
                 providerID: selection.providerID,
-                transcriptRevision: transcriptRevision))]
+                transcriptRevision: transcriptRevision),
+            priority: priority)]
     }
 
-    static func summaryJobRequest(fingerprint: String) -> ProcessingJobRequest {
+    static let recordedSummaryPriority = 10
+    /// A batch of files never delays the meeting that was just recorded.
+    static let importedSummaryPriority = 5
+
+    static func summaryJobRequest(
+        fingerprint: String, priority: Int = recordedSummaryPriority
+    ) -> ProcessingJobRequest {
         ProcessingJobRequest(
             kind: .summary,
             inputFingerprint: fingerprint,
-            priority: 10,
+            priority: priority,
             maxAttempts: 3)
     }
 
@@ -199,7 +208,7 @@ extension ProcessPostCaptureJobs {
         input: SummaryInput
     ) async throws -> PostCaptureProcessingError {
         let detail = input.detail
-        let replacement = Self.summaryJobRequest(fingerprint: input.fingerprint)
+        let replacement = Self.summaryJobRequest(fingerprint: input.fingerprint, priority: job.priority)
         let prior = try await store.postCaptureSummaryJobs(job.meetingID)
         let unnamed = detail.speakers.map { speaker in
             guard !speaker.isMe else { return speaker }
@@ -299,7 +308,8 @@ extension ProcessPostCaptureJobs: ImportSummaryPlanning {
             segments: segments,
             speakers: speakers,
             spokenLanguage: meeting.language,
-            transcriptRevision: transcriptRevision)
+            transcriptRevision: transcriptRevision,
+            priority: Self.importedSummaryPriority)
     }
 }
 

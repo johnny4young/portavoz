@@ -101,6 +101,7 @@ extension AppServices: LibraryModelClient {
             throw AudioImportQueueError.busy
         }
         audioImports.start()
+        kickPostCaptureProcessing()
     }
 
     func purgeLibraryMeeting(_ entry: LibraryTrashItem) async throws {

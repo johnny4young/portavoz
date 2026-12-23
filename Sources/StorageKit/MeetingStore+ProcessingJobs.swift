@@ -508,7 +508,7 @@ extension MeetingStore {
             .filter(Column("kind") == ProcessingJobKind.summary.rawValue)
             .filter([ProcessingJobState.pending.rawValue, ProcessingJobState.failed.rawValue]
                 .contains(Column("state")))
-            .filter(Column("startedAt") <= generatedFrom)
+            .filter(sql: owedBeforeRunSQL, arguments: [generatedFrom, generatedFrom])
         let codes = try replaced.fetchAll(db).map(\.errorCode)
         guard !codes.isEmpty else { return [] }
         try replaced.updateAll(

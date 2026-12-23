@@ -1144,10 +1144,20 @@ optional degradation, provider fallback, immediate-detail, or Shortcut policy.
 
 External-audio import has no summary path of its own. The transaction that
 publishes its transcript also enqueues one `summary` job, and the post-capture
-worker writes it with the envelope above. Critical memory pressure, a recording,
-a failure and a relaunch are therefore handled as for a recorded meeting: 60
-seconds, 10 minutes, then `needsAttention` with **Retry processing**. Optional
-intelligence can never remove the already committed meeting or copied audio (D64).
+worker writes it with the envelope above, so it ends as a recorded meeting's does:
+
+- critical memory pressure waits 60 seconds, then 10 minutes, and a third refusal
+  leaves the meeting in `needsAttention` with **Retry processing**;
+- any other failure is tried again after 5 and 30 seconds, then the job is
+  cancelled as `processing.summary.unavailable` and the meeting stays `ready`;
+- a recording makes it wait without spending an attempt;
+- a relaunch resumes it.
+
+Optional intelligence can never remove the already committed meeting or copied
+audio (D64). If planning the job fails, the transcript still commits with a job
+keyed by the import's own fingerprint, and the worker replaces it with the exact
+one. Import summaries and their replacements have priority 5, below the 10 of a
+recorded meeting, so a batch never delays the meeting that just ended.
 
 `ProcessPostCaptureJobs` plans that job (`ImportSummaryPlanning`) from the
 material its worker reads back. While the import has no summary,

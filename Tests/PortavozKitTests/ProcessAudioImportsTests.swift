@@ -306,6 +306,25 @@ final class ProcessAudioImportsTests: XCTestCase {
         XCTAssertEqual(completed?.meeting.audioDirectory, input.copyDirectory)
     }
 
+    func testARefusedModelLeavesEveryFileWaitingWithItsAttempts() async throws {
+        let fixture = try ImportQueueFixture()
+        defer { fixture.remove() }
+        let inputs = [try await fixture.admit(), try await fixture.admit()]
+        let settled = try await fixture.worker(RefusedImportProcessor()).execute(.init())
+        XCTAssertEqual(settled, 0)
+        for input in inputs {
+            let jobs = try await fixture.store.processingJobs(for: input.meetingID)
+            XCTAssertEqual(jobs.map(\.state), [.pending])
+            XCTAssertEqual(jobs.map(\.attempt), [0])
+        }
+        let resumed = try await fixture.worker(ImportQueueProcessor()).execute(.init())
+        XCTAssertEqual(resumed, 2)
+        for input in inputs {
+            let detail = try await fixture.store.detail(input.meetingID)
+            XCTAssertEqual(detail?.meeting.lifecycleState, .ready)
+        }
+    }
+
     func testMissingSourcePreservesActionableFailureWithoutPreparingModels() async throws {
         let fixture = try ImportQueueFixture()
         defer { fixture.remove() }

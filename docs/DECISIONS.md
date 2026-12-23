@@ -1445,8 +1445,16 @@ There is no second queue, policy or schema change. No engine or no speech still
 means no job. Until that import has a summary, its jobs read the language,
 fallback and vocabulary stored with the import at admission, the General recipe
 and the standard level, so a later Settings change does not reach them. The
-post-meeting action never runs for an import, as before: `claimPostMeetingAction`
-refuses a meeting that has an `audioImportInput` row.
+post-meeting action never runs for an import, as before: `completeAudioImport`
+takes that meeting's single claim itself, in an `outboxEvent` row that also keeps
+those preferences. The import's own rows can disappear when its meeting is merged;
+this one does not. A claim that cannot be read runs nothing.
+
+The summary now runs beside the import queue, so a recording can refuse the next
+file's model while a summary holds its own. That file keeps its attempts and the
+queue stops; the end of the recording or of the summary's model use wakes it.
+Holding summaries until the queue is idle was rejected: it would delay the first
+summary of a long batch and still leave the same refusal from other MLX work.
 
 ## D65 — Refine transcript provenance follows the user's acceptance boundary (Jul 2026)
 
