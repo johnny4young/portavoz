@@ -275,6 +275,7 @@ private struct MergeFixture: MeetingAudioFiles, MeetingAudioChannelResolving, Me
             endedAt: base.addingTimeInterval(offset + seconds), audioDirectory: directory,
             lifecycleState: .ready, transcriptRevision: 1)
         try await store.save(meeting)
+        if directory == nil { try await store.recordRemovedAudio(of: meeting) }
         try await store.save([TranscriptSegment(
             meetingID: id, speakerID: nil, channel: .microphone, text: "Texto de prueba",
             startTime: 0, endTime: lastSegmentEnd, isFinal: true)])

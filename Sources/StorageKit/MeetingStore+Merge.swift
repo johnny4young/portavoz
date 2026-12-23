@@ -103,6 +103,18 @@ extension MeetingStore {
         }
     }
 
+    /// No folder and no trace that this Mac ever had one. Audio does not sync, so
+    /// this may be a text-only meeting or one recorded on another Mac.
+    static let audioMayBeElsewhereSQL = """
+        (COALESCE(TRIM(meeting.audioDirectory), '') = ''
+            AND NOT EXISTS (SELECT 1 FROM audioAsset WHERE audioAsset.meetingID = meeting.id))
+        """
+
+    static func audioMayBeElsewhere(_ meetingKey: String, in db: Database) throws -> Bool {
+        try Bool.fetchOne(
+            db, sql: "SELECT \(audioMayBeElsewhereSQL) FROM meeting WHERE id = ?", arguments: [meetingKey]) ?? false
+    }
+
     /// Superseded folders still kept for a meeting, so purging it can delete them.
     public func heldAudioDirectories(for meetingID: MeetingID) async throws -> [String] {
         try await database.read { db in
@@ -179,8 +191,11 @@ private extension MeetingStore {
 
         let speakerMap = try mergeSpeakers(ctx, in: db)
         let segmentMap = try mergeSegmentsAndWords(ctx, speakerMap: speakerMap, in: db)
-        let copiedContextCount = try mergeContextItems(ctx, continuityNote: request.continuityNote, in: db)
+        let contextMap = try mergeContextItems(ctx, continuityNote: request.continuityNote, in: db)
         let copiedCardsCount = try mergeCompanionCards(ctx, segmentMap: segmentMap, in: db)
+        try relinkConfirmedHistory(
+            ctx, sourceRevision: source.transcriptRevision,
+            copies: segmentMap.merging(contextMap) { segment, _ in segment }, in: db)
 
         try applyMergedAudioAndHold(
             target: &target,
@@ -203,7 +218,7 @@ private extension MeetingStore {
             mergedAudioDuration: request.mergedAudioDuration,
             newAudioDirectory: target.audioDirectory,
             copiedSegmentCount: segmentMap.count,
-            copiedContextItemCount: copiedContextCount,
+            copiedContextItemCount: contextMap.count + (request.continuityNote == nil ? 0 : 1),
             copiedCompanionCardCount: copiedCardsCount,
             newTranscriptRevision: nextRevision)
     }
@@ -225,8 +240,12 @@ private extension MeetingStore {
         } else {
             target.endedAt = max(target.endedAt ?? target.startedAt, source.endedAt ?? source.startedAt)
         }
+        target.lastSessionEndedAt = source.lastSessionEndedAt ?? source.endedAt ?? source.startedAt
         target.transcriptRevision = ctx.newRevision
-        target.excludeFromSystemIndex = target.excludeFromSystemIndex || source.excludeFromSystemIndex
+        if target.excludeFromSystemIndex || source.excludeFromSystemIndex {
+            target.excludeFromSystemIndex = true
+            target.systemIndexExclusionChangedAt = ctx.timestamp
+        }
         try recoverFailedTranscription(&target, at: ctx.timestamp, in: db)
         target.updatedAt = ctx.timestamp
         try target.update(db)
@@ -284,6 +303,9 @@ private extension MeetingStore {
         guard activeCount == 0 else {
             throw StorageError.meetingMergeUnavailable("background processing jobs are still running")
         }
+        guard try !audioMayBeElsewhere(meeting.id, in: db) else {
+            throw StorageError.meetingMergeAudioElsewhere
+        }
         guard let directory = meeting.audioDirectory else { return }
         guard try settledAudioOwner(
             relativeAudioDirectory: directory, expectedMeetingID: id, admitsNeedsAttention: true, in: db) != nil
@@ -312,8 +334,7 @@ private extension MeetingStore {
         }
         try requireMergeable(target, id: request.targetID, in: db)
         try requireMergeable(source, id: request.sourceID, in: db)
-        let targetEnd = target.endedAt ?? target.startedAt
-        guard source.startedAt >= targetEnd else {
+        guard try source.startedAt >= target.meeting.sessionEnd else {
             throw StorageError.meetingMergeOverlap
         }
     }
@@ -439,7 +460,7 @@ private extension MeetingStore {
         _ ctx: MergeContext,
         continuityNote: String?,
         in db: Database
-    ) throws -> Int {
+    ) throws -> [String: String] {
         let sourceItems = try ContextItemRecord
             .filter(Column("meetingID") == ctx.sourceKey)
             .filter(Column("deletedAt") == nil)
@@ -456,17 +477,41 @@ private extension MeetingStore {
             try ContextItemRecord(note, createdAt: ctx.timestamp, updatedAt: ctx.timestamp).insert(db)
         }
 
+        var map: [String: String] = [:]
         for src in sourceItems {
             let domain = try src.item
+            let newID = UUID()
+            map[src.id] = newID.uuidString
             let copied = ContextItem(
-                id: UUID(),
+                id: newID,
                 meetingID: ctx.targetID,
                 kind: domain.kind,
                 content: domain.content,
                 timestamp: domain.timestamp + ctx.offsetSeconds)
             try ContextItemRecord(copied, createdAt: ctx.timestamp, updatedAt: ctx.timestamp).insert(db)
         }
-        return sourceItems.count + (continuityNote == nil ? 0 : 1)
+        return map
+    }
+
+    /// Radar items and topics confirmed in the later meeting now belong to the
+    /// merged one, with their evidence on the copied lines.
+    static func relinkConfirmedHistory(
+        _ ctx: MergeContext,
+        sourceRevision: Int,
+        copies: [String: String],
+        in db: Database
+    ) throws {
+        for (oldID, newID) in copies.merging([ctx.sourceKey: ctx.targetKey], uniquingKeysWith: { $1 }) {
+            try db.execute(
+                sql: "INSERT INTO meetingMergeRelink (oldID, newID) VALUES (?, ?)",
+                arguments: [oldID, newID])
+        }
+        for history in MeetingMergeHistory.all {
+            try history.relink(
+                from: ctx.sourceKey, revision: sourceRevision,
+                to: ctx.targetKey, revision: ctx.newRevision, in: db)
+        }
+        try db.execute(sql: "DELETE FROM meetingMergeRelink")
     }
 
     static func mergeCompanionCards(

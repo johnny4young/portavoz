@@ -76,6 +76,8 @@ enum UseCaseErrorMessages {
         case .audioUnavailable:
             L10n.text(
                 "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again.")
+        case .audioMayBeElsewhere:
+            L10n.text("The audio of one of these meetings may be on another Mac. Merge them there.")
         case .notEnoughSpace:
             L10n.text("There is not enough free space to write the merged audio.")
         case .audioNotCombined:

@@ -34,8 +34,7 @@ public enum MeetingMergeTimeline {
             ordered = first.id.rawValue.uuidString < second.id.rawValue.uuidString
                 ? (first, second) : (second, first)
         }
-        let earlierEnd = ordered.0.endedAt ?? ordered.0.startedAt
-        guard ordered.1.startedAt >= earlierEnd else { return nil }
+        guard ordered.1.startedAt >= ordered.0.sessionEnd else { return nil }
         return (target: ordered.0, source: ordered.1)
     }
 
@@ -54,6 +53,11 @@ public enum MeetingMergeTimeline {
     }
 }
 
+extension Meeting {
+    /// When recording really stopped, gaps included.
+    public var sessionEnd: Date { lastSessionEndedAt ?? endedAt ?? startedAt }
+}
+
 /// Snapshot of one meeting used by `MeetingMergeCandidatePolicy` to decide
 /// whether two sessions belong to the same event.
 public struct MeetingMergeCandidateInput: Equatable, Sendable {
@@ -66,6 +70,8 @@ public struct MeetingMergeCandidateInput: Equatable, Sendable {
     public let segmentCount: Int
     public let calendarEventID: String?
     public let hadInterruptionOrCrash: Bool
+    /// The merge would refuse this meeting, so it is never suggested.
+    public let audioMayBeElsewhere: Bool
 
     public init(
         id: MeetingID,
@@ -76,7 +82,8 @@ public struct MeetingMergeCandidateInput: Equatable, Sendable {
         audioDirectory: String?,
         segmentCount: Int,
         calendarEventID: String?,
-        hadInterruptionOrCrash: Bool
+        hadInterruptionOrCrash: Bool,
+        audioMayBeElsewhere: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -87,6 +94,7 @@ public struct MeetingMergeCandidateInput: Equatable, Sendable {
         self.segmentCount = segmentCount
         self.calendarEventID = calendarEventID
         self.hadInterruptionOrCrash = hadInterruptionOrCrash
+        self.audioMayBeElsewhere = audioMayBeElsewhere
     }
 
     var effectiveEndDate: Date {
@@ -94,7 +102,9 @@ public struct MeetingMergeCandidateInput: Equatable, Sendable {
     }
 
     var isEligibleForMerge: Bool {
-        guard lifecycleState == .ready || lifecycleState == .needsAttention else { return false }
+        guard !audioMayBeElsewhere,
+              lifecycleState == .ready || lifecycleState == .needsAttention
+        else { return false }
         return segmentCount > 0 || (audioDirectory?.isEmpty == false)
     }
 }
@@ -226,6 +236,8 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
     public let sourceTitle: String
     public let gapSeconds: TimeInterval
     public let sourceHasEnhancedNotes: Bool
+    public let sourceHasCaptureReport: Bool
+    public let sourceOpenActionItemCount: Int
     public let sourceCompletedActionItemCount: Int
     public let targetCorrectionCount: Int
     public let sourceCorrectionCount: Int
@@ -236,6 +248,8 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
 
     public var hasWarnings: Bool {
         sourceHasEnhancedNotes
+            || sourceHasCaptureReport
+            || sourceOpenActionItemCount > 0
             || sourceCompletedActionItemCount > 0
             || targetCorrectionCount > 0
             || sourceCorrectionCount > 0
@@ -252,6 +266,8 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
         sourceTitle: String,
         gapSeconds: TimeInterval,
         sourceHasEnhancedNotes: Bool = false,
+        sourceHasCaptureReport: Bool = false,
+        sourceOpenActionItemCount: Int = 0,
         sourceCompletedActionItemCount: Int = 0,
         targetCorrectionCount: Int = 0,
         sourceCorrectionCount: Int = 0,
@@ -266,6 +282,8 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
         self.sourceTitle = sourceTitle
         self.gapSeconds = gapSeconds
         self.sourceHasEnhancedNotes = sourceHasEnhancedNotes
+        self.sourceHasCaptureReport = sourceHasCaptureReport
+        self.sourceOpenActionItemCount = sourceOpenActionItemCount
         self.sourceCompletedActionItemCount = sourceCompletedActionItemCount
         self.targetCorrectionCount = targetCorrectionCount
         self.sourceCorrectionCount = sourceCorrectionCount

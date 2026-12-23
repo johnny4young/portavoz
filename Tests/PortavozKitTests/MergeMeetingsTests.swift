@@ -245,6 +245,7 @@ final class MergeMeetingsTests: XCTestCase {
         try await store.save(m1)
         try await store.save(m2)
         try await store.save(overlap)
+        for meeting in [m1, m2, overlap] { try await store.recordRemovedAudio(of: meeting) }
 
         let leases = MeetingAudioPlaybackLeaseRegistry()
         let mutex = RecordingStorageOperationMutex()
@@ -302,6 +303,7 @@ final class MergeMeetingsTests: XCTestCase {
             title: "Sync", startedAt: base.addingTimeInterval(180), endedAt: base.addingTimeInterval(300))
         try await storeA.save(earlier)
         try await storeA.save(later)
+        for meeting in [earlier, later] { try await storeA.recordRemovedAudio(of: meeting) }
 
         let sp1 = Speaker(meetingID: earlier.id, label: "Me", isMe: true)
         let sp2 = Speaker(meetingID: later.id, label: "S1", isMe: false)

@@ -32,7 +32,7 @@ final class MeetingSyncAggregateTests: XCTestCase {
     }
 
 
-    func testSpotlightExclusionArrivesWithANewMeetingThenBelongsToEachMac() async throws {
+    func testSpotlightExclusionArrivesWithANewMeetingThenTheLatestChoiceWins() async throws {
         let source = try MeetingStore.inMemory()
         var meeting = Meeting(title: "HR review", startedAt: Date(timeIntervalSince1970: 100))
         try await source.save(meeting)
@@ -43,6 +43,7 @@ final class MeetingSyncAggregateTests: XCTestCase {
         XCTAssertEqual(arrived?.meeting.excludeFromSystemIndex, true)
 
         try await destination.setExcludeFromSystemIndex(false, for: meeting.id)
+        try await acknowledgeAll(in: destination)
         meeting.title = "HR review, part 2"
         try await source.save(meeting)
         _ = try await destination.applyRemoteMeetingSyncEnvelope(latestEnvelope(in: source))

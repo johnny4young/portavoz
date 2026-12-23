@@ -73,16 +73,17 @@ extension MeetingStore {
     /// Marks or unmarks a meeting as excluded from system Spotlight and Siri indexing.
     public func setExcludeFromSystemIndex(
         _ excluded: Bool,
-        for meetingID: MeetingID
+        for meetingID: MeetingID,
+        at timestamp: Date = Date()
     ) async throws {
         try await database.write { db in
             try db.execute(
                 sql: """
                     UPDATE meeting
-                    SET excludeFromSystemIndex = ?, updatedAt = ?
+                    SET excludeFromSystemIndex = ?, systemIndexExclusionChangedAt = ?, updatedAt = ?
                     WHERE id = ? AND deletedAt IS NULL
                     """,
-                arguments: [excluded, Date(), meetingID.rawValue.uuidString])
+                arguments: [excluded, timestamp, timestamp, meetingID.rawValue.uuidString])
         }
     }
 

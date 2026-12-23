@@ -369,12 +369,12 @@
         }
       }
     },
-    "%d confirmed Radar items from the second meeting will stay preserved.": {
+    "%d confirmed Radar items from the second meeting will move to the merged meeting.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%d elementos confirmados en Radar de la segunda reunión seguirán intactos."
+            "value": "%d elementos confirmados en Radar de la segunda reunión pasarán a la reunión unida."
           }
         }
       }
@@ -702,6 +702,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d compromisos abiertos"
+          }
+        }
+      }
+    },
+    "%d open to-dos on the second meeting will not carry over.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d pendientes abiertos de la segunda reunión no se trasladarán."
           }
         }
       }
@@ -19396,6 +19406,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ese es tu nombre. Elige quién es esta persona."
+          }
+        }
+      }
+    },
+    "The capture report of the second meeting is not kept.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El informe de captura de la segunda reunión no se conserva."
+          }
+        }
+      }
+    },
+    "The audio of one of these meetings may be on another Mac. Merge them there.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio de una de estas reuniones puede estar en otra Mac. Únelas allí."
           }
         }
       }

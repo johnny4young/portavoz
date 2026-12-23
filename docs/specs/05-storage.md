@@ -1448,8 +1448,11 @@ commitments it sources and the people with no live appearance in a shared
 meeting are absent from the projection, and stay absent in the trash. `purge`
 records those people and commitments in `systemIndexSuppression` before the
 rows that link them disappear; a person becomes visible again only by appearing
-in a shared meeting. Sync carries the flag when a meeting first reaches a Mac;
-later changes stay on the Mac that made them.
+in a shared meeting. Schema v75 adds `meeting.systemIndexExclusionChangedAt`, so
+the choice syncs: the later one wins and a tie stays excluded. The field is
+optional in the envelope, and a peer that omits it only decides for a meeting
+this Mac has never seen. When a local edit is pending, replay still adopts a
+newer choice, which then travels back with that edit.
 
 The `automation*` reads take an `AutomationEntityAudience`. Siri, Shortcuts and
 the entity catalog pass `.system(level)` and get the same limits. Ask and other
@@ -2639,7 +2642,7 @@ replays restore local proposals that still match the replayed cast.
 
 ### Meeting merge and audio directory holds (schema v75)
 
-Migration `v75` (`Schema+MeetingMerge.swift`) adds two local, unsynced tables:
+Migration `v75` (`Schema+MeetingMerge.swift`) adds three local, unsynced tables:
 
 - `meetingMergeDismissal(pairKey TEXT PRIMARY KEY, dismissedAt DATETIME)` stores
   dismissed same-event merge pairs keyed canonically as `min(a,b):max(a,b)`.
@@ -2651,6 +2654,12 @@ Migration `v75` (`Schema+MeetingMerge.swift`) adds two local, unsynced tables:
   directory and deletes the hold row. Permanently deleting the meeting deletes
   its held folders first. `meetingID` has no foreign key: a hold outlives its
   meeting's row until the folder is gone.
+- `meetingMergeRelink(oldID TEXT PRIMARY KEY, newID TEXT)` maps the later
+  meeting, its segments and its notes to their copies. It has rows only inside
+  the merge transaction.
+
+It also adds two nullable `meeting` columns that sync as optional envelope
+fields: `lastSessionEndedAt` and `systemIndexExclusionChangedAt`.
 
 `MeetingStore.mergeMeeting(_:)` (`MeetingStore+Merge.swift`) executes inside one
 revision-fenced SQLite transaction:
@@ -2660,6 +2669,15 @@ revision-fenced SQLite transaction:
   audio `settledAudioOwner` does not admit (an interrupted capture still owns
   its only files). `admitMeetingMerge` runs the same check before any file is
   repaired or written.
+- Refuses a meeting with no `audioDirectory` and no `audioAsset` row, live or
+  tombstoned (`meetingMergeAudioElsewhere`). Audio does not sync, so it may be on
+  another Mac. The preflight throws the same error, and
+  `MeetingMergeCandidateInput.audioMayBeElsewhere` keeps the pair from being
+  suggested. D736 lists the known false refusals.
+- Stores the later session's real end in `lastSessionEndedAt`, because `endedAt`
+  follows the joined timeline. `Meeting.sessionEnd` is what the gap, the overlap
+  check and the suggestion window of a further part use. A peer that omits the
+  field does not erase it.
 - Copies `source` rows into `target` with **fresh UUIDs** (never reparenting rows
   in-place) so CloudKit `MeetingStore+SyncReplay` never encounters primary-key
   collisions regardless of whether `target` or tombstoned `source` arrives first.
@@ -2669,8 +2687,14 @@ revision-fenced SQLite transaction:
   `companionCardEvidence` timestamps by `+delta`. The gap note arrives already
   localized from the app.
 - Excludes the result from Spotlight and Siri when either meeting was excluded.
-- Preserves all confirmed user records (`commitment`, `decisionContinuity`,
-  `meetingQuestion`, `blockerGraph`, `topicContinuity`), invalidates only derived
+- Moves confirmed history to the merged meeting (`MeetingMergeHistory`):
+  commitments, decisions, topics, decision-topic links, questions and blockers,
+  with their events. Meeting, segment and note identities follow
+  `meetingMergeRelink`, and current evidence takes the merged revision; evidence
+  that was already stale keeps its old one. Item identities, wording, status and
+  dates do not change. The immutability triggers admit only those mapped
+  changes, and only while the mapping table has rows. These rows do not sync.
+- Invalidates only derived
   projections (`voiceColumns`, `meetingBriefSource`, `speakerNameProposal`,
   `skillOfferProposal`, `meetingMemoryGraph*` edges, corrected search projection),
   replaces `target`'s `audioAsset` rows atomically with the new sibling

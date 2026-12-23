@@ -1692,7 +1692,13 @@ Persisted identifiers are never replaced with random fallback values. Deleted
 meetings are excluded from live aggregate reads, and child records cannot make
 a tombstoned root visible again.
 
-The current schema version is 75. Version 75 adds device-local `meetingMergeDismissal` and `audioDirectoryHold` tables for crash-safe meeting merges. Version 74 adds a device-local `segmentWords`
+The current schema version is 75. Version 75
+supports meeting merges: device-local `meetingMergeDismissal`,
+`audioDirectoryHold` and `meetingMergeRelink` tables, `meeting.lastSessionEndedAt`,
+and `meeting.systemIndexExclusionChangedAt`, which dates the Spotlight exclusion
+so the latest choice syncs. It also redefines the immutability triggers of
+confirmed history so that a merge, and nothing else, can move those rows to the
+merged meeting. Version 74 adds a device-local `segmentWords`
 table (`segmentID` primary key with `ON DELETE CASCADE` to `segment(id)`, and
 a compact text-free binary `data` blob storing millisecond bounds, per-word
 UTF-8 lengths, relative deltas, and leading-space flags) for eligible

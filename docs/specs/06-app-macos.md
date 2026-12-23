@@ -2088,7 +2088,7 @@ meeting's More menu deletes its entity immediately and reindexes; a failed save
 shows an alert. Each row of the audio import queue has the same control
 (`import-queue-spotlight-<id>`), so picked and dropped files can be excluded
 before their transcript exists. The privacy receipt states what Spotlight and
-Siri see of that meeting. Commitment reminder notifications never carry meeting
+Siri see of that meeting. The exclusion syncs, and the latest choice wins. Commitment reminder notifications never carry meeting
 content, so the exclusion does not affect them.
 
 Meeting bodies are correction-fenced before they reach either backend (D329).
@@ -5465,8 +5465,11 @@ also offers **Merge with another meeting…** (`detail-action-merge`), opening
 `MeetingMergeSheet` (`merge-meeting-sheet`, `merge-meeting-peer-<uuid>`,
 `merge-meeting-confirm`, `merge-meeting-cancel`) with a live
 `MeetingMergePreflightSummary` showing chronological order and warnings for
-affected source notes, completed to-dos, retired transcript edits, archived
-issue links, and preserved confirmed Radar items. `MeetingDetailModel.mergeWithMeeting`
+affected source notes, a capture report that is not kept, open and completed
+to-dos of the current summary, retired transcript edits, archived issue links,
+and confirmed Radar items that move to the merged meeting. When this Mac never
+had the audio of either meeting, the banner is absent and the sheet says that it
+may be on another Mac. `MeetingDetailModel.mergeWithMeeting`
 releases the active playback lease synchronously before invoking `MergeMeetings`
 (which reserves both directories, acquires `MeetingAudioDirectoryLock` in
 lexicographic order, acquires `.audioMerge` exclusive storage access, pads both

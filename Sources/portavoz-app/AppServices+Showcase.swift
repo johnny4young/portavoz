@@ -135,11 +135,19 @@ extension AppServices {
             title: meeting.title,
             startedAt: end.addingTimeInterval(5 * 60),
             endedAt: end.addingTimeInterval(13 * 60),
-            language: "es")
+            language: "es",
+            audioDirectory: "Audio/seed-resumed-call")
         try? await store.save(resumed)
         try? await store.save([TranscriptSegment(
             meetingID: resumed.id, speakerID: nil, channel: .system,
             text: "Seguimos: falta cerrar la fecha de la beta.", startTime: 0, endTime: 4, isFinal: true)])
+        _ = try? await store.saveSummary(SummaryDraft(
+            meetingID: resumed.id, recipeID: Recipe.general.id, language: "es",
+            markdown: "Falta cerrar la fecha de la beta.",
+            actionItems: [
+                ActionItem(text: "Proponer la fecha de la beta", ownerSpeakerID: nil),
+                ActionItem(text: "Avisar al equipo de pruebas", ownerSpeakerID: nil)
+            ]))
     }
 
     /// Last week's occurrence of the showcase agenda's weekly sync, clock

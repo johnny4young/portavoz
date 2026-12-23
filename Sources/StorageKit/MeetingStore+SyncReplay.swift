@@ -2,11 +2,37 @@ import Foundation
 import GRDB
 import PortavozCore
 
+/// The Spotlight and Siri choice of one meeting, ordered by when it was made.
+struct SystemIndexExclusion: Equatable {
+    let isExcluded: Bool
+    let changedAt: Date?
+
+    init(_ meeting: Meeting) {
+        isExcluded = meeting.excludeFromSystemIndex
+        changedAt = meeting.systemIndexExclusionChangedAt
+    }
+
+    init(_ record: MeetingRecord) {
+        isExcluded = record.excludeFromSystemIndex
+        changedAt = record.systemIndexExclusionChangedAt
+    }
+
+    /// The later choice wins and a tie stays private. A peer without a date
+    /// (an older version) only decides for a meeting this Mac has never seen.
+    func resolved(over local: SystemIndexExclusion?) -> SystemIndexExclusion {
+        guard let local else { return self }
+        guard let changedAt else { return local }
+        guard let localChange = local.changedAt, localChange >= changedAt else { return self }
+        return localChange == changedAt && isExcluded ? self : local
+    }
+}
+
 struct MeetingSyncLocalState {
     let audioDirectory: String?
     let captureReport: CaptureReport?
     /// Nil when this Mac has never seen the meeting.
-    let excludeFromSystemIndex: Bool?
+    let systemIndexExclusion: SystemIndexExclusion?
+    let lastSessionEndedAt: Date?
     let peopleBySpeakerID: [String: String]
     let segmentsByID: [String: SegmentRecord]
     let wordsDataBySegmentID: [String: Data]
@@ -249,7 +275,8 @@ extension MeetingStore {
         return try MeetingSyncLocalState(
             audioDirectory: localMeeting?.audioDirectory,
             captureReport: localMeeting?.meeting.captureReport,
-            excludeFromSystemIndex: localMeeting?.excludeFromSystemIndex,
+            systemIndexExclusion: localMeeting.map(SystemIndexExclusion.init),
+            lastSessionEndedAt: localMeeting?.lastSessionEndedAt,
             peopleBySpeakerID: Dictionary(uniqueKeysWithValues: people),
             segmentsByID: dictionary(
                 of: SegmentRecord.self,
@@ -330,8 +357,10 @@ extension MeetingStore {
     ) throws {
         var meeting = synced.value
         meeting.audioDirectory = local.audioDirectory
-        // A new arrival keeps the sender's exclusion; after that each Mac decides.
-        meeting.excludeFromSystemIndex = local.excludeFromSystemIndex ?? meeting.excludeFromSystemIndex
+        let exclusion = SystemIndexExclusion(meeting).resolved(over: local.systemIndexExclusion)
+        meeting.excludeFromSystemIndex = exclusion.isExcluded
+        meeting.systemIndexExclusionChangedAt = exclusion.changedAt
+        meeting.lastSessionEndedAt = meeting.lastSessionEndedAt ?? local.lastSessionEndedAt
         if let previous = local.captureReport {
             guard meeting.captureReport?.hasSameEvidence(as: previous) ?? true else {
                 throw StorageError.invalidSyncState("immutable capture evidence conflicts")

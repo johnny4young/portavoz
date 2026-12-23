@@ -217,6 +217,14 @@ struct MeetingMergeSheet: View {
                             warningLine(L10n.text(
                                 "Enhanced notes on the second meeting are not merged automatically."))
                         }
+                        if preflight.sourceHasCaptureReport {
+                            warningLine(L10n.text("The capture report of the second meeting is not kept."))
+                        }
+                        if preflight.sourceOpenActionItemCount > 0 {
+                            warningLine(L10n.format(
+                                "%d open to-dos on the second meeting will not carry over.",
+                                preflight.sourceOpenActionItemCount))
+                        }
                         if preflight.sourceCompletedActionItemCount > 0 {
                             warningLine(L10n.format(
                                 "%d completed to-dos on the second meeting will not carry over.",
@@ -236,7 +244,7 @@ struct MeetingMergeSheet: View {
                             + preflight.sourceConfirmedQuestionCount
                         if confirmed > 0 {
                             warningLine(L10n.format(
-                                "%d confirmed Radar items from the second meeting will stay preserved.",
+                                "%d confirmed Radar items from the second meeting will move to the merged meeting.",
                                 confirmed))
                         }
                     }

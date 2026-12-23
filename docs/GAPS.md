@@ -67,6 +67,24 @@ processing admission in between them. Cross-boundary ownership and abrupt
 termination during the multi-file swap remain unqualified; retained recovery
 backups require manual reconciliation rather than automatic deletion.
 
+### Meeting merges stop where audio custody is unknown
+
+Audio does not sync, and nothing in the synced meeting says that a recording
+exists elsewhere. A merge therefore refuses any meeting with no audio folder and
+no audio asset row on this Mac (D736). It also refuses meetings that could merge
+safely: text-only bundles, meetings whose audio retention removed on the Mac that
+recorded them, when merged from another Mac, and older meetings whose audio was
+removed before asset rows existed. Possible follow-up: an optional synced field
+that states which device holds the audio, or that nobody does. It needs a sync
+contract change and a rule for peers that omit it.
+
+Radar items and topics are device-local. Those confirmed on the Mac that merges
+move to the merged meeting; those confirmed on another Mac for the later meeting
+stay with the deleted one there, because that Mac has no segment map. An older
+version that rewrites a meeting drops the date of its Spotlight exclusion, so a
+Mac that receives the meeting for the first time from that copy trusts the flag
+alone.
+
 ### Device-local action review across meeting sync
 
 Aggregate replay previously cascaded local dismiss/defer decisions away while

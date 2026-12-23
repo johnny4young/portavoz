@@ -63,6 +63,21 @@ extension StorageSchema {
             in: db)
     }
 
+    /// v75: choosing the Spotlight exclusion is a change other Macs need.
+    static func createMeetingExclusionSyncTrigger(in db: Database) throws {
+        try createTrigger(
+            "meeting_sync_exclusion_au",
+            timing: "AFTER UPDATE OF systemIndexExclusionChangedAt",
+            table: "meeting",
+            body: syncUpsert(
+                meetingID: "NEW.id",
+                changedAt: "NEW.updatedAt",
+                isDeleted: "NEW.deletedAt IS NOT NULL",
+                replaceDeletionState: true),
+            when: valuesChanged(["systemIndexExclusionChangedAt"]),
+            in: db)
+    }
+
     private static func createMeetingOwnedTriggers(in db: Database) throws {
         let tables: [(name: String, updateColumns: [String], timestamp: String)] = [
             (

@@ -67,6 +67,9 @@ extension MeetingStore {
             guard let ordered = MeetingMergeTimeline.canonicalPair(firstMeeting, secondMeeting) else {
                 throw StorageError.meetingMergeOverlap
             }
+            for id in [firstID, secondID] where try Self.audioMayBeElsewhere(id.rawValue.uuidString, in: db) {
+                throw StorageError.meetingMergeAudioElsewhere
+            }
             return try Self.buildPreflightSummary(target: ordered.target, source: ordered.source, in: db)
         }
     }
@@ -87,9 +90,22 @@ extension MeetingStore {
     ) throws -> MeetingMergePreflightSummary {
         let targetKey = target.id.rawValue.uuidString
         let sourceKey = source.id.rawValue.uuidString
-        let gap = max(0, source.startedAt.timeIntervalSince(target.endedAt ?? target.startedAt))
+        let gap = max(0, source.startedAt.timeIntervalSince(target.sessionEnd))
         let count: (String, StatementArguments) throws -> Int = { sql, args in
             try Int.fetchOne(db, sql: sql, arguments: args) ?? 0
+        }
+        // Only the current summary's to-dos, less those that moved to Radar.
+        let actionItems: (Bool) throws -> Int = { isDone in
+            try count(
+                """
+                SELECT COUNT(*) FROM actionItem
+                WHERE meetingID = ? AND deletedAt IS NULL AND isDone = ?
+                  AND summaryID = (
+                      SELECT id FROM summary WHERE meetingID = actionItem.meetingID AND deletedAt IS NULL
+                      ORDER BY createdAt DESC, rowid DESC LIMIT 1)
+                  AND NOT EXISTS (SELECT 1 FROM commitmentSource WHERE actionItemID = actionItem.id)
+                """,
+                [sourceKey, isDone])
         }
         return MeetingMergePreflightSummary(
             targetID: target.id,
@@ -99,9 +115,9 @@ extension MeetingStore {
             gapSeconds: gap,
             sourceHasEnhancedNotes: try count(
                 "SELECT COUNT(*) FROM enhancedNote WHERE meetingID = ? AND deletedAt IS NULL", [sourceKey]) > 0,
-            sourceCompletedActionItemCount: try count(
-                "SELECT COUNT(*) FROM actionItem WHERE meetingID = ? AND deletedAt IS NULL AND isDone = 1",
-                [sourceKey]),
+            sourceHasCaptureReport: source.captureReport != nil,
+            sourceOpenActionItemCount: try actionItems(false),
+            sourceCompletedActionItemCount: try actionItems(true),
             targetCorrectionCount: try count(
                 "SELECT COUNT(*) FROM transcriptCorrection WHERE meetingID = ? AND baseTranscriptRevision = ?",
                 [targetKey, target.transcriptRevision]),
@@ -125,13 +141,13 @@ extension MeetingStore {
         guard let row = try Row.fetchOne(
             db,
             sql: """
-                SELECT m.id, m.title, m.startedAt, m.endedAt, m.lifecycleState,
-                       m.audioDirectory, m.calendarEventID, m.lastProcessingError,
-                       m.captureReport,
+                SELECT meeting.id, title, startedAt, COALESCE(lastSessionEndedAt, endedAt) AS sessionEndedAt,
+                       lifecycleState, audioDirectory, calendarEventID, lastProcessingError, captureReport,
+                       \(audioMayBeElsewhereSQL) AS audioMayBeElsewhere,
                        (SELECT COUNT(*) FROM segment s
-                        WHERE s.meetingID = m.id AND s.deletedAt IS NULL) AS segmentCount
-                FROM meeting m
-                WHERE m.id = ? AND m.deletedAt IS NULL
+                        WHERE s.meetingID = meeting.id AND s.deletedAt IS NULL) AS segmentCount
+                FROM meeting
+                WHERE meeting.id = ? AND meeting.deletedAt IS NULL
                 """,
             arguments: [meetingKey])
         else { return nil }
@@ -153,11 +169,12 @@ extension MeetingStore {
             id: MeetingID(rawValue: uuid),
             title: row["title"],
             startedAt: row["startedAt"],
-            endedAt: row["endedAt"],
+            endedAt: row["sessionEndedAt"],
             lifecycleState: lifecycle,
             audioDirectory: row["audioDirectory"],
             segmentCount: row["segmentCount"],
             calendarEventID: row["calendarEventID"],
-            hadInterruptionOrCrash: hadInterruption)
+            hadInterruptionOrCrash: hadInterruption,
+            audioMayBeElsewhere: row["audioMayBeElsewhere"])
     }
 }

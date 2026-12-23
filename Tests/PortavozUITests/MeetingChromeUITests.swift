@@ -5,7 +5,9 @@ import XCTest
 final class MeetingChromeUITests: PortavozUITestCase {
     @MainActor
     func testMeetingToolbarWalksHistoryUnderABreadcrumb() throws {
-        let app = try launchShowcaseHeroMeeting(["-seed-wide-window", "-AppleInterfaceStyle", "Light"])
+        let app = try launchShowcaseHeroMeeting([
+            "-seed-wide-window", "-AppleInterfaceStyle", "Light", "-seed-merge-peer"
+        ])
         defer { finishUITestApplication(app) }
 
         let crumb = app.control(withIdentifier: "detail-breadcrumb-title")
@@ -39,6 +41,7 @@ final class MeetingChromeUITests: PortavozUITestCase {
         XCTAssertTrue(waitForUITestCondition(timeout: 10) { renderedText(of: crumb) == otherTitle })
         back.click()
         XCTAssertTrue(waitForUITestCondition(timeout: 10) { renderedText(of: crumb) == hero })
+        assertSuggestedMerge(in: app)
         back.click()
         XCTAssertTrue(app.staticTexts["home-title"].waitForExistenceFast(timeout: 10))
         XCTAssertFalse(crumb.exists)
@@ -46,9 +49,7 @@ final class MeetingChromeUITests: PortavozUITestCase {
 
     @MainActor
     func testMeetingToolbarFitsTheNarrowDarkWindow() throws {
-        let app = try launchShowcaseHeroMeeting([
-            "-seed-narrow-window", "-seed-dark-appearance", "-seed-merge-peer"
-        ])
+        let app = try launchShowcaseHeroMeeting(["-seed-narrow-window", "-seed-dark-appearance"])
         defer { finishUITestApplication(app) }
 
         let crumb = app.control(withIdentifier: "detail-breadcrumb")
@@ -89,8 +90,6 @@ final class MeetingChromeUITests: PortavozUITestCase {
         XCTAssertTrue(app.control(withIdentifier: "rename-meeting-save").exists)
         app.control(withIdentifier: "rename-meeting-cancel").click()
         XCTAssertTrue(renameField.waitForDisappearance(timeout: 5), "Cancel leaves the title as it was")
-
-        assertSuggestedMerge(in: app)
 
         let origin = app.buttons["detail-breadcrumb-origin"]
         XCTAssertTrue(origin.waitForStableFrame(timeout: 5))

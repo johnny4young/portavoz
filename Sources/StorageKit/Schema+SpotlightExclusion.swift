@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import PortavozCore
 
 extension StorageSchema {
     static func registerSpotlightExclusionMigration(in migrator: inout DatabaseMigrator) {
@@ -34,6 +35,10 @@ extension MeetingRecord {
         captureReport = try row.decode(forColumn: "captureReport")
         excludeFromSystemIndex = try row.hasColumn("excludeFromSystemIndex")
             && row.decode(forColumn: "excludeFromSystemIndex")
+        systemIndexExclusionChangedAt = try row.hasColumn("systemIndexExclusionChangedAt")
+            ? row.decode(forColumn: "systemIndexExclusionChangedAt") : nil
+        lastSessionEndedAt = try row.hasColumn("lastSessionEndedAt")
+            ? row.decode(forColumn: "lastSessionEndedAt") : nil
         createdAt = try row.decode(forColumn: "createdAt")
         updatedAt = try row.decode(forColumn: "updatedAt")
         deletedAt = try row.decode(forColumn: "deletedAt")
@@ -54,11 +59,33 @@ extension MeetingRecord {
         container["captureReport"] = captureReport
         // Omit default `false` so pre-v71 schema upgrade fixtures can insert rows
         // before v71 adds the column; explicit toggles use `setExcludeFromSystemIndex`.
-        if excludeFromSystemIndex {
-            container["excludeFromSystemIndex"] = true
+        if excludeFromSystemIndex || systemIndexExclusionChangedAt != nil {
+            container["excludeFromSystemIndex"] = excludeFromSystemIndex
         }
+        // Likewise omitted while unknown, for fixtures older than v75.
+        if let systemIndexExclusionChangedAt {
+            container["systemIndexExclusionChangedAt"] = systemIndexExclusionChangedAt
+        }
+        if let lastSessionEndedAt { container["lastSessionEndedAt"] = lastSessionEndedAt }
         container["createdAt"] = createdAt
         container["updatedAt"] = updatedAt
         container["deletedAt"] = deletedAt
+    }
+
+    static func encodeCaptureReport(_ report: CaptureReport) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try encoder.encode(report)
+    }
+
+    static func encode(_ policy: AudioRetentionPolicy) throws -> String {
+        // JSONEncoder always emits valid UTF-8: the total conversion (never
+        // nil) is intentional; the failable variant would change the contract.
+        // swiftlint:disable:next optional_data_string_conversion
+        String(decoding: try JSONEncoder().encode(policy), as: UTF8.self)
+    }
+
+    static func decode(_ text: String) throws -> AudioRetentionPolicy {
+        try JSONDecoder().decode(AudioRetentionPolicy.self, from: Data(text.utf8))
     }
 }

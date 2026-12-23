@@ -12,6 +12,7 @@ public enum StorageError: Error, LocalizedError {
     case audioTrimUnavailable(MeetingID)
     case meetingMergeUnavailable(String)
     case meetingMergeOverlap
+    case meetingMergeAudioElsewhere
     case staleMergeRevision(meetingID: MeetingID, expected: Int, actual: Int)
     case invalidSemanticEmbedding(String)
     case invalidDerivedMaintenanceJob(String)
@@ -65,6 +66,8 @@ public enum StorageError: Error, LocalizedError {
             return "meetings cannot be merged: \(reason)"
         case .meetingMergeOverlap:
             return "meetings cannot be merged: they overlap in time"
+        case .meetingMergeAudioElsewhere:
+            return "meetings cannot be merged: this Mac never had the audio of one of them"
         case .staleMergeRevision(let meetingID, let expected, let actual):
             return "merge for \(meetingID.rawValue.uuidString) expected transcript revision "
                 + "\(expected), current revision is \(actual)"
@@ -434,6 +437,7 @@ public final class MeetingStore: Sendable {
                 deletedAt: existing?.deletedAt)
             if let existing {
                 record.excludeFromSystemIndex = existing.excludeFromSystemIndex
+                record.systemIndexExclusionChangedAt = existing.systemIndexExclusionChangedAt
             }
             try record.save(db)
         }

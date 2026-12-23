@@ -21,6 +21,8 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
     case audioInUse
     /// A meeting has audio, but this Mac cannot read it right now.
     case audioUnavailable
+    /// This Mac never had a meeting's audio, which does not sync.
+    case audioMayBeElsewhere
     case notEnoughSpace
     /// Reading or writing audio failed; both meetings keep their own files.
     case audioNotCombined
@@ -40,6 +42,8 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
             "Meeting audio is currently in use. Stop playback or export and try again."
         case .audioUnavailable:
             "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again."
+        case .audioMayBeElsewhere:
+            "The audio of one of these meetings may be on another Mac. Merge them there."
         case .notEnoughSpace:
             "There is not enough free space to write the merged audio."
         case .audioNotCombined:
@@ -304,7 +308,7 @@ public struct MergeMeetings: ApplicationUseCase {
         at timestamp: Date
     ) async throws -> MeetingMergeResult {
         do {
-            let gap = max(0, source.startedAt.timeIntervalSince(target.endedAt ?? target.startedAt))
+            let gap = max(0, source.startedAt.timeIntervalSince(target.sessionEnd))
             return try await store.mergeMeeting(MeetingMergeCommitRequest(
                 sourceID: source.id,
                 targetID: target.id,
@@ -331,6 +335,8 @@ public struct MergeMeetings: ApplicationUseCase {
         switch storageError {
         case .meetingMergeUnavailable(let reason):
             return MergeMeetingsError.unavailable(reason)
+        case .meetingMergeAudioElsewhere:
+            return MergeMeetingsError.audioMayBeElsewhere
         case .meetingMergeOverlap:
             return MergeMeetingsError.overlappingMeetings
         case .staleMergeRevision:

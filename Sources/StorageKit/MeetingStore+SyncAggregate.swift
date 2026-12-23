@@ -461,6 +461,7 @@ extension MeetingStore {
         guard state?.isDeleted != true, aggregate.formatVersion >= 2 else {
             return .localChangePending(generation: pendingGeneration)
         }
+        try adoptNewerSystemIndexExclusion(aggregate.meeting.value, in: db)
         try mergePendingRemoteCorrections(
             aggregate,
             meetingID: envelope.meetingID,
@@ -471,6 +472,18 @@ extension MeetingStore {
             key: envelope.meetingID.rawValue.uuidString)?
             .localGeneration ?? pendingGeneration
         return .localChangePending(generation: mergedGeneration)
+    }
+
+    /// The local edit that is still pending is about to replace the peer's
+    /// copy, so a newer exclusion must travel back with it.
+    private static func adoptNewerSystemIndexExclusion(_ remote: Meeting, in db: Database) throws {
+        guard var record = try MeetingRecord.fetchOne(db, key: remote.id.rawValue.uuidString) else { return }
+        let local = SystemIndexExclusion(record)
+        let resolved = SystemIndexExclusion(remote).resolved(over: local)
+        guard resolved != local else { return }
+        record.excludeFromSystemIndex = resolved.isExcluded
+        record.systemIndexExclusionChangedAt = resolved.changedAt
+        try record.update(db)
     }
 
     private static func mergePendingRemoteCorrections(
