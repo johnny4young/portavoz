@@ -66,12 +66,13 @@ public protocol PostCaptureProcessingStore: Sendable {
         followUps: [ProcessingJobRequest],
         at timestamp: Date
     ) async throws -> ProcessingArtifactCommit
+    /// False when a summary asked for by hand meanwhile made this one unnecessary.
     func publishPostCaptureSummary(
         _ jobID: ProcessingJobID,
         owner: String,
         artifact: SummaryArtifact,
         at timestamp: Date
-    ) async throws
+    ) async throws -> Bool
     func savePostCaptureGenerationRun(_ run: GenerationRun) async throws
     func failPostCaptureJob(
         _ jobID: ProcessingJobID,

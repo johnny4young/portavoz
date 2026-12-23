@@ -1206,6 +1206,13 @@ not use up the one repair), and clears only the attention those jobs raised.
 Nothing is cancelled while the meeting owes a naming pass or when a speaker
 changed after that run began. A running job keeps its lease and is settled if it fails later; an
 explicit retry that has not started stays.
+A running job that finishes also gives way: when a summary no job wrote (its run
+names no `jobID`) finished after the job was queued, `completeSummaryJob` saves
+nothing and ends the job with that same code, for recordings and imports alike, and
+the worker stores the discarded attempt as a cancelled run. An explicit retry or a
+new request for the same summary counts as queued when it is made (`createdAt`), so
+an older summary never ends it. A manual summary still being written when the job
+finishes is saved later and stays on top.
 For a stale content-bearing `recording` shell, ApplicationKit first performs the
 repeat-safe transition to `needsAttention` with
 `capture.publication.failed`, then invokes this same asset transaction in the
@@ -2777,8 +2784,10 @@ revision-fenced SQLite transaction:
   committed, which cancels it (`settleReplacedSummaryJobs`). A summary that waits for a
   recording or for host pressure is active work, so the merge waits for it. A missing
   `language` is taken from the source.
-- Leaves the post-meeting action of the target as it was: claimed, the merged summary
-  does not run it again; unclaimed, it runs once.
+- Runs the post-meeting action at most once in total: a claim the target holds stays,
+  and one the source really used is copied to it (`carryPostMeetingAction`). First,
+  `keepCompletedImport` writes the `import-completed` row of either part that was
+  imported before that row existed, from the `audioImportInput` the merge deletes.
 - Merged assets carry their `sha256`, and stay `silent` when no part of the channel
   has a sample other than zero.
 - Clears `heardAt` when audio was added; the position stays.

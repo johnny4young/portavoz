@@ -1452,8 +1452,13 @@ this one does not. A claim that cannot be read runs nothing, for a recording too
 a missed action is safer than one sent twice. A merge carries the claim of the
 part it absorbs (`carryPostMeetingAction`), so everything a merged meeting is made
 of runs the action at most once: two imports never do, and an earlier import
-keeps its merged meeting from running it. The row stays on this Mac; sync and
+keeps its merged meeting from running it. An import from before that row existed
+gets it when it is merged. The row stays on this Mac; sync and
 exports do not read it and purge erases it.
+
+An import's summary runs in the background, so one asked for by hand often finishes
+first. The later one is then not saved: what the person asked for wins, for a
+recorded meeting too.
 
 The summary now runs beside the import queue, so a recording can refuse the next
 file's model while a summary holds its own. That file keeps its attempts and the

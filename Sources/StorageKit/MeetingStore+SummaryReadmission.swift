@@ -36,15 +36,7 @@ extension MeetingStore {
             guard current.kind == .summary, current.inputFingerprint != replacement.inputFingerprint else {
                 throw StorageError.invalidProcessingJob("a renamed summary needs a different replacement")
             }
-            record.state = ProcessingJobState.cancelled.rawValue
-            record.notBefore = nil
-            record.leaseOwner = nil
-            record.leaseExpiresAt = nil
-            record.errorCode = reason.code
-            record.errorMessage = reason.message
-            record.finishedAt = timestamp
-            record.updatedAt = timestamp
-            try record.update(db)
+            try Self.cancel(&record, reason: reason, at: timestamp, in: db)
             let admitted = try Self.readmitSummary(
                 replacement, meetingID: current.meetingID, at: timestamp, in: db)
             try Self.reconcileProcessingLifecycle(for: current.meetingID, at: timestamp, in: db)
@@ -70,6 +62,41 @@ extension MeetingStore {
             try Self.reconcileProcessingLifecycle(for: meetingID, at: timestamp, in: db)
             return job
         }
+    }
+
+    /// Ends a job, saving nothing, when someone asked for a summary and got it
+    /// after the job was queued. Only a job's own run names a job.
+    static func endSummaryReplacedByHand(
+        _ record: inout ProcessingJobRecord, at timestamp: Date, in db: Database
+    ) throws -> ProcessingArtifactCommit? {
+        guard let version = try Int.fetchOne(
+            db,
+            sql: """
+                SELECT MAX(summary.version) FROM summary
+                JOIN generationRun AS run ON run.id = summary.generationRunID
+                WHERE summary.meetingID = ? AND summary.deletedAt IS NULL AND run.finishedAt > ?
+                    AND json_extract(run.configJSON, '$.jobID') IS NULL
+                """,
+            arguments: [record.meetingID, record.createdAt])
+        else { return nil }
+        try cancel(&record, reason: ProcessingJobFailure(code: summaryReplacedCode), at: timestamp, in: db)
+        let job = try record.job
+        try reconcileProcessingLifecycle(for: job.meetingID, at: timestamp, in: db)
+        return ProcessingArtifactCommit(completedJob: job, enqueuedJobs: [], artifactVersion: version)
+    }
+
+    static func cancel(
+        _ record: inout ProcessingJobRecord, reason: ProcessingJobFailure, at timestamp: Date, in db: Database
+    ) throws {
+        record.state = ProcessingJobState.cancelled.rawValue
+        record.notBefore = nil
+        record.leaseOwner = nil
+        record.leaseExpiresAt = nil
+        record.errorCode = reason.code
+        record.errorMessage = reason.message
+        record.finishedAt = timestamp
+        record.updatedAt = timestamp
+        try record.update(db)
     }
 }
 
@@ -97,7 +124,12 @@ private extension MeetingStore {
             .filter(Column("inputFingerprint") == request.inputFingerprint)
             .fetchOne(db)
         let active = [ProcessingJobState.pending.rawValue, ProcessingJobState.running.rawValue]
-        if let existing, active.contains(existing.state) { return try existing.job }
+        if var existing, active.contains(existing.state) {
+            // Asked for again now, so an older manual summary does not end it.
+            existing.createdAt = timestamp
+            try existing.update(db)
+            return try existing.job
+        }
         let used = try Int.fetchOne(
             db,
             sql: "SELECT readmissions FROM summaryNameReadmission WHERE meetingID = ?",

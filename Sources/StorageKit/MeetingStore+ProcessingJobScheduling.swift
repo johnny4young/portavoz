@@ -40,12 +40,18 @@ extension MeetingStore {
                     id, aggregateID, kind, idempotencyKey, payloadJSON,
                     state, attempts, createdAt, deliveredAt
                 ) VALUES (?, ?, '\(importCompletedEvent)', ?, ?, 'delivered', 0, ?, ?)
-                ON CONFLICT(idempotencyKey) DO NOTHING
+                ON CONFLICT(idempotencyKey) DO UPDATE SET kind = excluded.kind, payloadJSON = excluded.payloadJSON
                 """,
             arguments: [
                 UUID().uuidString, key, "post-meeting-action:\(key)",
                 String(bytes: try JSONEncoder().encode(input.preferences), encoding: .utf8), timestamp, timestamp
             ])
+    }
+
+    /// Imports from before that row existed only have the input a merge deletes.
+    static func keepCompletedImport(_ meetingKey: String, at timestamp: Date, in db: Database) throws {
+        guard let input = try? AudioImportInputRecord.fetchOne(db, key: meetingKey)?.decoded() else { return }
+        try recordCompletedImport(input, at: timestamp, in: db)
     }
 
     /// The merged meeting counts as run when the part it absorbs already ran the
@@ -71,9 +77,9 @@ extension MeetingStore {
     static let importCompletedEvent = "import-completed"
 
     /// Work nobody claimed yet counts from when it was queued, except an explicit
-    /// retry, which moved `updatedAt`.
+    /// retry, the only one with a `notBefore`.
     static let owedBeforeRunSQL = """
-        (startedAt <= ? OR (startedAt IS NULL AND updatedAt = createdAt AND createdAt < ?))
+        (startedAt <= ? OR (startedAt IS NULL AND notBefore IS NULL AND createdAt < ?))
         """
 
     /// Earliest durable wake-up for the worker's supported kinds. Deadlines

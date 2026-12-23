@@ -72,6 +72,33 @@ final class MergePostMeetingActionTests: XCTestCase {
         XCTAssertEqual(left, 0)
     }
 
+    func testImportsFromBeforeTheirRowExistedKeepTheirRuleAndPreferences() async throws {
+        // Earlier versions left no row, or a plain claim when they ran the action.
+        let olderRows = [
+            "DELETE FROM outboxEvent",
+            "UPDATE outboxEvent SET kind = 'post-meeting-action', payloadJSON = '{}', attempts = 1"
+        ]
+        for sql in olderRows {
+            let queue = try SummaryQueue()
+            defer { queue.fixture.remove() }
+            let store = queue.fixture.store
+            let earlier = try await make(.imported, at: 0, in: queue, planner: NoImportSummary())
+            let later = try await make(.imported, at: 100, in: queue, planner: NoImportSummary())
+            try await store.database.write { db in try db.execute(sql: sql) }
+            _ = try await merge(earlier, later, in: queue)
+
+            let request = await queue.provider.requests().last
+            XCTAssertEqual(request?.targetLanguage, "es", sql)
+            XCTAssertEqual(request?.glossary, ["C++", "café"], sql)
+            let actions = await queue.capabilities.actionMeetingIDs()
+            XCTAssertTrue(actions.isEmpty, sql)
+            let kept = try await store.audioImportPreferences(for: later)
+            XCTAssertEqual(kept?.vocabulary, ["C++", "café"], sql)
+            let rows = try await events(in: store)
+            XCTAssertEqual(rows, 2, sql)
+        }
+    }
+
     func testTheStoredPreferencesNeverReachAnotherMac() async throws {
         let queue = try SummaryQueue()
         defer { queue.fixture.remove() }

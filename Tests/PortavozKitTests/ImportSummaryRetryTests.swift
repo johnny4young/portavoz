@@ -215,15 +215,7 @@ final class ImportSummaryRetryTests: XCTestCase {
         let input = try await queue.fixture.admit()
         try await queue.importAll(at: start)
         let store = queue.fixture.store
-        let byHand = start.addingTimeInterval(30)
-        try await store.saveRegeneratedSummary(
-            SummaryDraft(
-                meetingID: input.meetingID, recipeID: "general", language: "en",
-                markdown: "By hand", actionItems: [], fingerprint: "by-hand"),
-            generationRun: GenerationRun(
-                meetingID: input.meetingID, kind: .summary, providerID: "test", modelID: "model",
-                inputFingerprint: "by-hand", configJSON: #"{"sourceTranscriptRevision":1}"#, outputLanguage: "en",
-                startedAt: byHand, finishedAt: byHand, outcome: .succeeded))
+        try await queue.saveByHand(for: input.meetingID, at: start.addingTimeInterval(30))
 
         _ = await queue.drain(at: start.addingTimeInterval(60))
 
@@ -233,6 +225,75 @@ final class ImportSummaryRetryTests: XCTestCase {
         XCTAssertEqual(jobs.map(\.state), [.cancelled])
         let ready = try await queue.meeting(input.meetingID)
         XCTAssertEqual(ready?.lifecycleState, .ready)
+    }
+
+    func testASummaryWrittenByHandWinsOverTheOneRunning() async throws {
+        for imported in [true, false] {
+            let queue = try SummaryQueue()
+            defer { queue.fixture.remove() }
+            let store = queue.fixture.store
+            let id = try await queue.queueSummary(imported: imported, at: start)
+            queue.host.whileWriting { [start] in
+                try await queue.saveByHand(for: id, from: start.addingTimeInterval(-5), at: start.addingTimeInterval(30))
+            }
+            _ = await queue.drain(at: start.addingTimeInterval(20))
+
+            let summary = try await store.summary(id)
+            XCTAssertEqual(summary?.draft.markdown, "By hand")
+            XCTAssertEqual(summary?.version, 1, "nothing else was saved")
+            let jobs = try await queue.summaryJobs(id)
+            XCTAssertEqual(jobs.map(\.state), [.cancelled])
+            XCTAssertEqual(jobs.map(\.errorCode), ["processing.summary.replaced"])
+            let ready = try await queue.meeting(id)
+            XCTAssertEqual(ready?.lifecycleState, .ready)
+            let outcomes = try await store.generationRuns(for: id).map(\.outcome)
+            XCTAssertEqual(outcomes.filter { $0 == .cancelled }.count, 1, "the discarded attempt keeps its record")
+            let actions = await queue.capabilities.actionMeetingIDs()
+            XCTAssertEqual(actions, imported ? [] : [id])
+        }
+    }
+
+    func testASummaryByHandThatEndsAfterTheAutomaticOneStaysOnTop() async throws {
+        let queue = try SummaryQueue()
+        defer { queue.fixture.remove() }
+        let id = try await queue.queueSummary(imported: true, at: start)
+        _ = await queue.drain(at: start.addingTimeInterval(20))
+        try await queue.saveByHand(for: id, from: start.addingTimeInterval(10), at: start.addingTimeInterval(30))
+        _ = await queue.drain(at: start.addingTimeInterval(60))
+
+        let summary = try await queue.fixture.store.summary(id)
+        XCTAssertEqual(summary?.draft.markdown, "By hand")
+        XCTAssertEqual(summary?.version, 2)
+    }
+
+    func testARetryIsNotEndedByASummaryFromBeforeIt() async throws {
+        let queue = try SummaryQueue()
+        defer { queue.fixture.remove() }
+        let store = queue.fixture.store
+        let id = try await queue.queueSummary(imported: false, at: start)
+        queue.host.refuse(retryDelay: 60)
+        for seconds in [10.0, 100, 1_000] { _ = await queue.drain(at: start.addingTimeInterval(seconds)) }
+        try await queue.saveByHand(for: id, from: start.addingTimeInterval(5), at: start.addingTimeInterval(1_100))
+        let retried = try await store.retryFailedProcessingJobs(for: id, at: start.addingTimeInterval(1_200))
+        XCTAssertEqual(retried.map(\.kind), [.summary])
+
+        queue.host.allow()
+        _ = await queue.drain(at: start.addingTimeInterval(1_300))
+        let jobs = try await queue.summaryJobs(id)
+        XCTAssertEqual(jobs.map(\.state), [.succeeded])
+        let summary = try await store.summary(id)
+        XCTAssertEqual(summary?.version, 2)
+    }
+
+    func testAskingAgainForAQueuedSummaryCountsFromNow() async throws {
+        let queue = try SummaryQueue()
+        defer { queue.fixture.remove() }
+        let id = try await queue.queueSummary(imported: false, at: start)
+        let later = start.addingTimeInterval(40)
+        let queued = try await queue.workflow(at: later, store: queue.fixture.store).requeueSummary(for: id)
+        XCTAssertTrue(queued)
+        let jobs = try await queue.summaryJobs(id)
+        XCTAssertEqual(jobs.map(\.createdAt), [later])
     }
 
     func testAMergedImportKeepsItsLanguageAndStillRunsNoAction() async throws {
@@ -394,6 +455,32 @@ struct SummaryQueue {
 
     func meeting(_ id: MeetingID) async throws -> Meeting? {
         try await fixture.store.detail(id)?.meeting
+    }
+
+    /// A finished transcript that is owed its first summary.
+    func queueSummary(imported: Bool, at date: Date) async throws -> MeetingID {
+        if imported {
+            let input = try await fixture.admit()
+            try await importAll(at: date)
+            return input.meetingID
+        }
+        let meeting = try await saveRecordedMeeting(at: date)
+        let queued = try await workflow(at: date, store: fixture.store).requeueSummary(for: meeting.id)
+        XCTAssertTrue(queued)
+        return meeting.id
+    }
+
+    func saveByHand(for id: MeetingID, from startedAt: Date? = nil, at finishedAt: Date) async throws {
+        let revision = try await meeting(id)?.transcriptRevision ?? 0
+        try await fixture.store.saveRegeneratedSummary(
+            SummaryDraft(
+                meetingID: id, recipeID: "general", language: "en",
+                markdown: "By hand", actionItems: [], fingerprint: "by-hand"),
+            generationRun: GenerationRun(
+                meetingID: id, kind: .summary, providerID: "test", modelID: "model",
+                inputFingerprint: "by-hand",
+                configJSON: "{\"detail\":\"detailed\",\"sourceTranscriptRevision\":\(revision)}",
+                outputLanguage: "en", startedAt: startedAt ?? finishedAt, finishedAt: finishedAt, outcome: .succeeded))
     }
 
     func saveRecordedMeeting(at date: Date) async throws -> Meeting {

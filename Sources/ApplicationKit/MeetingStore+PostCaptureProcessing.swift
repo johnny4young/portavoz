@@ -90,12 +90,12 @@ extension MeetingStore: PostCaptureProcessingStore {
         owner: String,
         artifact: SummaryArtifact,
         at timestamp: Date
-    ) async throws {
-        _ = try await completeSummaryJob(
+    ) async throws -> Bool {
+        try await completeSummaryJob(
             jobID,
             owner: owner,
             artifact: artifact,
-            at: timestamp)
+            at: timestamp).completedJob.state == .succeeded
     }
 
     public func savePostCaptureGenerationRun(_ run: GenerationRun) async throws {

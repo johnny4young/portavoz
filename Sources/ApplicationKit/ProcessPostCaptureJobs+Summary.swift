@@ -126,19 +126,23 @@ extension ProcessPostCaptureJobs {
         var current = input
         for remaining in (0 ..< Self.summaryPublicationAttempts).reversed() {
             do {
-                return try await store.publishPostCaptureSummary(
+                let attempt = PostCaptureSummaryGenerationAttempt(job: job, input: current, startedAt: startedAt)
+                let isSaved = try await store.publishPostCaptureSummary(
                     job.id,
                     owner: owner,
                     artifact: SummaryArtifact(
                         inputFingerprint: current.fingerprint,
                         sourceTranscriptRevision: current.detail.meeting.transcriptRevision,
                         draft: draft,
-                        generationRun: PostCaptureSummaryGenerationAttempt(
-                            job: job, input: current, startedAt: startedAt
-                        ).finish(outcome: .succeeded, draft: draft, at: now()),
+                        generationRun: attempt.finish(outcome: .succeeded, draft: draft, at: now()),
                         speakerNames: SummaryArtifact.speakerNames(
                             of: current.detail.speakers, in: current.material.segments)),
                     at: now())
+                if !isSaved {
+                    try? await store.savePostCaptureGenerationRun(
+                        attempt.finish(outcome: .cancelled, draft: draft, at: now()))
+                }
+                return
             } catch StorageError.summarySpeakersChanged where remaining > 0 {
                 current = try await summaryInput(for: job.meetingID)
                 guard current.fingerprint == job.inputFingerprint else {
