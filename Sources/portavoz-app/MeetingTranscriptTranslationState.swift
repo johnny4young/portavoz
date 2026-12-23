@@ -3,14 +3,22 @@ import PortavozCore
 
 /// What the transcript header shows and offers for translation, from one read model.
 struct MeetingTranscriptTranslationState: Equatable {
+    enum FailureReason: Equatable {
+        case missingLanguages
+        case unsupported
+        case temporary
+    }
+
     enum Activity: Equatable {
         case idle
         case translating
-        case failed(missingLanguages: Bool)
+        case failed(reason: FailureReason)
     }
 
     let translations: [TranscriptTranslation]
     let activity: Activity
+    /// The language Apple Translation just refused for this exact reading; the others stay on offer.
+    let unsupportedTarget: String?
     private let transcriptRevision: Int
     private let correctionRevision: TranscriptCorrectionRevision
 
@@ -18,7 +26,17 @@ struct MeetingTranscriptTranslationState: Equatable {
         translations = detail.translations
         transcriptRevision = detail.meeting.transcriptRevision
         correctionRevision = detail.core.correctionRevision
-        activity = Self.activity(of: detail.processingJobs.filter { $0.kind == .transcriptTranslation })
+        let latest = detail.processingJobs.filter { $0.kind == .transcriptTranslation }
+            .max { $0.updatedAt < $1.updatedAt }
+        let activity = Self.activity(of: latest)
+        self.activity = activity
+        unsupportedTarget = activity != .failed(reason: .unsupported) ? nil
+            : TranscriptTranslation.languages.first { language in
+                latest?.inputFingerprint == TranscriptTranslation.fingerprint(
+                    meetingID: detail.meeting.id, targetLanguage: language,
+                    transcriptRevision: detail.meeting.transcriptRevision,
+                    correctionRevision: detail.core.correctionRevision)
+            }
     }
 
     var languages: [String] { translations.map(\.targetLanguage) }
@@ -50,17 +68,23 @@ struct MeetingTranscriptTranslationState: Equatable {
             chapters: content.chapters, lineage: content.lineage)
     }
 
-    private static func activity(of jobs: [ProcessingJob]) -> Activity {
-        guard let latest = jobs.max(by: { $0.updatedAt < $1.updatedAt }) else { return .idle }
+    private static func activity(of latest: ProcessingJob?) -> Activity {
+        guard let latest else { return .idle }
         switch latest.state {
         case .pending, .running:
             return .translating
         case .failed:
-            return .failed(missingLanguages: false)
+            if latest.errorCode == TranscriptTranslationFailure.languagesMissing.code {
+                return .failed(reason: .missingLanguages)
+            }
+            if latest.errorCode == TranscriptTranslationFailure.unsupported.code {
+                return .failed(reason: .unsupported)
+            }
+            return .failed(reason: .temporary)
         case .cancelled where latest.errorCode == TranscriptTranslationFailure.languagesMissing.code:
-            return .failed(missingLanguages: true)
+            return .failed(reason: .missingLanguages)
         case .cancelled where latest.errorCode == TranscriptTranslationFailure.unsupported.code:
-            return .failed(missingLanguages: false)
+            return .failed(reason: .unsupported)
         case .cancelled, .succeeded:
             return .idle
         }

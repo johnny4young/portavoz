@@ -22,7 +22,44 @@ final class MeetingChromeUITests: PortavozUITestCase {
         XCTAssertLessThan(
             background.saturation, 0.12, "the clicked row is the raised paper card, never the system accent fill")
         XCTAssertGreaterThan(background.brightness, 0.9, "a graphite accent fill is grey, not the white card")
+        XCTAssertTrue(app.buttons["detail-jump-summary"].waitForExistenceFast(timeout: 5), "quick jump bar exposes Summary")
+        XCTAssertTrue(app.buttons["detail-jump-transcript"].exists, "quick jump bar exposes Transcript")
+        XCTAssertTrue(app.buttons["detail-jump-notes"].exists, "quick jump bar exposes Notes")
+        let briefToggle = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'summary-brief-todo-toggle-'"))
+            .firstMatch
+        XCTAssertTrue(briefToggle.waitForExistenceFast(timeout: 5))
+        let initialValue = briefToggle.value as? Int
+        briefToggle.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { (briefToggle.value as? Int) != initialValue },
+            "Executive Brief checkboxes toggle interactively")
+        briefToggle.click()
         attachScreenshot(of: app, named: "pr-meeting-chrome")
+
+        let notesTab = app.buttons["detail-rail-tab-marginalia"]
+        app.buttons["detail-rail-tab-people"].click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { !notesTab.isSelected })
+        app.buttons["detail-jump-notes"].click()
+        XCTAssertTrue(waitForUITestCondition(timeout: 5) { notesTab.isSelected }, "Notes opens its rail tab")
+
+        let jumpSummary = app.buttons["detail-jump-summary"]
+        let pinned = jumpSummary.frame
+        app.buttons["detail-jump-transcript"].click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) {
+                !briefToggle.exists || briefToggle.frame.maxY < pinned.maxY
+            },
+            "Transcript scrolls the summary away")
+        XCTAssertTrue(jumpSummary.isHittable, "the jump bar stays pinned while the page scrolls")
+        XCTAssertEqual(jumpSummary.frame.minY, pinned.minY, accuracy: 1, "the bar keeps its place")
+        let title = app.control(withIdentifier: "detail-transcript-title")
+        XCTAssertGreaterThanOrEqual(title.frame.minY, pinned.maxY, "a jump lands below the bar, not under it")
+        attachScreenshot(of: app, named: "pr-meeting-jump-bar-pinned")
+        jumpSummary.click()
+        XCTAssertTrue(
+            waitForUITestCondition(timeout: 5) { briefToggle.exists && briefToggle.isHittable },
+            "Summary comes back from a scrolled page")
 
         let other = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH 'library-meeting-' AND identifier != %@", Self.showcaseHero)).firstMatch

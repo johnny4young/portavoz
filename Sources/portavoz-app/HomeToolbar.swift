@@ -29,12 +29,12 @@ struct HomeToolbar: ToolbarContent {
                     Button(action: onOpenAutomations) {
                         Label(automations, systemImage: PVSymbol.automations)
                             .labelStyle(.titleAndIcon)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline.weight(.medium))
                             .lineLimit(1)
-                            .foregroundStyle(PVDesign.green)
+                            .foregroundStyle(PVDesign.ink2)
                             .padding(.horizontal, HomeToolbarLayout.pillPadding)
                             .frame(height: 26)
-                            .background(PVDesign.greenBg, in: Capsule())
+                            .background(PVDesign.line.opacity(0.65), in: Capsule())
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)

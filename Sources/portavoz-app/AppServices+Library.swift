@@ -20,7 +20,7 @@ extension AppServices: LibraryModelClient {
         let store = store
         return makeApplicationLibraryStream(
             meetings: store.observeLibraryMeetings(),
-            openItems: store.observeLibraryOpenItems(),
+            openItems: store.observeLibraryOpenItems(limit: TodayPickUp.openItemReadLimit),
             trash: store.observeLibraryTrash(),
             storeVoiceColumns: { ids in
                 // The store bounds each write; chunks let a closed library stop early.
@@ -180,7 +180,7 @@ extension AppServices: LibraryModelClient {
     }
 
     func pendingLibraryAutomations() async -> Int {
-        (try? await loadSkillOfferReview())?.offers.count ?? 0
+        (try? await loadSkillOfferReview())?.totalCount ?? 0
     }
 
     func librarySpeakerRenameContext(

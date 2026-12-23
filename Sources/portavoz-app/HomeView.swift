@@ -67,7 +67,7 @@ struct HomeView: View {
             of: TodayWorkTrigger(
                 loadPhase: state.loadPhase,
                 revision: state.libraryRevision,
-                sourceStrips: state.shownOpenItems.map { state.voiceStrips[$0.meetingID] }),
+                sourceStrips: state.openItems.map { state.voiceStrips[$0.meetingID] }),
             initial: true
         ) { perform(.loadTodayWork) }
         // Re-read on library changes, so edits to the previous meeting show.
@@ -146,10 +146,10 @@ struct HomeView: View {
             HomeAgendaSection { arrangement in
                 // Only the full width keeps the full numeral.
                 hero(page, compact: arrangement != .wide)
-            } side: { arrangement in
+            } side: { _ in
                 VStack(alignment: .leading, spacing: PVDesign.space4) {
-                    // Stacked, an empty brief only pushes open work below the fold.
-                    if let briefPreview = state.heroBriefPreview, arrangement.isBeside || briefPreview.hasLines {
+                    // Never render an empty brief placeholder box.
+                    if let briefPreview = state.heroBriefPreview, briefPreview.hasLines {
                         briefCard(briefPreview, page: page)
                     }
                     if hasLater { laterCard }
@@ -281,11 +281,13 @@ struct HomeView: View {
 
     private func yoursToDo(_ page: TodayPageCast) -> some View {
         HomeYoursToDo(
-            items: state.shownOpenItems,
-            totalOpen: state.openItems.count,
+            items: state.openItems,
             sources: state.openItemSources,
+            meetingDates: state.meetingDatesByID,
             page: page,
+            userName: RecordingController.companionOwnerName(),
             suggestionsToReview: state.suggestionsToReview,
+            filter: Binding(get: { state.todoOwnerFilter }, set: { perform(.showTodos($0)) }),
             onToggle: { perform(.setActionItem($0, done: $1)) },
             onOpen: onOpenMeeting,
             onOpenRadar: { route = .commitments(nil) },

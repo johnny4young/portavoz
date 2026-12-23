@@ -8,6 +8,8 @@ public enum TodayPickUp {
     public static let maximumRows = 3
     /// Open to-dos Today lists beside the pick-up rows.
     public static let maximumOpenItems = 5
+    /// Newest open to-dos Today reads; reaching it means older ones may exist.
+    public static let openItemReadLimit = 20
     /// Recent meetings whose saved position Today reads.
     public static let candidateLimit = 20
 
@@ -39,27 +41,38 @@ public enum TodayPickUp {
         Array(meetings.lazy.filter { $0.listeningDuration != nil }.prefix(candidateLimit))
     }
 
+    /// Recent unheard window prioritized alongside stopped meetings.
+    public static let freshUnheardWindowSeconds: TimeInterval = 48 * 3600
+
     /// Without positions yet, the newest finished meetings with no progress.
     public static func rows(
-        meetings: [Meeting], positions: [MeetingID: MeetingPlaybackPosition]?, limit: Int = maximumRows
+        meetings: [Meeting],
+        positions: [MeetingID: MeetingPlaybackPosition]?,
+        limit: Int = maximumRows,
+        now: Date = Date()
     ) -> [Row] {
         let candidates = candidates(meetings)
         guard let positions else {
             return candidates.prefix(max(0, limit)).map { Row(meeting: $0, progress: nil) }
         }
-        var stopped: [(row: Row, listenedAt: Date)] = []
-        var unheard: [Row] = []
+        var active: [(row: Row, activityAt: Date)] = []
+        var olderUnheard: [Row] = []
         for meeting in candidates {
             if let position = positions[meeting.id] {
                 if position.isHeard { continue }
                 if let duration = meeting.listeningDuration, let time = position.resumeTime(duration: duration) {
-                    stopped.append((Row(meeting: meeting, progress: .stopped(at: time)), position.updatedAt))
+                    active.append((Row(meeting: meeting, progress: .stopped(at: time)), position.updatedAt))
                     continue
                 }
             }
-            unheard.append(Row(meeting: meeting, progress: .unheard))
+            let finishedAt = meeting.endedAt ?? meeting.startedAt
+            if now.timeIntervalSince(finishedAt) <= freshUnheardWindowSeconds {
+                active.append((Row(meeting: meeting, progress: .unheard), finishedAt))
+            } else {
+                olderUnheard.append(Row(meeting: meeting, progress: .unheard))
+            }
         }
-        let ordered = stopped.sorted { $0.listenedAt > $1.listenedAt }.map(\.row) + unheard
+        let ordered = active.sorted { $0.activityAt > $1.activityAt }.map(\.row) + olderUnheard
         return Array(ordered.prefix(max(0, limit)))
     }
 }

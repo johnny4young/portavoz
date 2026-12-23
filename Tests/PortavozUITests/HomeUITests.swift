@@ -69,6 +69,7 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertTrue(close.waitForStableFrame(timeout: 5))
         close.click()
 
+        XCTAssertTrue(app.buttons["home-todo-filter-team"].isSelected, "Today keeps the Team filter after a visit")
         // Checking a to-do is the same durable action as in Radar: the open
         // row leaves Today once the Library observation confirms it.
         let toggle = app.descendants(matching: .any)
@@ -114,8 +115,15 @@ final class HomeUITests: PortavozUITestCase {
         let askField = app.control(withIdentifier: "home-ask-field")
         let upcoming = app.control(withIdentifier: "home-upcoming-ui-test-upcoming-rollout")
         XCTAssertTrue(upcoming.waitForExistenceFast(timeout: 10))
+        let mineFilter = app.buttons["home-todo-filter-mine"]
+        let teamFilter = app.buttons["home-todo-filter-team"]
+        XCTAssertTrue(teamFilter.waitForExistenceFast(timeout: 10))
+        XCTAssertTrue(mineFilter.isSelected, "Mine is the default Yours to do filter")
+        XCTAssertTrue(window.contains(teamFilter.frame), "the Team filter sits above the fold")
+        teamFilter.click()
         let todo = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-'"))
+            .matching(NSPredicate(
+                format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-' AND NOT identifier BEGINSWITH 'home-todo-filter-'"))
             .firstMatch
         XCTAssertTrue(todo.waitForExistenceFast(timeout: 10))
         let recent = app.descendants(matching: .any)
@@ -129,11 +137,9 @@ final class HomeUITests: PortavozUITestCase {
             XCTAssertTrue(element.exists, "\(element) must render")
             XCTAssertTrue(window.contains(element.frame), "\(element) must sit above the fold")
         }
-        // An empty brief holds the column beside the hero; it never stacks under it.
+        // An empty brief card is never rendered, keeping the hero clean.
         let emptyBrief = app.descendants(matching: .any)["home-brief-empty"]
-        if emptyBrief.exists {
-            XCTAssertGreaterThan(emptyBrief.frame.minX, countdown.frame.maxX, "an empty brief must not cost the fold")
-        }
+        XCTAssertFalse(emptyBrief.exists, "an empty brief placeholder must stay hidden")
         return (todo, recent, record)
     }
 
@@ -267,14 +273,18 @@ final class HomeUITests: PortavozUITestCase {
         defer { finishUITestApplication(app) }
 
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        showTeamToDos(in: app)
         let todo = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-'"))
+            .matching(NSPredicate(
+                format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-' AND NOT identifier BEGINSWITH 'home-todo-filter-'"))
             .firstMatch
         XCTAssertTrue(todo.waitForExistenceFast(timeout: 10))
         XCTAssertTrue(
             waitForUITestCondition(timeout: 10) { todo.label.contains("Ana said it") },
             "the to-do names who said it: \(todo.label)")
-        XCTAssertTrue(todo.label.contains("Test meeting · 00:03"), todo.label)
+        // The meeting is from another day, so its date sits between the title and the moment.
+        XCTAssertNotNil(
+            todo.label.range(of: #"Test meeting · [^·]*\d+[^·]* · 00:03"#, options: .regularExpression), todo.label)
         let recent = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'home-recent-'"))
             .firstMatch
@@ -293,6 +303,7 @@ final class HomeUITests: PortavozUITestCase {
         let scroll = app.scrollViews["home-scroll"]
         XCTAssertTrue(recent.revealVertically(in: scroll))
         XCTAssertTrue(recent.waitForStableFrame(timeout: 5))
+        XCTAssertTrue(app.buttons["home-todo-filter-team"].isSelected, "a wider page keeps the Team filter")
         attachScreenshot(of: app, named: "pr-home-pick-up-and-todos")
         app.setSidebar(visible: true)
 
@@ -312,8 +323,10 @@ final class HomeUITests: PortavozUITestCase {
             let rows = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "identifier BEGINSWITH 'home-brief-person-'"))
             XCTAssertTrue(waitForUITestCondition(timeout: 15) { rows.count == 2 }, "the brief lists who spoke")
+            showTeamToDos(in: app)
             let todo = app.descendants(matching: .any)
-                .matching(NSPredicate(format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-'"))
+                .matching(NSPredicate(
+                    format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-' AND NOT identifier BEGINSWITH 'home-todo-filter-'"))
                 .firstMatch
             XCTAssertTrue(waitForUITestCondition(timeout: 10) { todo.label.contains("said it") }, todo.label)
             let recent = app.descendants(matching: .any)
@@ -353,13 +366,10 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertLessThan(
             countdown.frame.maxY, app.buttons["home-upcoming-record-ui-test-upcoming-rollout"].frame.minY,
             "the countdown leads the hero, the actions close it")
-        // Without an earlier occurrence the brief card says so, beside the countdown.
-        // A 1024 pt screen only has room for the wide layout without the sidebar.
+        // Without an earlier occurrence the empty brief placeholder stays hidden even when wide.
         app.setSidebar(visible: false)
         let empty = app.descendants(matching: .any)["home-brief-empty"]
-        XCTAssertTrue(empty.waitForExistenceFast(timeout: 10), "a first meeting has nothing said last time")
-        XCTAssertTrue(empty.waitForStableFrame(timeout: 5))
-        XCTAssertGreaterThan(empty.frame.minX, countdown.frame.maxX, "the brief sits beside the hero when wide")
+        XCTAssertFalse(empty.exists, "a first meeting must not show an empty brief placeholder")
         attachScreenshot(of: app, named: "pr-home-wide-header")
         pill.click()
         XCTAssertTrue(
@@ -432,8 +442,11 @@ final class HomeUITests: PortavozUITestCase {
         defer { finishUITestApplication(app) }
 
         XCTAssertTrue(app.waitForSeededLibraryToSettle())
+        // The unnamed voice is the proposed owner, so the to-do is someone else's.
+        showTeamToDos(in: app)
         let todo = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-'"))
+            .matching(NSPredicate(
+                format: "identifier BEGINSWITH 'home-todo-' AND NOT identifier BEGINSWITH 'home-todo-toggle-' AND NOT identifier BEGINSWITH 'home-todo-filter-'"))
             .firstMatch
         XCTAssertTrue(todo.waitForExistenceFast(timeout: 10))
         XCTAssertTrue(
@@ -493,5 +506,12 @@ final class HomeUITests: PortavozUITestCase {
         XCTAssertTrue(
             waitForUITestCondition(timeout: 10) { renderedText(of: standfirst).contains("Paula") },
             "the rename must reach the summary: \(renderedText(of: standfirst))")
+    }
+
+    @MainActor
+    private func showTeamToDos(in app: XCUIApplication) {
+        let team = app.buttons["home-todo-filter-team"]
+        XCTAssertTrue(team.waitForExistenceFast(timeout: 10), "the seed holds to-dos for other people")
+        team.click()
     }
 }
