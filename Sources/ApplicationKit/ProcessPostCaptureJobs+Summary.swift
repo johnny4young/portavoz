@@ -261,9 +261,14 @@ extension ProcessPostCaptureJobs {
         speakers: [Speaker],
         spokenLanguage: String?
     ) async throws -> SummaryRequest {
-        let preferences = await summaries.postCaptureSummaryPreferences(
-            spokenLanguage: spokenLanguage)
         let style = try await store.postCaptureCurrentSummaryStyle(meeting.id)
+        let preferences: PostCaptureSummaryPreferences
+        if style == nil, let chosen = try await store.postCaptureImportPreferences(meeting.id) {
+            // The first summary of an import keeps what was set when the file was chosen.
+            preferences = PostCaptureSummaryPreferences(importing: chosen, spokenLanguage: spokenLanguage)
+        } else {
+            preferences = await summaries.postCaptureSummaryPreferences(spokenLanguage: spokenLanguage)
+        }
         var recipe = Recipe.general
         if let style, let current = await summaries.postCaptureSummaryRecipe(id: style.recipeID) {
             recipe = current
@@ -279,6 +284,33 @@ extension ProcessPostCaptureJobs {
             contextItems: try await store.postCaptureContextItems(meeting.id),
             detail: style?.detail ?? preferences.detail,
             meetingDate: meeting.startedAt)
+    }
+}
+
+extension ProcessPostCaptureJobs: ImportSummaryPlanning {
+    public func importedSummaryJobs(
+        meeting: Meeting,
+        speakers: [Speaker],
+        segments: [TranscriptSegment],
+        transcriptRevision: Int
+    ) async throws -> [ProcessingJobRequest] {
+        try await summaryFollowUp(
+            meeting: meeting,
+            segments: segments,
+            speakers: speakers,
+            spokenLanguage: meeting.language,
+            transcriptRevision: transcriptRevision)
+    }
+}
+
+private extension PostCaptureSummaryPreferences {
+    init(importing chosen: ImportMeetingPreferencesSnapshot, spokenLanguage: String?) {
+        self.init(
+            outputLanguage: chosen.summaryLanguage.resolve(
+                spokenLanguage: spokenLanguage,
+                fallbackLanguage: chosen.summaryFallbackLanguage.identifier).identifier,
+            vocabulary: chosen.vocabulary,
+            glossaryEntries: chosen.glossaryEntries ?? [])
     }
 }
 

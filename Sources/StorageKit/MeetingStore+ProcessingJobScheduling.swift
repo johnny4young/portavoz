@@ -4,7 +4,8 @@ import PortavozCore
 
 extension MeetingStore {
     /// True for the first caller only: the external action for a finished
-    /// meeting runs once, whatever its jobs do later.
+    /// meeting runs once, whatever its jobs do later. Never true for imported
+    /// audio, whose summary does not mean a meeting just ended.
     public func claimPostMeetingAction(
         for meetingID: MeetingID,
         at timestamp: Date = Date()
@@ -16,10 +17,12 @@ extension MeetingStore {
                     INSERT INTO outboxEvent (
                         id, aggregateID, kind, idempotencyKey, payloadJSON,
                         state, attempts, createdAt, deliveredAt
-                    ) VALUES (?, ?, 'post-meeting-action', ?, '{}', 'delivered', 1, ?, ?)
+                    )
+                    SELECT ?, ?, 'post-meeting-action', ?, '{}', 'delivered', 1, ?, ?
+                    WHERE NOT EXISTS (SELECT 1 FROM audioImportInput WHERE meetingID = ?)
                     ON CONFLICT(idempotencyKey) DO NOTHING
                     """,
-                arguments: [UUID().uuidString, key, "post-meeting-action:\(key)", timestamp, timestamp])
+                arguments: [UUID().uuidString, key, "post-meeting-action:\(key)", timestamp, timestamp, key])
             return db.changesCount > 0
         }
     }

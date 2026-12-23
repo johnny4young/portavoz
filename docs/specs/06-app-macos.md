@@ -1123,13 +1123,13 @@ for language models: above 4.5 GB they neither start loading nor accept a new
 inference during capture (a resident model under that size asks to `.execute`, so
 the pair rule does not apply), and critical host pressure refuses the first load of a
 durable post-capture job (`hostPressureDeferred`, `MLXFirstLoadPressureGate`).
-Later passes of that job, imports, naming without a queued summary and manual
-actions are admitted. A post-capture job held back by capture is suspended
+The summary of an import is one of those jobs. Its later passes, the transcription
+of an import, naming without a queued summary and manual actions are admitted. A post-capture job held back by capture is suspended
 with its attempt refunded until capture stops, while jobs of other kinds keep draining. One held back by pressure spends
 its attempt: it retries after 60 seconds and then after 10 minutes, and the third
 refusal fails it as `processing.host.pressure`, which moves the meeting to
 `needsAttention` with **Retry processing** and still runs the post-meeting
-action, once per meeting. Other summary jobs wait for `heldUntil` (60 seconds)
+action, once per meeting and never for an import. Other summary jobs wait for `heldUntil` (60 seconds)
 without spending an attempt, and jobs of other kinds keep draining. A refused request restores the idle deadline of the model that stays
 resident.
 
@@ -2766,18 +2766,14 @@ filesystem/model/provider adapters, provides typed progress and requests
 search reconciliation after each settled import and again when the queue
 drains, so long batches do not hide finished meetings from search. The Library opens a result only
 through the user's explicit queue action. The use case owns required transcription, degradable
-diarization and summary, independent transcript/summary languages, idle
-release, staged-audio rollback, and atomic meeting/cast/transcript installation.
+diarization, idle release, staged-audio rollback, and atomic meeting/cast/transcript installation.
 File copy and compensating deletion run at utility priority instead of on the
 MainActor. Optional diarizer preparation now occurs once after required
 recognition and shares the attribution failure boundary. A missing speaker model
-cannot prevent transcript publication; cancellation remains terminal (D532). Its import-specific provider resolver exposes the configured
-provider/model/revision without leaking engine construction into ApplicationKit.
-After the required aggregate commits, each real summary call records one
-content-free attempt. Success links run + immutable summary/actions atomically;
-provider failure, cancellation, or publish failure remains best effort and can
-never discard the meeting or copied audio. An unavailable provider creates no
-synthetic run. D46/D64 model behavior and independent lease release are retained; audio
+cannot prevent transcript publication; cancellation remains terminal (D532).
+The summary is a durable post-capture job committed with the transcript (D64), so
+the queue row reads **Ready** while the meeting shows **Processing on this Mac**
+until it is written. Each settled import also wakes the post-capture worker. Audio
 selection now uses the durable queue described below. A single `.portavoz`
 bundle still uses its existing progress and automatic result navigation.
 
@@ -2786,10 +2782,8 @@ without presentation ownership. It claims a fresh owner per attempt, copies or
 verifies the retained source before creating model capabilities, and runs
 `ImportMeeting` with owned adapters, dating the meeting from the imported
 file's `sourceModifiedAt` (`ImportMeetingRequest.recordedAt`) as the recording's
-end, so it starts that date minus the audio duration; skipping
-summary generation for empty or zero-duration recordings, and detaching
-`.cancelled` summary-run provenance writes so GRDB persists cancellation under
-a cancelled parent task. Lease heartbeat and execution are structured
+end, so it starts that date minus the audio duration. Empty or zero-duration
+recordings are owed no summary. Lease heartbeat and execution are structured
 children; a transient store error during a heartbeat is retried at the next
 beat instead of ending a healthy attempt. Explicit cancellation rejects late output, while process interruption
 awaits uncancelled storage cleanup and returns work to pending. A failed source
@@ -2871,8 +2865,8 @@ classification, consent, and provider/model disclosure before URLSession. No
 SwiftUI control or visible fallback changed.
 
 D68 applies the same composition rule to every app-owned OpenAI-compatible
-summary path. Meeting Detail regeneration, external-audio import, and the
-durable post-capture worker construct Ollama providers only with an injected
+summary path. Meeting Detail regeneration and the durable post-capture worker,
+which also writes import summaries, construct Ollama providers only with an injected
 `URLSessionDataEgressGateway` and persisted summary-engine Settings consent.
 Each provider receives the real source `MeetingID`; the adapter validates full
 summary-material classification, exact provider/model/destination, conservative

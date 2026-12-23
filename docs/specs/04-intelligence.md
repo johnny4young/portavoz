@@ -110,8 +110,8 @@ D151 reuses the same scheduler policy through a second process-owned
 single-flight instance for MLX/GPU inference. It is independent from the
 Foundation Models/ANE instance: neither capability can queue behind the other,
 but both publish the same content-free queue and execution event shapes.
-User-driven regeneration and Import use interactive MLX priority; durable
-post-capture summary generation uses background priority. IntelligenceKit's
+User-driven regeneration uses interactive MLX priority; durable post-capture
+summary generation, imports included, uses background priority. IntelligenceKit's
 `MLXSummaryRuntime` owns container mechanics, while the AppServices-owned
 process instance and residency adapter own active-use lifetime and idle
 release. Neither runtime layer replaces scheduling.
@@ -1142,30 +1142,21 @@ supersession before the attempt produces no run. Every retry therefore receives
 its real durable attempt number without changing the workflow's released retry,
 optional degradation, provider fallback, immediate-detail, or Shortcut policy.
 
-External-audio import uses the same envelope after a different business fence.
-The required copied-audio/meeting/cast/transcript aggregate commits first. A
-metadata-bearing provider resolver then creates one attempt immediately before
-each real model call, carrying provider/model and optional revision, the
-material `SummaryFingerprint`, General recipe, requested output language,
-timing, and the `audio-import`/`generate` operation. Metrics contain only output
-UTF-8 bytes and action-item count. Success commits run + immutable summary +
-actions atomically; provider failure, cancellation, or summary-publish rollback
-stores the same attempt best effort as failed/cancelled. No provider means no
-synthetic run, and optional intelligence can never remove the already committed
-meeting or copied audio (D64).
+External-audio import has no summary path of its own. The transaction that
+publishes its transcript also enqueues one `summary` job, and the post-capture
+worker writes it with the envelope above. Critical memory pressure, a recording,
+a failure and a relaunch are therefore handled as for a recorded meeting: 60
+seconds, 10 minutes, then `needsAttention` with **Retry processing**. Optional
+intelligence can never remove the already committed meeting or copied audio (D64).
 
-Slice 2F routes the optional import summary through
-`ApplicationKit.ImportMeeting` and an app-owned provider resolver. The use case
-resolves the independently configured output language after it detects whether
-the imported transcript is homogeneous, builds the General recipe request
-(dated at the recording's start, so relative deadlines resolve against the
-recording rather than the import),
-and attempts both generation and immutable persistence only after the required
-meeting/cast/transcript aggregate commits. Either summary failure is
-best-effort: the imported meeting and its audio remain available, exactly as in
-the released path. The app adapter reuses configured summary-engine selection
-while exposing provider/model metadata through an import-specific port
-(D46/D64).
+`ProcessPostCaptureJobs` plans that job (`ImportSummaryPlanning`) from the
+material its worker reads back. While the import has no summary,
+`summaryRequest` takes the output language, its fallback and the vocabulary from
+the preferences stored when the file was chosen (`postCaptureImportPreferences`),
+with the General recipe and the standard level, dated at the recording's start so
+relative deadlines resolve against the recording rather than the import. No job
+exists without an engine, for silent audio or for a cancelled import. The
+post-meeting action does not run for an import (D46/D64).
 
 Slice 2G routes post-refine Apuntador work through
 `ApplicationKit.ApplyRefinedMeeting` and an app-owned availability/model

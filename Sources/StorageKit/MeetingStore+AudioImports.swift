@@ -66,6 +66,13 @@ extension MeetingStore {
         }
     }
 
+    /// What the user had set when choosing this file; nil when it was not imported.
+    public func audioImportPreferences(for meetingID: MeetingID) async throws -> ImportMeetingPreferencesSnapshot? {
+        try await database.read { db in
+            try AudioImportInputRecord.fetchOne(db, key: meetingID.rawValue.uuidString)?.decoded().preferences
+        }
+    }
+
     /// Invalidates a running owner as well as queued work. A late worker can
     /// neither heartbeat nor publish under the cancelled lease.
     @discardableResult

@@ -141,6 +141,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **🧹 Dismiss all** — clear every suggested automation from the last 14 days at once, after confirming exactly how many.
 - **🧭 Find your way in a meeting** — jump to Summary, Transcript or Notes from a bar that stays in view, tick to-dos right in the summary, open what was cut with **+N more**, and see why a translation failed.
 - **🎯 To-dos for the right person** — summaries keep who promised what to whom, and list a misheard name only once.
+- **📥 Imports that finish their summary** — an imported file gets its summary even if the Mac runs low on memory, you start recording or you quit Portavoz halfway; if it still can't, the meeting offers a retry.
 
 ## December 22, 2026
 

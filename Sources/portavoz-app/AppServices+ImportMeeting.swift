@@ -1,7 +1,6 @@
 import ApplicationKit
 import DiarizationKit
 import Foundation
-import IntelligenceKit
 import ModelStoreKit
 import PortavozCore
 import TranscriptionKit
@@ -36,8 +35,7 @@ extension AppServices: AudioImportQueueClient {
 
     func makeAudioImportWorker() -> ProcessAudioImports {
         let fixture = audioImportUITestFixture
-        let summaries: any ImportMeetingSummaryProviderResolver = fixture
-            ?? AppImportMeetingSummaryProviderResolver(resolver: summaryProviderResolver)
+        let summaries: any ImportSummaryPlanning = fixture ?? processPostCaptureJobs
         return ProcessAudioImports(
             store: store,
             files: audioImportFiles,
@@ -47,7 +45,6 @@ extension AppServices: AudioImportQueueClient {
             },
             summaries: summaries,
             now: { Date().addingTimeInterval(fixture?.clockOffset ?? 0) },
-            onSummaryFailure: Self.logSummaryFailure,
             diagnostics: AppTranscriptProcessingDiagnostics())
     }
 
@@ -61,7 +58,10 @@ extension AppServices: AudioImportQueueClient {
     }
     func retryAudioImport(_ id: MeetingID) async throws { _ = try await store.retryAudioImport(for: id) }
     func audioImportWorkFinished() { requestSearchReconciliation() }
-    func audioImportCompleted(_ id: MeetingID) { requestSearchReconciliation() }
+    func audioImportCompleted(_ id: MeetingID) {
+        requestSearchReconciliation()
+        kickPostCaptureProcessing()
+    }
 
     private var audioImportPreferences: ImportMeetingPreferencesSnapshot {
         let localeLanguage = AppLanguage.current.locale.language.languageCode?.identifier
@@ -183,33 +183,6 @@ private final class AppImportMeetingProcessor: ImportMeetingProcessor {
         }
         services?.scheduleWhisperRelease()
         services?.scheduleRecordingEnginesRelease()
-    }
-}
-
-private struct AppImportMeetingSummaryProviderResolver:
-    ImportMeetingSummaryProviderResolver {
-    let resolver: AppSummaryRegenerationProviderResolver
-
-    func resolveImportMeetingSummaryProvider() async
-        -> ImportMeetingSummaryProviderResolution {
-        switch await resolver.yieldingToCapture.resolve(override: nil) {
-        case .available(let provider):
-            return .available(AppImportMeetingSummaryProvider(provider: provider))
-        case .unavailable:
-            return .unavailable
-        }
-    }
-}
-
-private struct AppImportMeetingSummaryProvider: ImportMeetingSummaryProvider {
-    let provider: any SummaryRegenerationProvider
-
-    var providerID: String { provider.providerID }
-    var modelID: String { provider.modelID }
-    var modelRevision: String? { provider.modelRevision }
-
-    func summarize(_ request: SummaryRequest) async throws -> SummaryDraft {
-        try await provider.summarize(request)
     }
 }
 

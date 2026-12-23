@@ -2,7 +2,6 @@ import ApplicationKit
 import DiarizationKit
 import Foundation
 import GRDB
-import IntelligenceKit
 import PlatformKit
 import PortavozCore
 @testable import StorageKit
@@ -41,24 +40,19 @@ final class ProcessAudioImportsTests: XCTestCase {
         XCTAssertEqual(state.releaseCount, 2)
     }
 
-    func testRealFileQueuePreservesIndependentLanguagesSummaryAndSerialRelease() async throws {
+    func testRealFileQueuePreservesIndependentLanguagesAndSerialRelease() async throws {
         let fixture = try ImportQueueFixture()
         defer { fixture.remove() }
-        let spanish = try await fixture.admit(language: .fixed(.spanish), summary: .fixed(.english))
-        let english = try await fixture.admit(language: .fixed(.english), summary: .fixed(.spanish))
+        let spanish = try await fixture.admit(language: .fixed(.spanish))
+        let english = try await fixture.admit(language: .fixed(.english))
         let processor = ImportQueueProcessor()
         let count = try await fixture.worker(processor).execute(.init())
         XCTAssertEqual(count, 2)
-        let expected = [(spanish, "No envíes 2. Don’t.", "en"), (english, "Don’t send 2. Café.", "es")]
-        for (request, text, summaryLanguage) in expected {
+        let expected = [(spanish, "No envíes 2. Don’t."), (english, "Don’t send 2. Café.")]
+        for (request, text) in expected {
             let detail = try await fixture.store.detail(request.meetingID)
             XCTAssertEqual(detail?.meeting.lifecycleState, .ready)
             XCTAssertEqual(detail?.segments.map(\.text), [text])
-            let summary = try await fixture.store.summary(request.meetingID)
-            XCTAssertEqual(summary?.draft.language, summaryLanguage)
-            let run = try await fixture.store.generationRun(forSummary: request.meetingID)
-            XCTAssertEqual(run?.transcriptRevisionSource, .revision(1))
-            XCTAssertEqual(run?.outcome, .succeeded)
             XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.source.path))
         }
         let state = await processor.state()
@@ -152,7 +146,7 @@ final class ProcessAudioImportsTests: XCTestCase {
         let clock = ClockReadCounter()
         let worker = ProcessAudioImports(
             store: fixture.store, files: fixture.files, makeProcessor: { processor },
-            summaries: ImportQueueSummary(), heartbeatInterval: .milliseconds(10),
+            summaries: NoImportSummary(), heartbeatInterval: .milliseconds(10),
             now: { clock.read() })
         let task = Task { try await worker.execute(.init()) }
         defer { hold.continuation.finish(); task.cancel() }
@@ -196,7 +190,7 @@ final class ProcessAudioImportsTests: XCTestCase {
         try FileManager.default.removeItem(at: fixture.source)
         let reopened = try MeetingStore(databaseURL: fixture.databaseURL)
         let resumed = ProcessAudioImports(store: reopened, files: LocalAudioImportFiles(root: fixture.root),
-                                          makeProcessor: { ImportQueueProcessor() }, summaries: ImportQueueSummary())
+                                          makeProcessor: { ImportQueueProcessor() }, summaries: NoImportSummary())
         _ = try await resumed.execute(.init())
         let detail = try await reopened.detail(input.meetingID)
         let completed = try await reopened.processingJobs(for: input.meetingID)
@@ -227,7 +221,7 @@ final class ProcessAudioImportsTests: XCTestCase {
         XCTAssertEqual(detail?.meeting.audioDirectory, input.copyDirectory)
         let reopened = try MeetingStore(databaseURL: fixture.databaseURL)
         let resumed = ProcessAudioImports(store: reopened, files: LocalAudioImportFiles(root: fixture.root),
-                                          makeProcessor: { ImportQueueProcessor() }, summaries: ImportQueueSummary())
+                                          makeProcessor: { ImportQueueProcessor() }, summaries: NoImportSummary())
         _ = try await resumed.execute(.init())
         let completed = try await reopened.detail(input.meetingID)
         XCTAssertEqual(completed?.meeting.audioDirectory, input.copyDirectory)
@@ -273,7 +267,7 @@ final class ProcessAudioImportsTests: XCTestCase {
         let hold = AsyncStream<Void>.makeStream()
         let files = HeldImportAcquisition(native: fixture.files, hold: hold.stream, didCopy: { copied.fulfill() })
         let worker = ProcessAudioImports(store: fixture.store, files: files,
-                                         makeProcessor: { ImportQueueProcessor() }, summaries: ImportQueueSummary())
+                                         makeProcessor: { ImportQueueProcessor() }, summaries: NoImportSummary())
         let oldTask = Task { try await worker.execute(.init()) }
         defer { hold.continuation.finish(); oldTask.cancel() }
         await fulfillment(of: [copied], timeout: 5)
@@ -304,7 +298,7 @@ final class ProcessAudioImportsTests: XCTestCase {
         XCTAssertEqual(waiting.first?.state, .pending)
         let later = ProcessAudioImports(
             store: fixture.store, files: fixture.files, makeProcessor: { contender },
-            summaries: ImportQueueSummary(), heartbeatInterval: .milliseconds(10),
+            summaries: NoImportSummary(), heartbeatInterval: .milliseconds(10),
             now: { Date().addingTimeInterval(120) })
         _ = try await later.execute(.init())
         let completed = try await fixture.store.detail(input.meetingID)

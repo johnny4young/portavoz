@@ -45,7 +45,6 @@ enum AudioImportQueuePresentation {
             }
         case .transcribing: L10n.text("Transcribing…")
         case .identifyingSpeakers: L10n.text("Identifying speakers…")
-        case .generatingSummary: L10n.text("Generating summary…")
         }
     }
 

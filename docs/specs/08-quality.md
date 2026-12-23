@@ -664,8 +664,8 @@ Durable audio-import tests separately exercise populated migration/admission,
 real temporary-file bookmark/copy/hash behavior and the application worker with
 deterministic model doubles. They include same-length corruption, replaced file
 identity, source rename, cancellation with deliberately late model output,
-uncancelled lease retirement, published-copy retry/reopen without the original,
-language separation and accepted-revision summary provenance. Native acquisition
+uncancelled lease retirement, published-copy retry/reopen without the original
+and language separation. Native acquisition
 tests cover cancellation after copy but before publication, injected SQLite
 publication rejection, and an expired owner still holding its file operation.
 They assert reuse of the one reserved directory, rejection of overlapping native
@@ -811,7 +811,8 @@ while SwiftBuild produces one for each, and the pool resolves the bundle by modu
 | DataEgressGatewayTests | Conservative loopback classification; exact remote/local Apuntador, summary, and explicit-publishing metadata; decoded question-only and full-summary request bodies; operation/classification/destination/provider/model/consent mismatch and non-HTTP rejection; required meeting identity; canonical publishing endpoint policy; content-free receipt-before-transport ordering; fail-closed recorder behavior; retained attempts on transport failure; redirect denial; and real gateway-backed summary response parsing |
 | PrivacyReceiptTests | v6→latest migration and schema constraints; honest complete-versus-since coverage; content-free local/remote attempt and generation aggregation; strict missing/unknown/forged event rejection; and zero partial writes |
 | CanonicalPeopleTests / CanonicalPeopleUseCaseTests | POSIX-stable alias normalization; real v7→v8 migration; duplicate aliases and exact candidates; explicit create-versus-existing delegation; atomic links; `Me`, missing, and already-linked rejection; and zero partial person/alias/speaker writes |
-| ImportMeetingUseCaseTests | Required preparation/transcription order, typed progress, mixed-language preservation, best-effort diarization/summary, exact idle release, staged-audio rollback, atomic imported aggregate persistence, successful/failed/cancelled/no-provider summary provenance, privacy-safe metadata, and real MeetingStore summary linkage/rollback adaptation |
+| ImportMeetingUseCaseTests | Required preparation/transcription order, typed progress, mixed-language preservation, best-effort diarization, exact idle release, staged-audio rollback, and atomic imported aggregate persistence |
+| ImportSummaryRetryTests | The real import and post-capture workers over one database file: stored language/vocabulary, planned fingerprint equal to the one the worker computes, pressure backoff and its cap, relaunch after a clean or killed exit, a recording in progress, cancellation, deletion and restore, no engine, silence, and no post-meeting action |
 | ImportMeetingBundleUseCaseTests | Canonical attachment validation, duplicate rejection, text/audio ordering, machine-path clearing, early-failure isolation, compensation without error masking, full relational conservation including Apuntador evidence, foreign-child/evidence rejection, and rollback after an injected final evidence-link failure |
 | ExportMeetingBundleUseCaseTests | Canonical attachment admission, text/audio ordering, opt-in and no-directory behavior, machine-path clearing, typed boundary failures, newest cross-recipe summary plus live-child conservation, tombstone exclusion, and degradable optional-row corruption through real MeetingStore adaptation |
 | RefineMeetingUseCaseTests | Draft order/progress/language, silence/noise/bleed hygiene, exact composite transcript provenance, content-free metadata/metrics, no-attempt/failure/cancellation outcomes, revision-fenced run/segment linkage, persisted-detail/external-audio draft-and-apply ordering, fresh-speaker canonical-person non-inheritance, invalid-run rejection, Apuntador outcomes, immutable summaries, stale rejection, and injected transactional rollback through real MeetingStore adaptation |

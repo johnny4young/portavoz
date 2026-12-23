@@ -50,6 +50,24 @@ final class AudioImportBatchIntegrationTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testASettledImportWakesTheSummaryItOwes() async throws {
+        let services = try AppServices(arguments: ["-use-temp-store"], environment: [:])
+        let meeting = Meeting(title: "Imported", startedAt: Date(), endedAt: Date(), lifecycleState: .captured)
+        try await services.store.save(meeting)
+        // Without a transcript the attempt ends before any engine is asked.
+        _ = try await services.store.enqueueProcessingJobs(
+            for: meeting.id,
+            requests: [ProcessingJobRequest(kind: .summary, inputFingerprint: "owed", maxAttempts: 3)])
+
+        services.audioImportCompleted(meeting.id)
+
+        let attempted = await TestPolling.untilAsync {
+            (try? await services.store.processingJobs(for: meeting.id).map(\.attempt)) == [1]
+        }
+        XCTAssertTrue(attempted)
+    }
+
     private func makeAudioSelection(in directory: URL) throws -> [URL] {
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1_600))

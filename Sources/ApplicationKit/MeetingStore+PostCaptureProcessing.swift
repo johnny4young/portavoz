@@ -175,6 +175,12 @@ extension MeetingStore: PostCaptureProcessingStore {
         try await processingJobs(for: meetingID).filter { $0.kind == .summary }
     }
 
+    public func postCaptureImportPreferences(
+        _ meetingID: MeetingID
+    ) async throws -> ImportMeetingPreferencesSnapshot? {
+        try await audioImportPreferences(for: meetingID)
+    }
+
     public func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws {
         try await clearSpeakerNamingPending(for: meetingID)
     }

@@ -19,28 +19,25 @@ public struct ProcessAudioImportsRequest: Sendable {
 }
 
 /// Serial durable acquisition; the existing import use case still owns model
-/// preparation, attribution, summary policy and release of model leases.
+/// preparation, attribution and release of model leases.
 public struct ProcessAudioImports: ApplicationUseCase {
     let store: MeetingStore
     let files: any AudioImportFiles
     let makeProcessor: @Sendable () async -> any ImportMeetingProcessor
-    let summaries: any ImportMeetingSummaryProviderResolver
+    let summaries: any ImportSummaryPlanning
     let now: @Sendable () -> Date
     let leaseDuration: TimeInterval
     let heartbeatInterval: Duration
-    let onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)?
     let diagnostics: any TranscriptProcessingDiagnostics
 
     public init(
         store: MeetingStore, files: any AudioImportFiles,
         makeProcessor: @escaping @Sendable () async -> any ImportMeetingProcessor,
-        summaries: any ImportMeetingSummaryProviderResolver,
+        summaries: any ImportSummaryPlanning,
         leaseDuration: TimeInterval = 120, heartbeatInterval: Duration = .seconds(30),
         now: @escaping @Sendable () -> Date = { Date() },
-        onSummaryFailure: (@Sendable (SummaryGenerationFailureEvent) -> Void)? = nil,
         diagnostics: any TranscriptProcessingDiagnostics = InertTranscriptProcessingDiagnostics()
     ) {
-        self.onSummaryFailure = onSummaryFailure
         self.store = store
         self.files = files
         self.makeProcessor = makeProcessor
@@ -122,9 +119,10 @@ public struct ProcessAudioImports: ApplicationUseCase {
         let processor = await makeProcessor()
         let useCase = ImportMeeting(
             audioFiles: OwnedImportAudio(copy: copy), preferences: OwnedImportPreferences(value: input.preferences),
-            processor: processor, store: OwnedImportStore(store: store, job: job, owner: owner, copy: copy, now: now),
-            summaryProviders: summaries, makeMeetingID: { job.meetingID }, now: now,
-            onSummaryFailure: onSummaryFailure, diagnostics: diagnostics)
+            processor: processor,
+            store: OwnedImportStore(
+                store: store, job: job, owner: owner, copy: copy, summaries: summaries, now: now),
+            makeMeetingID: { job.meetingID }, now: now, diagnostics: diagnostics)
         _ = try await useCase.execute(ImportMeetingRequest(
             sourceURL: copy.fileURL, title: input.title, recordedAt: input.sourceModifiedAt
         ) { phase in
@@ -139,7 +137,7 @@ public struct ProcessAudioImports: ApplicationUseCase {
                 _ = try await store.heartbeatProcessingJob(
                     job.id, owner: owner, progress: 0.1, leaseDuration: leaseDuration, at: now())
             } catch let error as StorageError where error.isAudioImportLeaseLoss {
-                // Required content can finish before best-effort summary.
+                // Required content can finish before its models are released.
                 // Re-read durable success instead of racing an in-memory flag.
                 if try await currentJob(job)?.state == .succeeded { return }
                 throw error

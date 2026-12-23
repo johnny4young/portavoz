@@ -590,7 +590,7 @@ extension MeetingStore {
         }
     }
 
-    private static func validateFollowUps(_ requests: [ProcessingJobRequest]) throws {
+    static func validateFollowUps(_ requests: [ProcessingJobRequest]) throws {
         guard !requests.isEmpty else { return }
         try validateProcessingRequests(requests)
     }
@@ -753,7 +753,7 @@ extension MeetingStore {
         }
     }
 
-    private static func enqueueFollowUps(
+    static func enqueueFollowUps(
         _ requests: [ProcessingJobRequest],
         after current: ProcessingJobRecord,
         at timestamp: Date,
