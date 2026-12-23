@@ -155,7 +155,8 @@ extension MeetingStore {
         // First: once synced, no other Mac can merge it either.
         if try syncExposure.includes(id) || wasHandedToSync(meetingKey, in: db) { return .meetingMergeSynced }
         if try audioMayBeElsewhere(meetingKey, in: db) { return .meetingMergeAudioElsewhere }
-        return try captureIsUnfinished(meeting, in: db) ? .meetingMergeCaptureUnfinished : nil
+        if try captureIsUnfinished(meeting, in: db) { return .meetingMergeCaptureUnfinished }
+        return try transcriptionIsUnfinished(meeting, in: db) ? .meetingMergeTranscriptUnfinished : nil
     }
 
     static func requireNoMergeRefusal(
@@ -279,7 +280,6 @@ private extension MeetingStore {
 
         try validateMergePreconditions(target: target, source: source, request: request, in: db)
 
-        let unfinished = try unfinishedTranscription(target, in: db) + unfinishedTranscription(source, in: db)
         let ctx = MergeContext(request, target: target, source: source)
 
         let runs = try copyPrivacyRecords(from: sourceKey, to: targetKey, in: db)
@@ -309,7 +309,6 @@ private extension MeetingStore {
         try carrySpeakerNaming(
             from: request.sourceID, to: request.targetID, newSpeakers: newSpeakers,
             revision: ctx.newRevision, at: request.timestamp, in: db)
-        try carryUnfinishedTranscription(unfinished, to: request.targetID, at: request.timestamp, in: db)
 
         return MeetingMergeResult(
             targetMeetingID: request.targetID,
@@ -340,6 +339,8 @@ private extension MeetingStore {
         target.lastSessionEndedAt = source.lastSessionEndedAt ?? source.endedAt ?? source.startedAt
         target.transcriptRevision = ctx.newRevision
         if source.excludeFromSystemIndex { target.excludeFromSystemIndex = true }
+        target.language = target.language ?? source.language
+        try settleReplacedWork(of: &target, in: db)
         target.updatedAt = ctx.timestamp
         try target.update(db)
 
@@ -379,6 +380,7 @@ private extension MeetingStore {
         guard meeting.lifecycleState != MeetingLifecycleState.recording.rawValue else {
             throw StorageError.meetingMergeUnavailable("recording is still active")
         }
+        try requireNoMergeRefusal(id, syncExposure: syncExposure, in: db)
         let activeCount = try ProcessingJobRecord
             .filter(Column("meetingID") == meeting.id)
             .filter([ProcessingJobState.pending.rawValue, ProcessingJobState.running.rawValue]
@@ -387,7 +389,6 @@ private extension MeetingStore {
         guard activeCount == 0 else {
             throw StorageError.meetingMergeUnavailable("background processing jobs are still running")
         }
-        try requireNoMergeRefusal(id, syncExposure: syncExposure, in: db)
         guard let directory = meeting.audioDirectory else { return }
         guard try settledAudioOwner(
             relativeAudioDirectory: directory, expectedMeetingID: id, admitsNeedsAttention: true, in: db) != nil

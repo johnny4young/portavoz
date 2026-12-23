@@ -111,16 +111,12 @@ extension MeetingStore {
                 """,
                 [sourceKey, isDone])
         }
-        let hasUnfinished = try [targetKey, sourceKey].contains { key in
-            try MeetingRecord.fetchOne(db, key: key).map { try !unfinishedTranscription($0, in: db).isEmpty } ?? false
-        }
         return MeetingMergePreflightSummary(
             targetID: target.id,
             sourceID: source.id,
             targetTitle: target.title,
             sourceTitle: source.title,
             gapSeconds: gap,
-            hasUnfinishedTranscription: hasUnfinished,
             sourceHasEnhancedNotes: try count(
                 "SELECT COUNT(*) FROM enhancedNote WHERE meetingID = ? AND deletedAt IS NULL", [sourceKey]) > 0,
             sourceHasCaptureReport: source.captureReport != nil,

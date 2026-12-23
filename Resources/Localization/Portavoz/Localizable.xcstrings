@@ -13041,6 +13041,16 @@
         }
       }
     },
+    "One of these meetings still lacks its transcript or voices. Let it finish or retry it before merging.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A una de estas reuniones todavía le falta la transcripción o las voces. Deja que termine o reinténtala antes de unirlas."
+          }
+        }
+      }
+    },
     "One of these recordings is not fully saved yet. Recover it before merging.": {
       "localizations": {
         "es": {
@@ -13664,16 +13674,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Parakeet (multilingüe)"
-          }
-        }
-      }
-    },
-    "Part of the audio has no transcript yet. You can retry it after merging.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Parte del audio aún no tiene transcripción. Puedes reintentarla después de unirlas."
           }
         }
       }

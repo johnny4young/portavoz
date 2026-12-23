@@ -16,6 +16,8 @@ public struct ConcatenatedChannelOutput: Equatable, Sendable {
     public let durationSeconds: TimeInterval
     public let byteCount: Int64
     public let sha256: String
+    /// Digital silence from end to end: no part of this channel recorded anything.
+    public let isSilent: Bool
 
     public init(
         url: URL,
@@ -24,7 +26,8 @@ public struct ConcatenatedChannelOutput: Equatable, Sendable {
         channelCount: Int,
         durationSeconds: TimeInterval,
         byteCount: Int64,
-        sha256: String
+        sha256: String,
+        isSilent: Bool
     ) {
         self.url = url
         self.filename = filename
@@ -33,6 +36,7 @@ public struct ConcatenatedChannelOutput: Equatable, Sendable {
         self.durationSeconds = durationSeconds
         self.byteCount = byteCount
         self.sha256 = sha256
+        self.isSilent = isSilent
     }
 }
 
@@ -116,7 +120,7 @@ public enum AudioChannelConcatenator {
         // The originals are deleted later, so the output is checked against them.
         let expectedDuration = expectedDuration(
             earlier: earlierFile, later: laterFile, offsetSeconds: offsetSeconds)
-        try writeCombinedChannel(
+        let hasSignal = try writeCombinedChannel(
             earlierFile: earlierFile,
             laterFile: laterFile,
             offsetSeconds: max(0, offsetSeconds),
@@ -128,7 +132,8 @@ public enum AudioChannelConcatenator {
             at: destination,
             filename: filename,
             expectedDuration: expectedDuration,
-            format: outputFormat)
+            format: outputFormat,
+            isSilent: !hasSignal)
     }
 
     private static func expectedDuration(
@@ -171,7 +176,7 @@ public enum AudioChannelConcatenator {
         destination: URL,
         outputFormat: AVAudioFormat,
         convertStep: ConvertStep
-    ) throws {
+    ) throws -> Bool {
         let bitDepth = outputBitDepth(for: [earlierFile, laterFile].compactMap { $0 })
         var outputSettings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
@@ -187,6 +192,7 @@ public enum AudioChannelConcatenator {
                 bytes: layout.layout, count: MemoryLayout<AudioChannelLayout>.size)
         }
         var writtenEarlierFrames: AVAudioFramePosition = 0
+        var hasSignal = false
 
         do {
             let outputFile = try AVAudioFile(
@@ -196,7 +202,8 @@ public enum AudioChannelConcatenator {
                 interleaved: outputFormat.isInterleaved)
             if let earlierFile {
                 writtenEarlierFrames = try writeConverted(
-                    from: earlierFile, to: outputFile, outputFormat: outputFormat, convertStep: convertStep)
+                    from: earlierFile, to: outputFile, outputFormat: outputFormat, convertStep: convertStep,
+                    hasSignal: &hasSignal)
             }
             let targetOffsetFrames = AVAudioFramePosition((offsetSeconds * outputFormat.sampleRate).rounded())
             if writtenEarlierFrames < targetOffsetFrames {
@@ -205,8 +212,10 @@ public enum AudioChannelConcatenator {
             }
             if let laterFile {
                 _ = try writeConverted(
-                    from: laterFile, to: outputFile, outputFormat: outputFormat, convertStep: convertStep)
+                    from: laterFile, to: outputFile, outputFormat: outputFormat, convertStep: convertStep,
+                    hasSignal: &hasSignal)
             }
+            return hasSignal
         } catch {
             try? FileManager.default.removeItem(at: destination)
             throw error
@@ -217,7 +226,8 @@ public enum AudioChannelConcatenator {
         at destination: URL,
         filename: String,
         expectedDuration: TimeInterval,
-        format: AVAudioFormat
+        format: AVAudioFormat,
+        isSilent: Bool
     ) throws -> ConcatenatedChannelOutput {
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
         guard let actualDuration = AudioFileDuration.seconds(of: destination),
@@ -237,25 +247,37 @@ public enum AudioChannelConcatenator {
             channelCount: Int(format.channelCount),
             durationSeconds: actualDuration,
             byteCount: byteCount,
-            sha256: try AudioTranscoder.sha256(of: destination))
+            sha256: try AudioTranscoder.sha256(of: destination),
+            isSilent: isSilent)
     }
 
     private static func writeConverted(
         from input: AVAudioFile,
         to output: AVAudioFile,
         outputFormat: AVAudioFormat,
-        convertStep: ConvertStep
+        convertStep: ConvertStep,
+        hasSignal: inout Bool
     ) throws -> AVAudioFramePosition {
         let inputFormat = input.processingFormat
         let written = matchesFormat(inputFormat, outputFormat)
-            ? try copyUnconverted(from: input, to: output)
-            : try convertAndWrite(from: input, to: output, outputFormat: outputFormat, convertStep: convertStep)
+            ? try copyUnconverted(from: input, to: output, hasSignal: &hasSignal)
+            : try convertAndWrite(
+                from: input, to: output, outputFormat: outputFormat, convertStep: convertStep,
+                hasSignal: &hasSignal)
         // Checked per input: silence would pad a short one to the right total.
         let missing = Double(input.length) / inputFormat.sampleRate - Double(written) / outputFormat.sampleRate
         guard abs(missing) <= durationTolerance else {
             throw AudioChannelConcatenatorError.verificationFailed(output.url.lastPathComponent)
         }
         return written
+    }
+
+    /// A buffer that cannot be inspected counts as sound: silence skips transcription.
+    private static func containsSignal(_ buffer: AVAudioPCMBuffer) -> Bool {
+        guard let channels = buffer.floatChannelData, !buffer.format.isInterleaved else { return true }
+        return (0..<Int(buffer.format.channelCount)).contains { channel in
+            UnsafeBufferPointer(start: channels[channel], count: Int(buffer.frameLength)).contains { $0 != 0 }
+        }
     }
 
     private static func matchesFormat(_ lhs: AVAudioFormat, _ rhs: AVAudioFormat) -> Bool {
@@ -267,7 +289,8 @@ public enum AudioChannelConcatenator {
 
     private static func copyUnconverted(
         from input: AVAudioFile,
-        to output: AVAudioFile
+        to output: AVAudioFile,
+        hasSignal: inout Bool
     ) throws -> AVAudioFramePosition {
         guard let buffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: readCapacity) else {
             throw AudioChannelConcatenatorError.unsupportedFormat(input.url.lastPathComponent)
@@ -278,6 +301,7 @@ public enum AudioChannelConcatenator {
             buffer.frameLength = 0
             try input.read(into: buffer, frameCount: readCapacity)
             guard buffer.frameLength > 0 else { break }
+            hasSignal = hasSignal || containsSignal(buffer)
             try output.write(from: buffer)
             total += AVAudioFramePosition(buffer.frameLength)
         }
@@ -288,7 +312,8 @@ public enum AudioChannelConcatenator {
         from input: AVAudioFile,
         to output: AVAudioFile,
         outputFormat: AVAudioFormat,
-        convertStep: ConvertStep
+        convertStep: ConvertStep,
+        hasSignal: inout Bool
     ) throws -> AVAudioFramePosition {
         let inputFormat = input.processingFormat
         guard let converter = AVAudioConverter(from: inputFormat, to: outputFormat) else {
@@ -313,6 +338,7 @@ public enum AudioChannelConcatenator {
                 throw result.error ?? AudioChannelConcatenatorError.verificationFailed(input.url.lastPathComponent)
             }
             if outputBuffer.frameLength > 0 {
+                hasSignal = hasSignal || containsSignal(outputBuffer)
                 try output.write(from: outputBuffer)
                 total += AVAudioFramePosition(outputBuffer.frameLength)
             }

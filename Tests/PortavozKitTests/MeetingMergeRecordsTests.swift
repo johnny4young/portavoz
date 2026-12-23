@@ -229,50 +229,101 @@ struct MeetingMergeRecordsTests {
         #expect(try await store.liveMeeting(earlier.id)?.endedAt == Self.base.addingTimeInterval(120))
     }
 
-    @Test
-    func audioThatWasNeverTranscribedKeepsTheMergedMeetingRetryable() async throws {
-        for laterFailed in [true, false] {
-            let store = try MeetingStore.inMemory()
-            let (earlier, later) = try await pair(in: store)
-            let failed = laterFailed ? later : earlier
-            try await store.database.write { db in
+    enum Transcription: CaseIterable, Sendable {
+        case failed, voicesFailed, queued, importCancelled, neverRan
+        case foundNoSpeech, silentAudio
+
+        var isFinished: Bool { self == .foundNoSpeech || self == .silentAudio }
+    }
+
+    private func leave(_ meeting: Meeting, as state: Transcription, in store: MeetingStore) async throws {
+        try await store.database.write { db in
+            func job(_ kind: ProcessingJobKind, _ state: ProcessingJobState, _ code: String?) throws {
                 try ProcessingJobRecord(ProcessingJob(
-                    meetingID: failed.id, kind: .transcription, inputFingerprint: "old-audio", state: .failed,
-                    errorCode: "processing.transcription.failed", createdAt: Self.base)).insert(db)
-                try MeetingStore.reconcileProcessingLifecycle(for: failed.id, at: Self.base, in: db)
+                    meetingID: meeting.id, kind: kind, inputFingerprint: "old-audio", state: state,
+                    errorCode: code, createdAt: Self.base)).insert(db)
+                try MeetingStore.reconcileProcessingLifecycle(for: meeting.id, at: Self.base, in: db)
             }
-            let preflight = try await store.mergePreflightSummary(
-                firstID: earlier.id, secondID: later.id, syncExposure: .meetings([]))
-            #expect(preflight.hasUnfinishedTranscription && preflight.hasWarnings)
-
-            try await store.commitMerge(earlier, later, at: Self.mergedAt)
-
-            #expect(try await store.liveMeeting(earlier.id)?.lifecycleState == .needsAttention)
-            let queued = try #require(try await store.requeueSummaryJob(
-                for: earlier.id, request: ProcessingJobRequest(kind: .summary, inputFingerprint: "merged")))
-            try await store.database.write { db in
+            func capture(_ health: AudioAssetHealthStatus) throws {
+                let folder = "Audio/\(meeting.id.rawValue.uuidString)"
+                try AudioAssetRecord(AudioAsset(
+                    meetingID: meeting.id, channel: .system, role: .capture, relativePath: "\(folder)/system.caf",
+                    durationSeconds: 60, healthStatus: health, createdAt: Self.base)).insert(db)
                 try db.execute(
-                    sql: "UPDATE processingJob SET state = 'succeeded' WHERE id = ?",
-                    arguments: [queued.id.rawValue.uuidString])
-                try MeetingStore.reconcileProcessingLifecycle(for: earlier.id, at: Self.mergedAt, in: db)
+                    sql: """
+                        UPDATE meeting SET audioDirectory = ?, lifecycleState = 'needsAttention',
+                            lastProcessingError = 'transcription.empty' WHERE id = ?
+                        """,
+                    arguments: [folder, meeting.id.rawValue.uuidString])
             }
-            // A finished summary must not hide the half that has no transcript.
+            switch state {
+            case .failed: try job(.transcription, .failed, "processing.transcription.failed")
+            case .voicesFailed: try job(.diarization, .failed, "processing.diarization.failed")
+            case .queued: try job(.transcription, .pending, nil)
+            case .importCancelled: try job(.audioImport, .cancelled, "import.cancelled")
+            case .neverRan: try capture(.healthy)
+            case .foundNoSpeech:
+                try job(.transcription, .failed, ProcessingJobFailure.transcriptionFoundNoSpeechCode)
+            case .silentAudio: try capture(.silent)
+            }
+        }
+    }
+
+    /// Retrying after the merge would transcribe the whole file again and drop
+    /// the names and evidence of the part that was fine.
+    @Test(arguments: Transcription.allCases, [true, false])
+    func onlyPartsWithAFinishedTranscriptionMerge(state: Transcription, isLater: Bool) async throws {
+        let store = try MeetingStore.inMemory()
+        let (earlier, later) = try await pair(in: store)
+        try await leave(isLater ? later : earlier, as: state, in: store)
+
+        #expect(try await (store.suggestedMerge(around: earlier) != nil) == state.isFinished)
+        #expect(await store.preflightError(earlier, later) == (state.isFinished ? nil : .transcriptUnfinished))
+        do {
+            try await store.commitMerge(earlier, later, at: Self.mergedAt)
+            #expect(state.isFinished)
             let merged = try await store.liveMeeting(earlier.id)
-            #expect(merged?.lifecycleState == .needsAttention)
-            #expect(merged?.lastProcessingError == "processing.transcription.failed")
-            #expect(try await store.retryFailedProcessingJobs(for: earlier.id).map(\.kind) == [.transcription])
+            #expect(merged?.lifecycleState == .ready)
+            #expect(merged?.lastProcessingError == nil)
+            // Nothing is left that would transcribe the merged file.
+            #expect(try await store.retryFailedProcessingJobs(for: earlier.id).isEmpty)
+        } catch {
+            #expect(MergeMeetings.mapStorageError(error) as? MergeMeetingsError == .transcriptUnfinished)
+            #expect(!state.isFinished)
         }
     }
 
     @Test
-    func aHealthyMergeStaysReady() async throws {
+    func theNewSummarySettlesTheOneThatFailed() async throws {
         let store = try MeetingStore.inMemory()
         let (earlier, later) = try await pair(in: store)
-        let preflight = try await store.mergePreflightSummary(
-            firstID: earlier.id, secondID: later.id, syncExposure: .meetings([]))
-        #expect(!preflight.hasUnfinishedTranscription)
+        try await store.database.write { db in
+            try ProcessingJobRecord(ProcessingJob(
+                meetingID: earlier.id, kind: .summary, inputFingerprint: "old", state: .failed,
+                errorCode: "processing.summary.failed", createdAt: Self.base)).insert(db)
+            try MeetingStore.reconcileProcessingLifecycle(for: earlier.id, at: Self.base, in: db)
+        }
         try await store.commitMerge(earlier, later, at: Self.mergedAt)
+        let queued = try #require(try await store.requeueSummaryJob(
+            for: earlier.id, request: ProcessingJobRequest(kind: .summary, inputFingerprint: "merged")))
+        try await store.database.write { db in
+            try db.execute(
+                sql: "UPDATE processingJob SET state = 'succeeded' WHERE id = ?",
+                arguments: [queued.id.rawValue.uuidString])
+            try MeetingStore.reconcileProcessingLifecycle(for: earlier.id, at: Self.mergedAt, in: db)
+        }
         #expect(try await store.liveMeeting(earlier.id)?.lifecycleState == .ready)
+    }
+
+    @Test(arguments: [nil, "en"] as [String?])
+    func theLanguageOfTheLaterPartFillsAnUnknownOne(earlierLanguage: String?) async throws {
+        let store = try MeetingStore.inMemory()
+        var (earlier, later) = try await pair(in: store)
+        earlier.language = earlierLanguage
+        later.language = "es"
+        for part in [earlier, later] { try await store.save(part) }
+        try await store.commitMerge(earlier, later, at: Self.mergedAt)
+        #expect(try await store.liveMeeting(earlier.id)?.language == earlierLanguage ?? "es")
     }
 
     @Test

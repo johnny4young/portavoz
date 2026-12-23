@@ -66,7 +66,8 @@ enum UseCaseErrorMessages {
     }
 
     private static func describeMergeError(_ error: MergeMeetingsError) -> String {
-        switch error {
+        if let refusal = describeMergeRefusal(error) { return refusal }
+        return switch error {
         case .identicalMeetings:
             L10n.text("Choose a different meeting to merge.")
         case .overlappingMeetings:
@@ -76,13 +77,6 @@ enum UseCaseErrorMessages {
         case .audioUnavailable:
             L10n.text(
                 "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again.")
-        case .mayBeSynced:
-            L10n.text(
-                "Meetings that sync or have synced with iCloud cannot be merged: changes on another Mac could be lost.")
-        case .audioMayBeElsewhere:
-            L10n.text("The audio of one of these meetings may be on another Mac. Merge them there.")
-        case .captureUnfinished:
-            L10n.text("One of these recordings is not fully saved yet. Recover it before merging.")
         case .notEnoughSpace:
             L10n.text("There is not enough free space to write the merged audio.")
         case .audioNotCombined:
@@ -91,8 +85,24 @@ enum UseCaseErrorMessages {
             L10n.text("These meetings share the same audio folder and cannot be merged.")
         case .meetingNotFound:
             L10n.text("One of the selected meetings no longer exists.")
-        case .unavailable:
+        default:
             L10n.text("Finish recording, recovery, and background processing before merging.")
+        }
+    }
+
+    private static func describeMergeRefusal(_ error: MergeMeetingsError) -> String? {
+        switch error {
+        case .mayBeSynced:
+            L10n.text(
+                "Meetings that sync or have synced with iCloud cannot be merged: changes on another Mac could be lost.")
+        case .audioMayBeElsewhere:
+            L10n.text("The audio of one of these meetings may be on another Mac. Merge them there.")
+        case .captureUnfinished:
+            L10n.text("One of these recordings is not fully saved yet. Recover it before merging.")
+        case .transcriptUnfinished:
+            L10n.text(
+                "One of these meetings still lacks its transcript or voices. Let it finish or retry it before merging.")
+        default: nil
         }
     }
 

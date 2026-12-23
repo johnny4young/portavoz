@@ -27,6 +27,8 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
     case audioMayBeElsewhere
     /// An interrupted recording still has to be recovered.
     case captureUnfinished
+    /// Audio of one meeting still has no transcript or voices.
+    case transcriptUnfinished
     case notEnoughSpace
     /// Reading or writing audio failed; both meetings keep their own files.
     case audioNotCombined
@@ -52,6 +54,8 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
             "The audio of one of these meetings may be on another Mac. Merge them there."
         case .captureUnfinished:
             "One of these recordings is not fully saved yet. Recover it before merging."
+        case .transcriptUnfinished:
+            "One of these meetings still lacks its transcript or voices. Let it finish or retry it before merging."
         case .notEnoughSpace:
             "There is not enough free space to write the merged audio."
         case .audioNotCombined:
@@ -361,6 +365,8 @@ public struct MergeMeetings: ApplicationUseCase {
             return MergeMeetingsError.audioMayBeElsewhere
         case .meetingMergeCaptureUnfinished:
             return MergeMeetingsError.captureUnfinished
+        case .meetingMergeTranscriptUnfinished:
+            return MergeMeetingsError.transcriptUnfinished
         case .meetingMergeOverlap:
             return MergeMeetingsError.overlappingMeetings
         case .staleMergeRevision:
@@ -414,7 +420,7 @@ public struct MergeMeetings: ApplicationUseCase {
             durationSeconds: output.durationSeconds,
             byteCount: output.byteCount,
             sha256: output.sha256,
-            healthStatus: .healthy,
+            healthStatus: output.isSilent ? .silent : .healthy,
             createdAt: timestamp,
             updatedAt: timestamp)
     }

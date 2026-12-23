@@ -106,8 +106,7 @@ final class MergeMeetingsTests: XCTestCase {
             startedAt: base,
             endedAt: base.addingTimeInterval(3.0),
             audioDirectory: dir1,
-            lifecycleState: .needsAttention,
-            lastProcessingError: "transcription.empty")
+            lifecycleState: .ready)
         let later = Meeting(
             title: "DSM - Platform",
             startedAt: base.addingTimeInterval(180),
@@ -187,11 +186,9 @@ final class MergeMeetingsTests: XCTestCase {
         XCTAssertEqual(micDur, 5.5, accuracy: 0.15)
         XCTAssertEqual(sysDur, 5.5, accuracy: 0.2)
 
-        // One part never got a transcript, so the merged meeting stays retryable.
         let loadedDetail = try await store.detail(earlier.id)
         let detail = try XCTUnwrap(loadedDetail)
-        XCTAssertEqual(detail.meeting.lifecycleState, .needsAttention)
-        XCTAssertEqual(detail.meeting.lastProcessingError, "transcription.empty")
+        XCTAssertEqual(detail.meeting.lifecycleState, .ready)
         XCTAssertEqual(detail.meeting.transcriptRevision, 2)
         XCTAssertEqual(detail.meeting.endedAt!.timeIntervalSince(detail.meeting.startedAt), mergedDuration, accuracy: 0.01)
         let liveSource = try await store.liveMeeting(later.id)

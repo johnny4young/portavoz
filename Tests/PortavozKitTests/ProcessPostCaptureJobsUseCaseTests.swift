@@ -972,6 +972,32 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             [durableFingerprint])
     }
 
+    func testATranscriptionWithoutSpeechIsNotReportedAsBroken() async throws {
+        let fixture = Fixture(now: now)
+        let systemAsset = fixture.asset(channel: .system, sha256: "published-system-sha")
+        let fingerprint = try XCTUnwrap(InitialTranscriptionOperationFingerprint.compute(
+            meetingID: fixture.meeting.id,
+            transcriptRevision: fixture.meeting.transcriptRevision,
+            assets: [systemAsset]))
+        let empty = FileTranscription(text: "", segments: [], audioDuration: 60, processingTime: 1)
+        for (transcriptions, code) in [
+            ([AudioChannel.system: empty], ProcessingJobFailure.transcriptionFoundNoSpeechCode),
+            ([:], "processing.transcription.failed")
+        ] {
+            let store = WorkflowStoreFake(
+                jobs: [fixture.job(kind: .transcription, fingerprint: fingerprint)],
+                details: [fixture.meeting.id: fixture.detail(segments: [])],
+                assets: [fixture.meeting.id: [systemAsset]])
+            _ = await ProcessPostCaptureJobs(
+                store: store,
+                capabilities: WorkflowCapabilitiesFake(transcriptions: transcriptions),
+                heartbeatInterval: .seconds(3_600),
+                now: { processPostCaptureNow }).execute(.init(owner: "test-owner"))
+            let failures = await store.failureRecords()
+            XCTAssertEqual(failures.map(\.failure.code), [code])
+        }
+    }
+
     func testSummaryPublicationLeaseLossRecordsCancelledAttemptWithoutFalseStateChange() async throws {
         let fixture = Fixture(now: now)
         let segment = fixture.segment(

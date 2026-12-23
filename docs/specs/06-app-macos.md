@@ -5466,9 +5466,10 @@ also offers **Merge with another meeting…** (`detail-action-merge`), opening
 `merge-meeting-confirm`, `merge-meeting-cancel`) with a live
 `MeetingMergePreflightSummary` showing chronological order and warnings for
 affected source notes, a capture report that is not kept, open and completed
-to-dos of the current summary, retired transcript edits, archived issue links,
-confirmed Radar items that move to the merged meeting, and audio of either part
-that has no transcript yet. When either meeting is or may be synced, or while
+to-dos of the current summary, retired transcript edits, archived issue links and
+confirmed Radar items that move to the merged meeting. When either part is still
+owed a transcript or voices, the banner is absent and the sheet asks to finish or
+retry it first. When either meeting is or may be synced, or while
 iCloud sync is on, the banner is absent and the sheet says that synced meetings
 cannot be merged and why. When this Mac never
 had the audio of either meeting, the banner is absent and the sheet says that it

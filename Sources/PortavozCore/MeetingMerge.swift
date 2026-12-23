@@ -245,8 +245,6 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
     public let targetTitle: String
     public let sourceTitle: String
     public let gapSeconds: TimeInterval
-    /// Either part has audio that never got its transcript or voices.
-    public let hasUnfinishedTranscription: Bool
     public let sourceHasEnhancedNotes: Bool
     public let sourceHasCaptureReport: Bool
     public let sourceOpenActionItemCount: Int
@@ -259,8 +257,7 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
     public let sourceConfirmedQuestionCount: Int
 
     public var hasWarnings: Bool {
-        hasUnfinishedTranscription
-            || sourceHasEnhancedNotes
+        sourceHasEnhancedNotes
             || sourceHasCaptureReport
             || sourceOpenActionItemCount > 0
             || sourceCompletedActionItemCount > 0
@@ -278,7 +275,6 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
         targetTitle: String,
         sourceTitle: String,
         gapSeconds: TimeInterval,
-        hasUnfinishedTranscription: Bool = false,
         sourceHasEnhancedNotes: Bool = false,
         sourceHasCaptureReport: Bool = false,
         sourceOpenActionItemCount: Int = 0,
@@ -295,7 +291,6 @@ public struct MeetingMergePreflightSummary: Equatable, Sendable {
         self.targetTitle = targetTitle
         self.sourceTitle = sourceTitle
         self.gapSeconds = gapSeconds
-        self.hasUnfinishedTranscription = hasUnfinishedTranscription
         self.sourceHasEnhancedNotes = sourceHasEnhancedNotes
         self.sourceHasCaptureReport = sourceHasCaptureReport
         self.sourceOpenActionItemCount = sourceOpenActionItemCount

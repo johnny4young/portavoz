@@ -216,10 +216,6 @@ struct MeetingMergeSheet: View {
 
                 if preflight.hasWarnings {
                     VStack(alignment: .leading, spacing: 3) {
-                        if preflight.hasUnfinishedTranscription {
-                            warningLine(L10n.text(
-                                "Part of the audio has no transcript yet. You can retry it after merging."))
-                        }
                         if preflight.sourceHasEnhancedNotes {
                             warningLine(L10n.text(
                                 "Enhanced notes on the second meeting are not merged automatically."))

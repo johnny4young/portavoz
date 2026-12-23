@@ -3,7 +3,7 @@ import GRDB
 import PortavozCore
 
 /// What the merged meeting inherits from both parts besides its transcript:
-/// privacy records, evidence, unfinished work and speaker names.
+/// privacy records, evidence and speaker names.
 extension MeetingStore {
     /// The receipt of the merged meeting must name everywhere either part was
     /// sent. Copies leave the source's own receipt whole in Recently Deleted.
@@ -86,48 +86,57 @@ extension MeetingStore {
         return matches
     }
 
-    /// Work that left part of the audio without a transcript or voices, by the
-    /// kind of job that would redo it.
-    static func unfinishedTranscription(
-        _ meeting: MeetingRecord, in db: Database
-    ) throws -> [(kind: ProcessingJobKind, errorCode: String?)] {
-        let failed = try ProcessingJobRecord
-            .filter(Column("meetingID") == meeting.id)
-            .filter(Column("state") == ProcessingJobState.failed.rawValue)
-            .fetchAll(db)
-        var unfinished: [(kind: ProcessingJobKind, errorCode: String?)] = []
-        for kind in [ProcessingJobKind.transcription, .diarization] {
-            guard let job = failed.first(where: { $0.kind == kind.rawValue }) else { continue }
-            unfinished.append((kind, job.errorCode))
-        }
-        let isExplained = failed.contains { $0.kind != ProcessingJobKind.audioImport.rawValue }
-        if meeting.lifecycleState == MeetingLifecycleState.needsAttention.rawValue, !isExplained {
-            unfinished.append((.transcription, meeting.lastProcessingError))
-        }
-        return unfinished
+    /// Audio still owed a transcript or voices. A retry after the merge would redo
+    /// the whole file and drop what the other part already has. A transcription
+    /// that ended without finding speech owes nothing.
+    static func transcriptionIsUnfinished(_ meeting: MeetingRecord, in db: Database) throws -> Bool {
+        let kinds = [ProcessingJobKind.audioImport, .transcription, .diarization].map(\.rawValue)
+        let finished = [ProcessingJobState.succeeded, .cancelled].map(\.rawValue)
+        let jobs = try ProcessingJobRecord.filter(Column("meetingID") == meeting.id).fetchAll(db)
+        if jobs.contains(where: {
+            kinds.contains($0.kind) && !finished.contains($0.state)
+                && !($0.state == ProcessingJobState.failed.rawValue
+                    && $0.errorCode == ProcessingJobFailure.transcriptionFoundNoSpeechCode)
+        }) { return true }
+        if meeting.lifecycleState == MeetingLifecycleState.captured.rawValue { return true }
+        guard meeting.lifecycleState == MeetingLifecycleState.needsAttention.rawValue,
+              !jobs.contains(where: { $0.state == ProcessingJobState.failed.rawValue })
+        else { return false }
+        // No job explains it. Capture says the same of silence and of audio nobody transcribed.
+        guard ["transcription.empty", "transcription.recovery.unavailable"].contains(meeting.lastProcessingError)
+        else { return true }
+        return try meeting.audioDirectory != nil && !hasOnlySilentAudio(meeting.id, in: db)
     }
 
-    /// Keeps the merged meeting retryable while either part is unfinished. The
-    /// retry finds that the audio changed and transcribes the merged file.
-    static func carryUnfinishedTranscription(
-        _ unfinished: [(kind: ProcessingJobKind, errorCode: String?)],
-        to meetingID: MeetingID,
-        at timestamp: Date,
-        in db: Database
-    ) throws {
-        for work in unfinished {
-            let exists = try ProcessingJobRecord
-                .filter(Column("meetingID") == meetingID.rawValue.uuidString)
-                .filter(Column("kind") == work.kind.rawValue)
-                .filter(Column("state") == ProcessingJobState.failed.rawValue)
-                .fetchCount(db) > 0
-            guard !exists else { continue }
-            try ProcessingJobRecord(ProcessingJob(
-                meetingID: meetingID, kind: work.kind, inputFingerprint: "merge:\(UUID().uuidString)",
-                state: .failed, errorCode: work.errorCode ?? "processing.\(work.kind.rawValue).failed",
-                createdAt: timestamp, updatedAt: timestamp)).insert(db)
+    private static func hasOnlySilentAudio(_ meetingKey: String, in db: Database) throws -> Bool {
+        let captures = try AudioAssetRecord
+            .filter(Column("meetingID") == meetingKey)
+            .filter(Column("role") == AudioAssetRole.capture.rawValue)
+            .filter(Column("deletedAt") == nil)
+            .filter(Column("supersededAt") == nil)
+            .fetchAll(db)
+        let audible = [AudioAssetHealthStatus.healthy, .clipped].map(\.rawValue)
+        // As short as this, durable transcription skips the channel.
+        return !captures.isEmpty && !captures.contains {
+            audible.contains($0.healthStatus) && ($0.durationSeconds ?? .infinity) > 1
         }
-        if !unfinished.isEmpty { try reconcileProcessingLifecycle(for: meetingID, at: timestamp, in: db) }
+    }
+
+    /// The new summary replaces a failed one, and a retry of a part without speech
+    /// would redo the whole merged file.
+    static func settleReplacedWork(of target: inout MeetingRecord, in db: Database) throws {
+        let failed = ProcessingJobRecord
+            .filter(Column("meetingID") == target.id)
+            .filter(Column("state") == ProcessingJobState.failed.rawValue)
+        try failed
+            .filter([ProcessingJobKind.summary.rawValue, ProcessingJobKind.transcription.rawValue]
+                .contains(Column("kind")))
+            .deleteAll(db)
+        guard target.lifecycleState == MeetingLifecycleState.needsAttention.rawValue,
+              try failed.fetchCount(db) == 0
+        else { return }
+        target.lifecycleState = MeetingLifecycleState.ready.rawValue
+        target.lastProcessingError = nil
     }
 
     /// Suggested and automatic names keep their Undo, and a declined name stays declined.

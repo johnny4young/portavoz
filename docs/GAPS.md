@@ -78,6 +78,10 @@ removed before asset rows existed. Possible follow-up: an optional synced field
 that states which device holds the audio, or that nobody does. It needs a sync
 contract change and a rule for peers that omit it.
 
+A merge also waits for the transcript and voices of both parts. A transcription
+that found no speech before failures recorded that reason has to be retried once,
+and a recovered recording whose audio is not silent needs **Improve** first.
+
 The later meeting's own recording follows Recently Deleted: automatic emptying
 removes it after 30 days without checking that the merged copy is readable, as it
 does for any deleted meeting. The earlier meeting's folder is checked. A check

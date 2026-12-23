@@ -539,7 +539,7 @@ private extension ProcessPostCaptureJobs {
                     job.id,
                     owner: owner,
                     failure: ProcessingJobFailure(
-                        code: Self.failureCode(for: job.kind),
+                        code: Self.failureCode(for: job.kind, after: error),
                         message: error.localizedDescription),
                     retryAt: Self.retryDate(after: job.attempt, from: timestamp),
                     at: timestamp)
@@ -615,8 +615,9 @@ private extension ProcessPostCaptureJobs {
         return timestamp.addingTimeInterval(delays[index])
     }
 
-    private static func failureCode(for kind: ProcessingJobKind) -> String {
+    private static func failureCode(for kind: ProcessingJobKind, after error: any Error) -> String {
         switch kind {
+        case .transcription where error.foundNoSpeech: ProcessingJobFailure.transcriptionFoundNoSpeechCode
         case .transcription: "processing.transcription.failed"
         case .diarization: "processing.diarization.failed"
         case .summary: "processing.summary.failed"
@@ -627,6 +628,10 @@ private extension ProcessPostCaptureJobs {
 }
 
 internal extension Error {
+    var foundNoSpeech: Bool {
+        if case .emptyTranscript? = self as? PostCaptureProcessingError { true } else { false }
+    }
+
     var isCancelledPostCaptureAttempt: Bool {
         self is CancellationError
             || isSupersededPostCaptureInput

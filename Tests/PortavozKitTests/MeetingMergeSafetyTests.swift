@@ -125,12 +125,34 @@ struct MeetingMergeSafetyTests {
         let fixture = try MergeFixture()
         defer { fixture.remove() }
         let (earlier, later) = try await fixture.pair()
+        _ = try fixture.writeAudio(folder: earlier.audioDirectory!, seconds: 2, rate: 16_000, toneIn: 0)
         _ = try await fixture.merge(earlier, later)
         let assets = try await fixture.store.audioAssets(for: earlier.id)
         #expect(assets.count == 1)
-        // A retry binds to the exact file; without its digest it can never start.
+        // Transcription binds to the exact file; without its digest it can never start.
         #expect(InitialTranscriptionOperationFingerprint.compute(
             meetingID: earlier.id, transcriptRevision: 2, assets: assets) != nil)
+    }
+
+    @Test
+    func aChannelSilentInBothPartsStaysSilent() async throws {
+        let fixture = try MergeFixture()
+        defer { fixture.remove() }
+        let (first, second) = try await fixture.pair()
+        let merged = try await fixture.merge(first, second)
+        #expect(try await fixture.store.audioAssets(for: merged.targetMeetingID).map(\.healthStatus) == [.silent])
+
+        // The lower rate goes through the converter.
+        for (index, rate) in [16_000.0, 8_000].enumerated() {
+            let quiet = try await fixture.meeting(at: 1_000 * Double(index + 1), seconds: 2, audioSeconds: 2)
+            let heard = try await fixture.meeting(at: 1_000 * Double(index + 1) + 60, seconds: 2, audioSeconds: nil)
+            var spoken = heard
+            spoken.audioDirectory = "Audio/\(heard.id.rawValue.uuidString)"
+            _ = try fixture.writeAudio(folder: spoken.audioDirectory!, seconds: 2, rate: rate, toneIn: 0)
+            try await fixture.store.save(spoken)
+            let result = try await fixture.merge(quiet, spoken)
+            #expect(try await fixture.store.audioAssets(for: result.targetMeetingID).map(\.healthStatus) == [.healthy])
+        }
     }
 
     @Test

@@ -2687,7 +2687,11 @@ revision-fenced SQLite transaction:
   tombstoned (`meetingMergeAudioElsewhere`). Audio does not sync, so it may be on
   another Mac. The preflight throws the same error, and
   `MeetingMergeCandidateInput.refusesMerge` keeps the pair from being suggested.
-  An interrupted capture (`meetingMergeCaptureUnfinished`) follows the same path.
+  An interrupted capture (`meetingMergeCaptureUnfinished`) follows the same path, and
+  so does audio still owed a transcript or voices (`meetingMergeTranscriptUnfinished`):
+  a queued, running or failed import, transcription or diarization, or attention that
+  no job explains. A transcription that failed with `processing.transcription.no_speech`
+  is finished, and so is a capture whose channels are all silent.
   D736 lists the known false refusals.
 - `renameMeeting(_:title:)` writes the title alone. A rename can stay open while a
   merge commits, and `save(_:)` would put back the audio folder, end and revision
@@ -2727,9 +2731,11 @@ revision-fenced SQLite transaction:
   file is not the imported copy), sets `target.transcriptRevision`
   above both parts, resets the summary readmission count, and tombstones `source`
   (`deletedAt = timestamp`).
-- Carries unfinished transcription or voice work from either part as a failed job
-  on the target, so the lifecycle stays `needsAttention` after the new summary.
-  Merged assets carry their `sha256`, which the retry needs to bind to them.
+- Removes the target's failed summary and no-speech transcription jobs and settles
+  its lifecycle: the merge requests a new summary, and a retry of the other would
+  transcribe the whole merged file. A missing `language` is taken from the source.
+- Merged assets carry their `sha256`, and stay `silent` when no part of the channel
+  has a sample other than zero.
 - Clears `heardAt` when audio was added; the position stays.
 
 Audio retention counts a merged meeting from the creation of its merged capture
