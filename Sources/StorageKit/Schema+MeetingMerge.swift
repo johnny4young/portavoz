@@ -30,6 +30,8 @@ extension StorageSchema {
         try db.alter(table: "meeting") { table in
             table.add(column: "lastSessionEndedAt", .datetime)
             table.add(column: "systemIndexExclusionChangedAt", .datetime)
+            // Local: when the oldest part of a merged meeting was stored here.
+            table.add(column: "contentStoredSince", .datetime)
         }
         // Exclusions chosen before this version must win over an unknown peer.
         try db.execute(sql: """

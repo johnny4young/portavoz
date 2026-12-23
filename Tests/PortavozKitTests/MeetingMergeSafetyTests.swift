@@ -188,7 +188,16 @@ struct MeetingMergeSafetyTests {
         _ = try await fixture.merge(earlier, later)
 
         #expect(try await !isExpired(at: afterBoth))
-        #expect(try await isExpired(at: Date().addingTimeInterval(60)))
+        let afterMerge = Date().addingTimeInterval(60)
+        #expect(try await isExpired(at: afterMerge))
+
+        let directory = try #require(try await fixture.store.liveMeeting(earlier.id)?.audioDirectory)
+        try await fixture.store.recordCompressedAudioAssets(
+            [CompressedAudioAssetMetadata(
+                channel: .microphone, relativePath: "\(directory)/microphone.m4a", sampleRate: 16_000, channelCount: 1,
+                durationSeconds: 63, byteCount: 1_000, sha256: String(repeating: "a", count: 64))],
+            forRelativeAudioDirectory: directory, at: afterMerge.addingTimeInterval(86_400))
+        #expect(try await isExpired(at: afterMerge))
     }
 
     @Test

@@ -49,8 +49,7 @@ struct MeetingMergeRecordsTests {
         }
         let run = GenerationRun(
             meetingID: later.id, kind: .companion, providerID: "p", modelID: "m", inputFingerprint: "f",
-            configJSON: "{}", startedAt: Self.base.addingTimeInterval(-86_400),
-            finishedAt: Self.base.addingTimeInterval(-86_300), outcome: .failed)
+            configJSON: "{}", startedAt: Self.base, finishedAt: Self.base, outcome: .failed)
         try await store.saveGenerationRun(run)
         try await store.database.write { db in
             try db.execute(
@@ -63,12 +62,50 @@ struct MeetingMergeRecordsTests {
         let receipt = try #require(try await store.privacyReceipt(for: earlier.id))
         #expect(Set(receipt.egressEvents.map(\.destinationHost)) == ["api.github.com", "api.openai.com"])
         #expect(receipt.generation.count == 1)
-        // The later part existed before receipts were tracked, so coverage is partial.
-        #expect(receipt.coverage == .since(receipt.trackingStartedAt))
         #expect(receipt.syncDisclosure == .acknowledgedByPrivateCloud)
         #expect(try await store.pendingMeetingSyncChanges().contains { $0.meetingID == earlier.id })
         // The part in Recently Deleted keeps its own receipt.
         #expect(try await store.dataEgressEvents(for: later.id).map(\.destinationHost) == ["api.openai.com"])
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func theReceiptIsOnlyCompleteWhenEveryPartWasTracked(oldPart: Int) async throws {
+        let store = try MeetingStore.inMemory()
+        let (first, second) = try await pair(in: store)
+        let third = Meeting(
+            title: "Sync", startedAt: Self.base.addingTimeInterval(300), endedAt: Self.base.addingTimeInterval(360),
+            lifecycleState: .ready)
+        try await store.save(third)
+        try await store.recordRemovedAudio(of: third)
+        func mergeAll() async throws -> PrivacyReceipt {
+            try await store.commitMerge(first, second, at: Self.mergedAt)
+            let merged = try #require(try await store.liveMeeting(first.id))
+            try await store.commitMerge(merged, third, at: Self.mergedAt)
+            return try #require(try await store.privacyReceipt(for: first.id))
+        }
+        // No generation run says so: only the date the part was stored does.
+        let old = [first, second, third][oldPart]
+        try await store.database.write { db in
+            try db.execute(
+                sql: "UPDATE meeting SET createdAt = ? WHERE id = ?",
+                arguments: [Self.base, old.id.rawValue.uuidString])
+        }
+
+        let receipt = try await mergeAll()
+
+        #expect(receipt.coverage == .since(receipt.trackingStartedAt))
+    }
+
+    @Test
+    func aReceiptOfTrackedPartsStaysComplete() async throws {
+        let store = try MeetingStore.inMemory()
+        let (earlier, later) = try await pair(in: store)
+        // An import can carry a run dated before it was stored here.
+        try await store.saveGenerationRun(GenerationRun(
+            meetingID: later.id, kind: .companion, providerID: "p", modelID: "m", inputFingerprint: "f",
+            configJSON: "{}", startedAt: Self.base, finishedAt: Self.base, outcome: .failed))
+        try await store.commitMerge(earlier, later, at: Self.mergedAt)
+        #expect(try await store.privacyReceipt(for: earlier.id)?.coverage == .complete)
     }
 
     @Test

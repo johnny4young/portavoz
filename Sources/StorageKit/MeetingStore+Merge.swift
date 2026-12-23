@@ -333,6 +333,15 @@ private extension MeetingStore {
                 """,
             arguments: [ctx.sourceKey, ctx.targetKey])
 
+        // The receipt cannot vouch for a part from before egress was tracked.
+        try db.execute(
+            sql: """
+                UPDATE meeting SET contentStoredSince = (
+                    SELECT MIN(COALESCE(contentStoredSince, createdAt)) FROM meeting WHERE id IN (?, ?))
+                WHERE id = ?
+                """,
+            arguments: [ctx.targetKey, ctx.sourceKey, ctx.targetKey])
+
         source.deletedAt = ctx.timestamp
         source.updatedAt = ctx.timestamp
         try source.update(db)

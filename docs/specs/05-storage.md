@@ -2664,7 +2664,10 @@ Migration `v75` (`Schema+MeetingMerge.swift`) adds three local, unsynced tables:
   the merge transaction.
 
 It also adds two nullable `meeting` columns that sync as optional envelope
-fields: `lastSessionEndedAt` and `systemIndexExclusionChangedAt`.
+fields: `lastSessionEndedAt` and `systemIndexExclusionChangedAt`. A third one,
+`contentStoredSince`, stays local: it keeps the date the oldest part was stored,
+so the privacy receipt of a merged meeting never claims complete coverage for a
+part from before egress was tracked.
 
 `MeetingStore.mergeMeeting(_:)` (`MeetingStore+Merge.swift`) executes inside one
 revision-fenced SQLite transaction:
@@ -2727,4 +2730,5 @@ title, notes, names, to-do completion and exclusion onto the merge and leaves th
 result unsent; a store with an unsent pre-merge edit does the same when the merge
 arrives.
 
-Audio retention counts a merged meeting from the creation of its merged asset.
+Audio retention counts a merged meeting from the creation of its merged capture
+asset. Compressing that audio later does not restart the count.

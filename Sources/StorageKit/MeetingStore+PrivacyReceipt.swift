@@ -73,6 +73,9 @@ extension MeetingStore: DataEgressEventRecorder {
             throw StorageError.invalidDataEgressEvent(
                 "privacy receipt coverage boundary is missing")
         }
+        let storedSince = try Date.fetchOne(
+            db, sql: "SELECT contentStoredSince FROM meeting WHERE id = ?",
+            arguments: [meetingID.rawValue.uuidString])
         let runs = try GenerationRunRecord
             .filter(Column("meetingID") == meetingID.rawValue.uuidString)
             .order(Column("startedAt"), Column("rowid"))
@@ -80,8 +83,7 @@ extension MeetingStore: DataEgressEventRecorder {
             .map { try $0.run }
         return PrivacyReceipt(
             meetingID: meetingID,
-            // A merge can bring runs from a part stored before this meeting.
-            meetingStoredAt: runs.map(\.startedAt).reduce(meeting.createdAt, min),
+            meetingStoredAt: storedSince ?? meeting.createdAt,
             trackingStartedAt: trackingStartedAt,
             generationRuns: runs,
             egressEvents: try fetchDataEgressEvents(for: meetingID, in: db),

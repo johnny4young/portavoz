@@ -27,9 +27,11 @@ extension MeetingStore {
     static func audioSettledAnchorDate(for meeting: MeetingRecord, in db: Database) throws -> Date {
         var anchor = max(meeting.endedAt ?? meeting.startedAt, meeting.createdAt)
         // Merged audio is new audio, even when both sessions are old imports.
+        // Compressing it later adds rows of another role and must not count.
         if meeting.lastSessionEndedAt != nil, let mergedAt = try Date.fetchOne(
-            db, sql: "SELECT MAX(createdAt) FROM audioAsset WHERE meetingID = ? AND deletedAt IS NULL",
-            arguments: [meeting.id]) {
+            db, sql: "SELECT MAX(createdAt) FROM audioAsset "
+                + "WHERE meetingID = ? AND role = ? AND deletedAt IS NULL",
+            arguments: [meeting.id, AudioAssetRole.capture.rawValue]) {
             anchor = max(anchor, mergedAt)
         }
         let latestSucceeded: Date? = try Date.fetchOne(

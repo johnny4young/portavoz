@@ -121,6 +121,7 @@ struct MeetingMergeSheet: View {
         }
         .padding(20)
         .frame(width: 480)
+        .interactiveDismissDisabled(isMerging)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("merge-meeting-sheet")
         .task {
@@ -195,6 +196,7 @@ struct MeetingMergeSheet: View {
             }
         }
         .frame(maxHeight: 180)
+        .disabled(isMerging)
     }
 
     @ViewBuilder

@@ -1695,6 +1695,7 @@ a tombstoned root visible again.
 The current schema version is 75. Version 75
 supports meeting merges: device-local `meetingMergeDismissal`,
 `audioDirectoryHold` and `meetingMergeRelink` tables, `meeting.lastSessionEndedAt`,
+device-local `meeting.contentStoredSince` for the privacy receipt,
 and `meeting.systemIndexExclusionChangedAt`, which dates the Spotlight exclusion
 so the latest choice syncs. It also redefines the immutability triggers of
 confirmed history so that a merge, and nothing else, can move those rows to the
