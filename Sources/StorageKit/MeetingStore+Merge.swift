@@ -15,6 +15,7 @@ public struct MeetingMergeCommitRequest: Sendable {
     public let audioDirectoryHoldDuration: TimeInterval
     /// Note added where the later session starts, already in the user's language.
     public let continuityNote: String?
+    public let syncExposure: MeetingSyncExposure
     public let timestamp: Date
 
     public init(
@@ -28,6 +29,7 @@ public struct MeetingMergeCommitRequest: Sendable {
         expectedSourceRevision: Int,
         audioDirectoryHoldDuration: TimeInterval = 7 * 24 * 3_600,
         continuityNote: String? = nil,
+        syncExposure: MeetingSyncExposure,
         timestamp: Date = Date()
     ) {
         self.sourceID = sourceID
@@ -40,6 +42,7 @@ public struct MeetingMergeCommitRequest: Sendable {
         self.expectedSourceRevision = expectedSourceRevision
         self.audioDirectoryHoldDuration = audioDirectoryHoldDuration
         self.continuityNote = continuityNote
+        self.syncExposure = syncExposure
         self.timestamp = timestamp
     }
 }
@@ -99,7 +102,8 @@ extension MeetingStore {
     /// is repaired or written. Returns where the earlier transcript ends.
     public func admitMeetingMerge(
         targetID: MeetingID,
-        sourceID: MeetingID
+        sourceID: MeetingID,
+        syncExposure: MeetingSyncExposure
     ) async throws -> TimeInterval? {
         try await database.read { db in
             for id in [targetID, sourceID] {
@@ -108,7 +112,7 @@ extension MeetingStore {
                     .filter(Column("deletedAt") == nil)
                     .fetchOne(db)
                 else { throw StorageError.meetingNotFound(id) }
-                try Self.requireMergeable(meeting, id: id, in: db)
+                try Self.requireMergeable(meeting, id: id, syncExposure: syncExposure, in: db)
             }
             return try Self.lastSegmentEnd(targetID.rawValue.uuidString, in: db)
         }
@@ -143,14 +147,32 @@ extension MeetingStore {
     }
 
     /// One rule for the banner, the sheet and the merge: what is offered can be merged.
-    static func mergeAudioRefusal(_ meetingKey: String, in db: Database) throws -> StorageError? {
+    static func mergeRefusal(
+        _ id: MeetingID, syncExposure: MeetingSyncExposure, in db: Database
+    ) throws -> StorageError? {
+        let meetingKey = id.rawValue.uuidString
         guard let meeting = try MeetingRecord.fetchOne(db, key: meetingKey) else { return nil }
+        // First: once synced, no other Mac can merge it either.
+        if try syncExposure.includes(id) || wasHandedToSync(meetingKey, in: db) { return .meetingMergeSynced }
         if try audioMayBeElsewhere(meetingKey, in: db) { return .meetingMergeAudioElsewhere }
         return try captureIsUnfinished(meeting, in: db) ? .meetingMergeCaptureUnfinished : nil
     }
 
-    static func requireMergeableAudio(_ meetingKey: String, in db: Database) throws {
-        if let refusal = try mergeAudioRefusal(meetingKey, in: db) { throw refusal }
+    static func requireNoMergeRefusal(
+        _ id: MeetingID, syncExposure: MeetingSyncExposure, in db: Database
+    ) throws {
+        if let refusal = try mergeRefusal(id, syncExposure: syncExposure, in: db) { throw refusal }
+    }
+
+    /// Sent to or received from another Mac at any time, or about to be sent.
+    static func wasHandedToSync(_ meetingKey: String, in db: Database) throws -> Bool {
+        try Bool.fetchOne(
+            db,
+            sql: """
+                SELECT acknowledgedGeneration > 0 OR stagedAt IS NOT NULL
+                FROM meetingSyncState WHERE meetingID = ?
+                """,
+            arguments: [meetingKey]) ?? false
     }
 
     /// Superseded folders still kept for a meeting, so purging it can delete them.
@@ -287,7 +309,6 @@ private extension MeetingStore {
         try carrySpeakerNaming(
             from: request.sourceID, to: request.targetID, newSpeakers: newSpeakers,
             revision: ctx.newRevision, at: request.timestamp, in: db)
-        try carryCloudDisclosure(from: sourceKey, to: targetKey, in: db)
         try carryUnfinishedTranscription(unfinished, to: request.targetID, at: request.timestamp, in: db)
 
         return MeetingMergeResult(
@@ -318,11 +339,7 @@ private extension MeetingStore {
             max(mergedDuration ?? 0, ctx.offsetSeconds + laterDuration))
         target.lastSessionEndedAt = source.lastSessionEndedAt ?? source.endedAt ?? source.startedAt
         target.transcriptRevision = ctx.newRevision
-        if target.excludeFromSystemIndex || source.excludeFromSystemIndex {
-            target.excludeFromSystemIndex = true
-            target.systemIndexExclusionChangedAt = exclusionDate(
-                ctx.timestamp, after: [target.systemIndexExclusionChangedAt, source.systemIndexExclusionChangedAt])
-        }
+        if source.excludeFromSystemIndex { target.excludeFromSystemIndex = true }
         target.updatedAt = ctx.timestamp
         try target.update(db)
 
@@ -356,7 +373,9 @@ private extension MeetingStore {
 
     /// Audio must be as settled as compression requires: an interrupted capture
     /// still owns the only copy of files the merge would leave behind.
-    static func requireMergeable(_ meeting: MeetingRecord, id: MeetingID, in db: Database) throws {
+    static func requireMergeable(
+        _ meeting: MeetingRecord, id: MeetingID, syncExposure: MeetingSyncExposure, in db: Database
+    ) throws {
         guard meeting.lifecycleState != MeetingLifecycleState.recording.rawValue else {
             throw StorageError.meetingMergeUnavailable("recording is still active")
         }
@@ -368,7 +387,7 @@ private extension MeetingStore {
         guard activeCount == 0 else {
             throw StorageError.meetingMergeUnavailable("background processing jobs are still running")
         }
-        try requireMergeableAudio(meeting.id, in: db)
+        try requireNoMergeRefusal(id, syncExposure: syncExposure, in: db)
         guard let directory = meeting.audioDirectory else { return }
         guard try settledAudioOwner(
             relativeAudioDirectory: directory, expectedMeetingID: id, admitsNeedsAttention: true, in: db) != nil
@@ -395,8 +414,8 @@ private extension MeetingStore {
                 expected: request.expectedSourceRevision,
                 actual: source.transcriptRevision)
         }
-        try requireMergeable(target, id: request.targetID, in: db)
-        try requireMergeable(source, id: request.sourceID, in: db)
+        try requireMergeable(target, id: request.targetID, syncExposure: request.syncExposure, in: db)
+        try requireMergeable(source, id: request.sourceID, syncExposure: request.syncExposure, in: db)
         guard try source.startedAt >= target.meeting.sessionEnd else {
             throw StorageError.meetingMergeOverlap
         }

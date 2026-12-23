@@ -131,6 +131,16 @@ extension MeetingStore {
         }
     }
 
+    /// Local and permanent: records that a meeting was about to be sent, even if
+    /// no reply ever confirms it.
+    public func markMeetingSyncStaged(_ meetingID: MeetingID, at timestamp: Date) async throws {
+        try await database.write { db in
+            try db.execute(
+                sql: "UPDATE meetingSyncState SET stagedAt = ? WHERE meetingID = ? AND stagedAt IS NULL",
+                arguments: [timestamp, meetingID.rawValue.uuidString])
+        }
+    }
+
     /// Acknowledges only the generation actually sent. If a newer local edit
     /// arrived meanwhile, it remains pending by construction.
     public func acknowledgeMeetingSync(_ change: MeetingSyncChange) async throws {

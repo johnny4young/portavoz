@@ -41,7 +41,6 @@ struct MeetingRecord: FetchableRecord, PersistableRecord {
     var lastProcessingError: String?
     var captureReport: Data?
     var excludeFromSystemIndex: Bool
-    var systemIndexExclusionChangedAt: Date?
     var lastSessionEndedAt: Date?
     var createdAt: Date
     var updatedAt: Date
@@ -61,7 +60,6 @@ struct MeetingRecord: FetchableRecord, PersistableRecord {
         self.lastProcessingError = meeting.lastProcessingError
         self.captureReport = try meeting.captureReport.map(Self.encodeCaptureReport)
         self.excludeFromSystemIndex = meeting.excludeFromSystemIndex
-        self.systemIndexExclusionChangedAt = meeting.systemIndexExclusionChangedAt
         self.lastSessionEndedAt = meeting.lastSessionEndedAt
         self.createdAt = createdAt
         self.updatedAt = updatedAt
@@ -91,10 +89,26 @@ struct MeetingRecord: FetchableRecord, PersistableRecord {
                 lastProcessingError: lastProcessingError,
                 captureReport: try captureReport.map { try JSONDecoder().decode(CaptureReport.self, from: $0) },
                 excludeFromSystemIndex: excludeFromSystemIndex,
-                systemIndexExclusionChangedAt: systemIndexExclusionChangedAt,
                 lastSessionEndedAt: lastSessionEndedAt
             )
         }
+    }
+
+    static func encodeCaptureReport(_ report: CaptureReport) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try encoder.encode(report)
+    }
+
+    static func encode(_ policy: AudioRetentionPolicy) throws -> String {
+        // JSONEncoder always emits valid UTF-8: the total conversion (never
+        // nil) is intentional; the failable variant would change the contract.
+        // swiftlint:disable:next optional_data_string_conversion
+        String(decoding: try JSONEncoder().encode(policy), as: UTF8.self)
+    }
+
+    static func decode(_ text: String) throws -> AudioRetentionPolicy {
+        try JSONDecoder().decode(AudioRetentionPolicy.self, from: Data(text.utf8))
     }
 }
 

@@ -29,18 +29,6 @@ extension MeetingStore {
         return runs
     }
 
-    /// The private cloud already holds part of this text. Runs after the merge
-    /// raised the generation, so the merged meeting is still sent.
-    static func carryCloudDisclosure(from sourceKey: String, to targetKey: String, in db: Database) throws {
-        try db.execute(
-            sql: """
-                UPDATE meetingSyncState SET acknowledgedGeneration = 1
-                WHERE meetingID = ? AND acknowledgedGeneration = 0 AND localGeneration > 1
-                  AND EXISTS (SELECT 1 FROM meetingSyncState WHERE meetingID = ? AND acknowledgedGeneration > 0)
-                """,
-            arguments: [targetKey, sourceKey])
-    }
-
     /// Lines a correction replaces. The merge retires corrections, but what was
     /// confirmed on the text they fixed must not count as current again.
     static func correctedSegmentIDs(in meetingKeys: [String], db: Database) throws -> Set<String> {

@@ -82,7 +82,9 @@ extension AppServices {
     }
 
     func meetingDetailMergeCandidate(_ meetingID: MeetingID) async throws -> MeetingMergeCandidate? {
-        guard let inputs = try await store.mergeCandidateInputs(around: meetingID) else { return nil }
+        guard let inputs = try await store.mergeCandidateInputs(
+            around: meetingID, syncExposure: await meetingSync.exposure())
+        else { return nil }
         return MeetingMergeCandidatePolicy.suggestedCandidate(
             for: inputs.subject,
             from: inputs.peers,
@@ -90,7 +92,9 @@ extension AppServices {
     }
 
     func meetingDetailMergePeers(_ meetingID: MeetingID) async throws -> [MeetingMergeCandidateInput] {
-        guard let inputs = try await store.mergeCandidateInputs(around: meetingID) else { return [] }
+        guard let inputs = try await store.mergeCandidateInputs(
+            around: meetingID, syncExposure: await meetingSync.exposure())
+        else { return [] }
         return inputs.peers.filter {
             $0.lifecycleState == .ready || $0.lifecycleState == .needsAttention
         }
@@ -105,7 +109,8 @@ extension AppServices {
         secondID: MeetingID
     ) async throws -> MeetingMergePreflightSummary {
         do {
-            return try await store.mergePreflightSummary(firstID: firstID, secondID: secondID)
+            return try await store.mergePreflightSummary(
+                firstID: firstID, secondID: secondID, syncExposure: await meetingSync.exposure())
         } catch {
             throw MergeMeetings.mapStorageError(error)
         }
@@ -123,6 +128,7 @@ extension AppServices {
             assetStore: store,
             playbackLeases: audioPlaybackLeases,
             storageMutex: recordingStorageMutex,
+            syncExposure: { [meetingSync] in await meetingSync.exposure() },
             continuityNote: {
                 L10n.format("Session resumed after a gap of %@", MeetingMergeTimeline.gapDescription($0))
             }

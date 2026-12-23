@@ -25,7 +25,7 @@ final class MeetingSyncStateTests: XCTestCase {
                 try Set(db.columns(in: "meetingSyncState").map(\.name)),
                 [
                     "meetingID", "localGeneration", "acknowledgedGeneration",
-                    "changedAt", "isDeleted",
+                    "changedAt", "isDeleted", "stagedAt",
                 ])
             XCTAssertTrue(
                 try db.foreignKeys(on: "meetingSyncState").isEmpty,
@@ -41,8 +41,7 @@ final class MeetingSyncStateTests: XCTestCase {
                      WHERE type = 'trigger' AND name LIKE '%_sync_%'
                      ORDER BY name
                     """)
-            XCTAssertEqual(triggers.count, 61)
-            XCTAssertTrue(triggers.contains("meeting_sync_exclusion_au"))
+            XCTAssertEqual(triggers.count, 60)
             XCTAssertTrue(triggers.contains("meeting_sync_au"))
             XCTAssertTrue(triggers.contains("companionCardEvidenceSegment_sync_au"))
             XCTAssertTrue(triggers.contains("summaryClaimFeedback_sync_au"))

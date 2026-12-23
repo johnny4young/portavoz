@@ -47,9 +47,6 @@ public struct Meeting: Codable, Sendable, Identifiable {
     public var captureReport: CaptureReport?
     /// When true, this meeting is excluded from Spotlight and Siri indexing.
     public var excludeFromSystemIndex: Bool
-    /// When the exclusion was last chosen. Nil means unknown, so a peer that
-    /// omits it never overrides this Mac.
-    public var systemIndexExclusionChangedAt: Date?
     /// When the last session of a merged meeting really ended; `endedAt`
     /// follows the joined timeline, which drops the gaps.
     public var lastSessionEndedAt: Date?
@@ -68,7 +65,6 @@ public struct Meeting: Codable, Sendable, Identifiable {
         lastProcessingError: String? = nil,
         captureReport: CaptureReport? = nil,
         excludeFromSystemIndex: Bool = false,
-        systemIndexExclusionChangedAt: Date? = nil,
         lastSessionEndedAt: Date? = nil
     ) {
         self.id = id
@@ -84,7 +80,6 @@ public struct Meeting: Codable, Sendable, Identifiable {
         self.lastProcessingError = lastProcessingError
         self.captureReport = captureReport
         self.excludeFromSystemIndex = excludeFromSystemIndex
-        self.systemIndexExclusionChangedAt = systemIndexExclusionChangedAt
         self.lastSessionEndedAt = lastSessionEndedAt
     }
 
@@ -92,7 +87,7 @@ public struct Meeting: Codable, Sendable, Identifiable {
         case id, title, startedAt, endedAt, language, audioDirectory
         case retention, visibility, lifecycleState, transcriptRevision
         case lastProcessingError, captureReport, excludeFromSystemIndex
-        case systemIndexExclusionChangedAt, lastSessionEndedAt
+        case lastSessionEndedAt
     }
 
     /// Additive bundle compatibility: meetings exported before schema v6 do
@@ -116,8 +111,6 @@ public struct Meeting: Codable, Sendable, Identifiable {
         captureReport = try container.decodeIfPresent(CaptureReport.self, forKey: .captureReport)
         excludeFromSystemIndex = try container.decodeIfPresent(
             Bool.self, forKey: .excludeFromSystemIndex) ?? false
-        systemIndexExclusionChangedAt = try container.decodeIfPresent(
-            Date.self, forKey: .systemIndexExclusionChangedAt)
         lastSessionEndedAt = try container.decodeIfPresent(Date.self, forKey: .lastSessionEndedAt)
     }
 }

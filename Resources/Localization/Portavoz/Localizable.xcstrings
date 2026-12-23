@@ -11012,6 +11012,16 @@
         }
       }
     },
+    "Meetings that sync or have synced with iCloud cannot be merged: changes on another Mac could be lost.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las reuniones que se sincronizan o se han sincronizado con iCloud no se pueden unir: se podrían perder cambios hechos en otro Mac."
+          }
+        }
+      }
+    },
     "Memory graph": {
       "localizations": {
         "es": {
@@ -19485,7 +19495,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El audio de una de estas reuniones puede estar en otra Mac. Únelas allí."
+            "value": "El audio de una de estas reuniones puede estar en otro Mac. Únelas allí."
           }
         }
       }

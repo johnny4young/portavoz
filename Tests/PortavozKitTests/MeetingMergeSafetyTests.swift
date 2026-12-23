@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 import PortavozCore
 import Testing
+import os
 import TranscriptionKit
 
 @testable import AudioPlaybackKit
@@ -52,6 +53,25 @@ struct MeetingMergeSafetyTests {
         }
         #expect(try fixture.audioFolders() == before)
         #expect(try await fixture.store.liveMeeting(later.id) != nil)
+    }
+
+    @Test
+    func syncTurnedOnWhileTheAudioIsJoinedStopsTheMerge() async throws {
+        let fixture = try MergeFixture()
+        defer { fixture.remove() }
+        let (first, second) = try await fixture.pair()
+        let folders = try fixture.audioFolders()
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+
+        await #expect(throws: MergeMeetingsError.mayBeSynced) {
+            _ = try await fixture.merge(first, second, syncExposure: {
+                reads.withLock { $0 += 1; return $0 } == 1 ? .meetings([]) : .everyMeeting
+            })
+        }
+
+        #expect(reads.withLock { $0 } == 2)
+        #expect(try fixture.audioFolders() == folders)
+        #expect(try await fixture.store.liveMeeting(second.id) != nil)
     }
 
     @Test
@@ -301,7 +321,8 @@ struct MeetingMergeSafetyTests {
         let first = try await fixture.meeting(at: 0, seconds: 100, audioSeconds: nil)
         let second = try await fixture.meeting(at: 50, seconds: 100, audioSeconds: nil)
         do {
-            _ = try await fixture.store.mergePreflightSummary(firstID: first.id, secondID: second.id)
+            _ = try await fixture.store.mergePreflightSummary(
+                firstID: first.id, secondID: second.id, syncExposure: .meetings([]))
             Issue.record("Expected an overlap")
         } catch {
             #expect(MergeMeetings.mapStorageError(error) as? MergeMeetingsError == .overlappingMeetings)
@@ -397,7 +418,8 @@ struct MergeFixture: MeetingAudioFiles, MeetingAudioChannelResolving, MeetingMer
         _ second: Meeting,
         rootAvailable: Bool = true,
         availableBytes: UInt64? = nil,
-        note: String = "Gap"
+        note: String = "Gap",
+        syncExposure: @escaping @Sendable () async -> MeetingSyncExposure = { .meetings([]) }
     ) async throws -> MeetingMergeResult {
         var root = self
         root.rootAvailable = rootAvailable
@@ -408,6 +430,7 @@ struct MergeFixture: MeetingAudioFiles, MeetingAudioChannelResolving, MeetingMer
             playbackLeases: MeetingAudioPlaybackLeaseRegistry(),
             directoryLock: MeetingAudioDirectoryLock(),
             storageMutex: RecordingStorageOperationMutex(),
+            syncExposure: syncExposure,
             continuityNote: { _ in note },
             availableBytes: { _ in availableBytes }
         )(MergeMeetingsRequest(firstMeetingID: first.id, secondMeetingID: second.id))

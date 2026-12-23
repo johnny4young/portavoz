@@ -76,6 +76,9 @@ enum UseCaseErrorMessages {
         case .audioUnavailable:
             L10n.text(
                 "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again.")
+        case .mayBeSynced:
+            L10n.text(
+                "Meetings that sync or have synced with iCloud cannot be merged: changes on another Mac could be lost.")
         case .audioMayBeElsewhere:
             L10n.text("The audio of one of these meetings may be on another Mac. Merge them there.")
         case .captureUnfinished:

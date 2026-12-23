@@ -21,6 +21,8 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
     case audioInUse
     /// A meeting has audio, but this Mac cannot read it right now.
     case audioUnavailable
+    /// A meeting is, or may be, on another Mac too.
+    case mayBeSynced
     /// This Mac never had a meeting's audio, which does not sync.
     case audioMayBeElsewhere
     /// An interrupted recording still has to be recovered.
@@ -44,6 +46,8 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
             "Meeting audio is currently in use. Stop playback or export and try again."
         case .audioUnavailable:
             "The audio of one of these meetings cannot be found. Reconnect the recordings folder and try again."
+        case .mayBeSynced:
+            "Meetings that sync or have synced with iCloud cannot be merged: changes on another Mac could be lost."
         case .audioMayBeElsewhere:
             "The audio of one of these meetings may be on another Mac. Merge them there."
         case .captureUnfinished:
@@ -78,7 +82,9 @@ public struct RecordingsLocationMergeAudioRoot: MeetingMergeAudioRootResolving {
 
 public protocol MeetingMergeStore: Sendable {
     func liveMeeting(_ id: MeetingID) async throws -> Meeting?
-    func admitMeetingMerge(targetID: MeetingID, sourceID: MeetingID) async throws -> TimeInterval?
+    func admitMeetingMerge(
+        targetID: MeetingID, sourceID: MeetingID, syncExposure: MeetingSyncExposure
+    ) async throws -> TimeInterval?
     func mergeMeeting(_ request: MeetingMergeCommitRequest) async throws -> MeetingMergeResult
 }
 
@@ -98,6 +104,7 @@ public struct MergeMeetings: ApplicationUseCase {
     private let playbackLeases: MeetingAudioPlaybackLeaseRegistry
     private let directoryLock: MeetingAudioDirectoryLock
     private let storageMutex: RecordingStorageOperationMutex
+    private let syncExposure: @Sendable () async -> MeetingSyncExposure
     private let audioDirectoryHoldDuration: TimeInterval
     private let continuityNote: @Sendable (TimeInterval) -> String
     private let availableBytes: @Sendable (URL) -> UInt64?
@@ -112,6 +119,7 @@ public struct MergeMeetings: ApplicationUseCase {
         playbackLeases: MeetingAudioPlaybackLeaseRegistry,
         directoryLock: MeetingAudioDirectoryLock = .shared,
         storageMutex: RecordingStorageOperationMutex,
+        syncExposure: @escaping @Sendable () async -> MeetingSyncExposure,
         audioDirectoryHoldDuration: TimeInterval = 7 * 24 * 3_600,
         continuityNote: @escaping @Sendable (TimeInterval) -> String = {
             "Session resumed after a gap of \(MeetingMergeTimeline.gapDescription($0))"
@@ -130,6 +138,7 @@ public struct MergeMeetings: ApplicationUseCase {
         self.playbackLeases = playbackLeases
         self.directoryLock = directoryLock
         self.storageMutex = storageMutex
+        self.syncExposure = syncExposure
         self.audioDirectoryHoldDuration = audioDirectoryHoldDuration
         self.continuityNote = continuityNote
         self.availableBytes = availableBytes
@@ -195,7 +204,8 @@ public struct MergeMeetings: ApplicationUseCase {
     ) async throws -> MeetingMergeResult {
         let transcriptEnd: TimeInterval?
         do {
-            transcriptEnd = try await store.admitMeetingMerge(targetID: target.id, sourceID: source.id)
+            transcriptEnd = try await store.admitMeetingMerge(
+                targetID: target.id, sourceID: source.id, syncExposure: await syncExposure())
         } catch {
             throw Self.mapStorageError(error)
         }
@@ -328,6 +338,8 @@ public struct MergeMeetings: ApplicationUseCase {
                 expectedSourceRevision: source.transcriptRevision,
                 audioDirectoryHoldDuration: audioDirectoryHoldDuration,
                 continuityNote: continuityNote(gap),
+                // Read again: sync may have been turned on while the audio was joined.
+                syncExposure: await syncExposure(),
                 timestamp: timestamp))
         } catch {
             if let destination = audio.absoluteDirectory {
@@ -343,6 +355,8 @@ public struct MergeMeetings: ApplicationUseCase {
         switch storageError {
         case .meetingMergeUnavailable(let reason):
             return MergeMeetingsError.unavailable(reason)
+        case .meetingMergeSynced:
+            return MergeMeetingsError.mayBeSynced
         case .meetingMergeAudioElsewhere:
             return MergeMeetingsError.audioMayBeElsewhere
         case .meetingMergeCaptureUnfinished:

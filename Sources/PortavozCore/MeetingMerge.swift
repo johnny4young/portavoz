@@ -1,5 +1,19 @@
 import Foundation
 
+/// Which meetings another Mac has or may get, as far as the sync transport knows.
+/// The database keeps its own record of what was sent or received.
+public enum MeetingSyncExposure: Equatable, Sendable {
+    case everyMeeting
+    case meetings(Set<MeetingID>)
+
+    public func includes(_ id: MeetingID) -> Bool {
+        switch self {
+        case .everyMeeting: true
+        case .meetings(let ids): ids.contains(id)
+        }
+    }
+}
+
 /// Pure timeline math shared by audio concatenation and transcript shifting
 /// during a meeting merge.
 public enum MeetingMergeTimeline {

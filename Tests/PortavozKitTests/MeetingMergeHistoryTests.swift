@@ -144,11 +144,11 @@ struct MeetingMergeHistoryTests {
         }
     }
 
+    /// The first sync after a merge: the other Mac never had either part.
     @Test(arguments: [true, false])
-    func bothMacsConvergeInEitherArrivalOrder(targetFirst: Bool) async throws {
+    func anotherMacReceivesTheMergedMeetingInEitherArrivalOrder(targetFirst: Bool) async throws {
         let fixture = try await HistoryFixture()
         let peer = try MeetingStore.inMemory()
-        try await fixture.store.sendMeetings(to: peer)
         try await fixture.merge()
 
         let changes = try await fixture.store.pendingMeetingSyncChanges()
@@ -160,15 +160,29 @@ struct MeetingMergeHistoryTests {
             try await fixture.store.acknowledgeMeetingSync(change)
         }
         #expect(try await peer.liveMeeting(fixture.later.id) == nil)
-        #expect(try await peer.detail(fixture.earlier.id)?.segments.count == 3)
+        #expect(try await peer.detail(fixture.earlier.id)?.segments.map(\.startTime) == [0, 60, 65])
 
         // A later edit replays the merged meeting here; the moved evidence must survive it.
         var renamed = try #require(try await peer.liveMeeting(fixture.earlier.id))
         renamed.title = "Renamed on the other Mac"
         try await peer.save(renamed)
         try await peer.sendMeetings(to: fixture.store)
-        #expect(try await fixture.store.liveMeeting(fixture.earlier.id)?.title == renamed.title)
+        let stored = try #require(try await fixture.store.liveMeeting(fixture.earlier.id))
+        #expect(stored.title == renamed.title)
+        #expect(stored.lastSessionEndedAt == fixture.later.endedAt)
         try await fixture.expectEverythingRelinked()
+    }
+
+    /// Fails without a merge too: replay rejects a summary written at an older revision.
+    @Test
+    func aSummarizedEarlierPartReachesTheOtherMac() async throws {
+        let fixture = try await HistoryFixture(onEarlier: true)
+        let peer = try MeetingStore.inMemory()
+        try await fixture.merge()
+        await withKnownIssue("Replay must accept summary evidence from an older transcript revision") {
+            try await fixture.store.sendMeetings(to: peer)
+            #expect(try await peer.detail(fixture.earlier.id)?.segments.count == 3)
+        }
     }
 }
 
@@ -257,7 +271,7 @@ struct HistoryFixture {
         _ = try await store.mergeMeeting(MeetingMergeCommitRequest(
             sourceID: later.id, targetID: earlier.id, offsetSeconds: 60, mergedAudioDuration: nil,
             newAudioDirectory: nil, audioAssets: [], expectedTargetRevision: earlier.transcriptRevision,
-            expectedSourceRevision: sourceRevision ?? later.transcriptRevision,
+            expectedSourceRevision: sourceRevision ?? later.transcriptRevision, syncExposure: .meetings([]),
             timestamp: Self.base.addingTimeInterval(2_000)))
     }
 

@@ -8,8 +8,6 @@ import XCTest
 @testable import StorageKit
 
 final class MergeMeetingsTests: XCTestCase {
-    private let deviceID = UUID(uuidString: "A1B2C3D4-0000-4000-8000-000000000001")!
-
     func testCandidatePolicySuggestsSameCalendarEventWithin30MinAndRespectsBoundariesAndDismissal() throws {
         let base = Date(timeIntervalSince1970: 1_790_000_000)
         let first = MeetingMergeCandidateInput(
@@ -161,6 +159,7 @@ final class MergeMeetingsTests: XCTestCase {
             playbackLeases: leases,
             directoryLock: lock,
             storageMutex: mutex,
+            syncExposure: { .meetings([]) },
             audioDirectoryHoldDuration: 3_600,
             now: { mergeNow })
 
@@ -254,7 +253,8 @@ final class MergeMeetingsTests: XCTestCase {
             resolver: TestAudioResolver(root: tempRoot),
             audioRoot: TestAudioRoot(root: tempRoot),
             playbackLeases: leases,
-            storageMutex: mutex)
+            storageMutex: mutex,
+            syncExposure: { .meetings([]) })
 
         // Overlap rejected.
         do {
@@ -265,7 +265,8 @@ final class MergeMeetingsTests: XCTestCase {
         }
 
         // Preflight summary queries every real SQLite table cleanly without errors.
-        let preflight = try await store.mergePreflightSummary(firstID: m2.id, secondID: m1.id)
+        let preflight = try await store.mergePreflightSummary(
+            firstID: m2.id, secondID: m1.id, syncExposure: .meetings([]))
         XCTAssertEqual(preflight.targetID, m1.id)
         XCTAssertEqual(preflight.sourceID, m2.id)
         XCTAssertEqual(preflight.gapSeconds, 180, accuracy: 0.1)
@@ -292,72 +293,6 @@ final class MergeMeetingsTests: XCTestCase {
             XCTFail("Expected audioInUse")
         } catch let error as MergeMeetingsError {
             XCTAssertEqual(error, .audioInUse)
-        }
-    }
-
-    func testBidirectionalTwoStoreSyncReplaySucceedsInBothArrivalOrdersWithZeroPKConflicts() async throws {
-        let storeA = try MeetingStore.inMemory()
-        let base = Date(timeIntervalSince1970: 1_790_000_000)
-        let earlier = Meeting(title: "Sync", startedAt: base, endedAt: base.addingTimeInterval(60))
-        let later = Meeting(
-            title: "Sync", startedAt: base.addingTimeInterval(180), endedAt: base.addingTimeInterval(300))
-        try await storeA.save(earlier)
-        try await storeA.save(later)
-        for meeting in [earlier, later] { try await storeA.recordRemovedAudio(of: meeting) }
-
-        let sp1 = Speaker(meetingID: earlier.id, label: "Me", isMe: true)
-        let sp2 = Speaker(meetingID: later.id, label: "S1", isMe: false)
-        try await storeA.save([sp1, sp2])
-        let seg1 = TranscriptSegment(
-            meetingID: earlier.id, speakerID: sp1.id, channel: .microphone,
-            text: "Earlier line", startTime: 5, endTime: 10, isFinal: true)
-        let seg2 = TranscriptSegment(
-            meetingID: later.id, speakerID: sp2.id, channel: .system,
-            text: "Later line", startTime: 8, endTime: 15, isFinal: true)
-        try await storeA.save([seg1, seg2])
-
-        // Replicate initial pre-merge state into storeB and storeC.
-        let storeB = try MeetingStore.inMemory()
-        let storeC = try MeetingStore.inMemory()
-        for change in try await storeA.pendingMeetingSyncChanges() {
-            let env = try await storeA.meetingSyncEnvelope(for: change, sourceDeviceID: deviceID)
-            _ = try await storeB.applyRemoteMeetingSyncEnvelope(env)
-            _ = try await storeC.applyRemoteMeetingSyncEnvelope(env)
-        }
-
-        // Perform merge in storeA.
-        _ = try await storeA.mergeMeeting(MeetingMergeCommitRequest(
-            sourceID: later.id,
-            targetID: earlier.id,
-            offsetSeconds: 60,
-            mergedAudioDuration: nil,
-            newAudioDirectory: nil,
-            audioAssets: [],
-            expectedTargetRevision: 0,
-            expectedSourceRevision: 0,
-            timestamp: base.addingTimeInterval(400)))
-
-        let postChanges = try await storeA.pendingMeetingSyncChanges()
-        let targetChange = try XCTUnwrap(postChanges.first { $0.meetingID == earlier.id })
-        let sourceChange = try XCTUnwrap(postChanges.first { $0.meetingID == later.id })
-        let targetEnv = try await storeA.meetingSyncEnvelope(for: targetChange, sourceDeviceID: deviceID)
-        let sourceEnv = try await storeA.meetingSyncEnvelope(for: sourceChange, sourceDeviceID: deviceID)
-
-        // Order 1 (storeB): target arrives FIRST, then tombstoned source arrives SECOND.
-        _ = try await storeB.applyRemoteMeetingSyncEnvelope(targetEnv)
-        _ = try await storeB.applyRemoteMeetingSyncEnvelope(sourceEnv)
-
-        // Order 2 (storeC): tombstoned source arrives FIRST, then target arrives SECOND.
-        _ = try await storeC.applyRemoteMeetingSyncEnvelope(sourceEnv)
-        _ = try await storeC.applyRemoteMeetingSyncEnvelope(targetEnv)
-
-        for peer in [storeB, storeC] {
-            let loadedMerged = try await peer.detail(earlier.id)
-            let merged = try XCTUnwrap(loadedMerged)
-            XCTAssertEqual(merged.segments.count, 2)
-            XCTAssertTrue(merged.segments.contains { $0.text == "Later line" && abs($0.startTime - 68) < 0.01 })
-            let livePeerSource = try await peer.liveMeeting(later.id)
-            XCTAssertNil(livePeerSource, "tombstoned source must disappear on peer")
         }
     }
 

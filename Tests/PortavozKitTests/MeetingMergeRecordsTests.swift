@@ -51,19 +51,12 @@ struct MeetingMergeRecordsTests {
             meetingID: later.id, kind: .companion, providerID: "p", modelID: "m", inputFingerprint: "f",
             configJSON: "{}", startedAt: Self.base, finishedAt: Self.base, outcome: .failed)
         try await store.saveGenerationRun(run)
-        try await store.database.write { db in
-            try db.execute(
-                sql: "UPDATE meetingSyncState SET acknowledgedGeneration = 1 WHERE meetingID = ?",
-                arguments: [later.id.rawValue.uuidString])
-        }
 
         try await store.commitMerge(earlier, later, at: Self.mergedAt)
 
         let receipt = try #require(try await store.privacyReceipt(for: earlier.id))
         #expect(Set(receipt.egressEvents.map(\.destinationHost)) == ["api.github.com", "api.openai.com"])
         #expect(receipt.generation.count == 1)
-        #expect(receipt.syncDisclosure == .acknowledgedByPrivateCloud)
-        #expect(try await store.pendingMeetingSyncChanges().contains { $0.meetingID == earlier.id })
         // The part in Recently Deleted keeps its own receipt.
         #expect(try await store.dataEgressEvents(for: later.id).map(\.destinationHost) == ["api.openai.com"])
     }
@@ -130,7 +123,6 @@ struct MeetingMergeRecordsTests {
             try await store.save(cards, for: meeting.id)
             try await correct(other, of: meeting, in: store)
         }
-        try await store.sendMeetings(to: peer)
 
         try await store.commitMerge(earlier, later, at: Self.mergedAt)
         try await store.sendMeetings(to: peer)
@@ -232,7 +224,7 @@ struct MeetingMergeRecordsTests {
         _ = try await store.mergeMeeting(MeetingMergeCommitRequest(
             sourceID: later.id, targetID: earlier.id, offsetSeconds: 60, mergedAudioDuration: 45,
             newAudioDirectory: nil, audioAssets: [], expectedTargetRevision: earlier.transcriptRevision,
-            expectedSourceRevision: later.transcriptRevision, timestamp: Self.mergedAt))
+            expectedSourceRevision: later.transcriptRevision, syncExposure: .meetings([]), timestamp: Self.mergedAt))
         // The later part ran for 60 s after the 60 s offset.
         #expect(try await store.liveMeeting(earlier.id)?.endedAt == Self.base.addingTimeInterval(120))
     }
@@ -249,7 +241,8 @@ struct MeetingMergeRecordsTests {
                     errorCode: "processing.transcription.failed", createdAt: Self.base)).insert(db)
                 try MeetingStore.reconcileProcessingLifecycle(for: failed.id, at: Self.base, in: db)
             }
-            let preflight = try await store.mergePreflightSummary(firstID: earlier.id, secondID: later.id)
+            let preflight = try await store.mergePreflightSummary(
+                firstID: earlier.id, secondID: later.id, syncExposure: .meetings([]))
             #expect(preflight.hasUnfinishedTranscription && preflight.hasWarnings)
 
             try await store.commitMerge(earlier, later, at: Self.mergedAt)
@@ -275,7 +268,9 @@ struct MeetingMergeRecordsTests {
     func aHealthyMergeStaysReady() async throws {
         let store = try MeetingStore.inMemory()
         let (earlier, later) = try await pair(in: store)
-        #expect(try await !store.mergePreflightSummary(firstID: earlier.id, secondID: later.id).hasUnfinishedTranscription)
+        let preflight = try await store.mergePreflightSummary(
+            firstID: earlier.id, secondID: later.id, syncExposure: .meetings([]))
+        #expect(!preflight.hasUnfinishedTranscription)
         try await store.commitMerge(earlier, later, at: Self.mergedAt)
         #expect(try await store.liveMeeting(earlier.id)?.lifecycleState == .ready)
     }

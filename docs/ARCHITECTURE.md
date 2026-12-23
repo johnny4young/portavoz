@@ -1696,11 +1696,12 @@ The current schema version is 75. Version 75
 supports meeting merges: device-local `meetingMergeDismissal`,
 `audioDirectoryHold` and `meetingMergeRelink` tables, `meeting.lastSessionEndedAt`,
 device-local `meeting.contentStoredSince` for the privacy receipt,
-and `meeting.systemIndexExclusionChangedAt`, which dates the Spotlight exclusion
-so the latest choice syncs. It also redefines the immutability triggers of
+and device-local `meetingSyncState.stagedAt`, written before a meeting is handed
+to sync. It also redefines the immutability triggers of
 confirmed history so that a merge, and nothing else, can move those rows to the
-merged meeting. Sync replay never replaces a merged meeting with a copy that has
-a lower transcript revision. Version 74 adds a device-local `segmentWords`
+merged meeting. Meetings that are or may be synced cannot be merged: StorageKit
+checks its own journal inside the merge transaction, together with the exposure
+that the sync transport reports through the app. Version 74 adds a device-local `segmentWords`
 table (`segmentID` primary key with `ON DELETE CASCADE` to `segment(id)`, and
 a compact text-free binary `data` blob storing millisecond bounds, per-word
 UTF-8 lengths, relative deltas, and leading-space flags) for eligible

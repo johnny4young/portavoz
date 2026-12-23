@@ -8,6 +8,7 @@ extension MeetingStore {
     /// `MeetingMergeCandidatePolicy` can run purely in Core.
     public func mergeCandidateInputs(
         around meetingID: MeetingID,
+        syncExposure: MeetingSyncExposure,
         maxPeerCount: Int = 40
     ) async throws -> (
         subject: MeetingMergeCandidateInput,
@@ -16,7 +17,9 @@ extension MeetingStore {
     )? {
         let key = meetingID.rawValue.uuidString
         return try await database.read { db in
-            guard let subject = try Self.fetchMergeCandidateInput(meetingKey: key, in: db) else {
+            guard let subject = try Self.fetchMergeCandidateInput(
+                meetingKey: key, syncExposure: syncExposure, in: db)
+            else {
                 return nil
             }
             let peerKeys = try String.fetchAll(
@@ -29,7 +32,7 @@ extension MeetingStore {
                     """,
                 arguments: [key, subject.startedAt, max(1, maxPeerCount)])
             let peers = try peerKeys.compactMap {
-                try Self.fetchMergeCandidateInput(meetingKey: $0, in: db)
+                try Self.fetchMergeCandidateInput(meetingKey: $0, syncExposure: syncExposure, in: db)
             }
             let dismissed = Set(try String.fetchAll(
                 db,
@@ -59,7 +62,8 @@ extension MeetingStore {
     /// confirmation sheet before mutating any audio or database rows.
     public func mergePreflightSummary(
         firstID: MeetingID,
-        secondID: MeetingID
+        secondID: MeetingID,
+        syncExposure: MeetingSyncExposure
     ) async throws -> MeetingMergePreflightSummary {
         try await database.read { db in
             let firstMeeting = try Self.requireLiveMeeting(firstID, in: db)
@@ -67,7 +71,9 @@ extension MeetingStore {
             guard let ordered = MeetingMergeTimeline.canonicalPair(firstMeeting, secondMeeting) else {
                 throw StorageError.meetingMergeOverlap
             }
-            for id in [firstID, secondID] { try Self.requireMergeableAudio(id.rawValue.uuidString, in: db) }
+            for id in [firstID, secondID] {
+                try Self.requireNoMergeRefusal(id, syncExposure: syncExposure, in: db)
+            }
             return try Self.buildPreflightSummary(target: ordered.target, source: ordered.source, in: db)
         }
     }
@@ -138,6 +144,7 @@ extension MeetingStore {
 
     private static func fetchMergeCandidateInput(
         meetingKey: String,
+        syncExposure: MeetingSyncExposure,
         in db: Database
     ) throws -> MeetingMergeCandidateInput? {
         guard let row = try Row.fetchOne(
@@ -166,8 +173,9 @@ extension MeetingStore {
             || (lastError != nil && !lastError!.isEmpty)
             || reportAttention
 
+        let id = MeetingID(rawValue: uuid)
         return MeetingMergeCandidateInput(
-            id: MeetingID(rawValue: uuid),
+            id: id,
             title: row["title"],
             startedAt: row["startedAt"],
             endedAt: row["sessionEndedAt"],
@@ -176,6 +184,6 @@ extension MeetingStore {
             segmentCount: row["segmentCount"],
             calendarEventID: row["calendarEventID"],
             hadInterruptionOrCrash: hadInterruption,
-            refusesMerge: try mergeAudioRefusal(meetingKey, in: db) != nil)
+            refusesMerge: try mergeRefusal(id, syncExposure: syncExposure, in: db) != nil)
     }
 }

@@ -2,8 +2,8 @@ import GRDB
 
 extension StorageSchema {
     /// v75: merge suggestion dismissals, recovery holds on replaced audio, the
-    /// real end of a merged meeting, the dated Spotlight exclusion, and the one
-    /// exception that lets a merge move confirmed history to the merged meeting.
+    /// real end of a merged meeting, the mark of a meeting handed to sync, and the
+    /// one exception that lets a merge move confirmed history to the merged meeting.
     static func registerMeetingMergeMigration(in migrator: inout DatabaseMigrator) {
         migrator.registerMigration("v75") { db in
             try db.create(table: "meetingMergeDismissal") { table in
@@ -29,16 +29,13 @@ extension StorageSchema {
     private static func addMergedMeetingColumns(in db: Database) throws {
         try db.alter(table: "meeting") { table in
             table.add(column: "lastSessionEndedAt", .datetime)
-            table.add(column: "systemIndexExclusionChangedAt", .datetime)
             // Local: when the oldest part of a merged meeting was stored here.
             table.add(column: "contentStoredSince", .datetime)
         }
-        // Exclusions chosen before this version must win over an unknown peer.
-        try db.execute(sql: """
-            UPDATE meeting SET systemIndexExclusionChangedAt = updatedAt
-            WHERE excludeFromSystemIndex = 1
-            """)
-        try createMeetingExclusionSyncTrigger(in: db)
+        // Written before a meeting is handed to sync, so a lost reply still leaves a trace.
+        try db.alter(table: "meetingSyncState") { table in
+            table.add(column: "stagedAt", .datetime)
+        }
     }
 
     /// Confirmed history stays immutable except while a merge holds rows in

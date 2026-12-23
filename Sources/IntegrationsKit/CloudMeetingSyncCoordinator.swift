@@ -342,8 +342,15 @@ public actor CloudMeetingSyncCoordinator {
             try await transportStore.discardAttempt(for: candidate.meetingID)
             return
         }
+        try await stage(current, at: date)
+    }
+
+    /// Marks the meeting before reading it, so a merge either sees the mark and
+    /// refuses, or changes the generation and this upload starts over.
+    private func stage(_ change: MeetingSyncChange, at date: Date) async throws {
+        try await meetingStore.markMeetingSyncStaged(change.meetingID, at: date)
         let envelope = try await meetingStore.meetingSyncEnvelope(
-            for: current,
+            for: change,
             sourceDeviceID: localDeviceID)
         _ = try await transportStore.stage(envelope, at: date)
     }
@@ -396,10 +403,7 @@ public actor CloudMeetingSyncCoordinator {
             try await transportStore.discardAttempt(for: meetingID)
             return nil
         }
-        let envelope = try await meetingStore.meetingSyncEnvelope(
-            for: current,
-            sourceDeviceID: localDeviceID)
-        _ = try await transportStore.stage(envelope, at: date)
+        try await stage(current, at: date)
         return current.generation
     }
 

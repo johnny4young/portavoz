@@ -1448,15 +1448,8 @@ commitments it sources and the people with no live appearance in a shared
 meeting are absent from the projection, and stay absent in the trash. `purge`
 records those people and commitments in `systemIndexSuppression` before the
 rows that link them disappear; a person becomes visible again only by appearing
-in a shared meeting. Schema v75 adds `meeting.systemIndexExclusionChangedAt`, so
-the choice syncs: the later one wins and a tie stays excluded. The field is
-optional in the envelope, and a peer that omits it only decides for a meeting
-this Mac has never seen. When a local edit is pending, replay still adopts a
-newer choice, which then travels back with that edit. It does so even when the
-corrections conflict: only the correction merge is undone. A new choice is dated
-at least 1 ms after the one it replaces, so a slow clock cannot lose it.
-`observeMeetingsHiddenFromSystemIndex()` emits when the set of excluded or
-deleted meetings changes, whatever wrote it.
+in a shared meeting. Sync carries the flag when a meeting first reaches a Mac;
+later changes stay on the Mac that made them.
 
 The `automation*` reads take an `AutomationEntityAudience`. Siri, Shortcuts and
 the entity catalog pass `.system(level)` and get the same limits. Ask and other
@@ -2663,11 +2656,15 @@ Migration `v75` (`Schema+MeetingMerge.swift`) adds three local, unsynced tables:
   meeting, its segments and its notes to their copies. It has rows only inside
   the merge transaction.
 
-It also adds two nullable `meeting` columns that sync as optional envelope
-fields: `lastSessionEndedAt` and `systemIndexExclusionChangedAt`. A third one,
-`contentStoredSince`, stays local: it keeps the date the oldest part was stored,
-so the privacy receipt of a merged meeting never claims complete coverage for a
-part from before egress was tracked.
+It also adds three nullable columns:
+
+- `meeting.lastSessionEndedAt` travels as an optional envelope field.
+- `meeting.contentStoredSince` stays local. It keeps the date the oldest part was
+  stored, so the privacy receipt of a merged meeting never claims complete
+  coverage for a part from before egress was tracked.
+- `meetingSyncState.stagedAt` stays local. `CloudMeetingSyncCoordinator` writes it
+  before it reads a meeting for upload, and nothing clears it, so an upload whose
+  reply was lost still counts after **Remove this device**.
 
 `MeetingStore.mergeMeeting(_:)` (`MeetingStore+Merge.swift`) executes inside one
 revision-fenced SQLite transaction:
@@ -2677,6 +2674,15 @@ revision-fenced SQLite transaction:
   audio `settledAudioOwner` does not admit (an interrupted capture still owns
   its only files). `admitMeetingMerge` runs the same check before any file is
   repaired or written.
+- Refuses a meeting that is or may be synced (`meetingMergeSynced`): an
+  acknowledged generation, `stagedAt`, or the `MeetingSyncExposure` the caller
+  must pass. That value comes from `CloudMeetingSyncSnapshot.exposure`: every
+  meeting while consent is active or the transport state cannot be read, otherwise
+  those with an attempt, record metadata, a deferred replay or a replay cursor.
+  `MergeMeetings` reads it again right before the commit. A pending generation
+  alone does not refuse, because every meeting has one even where sync was never
+  on. Suggestions, preflight, admission and commit share the rule
+  (`mergeRefusal`), and it is reported before any audio refusal.
 - Refuses a meeting with no `audioDirectory` and no `audioAsset` row, live or
   tombstoned (`meetingMergeAudioElsewhere`). Audio does not sync, so it may be on
   another Mac. The preflight throws the same error, and
@@ -2688,10 +2694,9 @@ revision-fenced SQLite transaction:
   check and the suggestion window of a further part use. A peer that omits the
   field does not erase it.
 - Copies `source` rows into `target` with **fresh UUIDs** (never reparenting rows
-  in-place) so CloudKit `MeetingStore+SyncReplay` never encounters primary-key
-  collisions regardless of whether `target` or tombstoned `source` arrives first.
-- Copies the later meeting's egress events and generation runs, and records the
-  private-cloud disclosure when either part was acknowledged.
+  in-place) so the first sync after a merge never meets primary-key collisions,
+  whether `target` or the tombstoned `source` arrives first.
+- Copies the later meeting's egress events and generation runs.
 - Unifies `isMe == 1` and matching `personID` speakers, then speakers whose
   normalized name is unique in both parts unless both already have different
   people, mints sequential labels
@@ -2723,12 +2728,6 @@ revision-fenced SQLite transaction:
   on the target, so the lifecycle stays `needsAttention` after the new summary.
   Merged assets carry their `sha256`, which the retry needs to bind to them.
 - Clears `heardAt` when audio was added; the position stays.
-
-Replay (`MeetingStore+SyncMerge.swift`) never replaces a merged meeting with a
-copy that has a lower `transcriptRevision`. A settled store rebases that copy's
-title, notes, names, to-do completion and exclusion onto the merge and leaves the
-result unsent; a store with an unsent pre-merge edit does the same when the merge
-arrives.
 
 Audio retention counts a merged meeting from the creation of its merged capture
 asset. Compressing that audio later does not restart the count.
