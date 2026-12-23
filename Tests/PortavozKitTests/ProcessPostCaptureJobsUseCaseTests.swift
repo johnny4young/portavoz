@@ -1041,7 +1041,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
         for delay in [60, nil] as [TimeInterval?] {
             let (runs, reported, store) = await runFailingSummary(DeferredLoadError(postCaptureRetryDelay: delay))
             XCTAssertEqual(runs.map(\.outcome), [.cancelled])
-            XCTAssertEqual(reported.map(\.category), [.cancelled])
+            XCTAssertEqual(reported.map(\.category), [.resourcesUnavailable])
             let suspensions = await store.suspensionRecords()
             XCTAssertEqual(suspensions.count, delay == nil ? 1 : 0, "only a capture conflict keeps its attempt")
             let waiting = await store.remainingJobIDs()
@@ -1057,21 +1057,24 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             let store = try await realStoreAwaitingDiarization(fixture)
             let pressured = LockedFlag(true)
             let provider = RecordingSummaryProvider(providerID: "durable-test")
+            var actions = 0
             // A new workflow each time, as after a relaunch: only the store remembers.
             func run(after delay: TimeInterval) async throws -> ProcessingJob {
                 let date = processPostCaptureNow.addingTimeInterval(delay)
-                let workflow = ProcessPostCaptureJobs(
-                    store: store,
-                    capabilities: WorkflowCapabilitiesFake(
+                let capabilities = WorkflowCapabilitiesFake(
                         provider: PostCaptureSummaryProviderSelection(
                             provider: PressuredSummaryProvider(
                                 pressured: holdsNaming ? LockedFlag(false) : pressured, provider: provider),
                             providerID: "durable-test", modelID: "test-model", modelRevision: nil),
-                        turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)]),
+                        turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)])
+                let workflow = ProcessPostCaptureJobs(
+                    store: store,
+                    capabilities: capabilities,
                     naming: holdsNaming ? PressuredNamingFake(pressured: pressured) : nil,
                     heartbeatInterval: .seconds(3_600),
                     now: { date })
                 _ = await workflow.execute(.init(owner: "real-store-owner"))
+                actions += await capabilities.actionMeetingIDs().count
                 let jobs = try await store.processingJobs(for: fixture.meeting.id)
                 return try XCTUnwrap(jobs.last { $0.kind == .summary })
             }
@@ -1083,8 +1086,10 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             XCTAssertEqual(early.attempt, 1, "nothing runs before the wait ends")
             let second = try await run(after: 60)
             XCTAssertEqual(second.notBefore, now.addingTimeInterval(660), "the wait grows")
+            XCTAssertEqual(actions, 0, "the action waits while a retry is due")
             let last = try await run(after: 660)
             XCTAssertEqual(last.state, .failed)
+            XCTAssertEqual(actions, 1, "giving up still runs the user's Shortcut")
             let held = try await store.detail(fixture.meeting.id)?.meeting
             XCTAssertEqual(held?.lifecycleState, .needsAttention)
             XCTAssertEqual(held?.lastProcessingError, "processing.host.pressure")

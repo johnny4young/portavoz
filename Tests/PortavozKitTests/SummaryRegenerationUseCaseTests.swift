@@ -116,6 +116,7 @@ final class SummaryRegenerationUseCaseTests: XCTestCase {
         let cases: [(any Error, SummaryGenerationFailureCategory)] = [
             (CancellationError(), .cancelled),
             (URLError(.cancelled), .cancelled),
+            (SpeakerNamingDeferral(postCaptureRetryDelay: 60), .resourcesUnavailable),
             (URLError(.timedOut), .timeout),
             (URLError(.cannotConnectToHost), .providerUnavailable),
             (MLXSummaryRuntimeError.notPrepared, .notPrepared),

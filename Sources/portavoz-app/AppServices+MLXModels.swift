@@ -19,6 +19,14 @@ extension AppServices {
         fileprivate let residency: ResourceModelUseLease
     }
 
+    /// Lets critical pressure refuse a job that will run again, but only until
+    /// its first pass has the model: refusing a later one loses finished work.
+    @MainActor
+    final class MLXFirstLoadPressureGate {
+        private(set) var isArmed = true
+        func disarm() { isArmed = false }
+    }
+
     enum MLXRuntimeError: Error {
         case inconsistentResidency
         case modelInUse
@@ -32,13 +40,14 @@ extension AppServices {
         modelDirectory: URL,
         modelID: String? = nil,
         priority: IntelligenceScheduler.Priority = .interactive,
-        workloadClass: ResourceWorkloadClass = .userInitiated
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        retriesLater: Bool = false
     ) -> MLXSummaryProvider {
         MLXSummaryProvider(
             modelDirectory: modelDirectory,
             modelID: modelID ?? selectedMLXDescriptor.id,
             priority: priority,
-            runtime: mlxRuntimeClient(workloadClass: workloadClass))
+            runtime: mlxRuntimeClient(workloadClass: workloadClass, retriesLater: retriesLater))
     }
 
     /// Reuses the exact process-owned MLX runtime and residency policy for
@@ -73,25 +82,32 @@ extension AppServices {
     func makeMLXSpeakerNamer(
         modelDirectory: URL,
         priority: IntelligenceScheduler.Priority = .interactive,
-        workloadClass: ResourceWorkloadClass = .userInitiated
+        workloadClass: ResourceWorkloadClass = .userInitiated,
+        retriesLater: Bool = false
     ) -> MLXSpeakerNamer {
         MLXSpeakerNamer(
             modelDirectory: modelDirectory,
             priority: priority,
-            runtime: mlxRuntimeClient(workloadClass: workloadClass))
+            runtime: mlxRuntimeClient(workloadClass: workloadClass, retriesLater: retriesLater))
     }
 
     /// The one client every MLX feature receives; generation tuning travels
     /// with each call so summary sampling never leaks into other features.
-    private func mlxRuntimeClient(workloadClass: ResourceWorkloadClass) -> AppMLXSummaryRuntimeClient {
-        AppMLXSummaryRuntimeClient { [weak self] system, user, directory, tuning in
+    /// `retriesLater` is true only for durable work that critical pressure may refuse.
+    private func mlxRuntimeClient(
+        workloadClass: ResourceWorkloadClass,
+        retriesLater: Bool = false
+    ) -> AppMLXSummaryRuntimeClient {
+        let pressureGate = retriesLater ? MLXFirstLoadPressureGate() : nil
+        return AppMLXSummaryRuntimeClient { [weak self] system, user, directory, tuning in
             guard let self else { throw MLXRuntimeError.servicesUnavailable }
             return try await self.respondWithMLXRuntime(
                 system: system,
                 user: user,
                 directory: directory,
                 tuning: tuning,
-                workloadClass: workloadClass)
+                workloadClass: workloadClass,
+                pressureGate: pressureGate)
         }
     }
 
@@ -102,11 +118,13 @@ extension AppServices {
         user: String,
         directory: URL,
         tuning: MLXGenerationTuning,
-        workloadClass: ResourceWorkloadClass
+        workloadClass: ResourceWorkloadClass,
+        pressureGate: MLXFirstLoadPressureGate?
     ) async throws -> String {
         let lease = try await acquireMLXRuntime(
             directory: directory,
-            workloadClass: workloadClass)
+            workloadClass: workloadClass,
+            pressureGate: pressureGate)
         do {
             try Task.checkCancellation()
             let response = try await mlxSummaryRuntime.respondPrepared(
@@ -126,9 +144,29 @@ extension AppServices {
 
     func acquireMLXRuntime(
         directory: URL,
-        workloadClass: ResourceWorkloadClass
+        workloadClass: ResourceWorkloadClass,
+        pressureGate: MLXFirstLoadPressureGate? = nil
     ) async throws -> MLXRuntimeLease {
         modelIdleReleaseScheduler.cancel(.language)
+        do {
+            let lease = try await admittedMLXRuntime(
+                directory: directory,
+                workloadClass: workloadClass,
+                heedsHostPressure: pressureGate?.isArmed ?? false)
+            pressureGate?.disarm()
+            return lease
+        } catch {
+            // A refused request must not leave another model without its deadline.
+            if mlxRuntimeDirectoryKey != nil { scheduleMLXRelease() }
+            throw error
+        }
+    }
+
+    private func admittedMLXRuntime(
+        directory: URL,
+        workloadClass: ResourceWorkloadClass,
+        heedsHostPressure: Bool
+    ) async throws -> MLXRuntimeLease {
         let directoryKey = Self.mlxDirectoryKey(directory)
         let descriptor = await Self.installedMLXDescriptor(directoryKey: directoryKey, in: modelStore)
         let sizeBytes = descriptor.map { UInt64($0.totalSizeBytes) }
@@ -136,7 +174,8 @@ extension AppServices {
         // the recording as much as loading it.
         if mlxRuntimeDirectoryKey != directoryKey || resourceCaptureState.current != .inactive {
             try await admitModelRuntimeLoad(
-                .languageIntelligence, workloadClass: workloadClass, requestedFootprintBytes: sizeBytes)
+                .languageIntelligence, workloadClass: workloadClass, requestedFootprintBytes: sizeBytes,
+                heedsHostPressure: heedsHostPressure)
         }
         // An accepted release cannot be revoked; wait for it and load cold.
         // Nothing may suspend between this wait and the claim below.
@@ -158,7 +197,8 @@ extension AppServices {
         }
 
         guard let ticket = try await beginAdmittedModelRuntimeLoad(
-            .languageIntelligence, workloadClass: workloadClass, requestedFootprintBytes: sizeBytes
+            .languageIntelligence, workloadClass: workloadClass, requestedFootprintBytes: sizeBytes,
+            heedsHostPressure: heedsHostPressure
         ) else {
             throw MLXRuntimeError.inconsistentResidency
         }

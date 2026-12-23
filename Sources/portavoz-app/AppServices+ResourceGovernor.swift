@@ -149,15 +149,19 @@ extension AppServices {
         }
     }
 
+    /// `heedsHostPressure` belongs to work that runs again later; any other
+    /// caller would lose what it was doing.
     func admitModelRuntimeLoad(
         _ family: ResourceModelFamily,
         workloadClass: ResourceWorkloadClass = .userInitiated,
-        requestedFootprintBytes: UInt64? = nil
+        requestedFootprintBytes: UInt64? = nil,
+        heedsHostPressure: Bool = false
     ) async throws {
         _ = try await reconcileModelRuntimeLoadAdmission(
             family,
             workloadClass: workloadClass,
             requestedFootprintBytes: requestedFootprintBytes,
+            heedsHostPressure: heedsHostPressure,
             reservesLoad: false)
     }
 
@@ -200,12 +204,14 @@ extension AppServices {
     func beginAdmittedModelRuntimeLoad(
         _ family: ResourceModelFamily,
         workloadClass: ResourceWorkloadClass = .userInitiated,
-        requestedFootprintBytes: UInt64? = nil
+        requestedFootprintBytes: UInt64? = nil,
+        heedsHostPressure: Bool = false
     ) async throws -> ResourceModelLoadTicket? {
         try await reconcileModelRuntimeLoadAdmission(
             family,
             workloadClass: workloadClass,
             requestedFootprintBytes: requestedFootprintBytes,
+            heedsHostPressure: heedsHostPressure,
             reservesLoad: true)
     }
 
@@ -213,9 +219,10 @@ extension AppServices {
         _ family: ResourceModelFamily,
         workloadClass: ResourceWorkloadClass,
         requestedFootprintBytes: UInt64?,
+        heedsHostPressure: Bool,
         reservesLoad: Bool
     ) async throws -> ResourceModelLoadTicket? {
-        let pressure = resourcePressureMonitor?.current ?? .nominal
+        let pressure = heedsHostPressure ? resourcePressureMonitor?.current ?? .nominal : .nominal
         var decision = AppResourceGovernorModelLoadPlan.decision(
             target: family,
             workloadClass: workloadClass,

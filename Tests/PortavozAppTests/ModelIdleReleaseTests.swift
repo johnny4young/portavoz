@@ -1,5 +1,6 @@
 import DiarizationKit
 import Foundation
+import IntelligenceKit
 import PortavozCore
 import TranscriptionKit
 import XCTest
@@ -264,6 +265,109 @@ final class ModelIdleReleaseTests: XCTestCase {
         XCTAssertFalse(released)
     }
 
+    func testCriticalPressureRefusesOnlyTheFirstLoadOfWorkThatRunsAgain() async throws {
+        let services = try services(scheduler: AppModelIdleReleaseScheduler())
+        services.resourcePressureMonitor = AppResourcePressureMonitor(processInfo: OverheatedProcessInfo()) { _ in }
+        defer { services.resourcePressureMonitor = nil }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mlx-pressure-\(UUID().uuidString)")
+        /// Nil when admitted: a load already in the ledger stops it before the real loader.
+        func refusal(_ gate: AppServices.MLXFirstLoadPressureGate?) async -> AppResourceGovernorAdmissionError? {
+            do {
+                _ = try await services.acquireMLXRuntime(
+                    directory: directory, workloadClass: .postCapture, pressureGate: gate)
+            } catch AppServices.MLXRuntimeError.inconsistentResidency {
+                return nil
+            } catch {
+                return error as? AppResourceGovernorAdmissionError
+            }
+            XCTFail("nothing can load here")
+            return nil
+        }
+
+        let gate = AppServices.MLXFirstLoadPressureGate()
+        let load = try XCTUnwrap(services.modelResidencyLedger.beginLoad(.languageIntelligence))
+        let first = await refusal(gate)
+        XCTAssertEqual(first, .hostPressureDeferred)
+        let withoutRetry = await refusal(nil)
+        XCTAssertNil(withoutRetry, "work that cannot run again is admitted")
+
+        XCTAssertTrue(services.modelResidencyLedger.finishLoad(load, measuredFootprintBytes: nil))
+        services.mlxRuntimeDirectoryKey = AppServices.mlxDirectoryKey(directory)
+        let pass = try await services.acquireMLXRuntime(
+            directory: directory, workloadClass: .postCapture, pressureGate: gate)
+        XCTAssertTrue(services.finishMLXRuntime(pass))
+        _ = await services.releaseMLXRuntime()
+        XCTAssertNotNil(services.modelResidencyLedger.beginLoad(.languageIntelligence))
+        let laterPass = await refusal(gate)
+        XCTAssertNil(laterPass, "a running summary reloads instead of losing its passes")
+    }
+
+    func testProvidersRefuseUnderPressureOnlyWhenTheirWorkRunsAgain() async throws {
+        let services = try services(scheduler: AppModelIdleReleaseScheduler())
+        services.resourcePressureMonitor = AppResourcePressureMonitor(processInfo: OverheatedProcessInfo()) { _ in }
+        defer { services.resourcePressureMonitor = nil }
+        XCTAssertNotNil(services.modelResidencyLedger.beginLoad(.languageIntelligence))
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mlx-provider-\(UUID().uuidString)")
+        let meetingID = MeetingID()
+        let speaker = Speaker(meetingID: meetingID, label: "S1", isMe: false)
+        let segment = TranscriptSegment(
+            meetingID: meetingID, speakerID: speaker.id, channel: .system, text: "Hello there",
+            language: "en", startTime: 0, endTime: 1, confidence: 1, isFinal: true)
+        for retriesLater in [true, false] {
+            let expected: AppResourceGovernorAdmissionError? = retriesLater ? .hostPressureDeferred : nil
+            do {
+                _ = try await services.makeMLXSummaryProvider(
+                    modelDirectory: directory, retriesLater: retriesLater
+                ).summarize(SummaryRequest(
+                    meetingID: meetingID, segments: [segment], speakers: [speaker],
+                    recipe: .general, targetLanguage: "en"))
+                XCTFail("nothing can load here")
+            } catch {
+                XCTAssertEqual(error as? AppResourceGovernorAdmissionError, expected, "\(error)")
+            }
+            do {
+                _ = try await services.makeMLXSpeakerNamer(modelDirectory: directory, retriesLater: retriesLater)
+                    .suggestNames(segments: [segment], speakers: [speaker], attendeeCandidates: ["Ana"])
+                XCTFail("nothing can load here")
+            } catch {
+                XCTAssertEqual(error as? AppResourceGovernorAdmissionError, expected, "\(error)")
+            }
+        }
+    }
+
+    func testOnlyAQueuedSummaryLetsPressureHoldNamingBack() async throws {
+        let services = try services(scheduler: AppModelIdleReleaseScheduler())
+        let meeting = Meeting(title: "Refined", startedAt: Date(timeIntervalSince1970: 1_766_330_000), language: "en")
+        try await services.store.save(meeting)
+        let before = await services.hasQueuedSummary(for: meeting.id)
+        XCTAssertFalse(before, "a refined cast has no summary job to run naming again")
+        _ = try await services.store.enqueueProcessingJobs(
+            for: meeting.id,
+            requests: [ProcessingJobRequest(kind: .summary, inputFingerprint: "queued", priority: 10, maxAttempts: 3)])
+        let queued = await services.hasQueuedSummary(for: meeting.id)
+        XCTAssertTrue(queued)
+    }
+
+    func testARefusedRequestKeepsTheIdleDeadlineOfTheResidentModel() async throws {
+        let scheduler = AppModelIdleReleaseScheduler()
+        let services = try services(scheduler: scheduler)
+        let load = try XCTUnwrap(services.modelResidencyLedger.beginLoad(.languageIntelligence))
+        XCTAssertTrue(services.modelResidencyLedger.finishLoad(load, measuredFootprintBytes: nil))
+        services.mlxRuntimeDirectoryKey = "/resident/compact"
+        services.scheduleMLXRelease()
+        let lease = try XCTUnwrap(services.modelResidencyLedger.beginUse(.languageIntelligence))
+        do {
+            _ = try await services.acquireMLXRuntime(
+                directory: URL(fileURLWithPath: "/another/model"), workloadClass: .userInitiated)
+            XCTFail("a model in use cannot be replaced")
+        } catch {}
+        XCTAssertEqual(scheduler.pendingCount, 1)
+        XCTAssertTrue(services.modelResidencyLedger.finishUse(lease))
+        scheduler.cancel(.language)
+    }
+
     private func services(
         defaults: UserDefaults? = nil,
         scheduler: AppModelIdleReleaseScheduler
@@ -308,4 +412,8 @@ private actor ControlledModelIdleClock {
         continuations.removeAll()
         for continuation in pending { continuation.resume() }
     }
+}
+
+private final class OverheatedProcessInfo: ProcessInfo, @unchecked Sendable {
+    override var thermalState: ProcessInfo.ThermalState { .critical }
 }

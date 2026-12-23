@@ -295,6 +295,11 @@ extension ArchitectureDependencyTests {
             ).count - 1,
             1,
             "MLX load admission and ticket reservation must be atomic")
+        let postCapture = try Self.contents(
+            of: "Sources/portavoz-app/PostCaptureProcessingCoordinator.swift")
+        XCTAssertEqual(
+            postCapture.components(separatedBy: "retriesLater: true").count - 1, 1,
+            "The durable summary is what critical pressure may refuse")
 
         let forbiddenModelOperation =
             #"\b(?:VerifiedModelLifecycle|ModelStore|WhisperEngine|"#

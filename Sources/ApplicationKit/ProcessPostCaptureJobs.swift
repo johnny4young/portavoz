@@ -547,7 +547,8 @@ private extension ProcessPostCaptureJobs {
                         message: error.localizedDescription),
                     retryAt: Self.retryDate(after: job.attempt, error: error, from: timestamp),
                     at: timestamp)
-                shouldRunPostMeetingAction = false
+                // The last refusal is as final for the action as any other failure.
+                shouldRunPostMeetingAction = job.kind == .summary && job.attempt >= job.maxAttempts
             }
             if shouldRunPostMeetingAction,
                (try? await store.postCaptureCurrentSummaryStyle(job.meetingID)) == nil {

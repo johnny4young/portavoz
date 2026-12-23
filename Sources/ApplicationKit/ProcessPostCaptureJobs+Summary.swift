@@ -241,8 +241,9 @@ extension ProcessPostCaptureJobs {
     ) async {
         let finishedAt = now()
         let category = draft == nil ? SummaryGenerationFailureCategory.classify(error) : nil
+        // A job that waits for the model did not fail; it runs again.
         let outcome: GenerationRunOutcome = error.isCancelledPostCaptureAttempt
-            || category == .cancelled
+            || category == .cancelled || category == .resourcesUnavailable
             ? .cancelled
             : .failed
         if let category {

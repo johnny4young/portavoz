@@ -31,6 +31,7 @@ extension AppServices {
             defaultEngine: summaryEngine,
             ollamaModel: ollamaModel,
             mlxModel: { [weak self] in await self?.installedMLXSummaryModel() },
+            captureMLXModel: { [weak self] in await self?.captureMLXModel() },
             mlxProvider: { [weak self] model, priority in
                 guard let self else {
                     return AppUnavailableSummaryProvider()
@@ -326,6 +327,8 @@ struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolv
     let defaultEngine: SummaryEngine
     let ollamaModel: String?
     let mlxModel: @Sendable () async -> AppMLXSummaryModel?
+    /// The model answers use while a recording limits its size, else nil.
+    var captureMLXModel: @Sendable () async -> AppMLXSummaryModel? = { nil }
     let mlxProvider: @MainActor @Sendable (
         _ model: AppMLXSummaryModel,
         _ priority: IntelligenceScheduler.Priority
@@ -400,7 +403,9 @@ struct AppSummaryRegenerationProviderResolver: SummaryRegenerationProviderResolv
                 model: ollamaModel,
                 gateway: gateway))
         case .mlx:
-            guard let model = await mlxModel() else {
+            var model = await captureMLXModel()
+            if model == nil { model = await mlxModel() }
+            guard let model else {
                 return .unavailable(.mlxModelNotDownloaded)
             }
             return .available(await mlxProvider(model.directory, .interactive))

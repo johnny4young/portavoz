@@ -162,8 +162,10 @@ final class MLXModelLibrary {
         self.selection = selection
         self.capacity = capacity
         activeID = ModelCatalog.mlxSummaryProfile(id: selection.activeID)?.id
-        let target = ModelCatalog.mlxSummaryProfile(id: selection.targetID)?.id
-        targetID = target == activeID ? nil : target
+        let target = ModelCatalog.mlxSummaryProfile(id: selection.targetID)
+        targetID = target?.id == activeID ? nil : target?.id
+        // A choice an earlier release allowed may no longer fit this Mac.
+        if let target, !fitsMemory(target) { setTarget(nil) }
     }
 
     // MARK: - Derived state
@@ -268,8 +270,8 @@ final class MLXModelLibrary {
         }
     }
 
-    func applyRecommendation() {
-        select(recommendedProfile)
+    func applyRecommendation(freeDiskGB: Int? = nil) {
+        select(recommendedProfile(freeDiskGB: freeDiskGB))
     }
 
     /// Automation pins its model so evidence never depends on this Mac's
@@ -613,6 +615,17 @@ private final class MLXDownloadProgressRecorder: Sendable {
 extension MLXModelLibrary {
     func memoryFit(_ profile: MLXSummaryProfile) -> MLXMemoryFit {
         profile.memoryFit(physicalMemoryBytes: capacity.bytes)
+    }
+
+    /// The largest profile up to the recommended one that is installed or whose
+    /// download leaves 1 GB free. An unknown disk never limits it.
+    func recommendedProfile(freeDiskGB: Int?) -> MLXSummaryProfile {
+        guard let freeDiskGB else { return recommendedProfile }
+        return ModelCatalog.mlxSummaryProfiles.last {
+            $0.minimumRAMGB <= recommendedProfile.minimumRAMGB
+                && (installedIDs.contains($0.id)
+                    || Int64($0.totalSizeBytes) <= Int64(freeDiskGB - 1) * 1_000_000_000)
+        } ?? ModelCatalog.mlxSummaryProfiles[0]
     }
 
     func fitsMemory(_ profile: MLXSummaryProfile) -> Bool {

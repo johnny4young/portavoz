@@ -444,6 +444,27 @@ final class MLXModelLibraryTests: XCTestCase {
             L10n.text("A summary is using this model. Try again when it finishes."))
     }
 
+    func testTheRecommendationFitsTheFreeDisk() async {
+        for (installed, free, expected) in [
+            ([], 5, compact), ([], 7, balanced), ([], nil, balanced), ([balanced.id], 5, balanced), ([], 1, compact)
+        ] as [([String], Int?, ModelDescriptor)] {
+            let (library, _) = makeLibrary(FakeMLXModelStore(installed: Set(installed)), memoryGiB: 16)
+            await library.reconcileActiveIfNeeded()
+            XCTAssertEqual(library.recommendedProfile(freeDiskGB: free).id, expected.id, "\(String(describing: free))")
+            library.applyRecommendation(freeDiskGB: free)
+            XCTAssertEqual(library.displayedProfile.id, expected.id)
+        }
+    }
+
+    func testAPendingChoiceThatNoLongerFitsIsDropped() async {
+        let (library, defaults) = makeLibrary(FakeMLXModelStore(installed: []), memoryGiB: 24, target: large.id)
+        XCTAssertNil(library.targetID)
+        XCTAssertNil(defaults.string(forKey: MLXModelSelectionStore.targetKey))
+        XCTAssertEqual(library.displayedProfile.id, balanced.id)
+        let (roomy, _) = makeLibrary(FakeMLXModelStore(installed: []), memoryGiB: 48, target: large.id)
+        XCTAssertEqual(roomy.targetID, large.id)
+    }
+
     // MARK: - Helpers
 
     private func profile(_ descriptor: ModelDescriptor) -> MLXSummaryProfile {

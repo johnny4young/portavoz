@@ -297,7 +297,8 @@ extension AppServices {
                     modelDirectory: model.directory,
                     modelID: descriptor.id,
                     priority: .background,
-                    workloadClass: .postCapture),
+                    workloadClass: .postCapture,
+                    retriesLater: true),
                 providerID: MLXSummaryProvider.providerID(modelID: descriptor.id),
                 modelID: descriptor.id,
                 modelRevision: descriptor.revision)

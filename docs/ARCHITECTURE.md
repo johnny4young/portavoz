@@ -3841,7 +3841,8 @@ and large tiers retain the pure policy's existing behavior. This categorical
 protection invents no RAM threshold and does not activate broader scheduler,
 power, or storage admission. Two rules apply to language models on every tier:
 weights above 4.5 GB neither start loading nor accept a new inference during
-capture, and critical host pressure refuses a new load. A post-capture job held
+capture, and critical host pressure refuses the first load of a durable
+post-capture job; callers nothing would run again are admitted. A post-capture job held
 back by capture returns to pending with its attempt refunded; one held back by
 pressure spends the attempt, so its retries are bounded. Semantic maintenance independently consumes the same
 protected-capture mirror through its ApplicationKit checkpoint gate; it does not

@@ -258,23 +258,6 @@ final class AppResourceGovernorReleaseTests: XCTestCase {
         XCTAssertEqual(error?.postCaptureRetryDelay, 60)
     }
 
-    func testCriticalPressureRejectsForegroundLoadWithHostPressureDeferred() {
-        let decision = AppResourceGovernorModelLoadPlan.decision(
-            target: .languageIntelligence,
-            workloadClass: .userInitiated,
-            requestedFootprintBytes: 20_418_621_150,
-            captureState: .inactive,
-            pressure: AppResourcePressureSnapshot(memory: .critical, thermal: .nominal),
-            residencyRecords: [])
-
-        XCTAssertEqual(decision.disposition, .reject(recovery: .waitForSystemToRecover))
-        XCTAssertEqual(
-            AppResourceGovernorModelLoadPlan.blockingError(
-                decision: decision,
-                target: .languageIntelligence),
-            .hostPressureDeferred)
-    }
-
     func testModeratePressureNeverHoldsALanguageLoadBack() {
         for (memory, thermal) in [(ResourceMemoryPressure.warning, ResourceThermalState.nominal), (.nominal, .serious)] {
             for (workload, capture) in [(ResourceWorkloadClass.userInitiated, ResourceCaptureState.active),

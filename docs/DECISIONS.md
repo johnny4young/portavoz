@@ -5326,16 +5326,21 @@ start loading nor accept a new inference, and an idle runtime above that size
 is released. An inference already running at Start finishes, but a load still in
 flight is discarded and a summary made of several passes stops at its next one.
 Post-capture language work of any size waits for capture to stop. Critical host
-pressure refuses a new language load. The loader cannot be interrupted, so one
-in flight runs to its end and is discarded if pressure is still critical then.
+pressure refuses only the first model acquisition of a durable post-capture job:
+its summary, or the naming pass a queued summary runs again. Every other caller
+(a later pass of a running summary, an import, naming after Re-transcribe, a
+manual action) keeps nominal pressure, because refusing it loses work that
+nothing repeats. A load that started is never discarded for pressure.
 A post-capture job held back by capture returns to pending with its attempt
 refunded and runs when capture stops. One held back by pressure spends the
 attempt: it waits 60 seconds, then 10 minutes, and the third refusal fails it
 with `processing.host.pressure`, so the meeting asks for attention and offers
 its retry. The count is the job's durable `attempt`, which an explicit retry
-resets. Speaker naming refused by pressure stays owed and waits with that
-summary. Other families keep nominal pressure because an import has no such
-retry. The memory tier stays `.unknown`.
+resets. The third refusal still runs the post-meeting action. Speaker naming
+refused by pressure stays owed and waits with that summary. Other families keep
+nominal pressure because an import has no such retry. Ask, Interview Assist,
+Apuntador and the live summary resolve to an installed model under the live
+size, when there is one, while a capture is active. The memory tier stays `.unknown`.
 
 **Rationale:** a categorical pairwise gate protects audio-first recording now
 without claiming unsupported hardware precision. Counting in-flight loads and

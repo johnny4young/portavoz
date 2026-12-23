@@ -410,7 +410,8 @@ are unchanged.
   resumes it. The third deferred
   pass for one diarization (`NameSpeakersBeforeSummary.maxDeferredPasses`)
   settles it with what it has, so the remaining voices stay chips. A model step
-  refused by critical host pressure is `heldBack` instead: the marker stays, no
+  refused by critical host pressure, which happens only while a queued summary can
+  run the pass again, is `heldBack` instead: the marker stays, no
   deferral is counted, and the pass runs again with each retry of its summary,
   whose attempts bound them. Suggest
   names and an opened meeting keep interactive priority.

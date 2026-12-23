@@ -36,6 +36,12 @@ extension AppServices {
         return nil
     }
 
+    /// Nil outside a capture, or when nothing installed fits it.
+    func captureMLXModel() async -> AppMLXSummaryModel? {
+        guard resourceCaptureState.current != .inactive else { return nil }
+        return await installedLiveMLXSummaryModel()
+    }
+
     static let mlxLaunchCheckTimeout: Duration = .seconds(30)
 
     @discardableResult
