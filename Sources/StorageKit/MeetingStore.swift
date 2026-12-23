@@ -10,6 +10,14 @@ public enum StorageError: Error, LocalizedError {
     case invalidRefinedMeeting(String)
     case invalidTrimCutoff(TimeInterval)
     case audioTrimUnavailable(MeetingID)
+    case meetingMergeUnavailable(String)
+    case meetingMergeOverlap
+    case meetingMergeSynced
+    case meetingMergeAudioElsewhere
+    case meetingMergeCaptureUnfinished
+    case meetingMergeTranscriptUnfinished
+    case meetingMergeTranscriptWithoutAudio
+    case staleMergeRevision(meetingID: MeetingID, expected: Int, actual: Int)
     case invalidSemanticEmbedding(String)
     case invalidDerivedMaintenanceJob(String)
     case invalidTranscriptCorrection(String)
@@ -58,6 +66,23 @@ public enum StorageError: Error, LocalizedError {
             return "invalid audio trim point: \(cutoff)"
         case .audioTrimUnavailable:
             return "audio can only be trimmed when the meeting is ready and has no active processing jobs"
+        case .meetingMergeUnavailable(let reason):
+            return "meetings cannot be merged: \(reason)"
+        case .meetingMergeOverlap:
+            return "meetings cannot be merged: they overlap in time"
+        case .meetingMergeSynced:
+            return "meetings cannot be merged: one of them is or may be synced"
+        case .meetingMergeAudioElsewhere:
+            return "meetings cannot be merged: this Mac never had the audio of one of them"
+        case .meetingMergeCaptureUnfinished:
+            return "meetings cannot be merged: an interrupted recording is not recovered yet"
+        case .meetingMergeTranscriptUnfinished:
+            return "meetings cannot be merged: the transcript or voices of one of them are not finished"
+        case .meetingMergeTranscriptWithoutAudio:
+            return "meetings cannot be merged: one has a transcript without audio and the other has audio"
+        case .staleMergeRevision(let meetingID, let expected, let actual):
+            return "merge for \(meetingID.rawValue.uuidString) expected transcript revision "
+                + "\(expected), current revision is \(actual)"
         case .invalidSemanticEmbedding(let reason):
             return "invalid semantic embedding publication: \(reason)"
         case .invalidDerivedMaintenanceJob(let reason):
@@ -426,6 +451,17 @@ public final class MeetingStore: Sendable {
                 record.excludeFromSystemIndex = existing.excludeFromSystemIndex
             }
             try record.save(db)
+        }
+    }
+
+    /// Writes the title alone: the caller's copy may predate a merge or a
+    /// re-transcription, and saving it whole would undo them.
+    public func renameMeeting(_ meetingID: MeetingID, title: String) async throws {
+        try await database.write { db in
+            try db.execute(
+                sql: "UPDATE meeting SET title = ?, updatedAt = ? WHERE id = ? AND deletedAt IS NULL",
+                arguments: [title, Date(), meetingID.rawValue.uuidString])
+            guard db.changesCount > 0 else { throw StorageError.meetingNotFound(meetingID) }
         }
     }
 

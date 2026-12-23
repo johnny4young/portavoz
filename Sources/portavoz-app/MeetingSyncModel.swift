@@ -17,6 +17,7 @@ protocol MeetingSyncModelClient: AnyObject {
     func pause() async -> CloudMeetingSyncStatus
     func removeThisDevice() async -> CloudMeetingSyncStatus
     func currentStatus() async -> CloudMeetingSyncStatus
+    func exposure() async -> MeetingSyncExposure
     func observeJournal() async -> AsyncThrowingStream<MeetingSyncJournalStatus, Error>
     func observeAccountChanges() -> AsyncStream<Void>
     func setRemoteNotificationsEnabled(_ enabled: Bool)
@@ -76,6 +77,11 @@ final class MeetingSyncModel {
         self.journalRestartDelay = journalRestartDelay
         self.journalRestartSleep = journalRestartSleep
         self.telemetry = telemetry
+    }
+
+    /// Asked of the transport each time: `status` may be older than its last change.
+    func exposure() async -> MeetingSyncExposure {
+        await client.exposure()
     }
 
     func start() async {
@@ -468,6 +474,12 @@ final class LifecycleMeetingSyncClient: MeetingSyncModelClient {
         return await lifecycle.currentStatus()
     }
 
+    func exposure() async -> MeetingSyncExposure {
+        // Unreadable transport state proves nothing about what was sent.
+        guard let lifecycle, !isRemoving else { return .everyMeeting }
+        return await lifecycle.exposure()
+    }
+
     func observeJournal() async -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {
         guard let lifecycle else {
             return AsyncThrowingStream { $0.finish() }
@@ -534,6 +546,7 @@ final class UITestMeetingSyncClient: MeetingSyncModelClient {
     }
 
     func currentStatus() async -> CloudMeetingSyncStatus { status }
+    func exposure() async -> MeetingSyncExposure { status.isEnabled ? .everyMeeting : .meetings([]) }
 
     /// Stays open like the real journal so the model never sees an ended stream.
     func observeJournal() async -> AsyncThrowingStream<MeetingSyncJournalStatus, Error> {

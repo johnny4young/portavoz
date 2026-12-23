@@ -144,6 +144,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 22, 2026
 
+- **🔗 Merge split meetings** — a call that dropped or crashed becomes one meeting again: audio, transcript and notes joined in order, with a fresh summary. Portavoz offers it when the same meeting resumes within 30 minutes.
 - **🔄 Trimmed meetings keep syncing** — once your other Mac updates, meetings you trim a silent tail from can reach it with their summary and Apuntador cards, as long as those cite only what you kept. Renaming a speaker also updates the summary after a trim.
 - **🛡️ Steadier recording with large local models** — MLX models above 4.5 GB no longer load while you record: an installed Compact answers live, in Ask and Interview Assist too, and your model writes the summary afterwards. Recommendations leave more memory free (Balanced on 16–47 GB Macs), and Re-transcribe clears "Needs attention".
 

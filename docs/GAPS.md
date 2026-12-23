@@ -67,6 +67,54 @@ processing admission in between them. Cross-boundary ownership and abrupt
 termination during the multi-file swap remain unqualified; retained recovery
 backups require manual reconciliation rather than automatic deletion.
 
+### Meeting merges stop where audio custody is unknown
+
+Audio does not sync, and nothing in the synced meeting says that a recording
+exists elsewhere. A merge therefore refuses any meeting with no audio folder and
+no audio asset row on this Mac (D736). It also refuses meetings that could merge
+safely: text-only bundles, meetings whose audio retention removed on the Mac that
+recorded them, when merged from another Mac, and older meetings whose audio was
+removed before asset rows existed. Possible follow-up: an optional synced field
+that states which device holds the audio, or that nobody does. It needs a sync
+contract change and a rule for peers that omit it.
+
+A merge also waits for the transcript and voices of both parts. A transcription
+that found no speech before failures recorded that reason has to be retried once,
+and a recovered recording whose audio is not silent needs **Improve** first.
+
+The later meeting's own recording follows Recently Deleted: automatic emptying
+removes it after 30 days without checking that the merged copy is readable, as it
+does for any deleted meeting. The earlier meeting's folder is checked. A check
+here needs a stored link from the later meeting to the merged one.
+
+### Synced meetings cannot be merged
+
+A merge refuses any meeting that is or may be synced, and every meeting while
+iCloud sync is on (D736). An upload that an older version sent and never saw
+confirmed leaves no trace once **Remove this device** clears the transport state,
+so such a meeting can still merge. Three reviews of an implementation that
+rebased the other Mac's copy during replay found what a new design has to solve:
+
+- A peer that predates the older-evidence rule refuses a meeting whose summary
+  cites an earlier transcript revision, which every merge of a summarized part has.
+- Rebasing dropped summaries and claim feedback written on the other Mac.
+- Edits and notes made on the later meeting on another Mac never reach the merge,
+  because only the merging Mac knows which copies replaced its lines. Radar items
+  confirmed there stay with the deleted meeting for the same reason.
+- A correction conflict applied half of the merge, could block uploads from the
+  merging Mac, and was not cleared by undoing the correction. No screen resolves
+  a conflict between two transcript revisions.
+- Corrections were retired without a conflict when the merge had already settled.
+- Titles have no date, so taking the other copy's title could revert a rename.
+- Notes deleted on one Mac came back from the other copy.
+- A merged meeting deleted on one Mac could be restored by a late copy.
+- An exclusion chosen before the merge could turn off the one the merge set.
+
+The Spotlight and Siri exclusion still travels only with a meeting's first sync.
+Syncing later changes needs the date of each choice, a rule for a slow clock and
+for versions that omit the date, and a system search rebuild when the change
+arrives from another Mac.
+
 ### Refused incoming meetings are not retried
 
 When applying a fetched meeting fails, the sync delegate records a failure and

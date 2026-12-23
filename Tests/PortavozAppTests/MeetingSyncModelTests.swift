@@ -115,6 +115,14 @@ final class MeetingSyncModelTests: XCTestCase {
         XCTAssertEqual(client.remoteNotificationValues, [true, false])
     }
 
+    func testUnreadableTransportStateExposesEveryMeeting() async {
+        let client = LifecycleMeetingSyncClient(
+            transportRoot: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        ) { throw CocoaError(.fileReadCorruptFile) }
+        let exposure = await client.exposure()
+        XCTAssertEqual(exposure, .everyMeeting)
+    }
+
     func testRemoteWakeRequestsTheSameManualCycle() async throws {
         let client = TestMeetingSyncModelClient()
         let model = MeetingSyncModel(client: client)
@@ -437,6 +445,8 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
         status = .localOnly
         return status
     }
+
+    func exposure() async -> MeetingSyncExposure { .everyMeeting }
 
     func currentStatus() async -> CloudMeetingSyncStatus {
         if suspendCurrentStatus {

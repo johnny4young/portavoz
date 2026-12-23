@@ -2674,3 +2674,116 @@ not rewritten when the cast changes; ApplicationKit's
 `SpeakerNameProposalPolicy` discards stale ones when they are read. Proposals
 stay device-local (neither synced nor exported), and remote `MeetingSyncAggregate`
 replays restore local proposals that still match the replayed cast.
+
+### Meeting merge and audio directory holds (schema v75)
+
+Migration `v75` (`Schema+MeetingMerge.swift`) adds three local, unsynced tables:
+
+- `meetingMergeDismissal(pairKey TEXT PRIMARY KEY, dismissedAt DATETIME)` stores
+  dismissed same-event merge pairs keyed canonically as `min(a,b):max(a,b)`.
+- `audioDirectoryHold(relativeDirectory TEXT PRIMARY KEY, meetingID TEXT, expiresAt DATETIME)`
+  retains a merged meeting's superseded `Audio/<uuid>` directory for a bounded
+  recovery window (7 days by default). `MeetingStore.referencedAudioDirectories()`
+  counts every hold as a reference, so orphan cleanup never offers a held
+  folder; once `expiresAt <= now`, `RunAudioStorageMaintenance` reclaims the
+  directory and deletes the hold row. While the merged copy is missing or
+  unreadable (`audioReplacing(heldDirectory:)`), the folder and its hold stay. Permanently deleting the meeting deletes
+  its held folders first. `meetingID` has no foreign key: a hold outlives its
+  meeting's row until the folder is gone.
+- `meetingMergeRelink(oldID TEXT PRIMARY KEY, newID TEXT)` maps the later
+  meeting, its segments and its notes to their copies. It has rows only inside
+  the merge transaction.
+
+It also adds three nullable columns:
+
+- `meeting.lastSessionEndedAt` travels as an optional envelope field.
+- `meeting.contentStoredSince` stays local. It keeps the date the oldest part was
+  stored, so the privacy receipt of a merged meeting never claims complete
+  coverage for a part from before egress was tracked.
+- `meetingSyncState.stagedAt` stays local. `CloudMeetingSyncCoordinator` writes it
+  before it reads a meeting for upload, and nothing clears it, so an upload whose
+  reply was lost still counts after **Remove this device**.
+
+`MeetingStore.mergeMeeting(_:)` (`MeetingStore+Merge.swift`) executes inside one
+revision-fenced SQLite transaction:
+
+- Orders chronologically (`earlier -> target`, `later -> source`), refusing
+  active recordings, pending/running processing jobs, overlapping sessions, or
+  audio `settledAudioOwner` does not admit (an interrupted capture still owns
+  its only files). `admitMeetingMerge` runs the same check before any file is
+  repaired or written.
+- Refuses a meeting that is or may be synced (`meetingMergeSynced`): an
+  acknowledged generation, `stagedAt`, or the `MeetingSyncExposure` the caller
+  must pass. That value comes from `CloudMeetingSyncSnapshot.exposure`: every
+  meeting while consent is active or the transport state cannot be read, otherwise
+  those with an attempt, record metadata, a deferred replay or a replay cursor.
+  `MergeMeetings` reads it again right before the commit. A pending generation
+  alone does not refuse, because every meeting has one even where sync was never
+  on. Suggestions, preflight, admission and commit share the rule
+  (`mergeRefusal`), and it is reported before any audio refusal.
+- Refuses a meeting with no `audioDirectory` and no `audioAsset` row, live or
+  tombstoned (`meetingMergeAudioElsewhere`). Audio does not sync, so it may be on
+  another Mac. The preflight throws the same error, and
+  `MeetingMergeCandidateInput.refusesMerge` keeps the pair from being suggested.
+  A pair refuses with `meetingMergeTranscriptWithoutAudio` when one part has live
+  segments but no `audioDirectory` and the other has a folder, in either order:
+  applying a refined draft of the merged meeting would tombstone lines that no
+  audio can restore. `MeetingMergeContent` holds that rule for suggestions,
+  preflight, admission and commit.
+  An interrupted capture (`meetingMergeCaptureUnfinished`) follows the same path, and
+  so does audio still owed a transcript or voices (`meetingMergeTranscriptUnfinished`):
+  a queued, running or failed import, transcription or diarization, or attention that
+  no job explains. A transcription that failed with `processing.transcription.no_speech`
+  is finished, and so is a capture whose channels are all silent.
+  D736 lists the known false refusals.
+- `renameMeeting(_:title:)` writes the title alone. A rename can stay open while a
+  merge commits, and `save(_:)` would put back the audio folder, end and revision
+  of the caller's older copy.
+- Stores the later session's real end in `lastSessionEndedAt`, because `endedAt`
+  follows the joined timeline. `Meeting.sessionEnd` is what the gap, the overlap
+  check and the suggestion window of a further part use. A peer that omits the
+  field does not erase it.
+- Copies `source` rows into `target` with **fresh UUIDs** (never reparenting rows
+  in-place) so the first sync after a merge never meets primary-key collisions,
+  whether `target` or the tombstoned `source` arrives first.
+- Copies the later meeting's egress events and generation runs.
+- Unifies `isMe == 1` and matching `personID` speakers, then speakers whose
+  normalized name is unique in both parts unless both already have different
+  people, mints sequential labels
+  for anonymous speakers, shifts copied `segment`, `SegmentWordsCodec` word
+  timings, `contextItem` (plus a continuity gap note), and `companionCard` /
+  `companionCardEvidence` timestamps by `+delta`. The gap note arrives already
+  localized from the app.
+- Keeps card evidence at the merged revision. Evidence that is stale, corrected or
+  has a missing line is dropped, because replay rejects it on another Mac; the
+  card stays.
+- Excludes the result from Spotlight and Siri when either meeting was excluded.
+- Moves confirmed history to the merged meeting (`MeetingMergeHistory`):
+  commitments, decisions, topics, decision-topic links, questions and blockers,
+  with their events. Meeting, segment and note identities follow
+  `meetingMergeRelink`, and current evidence takes the merged revision; evidence
+  that was already stale, or that cites a corrected line, keeps its old one. The
+  earlier meeting's rows map to themselves and follow the same rule. Item identities, wording, status and
+  dates do not change. The immutability triggers admit only those mapped
+  changes, and only while the mapping table has rows. These rows do not sync.
+- Invalidates only derived
+  projections (`voiceColumns`, `meetingBriefSource`,
+  `skillOfferProposal`, `meetingMemoryGraph*` edges, corrected search projection),
+  replaces `target`'s `audioAsset` rows atomically with the new sibling
+  `"Audio/<uuid>"` directory, retires `target`'s import authority (the merged
+  file is not the imported copy), sets `target.transcriptRevision`
+  above both parts, resets the summary readmission count, and tombstones `source`
+  (`deletedAt = timestamp`).
+- Cancels the target's no-speech transcription job, whose retry would transcribe the
+  whole merged file. A failed summary stays until the summary the merge requests is
+  committed, which cancels it (`settleReplacedSummaryJobs`). A summary that waits for a
+  recording or for host pressure is active work, so the merge waits for it. A missing
+  `language` is taken from the source.
+- Leaves the post-meeting action of the target as it was: claimed, the merged summary
+  does not run it again; unclaimed, it runs once.
+- Merged assets carry their `sha256`, and stay `silent` when no part of the channel
+  has a sample other than zero.
+- Clears `heardAt` when audio was added; the position stays.
+
+Audio retention counts a merged meeting from the creation of its merged capture
+asset. Compressing that audio later does not restart the count.

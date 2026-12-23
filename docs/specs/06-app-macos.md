@@ -5467,3 +5467,40 @@ only after the pasteboard write succeeds.
 ### Markdown table rendering
 
 `PortavozCore.MarkdownDocument` parses block-level Markdown including GitHub-flavored pipe tables (left/center/right alignment markers, escaped `\|` cells, uneven rows, optional outer pipes, and `<br>` normalization outside code spans). `MarkdownText`, `MarkdownTableView` (`markdown-table`), and `MarkdownInlineRenderer` render tables with header fills, 1 pt dividers, zebra body rows, wrapped cell typography, `[n]` citation substitution inside formatted runs without breaking surrounding emphasis, and bounded horizontal scrolling on narrow panes in Light and Dark appearances. They power meeting summaries (including evidence-backed sections via `MeetingGeneratedEvidenceBody`), Ask responses (completed and streaming), and the Command Palette.
+
+### Merge meetings (`MeetingMergeBanner` & `MeetingMergeSheet`)
+
+When `MeetingMergeCandidatePolicy` finds an undismissed same-event peer within
+30 minutes (matching local `meeting.calendarEventID` or `MeetingBriefLines.titleKey`,
+which keeps the time of default titles so unrelated recordings never match),
+`MeetingDetailView` renders `MeetingMergeBanner` (`detail-merge-banner`,
+`detail-merge-banner-confirm`, `detail-merge-banner-dismiss`) with a bordered
+surface and no leading accent bar. The `…` More menu in `MeetingDetailActionSection`
+also offers **Merge with another meeting…** (`detail-action-merge`), opening
+`MeetingMergeSheet` (`merge-meeting-sheet`, `merge-meeting-peer-<uuid>`,
+`merge-meeting-confirm`, `merge-meeting-cancel`) with a live
+`MeetingMergePreflightSummary` showing chronological order and warnings for
+affected source notes, a capture report that is not kept, open and completed
+to-dos of the current summary, retired transcript edits, archived issue links and
+confirmed Radar items that move to the merged meeting. When either part is still
+owed a transcript or voices, the banner is absent and the sheet asks to finish or
+retry it first. When only one part still has its audio and the other has a
+transcript, the banner is absent and the sheet says that improving the merged
+meeting would erase that transcript. When either meeting is or may be synced, or while
+iCloud sync is on, the banner is absent and the sheet says that synced meetings
+cannot be merged and why. When this Mac never
+had the audio of either meeting, the banner is absent and the sheet says that it
+may be on another Mac. `MeetingDetailModel.mergeWithMeeting`
+releases the active playback lease synchronously before invoking `MergeMeetings`
+(which reserves both directories, acquires `MeetingAudioDirectoryLock` in
+lexicographic order, acquires `.audioMerge` exclusive storage access, pads both
+channels to exact `delta` via `AudioChannelConcatenator`, and commits atomically),
+then `AppServices.requeueSummary(of:)` queues the new summary and wakes its
+worker. It navigates to `target` when started from `source`, or restores playback
+on failure. `MergeMeetings` refuses, leaving both meetings unchanged, when the
+configured recordings folder is missing, when a meeting's audio folder holds no
+readable channel, when an interrupted capture is not recovered, when writing the merged channels
+would leave less space than a recording needs to start, or when a
+written channel is shorter than its inputs, each part checked on its own. `delta` is never earlier than the end
+of the first transcript. Merged channels are 16-bit unless an imported PCM input
+is deeper, and use the higher sample rate and channel count of the two inputs.
