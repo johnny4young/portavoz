@@ -218,17 +218,19 @@ final class ModelIdleReleaseTests: XCTestCase {
 
     func testMLXAcquisitionWaitsForAReleaseAcceptedWhileItLooksUpTheModel() async throws {
         let services = try services(scheduler: AppModelIdleReleaseScheduler())
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mlx-late-release-\(UUID().uuidString)")
-        let load = try XCTUnwrap(services.modelResidencyLedger.beginLoad(.languageIntelligence))
-        XCTAssertTrue(services.modelResidencyLedger.finishLoad(load, measuredFootprintBytes: nil))
-        services.mlxRuntimeDirectoryKey = "/resident/other"
-
-        // Main-actor FIFO: this resumes once the acquire suspends in its lookup.
+        let directory = URL(fileURLWithPath: "/installed/compact")
+        let lookup = HeldLookup(in: services)
+        var refusal: (any Error)?
         let acquire = Task {
-            try await services.acquireMLXRuntime(directory: directory, workloadClass: .userInitiated)
+            do {
+                _ = try await services.acquireMLXRuntime(directory: directory, workloadClass: .userInitiated)
+            } catch {
+                refusal = error
+            }
         }
-        await Task.yield()
+        await lookup.begins()
+        // Another request loaded the same model meanwhile, and its idle release began.
+        try makeResident(directory, in: services)
         let ticket = try XCTUnwrap(services.modelResidencyLedger.beginRelease(.languageIntelligence))
         let gate = AsyncStream<Void>.makeStream()
         services.mlxRuntimeRelease = Task { @MainActor in
@@ -237,18 +239,13 @@ final class ModelIdleReleaseTests: XCTestCase {
             services.mlxRuntimeRelease = nil
             return services.modelResidencyLedger.finishRelease(ticket)
         }
-        // Longer than the lookup of a directory that holds no model.
-        try await Task.sleep(for: .milliseconds(300))
+        await lookup.finishes()
+        XCTAssertNil(refusal, "a release accepted during the lookup must be waited for")
+
         acquire.cancel()
         gate.continuation.yield()
-
-        do {
-            _ = try await acquire.value
-            XCTFail("a cancelled caller must not load")
-        } catch is CancellationError {
-        } catch {
-            XCTFail("a release accepted during the lookup must be waited for: \(error)")
-        }
+        await acquire.value
+        XCTAssertTrue(refusal is CancellationError, "a cancelled caller must not load: \(String(describing: refusal))")
         XCTAssertEqual(services.modelResidencyLedger.record(for: .languageIntelligence).status, .unloaded)
     }
 
@@ -256,13 +253,13 @@ final class ModelIdleReleaseTests: XCTestCase {
         let services = try services(scheduler: AppModelIdleReleaseScheduler())
         let directory = URL(fileURLWithPath: "/resident/compact")
         try makeResident(directory, in: services)
-        let acquire = Task {
-            try await services.acquireMLXRuntime(directory: directory, workloadClass: .liveInteractive)
+        var lookups = 0
+        services.mlxDescriptorLookup = { _, _ in
+            lookups += 1
+            return nil
         }
-        // Main-actor FIFO: a disk lookup would still be suspended here.
-        await Task.yield()
-        XCTAssertEqual(services.modelResidencyLedger.record(for: .languageIntelligence).activeUseCount, 1)
-        let lease = try await acquire.value
+        let lease = try await services.acquireMLXRuntime(directory: directory, workloadClass: .liveInteractive)
+        XCTAssertEqual(lookups, 0)
         XCTAssertTrue(services.finishMLXRuntime(lease))
     }
 
@@ -270,12 +267,14 @@ final class ModelIdleReleaseTests: XCTestCase {
         let services = try services(scheduler: AppModelIdleReleaseScheduler())
         try makeResident(URL(fileURLWithPath: "/resident/large"), in: services)
         let running = try XCTUnwrap(services.modelResidencyLedger.beginUse(.languageIntelligence))
+        let lookup = HeldLookup(in: services)
         let acquire = Task {
             try await services.acquireMLXRuntime(
                 directory: URL(fileURLWithPath: "/installed/compact"), workloadClass: .postCapture)
         }
-        try await Task.sleep(for: .milliseconds(300))
-        // Refuses the load that follows the wait, so no real model loads here.
+        await lookup.begins()
+        await lookup.finishes()
+        // Admitted and waiting. Refuses the load that follows, so no real model loads here.
         services.resourceCaptureState.update(.active)
         XCTAssertTrue(services.modelResidencyLedger.finishUse(running))
         do {
@@ -303,7 +302,6 @@ final class ModelIdleReleaseTests: XCTestCase {
         let acquire = Task {
             try await services.acquireMLXRuntime(directory: directory, workloadClass: .liveInteractive)
         }
-        try await Task.sleep(for: .milliseconds(300))
         gate.continuation.yield()
         let lease = try await acquire.value
         XCTAssertTrue(services.finishMLXRuntime(lease))
@@ -476,6 +474,33 @@ private actor ControlledModelIdleClock {
         let pending = continuations
         continuations.removeAll()
         for continuation in pending { continuation.resume() }
+    }
+}
+
+/// Holds the model lookup of an acquisition. Everything runs on the main actor,
+/// so once `finishes` returns the acquisition has reached its next suspension.
+@MainActor
+private final class HeldLookup {
+    private let began = AsyncStream<Void>.makeStream()
+    private let opened = AsyncStream<Void>.makeStream()
+    private let ended = AsyncStream<Void>.makeStream()
+
+    init(in services: AppServices) {
+        services.mlxDescriptorLookup = { [began, opened, ended] _, _ in
+            began.continuation.yield()
+            for await _ in opened.stream { break }
+            ended.continuation.yield()
+            return nil
+        }
+    }
+
+    func begins() async {
+        for await _ in began.stream { break }
+    }
+
+    func finishes() async {
+        opened.continuation.yield()
+        for await _ in ended.stream { break }
     }
 }
 

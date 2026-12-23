@@ -171,7 +171,7 @@ extension AppServices {
         // Weights in memory keep the size read at load: an inference never hashes a model.
         let isResident = mlxRuntimeDirectoryKey == directoryKey
         let descriptor = isResident
-            ? nil : await Self.installedMLXDescriptor(directoryKey: directoryKey, in: modelStore)
+            ? nil : await mlxDescriptorLookup(directoryKey, modelStore)
         let sizeBytes = isResident
             ? modelResidencyLedger.record(for: .languageIntelligence).measuredFootprintBytes
             : descriptor.map { UInt64($0.totalSizeBytes) }
@@ -355,7 +355,7 @@ extension AppServices {
         }
     }
 
-    nonisolated private static func installedMLXDescriptor(
+    nonisolated static func installedMLXDescriptor(
         directoryKey: String,
         in store: ModelStore
     ) async -> ModelDescriptor? {

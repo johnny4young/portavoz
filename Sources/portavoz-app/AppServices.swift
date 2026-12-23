@@ -212,6 +212,10 @@ final class AppServices {
     @ObservationIgnored let mlxSummaryRuntime = MLXSummaryRuntime()
     @ObservationIgnored var mlxRuntimeLoad: MLXRuntimeLoad?
     @ObservationIgnored var mlxRuntimeRelease: Task<Bool, Never>?
+    /// Matches a directory to its installed model; tests hold it to order an acquisition.
+    @ObservationIgnored var mlxDescriptorLookup: @MainActor (String, ModelStore) async -> ModelDescriptor? = {
+        await AppServices.installedMLXDescriptor(directoryKey: $0, in: $1)
+    }
     /// How long a request waits for another model's last inference to finish.
     @ObservationIgnored var mlxHandoverTimeout: Duration = .seconds(60)
     @ObservationIgnored var mlxModelLease: ModelStore.ModelLease?
