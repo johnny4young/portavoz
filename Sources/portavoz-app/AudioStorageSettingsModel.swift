@@ -72,6 +72,14 @@ final class AudioStorageSettingsModel {
     }
 
     var isBusy: Bool { isMigrating || isCompressingBatch || isCleaningOrphans }
+    var unavailableCustomRootPath: String? {
+        location?.unavailableCustomRootPath ?? footprint?.unavailableCustomRootPath
+    }
+    var isCustomRootUnavailable: Bool { unavailableCustomRootPath != nil }
+    var canChangeLocation: Bool { !isBusy && location != nil && !isCustomRootUnavailable }
+    var showsUseDefaultLocationAction: Bool {
+        location?.isCustom == true || location?.unavailableCustomRootPath != nil
+    }
 
     /// Runs in its own task, so a cancelled batch still gets a fresh footprint.
     func refresh() async {
@@ -316,12 +324,17 @@ final class AudioStorageSettingsModel {
                 result.trashedCount,
                 size))
         }
-        if result.skippedCount > 0 {
-            parts.append(L10n.format("%d folder(s) skipped.", result.skippedCount))
+        if result.skippedCount == 1 {
+            parts.append(L10n.text("1 folder skipped."))
+        } else if result.skippedCount > 1 {
+            parts.append(L10n.format("%d folders skipped.", result.skippedCount))
         }
-        if result.failedCount > 0 {
+        if result.failedCount == 1 {
+            parts.append(L10n.text(
+                "1 folder couldn't be moved to the macOS Trash and stays where it was."))
+        } else if result.failedCount > 1 {
             parts.append(L10n.format(
-                "%d folder(s) couldn't be moved to the macOS Trash and stay where they were.",
+                "%d folders couldn't be moved to the macOS Trash and stay where they were.",
                 result.failedCount))
         }
         return parts.isEmpty
@@ -362,11 +375,15 @@ final class AudioStorageSettingsModel {
 
     static func formatBatchResult(_ result: AudioBatchCompressionResult) -> String {
         var parts = batchSummary(result).map { [$0] } ?? []
-        if result.skippedCount > 0 {
-            parts.append(L10n.format("%d meeting(s) skipped.", result.skippedCount))
+        if result.skippedCount == 1 {
+            parts.append(L10n.text("1 meeting skipped."))
+        } else if result.skippedCount > 1 {
+            parts.append(L10n.format("%d meetings skipped.", result.skippedCount))
         }
-        if result.failedCount > 0 {
-            parts.append(L10n.format("%d meeting(s) couldn't be compressed.", result.failedCount))
+        if result.failedCount == 1 {
+            parts.append(L10n.text("1 meeting couldn't be compressed."))
+        } else if result.failedCount > 1 {
+            parts.append(L10n.format("%d meetings couldn't be compressed.", result.failedCount))
         }
         return parts.isEmpty
             ? L10n.text("No uncompressed recordings left to compress.")
@@ -376,23 +393,56 @@ final class AudioStorageSettingsModel {
     private static func batchSummary(_ result: AudioBatchCompressionResult) -> String? {
         let freed = ByteCountFormatter.string(fromByteCount: result.bytesFreed, countStyle: .file)
         if result.wasCancelled {
-            return L10n.format(
-                "Cancelled — compressed %d of %d meetings (%@ freed).",
-                result.compressedCount,
-                result.totalCandidates,
-                freed)
+            return interruptedBatchSummary(
+                prefixCancelled: true,
+                compressed: result.compressedCount,
+                total: result.totalCandidates,
+                freed: freed)
         }
         if result.stoppedForRecording {
-            return L10n.format(
-                "Paused for recording — compressed %d of %d meetings (%@ freed).",
-                result.compressedCount,
-                result.totalCandidates,
-                freed)
+            return interruptedBatchSummary(
+                prefixCancelled: false,
+                compressed: result.compressedCount,
+                total: result.totalCandidates,
+                freed: freed)
         }
         if result.compressedCount == 0 { return nil }
         if result.compressedCount == 1 {
             return L10n.format("Compressed 1 meeting — %@ freed.", freed)
         }
         return L10n.format("Compressed %d meetings — %@ freed.", result.compressedCount, freed)
+    }
+
+    private static func interruptedBatchSummary(
+        prefixCancelled: Bool,
+        compressed: Int,
+        total: Int,
+        freed: String
+    ) -> String {
+        if prefixCancelled {
+            switch (compressed, total) {
+            case (1, 1):
+                return L10n.format("Cancelled — compressed 1 of 1 meeting (%@ freed).", freed)
+            case (1, _):
+                return L10n.format("Cancelled — compressed 1 of %d meetings (%@ freed).", total, freed)
+            case (_, 1):
+                return L10n.format("Cancelled — compressed %d of 1 meeting (%@ freed).", compressed, freed)
+            default:
+                return L10n.format(
+                    "Cancelled — compressed %d of %d meetings (%@ freed).", compressed, total, freed)
+            }
+        }
+        switch (compressed, total) {
+        case (1, 1):
+            return L10n.format("Paused for recording — compressed 1 of 1 meeting (%@ freed).", freed)
+        case (1, _):
+            return L10n.format("Paused for recording — compressed 1 of %d meetings (%@ freed).", total, freed)
+        case (_, 1):
+            return L10n.format(
+                "Paused for recording — compressed %d of 1 meeting (%@ freed).", compressed, freed)
+        default:
+            return L10n.format(
+                "Paused for recording — compressed %d of %d meetings (%@ freed).", compressed, total, freed)
+        }
     }
 }

@@ -146,7 +146,7 @@ struct AudioStorageSettingsModelTests {
 
     @Test
     func batchResultReportsFailedMeetings() {
-        let failures = L10n.format("%d meeting(s) couldn't be compressed.", 2)
+        let failures = L10n.format("%d meetings couldn't be compressed.", 2)
         let allFailed = AudioStorageSettingsModel.formatBatchResult(AudioBatchCompressionResult(
             compressedCount: 0, skippedCount: 0, failedCount: 2,
             totalCandidates: 2, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false))
@@ -160,7 +160,7 @@ struct AudioStorageSettingsModelTests {
         let skipped = AudioStorageSettingsModel.formatBatchResult(AudioBatchCompressionResult(
             compressedCount: 0, skippedCount: 1, failedCount: 0,
             totalCandidates: 1, bytesFreed: 0, wasCancelled: false, stoppedForRecording: false))
-        #expect(skipped == L10n.format("%d meeting(s) skipped.", 1))
+        #expect(skipped == L10n.text("1 meeting skipped."))
     }
 
     @Test
@@ -529,7 +529,9 @@ struct AudioStorageSettingsModelTests {
         let capture = root.appendingPathComponent("\(occupied)/system.partial.caf")
         try Data([1]).write(to: capture)
 
-        let files = AppRecordingAudioFiles(root: root)
+        let files = AppRecordingAudioFiles(location: RecordingsLocation(
+            defaultRoot: root,
+            markerURL: root.appendingPathComponent("recordings-root.txt")))
         await files.removeEmptyAudioDirectory(empty)
         await files.removeEmptyAudioDirectory(occupied)
 

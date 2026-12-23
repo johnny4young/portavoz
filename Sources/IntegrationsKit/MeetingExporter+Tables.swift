@@ -333,12 +333,13 @@ extension MeetingExporter {
         layout: PDFTableLayout,
         state: inout PDFPaginationState
     ) {
+        var hasDrawnRowBelowHeader = false
         for (index, row) in bodyCells.enumerated() {
             var cells = row
             var rowHeight = bodyHeights[index]
             // A row taller than the space left continues on the next page under a repeated header.
             while true {
-                if state.cursorY - rowHeight < state.printable.minY {
+                if hasDrawnRowBelowHeader, state.cursorY - rowHeight < state.printable.minY {
                     state.startNewPage()
                     drawPDFTableRow(
                         PDFTableRowSpec(
@@ -348,6 +349,7 @@ extension MeetingExporter {
                             rowIndex: 0),
                         layout: layout,
                         state: &state)
+                    hasDrawnRowBelowHeader = false
                 }
                 let drawn = drawPDFTableRow(
                     PDFTableRowSpec(
@@ -357,6 +359,7 @@ extension MeetingExporter {
                         rowIndex: index + 1),
                     layout: layout,
                     state: &state)
+                hasDrawnRowBelowHeader = true
                 let rest = zip(cells, drawn).map { cell, length in
                     cell.attributedSubstring(from: NSRange(location: length, length: cell.length - length))
                 }
@@ -469,12 +472,39 @@ extension MeetingExporter {
         }
 
         let minimumFloor = min(44, totalWidth / CGFloat(count))
-        var widths = ideals.map { max(minimumFloor, floor($0 * totalWidth / idealSum)) }
-        let diff = totalWidth - widths.reduce(0, +)
-        if let widest = widths.indices.max(by: { widths[$0] < widths[$1] }) {
-            widths[widest] = max(minimumFloor, widths[widest] + diff)
+        var widths = ideals.map { max(minimumFloor, $0 * totalWidth / idealSum) }
+        // Iteratively trim excess across columns above the floor so wide tables
+        // stay within `totalWidth` while keeping equal columns symmetric.
+        for _ in 0..<(count + 2) {
+            let excess = widths.reduce(0, +) - totalWidth
+            guard excess > 0.001 else { break }
+            let slack = widths.map { max(0, $0 - minimumFloor) }
+            let totalSlack = slack.reduce(0, +)
+            guard totalSlack > 0.001 else { break }
+            for index in widths.indices where slack[index] > 0 {
+                let reduction = min(slack[index], excess * (slack[index] / totalSlack))
+                widths[index] -= reduction
+            }
+        }
+        let remainder = totalWidth - widths.reduce(0, +)
+        if remainder < 0, let widest = widths.indices.max(by: { widths[$0] < widths[$1] }) {
+            widths[widest] = max(minimumFloor, widths[widest] + remainder)
         }
         return widths
+    }
+
+    static func pdfTableColumnWidths(
+        for table: MarkdownTable,
+        totalWidth: CGFloat
+    ) -> [CGFloat] {
+        let fonts = PDFTableFonts(
+            body: CTFontCreateWithName("Helvetica" as CFString, 9.5, nil),
+            header: CTFontCreateWithName("Helvetica-Bold" as CFString, 9.5, nil),
+            strong: CTFontCreateWithName("Helvetica-Bold" as CFString, 9.5, nil),
+            emphasis: CTFontCreateWithName("Helvetica-Oblique" as CFString, 9.5, nil),
+            code: CTFontCreateWithName("Courier" as CFString, 9, nil),
+            codeHeader: CTFontCreateWithName("Courier-Bold" as CFString, 9, nil))
+        return pdfColumnWidths(table: table, fonts: fonts, padX: 6, totalWidth: totalWidth)
     }
 
     private static func pdfCellStrings(

@@ -77,7 +77,7 @@ final class MeetingSyncModelTests: XCTestCase {
 
         await model.send(.enable)
         XCTAssertEqual(client.enableCount, 0)
-        XCTAssertEqual(gate.requests, [.init(feature: .crossMacSync, meetingID: nil, spends: true)])
+        XCTAssertEqual(gate.requests, [.init(feature: .crossMacSync, meetingID: nil, spends: false)])
 
         gate.allows = true
         await model.send(.enable)
@@ -100,6 +100,46 @@ final class MeetingSyncModelTests: XCTestCase {
         await model.enforcePro()
         XCTAssertFalse(model.status.isEnabled, "the early-user grant's end pauses it")
         XCTAssertEqual(gate.settledSurfaces.count, settledByEnabling + 1)
+    }
+
+    func testEnableDoesNotSpendTasteWhenCloudKitUnavailableAndRollsBackOnSlotRace() async throws {
+        let client = TestMeetingSyncModelClient()
+        let model = MeetingSyncModel(client: client)
+        let gate = RecordingProAccessGate()
+        gate.allows = true
+        model.proAccess = gate
+        await model.start()
+
+        // Unavailable iCloud account: client.enable() returns isEnabled == false; must not spend taste.
+        client.enableResult = CloudMeetingSyncStatus(
+            phase: .localOnly,
+            accountStatus: .signedOut,
+            isEnabled: false,
+            initialSeedState: .notRequested,
+            progress: CloudMeetingSyncProgress(
+                pendingLocalChanges: 0,
+                queuedTransfers: 0,
+                retryingTransfers: 0,
+                failedTransfers: 0),
+            nextRetryAt: nil,
+            failure: nil)
+        await model.send(.enable)
+        XCTAssertEqual(client.enableCount, 1)
+        XCTAssertFalse(model.status.isEnabled)
+        XCTAssertEqual(gate.requests, [.init(feature: .crossMacSync, meetingID: nil, spends: false)])
+
+        // Concurrent race: pre-check allows, another surface exhausts the last slot while enable() awaits.
+        client.enableResult = .readyForTests
+        client.suspendEnable = true
+        let enableTask = Task { await model.send(.enable) }
+        try await waitUntil { client.enableContinuation != nil }
+        gate.allows = false
+        client.resumeEnable()
+        await enableTask.value
+
+        XCTAssertEqual(client.pauseCount, 1, "sync must roll back via pause() when post-enable access fails")
+        XCTAssertFalse(model.status.isEnabled)
+        XCTAssertTrue(gate.settledSurfaces.isEmpty)
     }
 
     func testPauseDisarmsObserversWithoutDeletingLocalPolicyState() async {
@@ -385,6 +425,7 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
     var enableContinuation: CheckedContinuation<Void, Never>?
     var synchronizationContinuation: CheckedContinuation<Void, Never>?
     var accountChangeResult = CloudMeetingSyncStatus.readyForTests
+    var enableResult = CloudMeetingSyncStatus.readyForTests
     var journalContinuation: AsyncThrowingStream<MeetingSyncJournalStatus, Error>.Continuation?
     var accountContinuation: AsyncStream<Void>.Continuation?
     private var status = CloudMeetingSyncStatus.localOnly
@@ -401,7 +442,7 @@ private final class TestMeetingSyncModelClient: MeetingSyncModelClient {
                 enableContinuation = continuation
             }
         }
-        status = .readyForTests
+        status = enableResult
         return status
     }
 

@@ -417,7 +417,7 @@ public enum PromptFactory {
 extension PromptFactory {
     /// Bump when the glossary directive changes enough that cached summaries
     /// with a non-empty glossary should regenerate.
-    static let glossaryDirectiveVersion = "g3"
+    static let glossaryDirectiveVersion = "g4"
     private static let glossaryCharacterBudget = 600
     private static let glossaryTermLimit = 40
 
@@ -438,43 +438,70 @@ extension PromptFactory {
         return directive
     }
 
+    private struct PromptTypedEntry {
+        let canonical: String
+        let kind: GlossaryEntityKind
+        var aliases: [String]
+        var roleOrNote: String?
+    }
+
     private struct GlossaryBuckets {
         var seen = Set<String>()
-        var allTerms: [String] = []
-        var people: [String] = []
-        var nonHumans: [String] = []
-        var aliasMappings: [String] = []
+        var typedEntries: [PromptTypedEntry] = []
+        var plainTerms: [String] = []
+
+        var totalTermCount: Int { typedEntries.count + plainTerms.count }
 
         mutating func add(_ entry: GlossaryEntry) {
-            guard allTerms.count < glossaryTermLimit,
+            guard totalTermCount < glossaryTermLimit,
                   seen.insert(entry.canonical.lowercased()).inserted
             else { return }
-            allTerms.append(entry.canonical)
-            if !entry.aliases.isEmpty {
-                aliasMappings.append("\(entry.aliases.joined(separator: "/")) → \(entry.canonical)")
-            }
-            let described = entry.roleOrNote.map { "\(entry.canonical) (\($0))" } ?? entry.canonical
-            switch entry.kind {
-            case .person: people.append(described)
-            case .organization, .product: nonHumans.append(described)
-            case .term: break
+            if entry.isBareTerm {
+                plainTerms.append(entry.canonical)
+            } else {
+                typedEntries.append(PromptTypedEntry(
+                    canonical: entry.canonical,
+                    kind: entry.kind,
+                    aliases: entry.aliases,
+                    roleOrNote: entry.roleOrNote))
             }
         }
 
+        mutating func addFlat(_ raw: String) {
+            let term = GlossaryStore.sanitizeTerm(raw)
+            guard totalTermCount < glossaryTermLimit,
+                  !term.isEmpty,
+                  seen.insert(term.lowercased()).inserted
+            else { return }
+            plainTerms.append(term)
+        }
+
         var rendered: String {
-            var parts: [String] = []
-            if !allTerms.isEmpty {
-                parts.append(
-                    "Keep these terms exactly as written, never translated: " + allTerms.joined(separator: ", ") + ".")
-            }
-            parts.append(
+            let allTerms = typedEntries.map(\.canonical) + plainTerms
+            guard !allTerms.isEmpty else { return "" }
+            var parts: [String] = [
+                "Keep these terms exactly as written, never translated: "
+                    + allTerms.joined(separator: ", ") + ".",
                 "If the material has a close mishearing that sounds like one of them and fits the context,"
-                    + " write the term as listed, but never replace ordinary words that already make sense.")
+                    + " write the term as listed, but never replace ordinary words that already make sense."
+            ]
+            let aliasMappings = typedEntries.compactMap { entry -> String? in
+                guard !entry.aliases.isEmpty else { return nil }
+                return "\(entry.aliases.joined(separator: "/")) → \(entry.canonical)"
+            }
             if !aliasMappings.isEmpty {
                 parts.append("Known mishearings or aliases: " + aliasMappings.joined(separator: "; ") + ".")
             }
+            let people = typedEntries.compactMap { entry -> String? in
+                guard entry.kind == .person else { return nil }
+                return entry.roleOrNote.map { "\(entry.canonical) (\($0))" } ?? entry.canonical
+            }
             if !people.isEmpty {
                 parts.append("People (human participants): " + people.joined(separator: ", ") + ".")
+            }
+            let nonHumans = typedEntries.compactMap { entry -> String? in
+                guard entry.kind == .organization || entry.kind == .product else { return nil }
+                return entry.roleOrNote.map { "\(entry.canonical) (\($0))" } ?? entry.canonical
             }
             if !nonHumans.isEmpty {
                 parts.append(
@@ -484,20 +511,20 @@ extension PromptFactory {
             return parts.joined(separator: " ")
         }
 
+        /// Over budget, drops secondary detail first (aliases, untyped terms, notes)
+        /// and then whole typed entries from the tail so role rules stay in lockstep
+        /// with the surviving terms.
         mutating func dropLowestPriorityItem() -> Bool {
-            if allTerms.popLast() != nil { return true }
-            if aliasMappings.popLast() != nil { return true }
-            if people.popLast() != nil { return true }
-            return nonHumans.popLast() != nil
-        }
-
-        mutating func addFlat(_ raw: String) {
-            let term = GlossaryStore.sanitizeTerm(raw)
-            guard allTerms.count < glossaryTermLimit,
-                  !term.isEmpty,
-                  seen.insert(term.lowercased()).inserted
-            else { return }
-            allTerms.append(term)
+            if let index = typedEntries.lastIndex(where: { !$0.aliases.isEmpty }) {
+                typedEntries[index].aliases = []
+                return true
+            }
+            if plainTerms.popLast() != nil { return true }
+            if let index = typedEntries.lastIndex(where: { $0.roleOrNote != nil }) {
+                typedEntries[index].roleOrNote = nil
+                return true
+            }
+            return typedEntries.popLast() != nil
         }
     }
 
@@ -506,10 +533,13 @@ extension PromptFactory {
         flatTerms: [String]
     ) -> String {
         var buckets = GlossaryBuckets()
-        for entry in GlossaryStore.sanitized(entries) { buckets.add(entry) }
+        let cleaned = GlossaryStore.sanitized(entries)
+        // Prioritize rich typed entries before bare terms so preserving flat order
+        // never crowds out entity roles or aliases behind the 40-term cap.
+        for entry in cleaned where !entry.isBareTerm { buckets.add(entry) }
+        for entry in cleaned where entry.isBareTerm { buckets.add(entry) }
         for raw in flatTerms { buckets.addFlat(raw) }
-        guard !buckets.allTerms.isEmpty else { return "" }
-        // Over budget, whole items go (flat terms first) so the rules always survive.
+        guard buckets.totalTermCount > 0 else { return "" }
         var rendered = buckets.rendered
         while rendered.count > glossaryCharacterBudget, buckets.dropLowestPriorityItem() {
             rendered = buckets.rendered

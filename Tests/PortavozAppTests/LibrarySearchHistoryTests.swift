@@ -285,6 +285,71 @@ final class LibrarySearchHistoryTests: XCTestCase {
         XCTAssertTrue(model.state.query.isEmpty)
         XCTAssertTrue(model.state.searchHistory.entries.isEmpty)
     }
+
+    func testCommandPalettePreSnapshotSubmitUsesFreshGenerationSurvivesResetAndRespectsDisabledPolicy() async throws {
+        let askClient = StubPaletteAskClient()
+        let historyClient = StubPaletteHistoryClient()
+        let model = CommandPaletteModel(client: askClient, historyClient: historyClient)
+
+        // Submit before the first snapshot arrives (e.g. after Settings cleared history -> generation 5).
+        model.startObservingHistory()
+        model.updateQuery("fast submit")
+        model.recordCurrentQuery()
+        XCTAssertTrue(historyClient.recorded.isEmpty)
+
+        historyClient.emit(SearchQueryHistoryState(
+            isPersistenceEnabled: true,
+            generation: 5,
+            entries: []))
+        try await waitUntil { historyClient.recorded.count == 1 }
+        XCTAssertEqual(historyClient.recorded.first?.query, "fast submit")
+        XCTAssertEqual(historyClient.recorded.first?.generation, 5)
+
+        // Immediate reset() after pre-snapshot submit still flushes against fresh snapshot.
+        model.reset()
+        let replayClient = ReplayingPaletteHistoryClient(
+            snapshot: SearchQueryHistoryState(isPersistenceEnabled: true, generation: 9, entries: []))
+        let model2 = CommandPaletteModel(client: askClient, historyClient: replayClient)
+        model2.updateQuery("click hit immediately")
+        model2.recordCurrentQuery()
+        model2.reset()
+        try await waitUntil { replayClient.recorded.count == 1 }
+        XCTAssertEqual(replayClient.recorded.first?.query, "click hit immediately")
+        XCTAssertEqual(replayClient.recorded.first?.generation, 9)
+
+        // Disabled persistence drops pre-snapshot submits instead of writing them.
+        let disabledClient = ReplayingPaletteHistoryClient(
+            snapshot: SearchQueryHistoryState(isPersistenceEnabled: false, generation: 2, entries: []))
+        let model3 = CommandPaletteModel(client: askClient, historyClient: disabledClient)
+        model3.updateQuery("private query")
+        model3.recordCurrentQuery()
+        model3.reset()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(disabledClient.recorded.isEmpty)
+    }
+}
+
+private final class ReplayingPaletteHistoryClient: CommandPaletteHistoryClient, @unchecked Sendable {
+    let snapshot: SearchQueryHistoryState
+    private(set) var recorded: [(query: String, generation: Int?)] = []
+
+    init(snapshot: SearchQueryHistoryState) {
+        self.snapshot = snapshot
+    }
+
+    func observeCommandPaletteSearchHistory() -> AsyncThrowingStream<SearchQueryHistoryState, Error> {
+        let value = snapshot
+        return AsyncThrowingStream { continuation in
+            continuation.yield(value)
+            continuation.finish()
+        }
+    }
+
+    func recordCommandPaletteSearchQuery(_ query: String, expectedGeneration: Int?) async {
+        recorded.append((query, expectedGeneration))
+    }
+
+    func removeCommandPaletteSearchQuery(_ id: UUID) async {}
 }
 
 private enum StubError: Error {

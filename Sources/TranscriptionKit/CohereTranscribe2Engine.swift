@@ -436,6 +436,8 @@ extension CohereTranscribe2Engine {
     /// neighbours. Lists that do not follow the text word for word, such as
     /// per-character Japanese or Chinese timings, pass through unchanged.
     /// `interpolatedIndices` marks the spread entries.
+    private static let maxAlignmentDPCells = 2_000_000
+
     static func coveredTimings(
         _ text: String,
         timings: [TokenTiming],
@@ -443,17 +445,10 @@ extension CohereTranscribe2Engine {
     ) -> (timings: [TokenTiming], interpolatedIndices: Set<Int>) {
         guard !timings.isEmpty else { return (timings, []) }
         let words = text.split(whereSeparator: \.isWhitespace).map { "▁" + $0 }
-        var matched: [TokenTiming?] = []
-        var next = 0
-        for word in words {
-            if next < timings.count, timings[next].token == word {
-                matched.append(timings[next])
-                next += 1
-            } else {
-                matched.append(nil)
-            }
-        }
-        guard next == timings.count, matched.contains(where: { $0 == nil }) else {
+        guard words.count > timings.count else { return (timings, []) }
+        guard let matched = alignTimings(timings, to: words),
+              matched.contains(where: { $0 == nil })
+        else {
             return (timings, [])
         }
         var covered: [TokenTiming] = []
@@ -480,6 +475,144 @@ extension CohereTranscribe2Engine {
             index = end
         }
         return (covered, interpolatedIndices)
+    }
+
+    private static let alignmentUnreachable = Int.min / 4
+
+    /// Aligns timed tokens to whitespace-split words while maximizing contiguous
+    /// runs, so a common word inside an earlier untimed window cannot steal the
+    /// first token of a later aligned window. Bounded by `slack` and cell cap.
+    private static func alignTimings(
+        _ timings: [TokenTiming],
+        to words: [String]
+    ) -> [TokenTiming?]? {
+        let count = timings.count
+        let slack = words.count - count
+        let stride = slack + 1
+        guard count > 0, slack > 0 else { return nil }
+        guard count <= maxAlignmentDPCells / stride else {
+            return greedyAlignTimings(timings, to: words)
+        }
+        var prev = [Int](repeating: alignmentUnreachable, count: stride)
+        var curr = [Int](repeating: alignmentUnreachable, count: stride)
+        var back = [Int32](repeating: -1, count: count * stride)
+
+        guard seedFirstAlignmentRow(timings[0].token, words: words, slack: slack, into: &prev) else {
+            return nil
+        }
+        for timingIndex in 1..<count {
+            let matchedRow = fillAlignmentRow(
+                timingIndex: timingIndex,
+                token: timings[timingIndex].token,
+                words: words,
+                slack: slack,
+                prev: prev,
+                curr: &curr,
+                back: &back)
+            guard matchedRow else { return nil }
+            swap(&prev, &curr)
+        }
+        return reconstructAlignment(timings: timings, wordCount: words.count, prev: prev, back: back)
+    }
+
+    private static func seedFirstAlignmentRow(
+        _ firstToken: String,
+        words: [String],
+        slack: Int,
+        into prev: inout [Int]
+    ) -> Bool {
+        var anyFirst = false
+        for skipped in 0...slack where words[skipped] == firstToken {
+            prev[skipped] = 0
+            anyFirst = true
+        }
+        return anyFirst
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    private static func fillAlignmentRow(
+        timingIndex: Int,
+        token: String,
+        words: [String],
+        slack: Int,
+        prev: [Int],
+        curr: inout [Int],
+        back: inout [Int32]
+    ) -> Bool {
+        let rowOffset = timingIndex * (slack + 1)
+        var bestPrefixScore = alignmentUnreachable
+        var bestPrefixSkip: Int32 = -1
+        var anyMatch = false
+
+        for skipped in 0...slack {
+            let prevScore = prev[skipped]
+            var score = alignmentUnreachable
+            var origin: Int32 = -1
+            if words[timingIndex + skipped] == token {
+                if prevScore != alignmentUnreachable {
+                    score = prevScore + 1
+                    origin = Int32(skipped)
+                }
+                if bestPrefixScore > score {
+                    score = bestPrefixScore
+                    origin = bestPrefixSkip
+                }
+                if score != alignmentUnreachable { anyMatch = true }
+            }
+            curr[skipped] = score
+            back[rowOffset + skipped] = origin
+            if prevScore > bestPrefixScore {
+                bestPrefixScore = prevScore
+                bestPrefixSkip = Int32(skipped)
+            }
+        }
+        return anyMatch
+    }
+
+    private static func reconstructAlignment(
+        timings: [TokenTiming],
+        wordCount: Int,
+        prev: [Int],
+        back: [Int32]
+    ) -> [TokenTiming?]? {
+        let count = timings.count
+        let slack = wordCount - count
+        let stride = slack + 1
+        var bestSkip = -1
+        var bestScore = alignmentUnreachable
+        for skipped in 0...slack where prev[skipped] > bestScore {
+            bestScore = prev[skipped]
+            bestSkip = skipped
+        }
+        guard bestSkip >= 0 else { return nil }
+
+        var matched = [TokenTiming?](repeating: nil, count: wordCount)
+        var skipped = bestSkip
+        for timingIndex in Swift.stride(from: count - 1, through: 0, by: -1) {
+            matched[timingIndex + skipped] = timings[timingIndex]
+            if timingIndex > 0 {
+                skipped = Int(back[timingIndex * stride + skipped])
+            }
+        }
+        return matched
+    }
+
+    private static func greedyAlignTimings(
+        _ timings: [TokenTiming],
+        to words: [String]
+    ) -> [TokenTiming?]? {
+        var matched: [TokenTiming?] = []
+        matched.reserveCapacity(words.count)
+        var next = 0
+        for word in words {
+            if next < timings.count, timings[next].token == word {
+                matched.append(timings[next])
+                next += 1
+            } else {
+                matched.append(nil)
+            }
+        }
+        return next == timings.count ? matched : nil
     }
 }
 

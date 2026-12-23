@@ -8,6 +8,7 @@ import SwiftUI
 /// root status, and recordings folder relocation.
 struct SettingsRecordingsSection: View {
     let model: AudioStorageSettingsModel
+    @State private var isConfirmingResetToDefault = false
 
     var body: some View {
         Section("Recordings") {
@@ -85,6 +86,23 @@ struct SettingsRecordingsSection: View {
         } message: { offer in
             Text(Self.cleanOrphansConfirmationMessage(for: offer))
         }
+        .confirmationDialog(
+            L10n.text("Use default recordings folder?"),
+            isPresented: $isConfirmingResetToDefault,
+            titleVisibility: .visible
+        ) {
+            Button("Use default folder", role: .destructive) {
+                model.moveRecordings(to: nil)
+            }
+            .accessibilityIdentifier("settings-recordings-reset-confirm")
+            Button("Cancel", role: .cancel) {}
+                .accessibilityIdentifier("settings-recordings-reset-cancel")
+        } message: {
+            Text(L10n.format(
+                // swiftlint:disable:next line_length
+                "Recordings stored on %@ won't be found until you reconnect that folder and choose it again. New recordings will be saved in the default folder.",
+                model.unavailableCustomRootPath ?? ""))
+        }
         .task {
             await model.refresh()
         }
@@ -121,7 +139,7 @@ struct SettingsRecordingsSection: View {
 
     @ViewBuilder
     private var unavailableRootRow: some View {
-        if let unavailablePath = model.footprint?.unavailableCustomRootPath {
+        if let unavailablePath = model.unavailableCustomRootPath {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: PVSymbol.warning)
                     .foregroundStyle(PVDesign.caution)
@@ -240,11 +258,15 @@ struct SettingsRecordingsSection: View {
     private var locationActionsRow: some View {
         HStack {
             Button("Change…") { chooseRecordingsFolder() }
-                .disabled(model.isBusy || model.location == nil)
+                .disabled(!model.canChangeLocation)
                 .accessibilityIdentifier("settings-recordings-change")
-            if model.location?.isCustom == true {
+            if model.showsUseDefaultLocationAction {
                 Button("Use default folder") {
-                    model.moveRecordings(to: nil)
+                    if model.location?.unavailableCustomRootPath != nil {
+                        isConfirmingResetToDefault = true
+                    } else {
+                        model.moveRecordings(to: nil)
+                    }
                 }
                 .disabled(model.isBusy)
                 .accessibilityIdentifier("settings-recordings-use-default")

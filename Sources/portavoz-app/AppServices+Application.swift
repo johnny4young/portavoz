@@ -17,11 +17,11 @@ extension AppServices {
     /// ApplicationKit commands composed from the real local adapters.
     var meetingLifecycle: MeetingLifecycleUseCases { .init(store: store, acquisition: audioImportFiles) }
     var audioImportFiles: LocalAudioImportFiles {
-        .init(root: Self.audioRoot, fallbackRoot: RecordingsLocation.shared.defaultRoot)
+        .init(root: audioRoot, fallbackRoot: recordingsLocation.defaultRoot)
     }
     var meetingPurge: MeetingPurgeUseCases {
-        let root = Self.audioRoot
-        return .init(store: store, audioFiles: AppMeetingAudioFiles(),
+        let root = audioRoot
+        return .init(store: store, audioFiles: AppMeetingAudioFiles(location: recordingsLocation),
                      acquisition: LocalAudioImportFiles(root: root))
     }
     /// One resolver literal shared by every generation use case, so a new
@@ -306,7 +306,7 @@ func withLiveSummaryRefinementTimeout<Value: Sendable>(
 /// covers the current and default roots, and refuses while a configured
 /// custom root is unavailable so the tombstone stays in Recently deleted.
 private struct AppMeetingAudioFiles: MeetingAudioFiles {
-    var location: RecordingsLocation = .shared
+    let location: RecordingsLocation
 
     func removeAudioDirectory(_ relativePath: String) throws {
         try location.removeAudioDirectory(relativePath)

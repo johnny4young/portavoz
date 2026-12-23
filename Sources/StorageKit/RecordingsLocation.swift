@@ -10,7 +10,7 @@ import Foundation
 /// hardened runtime but WITHOUT the sandbox, so a plain path keeps working
 /// across launches (protected folders like Desktop prompt once via TCC,
 /// with the usage strings in Info.plist).
-public struct RecordingsLocation: Sendable {
+public struct RecordingsLocation: Equatable, Sendable {
     public let defaultRoot: URL
     public let markerURL: URL
 
@@ -128,6 +128,9 @@ public struct RecordingsLocation: Sendable {
     ) throws -> Int {
         guard reservedDirectoryNames.isEmpty else {
             throw RecordingsMigrationError.recordingsInUse
+        }
+        if destination != nil, let unavailable = unavailableConfiguredRoot() {
+            throw RecordingsMigrationError.customRootUnavailable(unavailable)
         }
         return try performMigration(
             from: currentRoot(),
@@ -342,6 +345,10 @@ public struct RecordingsLocation: Sendable {
 public enum RecordingsMigrationError: LocalizedError {
     case recordingsInUse
 
+    /// The previously configured custom folder is unavailable, so migrating to
+    /// another destination would silently drop recordings still on that volume.
+    case customRootUnavailable(URL)
+
     /// A same-name destination is not proof of a completed copy.
     case conflictingDestination(at: URL)
 
@@ -357,6 +364,9 @@ public enum RecordingsMigrationError: LocalizedError {
         switch self {
         case .recordingsInUse:
             return "Recordings are still in use. Wait for recording to finish before changing the folder."
+        case .customRootUnavailable(let at):
+            return "Custom recordings folder is unavailable (\(at.path)). "
+                + "Reconnect it before moving recordings to a new folder."
         case .conflictingDestination(let at):
             return "A recording already exists with different or unverifiable contents in \(at.path). "
                 + "Both copies were preserved. Choose another folder or reconcile the copies before retrying."

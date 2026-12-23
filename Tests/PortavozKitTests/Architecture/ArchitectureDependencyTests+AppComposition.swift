@@ -716,7 +716,7 @@ extension ArchitectureDependencyTests {
                 "Application workflow contains concrete app dependency \(concreteDependency)")
         }
         for adapterDependency in [
-            "RecordingsLocation", "FileManager", "acquireLiveSpeechRuntime",
+            "services.recordingsLocation.resolve(", "FileManager", "acquireLiveSpeechRuntime",
             "acquireDiarizationRuntime", "PostMeetingShortcut.runIfConfigured"
         ] {
             XCTAssertTrue(adapter.contains(adapterDependency))
@@ -880,7 +880,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(adapter.contains("services.acquireDiarizationRuntime("))
         XCTAssertTrue(adapter.contains("services.finishDiarizationRuntime("))
         XCTAssertTrue(adapter.contains("services.makeDiarizer("))
-        XCTAssertTrue(adapter.contains("RecordingsLocation.shared.resolve"))
+        XCTAssertTrue(adapter.contains("services.recordingsLocation.resolve"))
         XCTAssertTrue(adapter.contains("gallery.remember(voice)"))
         XCTAssertTrue(coordinator.contains("model.send(.loadVoiceSuggestions)"))
         XCTAssertTrue(coordinator.contains("model.send(.rememberVoice("))
@@ -1008,7 +1008,7 @@ extension ArchitectureDependencyTests {
         XCTAssertTrue(workflow.contains("Waveform.generateCancellable"))
         XCTAssertFalse(workflow.contains("Task.detached(priority: .userInitiated)"))
         XCTAssertTrue(workflow.contains("PlaybackRanges.outsideFocus"))
-        XCTAssertTrue(adapter.contains("RecordingsLocation.shared"))
+        XCTAssertTrue(adapter.contains("location: recordingsLocation"))
         XCTAssertTrue(adapter.contains("MeetingAudioLayout.channelFile"))
         XCTAssertTrue(model.contains("case loadPlayback"))
         XCTAssertTrue(model.contains("case compressAudio"))

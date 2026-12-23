@@ -78,14 +78,32 @@ public enum GlossaryStore {
     /// `customVocabulary` terms not already represented (defaulting to `.term`).
     /// Storage keeps every term; consumers bound what they prompt or normalize.
     public static func decode(entriesJSON: String, fallbackFlat: String) -> [GlossaryEntry] {
-        var entries: [GlossaryEntry] = []
+        var typedEntries: [GlossaryEntry] = []
         if !entriesJSON.isEmpty,
            let data = entriesJSON.data(using: .utf8),
            let decoded = try? JSONDecoder().decode([LossyGlossaryEntry].self, from: data) {
-            entries = decoded.compactMap(\.value)
+            typedEntries = decoded.compactMap(\.value)
         }
-        entries += VocabularyNormalizer.parse(fallbackFlat).map { GlossaryEntry(canonical: $0, isTyped: false) }
-        return sanitized(entries)
+        var typedByID: [String: GlossaryEntry] = [:]
+        for entry in typedEntries where !entry.canonical.isEmpty && typedByID[entry.id] == nil {
+            typedByID[entry.id] = entry
+        }
+        var consumedIDs = Set<String>()
+        var merged: [GlossaryEntry] = []
+        for raw in VocabularyNormalizer.parse(fallbackFlat) {
+            let fallback = GlossaryEntry(canonical: raw, isTyped: false)
+            if let typed = typedByID[fallback.id] {
+                if consumedIDs.insert(typed.id).inserted {
+                    merged.append(typed)
+                }
+            } else {
+                merged.append(fallback)
+            }
+        }
+        for entry in typedEntries where !entry.canonical.isEmpty && !consumedIDs.contains(entry.id) {
+            merged.append(entry)
+        }
+        return sanitized(merged)
     }
 
     /// Adds each comma- or newline-separated term the user typed, skipping ones already listed.
@@ -93,8 +111,23 @@ public enum GlossaryStore {
         sanitized(entries + VocabularyNormalizer.parse(typed).map { GlossaryEntry(canonical: $0) })
     }
 
+    /// Validates JSON shape without rejecting unknown future `kind` strings.
     public static func isValidEncoding(_ json: String) -> Bool {
-        (try? JSONDecoder().decode([LossyGlossaryEntry].self, from: Data(json.utf8))) != nil
+        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)),
+              let array = object as? [Any]
+        else { return false }
+        return array.allSatisfy(isValidRawEntry)
+    }
+
+    private static func isValidRawEntry(_ raw: Any) -> Bool {
+        guard let dict = raw as? [String: Any],
+              let canonical = dict["canonical"] as? String,
+              !sanitizeTerm(canonical).isEmpty
+        else { return false }
+        if let kind = dict["kind"], !(kind is String) { return false }
+        if let aliases = dict["aliases"], !(aliases is [String]) { return false }
+        if let note = dict["roleOrNote"], !(note is NSNull), !(note is String) { return false }
+        return true
     }
 
     /// Imported entries join by canonical name; one only replaces a bare `.term`

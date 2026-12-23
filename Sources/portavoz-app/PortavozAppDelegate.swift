@@ -255,6 +255,7 @@ final class PortavozAppDelegate:
             Task { @MainActor in
                 do {
                     services.pendingRoute = .meeting(try await services.importBundle(from: url))
+                    services.openMainWindowOrActivate()
                 } catch {
                     NSApp.presentError(error)
                 }
@@ -275,6 +276,7 @@ final class PortavozAppDelegate:
             let target = MeetingID(rawValue: uuid)
             if let services = Self.services {
                 services.pendingRoute = .meeting(target)
+                services.openMainWindowOrActivate()
             } else {
                 Self.pendingSpotlightMeetingID = target
             }
@@ -399,14 +401,14 @@ private extension PortavozAppDelegate {
             Task {
                 guard notifier.accepts(identifier: identifier, sessionID: sessionID) else { return }
                 services.pendingRoute = .recording(nil)
-                NSApp.activate(ignoringOtherApps: true)
+                services.openMainWindowOrActivate()
                 await services.recording.stop(services: services)
             }
         case .keepRecording:
             services.recording.keepRecordingAfterCallEnded()
         case .open:
             services.pendingRoute = .recording(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            services.openMainWindowOrActivate()
         }
     }
 
@@ -434,7 +436,7 @@ private extension PortavozAppDelegate {
     ) async {
         await services?.commitmentReminders.recordPresentation(record)
         services?.pendingRoute = .commitments(.commitment(record.commitmentID))
-        NSApp.activate(ignoringOtherApps: true)
+        services?.openMainWindowOrActivate()
     }
 
     @MainActor

@@ -55,8 +55,9 @@ final class AppServices {
     /// Meeting audio lives under here; the database only ever stores the
     /// path relative to it (D4). The user can point it elsewhere in
     /// Settings → Recordings; reads should go through
-    /// `RecordingsLocation.shared.resolve(_:)` for the old-root fallback.
-    static var audioRoot: URL { RecordingsLocation.shared.currentRoot() }
+    /// `recordingsLocation.resolve(_:)` for the old-root fallback.
+    @ObservationIgnored let recordingsLocation: RecordingsLocation
+    var audioRoot: URL { recordingsLocation.currentRoot() }
 
     let store: MeetingStore
     /// One process-owned permission/reconciliation model schedules only
@@ -328,6 +329,7 @@ final class AppServices {
         recording = RecordingController(defaults: defaults)
         let usesTemporaryStore = storagePolicy.usesTemporaryMeetingStore
         usesTemporaryMeetingStore = usesTemporaryStore
+        recordingsLocation = storagePolicy.recordingsLocation
         liveAssistUITestFixture = LiveAssistUITestFixture(
             arguments: arguments, usesTemporaryStore: usesTemporaryStore)
         enablesMLXDownloadUITestFixture = usesTemporaryStore
@@ -388,7 +390,8 @@ final class AppServices {
         let askUseCase = semanticSearch.ask
         firstRun = Self.makeFirstRunModel(store: store)
         localDataLedger = Self.makeLocalDataLedgerModel(
-            store: store, usesTemporaryStore: usesTemporaryStore,
+            store: store, recordingsLocation: recordingsLocation,
+            usesTemporaryStore: usesTemporaryStore,
             voiceGallery: voiceGallery, voiceprintStore: voiceprintStore)
         askClient = Self.makeAskModelClient(composition: semanticSearch, store: store)
         recapSkillDelivery = Self.makeRecapSkillDelivery(arguments: arguments, usesTemporaryStore: usesTemporaryStore)
@@ -471,6 +474,7 @@ final class AppServices {
 
     private static func makeLocalDataLedgerModel(
         store: MeetingStore,
+        recordingsLocation: RecordingsLocation,
         usesTemporaryStore: Bool,
         voiceGallery: VoiceGallery,
         voiceprintStore: VoiceprintStore
@@ -478,7 +482,7 @@ final class AppServices {
         LocalDataLedgerModel(
             client: AppLocalDataLedgerModelClient(useCase: LoadLocalDataLedger(
                 meetings: AppLocalMeetingCounter(store: store),
-                audio: AppLocalAudioUsageMeter(),
+                audio: AppLocalAudioUsageMeter(location: recordingsLocation),
                 voices: AppLocalVoiceCounter(
                     usesTemporaryStore: usesTemporaryStore,
                     voiceGallery: voiceGallery,

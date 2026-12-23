@@ -20,29 +20,69 @@ final class RecordingNextQuestionModel {
 
     private(set) var state: State?
     private var task: Task<Void, Never>?
+    @ObservationIgnored private let availabilityCheck: @MainActor () -> Bool
+
+    init(
+        availabilityCheck: @escaping @MainActor () -> Bool = {
+            #if canImport(FoundationModels)
+            if #available(macOS 26.0, *) {
+                return FoundationModelSummaryProvider.unavailabilityReason() == nil
+            }
+            #endif
+            return false
+        }
+    ) {
+        self.availabilityCheck = availabilityCheck
+    }
 
     func request(
         captions: [TranscriptSegment],
         meetingID: MeetingID,
         pendingObjectives: [String],
         vocabulary: [String],
+        admit: @MainActor () -> Bool = { true },
+        onWillPresent: @MainActor () -> Void = {},
         isRecording: @escaping @MainActor () -> Bool
     ) {
         guard isRecording(), state != .generating else { return }
         #if canImport(FoundationModels)
-        guard #available(macOS 26.0, *),
-              FoundationModelSummaryProvider.unavailabilityReason() == nil
-        else {
+        guard #available(macOS 26.0, *), availabilityCheck() else {
+            onWillPresent()
             state = .unavailable(L10n.text(
                 "Question suggestions need Apple Intelligence on macOS 26. The recording continues untouched."))
             return
         }
         let clip = CatchUpPolicy.clip(captions)
         guard !clip.isEmpty else {
+            onWillPresent()
             state = .unavailable(L10n.text(
                 "Not enough conversation yet — try again in a minute."))
             return
         }
+        guard admit() else { return }
+        onWillPresent()
+        startGeneration(
+            clip: clip,
+            meetingID: meetingID,
+            pendingObjectives: pendingObjectives,
+            vocabulary: vocabulary,
+            isRecording: isRecording)
+        #else
+        onWillPresent()
+        state = .unavailable(L10n.text(
+            "Question suggestions need Apple Intelligence on macOS 26. The recording continues untouched."))
+        #endif
+    }
+
+    #if canImport(FoundationModels)
+    @available(macOS 26.0, *)
+    private func startGeneration(
+        clip: [TranscriptSegment],
+        meetingID: MeetingID,
+        pendingObjectives: [String],
+        vocabulary: [String],
+        isRecording: @escaping @MainActor () -> Bool
+    ) {
         let me = Speaker(meetingID: meetingID, label: "Me", isMe: true)
         let them = Speaker(meetingID: meetingID, label: "Them")
         let labeled = clip.map { segment -> TranscriptSegment in
@@ -82,11 +122,8 @@ final class RecordingNextQuestionModel {
                 self.task = nil
             }
         }
-        #else
-        state = .unavailable(L10n.text(
-            "Question suggestions need Apple Intelligence on macOS 26. The recording continues untouched."))
-        #endif
     }
+    #endif
 
     func dismiss() {
         task?.cancel()

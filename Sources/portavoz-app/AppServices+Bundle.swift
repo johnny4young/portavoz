@@ -25,7 +25,7 @@ extension AppServices {
     private var importMeetingBundleUseCase: ImportMeetingBundle {
         ImportMeetingBundle(
             documents: AppImportMeetingBundleDocuments(),
-            files: AppImportMeetingBundleFiles(root: Self.audioRoot),
+            files: AppImportMeetingBundleFiles(root: audioRoot),
             store: store)
     }
 
@@ -60,7 +60,7 @@ extension AppServices {
     private var exportMeetingBundleUseCase: ExportMeetingBundle {
         ExportMeetingBundle(
             store: store,
-            files: AppExportMeetingBundleFiles(location: .shared),
+            files: AppExportMeetingBundleFiles(location: recordingsLocation),
             documents: AppExportMeetingBundleDocuments(),
             playbackLeases: audioPlaybackLeases)
     }

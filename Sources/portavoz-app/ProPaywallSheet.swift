@@ -22,10 +22,14 @@ struct ProPaywallSheet: View {
         .crossMacSync
     ]
 
+    private var presentation: ProPaywallPresentation {
+        ProPaywallPresentation(status: model.status, feature: feature)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             header
-            pricingCard
+            if presentation.showsPricingCard { pricingCard }
             featureList
             // Someone who already holds a key verifies or renews it instead of buying again.
             if !model.holdsLicense || model.needsRenewal { actionArea }
@@ -51,19 +55,11 @@ struct ProPaywallSheet: View {
                 Text("Portavoz Pro")
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(PVDesign.ink)
-                if let feature {
-                    Text(L10n.format(
-                        "%@ requires Portavoz Pro after your 5 free Pro taste meetings.",
-                        ProEntitlementModel.featureTitle(feature)))
-                        .font(.callout)
-                        .foregroundStyle(PVDesign.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("Recording, transcription, playback, search, and exports remain free forever.")
-                        .font(.callout)
-                        .foregroundStyle(PVDesign.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(verbatim: presentation.subtitle)
+                    .font(.callout)
+                    .foregroundStyle(PVDesign.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("paywall-subtitle")
             }
             Spacer(minLength: 8)
             Button {
@@ -212,6 +208,13 @@ struct ProPaywallSheet: View {
     /// This Mac already holds a seat, so a second activation could hit the key's limit.
     private var verificationArea: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let notice = presentation.verificationNotice {
+                Text(verbatim: notice)
+                    .font(.callout)
+                    .foregroundStyle(PVDesign.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("paywall-offline-grace-notice")
+            }
             Button("Verify now") {
                 Task { @MainActor in
                     await model.revalidate(force: true)
@@ -335,5 +338,34 @@ enum LaunchSheetOrder {
 
     static func showsLaunchNotice(requested: Bool, onboardingRequested: Bool, earlyUserNoticeOnScreen: Bool) -> Bool {
         requested && !onboardingRequested && !earlyUserNoticeOnScreen
+    }
+}
+
+@MainActor
+struct ProPaywallPresentation: Equatable {
+    let showsPricingCard: Bool
+    let subtitle: String
+    let verificationNotice: String?
+
+    init(status: ProPlanStatus, feature: ProFeature?) {
+        if case .offlineGraceExpired = status {
+            showsPricingCard = false
+            subtitle = feature.map {
+                L10n.format(
+                    "%@ needs your Portavoz Pro license verified online to resume.",
+                    ProEntitlementModel.featureTitle($0))
+            } ?? L10n.text("Verify your Portavoz Pro license online to resume Pro features.")
+            verificationNotice = L10n.text(
+                // swiftlint:disable:next line_length
+                "Your 30-day offline grace period ended. Connect to the internet and verify this Mac to keep using Pro.")
+        } else {
+            showsPricingCard = true
+            subtitle = feature.map {
+                L10n.format(
+                    "%@ requires Portavoz Pro after your 5 free Pro taste meetings.",
+                    ProEntitlementModel.featureTitle($0))
+            } ?? L10n.text("Recording, transcription, playback, search, and exports remain free forever.")
+            verificationNotice = nil
+        }
     }
 }

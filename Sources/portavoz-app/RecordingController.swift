@@ -455,7 +455,7 @@ final class RecordingController {
             enforceProFeaturesForNewMeeting()
             if !services.usesTemporaryMeetingStore {
                 startDiskSpaceMonitoring(
-                    directory: AppServices.audioRoot,
+                    directory: services.audioRoot,
                     channelCount: reservation.assets.count)
             }
             activateCompanionDetectionAfterRecordingStart()

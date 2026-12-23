@@ -1079,12 +1079,31 @@ final class SettingsUITests: PortavozUITestCase {
             .any, identifier: "settings-category-list"
         ).firstMatch
         let settingsForm = settingsWindow.scrollViews.element(boundBy: 1)
+        let changeButton = app.buttons["settings-recordings-change"]
         XCTAssertTrue(
-            app.buttons["settings-recordings-change"].revealVertically(
+            changeButton.revealVertically(
                 in: settingsForm,
                 maximumStep: max(settingsForm.frame.height, 240)),
             "Recordings root warning must be scrolled into view before capturing UI evidence")
+        XCTAssertFalse(
+            changeButton.isEnabled,
+            "Change folder must stay disabled while the configured custom root is unavailable")
+        let useDefault = app.buttons["settings-recordings-use-default"]
+        XCTAssertTrue(
+            useDefault.waitForExistenceFast(timeout: 5),
+            "Use default folder must remain reachable as a recovery path while the custom root is unavailable")
         attachScreenshot(of: app, named: "pr-settings-recordings-root-unavailable")
+
+        useDefault.click()
+        let resetConfirm = app.buttons["settings-recordings-reset-confirm"]
+        XCTAssertTrue(
+            resetConfirm.waitForExistenceFast(timeout: 5),
+            "resetting to default while the custom root is unavailable must ask for confirmation")
+        let resetCancel = app.buttons["settings-recordings-reset-cancel"]
+        XCTAssertTrue(resetCancel.exists)
+        resetCancel.click()
+        XCTAssertTrue(resetConfirm.waitForDisappearance(timeout: 5))
+        XCTAssertTrue(warning.exists, "cancelling reset must leave the unavailable-root warning intact")
     }
 
     @MainActor

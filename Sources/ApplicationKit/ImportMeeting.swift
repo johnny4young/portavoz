@@ -32,7 +32,11 @@ public protocol ImportMeetingPreferences: Sendable {
 /// Stable phases that presentation maps to localized copy.
 public enum ImportMeetingProgress: Equatable, Sendable {
     case preparingModels
-    case preparingWhisper(size: String, percent: Int, isDownloading: Bool = true)
+    case preparingWhisper(
+        size: String,
+        percent: Int,
+        isDownloading: Bool = true,
+        modelName: String = "Whisper")
     case transcribing
     case identifyingSpeakers
     case generatingSummary

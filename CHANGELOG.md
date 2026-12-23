@@ -134,6 +134,10 @@ catchy entry for every user-visible change — feature name + what it gives you.
 - **⚙️ Settings, seven panes and a window you can resize** — voice and Apuntador live with Intelligence, sync and background activity with Your data; every automation shows its switch and when it last ran.
 - **🎯 Plainer words, one icon per idea, warnings unlike errors** — "sources" instead of "evidence", "activity" instead of "receipts", one privacy line instead of five, a single icon for each concept, and an orange circle for "keep an eye on it" versus a red triangle for "stopped".
 
+## December 23, 2026
+
+- **🔧 Pre-release polish across storage, PDF tables, Pro & Cohere 2.0** — disconnected recordings folders now block accidental relocation while keeping a confirmed reset to the default folder, batch and background compression skip meetings being re-transcribed instead of stalling, PDF tables fit cleanly across margins and page breaks without orphaned headers, Re-transcribe and Audio Import progress name Cohere Transcribe 2.0 accurately with tighter word-timing alignment, Pro taste slots are never spent when Catch-up, Next question, or iCloud sync are unavailable (with clearer offline-grace verification copy), external notifications/Spotlight/bundle opens reopen a closed window, the floating HUD follows live language changes, and recent-search clearing and singular/plural labels read naturally in English and Spanish.
+
 ## December 22, 2026
 
 - **🛡️ Steadier recording with large local models** — MLX models above 4.5 GB no longer load while you record: an installed Compact answers live, in Ask and Interview Assist too, and your model writes the summary afterwards. Recommendations leave more memory free (Balanced on 16–47 GB Macs), and Re-transcribe clears "Needs attention".

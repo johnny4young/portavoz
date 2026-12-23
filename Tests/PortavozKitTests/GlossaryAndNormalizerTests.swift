@@ -164,7 +164,7 @@ final class GlossaryAndNormalizerTests: XCTestCase {
             targetLanguage: "es",
             glossary: GlossaryStore.plainTerms(entries),
             glossaryEntries: entries)
-        XCTAssertEqual(PromptFactory.glossaryDirectiveVersion, "g3")
+        XCTAssertEqual(PromptFactory.glossaryDirectiveVersion, "g4")
         XCTAssertTrue(prompt.contains("Known mishearings or aliases: Sri → Srikant; Cognos → Cognosos."))
         XCTAssertTrue(prompt.contains("People (human participants): Srikant (VP Engineering)."))
         XCTAssertTrue(prompt.contains("Organizations/Products (Cognosos (IoT platform), Portavoz (macOS app))"))

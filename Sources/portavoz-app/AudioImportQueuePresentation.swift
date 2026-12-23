@@ -37,11 +37,11 @@ enum AudioImportQueuePresentation {
         switch phase {
         case nil: L10n.text("Checking and copying audio…")
         case .preparingModels: L10n.text("Preparing models…")
-        case .preparingWhisper(let size, let percent, let downloading):
+        case .preparingWhisper(let size, let percent, let downloading, let modelName):
             if downloading {
-                L10n.format("Downloading Whisper %@… %lld%%", size, max(0, min(100, percent)))
+                L10n.format("Downloading %@ %@… %lld%%", modelName, size, max(0, min(100, percent)))
             } else {
-                L10n.text("Loading Whisper…")
+                L10n.format("Loading %@…", modelName)
             }
         case .transcribing: L10n.text("Transcribing…")
         case .identifyingSpeakers: L10n.text("Identifying speakers…")

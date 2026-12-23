@@ -368,6 +368,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
             },
             assetStore: assetStore,
             lock: directoryLock,
+            waitForFolderLock: false,
             playbackLeases: playbackLeases,
             storageMutex: storageMutex,
             storageOperation: .maintenance,
@@ -400,7 +401,7 @@ public struct RunAudioStorageMaintenance: ApplicationUseCase {
             let outcome = try await single.execute(CompressMeetingAudioRequest(
                 relativeAudioDirectory: directory,
                 workloadClass: .maintenance))
-            if outcome.bytesFreed > 0 {
+            if outcome.didMutateStorage {
                 state.compressedCount += 1
                 state.bytesFreed += outcome.bytesFreed
                 state.processedMeetings += 1

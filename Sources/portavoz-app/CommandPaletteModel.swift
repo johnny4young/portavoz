@@ -54,6 +54,8 @@ final class CommandPaletteModel {
     private var historyTask: Task<Void, Never>?
     /// Tail of the ordered history-write chain, so a remove cannot be undone by an earlier record.
     private var historyWriteTail: Task<Void, Never>?
+    private var hasHydratedCurrentOpen = false
+    private var pendingRecordedQueries: [String] = []
     private var generation = 0
 
     /// The palette always asks the whole library, which is Pro.
@@ -77,9 +79,25 @@ final class CommandPaletteModel {
             do {
                 for try await snapshot in historyClient.observeCommandPaletteSearchHistory() {
                     guard let self, !Task.isCancelled else { return }
+                    let firstSnapshot = !self.hasHydratedCurrentOpen
+                    self.hasHydratedCurrentOpen = true
                     self.state.searchHistory = snapshot
                     if let recall = self.state.recall {
                         self.state.recall = recall.reconciled(with: snapshot.recallableEntries)
+                    }
+                    if firstSnapshot, !self.pendingRecordedQueries.isEmpty {
+                        let pending = self.pendingRecordedQueries
+                        self.pendingRecordedQueries.removeAll()
+                        if snapshot.isPersistenceEnabled {
+                            let expectedGeneration = snapshot.generation
+                            for query in pending {
+                                self.enqueueHistoryWrite {
+                                    await historyClient.recordCommandPaletteSearchQuery(
+                                        query,
+                                        expectedGeneration: expectedGeneration)
+                                }
+                            }
+                        }
                     }
                 }
             } catch {}
@@ -87,6 +105,24 @@ final class CommandPaletteModel {
     }
 
     func reset() {
+        if !pendingRecordedQueries.isEmpty, let historyClient {
+            let pending = pendingRecordedQueries
+            pendingRecordedQueries.removeAll()
+            enqueueHistoryWrite {
+                var iterator = historyClient.observeCommandPaletteSearchHistory().makeAsyncIterator()
+                guard let snapshot = try? await iterator.next(),
+                      snapshot.isPersistenceEnabled
+                else { return }
+                for query in pending {
+                    await historyClient.recordCommandPaletteSearchQuery(
+                        query,
+                        expectedGeneration: snapshot.generation)
+                }
+            }
+        } else {
+            pendingRecordedQueries.removeAll()
+        }
+        hasHydratedCurrentOpen = false
         generation += 1
         searchTask?.cancel()
         answerTask?.cancel()
@@ -164,9 +200,13 @@ final class CommandPaletteModel {
 
     func recordCurrentQuery() {
         guard let historyClient,
-              state.searchHistory.isPersistenceEnabled,
               let normalized = SearchQueryNormalizer.normalizeDisplay(state.query)
         else { return }
+        guard hasHydratedCurrentOpen else {
+            pendingRecordedQueries.append(normalized)
+            return
+        }
+        guard state.searchHistory.isPersistenceEnabled else { return }
         let expectedGeneration = state.searchHistory.generation
         enqueueHistoryWrite {
             await historyClient.recordCommandPaletteSearchQuery(

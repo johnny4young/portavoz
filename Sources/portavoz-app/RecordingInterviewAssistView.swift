@@ -139,6 +139,9 @@ struct RecordingInterviewAssistView: View {
                 .accessibilityIdentifier("recording-interview-grounded-answer")
             ForEach(answer.citations) { citation in
                 let source = citation.evidence
+                let evidenceLabel =
+                    "[\(citation.number)] \(speakerLabel(source.channel)) "
+                    + "\(ClockFormat.mmss(source.timestamp)) \(source.text)"
                 VStack(alignment: .leading, spacing: 2) {
                     Text(PVFont.timeCoded(
                         "[\(citation.number)] \(speakerLabel(source.channel))",
@@ -151,6 +154,7 @@ struct RecordingInterviewAssistView: View {
                         .textSelection(.enabled)
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityLabel(evidenceLabel)
                 .accessibilityIdentifier(
                     "recording-interview-evidence-\(citation.number)")
             }

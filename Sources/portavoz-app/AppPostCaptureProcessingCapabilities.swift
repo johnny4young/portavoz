@@ -25,7 +25,7 @@ final class AppPostCaptureProcessingCapabilities:
         hints: TranscriptionHints
     ) async throws -> FileTranscription {
         guard let services else { throw CancellationError() }
-        let url = RecordingsLocation.shared.resolve(asset.relativePath)
+        let url = services.recordingsLocation.resolve(asset.relativePath)
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw PostCaptureProcessingCapabilityError.audioUnavailable
         }
@@ -63,7 +63,7 @@ final class AppPostCaptureProcessingCapabilities:
         voiceprint: Voiceprint?
     ) async throws -> [SpeakerTurn] {
         guard let services else { throw CancellationError() }
-        let url = RecordingsLocation.shared.resolve(asset.relativePath)
+        let url = services.recordingsLocation.resolve(asset.relativePath)
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw PostCaptureProcessingCapabilityError.audioUnavailable
         }
@@ -111,9 +111,10 @@ final class AppPostCaptureProcessingCapabilities:
         microphone: AudioAsset,
         system: AudioAsset
     ) async -> MicrophoneEchoProfile? {
-        await AppServices.measureMicrophoneEcho(
-            microphone: RecordingsLocation.shared.resolve(microphone.relativePath),
-            system: RecordingsLocation.shared.resolve(system.relativePath))
+        guard let services else { return nil }
+        return await AppServices.measureMicrophoneEcho(
+            microphone: services.recordingsLocation.resolve(microphone.relativePath),
+            system: services.recordingsLocation.resolve(system.relativePath))
     }
 
     func postCaptureSummaryProvider() async -> PostCaptureSummaryProviderSelection? {

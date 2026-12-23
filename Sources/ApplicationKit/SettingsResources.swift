@@ -32,11 +32,18 @@ public struct RecordingStorageLocation: Equatable, Sendable {
     public let currentRoot: URL
     public let defaultRoot: URL
     public let isCustom: Bool
+    public let unavailableCustomRootPath: String?
 
-    public init(currentRoot: URL, defaultRoot: URL, isCustom: Bool) {
+    public init(
+        currentRoot: URL,
+        defaultRoot: URL,
+        isCustom: Bool,
+        unavailableCustomRootPath: String? = nil
+    ) {
         self.currentRoot = currentRoot
         self.defaultRoot = defaultRoot
         self.isCustom = isCustom
+        self.unavailableCustomRootPath = unavailableCustomRootPath
     }
 }
 
@@ -99,6 +106,9 @@ public enum ManageRecordingStorageError: Error, Equatable, LocalizedError, Senda
     /// Another storage operation (such as batch audio compression) is running.
     case storageBusy
 
+    /// The configured custom recordings folder is disconnected or missing.
+    case customRootUnavailable(path: String)
+
     /// The migration failed *and* could not put back everything it had moved.
     /// Carried as its own case because every other failure is a true no-op —
     /// telling the user "nothing was lost" here would be false, and the folder
@@ -111,6 +121,8 @@ public enum ManageRecordingStorageError: Error, Equatable, LocalizedError, Senda
             "Finish the current recording before moving the recordings folder."
         case .storageBusy:
             "Wait for the current recording storage operation to finish before moving the recordings folder."
+        case .customRootUnavailable(let path):
+            "Reconnect your custom recordings folder (\(path)) before moving recordings to a new folder."
         case .recordingsStranded(let count, let path):
             """
             \(count) recording(s) were moved to \(path) and could not be put \

@@ -436,6 +436,7 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
     private var directory: URL?
     private var standaloneIdleGeneration = 0
     private var standaloneIdleTask: Task<Void, Never>?
+    private var didInitializeMLX = false
 
     deinit {
         standaloneIdleTask?.cancel()
@@ -469,6 +470,7 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
         // a long-prompt prefill balloons to tens of GB (observed: 31 GB on a
         // 40-min meeting until macOS suspended the process). 20 MB is the
         // value the mlx-swift-examples LLMEval app ships with.
+        didInitializeMLX = true
         MLX.Memory.cacheLimit = 20 * 1024 * 1024
         let loaded = try await LLMModelFactory.shared.loadContainer(
             from: newDirectory, using: #huggingFaceTokenizerLoader())
@@ -567,7 +569,10 @@ public actor MLXSummaryRuntime: MLXSummaryRuntimeClient {
         standaloneIdleGeneration += 1
         container = nil
         directory = nil
-        MLX.Memory.clearCache()
+        if didInitializeMLX {
+            didInitializeMLX = false
+            MLX.Memory.clearCache()
+        }
     }
 
     private func scheduleStandaloneIdleRelease(after requestGeneration: Int) {

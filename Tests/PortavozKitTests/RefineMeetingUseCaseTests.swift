@@ -27,13 +27,13 @@ final class RefineMeetingUseCaseTests: XCTestCase {
         XCTAssertEqual(state.progress, [
             .preparingModels,
             .preparingWhisper(size: "1.6 GB", percent: 42),
-            .transcribingParticipants,
+            .transcribingParticipants(),
             .transcribed(
                 channel: .system,
                 audioDuration: fixture.systemTranscription.audioDuration,
                 processingTime: fixture.systemTranscription.processingTime,
                 speedFactor: fixture.systemTranscription.speedFactor),
-            .transcribingMicrophone,
+            .transcribingMicrophone(),
             .transcribed(
                 channel: .microphone,
                 audioDuration: fixture.microphoneTranscription.audioDuration,

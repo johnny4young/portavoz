@@ -442,7 +442,7 @@ extension LibraryView {
                 recentSearchRow(entry, index: index)
             }
             // A row, not the header: the sidebar flattens headers into one text, hiding the button.
-            Button("Clear") {
+            Button("Clear history") {
                 perform(.clearSearchHistory)
             }
             .buttonStyle(.plain)

@@ -172,6 +172,16 @@
         }
       }
     },
+    "%@ needs your Portavoz Pro license verified online to resume.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ necesita verificar en línea tu licencia de Portavoz Pro para continuar."
+          }
+        }
+      }
+    },
     "%@ owns it": {
       "localizations": {
         "es": {
@@ -389,22 +399,22 @@
         }
       }
     },
-    "%d folder(s) couldn't be moved to the macOS Trash and stay where they were.": {
+    "%d folders couldn't be moved to the macOS Trash and stay where they were.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudieron mover %d carpeta(s) a la papelera de macOS y siguen en su lugar."
+            "value": "No se pudieron mover %d carpetas a la papelera de macOS y siguen en su lugar."
           }
         }
       }
     },
-    "%d folder(s) skipped.": {
+    "%d folders skipped.": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se omitieron %d carpeta(s)."
+            "value": "Se omitieron %d carpetas."
           }
         }
       }
@@ -449,26 +459,6 @@
         }
       }
     },
-    "%d meeting(s) couldn't be compressed.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se pudieron comprimir %d reunión(es)."
-          }
-        }
-      }
-    },
-    "%d meeting(s) skipped.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se omitieron %d reunión(es)."
-          }
-        }
-      }
-    },
     "%d meetings": {
       "localizations": {
         "es": {
@@ -489,6 +479,16 @@
         }
       }
     },
+    "%d meetings couldn't be compressed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron comprimir %d reuniones."
+          }
+        }
+      }
+    },
     "%d meetings exported.": {
       "localizations": {
         "es": {
@@ -505,6 +505,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d reuniones grabadas"
+          }
+        }
+      }
+    },
+    "%d meetings skipped.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitieron %d reuniones."
           }
         }
       }
@@ -923,12 +933,42 @@
         }
       }
     },
+    "1 folder couldn't be moved to the macOS Trash and stays where it was.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo mover 1 carpeta a la papelera de macOS y sigue en su lugar."
+          }
+        }
+      }
+    },
+    "1 folder skipped.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitió 1 carpeta."
+          }
+        }
+      }
+    },
     "1 meeting": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "1 reunión"
+          }
+        }
+      }
+    },
+    "1 meeting couldn't be compressed.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo comprimir 1 reunión."
           }
         }
       }
@@ -949,6 +989,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 reunión grabada"
+          }
+        }
+      }
+    },
+    "1 meeting skipped.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se omitió 1 reunión."
           }
         }
       }
@@ -3305,6 +3355,36 @@
         }
       }
     },
+    "Cancelled — compressed %d of 1 meeting (%@ freed).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelado — %d de 1 reunión comprimida (%@ liberados)."
+          }
+        }
+      }
+    },
+    "Cancelled — compressed 1 of %d meetings (%@ freed).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelado — se comprimió 1 de %d reuniones (%@ liberados)."
+          }
+        }
+      }
+    },
+    "Cancelled — compressed 1 of 1 meeting (%@ freed).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelado — se comprimió 1 de 1 reunión (%@ liberados)."
+          }
+        }
+      }
+    },
     "Cancelled — import the file again to continue": {
       "localizations": {
         "es": {
@@ -3652,6 +3732,16 @@
         }
       }
     },
+    "Checking %@ already on this Mac…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificando %@ ya en este Mac…"
+          }
+        }
+      }
+    },
     "Checking Apple Speech availability…": {
       "localizations": {
         "es": {
@@ -3688,16 +3778,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Comprobando el acceso a Recordatorios sin solicitar permiso…"
-          }
-        }
-      }
-    },
-    "Checking Whisper already on this Mac…": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Comprobando Whisper, que ya está en esta Mac…"
           }
         }
       }
@@ -4032,6 +4112,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Limpiar filtros de actividad"
+          }
+        }
+      }
+    },
+    "Clear history": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar historial"
           }
         }
       }
@@ -5457,7 +5547,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo cargar la configuración del historial de búsquedas."
+            "value": "No se pudieron cargar los ajustes del historial de búsquedas."
           }
         }
       }
@@ -5694,7 +5784,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo actualizar la configuración del historial de búsquedas."
+            "value": "No se pudo actualizar el ajuste del historial de búsquedas."
           }
         }
       }
@@ -7093,22 +7183,22 @@
         }
       }
     },
-    "Downloading Whisper %@… %lld%%": {
+    "Downloading %@ %@… %lld%%": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Descargando Whisper %@… %lld%%"
+            "value": "Descargando %@ %@… %lld%%"
           }
         }
       }
     },
-    "Downloading Whisper (%@)… %d%%": {
+    "Downloading %@ (%@)… %d%%": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Descargando Whisper (%@)… %d%%"
+            "value": "Descargando %@ (%@)… %d%%"
           }
         }
       }
@@ -7315,7 +7405,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Editar «%@»"
+            "value": "Editar \"%@\""
           }
         }
       }
@@ -9726,22 +9816,22 @@
         }
       }
     },
-    "Leaves too little free memory · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deja muy poca memoria libre · %@"
-          }
-        }
-      }
-    },
     "Lease recovery": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
             "value": "Recuperación de concesiones"
+          }
+        }
+      }
+    },
+    "Leaves too little free memory · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja muy poca memoria libre · %@"
           }
         }
       }
@@ -10227,16 +10317,6 @@
         }
       }
     },
-    "Live answers need Compact": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las respuestas en vivo necesitan Compacto"
-          }
-        }
-      }
-    },
     "Live Apuntador": {
       "localizations": {
         "es": {
@@ -10253,6 +10333,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Traducción ES↔EN en vivo"
+          }
+        }
+      }
+    },
+    "Live answers need Compact": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las respuestas en vivo necesitan Compacto"
           }
         }
       }
@@ -10360,6 +10450,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "La traducción en vivo comenzará cuando haya subtítulos disponibles."
+          }
+        }
+      }
+    },
+    "Loading %@…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando %@…"
           }
         }
       }
@@ -11349,6 +11449,26 @@
         }
       }
     },
+    "Move %d audio folders (%@) that no meeting in this Mac's library uses to the macOS Trash? They can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover a la papelera de macOS %d carpetas de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Pueden incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
+          }
+        }
+      }
+    },
+    "Move 1 audio folder (%@) that no meeting in this Mac's library uses to the macOS Trash? It can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover a la papelera de macOS 1 carpeta de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Puede incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
+          }
+        }
+      }
+    },
     "Move language and vocabulary preferences. Review every change before applying it.": {
       "localizations": {
         "es": {
@@ -11375,6 +11495,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mover a Eliminadas recientemente"
+          }
+        }
+      }
+    },
+    "Move to macOS Trash": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover a la papelera de macOS"
+          }
+        }
+      }
+    },
+    "Moved %d leftover audio folders (%@) to the macOS Trash. Empty it to free the space.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se movieron %d carpetas de audio sobrantes (%@) a la papelera de macOS. Vacíala para liberar el espacio."
+          }
+        }
+      }
+    },
+    "Moved 1 leftover audio folder (%@) to the macOS Trash. Empty it to free the space.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se movió 1 carpeta de audio sobrante (%@) a la papelera de macOS. Vacíala para liberar el espacio."
           }
         }
       }
@@ -13625,6 +13775,36 @@
         }
       }
     },
+    "Paused for recording — compressed %d of 1 meeting (%@ freed).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa por grabación — %d de 1 reunión comprimida (%@ liberados)."
+          }
+        }
+      }
+    },
+    "Paused for recording — compressed 1 of %d meetings (%@ freed).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa por grabación — se comprimió 1 de %d reuniones (%@ liberados)."
+          }
+        }
+      }
+    },
+    "Paused for recording — compressed 1 of 1 meeting (%@ freed).": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa por grabación — se comprimió 1 de 1 reunión (%@ liberados)."
+          }
+        }
+      }
+    },
     "Paused with all actions": {
       "localizations": {
         "es": {
@@ -15156,22 +15336,22 @@
         }
       }
     },
-    "Re-transcribing participants (Whisper)…": {
+    "Re-transcribing participants (%@)…": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Re-transcribiendo participantes (Whisper)…"
+            "value": "Re-transcribiendo a los participantes (%@)…"
           }
         }
       }
     },
-    "Re-transcribing your channel (Whisper)…": {
+    "Re-transcribing your channel (%@)…": {
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Re-transcribiendo tu canal (Whisper)…"
+            "value": "Re-transcribiendo tu canal (%@)…"
           }
         }
       }
@@ -15347,6 +15527,16 @@
         }
       }
     },
+    "Reconnect your custom recordings folder (%@) before moving recordings to a new folder.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a conectar tu carpeta personalizada de grabaciones (%@) antes de mover las grabaciones a una nueva carpeta."
+          }
+        }
+      }
+    },
     "Record": {
       "localizations": {
         "es": {
@@ -15493,6 +15683,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grabaciones"
+          }
+        }
+      }
+    },
+    "Recordings stored on %@ won't be found until you reconnect that folder and choose it again. New recordings will be saved in the default folder.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las grabaciones guardadas en %@ no se encontrarán hasta que vuelvas a conectar esa carpeta y la elijas de nuevo. Las nuevas grabaciones se guardarán en la carpeta predeterminada."
           }
         }
       }
@@ -21700,6 +21900,16 @@
         }
       }
     },
+    "Use default recordings folder?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Usar la carpeta predeterminada de grabaciones?"
+          }
+        }
+      }
+    },
     "Use https://. Plain http:// works only on this Mac (localhost).": {
       "localizations": {
         "es": {
@@ -21776,6 +21986,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verificar ahora"
+          }
+        }
+      }
+    },
+    "Verify your Portavoz Pro license online to resume Pro features.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifica en línea tu licencia de Portavoz Pro para seguir usando las funciones Pro."
           }
         }
       }
@@ -22487,6 +22707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hablaste el %d%% de la ventana reciente medida."
+          }
+        }
+      }
+    },
+    "Your 30-day offline grace period ended. Connect to the internet and verify this Mac to keep using Pro.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu periodo de gracia de 30 días sin conexión terminó. Conéctate a internet y verifica este Mac para seguir usando Pro."
           }
         }
       }
@@ -23333,56 +23563,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "mensual"
-          }
-        }
-      }
-    },
-    "Move %d audio folders (%@) that no meeting in this Mac's library uses to the macOS Trash? They can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Mover a la papelera de macOS %d carpetas de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Pueden incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
-          }
-        }
-      }
-    },
-    "Move 1 audio folder (%@) that no meeting in this Mac's library uses to the macOS Trash? It can include recordings from another Mac that shares your recordings folder, or ones missing from a restored library.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Mover a la papelera de macOS 1 carpeta de audio (%@) que ninguna reunión de la biblioteca de este Mac usa? Puede incluir grabaciones de otro Mac que comparte tu carpeta de grabaciones, o que faltan en una biblioteca restaurada."
-          }
-        }
-      }
-    },
-    "Move to macOS Trash": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mover a la papelera de macOS"
-          }
-        }
-      }
-    },
-    "Moved %d leftover audio folders (%@) to the macOS Trash. Empty it to free the space.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se movieron %d carpetas de audio sobrantes (%@) a la papelera de macOS. Vacíala para liberar el espacio."
-          }
-        }
-      }
-    },
-    "Moved 1 leftover audio folder (%@) to the macOS Trash. Empty it to free the space.": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se movió 1 carpeta de audio sobrante (%@) a la papelera de macOS. Vacíala para liberar el espacio."
           }
         }
       }
