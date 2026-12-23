@@ -4273,6 +4273,12 @@ context), so two seconds of delta silence implies the speaker stopped at
 least 0.6 s ago — the same sentence pause that would have closed the row had
 anyone kept talking.
 
+**2026-12 refinement:** a second gate that dropped short or dangling-tail
+fragments on silence was tried and removed: transcripts carry unpunctuated
+questions ("who is this feature for") that no tail-word rule separates from a
+fragment, and the bundled classifier already rejects most fragments before any
+model runs.
+
 **The model this stage was researched around stays out, with a revisit
 trigger.** pipecat smart-turn v3 (8.7 MB int8, BSD-2, ~12 ms, 23 languages
 incl. ES, sha256-pinnable from HF) is a real candidate for the cases a
@@ -5312,6 +5318,40 @@ Architecture ratchets prohibit verified model lifecycle, model stores,
 Whisper, MLX, and their release owners in `AudioCaptureKit`. Verified assets
 remain independent from loaded weights and are never deleted by capture
 admission.
+
+**2026-12 refinement:** two language-model rules join the pair rule. During
+capture, MLX weights above 4.5 GB (`liveCaptureMaxMLXWeightsBytes`) neither
+start loading nor accept a new inference, and an idle runtime above that size
+is released. An inference already running at Start finishes, but a load still in
+flight is discarded and a summary made of several passes stops at its next one.
+A resident model under that size is not a second load, so the pair rule does not
+apply to it. Post-capture language work of any size waits for capture to stop.
+Host pressure never silences Apuntador; moderate pressure skips only the optional
+live-summary refinement. Critical host
+pressure refuses only the first model acquisition of a durable post-capture job:
+its summary, or the naming pass a queued summary runs again. Every other caller
+(a later pass of a running summary, an import, naming after Re-transcribe, a
+manual action) keeps nominal pressure, because refusing it loses work that
+nothing repeats. A load that started is never discarded for pressure.
+A post-capture job held back by capture returns to pending with its attempt
+refunded and runs when capture stops. One held back by pressure spends the
+attempt: it waits 60 seconds, then 10 minutes, and the third refusal fails it
+with `processing.host.pressure`, so the meeting asks for attention and offers
+its retry. The count is the job's durable `attempt`, which an explicit retry
+resets. Either refusal holds back only jobs of its kind; others keep draining.
+The held ones are looked at again after 60 seconds under pressure, or when
+capture stops. The third refusal still runs
+the post-meeting action, which runs once per meeting (an `outboxEvent` row
+records it), so a later successful retry does not run it again. Speaker naming
+refused by pressure stays owed and waits with that summary. Other families keep
+nominal pressure because an import has no such retry. Ask, Interview Assist,
+Apuntador, the live summary and import summaries resolve to an installed model
+under the live size, when there is one, while a capture is active. That model can
+differ from the one still finishing an inference, so a request for another model
+waits up to 60 seconds before it fails as in use. A load that post-capture work
+started is judged by the class of a live or manual request that joins it. A
+refused manual summary or note enhancement shows the refusal's own message. The
+memory tier stays `.unknown`.
 
 **Rationale:** a categorical pairwise gate protects audio-first recording now
 without claiming unsupported hardware precision. Counting in-flight loads and

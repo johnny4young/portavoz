@@ -7083,6 +7083,16 @@
         }
       }
     },
+    "Downloaded · high memory use · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargado · uso alto de memoria · %@"
+          }
+        }
+      }
+    },
     "Downloading Whisper %@… %lld%%": {
       "localizations": {
         "es": {
@@ -8824,6 +8834,16 @@
         }
       }
     },
+    "High memory use · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uso alto de memoria · %@"
+          }
+        }
+      }
+    },
     "Highlights": {
       "extractionState": "manual",
       "localizations": {
@@ -9568,13 +9588,13 @@
         }
       }
     },
-    "Large (24 GB+)": {
+    "Large (48 GB+)": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grande (24 GB+)"
+            "value": "Grande (48 GB+)"
           }
         }
       }
@@ -9702,6 +9722,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aprendido de correcciones"
+          }
+        }
+      }
+    },
+    "Leaves too little free memory · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deja muy poca memoria libre · %@"
           }
         }
       }
@@ -10193,6 +10223,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Literal"
+          }
+        }
+      }
+    },
+    "Live answers need Compact": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las respuestas en vivo necesitan Compacto"
           }
         }
       }
@@ -10711,13 +10751,13 @@
         }
       }
     },
-    "Maximum (32 GB+)": {
+    "Maximum (64 GB+)": {
       "extractionState": "manual",
       "localizations": {
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Máximo (32 GB+)"
+            "value": "Máximo (64 GB+)"
           }
         }
       }
@@ -11563,16 +11603,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Requiere atención — se alcanzó el límite de reintentos"
-          }
-        }
-      }
-    },
-    "Needs more memory than this Mac has · %@": {
-      "localizations": {
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Necesita más memoria de la que tiene esta Mac · %@"
           }
         }
       }
@@ -18993,6 +19023,16 @@
         }
       }
     },
+    "Switch to Recommended": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar al recomendado"
+          }
+        }
+      }
+    },
     "Sync": {
       "localizations": {
         "es": {
@@ -20257,6 +20297,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Este Mac tiene menos memoria de la recomendada; el rendimiento puede ser más lento."
+          }
+        }
+      }
+    },
+    "This Mac is low on memory or too hot for this model. Try again in a few minutes.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este Mac tiene poca memoria libre o está muy caliente para este modelo. Inténtalo de nuevo en unos minutos."
           }
         }
       }
@@ -22447,6 +22497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tu Mac puede usar el modelo integrado tras una única descarga verificada de %@, todo en el dispositivo."
+          }
+        }
+      }
+    },
+    "Your active model uses too much memory for this Mac. %@ fits better.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu modelo activo usa demasiada memoria para este Mac. %@ se ajusta mejor."
           }
         }
       }

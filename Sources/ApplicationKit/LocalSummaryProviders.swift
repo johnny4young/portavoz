@@ -31,21 +31,24 @@ public enum LocalOllamaAvailability: Equatable, Sendable {
 }
 
 /// Machine and provider facts gathered by the concrete macOS adapter.
-/// Unknown disk capacity remains zero, matching Foundation's API contract.
+/// `freeDiskGB == nil` marks an unreadable volume probe (distinct from 0 GB free).
 public struct LocalSummaryProviderProfile: Equatable, Sendable {
     public let memoryGB: Int
-    public let freeDiskGB: Int
+    public let freeDiskGB: Int?
+    public let requiredBuiltInDiskGB: Int
     public let appleOnDeviceAvailable: Bool
     public let ollama: LocalOllamaAvailability
 
     public init(
         memoryGB: Int,
-        freeDiskGB: Int,
+        freeDiskGB: Int?,
+        requiredBuiltInDiskGB: Int = 4,
         appleOnDeviceAvailable: Bool,
         ollama: LocalOllamaAvailability
     ) {
         self.memoryGB = memoryGB
         self.freeDiskGB = freeDiskGB
+        self.requiredBuiltInDiskGB = max(0, requiredBuiltInDiskGB)
         self.appleOnDeviceAvailable = appleOnDeviceAvailable
         self.ollama = ollama
     }
@@ -159,9 +162,12 @@ public enum LocalSummaryProviderPolicy {
             reasons.append(.noCompatibleLocalProvider)
         }
 
-        let lowDisk = profile.freeDiskGB > 0 && profile.freeDiskGB < 8
-        if lowDisk {
-            reasons.append(.lowDisk(freeDiskGB: profile.freeDiskGB))
+        let lowDisk: Bool
+        if let freeDiskGB = profile.freeDiskGB, freeDiskGB < 8 {
+            lowDisk = true
+            reasons.append(.lowDisk(freeDiskGB: freeDiskGB))
+        } else {
+            lowDisk = false
         }
         return LocalSummaryProviderRecommendation(
             selection: selection,
@@ -185,7 +191,10 @@ public enum LocalSummaryProviderPolicy {
     }
 
     private static func canRunBuiltInModel(_ profile: LocalSummaryProviderProfile) -> Bool {
-        profile.memoryGB >= 8 && (profile.freeDiskGB >= 4 || profile.freeDiskGB == 0)
+        guard profile.memoryGB >= 8 else { return false }
+        guard profile.requiredBuiltInDiskGB > 0 else { return true }
+        guard let freeDiskGB = profile.freeDiskGB else { return true }
+        return freeDiskGB >= profile.requiredBuiltInDiskGB
     }
 }
 

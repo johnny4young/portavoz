@@ -13,6 +13,10 @@ extension MeetingStore {
     /// names changed; excluded from the one-slot generic drift guard.
     public static let summarySpeakersChangedCode = "processing.summary.speakers_changed"
 
+    /// Error code of a job another summary replaced; it repaired nothing, so the
+    /// drift guard excludes it too.
+    static let summaryReplacedCode = "processing.summary.replaced"
+
     /// Cancels an owned summary whose speakers were renamed while it ran and
     /// admits the summary of the current cast in the same transaction, unless
     /// the meeting used its readmissions: then the job ends without one.

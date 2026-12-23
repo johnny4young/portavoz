@@ -193,6 +193,30 @@ final class NameSpeakersBeforeSummaryTests: XCTestCase {
         XCTAssertNil(s1Name)
     }
 
+    func testAPassHeldBackByHostPressureStaysOwedUntilTheModelRuns() async throws {
+        let fixture = try await NamingFixture.make(
+            remote: [nil, nil], lines: ["S1": "Hola, soy Carolina."])
+        try await fixture.owePass()
+        let pressured = LockedFlag(true)
+        let proposer = ProposerFake(.init(label: "S1", name: "Carolina")) {
+            if pressured.get() { throw SpeakerNamingDeferral(postCaptureRetryDelay: 60) }
+        }
+        let naming = fixture.naming(proposer: proposer)
+
+        for _ in 0...NameSpeakersBeforeSummary.maxDeferredPasses {
+            let deferral = await naming.resumeSpeakerNamingIfPending(fixture.meeting.id)
+            XCTAssertEqual(deferral?.postCaptureRetryDelay, 60)
+        }
+
+        pressured.set(false)
+        let deferral = await naming.resumeSpeakerNamingIfPending(fixture.meeting.id)
+        XCTAssertNil(deferral)
+        let stored = try await fixture.store.speakerNameProposals(for: fixture.meeting.id)
+        XCTAssertEqual(stored.map(\.name), ["Carolina"])
+        let owed = try await fixture.store.pendingSpeakerNamingRevision(for: fixture.meeting.id)
+        XCTAssertNil(owed)
+    }
+
     func testAPassThatTimedOutOnItsOwnWorkIsNotRetried() async throws {
         let fixture = try await NamingFixture.make(remote: [nil])
         try await fixture.owePass()

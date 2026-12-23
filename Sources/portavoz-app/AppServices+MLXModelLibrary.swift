@@ -24,6 +24,24 @@ extension AppServices {
         return AppMLXSummaryModel(descriptor: descriptor, directory: installation.directory)
     }
 
+    /// The verified model allowed during active capture. A selected model above
+    /// the live cap gives way to an installed one that fits, never a download.
+    func installedLiveMLXSummaryModel() async -> AppMLXSummaryModel? {
+        await mlxModels.awaitLaunchCheck(timeout: Self.mlxLaunchCheckTimeout)
+        for descriptor in mlxModels.liveCandidates {
+            if let installation = await modelLifecycle.installation(for: descriptor) {
+                return AppMLXSummaryModel(descriptor: descriptor, directory: installation.directory)
+            }
+        }
+        return nil
+    }
+
+    /// Nil outside a capture, or when nothing installed fits it.
+    func captureMLXModel() async -> AppMLXSummaryModel? {
+        guard resourceCaptureState.current != .inactive else { return nil }
+        return await installedLiveMLXSummaryModel()
+    }
+
     static let mlxLaunchCheckTimeout: Duration = .seconds(30)
 
     @discardableResult
@@ -44,13 +62,14 @@ extension AppServices {
     }
 
     func makeMLXModelLibrary() -> MLXModelLibrary {
-        MLXModelLibrary(
+        let selection = MLXModelSelectionStore(
+            defaults: defaults,
+            temporary: usesTemporaryMeetingStore)
+        return MLXModelLibrary(
             client: enablesMLXDownloadUITestFixture
-                ? .uiTestFixture()
+                ? .uiTestFixture(selectedID: selection.activeID)
                 : makeMLXModelLibraryClient(),
-            selection: MLXModelSelectionStore(
-                defaults: defaults,
-                temporary: usesTemporaryMeetingStore),
+            selection: selection,
             // Automation must not inherit the host's RAM.
             capacity: usesTemporaryMeetingStore
                 ? .disposableAutomation
@@ -103,10 +122,11 @@ extension AppServices.MLXRuntimeError: LocalizedError {
 extension MLXModelLibraryClient {
     static let uiTestFixtureArgument = "-enable-mlx-download-fixture"
 
-    /// XCUITest-only: Compact is installed and any other download reports a
-    /// quarter of its bytes, then waits until paused or cancelled. No network.
-    static func uiTestFixture() -> MLXModelLibraryClient {
-        let state = UITestFixtureState(installed: [ModelCatalog.mlxQwen35.id])
+    /// XCUITest-only: Compact is installed, plus the model the launch selects,
+    /// and any other download reports a quarter of its bytes, then waits until
+    /// paused or cancelled. No network.
+    static func uiTestFixture(selectedID: String?) -> MLXModelLibraryClient {
+        let state = UITestFixtureState(installed: Set([ModelCatalog.mlxQwen35.id, selectedID].compactMap(\.self)))
         return MLXModelLibraryClient(
             verify: { descriptor, _ in state.contains(descriptor.id) },
             install: { descriptor, progress in
