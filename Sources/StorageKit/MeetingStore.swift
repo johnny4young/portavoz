@@ -448,6 +448,17 @@ public final class MeetingStore: Sendable {
         }
     }
 
+    /// Writes the title alone: the caller's copy may predate a merge or a
+    /// re-transcription, and saving it whole would undo them.
+    public func renameMeeting(_ meetingID: MeetingID, title: String) async throws {
+        try await database.write { db in
+            try db.execute(
+                sql: "UPDATE meeting SET title = ?, updatedAt = ? WHERE id = ? AND deletedAt IS NULL",
+                arguments: [title, Date(), meetingID.rawValue.uuidString])
+            guard db.changesCount > 0 else { throw StorageError.meetingNotFound(meetingID) }
+        }
+    }
+
     public func save(_ speakers: [Speaker]) async throws {
         try await database.write { db in
             let now = Date()

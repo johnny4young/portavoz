@@ -59,7 +59,7 @@ extension AppServices: MeetingDetailModelClient {
     }
 
     func renameMeetingDetailMeeting(_ meeting: Meeting) async throws {
-        try await store.save(meeting)
+        try await store.renameMeeting(meeting.id, title: meeting.title)
     }
 
     func renameMeetingDetailSpeaker(_ speaker: Speaker) async throws {

@@ -78,7 +78,7 @@ extension AppServices: LibraryModelClient {
 
     func renameLibraryMeeting(_ meeting: Meeting) async throws {
         defer { requestSearchReconciliation() }
-        try await store.save(meeting)
+        try await store.renameMeeting(meeting.id, title: meeting.title)
     }
 
     func setLibraryActionItem(_ id: UUID, done: Bool) async throws {

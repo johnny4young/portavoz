@@ -2689,6 +2689,9 @@ revision-fenced SQLite transaction:
   `MeetingMergeCandidateInput.refusesMerge` keeps the pair from being suggested.
   An interrupted capture (`meetingMergeCaptureUnfinished`) follows the same path.
   D736 lists the known false refusals.
+- `renameMeeting(_:title:)` writes the title alone. A rename can stay open while a
+  merge commits, and `save(_:)` would put back the audio folder, end and revision
+  of the caller's older copy.
 - Stores the later session's real end in `lastSessionEndedAt`, because `endedAt`
   follows the joined timeline. `Meeting.sessionEnd` is what the gap, the overlap
   check and the suggestion window of a further part use. A peer that omits the
