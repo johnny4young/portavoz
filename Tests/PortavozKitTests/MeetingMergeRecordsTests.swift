@@ -293,26 +293,48 @@ struct MeetingMergeRecordsTests {
         }
     }
 
-    @Test
-    func theNewSummarySettlesTheOneThatFailed() async throws {
+    private func claimSummary(
+        _ fingerprint: String, for meeting: Meeting, in store: MeetingStore, at date: Date
+    ) async throws -> ProcessingJob {
+        _ = try await store.requeueSummaryJob(
+            for: meeting.id, request: ProcessingJobRequest(
+                kind: .summary, inputFingerprint: fingerprint, maxAttempts: 1), at: date)
+        return try #require(try await store.claimPostCaptureJob(
+            kinds: [.summary], owner: "worker", leaseDuration: 60, at: date))
+    }
+
+    @Test(arguments: ["processing.summary.failed", "processing.host.pressure"])
+    func theNewSummarySettlesTheOneThatFailed(code: String) async throws {
         let store = try MeetingStore.inMemory()
         let (earlier, later) = try await pair(in: store)
-        try await store.database.write { db in
-            try ProcessingJobRecord(ProcessingJob(
-                meetingID: earlier.id, kind: .summary, inputFingerprint: "old", state: .failed,
-                errorCode: "processing.summary.failed", createdAt: Self.base)).insert(db)
-            try MeetingStore.reconcileProcessingLifecycle(for: earlier.id, at: Self.base, in: db)
+        let old = try await claimSummary("old", for: earlier, in: store, at: Self.base)
+        // Held by a recording or waiting its turn, a summary is active work.
+        await #expect(throws: StorageError.self) {
+            try await store.commitMerge(earlier, later, at: Self.mergedAt)
         }
+        try await store.failPostCaptureJob(
+            old.id, owner: "worker", failure: ProcessingJobFailure(code: code), retryAt: nil, at: Self.base)
+        #expect(try await store.liveMeeting(earlier.id)?.lifecycleState == .needsAttention)
+
         try await store.commitMerge(earlier, later, at: Self.mergedAt)
-        let queued = try #require(try await store.requeueSummaryJob(
-            for: earlier.id, request: ProcessingJobRequest(kind: .summary, inputFingerprint: "merged")))
-        try await store.database.write { db in
-            try db.execute(
-                sql: "UPDATE processingJob SET state = 'succeeded' WHERE id = ?",
-                arguments: [queued.id.rawValue.uuidString])
-            try MeetingStore.reconcileProcessingLifecycle(for: earlier.id, at: Self.mergedAt, in: db)
-        }
-        #expect(try await store.liveMeeting(earlier.id)?.lifecycleState == .ready)
+        let revision = try #require(try await store.liveMeeting(earlier.id)).transcriptRevision
+        let new = try await claimSummary("merged", for: earlier, in: store, at: Self.mergedAt)
+        _ = try await store.completeSummaryJob(
+            new.id, owner: "worker",
+            artifact: SummaryArtifact(
+                inputFingerprint: "merged", sourceTranscriptRevision: revision,
+                draft: SummaryDraft(
+                    meetingID: earlier.id, recipeID: "general", language: "es", markdown: "Las dos partes",
+                    actionItems: [], fingerprint: "material"),
+                generationRun: GenerationRun(
+                    meetingID: earlier.id, kind: .summary, providerID: "test", modelID: "model",
+                    inputFingerprint: "merged", configJSON: "{\"sourceTranscriptRevision\":\(revision)}",
+                    outputLanguage: "es", startedAt: Self.mergedAt,
+                    finishedAt: Self.mergedAt, outcome: .succeeded)),
+            at: Self.mergedAt)
+        let merged = try await store.liveMeeting(earlier.id)
+        #expect(merged?.lifecycleState == .ready)
+        #expect(merged?.lastProcessingError == nil)
     }
 
     @Test(arguments: [nil, "en"] as [String?])

@@ -19,6 +19,25 @@ final class ModelMemoryGuidanceTests: XCTestCase {
         }
     }
 
+    func testAMacWithRoomOnlyForCompactStillGetsTheBuiltInEngine() async {
+        for (disk, installed, eligible) in [(3, false, false), (5, false, true), (1, true, true)] {
+            let probe = AppLocalSummaryProviderProbe(
+                appleOnDeviceAvailable: false, usesTemporaryStore: false,
+                capacity: .init(bytes: 64 * AppModelMemoryCapacity.gibibyte),
+                hasInstalledBuiltInModel: installed,
+                freeDiskGB: { disk }, localOllama: { .unavailable })
+            let discovery = await DiscoverLocalSummaryProviders(probe: probe).execute(())
+            XCTAssertEqual(discovery.recommendation.selection?.engine, eligible ? .mlx : nil, "\(disk) GB")
+        }
+    }
+
+    func testUnansweredVolumeQueryIsUnknownDiskNotAFullOne() {
+        XCTAssertNil(AppLocalSummaryProviderProbe.freeDiskGB(availableBytes: nil))
+        XCTAssertNil(AppLocalSummaryProviderProbe.freeDiskGB(availableBytes: 0))
+        XCTAssertEqual(AppLocalSummaryProviderProbe.freeDiskGB(availableBytes: 900_000_000), 0)
+        XCTAssertEqual(AppLocalSummaryProviderProbe.freeDiskGB(availableBytes: 7_500_000_000), 7)
+    }
+
     func testDisposableProbeCannotObserveHostEvenWithInjectedValues() async {
         let probe = AppLocalSummaryProviderProbe(
             appleOnDeviceAvailable: true, usesTemporaryStore: true, capacity: .init(bytes: 1),

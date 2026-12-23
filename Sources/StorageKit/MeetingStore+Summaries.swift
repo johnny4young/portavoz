@@ -140,11 +140,18 @@ extension MeetingStore {
                 "summary generation source is stale")
         }
         try GenerationRunRecord(generationRun).insert(db)
-        return try insertSummarySnapshot(
+        let version = try insertSummarySnapshot(
             draft,
             at: timestamp,
             generationRunID: generationRun.id,
             in: db)
+        let settled = try settleReplacedSummaryJobs(for: draft.meetingID, at: timestamp, in: db)
+        // Attention those jobs did not raise stays.
+        if !settled.isEmpty,
+           meeting.lifecycleState != .needsAttention || settled.contains(meeting.lastProcessingError) {
+            try reconcileProcessingLifecycle(for: draft.meetingID, at: timestamp, in: db)
+        }
+        return version
     }
 
     /// Transaction-scoped primitive shared by direct saves and durable job

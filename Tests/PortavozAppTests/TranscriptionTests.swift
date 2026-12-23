@@ -126,7 +126,7 @@ final class ModelCatalogTests: XCTestCase {
     func testMLXSummaryProfilesArePinnedApacheAndRecommendedByRAM() {
         let profiles = ModelCatalog.mlxSummaryProfiles
         XCTAssertEqual(profiles.count, 4)
-        XCTAssertEqual(profiles.map(\.minimumRAMGB), [8, 16, 24, 32])
+        XCTAssertEqual(profiles.map(\.minimumRAMGB), [8, 16, 48, 64])
         XCTAssertEqual(Set(profiles.map(\.id)).count, profiles.count)
 
         for profile in profiles {
@@ -152,9 +152,18 @@ final class ModelCatalogTests: XCTestCase {
             ModelCatalog.mlxQwen35NineB.id)
         XCTAssertEqual(
             ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 24).id,
-            ModelCatalog.mlxGemma4TwentySixB.id)
+            ModelCatalog.mlxQwen35NineB.id)
+        XCTAssertEqual(
+            ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 32).id,
+            ModelCatalog.mlxQwen35NineB.id)
         XCTAssertEqual(
             ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 36).id,
+            ModelCatalog.mlxQwen35NineB.id)
+        XCTAssertEqual(
+            ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 48).id,
+            ModelCatalog.mlxGemma4TwentySixB.id)
+        XCTAssertEqual(
+            ModelCatalog.recommendedMLXSummaryProfile(physicalMemoryGB: 64).id,
             ModelCatalog.mlxQwen35ThirtyFiveB.id)
         XCTAssertNil(ModelCatalog.mlxSummaryProfile(id: "unknown-id"))
         XCTAssertNil(ModelCatalog.mlxSummaryProfile(id: nil))

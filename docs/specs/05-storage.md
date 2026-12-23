@@ -227,7 +227,7 @@ Singular camelCase tables, 1:1 with Codable records:
 | `audioAsset` (v6) | id, meetingID, channel, role, unique relativePath, optional finalized media metadata/checksum/levels, healthStatus, sourceAssetID lineage, createdAt/updatedAt/supersededAt/deletedAt |
 | `processingJob` (v6) | durable job state, priority/progress, retries, scheduling/lease/error timestamps; UNIQUE meetingID+kind+inputFingerprint; equal-timestamp reads use SQLite insertion order rather than random UUID order |
 | `generationRun` (v6) | provider/model/config/input/output/outcome/metrics envelope; nullable `generationRunID` FKs exist on segment, summary, and companionCard. Manual/post-refine, durable post-capture, and external-audio import successful summaries link atomically; accepted Refine links every replacement segment; generated live/post-Refine/explicit-review Apuntador cards link one current-workflow run and record only conservative external destination scope when transfer is attempted; failed/cancelled attempts persist separately (D62–D67/D331) |
-| `outboxEvent` (v6) | idempotent external-side-effect envelope with delivery state, attempts, and retry/delivery timestamps |
+| `outboxEvent` (v6) | idempotent external-side-effect envelope with delivery state, attempts, and retry/delivery timestamps; `claimPostMeetingAction` writes one `post-meeting-action` row per meeting so the Shortcut runs once |
 | `meetingPreference` (v6) | one row per meeting for independent transcript/summary language modes and optional recipe/summary/refine engines |
 | `dataEgressEvent` (v7) | immutable content-free attempt: meeting, operation, conservative destination scope/host, classification, consent, provider/model, and attemptedAt; indexed by meeting/time |
 | `globalDataEgressEvent` (v43/v44) | immutable content-free attempt for local whole-library Ask generation or one consented direct-Web source request; checked operation/classification/consent/provider/model/scope matrix, with no meeting, URL path/query, question, page, prompt, citation, or answer column (D385/D387) |
@@ -1182,7 +1182,19 @@ allows an exact finalized repeat as a no-op. An interrupted `capture.*`
 an already-ready meeting can validate exact evidence but cannot be downgraded
 or mutated. Publication-only recovery returns an aggregate with existing
 transcript content and no jobs to `ready`; usable audio without transcript is
-retained as `needsAttention` with `transcription.empty`.
+retained as `needsAttention` with `transcription.empty`. Accepting a non-empty
+refined cast (`MeetingStore.applyRefinedCast`) cancels the failed
+`transcription`, `diarization` and `refine` jobs it replaces, and clears a
+`transcription.*`, `processing.*` or `refine.*` attention state unless another
+failed job or a pending capture asset still needs it. `capture.*` errors,
+failed summaries and cancelled imports stay. Any generated summary, by hand or by
+a job, cancels in its own transaction every other `summary` job of the meeting
+that began before that summary's run did and is now failed or waiting for another
+try (`settleReplacedSummaryJobs`, code `processing.summary.replaced`, which does
+not use up the one repair), and clears only the attention those jobs raised.
+Nothing is cancelled while the meeting owes a naming pass or when a speaker
+changed after that run began. A running job keeps its lease and is settled if it fails later; a job that has not
+started, such as an explicit retry, stays.
 For a stale content-bearing `recording` shell, ApplicationKit first performs the
 repeat-safe transition to `needsAttention` with
 `capture.publication.failed`, then invokes this same asset transaction in the
@@ -2731,9 +2743,13 @@ revision-fenced SQLite transaction:
   file is not the imported copy), sets `target.transcriptRevision`
   above both parts, resets the summary readmission count, and tombstones `source`
   (`deletedAt = timestamp`).
-- Removes the target's failed summary and no-speech transcription jobs and settles
-  its lifecycle: the merge requests a new summary, and a retry of the other would
-  transcribe the whole merged file. A missing `language` is taken from the source.
+- Cancels the target's no-speech transcription job, whose retry would transcribe the
+  whole merged file. A failed summary stays until the summary the merge requests is
+  committed, which cancels it (`settleReplacedSummaryJobs`). A summary that waits for a
+  recording or for host pressure is active work, so the merge waits for it. A missing
+  `language` is taken from the source.
+- Leaves the post-meeting action of the target as it was: claimed, the merged summary
+  does not run it again; unclaimed, it runs once.
 - Merged assets carry their `sha256`, and stay `silent` when no part of the channel
   has a sample other than zero.
 - Clears `heardAt` when audio was added; the position stays.

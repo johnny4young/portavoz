@@ -147,8 +147,8 @@ Downloaded on first use and verified against pinned SHA-256 checksums (`portavoz
 | pyannote + WeSpeaker | diarization | ~14 MB | 2 GB |
 | Qwen3.5 4B (MLX, 4-bit) | optional embedded summaries (Compact) | ~3 GB | 8 GB |
 | Qwen3.5 9B (MLX, 4-bit) | optional embedded summaries (Balanced) | ~6 GB | 16 GB |
-| Gemma 4 26B MoE (MLX, 4-bit) | optional embedded summaries (Large) | ~15 GB | 24 GB |
-| Qwen3.5 35B MoE (MLX, 4-bit) | optional embedded summaries (Maximum) | ~20 GB | 32 GB |
+| Gemma 4 26B MoE (MLX, 4-bit) | optional embedded summaries (Large) | ~15 GB | 48 GB |
+| Qwen3.5 35B MoE (MLX, 4-bit) | optional embedded summaries (Maximum) | ~20 GB | 64 GB |
 
 ## Architecture
 

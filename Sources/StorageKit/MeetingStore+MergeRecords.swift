@@ -100,7 +100,7 @@ extension MeetingStore {
         }) { return true }
         if meeting.lifecycleState == MeetingLifecycleState.captured.rawValue { return true }
         guard meeting.lifecycleState == MeetingLifecycleState.needsAttention.rawValue,
-              !jobs.contains(where: { $0.state == ProcessingJobState.failed.rawValue })
+              try failedLifecycleJobs(meeting.id).fetchCount(db) == 0
         else { return false }
         // No job explains it. Capture says the same of silence and of audio nobody transcribed.
         guard ["transcription.empty", "transcription.recovery.unavailable"].contains(meeting.lastProcessingError)
@@ -122,21 +122,31 @@ extension MeetingStore {
         }
     }
 
-    /// The new summary replaces a failed one, and a retry of a part without speech
-    /// would redo the whole merged file.
-    static func settleReplacedWork(of target: inout MeetingRecord, in db: Database) throws {
-        let failed = ProcessingJobRecord
-            .filter(Column("meetingID") == target.id)
-            .filter(Column("state") == ProcessingJobState.failed.rawValue)
+    /// A retry of a part without speech would redo the whole merged file. A failed
+    /// summary waits for the new one, whose commit settles it.
+    static func settleFinishedTranscription(
+        of target: inout MeetingRecord, at timestamp: Date, in db: Database
+    ) throws {
+        let failed = failedLifecycleJobs(target.id)
         try failed
-            .filter([ProcessingJobKind.summary.rawValue, ProcessingJobKind.transcription.rawValue]
-                .contains(Column("kind")))
-            .deleteAll(db)
+            .filter(Column("kind") == ProcessingJobKind.transcription.rawValue)
+            .updateAll(
+                db,
+                Column("state").set(to: ProcessingJobState.cancelled.rawValue),
+                Column("updatedAt").set(to: timestamp))
         guard target.lifecycleState == MeetingLifecycleState.needsAttention.rawValue,
               try failed.fetchCount(db) == 0
         else { return }
         target.lifecycleState = MeetingLifecycleState.ready.rawValue
         target.lastProcessingError = nil
+    }
+
+    /// Translations never change a meeting's lifecycle.
+    private static func failedLifecycleJobs(_ meetingKey: String) -> QueryInterfaceRequest<ProcessingJobRecord> {
+        ProcessingJobRecord
+            .filter(Column("meetingID") == meetingKey)
+            .filter(Column("state") == ProcessingJobState.failed.rawValue)
+            .filter(Column("kind") != ProcessingJobKind.transcriptTranslation.rawValue)
     }
 
     /// Suggested and automatic names keep their Undo, and a declined name stays declined.

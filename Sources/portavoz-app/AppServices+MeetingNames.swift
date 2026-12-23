@@ -105,9 +105,16 @@ extension AppServices {
         return queued
     }
 
+    /// Only a queued summary runs a refused naming pass again.
+    func hasQueuedSummary(for meetingID: MeetingID) async -> Bool {
+        let jobs = (try? await store.processingJobs(for: meetingID)) ?? []
+        return jobs.contains { $0.kind == .summary && [.pending, .running].contains($0.state) }
+    }
+
     func makeMeetingSpeakerNameProposer(
         meetingID: MeetingID,
-        workload: SpeakerNamingWorkload = .interactive
+        workload: SpeakerNamingWorkload = .interactive,
+        retriesLater: Bool = false
     ) -> any MeetingSpeakerNameProposing {
         AppMeetingSpeakerNameProposer(
             workload: workload,
@@ -123,7 +130,8 @@ extension AppServices {
                 return self.makeMLXSpeakerNamer(
                     modelDirectory: directory,
                     priority: workload.priority,
-                    workloadClass: workload.workloadClass)
+                    workloadClass: workload.workloadClass,
+                    retriesLater: retriesLater)
             },
             gateway: dataEgressGateway,
             meetingID: meetingID)
@@ -175,7 +183,9 @@ private struct AppDeferredSpeakerNameProposer: MeetingSpeakerNameProposing {
               let services
         else { return [] }
         try await services.waitForSpeakerNamingAdmission(.postCapture, kind: .languageInference)
-        let proposer = await services.makeMeetingSpeakerNameProposer(meetingID: meetingID, workload: .postCapture)
+        let proposer = await services.makeMeetingSpeakerNameProposer(
+            meetingID: meetingID, workload: .postCapture,
+            retriesLater: await services.hasQueuedSummary(for: meetingID))
         return try await proposer.proposeNames(
             segments: segments, speakers: speakers, attendeeCandidates: attendeeCandidates)
     }

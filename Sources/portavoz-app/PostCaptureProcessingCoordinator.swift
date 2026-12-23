@@ -85,7 +85,8 @@ final class PostCaptureProcessingSupervisor {
 
         let generation = kickGeneration
         do {
-            let next = try await services.processPostCaptureJobs.nextScheduledDate()
+            let next = try await services.processPostCaptureJobs.nextScheduledDate(
+                heldUntil: result.heldUntil)
             guard generation == kickGeneration, drainTask == nil else { return }
             backgroundWork?.finishProcessingDrain(
                 token,
@@ -297,7 +298,8 @@ extension AppServices {
                     modelDirectory: model.directory,
                     modelID: descriptor.id,
                     priority: .background,
-                    workloadClass: .postCapture),
+                    workloadClass: .postCapture,
+                    retriesLater: true),
                 providerID: MLXSummaryProvider.providerID(modelID: descriptor.id),
                 modelID: descriptor.id,
                 modelRevision: descriptor.revision)

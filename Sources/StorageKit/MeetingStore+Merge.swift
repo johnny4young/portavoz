@@ -340,7 +340,7 @@ private extension MeetingStore {
         target.transcriptRevision = ctx.newRevision
         if source.excludeFromSystemIndex { target.excludeFromSystemIndex = true }
         target.language = target.language ?? source.language
-        try settleReplacedWork(of: &target, in: db)
+        try settleFinishedTranscription(of: &target, at: ctx.timestamp, in: db)
         target.updatedAt = ctx.timestamp
         try target.update(db)
 
