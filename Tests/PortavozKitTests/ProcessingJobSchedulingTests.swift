@@ -162,23 +162,6 @@ struct ProcessingJobSchedulingTests {
     }
 
     @Test
-    func delayedSuspensionSchedulesItsWakeAndRefundsTheAttempt() async throws {
-        let (store, meeting) = try await fixture()
-        let job = try await enqueue(.summary, in: store, meeting: meeting, maxAttempts: 1)
-        _ = try await claim(in: store, owner: "worker-a", leaseDuration: 30, at: now)
-        let suspended = try await store.suspendProcessingJob(
-            job.id, owner: "worker-a", notBefore: now.addingTimeInterval(60), at: now)
-
-        let early = try await store.claimNextProcessingJob(
-            kinds: [.summary], owner: "worker-a", leaseDuration: 30, at: now.addingTimeInterval(59))
-        let wake = try await store.nextScheduledProcessingDate(kinds: [.summary], after: now)
-
-        #expect(suspended.attempt == 0)
-        #expect(early == nil)
-        #expect(wake == now.addingTimeInterval(60))
-    }
-
-    @Test
     func overdueWakeStillFiltersUnsupportedKindsAndDeletedMeetings() async throws {
         let (store, liveMeeting) = try await fixture()
         _ = try await enqueue(

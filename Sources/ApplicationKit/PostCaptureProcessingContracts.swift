@@ -5,11 +5,27 @@ import PortavozCore
 import StorageKit
 import TranscriptionKit
 
-/// Implemented by host-layer admission errors that should suspend a leased
-/// post-capture job without burning retry attempts or marking needsAttention.
+/// Host conditions that hold a post-capture job back without being its failure.
 public protocol PostCaptureDeferrableError: Error {
-    /// How long the job waits before it runs again; nil when another event resumes it.
+    /// Nil when another event resumes the job, which then keeps its attempt.
+    /// A delay spends one, so the durable attempt count bounds the retries.
     var postCaptureRetryDelay: TimeInterval? { get }
+}
+
+/// Naming yielded to a capture, or to host pressure when it carries a delay;
+/// the summary waits with it.
+public struct SpeakerNamingDeferral: PostCaptureDeferrableError, LocalizedError, Equatable {
+    public let postCaptureRetryDelay: TimeInterval?
+
+    public init(postCaptureRetryDelay: TimeInterval? = nil) {
+        self.postCaptureRetryDelay = postCaptureRetryDelay
+    }
+
+    public var errorDescription: String? {
+        postCaptureRetryDelay == nil
+            ? "Speaker naming yielded to an active capture."
+            : "Speaker naming yielded to host pressure."
+    }
 }
 
 /// Storage boundary for owner-leased post-capture work. Artifact publication
@@ -31,7 +47,6 @@ public protocol PostCaptureProcessingStore: Sendable {
     func suspendPostCaptureJob(
         _ id: ProcessingJobID,
         owner: String,
-        notBefore: Date?,
         at timestamp: Date
     ) async throws
     func postCaptureDetail(_ meetingID: MeetingID) async throws -> MeetingDetail?

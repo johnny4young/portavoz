@@ -911,6 +911,13 @@ final class SettingsUITests: PortavozUITestCase {
         XCTAssertTrue(download.waitForExistenceFast(timeout: 5))
         XCTAssertTrue(maximum.waitForSelection(timeout: 5), "cancel returns to the active model")
         XCTAssertTrue(waitForUITestCondition(timeout: 5) { download.isEnabled })
+
+        // Maximum is over the live cap, so only an installed Compact answers live.
+        let liveNote = app.control(withIdentifier: "settings-mlx-live-needs-compact")
+        XCTAssertFalse(liveNote.exists)
+        app.buttons["settings-mlx-delete-compact"].click()
+        XCTAssertTrue(liveNote.waitForExistenceFast(timeout: 5))
+        attachScreenshot(of: app, named: "pr-settings-mlx-live-note")
     }
 
     @MainActor

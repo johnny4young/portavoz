@@ -128,6 +128,13 @@ private struct MLXProfileRow: View {
                     radio(false).hidden()
                     status
                 }
+                if library.activeProfile?.id == profile.id, library.liveAnswersNeedCompact {
+                    HStack(spacing: 8) {
+                        radio(false).hidden()
+                        caption(L10n.text("Live answers need Compact"))
+                            .accessibilityIdentifier("settings-mlx-live-needs-compact")
+                    }
+                }
             }
 
             trailingActions

@@ -1042,8 +1042,63 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             let (runs, reported, store) = await runFailingSummary(DeferredLoadError(postCaptureRetryDelay: delay))
             XCTAssertEqual(runs.map(\.outcome), [.cancelled])
             XCTAssertEqual(reported.map(\.category), [.cancelled])
-            let wakes = await store.suspensionWakeDates()
-            XCTAssertEqual(wakes, [delay.map(processPostCaptureNow.addingTimeInterval)])
+            let suspensions = await store.suspensionRecords()
+            XCTAssertEqual(suspensions.count, delay == nil ? 1 : 0, "only a capture conflict keeps its attempt")
+            let waiting = await store.remainingJobIDs()
+            XCTAssertEqual(waiting.count, 1, "the next job must not spend its attempt too")
+            let retries = await store.failureRecords()
+            XCTAssertEqual(retries.map(\.retryAt), delay.map { [processPostCaptureNow.addingTimeInterval($0)] } ?? [])
+        }
+    }
+
+    func testHostPressureBacksOffThenAsksForAttentionUntilARetry() async throws {
+        for holdsNaming in [false, true] {
+            let fixture = Fixture(now: now)
+            let store = try await realStoreAwaitingDiarization(fixture)
+            let pressured = LockedFlag(true)
+            let provider = RecordingSummaryProvider(providerID: "durable-test")
+            // A new workflow each time, as after a relaunch: only the store remembers.
+            func run(after delay: TimeInterval) async throws -> ProcessingJob {
+                let date = processPostCaptureNow.addingTimeInterval(delay)
+                let workflow = ProcessPostCaptureJobs(
+                    store: store,
+                    capabilities: WorkflowCapabilitiesFake(
+                        provider: PostCaptureSummaryProviderSelection(
+                            provider: PressuredSummaryProvider(
+                                pressured: holdsNaming ? LockedFlag(false) : pressured, provider: provider),
+                            providerID: "durable-test", modelID: "test-model", modelRevision: nil),
+                        turns: [SpeakerTurn(voiceLabel: "S1", startTime: 0, endTime: 1)]),
+                    naming: holdsNaming ? PressuredNamingFake(pressured: pressured) : nil,
+                    heartbeatInterval: .seconds(3_600),
+                    now: { date })
+                _ = await workflow.execute(.init(owner: "real-store-owner"))
+                let jobs = try await store.processingJobs(for: fixture.meeting.id)
+                return try XCTUnwrap(jobs.last { $0.kind == .summary })
+            }
+
+            let first = try await run(after: 0)
+            XCTAssertEqual(first.state, .pending)
+            XCTAssertEqual(first.notBefore, now.addingTimeInterval(60))
+            let early = try await run(after: 59)
+            XCTAssertEqual(early.attempt, 1, "nothing runs before the wait ends")
+            let second = try await run(after: 60)
+            XCTAssertEqual(second.notBefore, now.addingTimeInterval(660), "the wait grows")
+            let last = try await run(after: 660)
+            XCTAssertEqual(last.state, .failed)
+            let held = try await store.detail(fixture.meeting.id)?.meeting
+            XCTAssertEqual(held?.lifecycleState, .needsAttention)
+            XCTAssertEqual(held?.lastProcessingError, "processing.host.pressure")
+            let refused = await provider.requests()
+            XCTAssertTrue(refused.isEmpty)
+
+            let retried = try await store.retryFailedProcessingJobs(
+                for: fixture.meeting.id, at: now.addingTimeInterval(700))
+            XCTAssertEqual(retried.map(\.attempt), [0])
+            pressured.set(false)
+            let done = try await run(after: 700)
+            XCTAssertEqual(done.state, .succeeded)
+            let ready = try await store.detail(fixture.meeting.id)?.meeting
+            XCTAssertEqual(ready?.lifecycleState, .ready)
         }
     }
 
@@ -1065,7 +1120,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             transcriptRevision: fixture.meeting.transcriptRevision)
         let job = fixture.job(kind: .summary, fingerprint: fingerprint)
         let store = WorkflowStoreFake(
-            jobs: [job],
+            jobs: [job, fixture.job(kind: .summary, fingerprint: "next")],
             details: [fixture.meeting.id: fixture.detail(segments: [segment])])
         let capabilities = WorkflowCapabilitiesFake(provider: PostCaptureSummaryProviderSelection(
             provider: ThrowingSummaryProvider(error: error),
@@ -1460,7 +1515,6 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     private var failures: [FailureRecord] = []
     private var cancellations: [CancellationRecord] = []
     private var suspensions: [ProcessingJobID] = []
-    private var suspensionDates: [Date?] = []
     private var scheduledRequest: SchedulingRequest?
 
     init(
@@ -1505,11 +1559,9 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     func suspendPostCaptureJob(
         _ id: ProcessingJobID,
         owner: String,
-        notBefore: Date?,
         at timestamp: Date
     ) {
         suspensions.append(id)
-        suspensionDates.append(notBefore)
     }
 
     func postCaptureDetail(_ meetingID: MeetingID) -> MeetingDetail? {
@@ -1621,8 +1673,6 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
     func failureRecords() -> [FailureRecord] { failures }
     func cancellationRecords() -> [CancellationRecord] { cancellations }
     func suspensionRecords() -> [ProcessingJobID] { suspensions }
-
-    func suspensionWakeDates() -> [Date?] { suspensionDates }
     func remainingJobIDs() -> [ProcessingJobID] { jobs.map(\.id) }
     func schedulingRequest() -> SchedulingRequest? { scheduledRequest }
 
@@ -1743,6 +1793,30 @@ actor WorkflowCapabilitiesFake:
     func releaseCount() -> Int { releases }
 }
 
+/// Naming the host holds back while `pressured` is up.
+private struct PressuredNamingFake: PostCaptureSpeakerNaming {
+    let pressured: LockedFlag
+
+    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? {
+        pressured.get() ? SpeakerNamingDeferral(postCaptureRetryDelay: 60) : nil
+    }
+
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? {
+        await nameSpeakersBeforeSummary(meetingID)
+    }
+}
+
+/// Refuses like the host under critical pressure while `pressured` is up.
+private struct PressuredSummaryProvider: SummaryProvider {
+    let pressured: LockedFlag
+    let provider: RecordingSummaryProvider
+
+    func summarize(_ request: SummaryRequest) async throws -> SummaryDraft {
+        if pressured.get() { throw DeferredLoadError(postCaptureRetryDelay: 60) }
+        return try await provider.summarize(request)
+    }
+}
+
 /// Names every unnamed remote voice through the real rename path and notes
 /// what already existed when it ran.
 private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
@@ -1763,23 +1837,23 @@ private actor NamingBeforeSummaryFake: PostCaptureSpeakerNaming {
     }
 
     @discardableResult
-    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> Bool {
+    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? {
         let hadSummary = (try? await store.summary(meetingID)) != nil
         observed.append(Observation(
             hadSummary: hadSummary, actionsBefore: await capabilities.actionMeetingIDs().count))
         guard let detail = try? await QueryMeetingLibrary.local(store: store).detail(meetingID) else {
-            return false
+            return nil
         }
         for speaker in detail.speakers where !speaker.isMe && speaker.displayName == nil {
             _ = try? await RenameMeetingSpeaker.local(store: store).execute(.init(
                 meetingID: meetingID, speakerID: speaker.id, expectedLabel: speaker.label,
                 expectedDisplayName: nil, newName: name, ownerName: nil))
         }
-        return false
+        return nil
     }
 
     @discardableResult
-    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> Bool { false }
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? { nil }
 
     func observations() -> [Observation] { observed }
 }
@@ -1859,7 +1933,7 @@ private struct EmptyNameCandidatesFake: MeetingNameCandidateProviding {
     }
 }
 
-private final class LockedFlag: @unchecked Sendable {
+final class LockedFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var value: Bool
     init(_ value: Bool) { self.value = value }

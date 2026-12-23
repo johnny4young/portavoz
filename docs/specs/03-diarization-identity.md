@@ -409,7 +409,10 @@ are unchanged.
   deferral and suspends the summary job until capture ends, when the worker
   resumes it. The third deferred
   pass for one diarization (`NameSpeakersBeforeSummary.maxDeferredPasses`)
-  settles it with what it has, so the remaining voices stay chips. Suggest
+  settles it with what it has, so the remaining voices stay chips. A model step
+  refused by critical host pressure is `heldBack` instead: the marker stays, no
+  deferral is counted, and the pass runs again with each retry of its summary,
+  whose attempts bound them. Suggest
   names and an opened meeting keep interactive priority.
 - Applied names go through `applyAutomaticSpeakerName` (spec 05): the rename
   and its Undo record commit together, a name the user set first is refused,

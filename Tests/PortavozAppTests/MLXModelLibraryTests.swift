@@ -589,6 +589,19 @@ extension MLXModelLibraryTests {
         XCTAssertTrue(library.liveCandidates.contains { $0.id == self.compact.id })
     }
 
+    func testLiveAnswersNeedCompactOnlyWithAHeavyModelAndNoCompact() async throws {
+        for (active, installed, needed) in [
+            (maximum.id, [maximum.id], true), (maximum.id, [maximum.id, compact.id], false),
+            (compact.id, [compact.id], false)
+        ] {
+            let (library, _) = makeLibrary(FakeMLXModelStore(installed: Set(installed)), memoryGiB: 64, active: active)
+            XCTAssertFalse(library.liveAnswersNeedCompact, "nothing is known before the check")
+            await library.reconcileActiveIfNeeded()
+            for profile in ModelCatalog.mlxSummaryProfiles { await library.refresh(profile.descriptor) }
+            XCTAssertEqual(library.liveAnswersNeedCompact, needed, "\(active) with \(installed)")
+        }
+    }
+
     func testFinishingADiscardRedrawsTheRowSoDownloadReenables() async throws {
         let fake = FakeMLXModelStore(installed: [compact.id])
         let (library, _) = makeLibrary(fake, memoryGiB: 36, active: compact.id)

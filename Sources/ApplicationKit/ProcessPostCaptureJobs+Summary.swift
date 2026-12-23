@@ -84,14 +84,10 @@ extension ProcessPostCaptureJobs {
 
     func ensureSpeakerNamingSettled(
         for meetingID: MeetingID,
-        namingDeferred: Bool
+        deferral: SpeakerNamingDeferral?
     ) async throws {
-        if namingDeferred {
-            throw PostCaptureProcessingError.speakerNamingDeferred
-        }
-        if await naming?.resumeSpeakerNamingIfPending(meetingID) == true {
-            throw PostCaptureProcessingError.speakerNamingDeferred
-        }
+        if let deferral { throw deferral }
+        if let deferral = await naming?.resumeSpeakerNamingIfPending(meetingID) { throw deferral }
     }
 
     func summaryMismatchError(

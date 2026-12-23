@@ -10147,6 +10147,16 @@
         }
       }
     },
+    "Live answers need Compact": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las respuestas en vivo necesitan Compacto"
+          }
+        }
+      }
+    },
     "Live Apuntador": {
       "localizations": {
         "es": {

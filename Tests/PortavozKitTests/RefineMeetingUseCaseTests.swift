@@ -1228,13 +1228,13 @@ private actor RecordingSpeakerNaming: PostCaptureSpeakerNaming {
         self.onName = onName
     }
 
-    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> Bool {
+    func nameSpeakersBeforeSummary(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? {
         calls.append(meetingID)
         await onName()
-        return false
+        return nil
     }
 
-    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> Bool { false }
+    func resumeSpeakerNamingIfPending(_ meetingID: MeetingID) async -> SpeakerNamingDeferral? { nil }
 }
 
 private enum RefineFailure: Hashable, Sendable {

@@ -627,6 +627,15 @@ extension MLXModelLibrary {
         }
     }
 
+    /// The model in use is too large to answer while recording and Compact,
+    /// which could, is not installed.
+    var liveAnswersNeedCompact: Bool {
+        guard let active = activeProfile, installedIDs.contains(active.id) else { return false }
+        let compact = ModelCatalog.mlxQwen35.id
+        return UInt64(active.totalSizeBytes) > ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes
+            && checkedIDs.contains(compact) && !installedIDs.contains(compact)
+    }
+
     /// True when the active installed model exceeds comfortable RAM and the
     /// recommended profile is not already chosen.
     var shouldSuggestRecommendedMigration: Bool {
