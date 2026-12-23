@@ -110,12 +110,15 @@ public protocol PostCaptureProcessingStore: Sendable {
     func postCaptureCurrentSummaryStyle(_ meetingID: MeetingID) async throws -> PostCaptureSummaryStyle?
     func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob]
     func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws
+    /// True for the first caller only, so a later retry never repeats the action.
+    func claimPostMeetingAction(for meetingID: MeetingID, at timestamp: Date) async throws -> Bool
     func postCaptureTranscriptCorrections(_ meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent]
 }
 
 public extension PostCaptureProcessingStore {
     func postCaptureSummaryJobs(_ meetingID: MeetingID) async throws -> [ProcessingJob] { [] }
     func clearPostCaptureSpeakerNaming(_ meetingID: MeetingID) async throws {}
+    func claimPostMeetingAction(for meetingID: MeetingID, at timestamp: Date) async throws -> Bool { true }
     func postCaptureTranscriptCorrections(_ meetingID: MeetingID) async throws -> [TranscriptCorrectionEvent] { [] }
 }
 
@@ -228,7 +231,13 @@ extension PostCaptureSummaryConfiguration {
 /// Best-effort external automation triggered only after the durable workflow's
 /// exact completion conditions have been satisfied.
 public protocol PostCaptureCompletionActions: Sendable {
+    /// False when the user has set no action, so none is recorded as run.
+    func hasPostMeetingAction() async -> Bool
     func runPostMeetingAction(for meetingID: MeetingID) async
+}
+
+public extension PostCaptureCompletionActions {
+    func hasPostMeetingAction() async -> Bool { true }
 }
 
 public enum PostCaptureProcessingCapabilityError: Error, Equatable, LocalizedError, Sendable {
@@ -291,14 +300,18 @@ public struct ProcessPostCaptureJobsResult: Sendable {
     public let processedJobCount: Int
     public let durableStateChanged: Bool
     public let issues: [PostCaptureProcessingIssue]
+    /// When to look again at work host pressure left unclaimed.
+    public let heldUntil: Date?
 
     public init(
         processedJobCount: Int,
         durableStateChanged: Bool,
-        issues: [PostCaptureProcessingIssue]
+        issues: [PostCaptureProcessingIssue],
+        heldUntil: Date? = nil
     ) {
         self.processedJobCount = processedJobCount
         self.durableStateChanged = durableStateChanged
         self.issues = issues
+        self.heldUntil = heldUntil
     }
 }

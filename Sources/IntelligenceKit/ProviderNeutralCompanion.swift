@@ -232,10 +232,7 @@ public struct ProviderNeutralProvenanceCompanion: Sendable {
                     []
                 )
             case .context:
-                let totalContextChars = request.recentTranscript.reduce(0) {
-                    $0 + $1.text.trimmingCharacters(in: .whitespacesAndNewlines).count
-                }
-                guard !request.recentTranscript.isEmpty, totalContextChars >= 20 else { return nil }
+                guard !request.recentTranscript.isEmpty else { return nil }
                 let raw = try await localAnswerer.answerContext(
                     detection.question,
                     passages: request.recentTranscript,

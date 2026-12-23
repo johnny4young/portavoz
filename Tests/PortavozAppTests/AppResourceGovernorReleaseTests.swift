@@ -122,6 +122,23 @@ final class AppResourceGovernorReleaseTests: XCTestCase {
                 target: .languageIntelligence))
     }
 
+    func testAResidentCompactModelIsNotASecondLoadDuringCapture() {
+        for (footprint, admitted) in [(3_000_000_000, true), (6_000_000_000, false)] as [(UInt64, Bool)] {
+            let decision = AppResourceGovernorModelLoadPlan.decision(
+                target: .languageIntelligence,
+                operation: .execute,
+                workloadClass: .liveInteractive,
+                requestedFootprintBytes: footprint,
+                captureState: .active,
+                residencyRecords: [
+                    record(.qualitySpeech, activeUseCount: 1), record(.languageIntelligence)
+                ])
+            XCTAssertEqual(
+                AppResourceGovernorModelLoadPlan.blocks(decision: decision, target: .languageIntelligence),
+                !admitted)
+        }
+    }
+
     func testCaptureStateMirrorIsContentFreeAndSynchronous() {
         let state = AppResourceCaptureState()
 

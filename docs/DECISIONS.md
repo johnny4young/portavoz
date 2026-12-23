@@ -4273,12 +4273,11 @@ context), so two seconds of delta silence implies the speaker stopped at
 least 0.6 s ago — the same sentence pause that would have closed the row had
 anyone kept talking.
 
-**2026-12 refinement:** `fireTurnEndpoint()` now applies a stricter speculative
-candidate gate (`TurnEndpointPolicy.isSpeculativeTurnEndCandidate`) that
-rejects short or dangling-tail EN/ES mid-sentence fragments while keeping
-`isTurnEndCandidate` intact for real row closes (`detectClosedRow()`). Live
-Apuntador answers also pass through `admitLiveLanguageInference(for:)`,
-so no MLX checkpoint above 4.5 GB starts loading during active capture.
+**2026-12 refinement:** a second gate that dropped short or dangling-tail
+fragments on silence was tried and removed: transcripts carry unpunctuated
+questions ("who is this feature for") that no tail-word rule separates from a
+fragment, and the bundled classifier already rejects most fragments before any
+model runs.
 
 **The model this stage was researched around stays out, with a revisit
 trigger.** pipecat smart-turn v3 (8.7 MB int8, BSD-2, ~12 ms, 23 languages
@@ -5325,7 +5324,10 @@ capture, MLX weights above 4.5 GB (`liveCaptureMaxMLXWeightsBytes`) neither
 start loading nor accept a new inference, and an idle runtime above that size
 is released. An inference already running at Start finishes, but a load still in
 flight is discarded and a summary made of several passes stops at its next one.
-Post-capture language work of any size waits for capture to stop. Critical host
+A resident model under that size is not a second load, so the pair rule does not
+apply to it. Post-capture language work of any size waits for capture to stop.
+Host pressure never silences Apuntador; moderate pressure skips only the optional
+live-summary refinement. Critical host
 pressure refuses only the first model acquisition of a durable post-capture job:
 its summary, or the naming pass a queued summary runs again. Every other caller
 (a later pass of a running summary, an import, naming after Re-transcribe, a
@@ -5336,7 +5338,10 @@ refunded and runs when capture stops. One held back by pressure spends the
 attempt: it waits 60 seconds, then 10 minutes, and the third refusal fails it
 with `processing.host.pressure`, so the meeting asks for attention and offers
 its retry. The count is the job's durable `attempt`, which an explicit retry
-resets. The third refusal still runs the post-meeting action. Speaker naming
+resets. A refusal holds back only jobs of its kind; others keep draining, and
+the held ones are looked at again after 60 seconds. The third refusal still runs
+the post-meeting action, which runs once per meeting (an `outboxEvent` row
+records it), so a later successful retry does not run it again. Speaker naming
 refused by pressure stays owed and waits with that summary. Other families keep
 nominal pressure because an import has no such retry. Ask, Interview Assist,
 Apuntador and the live summary resolve to an installed model under the live

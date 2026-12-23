@@ -61,7 +61,7 @@ extension AppServices {
         let detail = event.detail.rawValue
         let category = event.category.rawValue
         let durationMs = event.durationMilliseconds
-        let level: OSLogType = event.category == .cancelled ? .info : .error
+        let level: OSLogType = event.category.outcome == .cancelled ? .info : .error
         summaryFailureLogger.log(
             level: level,
             """
@@ -151,9 +151,9 @@ extension AppServices {
                 model: ollamaModel,
                 gateway: dataEgressGateway)
         case .mlx:
-            guard let model = await installedLiveMLXSummaryModel(),
-                  await admitLiveLanguageInference(for: model.descriptor)
-            else { return nil }
+            // Same model and admission as `companionAnswersAvailable()` promises:
+            // the runtime alone judges a load, and moderate pressure passes.
+            guard let model = await installedLiveMLXSummaryModel() else { return nil }
             return makeMLXCompanionAnswerer(
                 modelDirectory: model.directory,
                 modelID: model.descriptor.id,

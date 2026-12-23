@@ -106,48 +106,15 @@ final class TurnEndpointPolicyTests: XCTestCase {
             "much beyond this and the endpointer stops being an improvement")
     }
 
-    // MARK: - Speculative silence gate (EN/ES mid-sentence fragment rejection)
-
-    func testSpeculativeGateRejectsEnglishAndSpanishMidSentenceFragments() {
-        let fragments = [
-            "are we delivering for",
-            "far? Vehicle be on the other",
-            "Alex, where we can",
-            "give you something? I",
-            "vamos a entregar para",
-            "creo que lo vemos en la reunión de esta",
-            "Alex, donde podemos"
-        ]
-        for text in fragments {
-            XCTAssertFalse(
-                TurnEndpointPolicy.isSpeculativeTurnEndCandidate(
-                    channel: .system,
-                    text: text,
-                    confidence: 0.9,
-                    ownerName: "Alex Rivera"),
-                "Mid-sentence fragment should not trigger speculative inference: \(text)")
-        }
-    }
-
-    func testSpeculativeGateAdmitsCompleteQuestionsAndOwnerPrompts() {
-        let valid = [
-            "What did we decide about the rollout date?",
-            "Alex, share the deployment timeline",
-            "¿Cuál es la fecha límite para la entrega?",
-            "Oye Alex, ¿cómo quedó el despliegue hoy?",
-            "What about pricing?",
-            "¿Qué opinas tú?",
-            "I think we should probably ship this",
-            "me parece que el informe ya está"
-        ]
-        for text in valid {
+    func testUnpunctuatedQuestionsReachTheClassifier() {
+        for text in [
+            "what are you working on", "who is this feature for", "how much does it cost",
+            "are we delivering for", "en qué estás trabajando", "Alex, where we can"
+        ] {
             XCTAssertTrue(
-                TurnEndpointPolicy.isSpeculativeTurnEndCandidate(
-                    channel: .system,
-                    text: text,
-                    confidence: 0.9,
-                    ownerName: "Alex Rivera"),
-                "Complete prompt should remain eligible on silence: \(text)")
+                TurnEndpointPolicy.isTurnEndCandidate(
+                    channel: .system, text: text, confidence: 0.9, ownerName: "Alex Rivera"),
+                text)
         }
     }
 

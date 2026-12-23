@@ -136,7 +136,7 @@ catchy entry for every user-visible change — feature name + what it gives you.
 
 ## December 22, 2026
 
-- **🛡️ Steadier recording with large local models** — MLX models above 4.5 GB no longer load while you record: an installed Compact answers live, in Ask and Interview Assist too, and your model writes the summary afterwards. Recommendations leave more memory free (Balanced on 16–47 GB Macs), Apuntador ignores unfinished sentences, and Re-transcribe clears "Needs attention".
+- **🛡️ Steadier recording with large local models** — MLX models above 4.5 GB no longer load while you record: an installed Compact answers live, in Ask and Interview Assist too, and your model writes the summary afterwards. Recommendations leave more memory free (Balanced on 16–47 GB Macs), and Re-transcribe clears "Needs attention".
 
 ## December 21, 2026
 

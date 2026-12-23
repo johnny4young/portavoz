@@ -83,15 +83,88 @@ final class RefineNeedsAttentionRecoveryTests: XCTestCase {
         }
     }
 
+    func testASavedSummarySettlesASummaryHeldBackByPressure() async throws {
+        let (store, meeting) = try await attention("processing.failed")
+        let job = try await claim(.summary, for: meeting, in: store, maxAttempts: 3)
+        try await refuse(job, in: store)
+        let settled = try await regenerate(meeting, in: store)
+        XCTAssertEqual(settled.lifecycleState, .ready)
+        try await assertStates([.cancelled], for: meeting, in: store)
+    }
+
+    func testARunningSummaryRefusedAfterOneWasSavedDoesNotComeBack() async throws {
+        let (store, meeting) = try await attention("processing.failed")
+        let job = try await claim(.summary, for: meeting, in: store, maxAttempts: 3)
+        _ = try await regenerate(meeting, in: store)
+        try await assertStates([.running], for: meeting, in: store)
+        try await refuse(job, in: store)
+        try await assertStates([.cancelled], for: meeting, in: store)
+        let settled = try await store.detail(meeting.id)
+        XCTAssertEqual(settled?.meeting.lifecycleState, .ready)
+    }
+
+    func testAnAutomaticSummarySettlesAnEarlierFailedOne() async throws {
+        let (store, meeting) = try await attention("processing.failed")
+        try await fail(.summary, for: meeting, in: store)
+        let job = try await claim(.summary, for: meeting, in: store, input: "by-hand")
+        _ = try await store.completeSummaryJob(
+            job.id, owner: "worker",
+            artifact: SummaryArtifact(
+                inputFingerprint: "by-hand", sourceTranscriptRevision: 0,
+                draft: draft(for: meeting), generationRun: run(for: meeting)),
+            at: started)
+        try await assertStates([.cancelled, .succeeded], for: meeting, in: store)
+        let settled = try await store.detail(meeting.id)
+        XCTAssertEqual(settled?.meeting.lifecycleState, .ready)
+    }
+
+    func testASavedSummaryLeavesWorkThatHasNotStarted() async throws {
+        let (store, meeting) = try await attention("processing.failed")
+        try await fail(.summary, for: meeting, in: store)
+        _ = try await store.retryFailedProcessingJobs(for: meeting.id, at: started)
+        _ = try await regenerate(meeting, in: store)
+        try await assertStates([.pending], for: meeting, in: store)
+    }
+
+    func testThePostMeetingActionIsClaimedOncePerMeeting() async throws {
+        let (store, meeting) = try await attention("processing.failed")
+        var claims: [Bool] = []
+        for id in [meeting.id, meeting.id, MeetingID()] {
+            claims.append(try await store.claimPostMeetingAction(for: id, at: started))
+        }
+        XCTAssertEqual(claims, [true, false, true])
+    }
+
+    private func refuse(_ job: ProcessingJob, in store: MeetingStore) async throws {
+        try await store.failPostCaptureJob(
+            job.id, owner: "worker",
+            failure: ProcessingJobFailure(code: "processing.host.pressure"),
+            retryAt: started.addingTimeInterval(60), at: started)
+    }
+
+    private func assertStates(
+        _ expected: [ProcessingJobState], for meeting: Meeting, in store: MeetingStore,
+        line: UInt = #line
+    ) async throws {
+        let states = try await store.processingJobs(for: meeting.id).map(\.state)
+        XCTAssertEqual(states, expected, line: line)
+    }
+
+    private func draft(for meeting: Meeting) -> SummaryDraft {
+        SummaryDraft(
+            meetingID: meeting.id, recipeID: "general", language: "en",
+            markdown: "By hand", actionItems: [], fingerprint: "by-hand")
+    }
+
+    private func run(for meeting: Meeting) -> GenerationRun {
+        GenerationRun(
+            meetingID: meeting.id, kind: .summary, providerID: "test", modelID: "model",
+            inputFingerprint: "by-hand", configJSON: "{}", outputLanguage: "en",
+            startedAt: started, finishedAt: started, outcome: .succeeded)
+    }
+
     private func regenerate(_ meeting: Meeting, in store: MeetingStore) async throws -> Meeting {
-        try await store.saveRegeneratedSummary(
-            SummaryDraft(
-                meetingID: meeting.id, recipeID: "general", language: "en",
-                markdown: "By hand", actionItems: [], fingerprint: "by-hand"),
-            generationRun: GenerationRun(
-                meetingID: meeting.id, kind: .summary, providerID: "test", modelID: "model",
-                inputFingerprint: "by-hand", configJSON: "{}", outputLanguage: "en",
-                startedAt: started, finishedAt: started, outcome: .succeeded))
+        try await store.saveRegeneratedSummary(draft(for: meeting), generationRun: run(for: meeting))
         let settled = try await store.detail(meeting.id)
         return try XCTUnwrap(settled).meeting
     }
@@ -106,11 +179,12 @@ final class RefineNeedsAttentionRecoveryTests: XCTestCase {
     }
 
     private func claim(
-        _ kind: ProcessingJobKind, for meeting: Meeting, in store: MeetingStore
+        _ kind: ProcessingJobKind, for meeting: Meeting, in store: MeetingStore,
+        input: String = "input", maxAttempts: Int = 1
     ) async throws -> ProcessingJob {
         _ = try await store.enqueueProcessingJobs(
             for: meeting.id,
-            requests: [ProcessingJobRequest(kind: kind, inputFingerprint: "input", priority: 30, maxAttempts: 1)],
+            requests: [ProcessingJobRequest(kind: kind, inputFingerprint: input, priority: 30, maxAttempts: maxAttempts)],
             at: started)
         let job = try await store.claimPostCaptureJob(
             kinds: [kind], owner: "worker", leaseDuration: 60, at: started)

@@ -172,9 +172,11 @@ extension AppServices {
         let sizeBytes = descriptor.map { UInt64($0.totalSizeBytes) }
         // Capture also gates resident weights: running a heavy model starves
         // the recording as much as loading it.
-        if mlxRuntimeDirectoryKey != directoryKey || resourceCaptureState.current != .inactive {
+        let isResident = mlxRuntimeDirectoryKey == directoryKey
+        if !isResident || resourceCaptureState.current != .inactive {
             try await admitModelRuntimeLoad(
-                .languageIntelligence, workloadClass: workloadClass, requestedFootprintBytes: sizeBytes,
+                .languageIntelligence, operation: isResident ? .execute : .load,
+                workloadClass: workloadClass, requestedFootprintBytes: sizeBytes,
                 heedsHostPressure: heedsHostPressure)
         }
         // An accepted release cannot be revoked; wait for it and load cold.

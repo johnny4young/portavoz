@@ -44,57 +44,6 @@ public enum TurnEndpointPolicy {
             || ownerName.map { QuestionHeuristic.mentions($0, in: trimmed) } == true
     }
 
-    /// Stricter gate reserved for the 2-second speculative silence deadline so
-    /// mid-sentence fragments never trigger live LLM inference while real row
-    /// closes keep full recall for short punctuation-free questions.
-    public static func isSpeculativeTurnEndCandidate(
-        channel: AudioChannel,
-        text: String,
-        confidence: Double?,
-        ownerName: String?
-    ) -> Bool {
-        guard isTurnEndCandidate(
-            channel: channel,
-            text: text,
-            confidence: confidence,
-            ownerName: ownerName)
-        else { return false }
-
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasSuffix("?"), trimmed.count >= 12 { return true }
-        guard !endsWithDanglingFragment(trimmed) else { return false }
-
-        let wordCount = trimmed.split(whereSeparator: \.isWhitespace).count
-        if ownerName.map({ QuestionHeuristic.mentions($0, in: trimmed) }) == true {
-            return wordCount >= 3
-        }
-        return trimmed.count >= 24 && wordCount >= 5
-    }
-
-    /// Words that leave a sentence open. Accents stay significant because the
-    /// accented Spanish verb forms can end one.
-    private static let danglingTailWords: Set<String> = [
-        "a", "about", "an", "and", "are", "at", "because", "but", "by", "can",
-        "could", "for", "from", "he", "i", "if", "in", "into", "is", "my",
-        "of", "on", "or", "other", "our", "she", "should", "the", "their",
-        "they", "to", "was", "we", "were", "when", "where", "which", "will",
-        "with", "would", "your",
-        "al", "con", "cuando", "cual", "de", "del", "donde", "el", "ellos",
-        "en", "entre", "esta", "estas", "este", "estos", "hacia", "la", "las",
-        "los", "mi", "nosotros", "o", "otra", "otro", "para", "pero", "podemos",
-        "por", "porque", "puede", "puedo", "que", "si", "sin", "sobre", "su",
-        "tu", "un", "una", "unas", "unos", "vamos", "voy", "y", "yo"
-    ]
-
-    private static func endsWithDanglingFragment(_ trimmed: String) -> Bool {
-        let stripped = trimmed
-            .trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines))
-        guard let last = stripped.split(whereSeparator: \.isWhitespace).last else {
-            return true
-        }
-        return danglingTailWords.contains(last.lowercased())
-    }
-
     /// One detection per (row, text length). The row stays OPEN after a
     /// speculative detection — presentation is untouched, and a late delta
     /// can still extend it. When the row later closes for real with the

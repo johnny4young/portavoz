@@ -189,7 +189,7 @@ final class MLXModelLibrary {
     }
 
     private var bestInstalledProfile: MLXSummaryProfile? {
-        ModelCatalog.mlxSummaryProfiles.last { installedIDs.contains($0.id) && fitsMemory($0) }
+        fallbackProfiles.first { installedIDs.contains($0.id) }
     }
 
     var activeIsInstalled: Bool { activeID.map(installedIDs.contains) ?? false }
@@ -221,6 +221,7 @@ final class MLXModelLibrary {
             await self.reconcile(keepingMissingChoiceAsTarget: true)
             self.reconciled = true
             self.reconciliation = nil
+            self.verifyCompactForCapture()
         }
         reconciliation = task
         await task.value
@@ -385,9 +386,7 @@ final class MLXModelLibrary {
         let epoch = selectionEpoch
         let stored = activeProfile
         var candidates = stored.map { [$0] } ?? []
-        candidates += ModelCatalog.mlxSummaryProfiles.reversed().filter {
-            fitsMemory($0) && $0.id != stored?.id
-        }
+        candidates += fallbackProfiles.filter { $0.id != stored?.id }
         var found: MLXSummaryProfile?
         for candidate in candidates where runs[candidate.id] == nil {
             if await check(candidate.descriptor, fresh: false) {
@@ -408,6 +407,7 @@ final class MLXModelLibrary {
         activate(found?.id)
     }
 
+    @discardableResult
     private func check(_ descriptor: ModelDescriptor, fresh: Bool) async -> Bool {
         let id = descriptor.id
         if !fresh, checkedIDs.contains(id) { return isInstalled(id) }
@@ -625,7 +625,7 @@ extension MLXModelLibrary {
             $0.minimumRAMGB <= recommendedProfile.minimumRAMGB
                 && (installedIDs.contains($0.id)
                     || Int64($0.totalSizeBytes) <= Int64(freeDiskGB - 1) * 1_000_000_000)
-        } ?? ModelCatalog.mlxSummaryProfiles[0]
+        } ?? (activeIsInstalled ? activeProfile : nil) ?? ModelCatalog.mlxSummaryProfiles[0]
     }
 
     func fitsMemory(_ profile: MLXSummaryProfile) -> Bool {
@@ -640,13 +640,28 @@ extension MLXModelLibrary {
         }
     }
 
+    /// The largest that fits first; one that no longer fits still beats none.
+    var fallbackProfiles: [MLXSummaryProfile] {
+        let profiles = ModelCatalog.mlxSummaryProfiles
+        return profiles.reversed().filter(fitsMemory) + profiles.filter { !fitsMemory($0) }
+    }
+
+    /// Hashed now, so the first live answer does not read 3 GB while recording.
+    func verifyCompactForCapture() {
+        guard activeExceedsLiveCap else { return }
+        Task { await check(ModelCatalog.mlxQwen35, fresh: false) }
+    }
+
+    private var activeExceedsLiveCap: Bool {
+        guard let active = activeProfile, installedIDs.contains(active.id) else { return false }
+        return UInt64(active.totalSizeBytes) > ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes
+    }
+
     /// The model in use is too large to answer while recording and Compact,
     /// which could, is not installed.
     var liveAnswersNeedCompact: Bool {
-        guard let active = activeProfile, installedIDs.contains(active.id) else { return false }
         let compact = ModelCatalog.mlxQwen35.id
-        return UInt64(active.totalSizeBytes) > ResourceGovernorPolicy.liveCaptureMaxMLXWeightsBytes
-            && checkedIDs.contains(compact) && !installedIDs.contains(compact)
+        return activeExceedsLiveCap && checkedIDs.contains(compact) && !installedIDs.contains(compact)
     }
 
     /// The row's note is true only while nothing else answers live either.
@@ -656,10 +671,10 @@ extension MLXModelLibrary {
 
     /// True when the active installed model exceeds comfortable RAM and the
     /// recommended profile is not already chosen.
-    var shouldSuggestRecommendedMigration: Bool {
+    func shouldSuggestMigration(freeDiskGB: Int?) -> Bool {
         guard let active = activeProfile,
               installedIDs.contains(active.id),
-              ![active.id, targetID].contains(recommendedProfile.id)
+              ![active.id, targetID].contains(recommendedProfile(freeDiskGB: freeDiskGB).id)
         else { return false }
         return memoryFit(active) != .normal
     }

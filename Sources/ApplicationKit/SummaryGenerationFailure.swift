@@ -1,5 +1,6 @@
 import Foundation
 import IntelligenceKit
+import PortavozCore
 
 /// Content-free diagnostic category recorded on failed or cancelled summary
 /// runs so support logs and run history identify why generation failed without
@@ -20,6 +21,14 @@ public enum SummaryGenerationFailureCategory: String, Equatable, Sendable {
     case invalidJSONShape = "json_decode"
     case providerFailed = "provider_failed"
     case unknown
+
+    /// A stopped or refused run is not a failure on any path, in history or logs.
+    public var outcome: GenerationRunOutcome {
+        switch self {
+        case .cancelled, .resourcesUnavailable: .cancelled
+        default: .failed
+        }
+    }
 
     /// The one mapping every summary path uses; it reads typed errors only.
     public static func classify(_ error: any Error) -> SummaryGenerationFailureCategory {

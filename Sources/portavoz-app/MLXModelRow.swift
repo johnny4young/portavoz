@@ -7,10 +7,11 @@ import SwiftUI
 struct MLXModelRow: View {
     let library: MLXModelLibrary
     let answersAvailable: Bool
+    var freeDiskGB: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if library.shouldSuggestRecommendedMigration {
+            if library.shouldSuggestMigration(freeDiskGB: freeDiskGB) {
                 migrationBanner
             }
             ForEach(ModelCatalog.mlxSummaryProfiles) { profile in
@@ -41,13 +42,13 @@ struct MLXModelRow: View {
             PVStatusIcon(.warning)
             Text(L10n.format(
                 "Your active model uses too much memory for this Mac. %@ fits better.",
-                library.recommendedProfile.modelLabel))
+                library.recommendedProfile(freeDiskGB: freeDiskGB).modelLabel))
                 .font(.caption)
                 .foregroundStyle(PVDesign.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Switch to Recommended") {
-                library.applyRecommendation()
+                library.applyRecommendation(freeDiskGB: freeDiskGB)
             }
             .controlSize(.small)
             .accessibilityIdentifier("settings-mlx-switch-recommended")

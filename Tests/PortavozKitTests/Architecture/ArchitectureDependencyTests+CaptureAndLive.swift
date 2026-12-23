@@ -314,6 +314,10 @@ extension ArchitectureDependencyTests {
             appProviders.components(separatedBy: "await installedLiveMLXSummaryModel()").count - 1,
             2,
             "Apuntador and live refinement must both use the capture-capped model")
+        XCTAssertEqual(
+            appProviders.components(separatedBy: "await admitLiveLanguageInference(").count - 1,
+            1,
+            "Moderate pressure skips the optional refinement, never an Apuntador answer")
         XCTAssertTrue(appProviders.contains("-use-temp-store"))
         XCTAssertTrue(resourceGovernor.contains(
             "workloadClass: .liveInteractive"))

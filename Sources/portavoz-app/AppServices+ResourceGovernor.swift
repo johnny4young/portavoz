@@ -150,24 +150,27 @@ extension AppServices {
     }
 
     /// `heedsHostPressure` belongs to work that runs again later; any other
-    /// caller would lose what it was doing.
+    /// caller would lose what it was doing. A resident model asks to `.execute`:
+    /// nothing loads, so the pair rule for a second load does not apply.
     func admitModelRuntimeLoad(
         _ family: ResourceModelFamily,
+        operation: ResourceWorkloadOperation = .load,
         workloadClass: ResourceWorkloadClass = .userInitiated,
         requestedFootprintBytes: UInt64? = nil,
         heedsHostPressure: Bool = false
     ) async throws {
         _ = try await reconcileModelRuntimeLoadAdmission(
             family,
+            operation: operation,
             workloadClass: workloadClass,
             requestedFootprintBytes: requestedFootprintBytes,
             heedsHostPressure: heedsHostPressure,
             reservesLoad: false)
     }
 
-    /// Content-free admission for optional live language inference (live summary
-    /// refinement and Apuntador). Enforces the live capture MLX footprint cap
-    /// and real host pressure so large models never load during recording.
+    /// Content-free admission for the optional live-summary refinement, whose
+    /// deterministic checkpoint is already on screen. Enforces the live capture
+    /// MLX footprint cap and real host pressure.
     func admitLiveLanguageInference(for model: ModelDescriptor?) async -> Bool {
         let pressure = resourcePressureMonitor?.current ?? .nominal
         let decision = ResourceGovernorPolicy().evaluate(
@@ -209,6 +212,7 @@ extension AppServices {
     ) async throws -> ResourceModelLoadTicket? {
         try await reconcileModelRuntimeLoadAdmission(
             family,
+            operation: .load,
             workloadClass: workloadClass,
             requestedFootprintBytes: requestedFootprintBytes,
             heedsHostPressure: heedsHostPressure,
@@ -217,6 +221,7 @@ extension AppServices {
 
     private func reconcileModelRuntimeLoadAdmission(
         _ family: ResourceModelFamily,
+        operation: ResourceWorkloadOperation,
         workloadClass: ResourceWorkloadClass,
         requestedFootprintBytes: UInt64?,
         heedsHostPressure: Bool,
@@ -225,6 +230,7 @@ extension AppServices {
         let pressure = heedsHostPressure ? resourcePressureMonitor?.current ?? .nominal : .nominal
         var decision = AppResourceGovernorModelLoadPlan.decision(
             target: family,
+            operation: operation,
             workloadClass: workloadClass,
             requestedFootprintBytes: requestedFootprintBytes,
             captureState: resourceCaptureState.current,
@@ -233,6 +239,7 @@ extension AppServices {
         await releaseIdleModels(decision.evictIdleModels)
         decision = AppResourceGovernorModelLoadPlan.decision(
             target: family,
+            operation: operation,
             workloadClass: workloadClass,
             requestedFootprintBytes: requestedFootprintBytes,
             captureState: resourceCaptureState.current,
@@ -302,6 +309,7 @@ extension AppServices {
 enum AppResourceGovernorModelLoadPlan {
     static func decision(
         target: ResourceModelFamily,
+        operation: ResourceWorkloadOperation = .load,
         workloadClass: ResourceWorkloadClass = .userInitiated,
         requestedFootprintBytes: UInt64? = nil,
         captureState: ResourceCaptureState,
@@ -315,7 +323,7 @@ enum AppResourceGovernorModelLoadPlan {
             descriptor: ResourceWorkloadDescriptor(
                 workloadClass: workloadClass,
                 kind: workloadKind(for: target),
-                operation: .load),
+                operation: operation),
             phase: .admission,
             requestedFootprintBytes: requestedFootprintBytes)
         let snapshot = ResourceGovernorSnapshot(

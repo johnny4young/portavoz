@@ -197,7 +197,7 @@ public struct EnhanceMeetingNotes: ApplicationUseCase {
                 provider: provider,
                 fingerprint: fingerprint,
                 timing: RunTiming(startedAt: startedAt, finishedAt: finishedAt),
-                outcome: category == .cancelled ? .cancelled : .failed,
+                outcome: category.outcome,
                 outputUTF8Bytes: nil,
                 failureCategory: category)
             // Provenance persistence is intentionally best effort.

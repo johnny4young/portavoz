@@ -532,7 +532,7 @@ extension SettingsView {
                 }
             }
             if summaryEngine == "mlx" {
-                MLXModelRow(library: services.mlxModels, answersAvailable: byokAnswersReady)
+                MLXModelRow(library: services.mlxModels, answersAvailable: byokAnswersReady, freeDiskGB: freeDiskGB)
             }
             Text(
                 // One-line UI help text.

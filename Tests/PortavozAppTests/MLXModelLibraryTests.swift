@@ -35,7 +35,8 @@ final class MLXModelLibraryTests: XCTestCase {
 
         await library.reconcileActiveIfNeeded()
 
-        XCTAssertEqual(fake.verified, [balanced.id])
+        XCTAssertEqual(fake.verified.first, balanced.id)
+        XCTAssertFalse(fake.verified.contains(large.id) || fake.verified.contains(maximum.id))
         XCTAssertEqual(library.activeID, balanced.id)
         XCTAssertTrue(library.activeIsInstalled)
     }
@@ -367,10 +368,10 @@ final class MLXModelLibraryTests: XCTestCase {
         await library36.reconcileActiveIfNeeded()
 
         XCTAssertEqual(library36.memoryFit(profile(maximum)), .selectableWithWarning)
-        XCTAssertTrue(library36.shouldSuggestRecommendedMigration)
+        XCTAssertTrue(library36.shouldSuggestMigration(freeDiskGB: nil))
         XCTAssertEqual(library36.recommendedProfile.id, balanced.id)
         library36.applyRecommendation()
-        XCTAssertFalse(library36.shouldSuggestRecommendedMigration, "the pending row takes over once chosen")
+        XCTAssertFalse(library36.shouldSuggestMigration(freeDiskGB: nil), "the pending row takes over once chosen")
 
         // Already-installed blocked model on 32 GiB stays selectable for post-capture
         // while prompting migration, and cannot be freshly downloaded when uninstalled.
@@ -379,11 +380,35 @@ final class MLXModelLibraryTests: XCTestCase {
         await library32Installed.reconcileActiveIfNeeded()
         XCTAssertEqual(library32Installed.memoryFit(profile(maximum)), .blocked)
         XCTAssertEqual(library32Installed.activeID, maximum.id)
-        XCTAssertTrue(library32Installed.shouldSuggestRecommendedMigration)
+        XCTAssertTrue(library32Installed.shouldSuggestMigration(freeDiskGB: nil))
 
         let fake32Fresh = FakeMLXModelStore(installed: [])
         let (library32Fresh, _) = makeLibrary(fake32Fresh, memoryGiB: 32)
         XCTAssertFalse(library32Fresh.canStartDownload(profile(maximum)))
+    }
+
+    func testALargeActiveModelHasCompactVerifiedBeforeAnyRecording() async throws {
+        let fake = FakeMLXModelStore(installed: [compact.id, balanced.id])
+        let (library, _) = makeLibrary(fake, memoryGiB: 36, active: balanced.id)
+        await library.reconcileActiveIfNeeded()
+        try await eventually { fake.verified == [self.balanced.id, self.compact.id] }
+        XCTAssertEqual(library.activeID, balanced.id)
+    }
+
+    func testAnInstalledModelThatNoLongerFitsBeatsNone() async {
+        let fake = FakeMLXModelStore(installed: [maximum.id])
+        let (library, _) = makeLibrary(fake, memoryGiB: 16)
+        await library.reconcileActiveIfNeeded()
+        XCTAssertEqual(library.activeID, maximum.id)
+    }
+
+    func testAFullDiskKeepsTheInstalledModelRecommended() async {
+        let fake = FakeMLXModelStore(installed: [maximum.id])
+        let (library, _) = makeLibrary(fake, memoryGiB: 36, active: maximum.id)
+        await library.reconcileActiveIfNeeded()
+        XCTAssertEqual(library.recommendedProfile(freeDiskGB: 1).id, maximum.id)
+        XCTAssertFalse(library.shouldSuggestMigration(freeDiskGB: 1))
+        XCTAssertTrue(library.shouldSuggestMigration(freeDiskGB: 100))
     }
 
     // MARK: - Persistence and presentation

@@ -155,7 +155,7 @@ extension MeetingStore: SummaryRegenerationStore {
         _ draft: SummaryDraft,
         generationRun: GenerationRun
     ) async throws {
-        _ = try await saveSummary(draft, generationRun: generationRun, replacingFailedJob: true)
+        _ = try await saveSummary(draft, generationRun: generationRun)
     }
 
     public func saveRegenerationRun(_ run: GenerationRun) async throws {
@@ -410,7 +410,7 @@ public struct RegenerateSummary: ApplicationUseCase {
             category: category))
         let run = generationRun(
             attempt: attempt,
-            outcome: category == .cancelled ? .cancelled : .failed,
+            outcome: category.outcome,
             draft: nil,
             failureCategory: category,
             finishedAt: finishedAt)

@@ -1120,7 +1120,8 @@ final-use callbacks make each newly idle member eligible for reconciliation. The
 existing constrained policy remains stricter; standard and large tiers are
 unchanged. The adapter executes the pair's release/defer contract and two rules
 for language models: above 4.5 GB they neither start loading nor accept a new
-inference during capture, and critical host pressure refuses the first load of a
+inference during capture (a resident model under that size asks to `.execute`, so
+the pair rule does not apply), and critical host pressure refuses the first load of a
 durable post-capture job (`hostPressureDeferred`, `MLXFirstLoadPressureGate`).
 Later passes of that job, imports, naming without a queued summary and manual
 actions are admitted. A post-capture job held back by capture is suspended
@@ -1128,7 +1129,8 @@ with its attempt refunded until capture stops. One held back by pressure spends
 its attempt: it retries after 60 seconds and then after 10 minutes, and the third
 refusal fails it as `processing.host.pressure`, which moves the meeting to
 `needsAttention` with **Retry processing** and still runs the post-meeting
-action. A refused request restores the idle deadline of the model that stays
+action, once per meeting. Other summary jobs wait for `heldUntil` (60 seconds)
+without spending an attempt, and jobs of other kinds keep draining. A refused request restores the idle deadline of the model that stays
 resident.
 
 Whisper checks before verified preparation, atomically rechecks and reserves

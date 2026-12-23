@@ -132,6 +132,8 @@ final class SummaryRegenerationUseCaseTests: XCTestCase {
         ]
         for (error, expected) in cases {
             XCTAssertEqual(SummaryGenerationFailureCategory.classify(error), expected, "\(error)")
+            let stopped = [.cancelled, .resourcesUnavailable].contains(expected)
+            XCTAssertEqual(expected.outcome, stopped ? .cancelled : .failed, "\(error)")
         }
     }
 

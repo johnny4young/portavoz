@@ -79,31 +79,22 @@ extension MeetingStore {
 
     /// Atomically installs one successful generation envelope and the
     /// immutable summary it produced. Either both rows and all action items
-    /// commit, or none do. `replacingFailedJob` also settles the meeting's
-    /// failed summary job; any other failure keeps its attention.
+    /// commit, or none do.
     @discardableResult
     public func saveSummary(
         _ draft: SummaryDraft,
-        generationRun: GenerationRun,
-        replacingFailedJob: Bool = false
+        generationRun: GenerationRun
     ) async throws -> Int {
         try await database.write { db in
             let meetingKey = draft.meetingID.rawValue.uuidString
             guard try MeetingRecord.exists(db, key: meetingKey) else {
                 throw StorageError.meetingNotFound(draft.meetingID)
             }
-            let timestamp = generationRun.finishedAt ?? generationRun.startedAt
-            let version = try Self.insertGeneratedSummary(
+            return try Self.insertGeneratedSummary(
                 draft,
                 generationRun: generationRun,
-                at: timestamp,
+                at: generationRun.finishedAt ?? generationRun.startedAt,
                 in: db)
-            if replacingFailedJob {
-                try Self.supersedeFailedJobs([.summary], for: draft.meetingID, at: timestamp, in: db) {
-                    $0.contains($1)
-                }
-            }
-            return version
         }
     }
 
@@ -149,11 +140,18 @@ extension MeetingStore {
                 "summary generation source is stale")
         }
         try GenerationRunRecord(generationRun).insert(db)
-        return try insertSummarySnapshot(
+        let version = try insertSummarySnapshot(
             draft,
             at: timestamp,
             generationRunID: generationRun.id,
             in: db)
+        let settled = try settleReplacedSummaryJobs(for: draft.meetingID, at: timestamp, in: db)
+        // Attention those jobs did not raise stays.
+        if !settled.isEmpty,
+           meeting.lifecycleState != .needsAttention || settled.contains(meeting.lastProcessingError) {
+            try reconcileProcessingLifecycle(for: draft.meetingID, at: timestamp, in: db)
+        }
+        return version
     }
 
     /// Transaction-scoped primitive shared by direct saves and durable job

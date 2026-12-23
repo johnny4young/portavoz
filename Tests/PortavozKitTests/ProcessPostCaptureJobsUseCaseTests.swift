@@ -1045,9 +1045,9 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             let suspensions = await store.suspensionRecords()
             XCTAssertEqual(suspensions.count, delay == nil ? 1 : 0, "only a capture conflict keeps its attempt")
             let waiting = await store.remainingJobIDs()
-            XCTAssertEqual(waiting.count, 1, "the next job must not spend its attempt too")
+            XCTAssertEqual(waiting.count, delay == nil ? 2 : 1, "only work that needs the refused model waits")
             let retries = await store.failureRecords()
-            XCTAssertEqual(retries.map(\.retryAt), delay.map { [processPostCaptureNow.addingTimeInterval($0)] } ?? [])
+            XCTAssertEqual(retries.prefix(1).map(\.retryAt), delay.map { [processPostCaptureNow.addingTimeInterval($0)] } ?? [])
         }
     }
 
@@ -1058,6 +1058,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             let pressured = LockedFlag(true)
             let provider = RecordingSummaryProvider(providerID: "durable-test")
             var actions = 0
+            var heldUntil: Date?
             // A new workflow each time, as after a relaunch: only the store remembers.
             func run(after delay: TimeInterval) async throws -> ProcessingJob {
                 let date = processPostCaptureNow.addingTimeInterval(delay)
@@ -1073,7 +1074,8 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
                     naming: holdsNaming ? PressuredNamingFake(pressured: pressured) : nil,
                     heartbeatInterval: .seconds(3_600),
                     now: { date })
-                _ = await workflow.execute(.init(owner: "real-store-owner"))
+                let result = await workflow.execute(.init(owner: "real-store-owner"))
+                heldUntil = result.heldUntil
                 actions += await capabilities.actionMeetingIDs().count
                 let jobs = try await store.processingJobs(for: fixture.meeting.id)
                 return try XCTUnwrap(jobs.last { $0.kind == .summary })
@@ -1086,6 +1088,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             XCTAssertEqual(early.attempt, 1, "nothing runs before the wait ends")
             let second = try await run(after: 60)
             XCTAssertEqual(second.notBefore, now.addingTimeInterval(660), "the wait grows")
+            XCTAssertEqual(heldUntil, now.addingTimeInterval(120), "other summaries wait for one minute only")
             XCTAssertEqual(actions, 0, "the action waits while a retry is due")
             let last = try await run(after: 660)
             XCTAssertEqual(last.state, .failed)
@@ -1102,6 +1105,7 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             pressured.set(false)
             let done = try await run(after: 700)
             XCTAssertEqual(done.state, .succeeded)
+            XCTAssertEqual(actions, 1, "the Shortcut already ran for this meeting")
             let ready = try await store.detail(fixture.meeting.id)?.meeting
             XCTAssertEqual(ready?.lifecycleState, .ready)
         }
@@ -1125,7 +1129,10 @@ final class ProcessPostCaptureJobsUseCaseTests: XCTestCase {
             transcriptRevision: fixture.meeting.transcriptRevision)
         let job = fixture.job(kind: .summary, fingerprint: fingerprint)
         let store = WorkflowStoreFake(
-            jobs: [job, fixture.job(kind: .summary, fingerprint: "next")],
+            jobs: [
+                job, fixture.job(kind: .summary, fingerprint: "next"),
+                fixture.job(kind: .diarization, fingerprint: "unrelated")
+            ],
             details: [fixture.meeting.id: fixture.detail(segments: [segment])])
         let capabilities = WorkflowCapabilitiesFake(provider: PostCaptureSummaryProviderSelection(
             provider: ThrowingSummaryProvider(error: error),
@@ -1547,8 +1554,8 @@ private actor WorkflowStoreFake: PostCaptureProcessingStore {
         at timestamp: Date
     ) throws -> ProcessingJob? {
         if let claimError { throw claimError }
-        guard !jobs.isEmpty else { return nil }
-        let job = jobs.removeFirst()
+        guard let next = jobs.firstIndex(where: { kinds.contains($0.kind) }) else { return nil }
+        let job = jobs.remove(at: next)
         claimed[job.id] = job
         return job
     }

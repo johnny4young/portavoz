@@ -479,6 +479,43 @@ extension MeetingStore {
         return record
     }
 
+    /// A summary generated after a job began replaces what that job still owes,
+    /// whoever asked for it. Running work keeps its lease and settles when it
+    /// ends. Returns the error codes of the jobs it cancelled.
+    @discardableResult
+    static func settleReplacedSummaryJobs(
+        for meetingID: MeetingID,
+        at timestamp: Date,
+        in db: Database
+    ) throws -> [String?] {
+        let key = meetingID.rawValue.uuidString
+        guard let generatedAt = try Date.fetchOne(
+            db,
+            sql: """
+                SELECT MAX(COALESCE(run.finishedAt, run.startedAt))
+                FROM summary
+                JOIN generationRun AS run ON run.id = summary.generationRunID
+                WHERE summary.meetingID = ? AND summary.deletedAt IS NULL
+                """,
+            arguments: [key])
+        else { return [] }
+        let replaced = ProcessingJobRecord
+            .filter(Column("meetingID") == key)
+            .filter(Column("kind") == ProcessingJobKind.summary.rawValue)
+            .filter([ProcessingJobState.pending.rawValue, ProcessingJobState.failed.rawValue]
+                .contains(Column("state")))
+            .filter(Column("startedAt") <= generatedAt)
+        let codes = try replaced.fetchAll(db).map(\.errorCode)
+        guard !codes.isEmpty else { return [] }
+        try replaced.updateAll(
+            db,
+            Column("state").set(to: ProcessingJobState.cancelled.rawValue),
+            Column("notBefore").set(to: nil),
+            Column("finishedAt").set(to: timestamp),
+            Column("updatedAt").set(to: timestamp))
+        return codes
+    }
+
     static func reconcileProcessingLifecycle(
         for meetingID: MeetingID,
         at timestamp: Date,
@@ -488,6 +525,7 @@ extension MeetingStore {
         guard var meeting = try MeetingRecord.fetchOne(db, key: key), meeting.deletedAt == nil else {
             return
         }
+        try settleReplacedSummaryJobs(for: meetingID, at: timestamp, in: db)
         // A translation is an optional overlay: it never makes a meeting processing or failed.
         let jobs = try ProcessingJobRecord
             .filter(Column("meetingID") == key)
