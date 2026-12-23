@@ -29,6 +29,8 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
     case captureUnfinished
     /// Audio of one meeting still has no transcript or voices.
     case transcriptUnfinished
+    /// One meeting has lines but no audio, and the other has audio.
+    case transcriptWithoutAudio
     case notEnoughSpace
     /// Reading or writing audio failed; both meetings keep their own files.
     case audioNotCombined
@@ -56,6 +58,8 @@ public enum MergeMeetingsError: Error, Equatable, LocalizedError, Sendable {
             "One of these recordings is not fully saved yet. Recover it before merging."
         case .transcriptUnfinished:
             "One of these meetings still lacks its transcript or voices. Let it finish or retry it before merging."
+        case .transcriptWithoutAudio:
+            "The audio of one of these meetings was removed. Improving the merged meeting would erase that text."
         case .notEnoughSpace:
             "There is not enough free space to write the merged audio."
         case .audioNotCombined:
@@ -367,6 +371,8 @@ public struct MergeMeetings: ApplicationUseCase {
             return MergeMeetingsError.captureUnfinished
         case .meetingMergeTranscriptUnfinished:
             return MergeMeetingsError.transcriptUnfinished
+        case .meetingMergeTranscriptWithoutAudio:
+            return MergeMeetingsError.transcriptWithoutAudio
         case .meetingMergeOverlap:
             return MergeMeetingsError.overlappingMeetings
         case .staleMergeRevision:

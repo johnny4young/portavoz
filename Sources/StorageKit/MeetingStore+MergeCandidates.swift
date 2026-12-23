@@ -74,6 +74,7 @@ extension MeetingStore {
             for id in [firstID, secondID] {
                 try Self.requireNoMergeRefusal(id, syncExposure: syncExposure, in: db)
             }
+            try Self.requireTranscriptsKeepTheirAudio(firstID, secondID, in: db)
             return try Self.buildPreflightSummary(target: ordered.target, source: ordered.source, in: db)
         }
     }

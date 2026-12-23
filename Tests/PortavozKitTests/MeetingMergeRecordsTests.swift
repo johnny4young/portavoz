@@ -255,6 +255,9 @@ struct MeetingMergeRecordsTests {
                             lastProcessingError = 'transcription.empty' WHERE id = ?
                         """,
                     arguments: [folder, meeting.id.rawValue.uuidString])
+                // Text without audio beside this part would refuse the pair by itself.
+                try db.execute(
+                    sql: "UPDATE meeting SET audioDirectory = 'Audio/other' WHERE audioDirectory IS NULL")
             }
             switch state {
             case .failed: try job(.transcription, .failed, "processing.transcription.failed")

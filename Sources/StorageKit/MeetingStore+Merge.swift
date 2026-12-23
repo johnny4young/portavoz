@@ -114,6 +114,7 @@ extension MeetingStore {
                 else { throw StorageError.meetingNotFound(id) }
                 try Self.requireMergeable(meeting, id: id, syncExposure: syncExposure, in: db)
             }
+            try Self.requireTranscriptsKeepTheirAudio(targetID, sourceID, in: db)
             return try Self.lastSegmentEnd(targetID.rawValue.uuidString, in: db)
         }
     }
@@ -163,6 +164,24 @@ extension MeetingStore {
         _ id: MeetingID, syncExposure: MeetingSyncExposure, in db: Database
     ) throws {
         if let refusal = try mergeRefusal(id, syncExposure: syncExposure, in: db) { throw refusal }
+    }
+
+    /// Each part passes `mergeRefusal` alone; only the pair shows this.
+    static func requireTranscriptsKeepTheirAudio(
+        _ first: MeetingID, _ second: MeetingID, in db: Database
+    ) throws {
+        func content(_ id: MeetingID) throws -> MeetingMergeContent {
+            let key = id.rawValue.uuidString
+            return MeetingMergeContent(
+                segmentCount: try SegmentRecord
+                    .filter(Column("meetingID") == key)
+                    .filter(Column("deletedAt") == nil)
+                    .fetchCount(db),
+                audioDirectory: try MeetingRecord.fetchOne(db, key: key)?.audioDirectory)
+        }
+        if try content(first).losesTranscript(mergedWith: content(second)) {
+            throw StorageError.meetingMergeTranscriptWithoutAudio
+        }
     }
 
     /// Sent to or received from another Mac at any time, or about to be sent.
@@ -417,6 +436,7 @@ private extension MeetingStore {
         }
         try requireMergeable(target, id: request.targetID, syncExposure: request.syncExposure, in: db)
         try requireMergeable(source, id: request.sourceID, syncExposure: request.syncExposure, in: db)
+        try requireTranscriptsKeepTheirAudio(request.targetID, request.sourceID, in: db)
         guard try source.startedAt >= target.meeting.sessionEnd else {
             throw StorageError.meetingMergeOverlap
         }

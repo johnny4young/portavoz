@@ -66,7 +66,9 @@ struct MeetingMergeCustodyTests {
 
     private enum LocalAudio { case none, removed, folder }
 
-    private func pair(in store: MeetingStore, earlier: LocalAudio, later: LocalAudio) async throws -> (Meeting, Meeting) {
+    private func pair(
+        in store: MeetingStore, earlier: LocalAudio, later: LocalAudio, removedHasText: Bool = true
+    ) async throws -> (Meeting, Meeting) {
         var saved: [Meeting] = []
         for (offset, audio) in [(0.0, earlier), (180.0, later)] {
             let id = MeetingID()
@@ -75,8 +77,10 @@ struct MeetingMergeCustodyTests {
                 endedAt: Self.base.addingTimeInterval(offset + 60),
                 audioDirectory: audio == .folder ? "Audio/\(id.rawValue.uuidString)" : nil)
             try await store.save(meeting)
-            try await store.save([TranscriptSegment(
-                meetingID: id, channel: .microphone, text: "Texto de prueba", startTime: 0, endTime: 5, isFinal: true)])
+            if removedHasText || audio != .removed {
+                try await store.save([TranscriptSegment(
+                    meetingID: id, channel: .microphone, text: "Texto de prueba", startTime: 0, endTime: 5, isFinal: true)])
+            }
             if audio == .removed { try await store.recordRemovedAudio(of: meeting) }
             saved.append(meeting)
         }
@@ -120,6 +124,38 @@ struct MeetingMergeCustodyTests {
         let store = try MeetingStore.inMemory()
         let (earlier, later) = try await pair(in: store, earlier: .removed, later: .removed)
         #expect(try await store.suggestedMerge(around: later) != nil)
+        #expect(await store.preflightError(earlier, later) == nil)
+        try await store.commitMerge(earlier, later, at: Self.base.addingTimeInterval(600))
+        #expect(try await store.liveMeeting(later.id) == nil)
+    }
+
+    /// Improving the merged meeting would rewrite it from the audio of one part.
+    @Test(arguments: [true, false])
+    func refusesTextWithoutAudioBesideAPartWithAudio(laterIsRemoved: Bool) async throws {
+        let store = try MeetingStore.inMemory()
+        let (earlier, later) = try await pair(
+            in: store, earlier: laterIsRemoved ? .folder : .removed, later: laterIsRemoved ? .removed : .folder)
+
+        #expect(try await store.suggestedMerge(around: earlier) == nil)
+        #expect(try await store.suggestedMerge(around: later) == nil)
+        #expect(await store.preflightError(earlier, later) == .transcriptWithoutAudio)
+        await expectRefusal(.transcriptWithoutAudio) {
+            _ = try await store.admitMeetingMerge(
+                targetID: earlier.id, sourceID: later.id, syncExposure: .meetings([]))
+        }
+        await expectRefusal(.transcriptWithoutAudio) {
+            try await store.commitMerge(earlier, later, at: Self.base.addingTimeInterval(600))
+        }
+        #expect(try await store.liveMeeting(later.id) != nil)
+        #expect(try await store.detail(earlier.id)?.segments.count == 1)
+    }
+
+    @Test(arguments: [true, false])
+    func allowsAPartWithNeitherTextNorAudio(laterIsRemoved: Bool) async throws {
+        let store = try MeetingStore.inMemory()
+        let (earlier, later) = try await pair(
+            in: store, earlier: laterIsRemoved ? .folder : .removed, later: laterIsRemoved ? .removed : .folder,
+            removedHasText: false)
         #expect(await store.preflightError(earlier, later) == nil)
         try await store.commitMerge(earlier, later, at: Self.base.addingTimeInterval(600))
         #expect(try await store.liveMeeting(later.id) == nil)

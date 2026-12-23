@@ -102,6 +102,9 @@ enum UseCaseErrorMessages {
         case .transcriptUnfinished:
             L10n.text(
                 "One of these meetings still lacks its transcript or voices. Let it finish or retry it before merging.")
+        case .transcriptWithoutAudio:
+            L10n.text(
+                "The audio of one of these meetings was removed. Improving the merged meeting would erase that text.")
         default: nil
         }
     }

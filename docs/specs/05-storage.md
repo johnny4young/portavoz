@@ -2699,6 +2699,11 @@ revision-fenced SQLite transaction:
   tombstoned (`meetingMergeAudioElsewhere`). Audio does not sync, so it may be on
   another Mac. The preflight throws the same error, and
   `MeetingMergeCandidateInput.refusesMerge` keeps the pair from being suggested.
+  A pair refuses with `meetingMergeTranscriptWithoutAudio` when one part has live
+  segments but no `audioDirectory` and the other has a folder, in either order:
+  applying a refined draft of the merged meeting would tombstone lines that no
+  audio can restore. `MeetingMergeContent` holds that rule for suggestions,
+  preflight, admission and commit.
   An interrupted capture (`meetingMergeCaptureUnfinished`) follows the same path, and
   so does audio still owed a transcript or voices (`meetingMergeTranscriptUnfinished`):
   a queued, running or failed import, transcription or diarization, or attention that

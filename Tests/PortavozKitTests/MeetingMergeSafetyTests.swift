@@ -247,7 +247,7 @@ struct MeetingMergeSafetyTests {
         let fixture = try MergeFixture()
         defer { fixture.remove() }
         let earlier = try await fixture.meeting(at: 0, seconds: 2, audioSeconds: 2, lastSegmentEnd: 5)
-        let later = try await fixture.meeting(at: 60, seconds: 40, audioSeconds: nil, lastSegmentEnd: 30)
+        let later = try await fixture.meeting(at: 60, seconds: 40, audioSeconds: 2, lastSegmentEnd: 30)
 
         let result = try await fixture.merge(earlier, later, note: "Pausa de prueba")
 

@@ -19540,6 +19540,16 @@
         }
       }
     },
+    "The audio of one of these meetings was removed. Improving the merged meeting would erase that text.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El audio de una de estas reuniones se eliminó. Al mejorar la reunión unida se borraría su transcripción."
+          }
+        }
+      }
+    },
     "The Gist preview could not be verified. Review a fresh proposal.": {
       "localizations": {
         "es": {

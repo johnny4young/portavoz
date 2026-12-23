@@ -16,6 +16,7 @@ public enum StorageError: Error, LocalizedError {
     case meetingMergeAudioElsewhere
     case meetingMergeCaptureUnfinished
     case meetingMergeTranscriptUnfinished
+    case meetingMergeTranscriptWithoutAudio
     case staleMergeRevision(meetingID: MeetingID, expected: Int, actual: Int)
     case invalidSemanticEmbedding(String)
     case invalidDerivedMaintenanceJob(String)
@@ -77,6 +78,8 @@ public enum StorageError: Error, LocalizedError {
             return "meetings cannot be merged: an interrupted recording is not recovered yet"
         case .meetingMergeTranscriptUnfinished:
             return "meetings cannot be merged: the transcript or voices of one of them are not finished"
+        case .meetingMergeTranscriptWithoutAudio:
+            return "meetings cannot be merged: one has a transcript without audio and the other has audio"
         case .staleMergeRevision(let meetingID, let expected, let actual):
             return "merge for \(meetingID.rawValue.uuidString) expected transcript revision "
                 + "\(expected), current revision is \(actual)"

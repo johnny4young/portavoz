@@ -68,6 +68,23 @@ extension Meeting {
     public var sessionEnd: Date { lastSessionEndedAt ?? endedAt ?? startedAt }
 }
 
+/// What one part brings to the merged meeting.
+public struct MeetingMergeContent: Equatable, Sendable {
+    public let hasTranscript: Bool
+    public let hasAudio: Bool
+
+    public init(segmentCount: Int, audioDirectory: String?) {
+        hasTranscript = segmentCount > 0
+        hasAudio = audioDirectory?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+    }
+
+    /// Improving the merged meeting rewrites every line from its audio, so lines
+    /// with none of their own would be erased.
+    public func losesTranscript(mergedWith other: Self) -> Bool {
+        (hasTranscript && !hasAudio && other.hasAudio) || (other.hasTranscript && !other.hasAudio && hasAudio)
+    }
+}
+
 /// Snapshot of one meeting used by `MeetingMergeCandidatePolicy` to decide
 /// whether two sessions belong to the same event.
 public struct MeetingMergeCandidateInput: Equatable, Sendable {
@@ -105,6 +122,10 @@ public struct MeetingMergeCandidateInput: Equatable, Sendable {
         self.calendarEventID = calendarEventID
         self.hadInterruptionOrCrash = hadInterruptionOrCrash
         self.refusesMerge = refusesMerge
+    }
+
+    var content: MeetingMergeContent {
+        MeetingMergeContent(segmentCount: segmentCount, audioDirectory: audioDirectory)
     }
 
     var effectiveEndDate: Date {
@@ -203,7 +224,9 @@ public enum MeetingMergeCandidatePolicy {
         peer: MeetingMergeCandidateInput,
         dismissedPairKeys: Set<String>
     ) -> MeetingMergeCandidate? {
-        guard peer.id != subject.id, peer.isEligibleForMerge else { return nil }
+        guard peer.id != subject.id, peer.isEligibleForMerge,
+              !subject.content.losesTranscript(mergedWith: peer.content)
+        else { return nil }
         let key = pairKey(subject.id, peer.id)
         guard !dismissedPairKeys.contains(key) else { return nil }
 

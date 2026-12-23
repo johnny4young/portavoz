@@ -5481,7 +5481,9 @@ affected source notes, a capture report that is not kept, open and completed
 to-dos of the current summary, retired transcript edits, archived issue links and
 confirmed Radar items that move to the merged meeting. When either part is still
 owed a transcript or voices, the banner is absent and the sheet asks to finish or
-retry it first. When either meeting is or may be synced, or while
+retry it first. When only one part still has its audio and the other has a
+transcript, the banner is absent and the sheet says that improving the merged
+meeting would erase that transcript. When either meeting is or may be synced, or while
 iCloud sync is on, the banner is absent and the sheet says that synced meetings
 cannot be merged and why. When this Mac never
 had the audio of either meeting, the banner is absent and the sheet says that it
